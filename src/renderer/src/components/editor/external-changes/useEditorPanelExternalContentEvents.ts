@@ -46,6 +46,7 @@ type UseEditorPanelExternalContentEventsParams = {
   ) => Promise<void>
   openFilesRef: MutableRefObject<OpenFile[]>
   editorViewModeRef: MutableRefObject<EditorViewModeByFile>
+  supersedeLoadedReads: (fileId: string) => void
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
@@ -72,6 +73,7 @@ export function useEditorPanelExternalContentEvents({
   loadFileContent,
   openFilesRef,
   editorViewModeRef,
+  supersedeLoadedReads,
   setFileContents,
   setDiffContents
 }: UseEditorPanelExternalContentEventsParams): void {
@@ -209,14 +211,13 @@ export function useEditorPanelExternalContentEvents({
         const savedContent: string | undefined = event.detail.savedContent
         setFileContents((prev) => updateStaleEditorText(prev, fileId, savedContent))
         if (savedContent !== undefined) {
+          supersedeLoadedReads(fileId)
           // A diff tab's clean baseline is its modified side; tabs without a diff entry are left as is.
           setDiffContents((prev) => withDiffModifiedText(prev, fileId, savedContent))
         }
         // Why: given the disk text, a drafted tab needs no reread, and a failed one would replace its editor with an error.
         const draftShown =
-          savedContent !== undefined &&
-          (event.detail.keepBuffer === true ||
-            useAppStore.getState().editorDrafts[fileId] !== undefined)
+          savedContent !== undefined && useAppStore.getState().editorDrafts[fileId] !== undefined
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         if (
@@ -243,7 +244,8 @@ export function useEditorPanelExternalContentEvents({
     loadFileContent,
     openFilesRef,
     setDiffContents,
-    setFileContents
+    setFileContents,
+    supersedeLoadedReads
   ])
 }
 

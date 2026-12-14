@@ -92,7 +92,6 @@ export function reloadTabContentFromDisk(
 
 export function keepTabEditsOverExternalChange(file: OpenFile): void {
   const state = useAppStore.getState()
-  const keptDirtyEdits = isEditorModelDirty(state, file)
   // Clear model-wide or siblings would retain banners and suspended autosave when the read fails.
   setModelExternalMutation(state, file.id, null)
   // Advance the disk baseline so dismissal survives restart; a failed read safely leaves the banner eligible to return.
@@ -134,22 +133,16 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
     // Dirty siblings share the kept text; revealing them must not reload disk.
     const modelDirty = isEditorModelDirty(current, liveFile)
-    // Undo can reach the old loaded text during the read; that buffer is still the edit to keep.
-    const undoneDuringRead = keptDirtyEdits && !modelDirty
     for (const tab of moved) {
       current.setExternalMutation(tab.id, null)
-      if (!modelDirty && !undoneDuringRead && current.editorDrafts[tab.id] === undefined) {
+      if (!modelDirty && current.editorDrafts[tab.id] === undefined) {
         notifyEditorFileCacheStale(tab.id)
       }
     }
-    if (modelDirty || undoneDuringRead) {
+    if (modelDirty) {
       // Dirty checks compare the buffer with loaded text, which must be the disk text the new baseline names.
       for (const tab of editorModelSiblingTabs(current, liveFile)) {
-        notifyEditorFileCacheStale(
-          tab.id,
-          result.content,
-          undoneDuringRead ? { keepBuffer: true } : undefined
-        )
+        notifyEditorFileCacheStale(tab.id, result.content)
       }
       // Typing can land on the disk text during the read, and no later edit would clear the flag.
       const retained = current.editorDrafts[editorModelDraftHolder(current, liveFile)?.id ?? '']

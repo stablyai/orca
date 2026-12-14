@@ -19,21 +19,10 @@ export const ORCA_EDITOR_FILE_SAVED_EVENT = 'orca:editor-file-saved'
 // Refresh sibling caches when their disk baseline advances.
 export const ORCA_EDITOR_FILE_CACHE_STALE_EVENT = 'orca:editor-file-cache-stale'
 
-export type EditorFileCacheStaleDetail = {
-  fileId: string
-  savedContent?: string
-  /** The view's buffer still holds its old loaded text and must stay as the unsaved text. */
-  keepBuffer?: true
-}
-
-export function notifyEditorFileCacheStale(
-  fileId: string,
-  savedContent?: string,
-  options?: { keepBuffer?: true }
-): void {
+export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
   window.dispatchEvent(
-    new CustomEvent<EditorFileCacheStaleDetail>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
-      detail: { fileId, savedContent, ...options }
+    new CustomEvent<{ fileId: string; savedContent?: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
+      detail: { fileId, savedContent }
     })
   )
 }

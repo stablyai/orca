@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { notifyEditorExternalFileChange } from '../autosave/editor-autosave'
 import { useEditorPanelContentState } from '../loading/useEditorPanelContentState'
 import { useEditorContentChangeHandler } from '../model-lifetime/buffer-text/use-editor-content-change-handler'
 import { registerPendingEditorFlush } from '../save/flush/editor-pending-flush'
@@ -115,6 +116,13 @@ describe('Keep My Edits on a dirty model', () => {
     changeOnDisk(id)
     await keepEdits(id)
   }
+  /** A watcher event: the panel showing the clean tab rereads it, others keep their text. */
+  const reloadFromWatcher = (): void =>
+    notifyEditorExternalFileChange({
+      worktreeId: 'wt-1',
+      worktreePath: '/repo',
+      relativePath: 'a.txt'
+    })
   const holdNextRead = (): (() => void) => {
     let release = (): void => {}
     const gate = new Promise<void>((resolve) => {
@@ -192,7 +200,6 @@ describe('Keep My Edits on a dirty model', () => {
     const release = holdNextRead()
     keepTabEditsOverExternalChange(stored(a))
     type(a, OPENED)
-    expect(stored(a).isDirty).toBe(false)
 
     release()
     await waitFor(() =>
@@ -204,6 +211,42 @@ describe('Keep My Edits on a dirty model', () => {
 
     type(a, EXTERNAL)
     expect(stored(a).isDirty).toBe(false)
+  })
+
+  it('keeps the undone text when another panel still caches older text', async () => {
+    const NEWER = 'one\ntwo\nsaved earlier\n'
+    const other = panel
+    other.rerender({ activeFileId: 'another tab' })
+    panel = mountPanel(a)
+    disk.set(PATH, NEWER)
+    act(() => reloadFromWatcher())
+    await waitFor(() => expect(panel.result.current.fileContents[a]?.content).toBe(NEWER))
+    expect(other.result.current.fileContents[a]?.content).toBe(OPENED)
+
+    type(a, MINE)
+    changeOnDisk(a)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(a))
+    type(a, NEWER)
+
+    release()
+    await waitFor(() =>
+      expect(stored(a).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
+    )
+    expect(stored(a).isDirty).toBe(true)
+    expect(useAppStore.getState().editorDrafts[a]).toBe(NEWER)
+  })
+
+  it('ignores a reload that started before the edits and finishes after Keep', async () => {
+    const release = holdNextRead()
+    act(() => reloadFromWatcher())
+    type(a, MINE)
+    await changeOnDiskAndKeep(a)
+    disk.set(PATH, OPENED)
+    await act(async () => release())
+
+    type(a, OPENED)
+    expect(stored(a).isDirty).toBe(true)
   })
 
   it('stays clean when undo reaches the opened text and the disk text is that text', async () => {
@@ -232,10 +275,12 @@ describe('Keep My Edits on a dirty model', () => {
     const release = holdNextRead()
     keepTabEditsOverExternalChange(stored(diff))
     type(diff, OPENED)
-    expect(stored(diff).isDirty).toBe(false)
 
     release()
-    await waitFor(() => expect(stored(diff).isDirty).toBe(true))
+    await waitFor(() =>
+      expect(stored(diff).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
+    )
+    expect(stored(diff).isDirty).toBe(true)
     type(diff, EXTERNAL)
     expect(stored(diff).isDirty).toBe(false)
   })
