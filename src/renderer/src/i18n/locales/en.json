@@ -35177,6 +35177,7 @@
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
     "notFound": "This tab is no longer open.",
+    "hostOutdated": "Update Orca on this workspace’s server to move its tabs between windows.",
     "failed": "Could not move to that window.",
     "showWindow": "Show Window",
     "moveBack": "Move Back",
