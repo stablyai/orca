@@ -105,6 +105,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   vmRecipes: <Server />,
   mcpServers: <Plug />,
   newFiles: <FilePlus />,
+  editorActions: <FileCode />,
   statusBarItems: <PanelBottom />
 }
 
@@ -274,6 +275,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'editorActions':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null

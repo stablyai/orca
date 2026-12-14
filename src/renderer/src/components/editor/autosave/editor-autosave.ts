@@ -57,6 +57,7 @@ export type EditorSaveQuiesceDetail = EditorSaveQuiesceTarget & {
 
 export type EditorSaveFileTarget = {
   fileId: string
+  beforeWrite?: () => Promise<void>
   fallbackContent?: string
   /** Only the conflict banner's Overwrite sets this. */
   overwrite?: true

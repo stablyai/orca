@@ -79,8 +79,8 @@ declare module 'orca' {
   export type HostError = Error & { code: string; retryable: boolean; retryAfterMs?: number }
   // <generated: host methods, from plugin-host-api.ts>
   export type HostMethods = {
-    /** Id, branch, name and terminal ids of the focused workspace, or null when none is focused. */
-    "workspace.readContext": { params: Record<string, never> | undefined; result: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
+    /** Id, branch, name, terminals and active editor of the focused workspace, or null when none is focused. */
+    "workspace.readContext": { params: Record<string, never> | undefined; result: { workspaceId?: string; activeEditor?: { path: string; languageId?: string; dirty: boolean } | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
     /** Shows a desktop notification. */
     "notifications.show": { params: { title: string; body?: string }; result: { delivered: boolean } }
     /** Reads a JSON value from the plugin's private store; null when absent. */
@@ -112,7 +112,7 @@ declare module 'orca' {
     /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agents.list": { params: { workspaceId?: string } | undefined; result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null }[] } }
     /** Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. */
-    "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }; result: { ok: true } }
+    "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.active.changed" | "editor.typography.changed" }; result: { ok: true } }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. */
     "editor.readTypography": { params: Record<string, never> | undefined; result: { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean } }
   }
@@ -124,8 +124,10 @@ declare module 'orca' {
     "workspace.removed": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string }
     /** An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agent.status.changed": { workspaceId: string | null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" | "blocked" | "waiting" | "done"; receivedAt: number; mainAgent?: { state: "working" | "blocked" | "waiting" | "done"; outcome?: "success" | "failure" | "cancellation" | "superseded" | "interruption" | "unconfirmed"; stateStartedAt: number }; sessionId?: string }
-    /** The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. */
-    "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
+    /** The focused workspace, its active editor or its terminals changed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. */
+    "workspace.changed": { context: { workspaceId?: string; activeEditor?: { path: string; languageId?: string; dirty: boolean } | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
+    /** The front editor in the focused workspace changed tab, language or unsaved state. `activeEditor` is null on other tabs. */
+    "editor.active.changed": { activeEditor: { path: string; languageId?: string; dirty: boolean } | null }
     /** What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. */
     "editor.typography.changed": { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
   }

@@ -186,6 +186,15 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
   }),
+  'editor.save': bind(api['editor.save'], async ({ path }, { services, scope }) => {
+    const context = await services.resolveActiveWorktreeContext().catch(() => null)
+    if (!context) {
+      throw new PluginHostCallError('unavailable', 'no workspace is focused')
+    }
+    scope.assertActive()
+    await renderer(services).saveFile(context.worktreeId, context.path, path)
+    return { saved: true as const }
+  }),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

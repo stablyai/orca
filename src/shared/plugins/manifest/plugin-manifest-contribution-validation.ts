@@ -34,6 +34,7 @@ type ContributionValidationManifest = {
     newFiles: IdentifiedContribution[]
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
+    editorActions: { command: string }[]
     mcpServers: { name: string }[]
   }
   capabilities: { kind: string }[]
@@ -180,6 +181,26 @@ export function validatePluginManifestContributions(
         code: 'custom',
         path: ['contributes', 'commands', index, 'action'],
         message: `unknown built-in action: ${command.action}`
+      })
+    }
+  }
+  if (
+    manifest.contributes.editorActions.length &&
+    !manifest.capabilities.some((cap) => cap.kind === 'workspace:read')
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['contributes', 'editorActions'],
+      message: 'editor actions require the workspace:read capability'
+    })
+  }
+  for (const [index, action] of manifest.contributes.editorActions.entries()) {
+    const command = commands.get(action.command)
+    if (!command || command.action !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'editorActions', index, 'command'],
+        message: 'must name a worker command contributed by this plugin'
       })
     }
   }

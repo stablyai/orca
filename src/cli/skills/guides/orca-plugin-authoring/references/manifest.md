@@ -35,7 +35,7 @@
 
 - `panels` (PanelContribution[], since 1.4.160): Sidebar panels. At most 64.
 - `commands` (CommandContribution[], since 1.4.160): Command palette entries. At most 256.
-- `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. At most 5.
+- `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. At most 6.
 - `hooks` (HookContribution[], since 1.4.248): Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8.
 - `languagePacks` (LanguagePackContribution[], since 1.4.160): Interface translations. At most 16.
 - `keybindings` (KeybindingContribution[], since 1.4.160): Keyboard shortcuts for contributed commands. At most 256.
@@ -49,6 +49,7 @@
 - `newFiles` (NewFileContribution[], since 1.4.245): Untitled files the user can create from the + menu and the command palette. At most 16.
 - `settings` (SettingContribution[], since 1.4.246): Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64.
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
+- `editorActions` (EditorActionContribution[], since 1.4.301): Buttons for the front file editor. Each runs a worker command with its workspace-relative path and language id. Requires `workspace:read`. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
@@ -76,9 +77,9 @@ A command palette entry. Requires the `declarative` execution profile or higher.
 
 ## EventContribution
 
-An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability.
+An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace and active editor events, `agent:read` for agent events. Editor typography needs no capability.
 
-- `on` ("workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed", required, since 1.4.160): Event delivered to the plugin worker.
+- `on` ("workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.active.changed" | "editor.typography.changed", required, since 1.4.160): Event delivered to the plugin worker.
 
 ## HookContribution
 
@@ -196,6 +197,17 @@ An item in the status bar. Requires the `declarative` profile; a `trusted-worker
 - `tooltip` (string, since 1.4.248): Shown on hover. Defaults to the plugin name.
 - `alignment` ("left" | "right", since 1.4.300): Side of the status bar the item appears on. Defaults to `right`.
 - `command` (string, since 1.4.248): Id of a command this plugin contributes in `contributes.commands`, run when the item is pressed.
+
+## EditorActionContribution
+
+A worker command on the editor toolbar. Either filter can match. Omit both to match any workspace file.
+
+- `command` (string, required, since 1.4.301): Id of this plugin's worker command.
+- `icon` (one of activity, bar-chart-3, bell, blocks, book, bot, bug, calendar, cloud, code, database, file-text, flag, folder, gauge, globe, hammer, layers, lightbulb, package, plug, puzzle, rocket, star, terminal, wrench, zap, add, remove, delete, edit, refresh, search, settings, check, close, info, warning, error, open-external, copy, download, upload, play, pause, stop, more, expand, collapse, next, filter, branch, file, agent, link, required, since 1.4.301): Toolbar icon from the panel icon set.
+- `title` (string, required, since 1.4.301): Accessible name and tooltip for the action.
+- `languages` (string[], since 1.4.301): Editor language ids, ignoring case.
+- `extensions` (string[], since 1.4.301): File extensions with or without a leading dot, ignoring case.
+- `group` (string, since 1.4.301): Actions in navigation appear first.
 
 ## McpServerContribution
 

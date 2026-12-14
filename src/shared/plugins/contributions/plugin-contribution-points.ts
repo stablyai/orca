@@ -37,9 +37,11 @@ import {
   PLUGIN_NEW_FILE_LIMIT,
   pluginNewFileContributionSchema
 } from './plugin-new-file-contribution'
+import { pluginEditorActionSchema } from './plugin-editor-action-contribution'
 import { PLUGIN_PANEL_LIMIT, pluginPanelContributionSchema } from './plugin-panel-contribution'
 import {
   pluginFieldDoc,
+  PLUGIN_ACTIVE_EDITOR_SINCE,
   PLUGIN_HOOKS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
@@ -78,6 +80,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
+  'editorActions',
   'mcpServers'
 ] as const
 
@@ -239,6 +242,12 @@ export const pluginContributesFields = {
     'Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled.',
     PLUGIN_STATUS_BAR_SINCE
   ),
+  editorActions: contributionList(
+    pluginEditorActionSchema,
+    8,
+    'Buttons for the front file editor. Each runs a worker command with its workspace-relative path and language id. Requires `workspace:read`.',
+    PLUGIN_ACTIVE_EDITOR_SINCE
+  ),
   mcpServers: contributionList(
     pluginMcpServerContributionSchema,
     PLUGIN_MCP_SERVER_LIMIT,
@@ -294,6 +303,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   settings: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
+  editorActions: { execution: 'trusted-worker', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
   mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
 }

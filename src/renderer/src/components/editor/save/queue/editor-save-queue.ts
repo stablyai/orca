@@ -143,6 +143,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       }
       return current
     }
+    // A queued plugin save must still be confined after formatters and save hooks run.
+    if (request.beforeWrite) {
+      await request.beforeWrite()
+      assertWriterCurrent()
+    }
     if (hasEditorBytesDraft(fileId)) {
       return saveEditorBytesDraft(
         store.getState,
@@ -285,8 +290,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     clearScheduledAutoSave(request.recordId)
     return slots.enqueue(request.recordId, request)
   }
-  const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user') =>
-    enqueueSave(captureRequest(file, content, trigger))
+  const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user', beforeWrite) =>
+    enqueueSave({ ...captureRequest(file, content, trigger), beforeWrite })
 
   const settleFileSaves = async (fileId: string, flush = true): Promise<void> => {
     // Flush debounced rich-text serialization before dropping its timer.

@@ -8,6 +8,7 @@ import {
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
   pluginWorkspaceContextSchema
 } from '../workers/plugin-host-api'
+import { pluginActiveEditorSchema } from '../workers/plugin-host-api-workspace-context'
 import { pluginEditorTypographySchema } from '../workers/plugin-host-api-editor-typography'
 import { pluginWorkspaceIdSchema } from '../workers/plugin-host-api-workspace-methods'
 import { pluginAgentSessionIdSchema } from '../workers/plugin-host-api-panel-methods'
@@ -101,6 +102,9 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
+  'editor.active.changed': lazyZodSchema(() =>
+    z.strictObject({ activeEditor: pluginActiveEditorSchema.nullable() })
+  ),
   'editor.typography.changed': pluginEditorTypographySchema
 } satisfies Record<PluginEventName, z.ZodType>
 
@@ -113,7 +117,9 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':
-    'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
+    'The focused workspace, its active editor or its terminals changed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
+  'editor.active.changed':
+    'The front editor in the focused workspace changed tab, language or unsaved state. `activeEditor` is null on other tabs.',
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }

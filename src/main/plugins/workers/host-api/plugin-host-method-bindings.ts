@@ -13,6 +13,7 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginActiveEditor } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -46,6 +47,9 @@ import type {
 
 export type PluginWorktreeContext = {
   worktreeId: string
+  path: string
+  activeEditor?: PluginActiveEditor | null
+  editorTabId?: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
   branch: string

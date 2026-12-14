@@ -16,6 +16,7 @@ export type EditorSaveRequest = {
   fileId: string
   fallbackContent: string
   trigger: EditorSaveTrigger
+  beforeWrite?: () => Promise<void>
   /** Dirty when asked: finding the tab clean later means its edits were saved or dropped. */
   requestedDirty: boolean
   /** Preserve the saving view's kind if a different view takes over. */

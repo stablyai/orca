@@ -9,7 +9,8 @@ export type EditorSaveQueue = {
   queueSave: (
     file: OpenFile,
     fallbackContent: string,
-    trigger?: EditorSaveTrigger
+    trigger?: EditorSaveTrigger,
+    beforeWrite?: () => Promise<void>
   ) => Promise<EditorSaveResult>
   /** Flushes pending text, drops the autosave timer, then waits for the running and queued saves. */
   settleFileSaves: (fileId: string, flush?: boolean) => Promise<void>

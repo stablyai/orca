@@ -38,6 +38,7 @@ const AUTHORITY_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
  *  a field added later then counts until someone decides it reaches nothing. */
 const DISPLAY_ONLY_FIELDS: Partial<Record<PluginContributionPoint, readonly string[]>> = {
   settings: ['title', 'description', 'enumLabels', 'placeholder'],
+  editorActions: ['title', 'icon', 'group'],
   // Why these: a worker may change them at runtime with `statusBar.update`; `alignment` only picks a side.
   statusBarItems: [...Object.keys(pluginStatusBarItemDisplayFields), 'alignment']
 }
