@@ -27835,6 +27835,7 @@
     "remoteCodexAddFailed": "{{value0}}에 Codex 계정을 추가할 수 없습니다.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "이 호스트의 WSL 계정을 시스템 기본값으로 다시 전환하는 작업은 아직 여기에서 할 수 없습니다.",
+      "claudeSwitchesHostOnly": "호스트만 전환합니다. WSL은 현재 Claude 계정을 유지합니다.",
       "claudeWslLanesNotReset": "WSL Claude 계정은 아직 여기에서 시스템 기본값으로 되돌릴 수 없습니다.",
       "codexSystemDefaultIncludingWsl": "WSL을 포함해 현재 {{value0}} Codex 로그인을 사용하세요.",
       "systemDefaultIncludingWsl": "{{value0}} · WSL 포함"

@@ -28551,6 +28551,7 @@
     "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",
+      "claudeSwitchesHostOnly": "Alterna apenas o host. O WSL mantém sua conta Claude atual.",
       "claudeWslLanesNotReset": "As contas Claude do WSL ainda não podem ser redefinidas aqui.",
       "codexSystemDefaultIncludingWsl": "Usar seu login atual do Codex em {{value0}}, incluindo o WSL.",
       "systemDefaultIncludingWsl": "{{value0}} · incluindo o WSL"
