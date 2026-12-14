@@ -45,7 +45,7 @@ export function disambiguateModelChoiceLabels(
     disambiguatedByModels.set(models, baseLabels)
     return baseLabels
   }
-  const qualified = models.map((model) => {
+  let result = models.map((model) => {
     if (!duplicated.has(normalizedLabelKey(model.label))) {
       return model.label
     }
@@ -56,17 +56,29 @@ export function disambiguateModelChoiceLabels(
     }
     return labelContainsToken(model.label, model.id) ? model.label : `${model.label} (${model.id})`
   })
-  const stillDuplicated = duplicatedLabelKeys(qualified)
-  const result =
-    stillDuplicated.size === 0
-      ? qualified
-      : qualified.map((label, index) => {
-          const model = models[index]
-          if (!model || !stillDuplicated.has(normalizedLabelKey(label))) {
-            return label
-          }
-          return labelContainsToken(model.label, model.id) ? label : `${model.label} (${model.id})`
-        })
+  for (;;) {
+    const remaining = duplicatedLabelKeys(result)
+    if (remaining.size === 0) {
+      break
+    }
+    let changed = false
+    result = result.map((label, index) => {
+      const model = models[index]
+      if (
+        !model ||
+        !remaining.has(normalizedLabelKey(label)) ||
+        labelContainsToken(label, model.id)
+      ) {
+        return label
+      }
+      changed = true
+      const base = label !== model.label ? model.label : label
+      return `${base} (${model.id})`
+    })
+    if (!changed) {
+      break
+    }
+  }
   disambiguatedByModels.set(models, result)
   return result
 }

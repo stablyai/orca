@@ -86,18 +86,19 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
-  const discoveredModels = useMobileNativeChatModelDiscovery({
-    client,
-    agent,
-    hostId,
-    worktreeId,
-    // Fetch host models for authoritative catalogs and Claude (host caches Claude via agent-model-catalog.db / host cache).
-    enabled:
-      !activeChatStructured &&
-      activeSessionTabId !== null &&
-      agent !== null &&
-      supportsMobileModelDiscovery(agent, getAgentSessionOptionCatalog(agent))
-  })
+  const { models: discoveredModels, demand: demandModelCatalog } =
+    useMobileNativeChatModelDiscovery({
+      client,
+      agent,
+      hostId,
+      worktreeId,
+      // Fetch host models for authoritative catalogs and Claude (host caches Claude via agent-model-catalog.db / host cache).
+      enabled:
+        !activeChatStructured &&
+        activeSessionTabId !== null &&
+        agent !== null &&
+        supportsMobileModelDiscovery(agent, getAgentSessionOptionCatalog(agent))
+    })
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
     modelSwitchCommand: reportedStatus?.modelSwitchCommand,
@@ -141,16 +142,26 @@ export function useMobileNativeChatSessionOptionController(args: {
       structured.optionSurface
     ]
   )
+  const terminalController = useMemo<MobileNativeChatSessionOptionsController>(
+    () =>
+      sessionOptions.optionSurface
+        ? {
+            ...sessionOptions,
+            optionSurface: { ...sessionOptions.optionSurface, demandModelCatalog }
+          }
+        : sessionOptions,
+    [demandModelCatalog, sessionOptions]
+  )
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured
         ? structuredController
           ? { controller: structuredController, isWorking }
           : null
-        : sessionOptions.snapshot.length > 0
-          ? { controller: sessionOptions, isWorking }
+        : terminalController.snapshot.length > 0
+          ? { controller: terminalController, isWorking }
           : null,
-    [activeChatStructured, isWorking, sessionOptions, structuredController]
+    [activeChatStructured, isWorking, structuredController, terminalController]
   )
 
   return { nativeChatSessionOptions, recordCommand: sessionOptions.recordCommand }

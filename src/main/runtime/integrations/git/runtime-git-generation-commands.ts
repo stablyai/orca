@@ -259,9 +259,10 @@ export class RuntimeGitGenerationCommands {
   ): Promise<DiscoverCommitMessageModelsResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const typedAgentId = agentId as TuiAgent
+    const runtimeSettings = this.host.getRuntimeSettings()
     const agentCommandOverride =
       settingsOverride?.agentCmdOverrides?.[typedAgentId] ??
-      this.host.getRuntimeSettings().agentCmdOverrides?.[typedAgentId]
+      runtimeSettings.agentCmdOverrides?.[typedAgentId]
     const route = runtimeGitRouteForTarget(target)
     if (route.kind === 'ssh') {
       return {
@@ -270,17 +271,11 @@ export class RuntimeGitGenerationCommands {
       }
     }
     const wslDistro = localWslDistroForModelDiscovery(target)
-    // Native local Claude reuses the host's persistent model catalog (agent-model-catalog.db) without per-visit CLI probes.
-    if (
-      typedAgentId === 'claude' &&
-      !wslDistro &&
-      !agentCommandOverride?.trim() &&
-      this.host.getStructuredAgentModelCatalog
-    ) {
-      const getCatalog = this.host.getStructuredAgentModelCatalog
+    if (typedAgentId === 'claude' && !wslDistro && !agentCommandOverride?.trim()) {
       const fromCatalog = await discoverClaudeModelsFromHostCatalog(
-        () => getCatalog.call(this.host),
-        target.worktree.path
+        () => this.host.getStructuredAgentModelCatalog?.() ?? Promise.resolve(undefined),
+        target.worktree.path,
+        runtimeSettings
       )
       if (fromCatalog) {
         return fromCatalog

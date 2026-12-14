@@ -16,9 +16,24 @@ export type NativeChatStatusReportMemory = Map<
     rawModel: string
     resolvedModel: string
     effort: string
+    effortApplied: boolean
     sessionId: string | null
   }
 >
+
+function modelOffersEffort(
+  models: readonly CatalogModel[],
+  modelId: string,
+  effort: string | undefined
+): boolean {
+  if (effort === undefined) {
+    return false
+  }
+  const kind = models
+    .find((item) => item.id === modelId)
+    ?.options.find((option) => option.id === 'effort')?.kind
+  return kind?.type === 'select' && kind.choices.some((choice) => choice.value === effort)
+}
 
 /** Fresh facts to report, plus known ones that only describe a model the chip switches to. */
 export type NativeChatStatusReport = {
@@ -87,19 +102,24 @@ export function takeNativeChatStatusReport(
   const effort = status.providerSession?.effort
   const effortFact = JSON.stringify([agent, sessionId, effort ?? null])
   // Re-resolve an unchanged report (e.g. once discovery loads) only while the chip still holds what it applied.
-  const modelIsNew =
-    !sameUnderlyingModel ||
-    (applied.resolvedModel !== model &&
-      (selectedModelId === undefined || selectedModelId === applied.resolvedModel))
+  const chipStillOnApplied =
+    applied !== undefined &&
+    (selectedModelId === undefined || selectedModelId === applied.resolvedModel)
+  const modelIsNew = !sameUnderlyingModel || (applied.resolvedModel !== model && chipStillOnApplied)
+  const effectiveModel = modelIsNew ? model : applied.resolvedModel
+  const effortOffered = modelOffersEffort(models, effectiveModel, effort)
   const effortIsNew = applied?.effort !== effortFact
-  if (!modelIsNew && !effortIsNew) {
+  const effortNowOffered =
+    !modelIsNew && !effortIsNew && chipStillOnApplied && !applied.effortApplied && effortOffered
+  if (!modelIsNew && !effortIsNew && !effortNowOffered) {
     return null
   }
   setBoundedScopeCacheEntry(memory, scopeKey, {
     agent,
     rawModel,
-    resolvedModel: modelIsNew ? model : applied.resolvedModel,
+    resolvedModel: effectiveModel,
     effort: effortFact,
+    effortApplied: effort === undefined || effortOffered,
     sessionId
   })
   const known = effort !== undefined ? { effort } : undefined
@@ -108,5 +128,8 @@ export function takeNativeChatStatusReport(
     // An unchanged effort describes the model only if the chip switches to it.
     return { values: { model, ...fresh }, ...(known ? { forNewModel: known } : {}) }
   }
-  return fresh ? { values: fresh } : null
+  if (fresh) {
+    return { values: fresh }
+  }
+  return effortNowOffered && known ? { values: {}, forNewModel: known } : null
 }

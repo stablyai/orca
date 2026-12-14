@@ -213,11 +213,12 @@ function carriedValues(
   values: Record<string, SessionOptionValue>,
   forNewModel: Record<string, SessionOptionValue> | undefined
 ): Record<string, SessionOptionValue> {
-  if (!forNewModel || typeof values.model !== 'string') {
+  const targetModel = typeof values.model === 'string' ? values.model : record.model?.value
+  if (!forNewModel || typeof targetModel !== 'string' || !targetModel) {
     return {}
   }
-  const switches = values.model !== record.model?.value
-  const tracked = record.valuesByModel[values.model]
+  const switches = typeof values.model === 'string' && values.model !== record.model?.value
+  const tracked = record.valuesByModel[targetModel]
   return Object.fromEntries(
     Object.entries(forNewModel).filter(([id]) => switches || !isUserChoice(tracked?.[id]?.source))
   )

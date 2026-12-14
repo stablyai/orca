@@ -311,9 +311,10 @@ export function useMobileNativeChatSessionOptions(
     [agent, scopeKey, surface]
   )
   const pendingId = pending && pending.identity === identity ? pending.id : null
+  const optionSurface: SessionOptionsSurface | undefined = surface ?? undefined
 
   return useMemo(
-    () => ({ snapshot, pendingId, setOption, invokeAction, recordCommand }),
-    [snapshot, pendingId, setOption, invokeAction, recordCommand]
+    () => ({ optionSurface, snapshot, pendingId, setOption, invokeAction, recordCommand }),
+    [optionSurface, snapshot, pendingId, setOption, invokeAction, recordCommand]
   )
 }

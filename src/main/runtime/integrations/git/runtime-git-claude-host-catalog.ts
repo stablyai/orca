@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CommitMessageModel } from '../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { getAgentModelProbeSpec } from '../../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -9,10 +10,7 @@ function commitMessageModelsFromHostCatalog(
   models: readonly AgentSessionModelOption[]
 ): CommitMessageModel[] {
   return models.map((model) => {
-    const thinkingLevels = model.efforts.map((effort) => ({
-      id: effort.value,
-      label: effort.label
-    }))
+    const thinkingLevels = model.efforts.map(({ value, label }) => ({ id: value, label }))
     return {
       id: model.id,
       label: model.label,
@@ -20,7 +18,7 @@ function commitMessageModelsFromHostCatalog(
       ...(thinkingLevels.length > 0
         ? {
             thinkingLevels,
-            defaultThinkingLevel: thinkingLevels.some((level) => level.id === 'low')
+            defaultThinkingLevel: thinkingLevels.some((l) => l.id === 'low')
               ? 'low'
               : thinkingLevels[0].id
           }
@@ -33,46 +31,49 @@ function commitMessageModelsFromHostCatalog(
   })
 }
 
-/** Reuse the host's persistent Claude model catalog (agent-model-catalog.db) without spawning a per-visit CLI probe. */
+/** True when structured Claude sessions apply settings env overlays that commit/PR generation omits. */
+export function hasStructuredClaudeEnvOverlay(
+  settings: Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
+): boolean {
+  return Boolean(
+    settings.httpProxyUrl?.trim() || Object.keys(settings.agentDefaultEnv?.claude ?? {}).length > 0
+  )
+}
+
+/** Reuse the host's persistent Claude model catalog (agent-model-catalog.db) when its env matches generation. */
 export async function discoverClaudeModelsFromHostCatalog(
   getCatalog: () => Promise<AgentModelCatalogService | undefined>,
-  workspacePath: string
+  workspacePath: string,
+  settings: Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
 ): Promise<DiscoverCommitMessageModelsResult | null> {
+  if (hasStructuredClaudeEnvOverlay(settings)) {
+    return null
+  }
   const spec = getAgentModelProbeSpec('claude')
-  if (!spec) {
-    return null
-  }
-  const catalog = await getCatalog().catch(() => undefined)
-  if (!catalog) {
-    return null
-  }
-  const result = await catalog
-    .read({ agent: 'claude', workspacePath, waitForListing: true, progress: false })
-    .catch(() => null)
-  if (!result) {
+  const catalog = spec ? await getCatalog().catch(() => undefined) : undefined
+  const result = catalog
+    ? await catalog
+        .read({ agent: 'claude', workspacePath, waitForListing: true, progress: false })
+        .catch(() => null)
+    : null
+  if (!spec || !result) {
     return null
   }
   if ((result.origin === 'probe' || result.origin === 'live-session') && result.models.length > 0) {
     return discoveredModelsResult(spec, commitMessageModelsFromHostCatalog(result.models))
   }
-  // Honor the host catalog's cached unavailability or in-progress wait timeout instead of spawning a duplicate CLI probe.
+  // Honor cached unavailability or in-progress wait timeout instead of spawning a duplicate CLI probe.
   if (result.unavailable) {
+    const cliMissing = result.unavailable.reason === 'cliMissing'
     return {
       success: false,
-      ...(result.unavailable.reason === 'cliMissing'
-        ? { unavailable: { reason: 'cliMissing' as const } }
-        : {}),
-      error:
-        result.unavailable.reason === 'cliMissing'
-          ? `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
-          : `${spec.label} models are currently unavailable on this host.`
+      ...(cliMissing ? { unavailable: { reason: 'cliMissing' as const } } : {}),
+      error: cliMissing
+        ? `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
+        : `${spec.label} models are currently unavailable on this host.`
     }
   }
-  if (result.waitExpired) {
-    return {
-      success: false,
-      error: `${spec.label} model discovery timed out.`
-    }
-  }
-  return null
+  return result.waitExpired
+    ? { success: false, error: `${spec.label} model discovery timed out.` }
+    : null
 }

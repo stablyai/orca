@@ -4,7 +4,6 @@ import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent
 import type { CatalogModel } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
 import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import {
   catalogModelsFromModelDiscovery,
   mergeDiscoveredCatalogModels
@@ -22,23 +21,30 @@ const DISCOVERY_CACHE_TTL_MS = 60_000
 const DISCOVERY_FAILURE_COOLDOWN_MS = 30_000
 const DISCOVERY_CACHE_MAX_ENTRIES = 64
 
-// Keyed by RpcClient so retired clients are garbage collected and subscribers receive refreshes safely under React Compiler.
-const discoveryCacheByClient = new WeakMap<DiscoveryClient, Map<string, CachedDiscovery>>()
-const inFlightByClient = new WeakMap<DiscoveryClient, Map<string, Promise<void>>>()
-const listenersByClient = new WeakMap<DiscoveryClient, Map<string, Set<() => void>>>()
-
-function readCachedDiscovery(client: DiscoveryClient, scope: string): CachedDiscovery | null {
-  return discoveryCacheByClient.get(client)?.get(scope) ?? null
+type ClientDiscoveryStore = {
+  cache: Map<string, CachedDiscovery>
+  inFlight: Map<string, Promise<void>>
+  listeners: Map<string, Set<() => void>>
 }
 
-function notifyScopeListeners(client: DiscoveryClient, scope: string): void {
-  const listeners = listenersByClient.get(client)?.get(scope)
-  if (!listeners) {
-    return
+// Keyed by RpcClient so retired clients are garbage collected and subscribers receive refreshes safely under React Compiler.
+const storeByClient = new WeakMap<DiscoveryClient, ClientDiscoveryStore>()
+
+function storeForClient(client: DiscoveryClient): ClientDiscoveryStore {
+  let store = storeByClient.get(client)
+  if (!store) {
+    store = { cache: new Map(), inFlight: new Map(), listeners: new Map() }
+    storeByClient.set(client, store)
   }
-  for (const listener of listeners) {
-    listener()
-  }
+  return store
+}
+
+function readCachedDiscovery(client: DiscoveryClient, scope: string): CachedDiscovery | null {
+  return storeByClient.get(client)?.cache.get(scope) ?? null
+}
+
+function notifyScopeListeners(store: ClientDiscoveryStore, scope: string): void {
+  store.listeners.get(scope)?.forEach((listener) => listener())
 }
 
 function subscribeCachedDiscovery(
@@ -46,16 +52,9 @@ function subscribeCachedDiscovery(
   scope: string,
   listener: () => void
 ): () => void {
-  let byScope = listenersByClient.get(client)
-  if (!byScope) {
-    byScope = new Map()
-    listenersByClient.set(client, byScope)
-  }
-  let listeners = byScope.get(scope)
-  if (!listeners) {
-    listeners = new Set()
-    byScope.set(scope, listeners)
-  }
+  const { listeners: byScope } = storeForClient(client)
+  const listeners = byScope.get(scope) ?? new Set<() => void>()
+  byScope.set(scope, listeners)
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -65,61 +64,59 @@ function subscribeCachedDiscovery(
   }
 }
 
+function setBoundedDiscoveryEntry(
+  store: ClientDiscoveryStore,
+  scope: string,
+  entry: CachedDiscovery
+): void {
+  store.cache.delete(scope)
+  store.cache.set(scope, entry)
+  while (store.cache.size > DISCOVERY_CACHE_MAX_ENTRIES) {
+    const oldest = store.cache.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    store.cache.delete(oldest)
+    notifyScopeListeners(store, oldest)
+  }
+}
+
 function writeCachedDiscovery(
   client: DiscoveryClient,
   scope: string,
   models: CatalogModel[]
 ): void {
-  let cache = discoveryCacheByClient.get(client)
-  if (!cache) {
-    cache = new Map()
-    discoveryCacheByClient.set(client, cache)
-  }
-  const previous = cache.get(scope)
-  const unchanged =
-    previous?.models !== null &&
-    previous?.models !== undefined &&
-    structuralValuesEqual(previous.models, models)
-  const retained = unchanged ? previous.models! : models
-  setBoundedScopeCacheEntry(
-    cache,
-    scope,
-    { models: retained, fetchedAt: Date.now() },
-    DISCOVERY_CACHE_MAX_ENTRIES
-  )
+  const store = storeForClient(client)
+  const previous = store.cache.get(scope)?.models ?? null
+  const unchanged = previous !== null && structuralValuesEqual(previous, models)
+  setBoundedDiscoveryEntry(store, scope, {
+    models: unchanged ? previous : models,
+    fetchedAt: Date.now()
+  })
   if (!unchanged) {
-    notifyScopeListeners(client, scope)
+    notifyScopeListeners(store, scope)
   }
 }
 
 function recordDiscoveryFailure(client: DiscoveryClient, scope: string): void {
-  let cache = discoveryCacheByClient.get(client)
-  if (!cache) {
-    cache = new Map()
-    discoveryCacheByClient.set(client, cache)
-  }
-  const previous = cache.get(scope)
+  const store = storeForClient(client)
+  const previous = store.cache.get(scope)
   // Keep any previously discovered list intact so a transient probe failure never drops the user's route.
-  setBoundedScopeCacheEntry(
-    cache,
-    scope,
-    {
-      models: previous?.models ?? null,
-      fetchedAt: previous?.fetchedAt ?? 0,
-      failedAt: Date.now()
-    },
-    DISCOVERY_CACHE_MAX_ENTRIES
-  )
+  setBoundedDiscoveryEntry(store, scope, {
+    models: previous?.models ?? null,
+    fetchedAt: previous?.fetchedAt ?? 0,
+    failedAt: Date.now()
+  })
 }
 
 function discoveryFresh(entry: CachedDiscovery | null, now: number): boolean {
   if (!entry) {
     return false
   }
-  if (entry.failedAt !== undefined && now - entry.failedAt < DISCOVERY_FAILURE_COOLDOWN_MS) {
-    return true
-  }
-  return entry.models !== null && now - entry.fetchedAt < DISCOVERY_CACHE_TTL_MS
+  return (
+    (entry.failedAt !== undefined && now - entry.failedAt < DISCOVERY_FAILURE_COOLDOWN_MS) ||
+    (entry.models !== null && now - entry.fetchedAt < DISCOVERY_CACHE_TTL_MS)
+  )
 }
 
 function runSharedDiscovery(
@@ -127,11 +124,7 @@ function runSharedDiscovery(
   scope: string,
   run: () => Promise<void>
 ): Promise<void> {
-  let inFlight = inFlightByClient.get(client)
-  if (!inFlight) {
-    inFlight = new Map()
-    inFlightByClient.set(client, inFlight)
-  }
+  const { inFlight } = storeForClient(client)
   const existing = inFlight.get(scope)
   if (existing) {
     return existing
@@ -217,7 +210,7 @@ export function useMobileNativeChatModelDiscovery(args: {
   hostId: string
   worktreeId: string
   enabled: boolean
-}): CatalogModel[] | null {
+}): { models: CatalogModel[] | null; demand: () => void } {
   const { client, agent, hostId, worktreeId, enabled } = args
   const discoveryAgent = agent ? optionCatalogAgent(agent) : null
   const scope = JSON.stringify([hostId, worktreeId, discoveryAgent])
@@ -231,7 +224,7 @@ export function useMobileNativeChatModelDiscovery(args: {
     [client, enabled, scope]
   )
   const cachedModels = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  useEffect(() => {
+  const demand = useCallback(() => {
     const catalog = discoveryAgent ? getAgentSessionOptionCatalog(discoveryAgent) : null
     if (!enabled || !client || !worktreeId || !discoveryAgent || !catalog) {
       return
@@ -243,5 +236,8 @@ export function useMobileNativeChatModelDiscovery(args: {
       fetchAndCacheDiscovery({ client, scope, worktreeId, discoveryAgent, catalog })
     )
   }, [client, discoveryAgent, enabled, scope, worktreeId])
-  return cachedModels
+  useEffect(() => {
+    demand()
+  }, [demand])
+  return { models: cachedModels, demand }
 }

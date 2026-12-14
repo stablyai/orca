@@ -50,20 +50,17 @@ describe('modelPickerSections', () => {
   })
 
   it('never folds provider-routed Claude models as legacy aliases', () => {
-    const sections = modelPickerSections({
-      agent: 'claude',
-      models: [
-        { id: 'claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5' },
-        { id: 'provider-a/claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5' },
-        { id: 'provider-b/claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5' }
-      ],
-      expanded: false
-    })
-    expect(sections.rows.map((row) => row.id)).toEqual([
+    const ids = [
       'claude-sonnet-5-5',
       'provider-a/claude-sonnet-5-5',
       'provider-b/claude-sonnet-5-5'
-    ])
+    ]
+    const sections = modelPickerSections({
+      agent: 'claude',
+      models: ids.map((id) => ({ id, resolvedModel: 'claude-sonnet-5-5' })),
+      expanded: false
+    })
+    expect(sections.rows.map((row) => row.id)).toEqual(ids)
     expect(sections.legacy).toBeNull()
   })
 

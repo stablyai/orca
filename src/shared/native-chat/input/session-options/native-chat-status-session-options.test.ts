@@ -100,101 +100,96 @@ it('keeps an effort the session reports while a chip model pick is still being s
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
 })
 
-it('disambiguates duplicate provider routes, preserves selected route across bare hook reports, and switches on explicit routes or restart', async () => {
+it('disambiguates duplicate provider routes, preserves selected routes safely, and applies deferred effort on discovery', async () => {
   const scopeKey = 'status-report-provider-routes'
+  const arn = 'arn:aws:bedrock:us-east-1:123:inference-profile/us.anthropic.claude-sonnet'
+  const sonnetOpts = claude.models[2].options
   const models = [
     { id: 'opus', label: 'Opus', options: claude.models[1].options },
-    { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', options: claude.models[2].options },
+    { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', options: sonnetOpts },
+    { id: 'claude-sonnet-5-5-20260601', label: 'Sonnet 5.5 (20260601)', options: sonnetOpts },
     {
       id: 'provider-a/claude-sonnet-5-5',
       label: 'Sonnet 5.5',
-      resolvedModel: 'claude-sonnet-5-5',
-      options: claude.models[2].options
+      resolvedModel: 'claude-sonnet-5-5-20260514',
+      options: sonnetOpts
     },
     {
       id: 'provider-b/claude-sonnet-5-5',
       label: 'Sonnet 5.5',
       resolvedModel: 'claude-sonnet-5-5',
-      options: claude.models[2].options
-    }
+      options: sonnetOpts
+    },
+    { id: 'bedrock/sonnet', label: 'Bedrock Sonnet', resolvedModel: arn, options: sonnetOpts },
+    { id: arn, label: 'Bedrock ARN', options: sonnetOpts }
   ]
   const memory: NativeChatStatusReportMemory = new Map()
   const dispatched: string[] = []
   const surface = createNativeChatPtySessionOptions({
     agent: 'claude',
     scopeKey,
-    initialModels: models,
     mode: 'live',
     modelLabel: 'Model',
     dispatchCommand: async (command) => {
       dispatched.push(command)
     }
   })!
-  const modelChoices = () => {
-    const kind = surface.getSnapshot().find((row) => row.id === 'model')?.kind
-    return kind?.type === 'select' ? kind.choices : []
-  }
-  const shownModel = () => {
-    const kind = surface.getSnapshot().find((row) => row.id === 'model')?.kind
+  const shown = (id: 'model' | 'effort') => {
+    const kind = surface.getSnapshot().find((row) => row.id === id)?.kind
     return kind?.type === 'select' ? kind.currentValue : undefined
   }
-  expect(modelChoices().map((choice) => [choice.value, choice.label])).toEqual([
-    ['opus', 'Opus'],
-    ['claude-sonnet-5-5', 'Sonnet 5.5 (claude-sonnet-5-5)'],
-    ['provider-a/claude-sonnet-5-5', 'Sonnet 5.5 (provider-a)'],
-    ['provider-b/claude-sonnet-5-5', 'Sonnet 5.5 (provider-b)']
-  ])
-
-  await surface.setOption('model', 'provider-b/claude-sonnet-5-5')
-  expect(dispatched).toEqual(['/model provider-b/claude-sonnet-5-5'])
-
-  const report = (model: string, sessionId = 'session-a', effort?: string) => {
+  const report = (model: string, sessionId = 'session-a', effort?: string, list = models) => {
     const reported = takeNativeChatStatusReport(
       memory,
       scopeKey,
       'claude',
       claude,
-      models,
+      list,
       { model, providerSession: { id: sessionId, ...(effort ? { effort } : {}) } },
-      shownModel()
+      shown('model')
     )
     if (reported) {
       surface.reportSessionOptions(reported.values, reported.forNewModel)
     }
   }
-  const shownEffort = () => {
-    const kind = surface.getSnapshot().find((row) => row.id === 'effort')?.kind
-    return kind?.type === 'select' ? kind.currentValue : undefined
-  }
-  // Bare upstream model id from the same session keeps the selected provider route.
+
+  // Pre-discovery unlisted route + effort: model applies now, effort applies once discovery makes it available.
+  report('provider-a/claude-sonnet-5-5', 'session-a', 'high', claude.models)
+  expect([shown('model'), shown('effort')]).toEqual(['provider-a/claude-sonnet-5-5', undefined])
+  surface.replaceModels(models)
+  report('provider-a/claude-sonnet-5-5', 'session-a', 'high', models)
+  expect([shown('model'), shown('effort')]).toEqual(['provider-a/claude-sonnet-5-5', 'high'])
+
+  // Duplicate provider labels disambiguate while keeping choice values intact.
+  const modelKind = surface.getSnapshot().find((row) => row.id === 'model')?.kind
+  expect(
+    modelKind?.type === 'select' && modelKind.choices.slice(0, 5).map((c) => [c.value, c.label])
+  ).toEqual([
+    ['opus', 'Opus'],
+    ['claude-sonnet-5-5', 'Sonnet 5.5 (claude-sonnet-5-5)'],
+    ['claude-sonnet-5-5-20260601', 'Sonnet 5.5 (20260601)'],
+    ['provider-a/claude-sonnet-5-5', 'Sonnet 5.5 (provider-a)'],
+    ['provider-b/claude-sonnet-5-5', 'Sonnet 5.5 (provider-b)']
+  ])
+
+  // Different dated release overrides prior route; bare upstream id preserves selected route.
+  report('claude-sonnet-5-5-20260601', 'session-a', 'high')
+  expect(shown('model')).toBe('claude-sonnet-5-5-20260601')
+  await surface.setOption('model', 'provider-b/claude-sonnet-5-5')
+  expect(dispatched).toEqual(['/model provider-b/claude-sonnet-5-5'])
   report('claude-sonnet-5-5', 'session-a', 'high')
-  expect(shownModel()).toBe('provider-b/claude-sonnet-5-5')
+  expect(shown('model')).toBe('provider-b/claude-sonnet-5-5')
 
-  // Even before discovery arrives (seed list only), a bare report never downgrades the cached route.
-  const seedReport = takeNativeChatStatusReport(
-    memory,
-    scopeKey,
-    'claude',
-    claude,
-    claude.models,
-    { model: 'claude-sonnet-5-5', providerSession: { id: 'session-a', effort: 'high' } },
-    shownModel()
-  )
-  expect(seedReport).toBeNull()
-  expect(shownModel()).toBe('provider-b/claude-sonnet-5-5')
-
-  // Picking a different model (opus) must not be reverted by the stale bare (or dated) sonnet report when effort changes.
+  // Stale bare/dated reports never revert a newer pick (opus) when effort changes.
   await surface.setOption('model', 'opus')
   report('claude-sonnet-5-5', 'session-a', 'low')
-  expect([shownModel(), shownEffort()]).toEqual(['opus', 'low'])
   report('claude-sonnet-5-5-20260514', 'session-a', 'medium')
-  expect([shownModel(), shownEffort()]).toEqual(['opus', 'medium'])
+  expect([shown('model'), shown('effort')]).toEqual(['opus', 'medium'])
 
-  // An explicit different provider route switches immediately.
-  report('provider-a/claude-sonnet-5-5', 'session-a', 'medium')
-  expect(shownModel()).toBe('provider-a/claude-sonnet-5-5')
-
-  // A restarted session resets instead of inheriting the previous session's route.
+  // Exact Bedrock ARN report selects the ARN row instead of sticking to a prior alias, and session restart resets.
+  await surface.setOption('model', 'bedrock/sonnet')
+  report(arn, 'session-a', 'medium')
+  expect(shown('model')).toBe(arn)
   report('claude-sonnet-5-5', 'session-b', 'medium')
-  expect(shownModel()).toBe('claude-sonnet-5-5')
+  expect(shown('model')).toBe('claude-sonnet-5-5')
 })

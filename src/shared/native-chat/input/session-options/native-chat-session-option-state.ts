@@ -199,26 +199,20 @@ function routeSuffixes(id: string): string[] {
   return suffixes
 }
 
-function stripReleaseDateSuffix(id: string): string {
-  return id.replace(/-\d{8}$/, '')
-}
-
-function hasReleaseDateSuffix(id: string): boolean {
-  return /-\d{8}$/.test(id)
-}
+const RELEASE_DATE_SUFFIX = /-\d{8}$/
+const isBedrockArn = (id: string): boolean => /^arn:/i.test(id)
 
 function matchesUndatedOrExact(candidateBase: string, reportedBase: string): boolean {
-  if (candidateBase === reportedBase) {
-    return true
-  }
   return (
-    !hasReleaseDateSuffix(candidateBase) && stripReleaseDateSuffix(reportedBase) === candidateBase
+    candidateBase === reportedBase ||
+    (!RELEASE_DATE_SUFFIX.test(candidateBase) &&
+      reportedBase.replace(RELEASE_DATE_SUFFIX, '') === candidateBase)
   )
 }
 
 /** True when a bare hook report (e.g. claude-sonnet-5-5) matches an already-selected provider route. */
 function selectedRouteMatchesBareReport(selected: CatalogModel, reported: string): boolean {
-  if (!selected.id.includes('/')) {
+  if (!selected.id.includes('/') || isBedrockArn(selected.id) || isBedrockArn(reported)) {
     return false
   }
   const reportedLower = reported.toLowerCase()
@@ -228,6 +222,14 @@ function selectedRouteMatchesBareReport(selected: CatalogModel, reported: string
     const resolvedBase = baseModelId(selected.resolvedModel)
     if (resolvedLower === reportedLower || matchesUndatedOrExact(resolvedBase, reportedBase)) {
       return true
+    }
+    if (
+      RELEASE_DATE_SUFFIX.test(resolvedBase) &&
+      RELEASE_DATE_SUFFIX.test(reportedBase) &&
+      resolvedBase.replace(RELEASE_DATE_SUFFIX, '') ===
+        reportedBase.replace(RELEASE_DATE_SUFFIX, '')
+    ) {
+      return false
     }
   }
   const idLower = selected.id.toLowerCase()
@@ -256,13 +258,14 @@ export function matchNativeChatCatalogModelId(
   const exactCase = catalog.models.find((model) => model.id === trimmed)
   const exactFold =
     exactCase ?? catalog.models.find((model) => model.id.toLowerCase() === normalized)
-  const isExplicitRoute = trimmed.includes('/') && !/^arn:/i.test(trimmed)
+  const isArn = isBedrockArn(trimmed)
+  const isExplicitRoute = trimmed.includes('/') && !isArn
   // An explicit provider route in the report always wins over any prior selection.
   if (isExplicitRoute && exactFold) {
     return exactFold.id
   }
   // Preserve an already-selected provider route (listed or unlisted/pre-discovery) when the hook reports only its bare upstream model id.
-  if (!isExplicitRoute && options?.selectedId) {
+  if (!isExplicitRoute && !isArn && options?.selectedId) {
     const selected = catalog.models.find((model) => model.id === options.selectedId) ?? {
       id: options.selectedId,
       label: options.selectedId,
