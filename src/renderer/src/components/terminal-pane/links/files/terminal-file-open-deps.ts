@@ -1,5 +1,6 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import { captureWorktreeCreationGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -38,6 +39,10 @@ export type TerminalFileOpenDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Explicit terminal opt-in: guard editor open across pending and canceled worktree creation. */
+  guardWorktreeCreation?: boolean
+  /** Pre-captured generation from a terminal click before async path probing. */
+  terminalCreationGeneration?: number
 }
 
 /** A terminal whose workspace host no single owner names: refused, never read as this computer's. */
@@ -111,4 +116,30 @@ export async function statConfinedFile(
     return null
   }
   return { isDirectory: false, escapesWorktree: false }
+}
+
+/** Undefined for unguarded/non-editor routes; null rejects captures made while creation is visible. */
+export function captureTerminalEditorCreationGeneration(
+  deps: Pick<
+    TerminalFileOpenDeps,
+    | 'openWithSystemDefault'
+    | 'downloadOnly'
+    | 'explicitDestination'
+    | 'browserDestination'
+    | 'openInSourceGroupSurface'
+    | 'guardWorktreeCreation'
+    | 'terminalCreationGeneration'
+  >
+): number | null | undefined {
+  if (
+    deps.openWithSystemDefault === true ||
+    deps.downloadOnly === true ||
+    deps.explicitDestination === 'orca-browser' ||
+    deps.browserDestination !== undefined ||
+    deps.openInSourceGroupSurface === 'browser' ||
+    (deps.guardWorktreeCreation !== true && deps.terminalCreationGeneration === undefined)
+  ) {
+    return undefined
+  }
+  return deps.terminalCreationGeneration ?? captureWorktreeCreationGeneration()
 }

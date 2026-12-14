@@ -89,7 +89,8 @@ function TerminalImageChip({
   const name = image.pasted
     ? t('terminal.recentImages.pasted', 'Pasted image')
     : basename(image.path)
-  const open = (): void => openDetectedFilePath(image.path, null, null, location)
+  const open = (): void =>
+    openDetectedFilePath(image.path, null, null, { ...location, guardWorktreeCreation: true })
   const [previewOpen, setPreviewOpen] = useState(false)
   useEffect(() => {
     if (!previewOpen) {

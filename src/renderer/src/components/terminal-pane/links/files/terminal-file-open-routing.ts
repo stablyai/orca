@@ -4,10 +4,7 @@ import {
   downloadRemoteTerminalFolder
 } from './terminal-remote-file-download-open'
 import { useAppStore } from '@/store/index'
-import {
-  activateAndRevealWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   resolveKnownWorktreeRootPathLink,
   terminalFileSourceHost
@@ -33,7 +30,7 @@ import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-o
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
-import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
+import { activateAndOpenLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
@@ -41,6 +38,7 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  captureTerminalEditorCreationGeneration,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   statConfinedFile,
@@ -55,6 +53,10 @@ export function openDetectedFilePath(
 ): void {
   const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
+  const capturedCreationGeneration = captureTerminalEditorCreationGeneration(deps)
+  if (capturedCreationGeneration === null) {
+    return
+  }
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
@@ -288,25 +290,8 @@ export function openDetectedFilePath(
       escapesWorktree: statResult.escapesWorktree
     })
 
-    if (
-      explicitGroupRequest &&
-      !isExplicitEditorScopeKept(linkIntent, targetWorktreeId, targetExecutionHostId, clientLocal)
-    ) {
-      // Why: refuse before activating the destination or touching editor state.
-      refuseExplicitNonEditorRoute()
-      return
-    }
-
-    if (targetWorktreeId) {
-      // Route by workspace shape and resolved host: folder keys are valid and worktree ids can repeat across hosts.
-      activateAndRevealWorkspace(targetWorktreeId, {
-        providesInitialSurface: true,
-        executionHostId: targetExecutionHostId
-      })
-    }
-
-    const opened = openLinkedFileInEditor(
-      {
+    activateAndOpenLinkedFileInEditor({
+      file: {
         filePath: mappedFilePath,
         relativePath,
         worktreeId: targetWorktreeId || '',
@@ -321,12 +306,15 @@ export function openDetectedFilePath(
           ? { externalSshTargetId: fileContext.connectionId }
           : {})
       },
+      targetWorktreeId,
+      targetExecutionHostId,
+      clientLocal,
+      explicitGroupRequest,
       linkIntent,
-      { line, column },
-      isCurrentRequest
-    )
-    if (opened === null) {
-      refuseExplicitNonEditorRoute()
-    }
+      position: { line, column },
+      capturedCreationGeneration,
+      isCurrentRequest,
+      refuseExplicitNonEditorRoute
+    })
   })()
 }
