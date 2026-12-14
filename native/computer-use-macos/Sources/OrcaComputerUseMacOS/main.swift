@@ -985,9 +985,10 @@ final class Provider {
             .map { index, window -> [String: Any] in
                 let candidate = window.candidate
                 // Why: an other-Space window's element comes from the inventory; the app's window list leaves it out.
-                let accessibilityTitle = window.element.flatMap { stringAttribute($0, kAXTitleAttribute as String) }
+                let title: String = candidate.title
+                    ?? window.element.flatMap { stringAttribute($0, kAXTitleAttribute as String) }
                     ?? accessibilityTitles[candidate.windowId]
-                let title: String = candidate.title ?? accessibilityTitle ?? ""
+                    ?? ""
                 return [
                     "index": index,
                     "app": [
