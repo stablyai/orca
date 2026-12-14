@@ -7,7 +7,8 @@ import { makeRepo, makeWorktree } from '../worktree-jump/worktree-jump-palette-t
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   buildCmdJQuickActionContext,
-  getCurrentWorkspaceActionAvailability
+  getCurrentWorkspaceActionAvailability,
+  resolveActiveProjectClaim
 } from './quick-action-context'
 
 const repo = makeRepo()
@@ -111,4 +112,76 @@ it('skips runtime-owned SSH targets and still reads ordinary direct SSH state', 
       readQuickActionSshStatus({ ...state, repos: [{ ...repo, connectionId }] })
     )
   ).toEqual([null, 'connected', 'disconnected'])
+})
+
+it('keeps a remote workspace on its execution host when building the project window claim', () => {
+  const remoteRepo = { ...repo, executionHostId: 'ssh:target' as const }
+  const remoteWorktree = makeWorktree(worktreeId, 'Remote workspace', { hostId: 'ssh:target' })
+  expect(resolveActiveProjectClaim({ repos: [remoteRepo] }, remoteWorktree)).toEqual({
+    kind: 'project',
+    hostId: 'ssh:target',
+    repoId: repo.id
+  })
+})
+
+it('uses the repo host for a workspace bridged through a paired server', () => {
+  const bridgedRepo = { ...repo, executionHostId: 'runtime:paired' as const }
+  const bridgedWorktree = makeWorktree(worktreeId, 'Bridged workspace', {
+    hostId: 'ssh:target',
+    runtimeOwnerEnvironmentId: 'paired'
+  })
+  expect(resolveActiveProjectClaim({ repos: [bridgedRepo] }, bridgedWorktree)).toEqual({
+    kind: 'project',
+    hostId: 'runtime:paired',
+    repoId: repo.id
+  })
+})
+
+it('uses runtimeOwnerEnvironmentId to pick one of several runtime repo registrations', () => {
+  const hubARepo = { ...repo, executionHostId: 'runtime:hubA' as const }
+  const hubBRepo = { ...repo, executionHostId: 'runtime:hubB' as const }
+  const bridgedWorktree = makeWorktree(worktreeId, 'Bridged workspace', {
+    hostId: 'ssh:target',
+    runtimeOwnerEnvironmentId: 'hubB'
+  })
+  expect(resolveActiveProjectClaim({ repos: [hubARepo, hubBRepo] }, bridgedWorktree)).toEqual({
+    kind: 'project',
+    hostId: 'runtime:hubB',
+    repoId: repo.id
+  })
+})
+
+it('matches a single paired-server repo when the worktree has no runtime owner recorded', () => {
+  const bridgedRepo = { ...repo, executionHostId: 'runtime:paired' as const }
+  const bridgedWorktree = makeWorktree(worktreeId, 'Bridged workspace', { hostId: 'ssh:target' })
+  expect(resolveActiveProjectClaim({ repos: [bridgedRepo] }, bridgedWorktree)).toEqual({
+    kind: 'project',
+    hostId: 'runtime:paired',
+    repoId: repo.id
+  })
+})
+
+it('does not invent a project claim when the repo is not loaded', () => {
+  expect(
+    resolveActiveProjectClaim({ repos: [] }, makeWorktree(worktreeId, 'Missing repo'))
+  ).toBeNull()
+})
+
+it('builds the context claim from the workspace host when activeRepoId differs and twin repos share an id', () => {
+  const localWorktree = makeWorktree(worktreeId, 'Local workspace')
+  const remoteWorktree = makeWorktree(worktreeId, 'Remote workspace', { hostId: 'ssh:target' })
+  const localRepo = { ...repo, executionHostId: 'local' as const }
+  const remoteRepo = { ...repo, executionHostId: 'ssh:target' as const }
+  const context = buildQuickActionContext({
+    repos: [localRepo, remoteRepo],
+    worktreesByRepo: { [repo.id]: [localWorktree, remoteWorktree] },
+    activeRepoId: 'imported-repo',
+    activeWorkspaceExecutionHostId: 'ssh:target'
+  })
+  expect(context.activeWorktree?.displayName).toBe('Remote workspace')
+  expect(context.activeProjectClaim).toEqual({
+    kind: 'project',
+    hostId: 'ssh:target',
+    repoId: repo.id
+  })
 })

@@ -1,7 +1,17 @@
 import { translate } from '@/i18n/i18n'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  findFirstIndexedWorktree,
+  findIndexedWorktreeOwnerForHost
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
+import type { ProjectWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import {
   canRunNativeChatSplitTarget,
   resolveActiveNativeChatSplitTarget,
@@ -24,6 +34,7 @@ export type CmdJUnavailableReason =
   | 'no-active-group'
   | 'no-active-chat'
   | 'client-action-unsupported'
+  | 'project-window-unavailable'
 
 export type CmdJQuickActionAvailability =
   | { available: true }
@@ -43,6 +54,8 @@ export type CmdJQuickActionContext = {
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
   activeGroupId: string | null
+  /** The active project as a window claim, so the palette can pop it out like the sidebar can. */
+  activeProjectClaim: ProjectWindowClaim | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
   openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
@@ -148,6 +161,36 @@ export function getCurrentWorkspaceActionAvailability(
   return { available: true }
 }
 
+/** Match the sidebar's project claim: the workspace host's repo row and its execution host. */
+export function resolveActiveProjectClaim(
+  state: Pick<AppState, 'repos'>,
+  activeWorktree: Worktree | null
+): ProjectWindowClaim | null {
+  if (!activeWorktree?.repoId) {
+    return null
+  }
+  const candidates = state.repos.filter((repo) => repo.id === activeWorktree.repoId)
+  const executionHostId =
+    getPaletteWorktreeExecutionHostId(activeWorktree) ?? LOCAL_EXECUTION_HOST_ID
+  let repo =
+    candidates.find((candidate) => getRepoExecutionHostId(candidate) === executionHostId) ?? null
+  if (
+    !repo &&
+    !activeWorktree.runtimeOwnerEnvironmentId?.trim() &&
+    parseExecutionHostId(executionHostId)?.kind === 'ssh'
+  ) {
+    const pairedRepos = candidates.filter(
+      (candidate) => parseExecutionHostId(getRepoExecutionHostId(candidate))?.kind === 'runtime'
+    )
+    if (pairedRepos.length === 1) {
+      repo = pairedRepos[0]
+    }
+  }
+  return repo
+    ? { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: activeWorktree.repoId }
+    : null
+}
+
 export function buildCmdJQuickActionContext(args: {
   state: AppState
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
@@ -160,16 +203,22 @@ export function buildCmdJQuickActionContext(args: {
   openAddQuickCommand: () => void
 }): CmdJQuickActionContext {
   const activeWorktreeId = args.state.activeWorktreeId
+  const worktreesByRepo = selectWorktreesByRepo(args.state)
   const activeWorktree = activeWorktreeId
-    ? (findFirstIndexedWorktree(selectWorktreesByRepo(args.state), activeWorktreeId) ?? null)
+    ? ((args.state.activeWorkspaceExecutionHostId
+        ? findIndexedWorktreeOwnerForHost(
+            worktreesByRepo,
+            activeWorktreeId,
+            args.state.activeWorkspaceExecutionHostId
+          )
+        : findFirstIndexedWorktree(worktreesByRepo, activeWorktreeId)) ?? null)
     : null
   const activeGroupId = resolveCmdJActiveGroupId(
     args.state,
     activeWorktreeId,
     args.activeGroupSnapshot
   )
-  const isLoading =
-    args.state.repos.length > 0 && Object.keys(selectWorktreesByRepo(args.state)).length === 0
+  const isLoading = args.state.repos.length > 0 && Object.keys(worktreesByRepo).length === 0
   const runtimeMode =
     (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ &&
     args.state.settings?.activeRuntimeEnvironmentId?.trim()
@@ -194,6 +243,7 @@ export function buildCmdJQuickActionContext(args: {
     runtimeMode,
     managedBrowserCreationEnabled,
     activeGroupId,
+    activeProjectClaim: resolveActiveProjectClaim(args.state, activeWorktree),
     openNewBrowserTab: args.openNewBrowserTab,
     openBrowserUrl: args.openBrowserUrl,
     openNewMarkdownFile: args.openNewMarkdownFile,
@@ -253,6 +303,12 @@ export function getUnavailableQuickActionMessage(
       return translate(
         'auto.components.cmdJ.quickActionUnavailable.clientUnsupported',
         'Can’t run “{{action}}” — this client and runtime do not support it.',
+        options
+      )
+    case 'project-window-unavailable':
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.projectWindowUnavailable',
+        'Can’t run “{{action}}” — this project can’t be moved to its own window.',
         options
       )
   }
