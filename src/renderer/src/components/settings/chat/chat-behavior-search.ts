@@ -3,6 +3,7 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import { getPinBotQuestionsEntry } from './chat-pin-bot-questions-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
 
@@ -155,6 +156,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  pinBotQuestions: getPinBotQuestionsEntry(),
   linkPreviews: {
     targetSectionId: 'chat-link-previews',
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),

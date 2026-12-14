@@ -14,9 +14,14 @@ import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-d
 import {
   botItemReplyTargetKey,
   putBackBotItemReplyTarget,
-  sessionBotItemReplyTargets
+  sessionBotItemReplyTargets,
+  startBotItemReplyDraft
 } from '../../../../../shared/bots/bot-item-reply-target'
-import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
+import {
+  botItemCommentDraftScope,
+  botItemReplyTargetDrafts,
+  returnBotItemCommentDraft
+} from './bot-item-comment-draft'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
@@ -549,4 +554,59 @@ it("editing a picked line's answer keeps that line named", () => {
     updateNativeChatComposerDraft(botItemCommentDraftScope(bot, uid), { text: 'Yes ' }, 'immediate')
   })
   expect(hook.result.current.waitingLine?.id).toBe(`${PAIR.id}:1`)
+})
+
+describe('a view with no comment box (the pinned question)', () => {
+  const view = (uid: string, { item, events }: View, hasBox: boolean) =>
+    renderHook(() =>
+      useBotItemQuestionSteps(bot, { ...item, uid }, events, () => {}, [], true, hasBox)
+    )
+  const type = (uid: string): void =>
+    updateNativeChatComposerDraft(botItemCommentDraftScope(bot, uid), { text: 'w' }, 'immediate')
+
+  it('never moves the target of a draft in the box, however old its own read', () => {
+    const uid = 'boxless-stale'
+    const box = view(uid, { item: needsYou(B), events: [A, B] }, true)
+    act(() => type(uid))
+    view(uid, { item: needsYou(A), events: [A] }, false)
+    expect(box.result.current.waitingLine?.eventId).toBe(B.id)
+  })
+
+  it('keeps the words it moves to the box on its question, for a box opened after', () => {
+    const uid = 'boxless-moves'
+    const pinned = view(uid, { item: needsYou(A), events: [A] }, false)
+    act(() => {
+      pinned.result.current.answerWaiting()
+      type(uid)
+      startBotItemReplyDraft(botItemReplyTargetDrafts, botItemCommentDraftScope(bot, uid))
+    })
+    pinned.unmount()
+    expect(
+      view(uid, { item: needsYou(A), events: [A] }, true).result.current.waitingLine?.eventId
+    ).toBe(A.id)
+  })
+
+  it('keeps a restored answer on its line, bound after its words moved to the box', () => {
+    const uid = 'boxless-restore'
+    const pair = { item: needsYou(PAIR), events: [PAIR] }
+    const pinned = view(uid, pair, false)
+    // A held answer's order: its words go to the box, then the step binds its line.
+    act(() => {
+      type(uid)
+      startBotItemReplyDraft(botItemReplyTargetDrafts, botItemCommentDraftScope(bot, uid))
+      pinned.result.current.steps!.bind(1)
+    })
+    pinned.unmount()
+    expect(view(uid, pair, true).result.current.waitingLine?.id).toBe(`${PAIR.id}:1`)
+  })
+
+  it('binds its question for a draft already in the box, with no words to move', () => {
+    const uid = 'boxless-existing-draft'
+    type(uid)
+    const asked = { item: needsYou(A), events: [A] }
+    const pinned = view(uid, asked, false)
+    act(() => pinned.result.current.answerWaiting())
+    pinned.unmount()
+    expect(view(uid, asked, true).result.current.waitingLine?.eventId).toBe(A.id)
+  })
 })

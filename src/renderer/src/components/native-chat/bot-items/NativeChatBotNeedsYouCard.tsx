@@ -40,9 +40,7 @@ function NeedsYouRow({
   return (
     <div data-bot-needs-you="" className="flex items-center gap-2 py-1">
       {waiting ? (
-        <span className="shrink-0 rounded-full bg-agent-question/[0.12] px-1.5 py-px text-xs font-medium text-agent-question-text dark:text-agent-question">
-          {t('components.native-chat.needsYou.tag', 'Needs you')}
-        </span>
+        <NativeChatNeedsYouTag />
       ) : (
         <span className="flex shrink-0 items-center gap-1 py-px text-xs text-muted-foreground">
           {/* A newer ask holds the orange tag; this one's dot stays grey. */}
@@ -67,6 +65,20 @@ function NeedsYouRow({
         <NativeChatEventOpenButton name={openLabel} onOpen={openItem} />
       )}
     </div>
+  )
+}
+
+export function NativeChatNeedsYouTag({ className }: { className?: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span
+      className={cn(
+        'shrink-0 rounded-full bg-agent-question/[0.12] px-1.5 py-px text-xs font-medium text-agent-question-text dark:text-agent-question',
+        className
+      )}
+    >
+      {t('components.native-chat.needsYou.tag', 'Needs you')}
+    </span>
   )
 }
 
