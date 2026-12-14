@@ -3,12 +3,14 @@ import { Pressable, Text, type PressableProps, type StyleProp, type TextStyle } 
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
+import { useAgentSpinnerActive } from './agent-spinner-visibility'
 
 /** An agent's age as words; its reader redraws when the words change, not on every 30 s tick. */
 function useAgentAge(at: number): string {
   const t = useMobileTranslation()
   const select = useCallback((now: number) => (at > 0 ? formatTimeAgo(at, now, t) : ''), [at, t])
-  return useSharedNowSnapshot(30_000, select, at > 0)
+  const active = useAgentSpinnerActive()
+  return useSharedNowSnapshot(30_000, select, active && at > 0)
 }
 
 /** An agent row's age: the only part of a row the 30 s clock redraws. */

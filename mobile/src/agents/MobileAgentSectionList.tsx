@@ -33,7 +33,8 @@ import {
 import { MobileAgentListRow, WORKER_INDENT, type AgentListRowHandlers } from './MobileAgentListRows'
 import {
   AgentRowVisibilityContext,
-  useAgentListViewability
+  useAgentListViewability,
+  useAgentSpinnerActive
 } from './presentation/agent-spinner-visibility'
 
 const sameNow = (now: number) => now
@@ -189,8 +190,8 @@ export function MobileAgentSectionList(props: {
         ListEmptyComponent={props.empty ?? undefined}
         ListFooterComponent={groupsMore}
         initialNumToRender={12}
-        maxToRenderPerBatch={12}
-        windowSize={7}
+        maxToRenderPerBatch={10}
+        windowSize={5}
         // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
         removeClippedSubviews={false}
         stickySectionHeadersEnabled={false}
@@ -271,7 +272,8 @@ function AgentSectionHeading(props: {
   const { entry } = props
   const { section } = entry
   // Only a last-seen computer's header names an age, so only it ticks with the clock.
-  const now = useSharedNowSnapshot(30_000, sameNow, section.lastSeen?.at !== undefined)
+  const active = useAgentSpinnerActive()
+  const now = useSharedNowSnapshot(30_000, sameNow, active && section.lastSeen?.at !== undefined)
   const desktop = useHostDisplay(props.host).title
   const needYou =
     entry.needsYou === 1

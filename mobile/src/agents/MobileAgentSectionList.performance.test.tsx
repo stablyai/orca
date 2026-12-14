@@ -7,6 +7,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RowText from './agent-list-row-text'
 import { agentListPreview } from './agent-list-row-text'
+import { AgentSpinnerActiveContext } from './presentation/agent-spinner-visibility'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
 import { largeAgentListInput, LARGE_LIST_NOW } from './test-support/large-agent-list-fixture'
 import type { MobileHomeData } from '../home/use-mobile-home-data'
@@ -157,13 +158,17 @@ function homeData(now: number): MobileHomeData {
   } as unknown as MobileHomeData
 }
 
-const tab = (data: MobileHomeData) =>
-  createElement(MobileHomeAgentsTab, {
-    data,
-    handlers,
-    active: true,
-    onBarHeightChange: () => {}
-  })
+const tab = (data: MobileHomeData, active = true) =>
+  createElement(
+    AgentSpinnerActiveContext,
+    { value: active },
+    createElement(MobileHomeAgentsTab, {
+      data,
+      handlers,
+      active,
+      onBarHeightChange: () => {}
+    })
+  )
 
 function root() {
   if (!renderer) {
@@ -205,4 +210,9 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks',
   expect(vi.mocked(agentListPreview).mock.calls.length - rowRenders).toBe(0)
   // Yet the spoken ages move on: each newest row's age reads a minute more.
   expect(spokenLabels()).not.toEqual(spokenBefore)
+
+  // Hidden Home tabs stay mounted but must release the shared age clock.
+  expect(vi.getTimerCount()).toBe(1)
+  act(() => renderer?.update(tab(homeData(LARGE_LIST_NOW + 60_000), false)))
+  expect(vi.getTimerCount()).toBe(0)
 })
