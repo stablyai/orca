@@ -1,8 +1,10 @@
-import { getEventListeners } from 'node:events'
+import { getEventListeners, once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
+import { spawnProcess } from '@orca/process-host'
+import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const spawnHook: {
@@ -21,7 +23,11 @@ vi.mock('@orca/process-host', async (importOriginal) => {
   }
 })
 
-import { holdThreadLockFolders, sweepCodexThreadLockFolder } from './codex-thread-writer-locks'
+import {
+  holdThreadLockFolders,
+  startCodexThreadLockProbe,
+  sweepCodexThreadLockFolder
+} from './codex-thread-writer-locks'
 
 const MINE = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
 const OTHER = '0199a1b3-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
@@ -73,6 +79,52 @@ describe('holdThreadLockFolders', () => {
 })
 
 describe('sweepCodexThreadLockFolder', () => {
+  it.runIf(process.platform === 'win32')(
+    'waits for a native writer and leaves other threads alone',
+    async () => {
+      const heldPath = join(locks, `${MINE}.lock`)
+      const unrelatedPath = join(locks, `${OTHER}.lock`)
+      writeFileSync(unrelatedPath, '')
+      const probe = (mode: 'check' | 'wait') =>
+        startCodexThreadLockProbe([locks], false, [], undefined, [MINE], {
+          windowsWriterProbe: mode
+        })
+      await expect(probe('check')).resolves.toEqual({ answer: 'idle' })
+      const writer = spawnProcess({
+        program: windowsPowerShellPath(),
+        args: [
+          '-NoLogo',
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          "$f = [IO.File]::Open($env:ORCA_QA_LOCK, 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $f.Lock(0, 1); [Console]::WriteLine('held'); [void][Console]::ReadLine(); $f.Dispose()"
+        ],
+        env: { ...process.env, ORCA_QA_LOCK: heldPath },
+        stdio: 'pipe'
+      })
+      const closed = once(writer, 'close')
+      try {
+        const firstOutput = await Promise.race([once(writer.stdout, 'data'), closed])
+        expect(String(firstOutput[0]).trim()).toBe('held')
+        await expect(probe('check')).resolves.toEqual({ answer: 'held' })
+        await expect(probe('wait')).resolves.toBeNull()
+        expect(existsSync(heldPath)).toBe(true)
+
+        // Release only once the second probe has started.
+        spawnHook.onChild = () => writer.stdin.end('\n')
+        await expect(probe('wait')).resolves.toEqual({ answer: 'idle' })
+        expect(existsSync(heldPath)).toBe(false)
+        expect(existsSync(unrelatedPath)).toBe(true)
+      } finally {
+        if (writer.exitCode === null) {
+          writer.kill()
+        }
+        await closed
+      }
+    },
+    25_000
+  )
+
   it('removes the abort listener when reading from the helper stdout stream rejects', async () => {
     const controller = new AbortController()
     spawnHook.onChild = (child) => {

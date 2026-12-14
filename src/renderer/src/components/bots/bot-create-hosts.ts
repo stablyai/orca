@@ -157,6 +157,8 @@ export type BotCreateHostChoice = {
   wslSetup: BotWslSetup
   /** That setup still runs (or failed): no bot can be made until a computer is settled. */
   busy: boolean
+  /** The owner explicitly picked a different host from the starting default (or started a WSL setup). */
+  dirty?: boolean
   reset: () => void
 }
 
@@ -224,7 +226,8 @@ export function useBotCreateHost(
   // Null follows the starting host: `initialHostId`, else the default one.
   const [picked, setHostId] = useState<ExecutionHostId | null>(null)
   const startHost = useBotCreateDefaultHost(hosts, open)
-  const hostId = picked ?? initialHostId ?? startHost.hostId
+  const defaultHostId = initialHostId ?? startHost.hostId
+  const hostId = picked ?? defaultHostId
   // The pick a WSL setup started from, given back when that setup is cancelled.
   const pickedBeforeSetup = useRef<ExecutionHostId | null>(null)
   const pickAddedWslHost = useCallback(
@@ -288,6 +291,7 @@ export function useBotCreateHost(
       }
     },
     busy: wslSetup.state.phase !== 'idle' || Boolean(host.sleeping || host.waking),
+    dirty: (picked !== null && picked !== defaultHostId) || wslSetup.state.phase !== 'idle',
     reset: () => {
       wslSetup.finish()
       wakes.reset()

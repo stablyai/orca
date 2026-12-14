@@ -33,7 +33,7 @@ import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
-import { usePageOpenTarget } from './routing/page-open-target'
+import { stripOpenIntentParam, usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
 import { useShellBanner } from './session/use-shell-update-check'
 import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
@@ -66,7 +66,6 @@ import {
   pageFaultSummary
 } from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
-import { leaveHostRoute } from '../host-route-exit'
 
 // Do not promise a retry: the shell schedules no second update attempt.
 const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
@@ -165,7 +164,11 @@ export function MobileWebShellScreen({
     readWorkspaceKey
   } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Create the media registry before the bridge; staged files belong to this page session.
-  const serveDeviceVerb = useNativeDeviceVerbs(readySessionId, hostId)
+  const serveDeviceVerb = useNativeDeviceVerbs(
+    readySessionId,
+    hostId,
+    routeGrants.includes('native.media.skipped')
+  )
   const serveHostFile = useNativeHostFileVerbs(hostId, readySessionId)
   const serveImageAction = useNativeImageActions(readySessionId)
   // Read the shell's storage for this host.
@@ -285,7 +288,7 @@ export function MobileWebShellScreen({
     onPageLocation: (href) => {
       openTarget.recordLocation(href)
       return onPageLocation === undefined
-        ? holdPageLocation(href, ownsHostArea)
+        ? holdPageLocation(stripOpenIntentParam(href), ownsHostArea)
         : onPageLocation(href)
     },
     // A newer build swaps in only on a resume where the page has nothing to lose (no draft, upload or open sheet).
@@ -372,7 +375,10 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        onBackToHosts={() => leaveHostRoute(router)}
+        // Pop one level when possible; fall back to Home on cold deep-link entry.
+        onBackToHosts={() =>
+          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
+        }
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />

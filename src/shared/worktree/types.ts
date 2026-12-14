@@ -168,6 +168,8 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** Owning bot stamped by the host at create or Hand to bot; missing means legacy/non-bot. */
+  botOwner?: WorkspaceBotOwner
   /** Multi-repo TaskFolder root directory when created from a multi-member Project. */
   taskFolderId?: string
   taskFolderRoot?: string
@@ -187,6 +189,15 @@ export type CliWorkspaceProvenance = {
 export type WorkspaceCreatorProvenance =
   | { kind: 'host' }
   | { kind: 'paired-device'; deviceId: string }
+
+/** Durable bot ownership stamped on the workspace record by its owning host. */
+export type WorkspaceBotOwner = {
+  installationId: string
+  botId: string
+  how: 'created' | 'handed-over'
+  /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
+  released?: true
+}
 
 export type AutomationWorkspaceProvenance = {
   kind: 'created-by-automation'

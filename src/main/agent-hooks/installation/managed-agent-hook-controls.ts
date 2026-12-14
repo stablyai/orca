@@ -242,14 +242,16 @@ export async function removeManagedAgentHooksAsync(
   )
 }
 
-export function getManagedAgentHookStatuses(): AgentHookInstallStatus[] {
-  return MANAGED_AGENT_HOOK_STATUS_READERS.map(([agent, getStatus]) => {
-    try {
-      return getStatus()
-    } catch (error) {
-      return errorStatus(agent, error)
-    }
-  })
+export async function getManagedAgentHookStatuses(): Promise<AgentHookInstallStatus[]> {
+  return await Promise.all(
+    MANAGED_AGENT_HOOK_STATUS_READERS.map(async ([agent, getStatus]) => {
+      try {
+        return await getStatus()
+      } catch (error) {
+        return errorStatus(agent, error)
+      }
+    })
+  )
 }
 
 export async function applyAgentStatusHooksEnabled(
@@ -259,7 +261,7 @@ export async function applyAgentStatusHooksEnabled(
 ): Promise<AgentHookInstallStatus[]> {
   if (!enabled) {
     return options.keepSharedEntries
-      ? getManagedAgentHookStatuses()
+      ? await getManagedAgentHookStatuses()
       : await removeManagedAgentHooks({
           agents: options.agents,
           launchSettings: settings ?? undefined

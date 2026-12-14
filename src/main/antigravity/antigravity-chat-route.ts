@@ -183,6 +183,7 @@ export function noteAntigravityAgySignedIn(
       shown.flow.phase === 'cancelled')
   if (shown.auth !== 'signedIn' || settledFailure) {
     antigravityChatSignIn.set({
+      ...shown,
       auth: 'signedIn',
       flow: settledFailure ? null : shown.flow
     })

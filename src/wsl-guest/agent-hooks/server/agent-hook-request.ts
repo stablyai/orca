@@ -141,6 +141,12 @@ export async function handleRelayHookRequest(
     }
     if (source === 'muse' && !event) {
       options.retryScheduler.rearmIgnoredMuseHook(hookBody)
+    } else if (source === 'dsh' && !event) {
+      options.retryScheduler.expiryTimers.rearmIgnoredDshHook(
+        hookBody,
+        hookBodyEnv(hookBody),
+        hookBodyVersion(hookBody)
+      )
     }
     if (event) {
       // TODO: once normalizeHookPayload returns validated env/version, drop bodyEnv/bodyVersion and source them from the listener result.
@@ -165,7 +171,7 @@ export async function handleRelayHookRequest(
         }
         options.retryScheduler.stopTranscriptReads.schedule(source, hookBody, stored, env, version)
         options.retryScheduler.scheduleTranscriptPoll(source, hookBody, stored, env, version)
-        options.retryScheduler.armClaudeOwedNotificationExpiry(source, stored.paneKey, env, version)
+        options.retryScheduler.expiryTimers.arm(source, stored.paneKey, env, version)
       }
     }
     res.writeHead(204)

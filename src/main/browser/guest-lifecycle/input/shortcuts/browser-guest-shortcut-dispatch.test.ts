@@ -1,5 +1,9 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import { forwardGuestShortcutInput } from './browser-guest-shortcut-dispatch'
+import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwarding'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 
 const mod = process.platform === 'darwin'
 
@@ -88,5 +92,134 @@ describe('forwardGuestShortcutInput address bar focus handoff', () => {
 
     expect(handled).toBe(true)
     expect(events).toEqual(['send:ui:toggleRightSidebar'])
+  })
+})
+
+describe('forwardGuestShortcutInput tab close', () => {
+  it.each(['wt-normal', FLOATING_TERMINAL_WORKTREE_ID])(
+    'sends the shared close command for a page in %s',
+    (worktreeId) => {
+      const sent: unknown[] = []
+      const renderer = { send: (...args: unknown[]) => sent.push(args) }
+      forwardGuestShortcutInput(
+        {
+          browserTabId: 'page-7',
+          browserPage: true,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only send() is used on the resolved host WebContents.
+          resolveRenderer: () => renderer as unknown as Electron.WebContents,
+          resolveWorktreeId: () => worktreeId,
+          forwardBrowserPageZoom: () => {}
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+        { preventDefault: () => {} } as unknown as Electron.Event,
+        { ...makeModLInput(), key: 'w', code: 'KeyW' }
+      )
+      expect(sent).toEqual([['ui:closeActiveTab', { sourceId: 'page-7' }]])
+    }
+  )
+})
+
+describe('forwardGuestShortcutInput worktree navigation', () => {
+  function forward(
+    input: { key: string; code: string; shift: boolean; isAutoRepeat?: boolean },
+    keybindings: KeybindingOverrides
+  ): { handled: boolean; sent: string[] } {
+    const sent: string[] = []
+    const renderer = { send: (channel: string) => sent.push(channel) }
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'page-1',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only send() is used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        getKeybindings: () => keybindings,
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      { preventDefault: () => {} } as unknown as Electron.Event,
+      { type: 'keyDown', meta: mod, control: !mod, alt: false, ...input }
+    )
+    return { handled, sent }
+  }
+
+  it('hands a rebound chord from a focused page to Orca, even from a page text field', () => {
+    const keybindings = { 'worktree.navigateUp': ['Mod+Shift+K'] }
+    expect(forward({ key: 'K', code: 'KeyK', shift: true }, keybindings)).toEqual({
+      handled: true,
+      sent: ['ui:browserPageTabShortcut']
+    })
+    // A held chord acts once, like a tab chord.
+    expect(
+      forward({ key: 'K', code: 'KeyK', shift: true, isAutoRepeat: true }, keybindings)
+    ).toEqual({ handled: true, sent: [] })
+  })
+})
+
+describe('setupGuestShortcutForwarding pageZoomId for non-browser-page guests', () => {
+  function setup(options: { pageZoomId?: () => string | null }): {
+    guest: EventEmitter
+    sent: unknown[][]
+    dispose: () => void
+  } {
+    const guest = new EventEmitter()
+    const sent: unknown[][] = []
+    const renderer = { send: (...args: unknown[]) => sent.push(args) }
+    const dispose = setupGuestShortcutForwarding({
+      browserTabId: 'workspace-doc:9',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only event registration methods are used on the guest WebContents.
+      guest: guest as unknown as Electron.WebContents,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only send() is used on the resolved host WebContents.
+      resolveRenderer: () => renderer as unknown as Electron.WebContents,
+      browserPage: false,
+      ...options
+    })
+    return { guest, sent, dispose }
+  }
+
+  function emitKey(guest: EventEmitter, key: string, code: string): boolean {
+    let prevented = false
+    guest.emit(
+      'before-input-event',
+      { preventDefault: () => (prevented = true) },
+      { type: 'keyDown', key, code, meta: mod, control: !mod, alt: false, shift: false }
+    )
+    return prevented
+  }
+
+  it('forwards zoom chords and zoom-changed to ui:zoomBrowserPage while keeping non-zoom browser chords on the document', () => {
+    let boundId: string | null = 'doc-page-1'
+    const { guest, sent, dispose } = setup({ pageZoomId: () => boundId })
+
+    expect(emitKey(guest, '=', 'Equal')).toBe(true)
+    expect(emitKey(guest, '-', 'Minus')).toBe(true)
+    expect(emitKey(guest, '0', 'Digit0')).toBe(true)
+    let zoomChangedPrevented = false
+    guest.emit('zoom-changed', { preventDefault: () => (zoomChangedPrevented = true) }, 'in')
+    expect(zoomChangedPrevented).toBe(true)
+
+    // Non-zoom browser chords stay with the document (#41066).
+    expect(emitKey(guest, 'r', 'KeyR')).toBe(false)
+
+    // Unbound guest skips sending instead of falling back to browserTabId.
+    boundId = null
+    expect(emitKey(guest, '=', 'Equal')).toBe(true)
+
+    expect(sent).toEqual([
+      ['ui:zoomBrowserPage', { browserPageId: 'doc-page-1', direction: 'in' }],
+      ['ui:zoomBrowserPage', { browserPageId: 'doc-page-1', direction: 'out' }],
+      ['ui:zoomBrowserPage', { browserPageId: 'doc-page-1', direction: 'reset' }],
+      ['ui:zoomBrowserPage', { browserPageId: 'doc-page-1', direction: 'in' }]
+    ])
+    dispose()
+  })
+
+  it('keeps plugin frames without pageZoomId on terminal:zoom and ignores zoom-changed', () => {
+    const { guest, sent, dispose } = setup({})
+
+    expect(emitKey(guest, '=', 'Equal')).toBe(true)
+    let zoomChangedPrevented = false
+    guest.emit('zoom-changed', { preventDefault: () => (zoomChangedPrevented = true) }, 'in')
+    expect(zoomChangedPrevented).toBe(false)
+    expect(sent).toEqual([['terminal:zoom', 'in']])
+    dispose()
   })
 })

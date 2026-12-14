@@ -4,7 +4,7 @@ import {
   conflictOverviewViewsKey
 } from '@/store/slices/editor/buffers/editor-buffer-conflict-overview'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type {
   DiffContent,
@@ -77,7 +77,7 @@ export function useEditorPanelActiveTabContentLoad({
     () =>
       activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile
         ? (activeFile.conflictReview?.entries ?? []).map((entry) =>
-            joinPath(activeFile.filePath, entry.path)
+            joinGitFilePath(activeFile.filePath, entry.path)
           )
         : [],
     [activeFile, selectedConflictReviewFile]
@@ -142,7 +142,7 @@ export function useEditorPanelActiveTabContentLoad({
           continue
         }
 
-        const absolutePath = joinPath(activeFile.filePath, entry.path)
+        const absolutePath = joinGitFilePath(activeFile.filePath, entry.path)
         const view = conflictOverviewView(
           useAppStore.getState(),
           activeFile.worktreeId,

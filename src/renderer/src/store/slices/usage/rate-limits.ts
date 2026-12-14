@@ -1,10 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type {
+  ClaudeRateLimitResetOutcome,
   CodexRateLimitResetOutcome,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
-  RuntimeTargetUsageProvider
+  RuntimeTargetUsageProvider,
+  UseClaudeResetGrantRequest
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { AppState } from '../../types'
@@ -15,6 +17,7 @@ export type RateLimitSlice = {
   refreshRateLimits: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>
   refreshProviderUsage: (provider: ProviderRateLimits['provider']) => Promise<void>
   refreshGrokRateLimits: () => Promise<void>
+  refreshKimiRateLimits: () => Promise<void>
   refreshCursorRateLimits: () => Promise<void>
   refreshCopilotRateLimits: () => Promise<void>
   refreshOpenCodeGoRateLimits: () => Promise<void>
@@ -23,8 +26,12 @@ export type RateLimitSlice = {
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<CodexRateLimitResetOutcome>
+  redeemClaudeResetGrant: (
+    request: UseClaudeResetGrantRequest
+  ) => Promise<ClaudeRateLimitResetOutcome>
   fetchInactiveClaudeAccountUsage: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccountUsage: (force?: boolean) => Promise<void>
+  fetchInactiveAntigravityAccountUsage: (force?: boolean) => Promise<void>
   setRateLimitsFromPush: (state: RateLimitState) => void
 }
 
@@ -70,8 +77,10 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
         } catch (error) {
           console.error('Failed to refresh Antigravity usage:', error)
         }
+        await state.fetchInactiveAntigravityAccountUsage(true)
       },
       grok: state.refreshGrokRateLimits,
+      kimi: state.refreshKimiRateLimits,
       cursor: state.refreshCursorRateLimits,
       copilot: state.refreshCopilotRateLimits,
       'opencode-go': state.refreshOpenCodeGoRateLimits,
@@ -87,6 +96,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Grok usage:', error)
+    }
+  },
+
+  refreshKimiRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshKimi()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Kimi usage:', error)
     }
   },
 
@@ -206,6 +224,19 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
+  redeemClaudeResetGrant: async (request) => {
+    try {
+      const result = await window.api.rateLimits.useClaudeResetGrant(request)
+      if (result.state) {
+        set({ rateLimits: result.state })
+      }
+      return result.outcome
+    } catch (error) {
+      console.error('Failed to use Claude rate-limit reset:', error)
+      throw error
+    }
+  },
+
   fetchInactiveClaudeAccountUsage: async (nativeChatPreview, force) => {
     try {
       await window.api.rateLimits.fetchInactiveClaudeAccounts(nativeChatPreview, force)
@@ -219,6 +250,14 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       await window.api.rateLimits.fetchInactiveCodexAccounts(force)
     } catch (error) {
       console.error('Failed to fetch inactive Codex account usage:', error)
+    }
+  },
+
+  fetchInactiveAntigravityAccountUsage: async (force) => {
+    try {
+      await window.api.rateLimits.fetchInactiveAntigravityAccounts(force)
+    } catch (error) {
+      console.error('Failed to fetch inactive Antigravity account usage:', error)
     }
   },
 

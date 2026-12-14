@@ -34,6 +34,18 @@ export type MobileSessionMarkdownActionsScope = Pick<
   | 'dictationLeaveHold'
 >
 
+function markdownSaveErrorMessage(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return translate('session.useMarkdownActions.saveFailed', 'Save failed')
+  }
+  return error.message === 'not_utf8'
+    ? translate(
+        'files.filePreviewScreen.notUtf8',
+        "This file isn't UTF-8 text, so it can't be saved here"
+      )
+    : error.message
+}
+
 export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActionsScope) {
   const t = useMobileTranslation()
   const {
@@ -256,10 +268,7 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         return true
       } catch (error) {
         triggerError()
-        const message =
-          error instanceof Error
-            ? error.message
-            : translate('session.useMarkdownActions.saveFailed', 'Save failed')
+        const message = markdownSaveErrorMessage(error)
         if (markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
