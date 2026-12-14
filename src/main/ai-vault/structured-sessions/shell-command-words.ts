@@ -108,7 +108,12 @@ const LAUNCHERS = new Set([
   'time',
   'timeout',
   'nice',
+  'ionice',
+  'chrt',
+  'taskset',
+  'stdbuf',
   'setsid',
+  'flock',
   'npx',
   'pnpx',
   'pnx',
@@ -145,6 +150,37 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['time', new Set(['-f', '--format', '-o', '--output'])],
   ['timeout', new Set(['-s', '--signal', '-k', '--kill-after'])],
   ['nice', new Set(['-n', '--adjustment'])],
+  ['ionice', new Set(['-c', '--class', '-n', '--classdata'])],
+  [
+    'chrt',
+    new Set([
+      '-T',
+      '--sched-runtime',
+      '-P',
+      '--sched-period',
+      '-D',
+      '--sched-deadline',
+      '-U',
+      '--clamp-min',
+      '-X',
+      '--clamp-max'
+    ])
+  ],
+  ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
+  [
+    'flock',
+    new Set([
+      '-w',
+      '--timeout',
+      '--wait',
+      '-E',
+      '--conflict-exit-code',
+      '-c',
+      '--command',
+      '--start',
+      '--length'
+    ])
+  ],
   ['wsl', WSL_VALUE_FLAGS],
   ['wsl.exe', WSL_VALUE_FLAGS],
   ['npm', LONG_PACKAGE_FLAGS],
@@ -157,19 +193,23 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['bun', PACKAGE_FLAGS],
   ['yarn', PACKAGE_FLAGS]
 ])
-// `timeout 30 claude` runs claude after its own leading DURATION, not claude as the duration.
-const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([['timeout', 1]])
+// `timeout`, `taskset` and `flock` take a duration, CPU mask or lock file before the command.
+const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
+  ['timeout', 1],
+  ['taskset', 1],
+  ['flock', 1]
+])
+// `chrt -f 50 claude` takes a priority, but `chrt -o claude` runs claude without one.
+const CHRT_PRIORITY = /^\d+$/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
   let launcherIndex = -1
   let launcherValuesLeft = 0
+  let chrtPriorityPending = false
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
-    if (ASSIGNMENT.test(word)) {
-      continue
-    }
     // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
     if (word === '~' && index === launcherIndex + 1 && launcher.startsWith('wsl')) {
       continue
@@ -184,6 +224,14 @@ export function commandProgramIndex(words: readonly string[]): number {
       launcherValuesLeft -= 1
       continue
     }
+    if (chrtPriorityPending && CHRT_PRIORITY.test(word)) {
+      chrtPriorityPending = false
+      continue
+    }
+    // After positionals, so `flock a=b claude` treats a=b as the lock file.
+    if (ASSIGNMENT.test(word)) {
+      continue
+    }
     const name = commandName(word)
     if (LAUNCHER_SUBCOMMANDS.get(name)?.has(words[index + 1] ?? '')) {
       index += 1
@@ -193,6 +241,7 @@ export function commandProgramIndex(words: readonly string[]): number {
     launcher = name
     launcherIndex = index
     launcherValuesLeft = LAUNCHER_POSITIONAL_VALUES.get(name) ?? 0
+    chrtPriorityPending = name === 'chrt'
   }
   return -1
 }
