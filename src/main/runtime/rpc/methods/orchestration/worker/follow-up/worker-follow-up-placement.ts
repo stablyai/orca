@@ -33,7 +33,8 @@ export type WorkerFollowUp = {
   /** Resolves null when the agent refused to resume before spawning anything; a fresh one starts instead. */
   reopen?: (
     dispatchId: string,
-    launchPreferences?: AgentLaunchPreferences
+    launchPreferences?: AgentLaunchPreferences,
+    accountEnv?: Record<string, string>
   ) => Promise<ReopenedWorker | null>
   /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
   reopensTerminal?: true
@@ -63,7 +64,9 @@ export async function reopenWorkerTerminal(
   worktreeId: string,
   session: WorkerResumeSession,
   dispatchId: string,
-  launchPreferences?: AgentLaunchPreferences
+  launchPreferences?: AgentLaunchPreferences,
+  /** The start's resolved account env, so the resumed agent signs in as a fresh launch would. */
+  accountEnv?: Record<string, string>
 ): Promise<ReopenedWorker | null> {
   const resumed = await runtime.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
@@ -75,7 +78,8 @@ export async function reopenWorkerTerminal(
     ),
     ...(launchPreferences ? { launchPreferences } : {}),
     // A retry of this follow-up reconciles the pane it may have started.
-    mutationId: dispatchId
+    mutationId: dispatchId,
+    ...(accountEnv ? { accountEnv } : {})
   })
   if (resumed.ok) {
     return { handle: resumed.handle, chat: false, userOpened: false }

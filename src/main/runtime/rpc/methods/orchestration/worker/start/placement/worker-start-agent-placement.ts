@@ -122,7 +122,11 @@ async function placeWorkerAgentInWorktree(
     existing &&
     (args.params.archivedResume
       ? await reopenArchivedWorker(args.runtime, args.db, { ...args, worktreeId: existing.id })
-      : await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
+      : await args.followUp?.reopen?.(
+          args.dispatchId,
+          args.launch.preferences,
+          args.launch.accountEnv
+        ))
   const archivedSpec = archivedResumeSpec(args.params.archivedResume, Boolean(reopened))
   if (existing && reopened) {
     args.effects.push({

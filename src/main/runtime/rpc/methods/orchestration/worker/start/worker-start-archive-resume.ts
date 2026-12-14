@@ -156,7 +156,13 @@ export function carryArchivedResumeSession(
 export async function reopenArchivedWorker(
   runtime: Pick<OrcaRuntimeService, 'resumeAgentSessionInWorkspace'>,
   db: OrchestrationDb,
-  args: { params: WorkerStartInput; dispatchId: string; taskId: string; worktreeId: string }
+  args: {
+    params: WorkerStartInput
+    dispatchId: string
+    taskId: string
+    worktreeId: string
+    launch: { accountEnv?: Record<string, string> }
+  }
 ): Promise<ReopenedWorker | null | undefined> {
   const resume = args.params.archivedResume
   if (!resume) {
@@ -170,7 +176,14 @@ export async function reopenArchivedWorker(
     resume.generation,
     resume.repoSelector
   )
-  return reopenWorkerTerminal(runtime, args.worktreeId, resume.session, args.dispatchId)
+  return reopenWorkerTerminal(
+    runtime,
+    args.worktreeId,
+    resume.session,
+    args.dispatchId,
+    undefined,
+    args.launch.accountEnv
+  )
 }
 
 /** What the archived worker's Task carries once placed here. */
