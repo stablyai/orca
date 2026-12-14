@@ -100,7 +100,7 @@ export type AgentPickerDraft = {
   }
   /** The first prompt typed in the panel, set only on the launch: never part of a kept setup. */
   prompt?: string
-  /** Codex terminal launches only: the `--profile` this one launch starts with. */
+  /** Codex only: the `--profile` this one launch starts with; a host without profile chats opens a terminal. */
   codexProfile?: string
 }
 

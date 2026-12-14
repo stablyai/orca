@@ -122,8 +122,8 @@ export function AgentLaunchSetupFooter({
   onLaunch
 }: {
   entry: AgentPickerEntry
-  draft?: AgentPickerDraft
-  onEdit?: (edit: AgentPickerEdit) => void
+  draft: AgentPickerDraft
+  onEdit: (edit: AgentPickerEdit) => void
   ref?: Ref<AgentLaunchSetupFooterHandle>
   disabled?: boolean
   terminalBlocked?: boolean
@@ -136,7 +136,7 @@ export function AgentLaunchSetupFooter({
   )
   // A host without profile chats starts a Codex profile only as a terminal, so this launch offers only that.
   const entry: AgentPickerEntry =
-    draft?.codexProfile && pickedEntry.surfaces.includes('terminal') && !chatTakesProfile
+    draft.codexProfile && pickedEntry.surfaces.includes('terminal') && !chatTakesProfile
       ? { ...pickedEntry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : pickedEntry
   const composer = useRef<NativeChatComposerHandle>(null)
@@ -168,11 +168,9 @@ export function AgentLaunchSetupFooter({
   useImperativeHandle(ref, () => ({ launch }))
   return (
     <>
-      {draft && onEdit ? (
-        <div className="shrink-0 px-2.5 py-1.5 empty:hidden">
-          <AgentLaunchCodexProfileRow entry={pickedEntry} draft={draft} onEdit={onEdit} />
-        </div>
-      ) : null}
+      <div className="shrink-0 px-2.5 py-1.5 empty:hidden">
+        <AgentLaunchCodexProfileRow entry={pickedEntry} draft={draft} onEdit={onEdit} />
+      </div>
       <div
         className="border-t border-border px-3 pt-3 pb-2"
         onKeyDownCapture={(event) => {

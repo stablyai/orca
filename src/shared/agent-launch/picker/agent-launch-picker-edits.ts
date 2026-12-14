@@ -148,8 +148,8 @@ export function applyAgentPickerEdit(
 ): AgentPickerDraft {
   if (edit.kind === 'codex-profile') {
     const { codexProfile: _previous, ...rest } = draft
-    // A profile applies only to a terminal, so the draft opens there.
-    return edit.value ? { ...rest, surface: 'terminal', codexProfile: edit.value } : rest
+    // The surface stays: a launch opens a terminal only where the host has no profile chats.
+    return edit.value ? { ...rest, codexProfile: edit.value } : rest
   }
   if (entry.textGeneration && edit.kind === 'choice') {
     const choices = { ...draft.choices, options: { ...draft.choices.options } }
