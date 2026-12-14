@@ -561,7 +561,7 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
-  it('lists Java and C# class fields as properties', async () => {
+  it('lists Java, C# and PHP class fields as properties', async () => {
     const javaSrc = [
       'public class Repo {',
       '  private final String name;',
@@ -586,16 +586,48 @@ describe('Co-worker review regression invariants', () => {
     expect(crowded.map((s) => s.name).slice(0, 3)).toEqual(['Big', 'f0', 'f1'])
     expect(crowded.find((s) => s.name === 'target')?.kind).toBe('method')
 
+    const manyProperties = Array.from({ length: 520 }, (_, i) => `  public $p${i};`)
+    const crowdedPhpSrc = [
+      '<?php',
+      'class Big {',
+      ...manyProperties,
+      '  public function save() {}',
+      '}',
+      ''
+    ].join('\n')
+    const crowdedPhp = await findAllDefinitionsInText('php', crowdedPhpSrc)
+    expect(crowdedPhp).toHaveLength(500)
+    expect(crowdedPhp.find((s) => s.name === 'save')?.kind).toBe('method')
+
     const csSrc = ['public class Store {', '  private readonly string _name;', '}', ''].join('\n')
     const csKinds = new Map(
       (await findAllDefinitionsInText('csharp', csSrc)).map((s) => [s.name, s.kind])
     )
     expect(csKinds.get('_name')).toBe('property')
 
-    const cppSrc = ['class W {', '  void draw();', '  int count;', '};', ''].join('\n')
-    const cppKinds = new Map(
-      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => [s.name, s.kind])
-    )
+    const cppSrc = [
+      'class W {',
+      '  void draw();',
+      '  W();',
+      '  int count;',
+      '  static const char* name;',
+      '  int& ref;',
+      '  char** argv;',
+      '  int* items[4];',
+      '  int grid[2][3];',
+      '};',
+      'struct Point { int x, y; };',
+      ''
+    ].join('\n')
+    const cppSymbols = await findAllDefinitionsInText('cpp', cppSrc)
+    const cppKinds = new Map(cppSymbols.map((s) => [s.name, s.kind]))
     expect(cppKinds.get('draw')).toBe('function')
+    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual([
+      'class',
+      'function'
+    ])
+    for (const field of ['count', 'name', 'ref', 'argv', 'items', 'grid', 'x', 'y']) {
+      expect(cppKinds.get(field)).toBe('property')
+    }
   })
 })

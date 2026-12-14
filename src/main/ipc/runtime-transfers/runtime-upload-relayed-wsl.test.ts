@@ -143,8 +143,8 @@ describe('an upload to a WSL host relayed through a paired machine', () => {
           append: false
         }),
         envelope: { executionHost: 'runtime:wsl%3AUbuntu' },
-        // A person's upload: the machine may wake a host it stopped idle.
-        send: expect.objectContaining({ idlePassive: undefined })
+        // A person's upload to a host not listed idle: not passive, so the machine may wake it.
+        send: expect.objectContaining({ idlePassive: false })
       }
     ])
     expect(ownSocket).toEqual([])

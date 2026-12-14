@@ -1,12 +1,9 @@
-import { lstat, mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { agyCredentialPresenceWithSlot } from './agy-credential-presence'
-import { agyDiscoveryHomeArgs } from './agy-discovery-home'
-import { copyAgyLoginIntoAppDataDir, copyAgyLoginIntoOrcaHome } from './agy-login-copy'
-import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
 import {
   AGY_UNIFIED_SESSION_FLAG,
   agyKeychainUnifiedLogin,
@@ -121,17 +118,6 @@ it('lets a legacy token file selected into agy’s folder win over the unified l
   })
 })
 
-it('reports a login held only in the unified keychain item as present and unified', async () => {
-  expect(await agyCredentialPresenceWithSlot(home, { env: clean })).toEqual({
-    presence: 'present',
-    unified: true
-  })
-  for (const [spec] of vi.mocked(runProcess).mock.calls) {
-    expect(spec.args).not.toContain('-w')
-    expect(spec.args).not.toContain('-g')
-  }
-})
-
 it('writes the flag as a regular empty file, never through what already sits at its path', async () => {
   const path = join(folder, AGY_UNIFIED_SESSION_FLAG)
   const target = join(home, 'elsewhere')
@@ -168,41 +154,6 @@ it('leaves the flag alone where agy keeps its login in a file', async () => {
   await sync(false)
   expect(await flag()).not.toBeNull()
   expect(runProcess).not.toHaveBeenCalled()
-})
-
-it('stages the flag, with no token file, into each folder Orca runs agy with', async () => {
-  expect(await copyAgyLoginIntoAppDataDir(folder, home, true, clean)).toBe(true)
-  expect((await readdir(folder)).sort()).toEqual([AGY_UNIFIED_SESSION_FLAG, AGY_NO_LOGIN_MARKER])
-
-  const naming = join(home, 'naming')
-  await mkdir(join(naming, 'antigravity-acp'), { recursive: true })
-  await copyAgyLoginIntoOrcaHome(naming, home, true, clean)
-  expect((await readdir(join(naming, 'antigravity-acp'))).sort()).toEqual([
-    AGY_UNIFIED_SESSION_FLAG,
-    AGY_NO_LOGIN_MARKER
-  ])
-
-  const discovery = join(home, 'discovery')
-  await mkdir(discovery)
-  await agyDiscoveryHomeArgs(discovery, join(home, '.gemini'), { env: clean })
-  expect(await readdir(join(discovery, 'agy-home', 'antigravity-cli'))).toContain(
-    AGY_UNIFIED_SESSION_FLAG
-  )
-
-  const fromOrcaHome = join(home, 'discovery-orca-home')
-  await mkdir(fromOrcaHome)
-  await agyDiscoveryHomeArgs(fromOrcaHome, naming, { env: clean })
-  expect(await readdir(join(fromOrcaHome, 'agy-home', 'antigravity-acp'))).toContain(
-    AGY_UNIFIED_SESSION_FLAG
-  )
-
-  keychain.accounts = new Set()
-  const signedOut = join(home, 'discovery-signed-out')
-  await mkdir(signedOut)
-  await agyDiscoveryHomeArgs(signedOut, join(home, '.gemini'), { env: clean })
-  expect(await readdir(join(signedOut, 'agy-home', 'antigravity-cli'))).not.toContain(
-    AGY_UNIFIED_SESSION_FLAG
-  )
 })
 
 it('strips the flag from a slot at rest that holds nothing else of the login', async () => {

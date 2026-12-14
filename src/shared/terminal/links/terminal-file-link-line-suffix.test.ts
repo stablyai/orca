@@ -229,6 +229,20 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['parse error near line 12 of file /home/u/a.m', 36, '/home/u/a.m', 12, null],
+    ['error: syntax error near line 3, column 9 in file /home/u/a.m', 55, '/home/u/a.m', 3, 9],
+    ["warning: potential auto-insertion of ',' near line 3 of file b.m", 62, 'b.m', 3, null],
+    ['--line 23 of file refs.bib', 20, 'refs.bib', 23, null],
+    ["I was expecting a `,' or a `}'---line 5 of file refs.bib", 50, 'refs.bib', 5, null],
+    ['---line 12 of file chapters/intro.bib', 20, 'chapters/intro.bib', 12, null]
+  ])(
+    'reads the line Octave and BibTeX print before the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['  "adder.v", 4: token is \'[\'', 5, 'adder.v', 4, null],
     ['"adder.v", 0: token is \'[\'', 5, 'adder.v', null, null],
     ['see "adder.v", 4 later', 6, 'adder.v', null, null],

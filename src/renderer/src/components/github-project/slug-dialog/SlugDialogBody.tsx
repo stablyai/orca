@@ -184,6 +184,7 @@ export function SlugDialogBody({
               <Input
                 autoFocus
                 data-project-item-title-editor
+                aria-label={t('auto.components.TaskPage.16cba35bee', 'Title')}
                 readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
@@ -307,6 +308,7 @@ export function SlugDialogBody({
                 <div className="flex flex-col gap-2">
                   <textarea
                     autoFocus
+                    aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
                     disabled={bodySaving}
                     value={bodyDraft}
                     onChange={(e) => setBodyDraft(e.target.value)}

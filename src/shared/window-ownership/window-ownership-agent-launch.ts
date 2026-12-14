@@ -48,6 +48,26 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
+export type OwnershipWorktreeCreationComposerDraftImage = {
+  readonly id: string
+  readonly path: string
+  readonly connectionId?: string
+  readonly unavailableName?: string
+}
+
+export type OwnershipWorktreeCreationComposerDraft = {
+  readonly text: string
+  readonly pastedTextFiles?: Readonly<Record<string, string>>
+  readonly images?: readonly OwnershipWorktreeCreationComposerDraftImage[]
+}
+
+export type OwnershipWorktreeCreationQueuedChatMessage = {
+  readonly id: string
+  readonly text: string
+  readonly attachments?: readonly OwnershipWorktreeCreationComposerDraftImage[]
+  readonly skills?: readonly AgentJournalSkillRef[]
+}
+
 export type OwnershipWorktreeCreationLaunchPayload = {
   readonly kind: 'worktree-creation'
   readonly creationId: string
@@ -67,19 +87,31 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly quickTelemetry?: EventProps<'agent_started'> | null
   readonly launchInputs?: AgentLaunchInputViews
   readonly heldChatAttachments?: readonly {
+    readonly id?: string
     readonly path: string
     readonly connectionId?: string
   }[]
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
+  readonly hasPendingChatInput?: boolean
   readonly stagedAttachmentPaths?: readonly string[]
   readonly ephemeralVmRecipe?: boolean
   readonly isPairedHost?: boolean
+}
+
+export type OwnershipWorktreeCreationInputSyncPayload = {
+  readonly kind: 'worktree-creation-input-sync'
+  readonly creationId: string
+  readonly repoId: string
+  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
+  readonly newMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
+  readonly stagedAttachmentPaths?: readonly string[]
 }
 
 export type OwnershipAgentLaunchPayload =
   | OwnershipWorkItemDirectLaunchPayload
   | OwnershipSessionForkLaunchPayload
   | OwnershipWorktreeCreationLaunchPayload
+  | OwnershipWorktreeCreationInputSyncPayload
 
 export type OwnershipAgentLaunchRequest = {
   readonly requestId: string
@@ -150,7 +182,12 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
     return false
   }
   const kind = payload.kind
-  return kind === 'work-item-direct' || kind === 'session-fork' || kind === 'worktree-creation'
+  return (
+    kind === 'work-item-direct' ||
+    kind === 'session-fork' ||
+    kind === 'worktree-creation' ||
+    kind === 'worktree-creation-input-sync'
+  )
 }
 
 export function parseOwnershipAgentLaunchRequest(raw: unknown): OwnershipAgentLaunchRequest | null {
