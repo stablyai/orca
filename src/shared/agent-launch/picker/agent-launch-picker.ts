@@ -7,7 +7,11 @@ import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
-import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
+import type {
+  AgentChoicePatch,
+  AgentDedicatedChoices,
+  AgentLaunchInputViews
+} from '../choices/agent-launch-choices'
 import {
   reconcileAgentChoiceArgs,
   reconcileAgentChoiceArgsDetailed
@@ -198,7 +202,15 @@ export function agentPickerFreshLaunchInputs(
   entry?: AgentPickerEntry
 ) {
   const inputs = agentPickerSurfaceLaunchInputs(draft, destination, entry)
-  return draft.codexProfile && draft.agent === 'codex' && destination.surface === 'terminal'
+  return destination.surface === 'terminal' ? withAgentPickerCodexProfile(draft, inputs) : inputs
+}
+
+/** A terminal launch's inputs with the draft's Codex profile, which the choice projections do not carry. */
+export function withAgentPickerCodexProfile(
+  draft: AgentPickerDraft,
+  inputs: AgentLaunchInputViews
+): AgentLaunchInputViews {
+  return draft.codexProfile && draft.agent === 'codex'
     ? {
         ...inputs,
         sessionOptions: {

@@ -2,6 +2,7 @@ import {
   agentPickerLaunchInputs,
   agentPickerFreshLaunchInputs,
   agentPickerLaunchSurface,
+  withAgentPickerCodexProfile,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -90,6 +91,10 @@ export function quickWorkspacePickerInputs(
       { surface: agentPickerLaunchSurface(draft, draft.surface), executionHostId },
       entry
     ),
-    legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
+    // Local creation builds its startup command from these, so they carry the profile too.
+    legacyLaunchInputs: withAgentPickerCodexProfile(
+      legacyDraft,
+      agentPickerLaunchInputs(legacyDraft, entry)
+    )
   }
 }
