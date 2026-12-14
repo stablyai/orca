@@ -373,7 +373,9 @@ describe('protected Antigravity account snapshots', () => {
           `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
         )
       )
-      expect(readFileSync(path)).toEqual(before)
+      // Buffer#equals compares bytes natively; toEqual walks the 4 MiB oversize case one element
+      // at a time, which took seconds under Bun and timed the test out on loaded CI runners.
+      expect(readFileSync(path).equals(before)).toBe(true)
     }
   })
 
@@ -601,9 +603,11 @@ describe('protected Antigravity account snapshots', () => {
     let brief = false
     vi.mocked(h.backend.read).mockImplementationOnce(async () => {
       brief = keychainAccessIsBrief()
-      throw new AntigravityKeychainAccessError('no answer')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
     })
-    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow('no answer')
+    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      "The keychain didn't answer."
+    )
     expect(brief).toBe(true)
     vi.mocked(h.backend.read).mockRejectedValueOnce(new Error('denied'))
     await expect(restarted.prepareForLaunch()).rejects.toThrow('denied')

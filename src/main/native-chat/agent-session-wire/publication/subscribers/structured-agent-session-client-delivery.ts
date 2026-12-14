@@ -121,7 +121,8 @@ export class StructuredAgentSessionClientDelivery {
           inLane
         ),
       readBackgroundTasks,
-      onJournalPublished: (sessionId, journal) => this.publishJournal(sessionId, journal),
+      onJournalPublished: (sessionId, journal, activity = true) =>
+        this.publishJournal(sessionId, journal, activity),
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
@@ -228,7 +229,7 @@ export class StructuredAgentSessionClientDelivery {
     this.publications?.publish(sessionId, 'operational')
     if (options.restate) {
       const fence = structuredAgentSessionConversationFence(this.deps().store, sessionId)
-      this.subscribers.snapshot(sessionId, journal, fence)
+      this.subscribers.rebaseFence(sessionId, journal, fence)
       return
     }
     this.subscribers.deliverFrames(sessionId, journal)

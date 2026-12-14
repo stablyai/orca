@@ -1,4 +1,5 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { unrefTimer } from '../../../shared/timers/unref-timer'
 import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
 import type { GitLineStats } from '../../../shared/git/status/git-uncommitted-line-stats'
 import {
@@ -62,9 +63,12 @@ export const NUMSTAT_CACHE_LIMITS: SettledDiffCacheLimits<Map<string, GitLineSta
 
 type CacheEntry<T> = { stamp: string; result: T; characters: number }
 
+const SETTLED_DIFF_CACHE_IDLE_EVICT_MS = 10 * 60_000
+
 export class SettledDiffCache<T> {
   private readonly entries: BoundedMap<string, CacheEntry<T>>
   private readonly characterCount: (result: T) => number
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
   private generation = 0
   private hits = 0
   private misses = 0
@@ -91,7 +95,11 @@ export class SettledDiffCache<T> {
 
   /** For results whose stamp inputs are derived from the result itself; skips stats and LRU order. */
   peek(key: string): T | undefined {
-    return this.entries.peek(key)?.result
+    const result = this.entries.peek(key)?.result
+    if (result !== undefined) {
+      this.armIdleEviction()
+    }
+    return result
   }
 
   get(key: string, stamp: WorktreeDiffStamp | null): T | undefined {
@@ -105,6 +113,7 @@ export class SettledDiffCache<T> {
       return undefined
     }
     this.hits += 1
+    this.armIdleEviction()
     return entry.result
   }
 
@@ -126,13 +135,34 @@ export class SettledDiffCache<T> {
     const characters = this.characterCount(result)
     if (this.entries.set(key, { stamp: stamp.value, result, characters })) {
       this.stores += 1
+      this.armIdleEviction()
     }
   }
 
   clear(): void {
+    this.clearIdleTimer()
     this.entries.clear()
     // Prevent pre-mutation reads from repopulating the cleared cache.
     this.generation += 1
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
+  }
+
+  private armIdleEviction(): void {
+    this.clearIdleTimer()
+    if (this.entries.size === 0) {
+      return
+    }
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      this.entries.clear()
+    }, SETTLED_DIFF_CACHE_IDLE_EVICT_MS)
+    unrefTimer(this.idleTimer)
   }
 
   /** Expose counters to distinguish unstable stamps and miss storms from cold starts. */

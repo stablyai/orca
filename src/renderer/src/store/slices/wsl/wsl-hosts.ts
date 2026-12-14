@@ -18,6 +18,9 @@ export type WslHostsSlice = {
   /** Stage 2, as main's remote policy reads it: bridge projects move on their own. Off until main answers. */
   wslMoveAutoMovesBridgeProjects: boolean
   setWslMoveAutoMovesBridgeProjects: (on: boolean) => void
+  /** The bridge's end state, as main read it at launch: local bridge projects are offline. Off until main answers. */
+  wslBridgeOffline: boolean
+  setWslBridgeOffline: (on: boolean) => void
 }
 
 export const createWslHostsSlice: StateCreator<AppState, [], [], WslHostsSlice> = (set) => ({
@@ -30,6 +33,8 @@ export const createWslHostsSlice: StateCreator<AppState, [], [], WslHostsSlice> 
     set({ wslHostsAcceptNewWork: accepts, wslHostsNewWorkPaused: !accepts }),
   wslMoveAutoMovesBridgeProjects: false,
   setWslMoveAutoMovesBridgeProjects: (on) => set({ wslMoveAutoMovesBridgeProjects: on }),
+  wslBridgeOffline: false,
+  setWslBridgeOffline: (on) => set({ wslBridgeOffline: on }),
   applyWslHostStatus: (status) =>
     set((state) => {
       const current = state.wslHostStatuses[status.environmentId]

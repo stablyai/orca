@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
+import type { CatalogImageLoader } from '../../plugins/catalog/plugin-catalog-image-on-demand'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
@@ -32,6 +33,7 @@ import {
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
@@ -169,12 +171,25 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginAutoUpdater.sync(enabled, runNow)
   }
   let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
+  let catalogImages: CatalogImageLoader | null = null
   protocol.handle(PLUGIN_IMAGE_SCHEME, async (request) => {
     if (!pluginImageHandler) {
       const { createPluginImageRequestHandler } =
         await import('../../plugins/media/plugin-image-protocol')
       pluginImageHandler = createPluginImageRequestHandler({
         cache: pluginImageCache,
+        loadCatalogImage: async (sha256) => {
+          // Why only a loaded service: catalog images are shown by the marketplace, which loads it.
+          const marketplace = core.pluginMarketplaceService
+          if (!marketplace) {
+            return null
+          }
+          const { CatalogImageLoader } =
+            await import('../../plugins/catalog/plugin-catalog-image-on-demand')
+          // Why after the import: concurrent first misses must share one loader and its queues.
+          catalogImages ??= new CatalogImageLoader(pluginImageCache)
+          return catalogImages.loadListed(await marketplace.listCachedSnapshots(), sha256)
+        },
         findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
         findApprovedPlugin: (pluginKey) =>
           core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
@@ -223,7 +238,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
-  bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
+  bindPluginDesktopViews(state.isServeMode, pluginService, () => mainWindow())
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService
     .initialize()

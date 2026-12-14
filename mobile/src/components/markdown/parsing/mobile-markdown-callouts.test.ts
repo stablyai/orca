@@ -31,6 +31,11 @@ describe('parseMobileMarkdownTree GitHub callouts', () => {
       '<details>\n<summary>s</summary>\n> [!NOTE]\n> Body\n</details>',
       'note'
     ],
+    [
+      'a separate quote block inside a details section',
+      '<details>\n<summary>s</summary>\n\n> [!NOTE]\n> Body\n\n</details>',
+      'note'
+    ],
     ['a quote after an HTML comment line', '> <!-- c -->\n> [!NOTE]\n> Body', 'note']
   ])('reads the marker in %s', (_case, markdown, kind) => {
     const quote = quoteOf(markdown)

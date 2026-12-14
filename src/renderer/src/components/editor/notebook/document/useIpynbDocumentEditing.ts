@@ -261,14 +261,10 @@ export function useIpynbDocumentEditing({
   )
 
   const updateCellKind = (index: number, kind: IpynbCellKind): void => {
-    const language = notebookRef.current?.language ?? 'python'
-    applyStructuralChange((latestContent) =>
-      updateIpynbCellKind(latestContent, index, kind, language)
-    )
+    applyStructuralChange((latestContent) => updateIpynbCellKind(latestContent, index, kind))
   }
   const insertCell = (index: number, kind: IpynbCellKind): void => {
-    const language = notebookRef.current?.language ?? 'python'
-    applyStructuralChange((latestContent) => insertIpynbCell(latestContent, index, kind, language))
+    applyStructuralChange((latestContent) => insertIpynbCell(latestContent, index, kind))
   }
   const moveCell = (index: number, direction: -1 | 1): void => {
     applyStructuralChange((latestContent) => moveIpynbCell(latestContent, index, direction))

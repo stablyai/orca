@@ -9,6 +9,11 @@ import {
 } from './native-credential-codec'
 import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { markPublishedError } from './native-file-credential-stage'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import {
+  antigravityKeyringAccountForSlot,
+  type AntigravityCredentialSlot
+} from './native-credential-slot'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -60,7 +65,14 @@ export type AntigravityMacOSCredentialTarget = {
   account: string
   keychainPath?: string
 }
-const nativeTarget: AntigravityMacOSCredentialTarget = { service: 'gemini', account: 'antigravity' }
+export const macosCredentialTargetForSlot = (
+  slot: AntigravityCredentialSlot
+): AntigravityMacOSCredentialTarget => ({
+  service: 'gemini',
+  account: antigravityKeyringAccountForSlot(slot)
+})
+const nativeTarget = macosCredentialTargetForSlot('legacy')
+const UNIFIED_ACCOUNT = antigravityKeyringAccountForSlot('unified')
 
 // security exits with the low byte of the Security framework status.
 const ITEM_NOT_FOUND = 44 // errSecItemNotFound
@@ -69,10 +81,13 @@ const NO_DIALOG = 36 // errSecInteractionNotAllowed: a locked keychain with no d
 
 /** The keychain refused agy's login or didn't answer: a dialog was denied, cancelled, left
  *  unanswered or couldn't be shown. */
-export class AntigravityKeychainAccessError extends Error {}
+export class AntigravityKeychainAccessError extends HostCopyError {
+  constructor(code: 'antigravityKeychainUnanswered' | 'antigravityKeychainDenied') {
+    super(code)
+  }
+}
 
-const unanswered = () =>
-  new AntigravityKeychainAccessError("The keychain didn't answer. Unlock it and try again.")
+const unanswered = () => new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
 
 /** A refused or unanswered keychain call, or null when the failure was something else. */
 function accessFailure(
@@ -82,9 +97,7 @@ function accessFailure(
     return unanswered()
   }
   if (result.code !== null && ACCESS_REFUSED.has(result.code)) {
-    return new AntigravityKeychainAccessError(
-      "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
-    )
+    return new AntigravityKeychainAccessError('antigravityKeychainDenied')
   }
   return null
 }
@@ -97,10 +110,11 @@ function readFailure(result: Awaited<ReturnType<typeof runProcess>>): Error {
 
 /** agy's keychain item as its attributes describe it, read without the secret so macOS asks for no
  *  access. `fingerprint` hashes all attributes (changes on `mdat` for any rewrite, including token
- *  refreshes); `createdAt` (`cdat`) changes only when the keychain item is recreated (new login). */
+ *  refreshes); `createdAt` changes only when the keychain item is recreated. */
 export type AntigravityKeychainRevision = {
   fingerprint: string
-  /** Item creation timestamp (`cdat`, UTC `YYYYMMDDHHMMSSZ`); stays stable across in-place token refreshes. */
+  /** Opaque creation key for the slot's item: bare `cdat` for legacy, `unified:<cdat>` for unified.
+   *  An in-place update, token refresh or sign-in alike, may keep it. */
   createdAt?: string
   /** `mdat` counts whole seconds, so another write before this time keeps the fingerprint. */
   stableFrom: number
@@ -139,10 +153,10 @@ function stableFrom(attributes: string): number {
   return Date.UTC(year, month - 1, day, hour, minute, second) + 1000
 }
 
-async function isMacOSKeychainUnlocked(
+async function readMacOSKeychainLock(
   keychainPath?: string,
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<'unlocked' | 'locked' | 'timeout'> {
   try {
     const result = await runProcess({
       program: '/usr/bin/osascript',
@@ -157,15 +171,12 @@ async function isMacOSKeychainUnlocked(
       maxOutputBytes: 4 * 1024,
       signal
     })
-    return (
-      !signal?.aborted &&
-      !result.timedOut &&
-      !result.signal &&
-      result.code === 0 &&
-      result.stdout.trim() === 'unlocked'
-    )
+    if (signal?.aborted || result.timedOut || result.signal) {
+      return 'timeout'
+    }
+    return result.code === 0 && result.stdout.trim() === 'unlocked' ? 'unlocked' : 'locked'
   } catch {
-    return false
+    return 'timeout'
   }
 }
 
@@ -192,7 +203,8 @@ export async function readAntigravityMacOSCredentialRevision(
     }
     if (result.code === 0 && result.stdout) {
       const stable = stableFrom(result.stdout)
-      const createdAt = CDAT.exec(result.stdout)?.[1]
+      const cdat = CDAT.exec(result.stdout)?.[1]
+      const createdAt = cdat && target.account === UNIFIED_ACCOUNT ? `unified:${cdat}` : cdat
       return {
         fingerprint: createHash('sha256').update(result.stdout).digest('hex'),
         ...(createdAt ? { createdAt } : {}),
@@ -204,11 +216,12 @@ export async function readAntigravityMacOSCredentialRevision(
   throw readFailure(result)
 }
 
-/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog. */
+/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog.
+ *  `timeout`: a check didn't answer in time, which says nothing about the lock. */
 export async function readAntigravityMacOSCredentialPresence(
   target = nativeTarget,
   options?: { signal?: AbortSignal }
-): Promise<'present' | 'absent' | 'locked'> {
+): Promise<'present' | 'absent' | 'locked' | 'timeout'> {
   requireMacOS()
   const signal = options?.signal
   if (signal?.aborted) {
@@ -230,9 +243,12 @@ export async function readAntigravityMacOSCredentialPresence(
       signal
     )
   } catch {
-    return 'locked'
+    return 'timeout'
   }
-  if (signal?.aborted || result.timedOut || result.signal || result.outputTruncated) {
+  if (signal?.aborted || result.timedOut || result.signal) {
+    return 'timeout'
+  }
+  if (result.outputTruncated) {
     return 'locked'
   }
   if (result.code === ITEM_NOT_FOUND) {
@@ -243,7 +259,8 @@ export async function readAntigravityMacOSCredentialPresence(
   }
   // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
   const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
-  return (await isMacOSKeychainUnlocked(keychainPath, signal)) ? 'present' : 'locked'
+  const lock = await readMacOSKeychainLock(keychainPath, signal)
+  return lock === 'unlocked' ? 'present' : lock
 }
 
 /** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */

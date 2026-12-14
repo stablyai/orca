@@ -40,6 +40,8 @@ export type ProviderRelaySink = {
   ackWanted: (seq: number) => void
   /** The stream to the daemon dropped; the daemon detached this relay. */
   disconnected: (explicit: boolean) => void
+  /** This app stopped the daemon, and the agent with it: no `relayExit` will come. */
+  hostStopped: () => void
   /** The owner released this binding, possibly replacing it. */
   unbound: () => void
 }
@@ -301,6 +303,8 @@ export class ProviderRelayChannel {
       }
     })
   }
+
+  hostStopped = (): void => this.sinks.forEach((sink) => sink.hostStopped())
 
   private stopListening(): void {
     this.stopEvents?.()

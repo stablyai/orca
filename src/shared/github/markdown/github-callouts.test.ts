@@ -39,6 +39,11 @@ it('reads the marker past a leading HTML comment line, keeping the comment', () 
 
 it.each([
   ['a space before a backslash hard break on the marker line', '> [!NOTE] \\\n> Body'],
+  [
+    'a marker inside a list item',
+    '- Quoted instructions\n\n  > [!WARNING]\n  > Check the release notes.'
+  ],
+  ['a marker inside another quote', '> Quoted instructions\n>\n> > [!NOTE]\n> > Body'],
   ['inline text on the marker line', '> [!NOTE] aside'],
   ['inline formatting after a space on the marker line', '> [!NOTE] *aside*'],
   ['inline formatting on the marker line', '> [!NOTE]*aside*'],

@@ -11,6 +11,7 @@ import {
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
+import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import './persistence-session-fixtures'
 import '../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
@@ -78,6 +79,66 @@ describe('Store', () => {
     _resetPtyBindingSpanSamplingForTests()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {
+    writeDataFile({
+      settings: {
+        deleteOrcaChatsWithWorkspace: false,
+        deleteAgentTranscriptsWithWorkspace: true,
+        deleteChatHistoryWithWorkspace: false
+      }
+    })
+    const store = createStore()
+    await store.flushPendingOrThrowAsync()
+    const write = vi
+      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+      .mockImplementationOnce(() => {
+        throw new Error('settings write failed')
+      })
+    try {
+      await expect(
+        store.updateSettingsAndFlush({ deleteOrcaChatsWithWorkspace: true })
+      ).rejects.toThrow('settings write failed')
+    } finally {
+      write.mockRestore()
+    }
+    store.updateSettings({ theme: 'light' })
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    expect(createStore().getSettings()).toMatchObject({
+      theme: 'light',
+      deleteOrcaChatsWithWorkspace: false,
+      deleteAgentTranscriptsWithWorkspace: true,
+      deleteChatHistoryWithWorkspace: false
+    })
+  })
+
+  it('preserves a later transcript opt-out that matches the failed durable write', async () => {
+    const store = createStore()
+    store.updateSettings({ deleteChatHistoryWithWorkspace: true })
+    await store.flushPendingOrThrowAsync()
+    const write = vi
+      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+      .mockImplementationOnce(() => {
+        store.updateSettings({ deleteAgentTranscriptsWithWorkspace: false })
+        throw new Error('settings write failed')
+      })
+    try {
+      await expect(
+        store.updateSettingsAndFlush({ deleteChatHistoryWithWorkspace: false })
+      ).rejects.toThrow('settings write failed')
+    } finally {
+      write.mockRestore()
+    }
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+    expect(createStore().getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: true,
+      deleteAgentTranscriptsWithWorkspace: false,
+      deleteChatHistoryWithWorkspace: false
+    })
   })
 
   it('garbage-collects stale local worktreeMeta at load with a 30-day grace', async () => {

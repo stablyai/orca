@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -62,9 +63,8 @@ export async function markPullRequestReadyForReview(args: {
     )
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.markReadyFailed', 'Failed to mark ready')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.markReadyFailed', 'Failed to mark ready')
     )
   } finally {
     args.setReadyPending(false)

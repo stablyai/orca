@@ -16,7 +16,7 @@ export class AgentSessionClearedFromIndex {
     }
   ) {}
 
-  clearedFrom = (sessionId: string): string[] => {
+  private predecessorsOf(sessionId: string): readonly string[] | undefined {
     const lineage = this.source.lineage()
     if (this.built?.lineage !== lineage) {
       const predecessors = new Map<string, string[]>()
@@ -31,20 +31,23 @@ export class AgentSessionClearedFromIndex {
       }
       this.built = { lineage, predecessors }
     }
-    return [...(this.built.predecessors.get(sessionId) ?? [])]
+    return this.built.predecessors.get(sessionId)
   }
+
+  clearedFrom = (sessionId: string): string[] => [...(this.predecessorsOf(sessionId) ?? [])]
 
   /** The chat a run of /clears started from. */
   rootOf = (sessionId: string): string => {
+    let back = this.predecessorsOf(sessionId)?.[0]
+    if (!back) {
+      return sessionId
+    }
     let root = sessionId
     const seen = new Set([root])
-    for (
-      let back = this.clearedFrom(root)[0];
-      back && !seen.has(back);
-      back = this.clearedFrom(root)[0]
-    ) {
+    while (back && !seen.has(back)) {
       seen.add(back)
       root = back
+      back = this.predecessorsOf(root)?.[0]
     }
     return root
   }

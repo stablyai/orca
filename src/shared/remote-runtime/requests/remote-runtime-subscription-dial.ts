@@ -241,7 +241,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
         reject(closeError)
         return
       }
-      callbacks.onClose?.()
+      callbacks.onClose?.(code, reason.toString())
     }
 
     function onMessage(data: WebSocket.RawData, isBinary: boolean): void {

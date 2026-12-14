@@ -20,6 +20,7 @@ import {
   type FileExplorerOperationGuard
 } from '../navigation/file-explorer-operation-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 
 export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 
@@ -39,6 +40,7 @@ type FileExplorerDropDestination =
       worktreePath: string
       destinationDir: string
       guard: FileExplorerOperationGuard
+      historyMark: number
     }
   | { error: unknown }
 
@@ -90,7 +92,8 @@ export function useFileExplorerImport({
       }
       try {
         const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
-        return { worktreeId, worktreePath, destinationDir, guard }
+        const historyMark = getFileExplorerHistoryMark()
+        return { worktreeId, worktreePath, destinationDir, guard, historyMark }
       } catch (error) {
         return { error }
       }
@@ -139,10 +142,14 @@ export function useFileExplorerImport({
               { assertCurrent: guard.assertCurrent }
             )
 
+            const imported = results.filter((r) => r.status === 'imported')
+            if (imported.length > 0) {
+              dropFileExplorerHistoryThrough(destination.historyMark)
+            }
+
             await refreshDir(destinationDir)
 
             // Select the first import without full reveal; watcher refreshes could otherwise move the viewport away from the drop.
-            const imported = results.filter((r) => r.status === 'imported')
             const skipped = results.filter((r) => r.status === 'skipped')
             const failed = results.filter((r) => r.status === 'failed')
 

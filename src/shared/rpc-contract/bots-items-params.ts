@@ -296,7 +296,10 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
     prune: z
       .array(z.string().min(1).max(200))
       .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
-      .optional()
+      .optional(),
+    /** Clears every item of the bot through this event (`e41`), never lowering the caller's own; hosts
+     *  advertising BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY. */
+    clearedThrough: OptionalString
   })
 )
 
