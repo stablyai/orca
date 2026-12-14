@@ -32,7 +32,8 @@ function switchToFeat() {
 // `main` ignores *.env and cache/; `feat` tracks local.env and a file named cache.
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), 'orca-switch-ignored-'))
-  git('init', '-q', '-b', 'main')
+  git('init', '-q')
+  git('symbolic-ref', 'HEAD', 'refs/heads/main')
   git('config', 'user.email', 'dev@example.invalid')
   git('config', 'user.name', 'Dev')
   git('config', 'core.autocrlf', 'false')
