@@ -202,16 +202,38 @@ it.each<{ answer: string; machines: RelayedWslHostMachine[] }>([
     const sentBeforeRemoval = catalog.refresh('win')
 
     catalog.forget('win')
-    // Paired again: its own refresh sends a new read rather than joining the old one.
-    const afterRepair = catalog.refresh('win')
-    expect(list).toHaveBeenCalledTimes(2)
-    expect((await afterRepair).map((host) => host.distro)).toEqual(['Ubuntu'])
+    // Paired again: an all-host load lists it.
+    expect((await catalog.refresh()).map((host) => host.distro)).toEqual(['Ubuntu'])
 
     beforeRemoval.resolve(machines)
     expect((await sentBeforeRemoval).map((host) => host.distro)).toEqual(['Ubuntu'])
     expect(published.at(-1)).toEqual(['Ubuntu'])
   }
 )
+
+it('queues a re-paired machine’s fresh relist behind its read from before the removal', async () => {
+  const beforeRemoval = Promise.withResolvers<RelayedWslHostMachine[]>()
+  const reads = [
+    beforeRemoval.promise,
+    Promise.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }])
+  ]
+  const list = vi.fn((_machineId?: string) => reads.shift()!)
+  const published: string[][] = []
+  const catalog = new RelayedWslHostCatalog(list, (views) =>
+    published.push(views.map((host) => host.distro))
+  )
+  void catalog.refreshFresh('win')
+
+  catalog.forget('win')
+  const afterRepair = catalog.refreshFresh('win')
+  // Never two of its own reads out at once: the new one waits for the old to settle.
+  expect(list).toHaveBeenCalledTimes(1)
+
+  beforeRemoval.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Old')] }])
+  expect((await afterRepair).map((host) => host.distro)).toEqual(['Ubuntu'])
+  expect(list).toHaveBeenCalledTimes(2)
+  expect(published.at(-1)).toEqual(['Ubuntu'])
+})
 
 it('forgets a removed machine’s lost contact along with its hosts', () => {
   markRelayedWslMachineUnverified('removed-pc')

@@ -211,3 +211,20 @@ it('moves a scope left on a removed host to All hosts, keeping the hosts still l
     workspaceHostScope: 'all'
   })
 })
+
+it('leaves the host filter alone when it names no removed host, or the store holds none', () => {
+  const removed = new Set(['desk-pc'])
+  expect(
+    hostFilterWithoutRetiredHosts(
+      {
+        visibleWorkspaceHostIds: ['local', toRuntimeExecutionHostId(KEPT_HOST)],
+        workspaceHostScope: 'all'
+      },
+      removed
+    )
+  ).toBeNull()
+  // A store built without the UI slice has no filter to write.
+  expect(
+    hostFilterWithoutRetiredHosts({ visibleWorkspaceHostIds: [REMOVED_HOST_ID] }, removed)
+  ).toBeNull()
+})
