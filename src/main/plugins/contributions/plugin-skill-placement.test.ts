@@ -2,8 +2,17 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { resolvePluginSkills } from '../artifacts/plugin-skill-folder'
-import { placePluginSkills, type PluginSkillPlacementContext } from './plugin-skill-placement'
+import { createSkillPackageArchive } from '../../skills/package-archive/skill-package-creation'
+import { installSharedSkill } from '../../skills/install/skill-installation'
+import { removeLocalSharedSkill } from '../../skills/managed-remove/skill-remove-transaction'
+import {
+  placePluginSkills,
+  pluginSkillPackageId,
+  reviewedSkillFiles,
+  type PluginSkillPlacementContext
+} from './plugin-skill-placement'
 
 let dir: string
 let plugin: string
@@ -37,22 +46,34 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-const planned = async () =>
-  (await resolvePluginSkills(plugin, [{ path: 'skills' }])).map((skill) => ({
+const planned = async () => {
+  const digests = new Map<string, string>()
+  await hashPluginTree(plugin, { fileDigests: digests })
+  return (await resolvePluginSkills(plugin, [{ path: 'skills' }])).map((skill) => ({
     ...skill,
     pluginKey: 'local.acme',
-    contentIdentity: 'v1'
+    contentIdentity: 'v1',
+    reviewedFiles: reviewedSkillFiles(digests, skill.path)
   }))
+}
 
 describe('resolvePluginSkills', () => {
   it('reads a folder of skills and refuses links and names that differ from their folder', async () => {
     expect((await planned()).map((skill) => skill.name)).toEqual(['handoff', 'review'])
     await writeFile(join(dir, 'secret.txt'), 'secret')
     await symlink(join(dir, 'secret.txt'), join(plugin, 'skills', 'review', 'leak.txt'))
-    await expect(planned()).rejects.toThrow(/not a regular file/)
+    await expect(planned()).rejects.toThrow(/holds a link/)
     await rm(join(plugin, 'skills', 'review', 'leak.txt'))
     await writeFile(join(plugin, 'skills', 'review', 'SKILL.md'), skillMd('other'))
     await expect(planned()).rejects.toThrow(/must match its folder/)
+  })
+
+  it('refuses what Skill Sharing could not package, and folders a dev hash skips', async () => {
+    await writeFile(join(plugin, 'skills', 'review', 'big.bin'), Buffer.alloc(4 * 1024 * 1024 + 1))
+    await expect(planned()).rejects.toThrow(/a file over 4 MiB/)
+    await rm(join(plugin, 'skills', 'review', 'big.bin'))
+    await mkdir(join(plugin, 'skills', 'review', '.orca'))
+    await expect(planned()).rejects.toThrow(/holds a \.orca folder/)
   })
 })
 
@@ -68,6 +89,65 @@ describe('placePluginSkills', () => {
     expect((await placePluginSkills([], context, new Set(['local.acme']))).removed).toEqual([])
     expect((await placePluginSkills([], context)).removed.sort()).toEqual(['handoff', 'review'])
     expect(await readdir(shared)).toEqual([])
+  })
+
+  it('places only the bytes the approval check read', async () => {
+    const skills = await planned()
+    await writeFile(join(plugin, 'skills', 'review', 'SKILL.md'), skillMd('review', 'Changed.\n'))
+    const result = await placePluginSkills(skills, context)
+    expect(result.placed).toEqual(['handoff'])
+    expect(result.errors).toEqual(['review: its files changed since they were reviewed'])
+  })
+
+  it('reports an agent folder it had to skip', async () => {
+    const mine = join(context.homeDirectory, '.claude', 'skills', 'review')
+    await mkdir(mine, { recursive: true })
+    await writeFile(join(mine, 'SKILL.md'), skillMd('review', 'Mine.\n'))
+    const result = await placePluginSkills(await planned(), context)
+    expect(result.placed).toEqual(['handoff', 'review'])
+    expect(result.conflicts).toEqual([
+      expect.objectContaining({ pluginKey: 'local.acme', name: 'review' })
+    ])
+    expect(await readFile(join(mine, 'SKILL.md'), 'utf8')).toBe(skillMd('review', 'Mine.\n'))
+  })
+
+  it('checks ownership again under the installer and remover locks', async () => {
+    const stateDirectory = join(context.orcaStateDirectory, 'skill-installs')
+    await placePluginSkills(await planned(), context)
+    const canonicalPath = join(context.homeDirectory, '.agents', 'skills', 'review')
+    const removed = await removeLocalSharedSkill({
+      operationId: 'remove',
+      canonicalPath,
+      stateDirectory,
+      allowedProviderRoots: [],
+      expectedReceiptPackageId: 'someone-else'
+    })
+    expect(removed.status).toBe('conflict')
+    // An identical copy Orca did not place is adopted unless the caller requires its own receipt.
+    const unowned = join(dir, 'unowned-home')
+    await mkdir(join(unowned, '.agents', 'skills', 'handoff'), { recursive: true })
+    await writeFile(join(unowned, '.agents', 'skills', 'handoff', 'SKILL.md'), skillMd('handoff'))
+    const packageId = pluginSkillPackageId('local.acme')
+    const created = await createSkillPackageArchive({
+      sourceDirectory: join(plugin, 'skills', 'handoff'),
+      archivePath: join(dir, 'handoff.tar.gz'),
+      packageId,
+      versionId: 'v1'
+    })
+    const installed = await installSharedSkill({
+      operationId: 'install',
+      archivePath: created.archivePath,
+      scope: 'global',
+      homeDirectory: unowned,
+      orcaStateDirectory: join(dir, 'unowned-state'),
+      detectedProviders: [],
+      destinationIdentity: 'global:test',
+      hostIdentity: 'test',
+      expectedPackageId: packageId,
+      requiredReceiptPackageId: packageId,
+      conflictResolution: 'replace-unmodified'
+    })
+    expect(installed.status).toBe('conflict')
   })
 
   it('never replaces or removes a same-named skill Orca did not place', async () => {

@@ -40,22 +40,26 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
       )
     )
   }
-  if (trust.declarative) {
+  if (trust.declarative && !trust.skillsOnly) {
     warnings.push(
       trust.serversOnly
         ? t(
             'auto.components.settings.PluginConsentDialog.mcpServersWarning',
             'Gives your agents its MCP servers, which can start programs and act for them'
           )
-        : trust.skillsOnly
-          ? t(
-              'auto.components.settings.PluginConsentDialog.agentSkillsWarning',
-              'Gives the agents Orca launches its skills, instructions they may follow when they act for you'
-            )
-          : t(
-              'auto.components.settings.PluginConsentDialog.instructionalWarning',
-              'Its commands can act for you or your agents'
-            )
+        : t(
+            'auto.components.settings.PluginConsentDialog.instructionalWarning',
+            'Its commands can act for you or your agents'
+          )
+    )
+  }
+  // Why apart from the rest: a plugin that also adds commands or servers still gives agents skills.
+  if (trust.declarative && trust.skills) {
+    warnings.push(
+      t(
+        'auto.components.settings.PluginConsentDialog.agentSkillsWarning',
+        'Gives your agents its skills, instructions they may follow when they act for you. Orca puts them in the global skill folders of the agents it finds, so agents you start outside Orca get them too.'
+      )
     )
   }
   if (trust.panel && !trust.worker) {

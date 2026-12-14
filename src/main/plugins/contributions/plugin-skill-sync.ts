@@ -34,27 +34,38 @@ async function pluginSkillPlan(
   const { resolvePluginSkills } = await import('../artifacts/plugin-skill-folder')
   const { verifyDeclarativePluginContent } =
     await import('../artifacts/plugin-declarative-content-integrity')
+  const { reviewedSkillFiles } = await import('./plugin-skill-placement')
   const kept = new Set<string>()
   const skills: PluginSkillPlacement[] = []
   const consents = service.options.getPluginConsents()
   for (const plugin of service.getDiscovered()) {
-    if (isInvalidDiscoveredPlugin(plugin) || plugin.manifest.contributes.skills.length === 0) {
+    if (isInvalidDiscoveredPlugin(plugin)) {
       continue
     }
+    // Why before the empty check: an update awaiting approval that drops its skills keeps them.
     if (!service.isApprovedPlugin(plugin)) {
       if (service.activationState(plugin) === 'pending' && plugin.pluginKey in consents) {
         kept.add(plugin.pluginKey)
       }
       continue
     }
+    if (plugin.manifest.contributes.skills.length === 0) {
+      continue
+    }
     try {
-      await verifyDeclarativePluginContent(plugin)
+      const fileDigests = new Map<string, string>()
+      await verifyDeclarativePluginContent(plugin, fileDigests)
       const contentIdentity = plugin.consentContentHash ?? plugin.contentHash ?? ''
       for (const skill of await resolvePluginSkills(
         plugin.rootDir,
         plugin.manifest.contributes.skills
       )) {
-        skills.push({ ...skill, pluginKey: plugin.pluginKey, contentIdentity })
+        skills.push({
+          ...skill,
+          pluginKey: plugin.pluginKey,
+          contentIdentity,
+          reviewedFiles: reviewedSkillFiles(fileDigests, skill.path)
+        })
       }
     } catch (error) {
       log(`[plugins] skipped the skills of ${plugin.pluginKey}: ${String(error)}`)
@@ -93,10 +104,14 @@ async function placementContext(
   }
 }
 
+// Why retry: a pass that failed (a folder briefly locked or unreadable) may have no later event to
+// rerun it, and global disable stops the safety-list refresh. Bounded, so a lasting failure stops.
+const RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000]
+
 /**
  * Syncs after each plugin content change (startup's first refresh included) and uninstall. One
  * sync at a time: a request during one aborts it and runs once more after, so a plugin disabled
- * meanwhile is never placed back.
+ * meanwhile is never placed back. A pass with errors (not conflicts) retries a few times.
  */
 export function installPluginSkillSync(
   service: PluginSource,
@@ -105,15 +120,39 @@ export function installPluginSkillSync(
 ): () => void {
   let running: AbortController | null = null
   let again = false
-  const sync = async (): Promise<void> => {
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let retries = 0
+  let disposed = false
+  const scheduleRetry = (): void => {
+    if (disposed || retryTimer || retries >= RETRY_DELAYS_MS.length) {
+      return
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      void sync(true)
+    }, RETRY_DELAYS_MS[retries])
+    retries += 1
+    retryTimer.unref?.()
+  }
+  const sync = async (isRetry = false): Promise<void> => {
+    if (!isRetry) {
+      // Why reset: a new change starts a fresh run of retries.
+      retries = 0
+      if (retryTimer) {
+        clearTimeout(retryTimer)
+        retryTimer = null
+      }
+    }
     if (running) {
       again = true
       running.abort()
       return
     }
+    let failed = false
     try {
       do {
         again = false
+        failed = false
         const run = new AbortController()
         running = run
         // Why after settling: mid-refresh nothing reads as approved, which would remove every skill.
@@ -133,6 +172,7 @@ export function installPluginSkillSync(
           for (const error of result.errors) {
             log(`[plugins] could not sync a skill: ${error}`)
           }
+          failed = result.errors.length > 0
           if (result.placed.length + result.removed.length > 0) {
             const { clearSkillDiscoveryCaches } =
               await import('../../skills/discovery/skill-discovery-target')
@@ -141,11 +181,17 @@ export function installPluginSkillSync(
         } catch (error) {
           if (!run.signal.aborted) {
             log(`[plugins] could not sync plugin skills: ${String(error)}`)
+            failed = true
           }
         }
       } while (again)
     } finally {
       running = null
+    }
+    if (failed) {
+      scheduleRetry()
+    } else {
+      retries = 0
     }
   }
   const stopChanges = service.onChanged((event) => {
@@ -155,6 +201,10 @@ export function installPluginSkillSync(
   })
   const stopRemovals = onPluginRemoved(() => void sync())
   return () => {
+    disposed = true
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+    }
     running?.abort()
     stopChanges()
     stopRemovals()

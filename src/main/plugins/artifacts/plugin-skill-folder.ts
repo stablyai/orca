@@ -1,5 +1,5 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SKILL_TOTAL_LIMIT,
@@ -8,15 +8,18 @@ import {
 import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
 import { validateSkillPackageName } from '../../../shared/skills/packages/skill-package-manifest'
 import {
+  checkSkillPackageShape,
+  SKILL_PACKAGE_OBSERVATION_LIMITS as LIMITS
+} from '../../skills/package-archive/skill-package-identity'
+import {
   readContainedPluginArtifactText,
   resolvePathFromRealRoot
 } from './plugin-contained-artifact'
 import type { PluginArtifactValidationResult } from './plugin-artifact-validation'
+import { DEV_FOLDER_SKIPPED_DIRECTORIES } from './plugin-content-hash'
 
 const SKILL_FILE = 'SKILL.md'
 const SKILL_FILE_MAX_BYTES = 256 * 1024
-// Why 512: the most files a Skill Sharing package, which places these skills, may hold.
-const SKILL_MAX_FILES = 512
 
 /** One skill a plugin places: its name, and the folder Orca packages and installs. */
 export type PluginSkill = {
@@ -32,18 +35,31 @@ async function hasSkillFile(directory: string): Promise<boolean> {
   return (await lstat(join(directory, SKILL_FILE)).catch(() => null))?.isFile() === true
 }
 
-// Why lstat: a link could hand agents a file outside the plugin the user reviewed.
-async function assertPlainTree(directory: string, relative: string, count: { files: number }) {
-  for (const entry of await readdir(join(directory, relative), { withFileTypes: true })) {
-    const path = relative ? `${relative}/${entry.name}` : entry.name
-    const stat = await lstat(join(directory, path))
-    if (stat.isDirectory()) {
-      await assertPlainTree(directory, path, count)
-    } else if (!stat.isFile()) {
-      throw new Error(`${path} is not a regular file or folder`)
-    } else if (++count.files > SKILL_MAX_FILES) {
-      throw new Error(`holds more than ${SKILL_MAX_FILES} files`)
-    }
+const SHAPE_ERRORS: Record<string, string> = {
+  'skill-package-link': 'holds a link; a skill holds only regular files and folders',
+  'skill-package-special-file': 'holds something that is not a regular file or folder',
+  'skill-case-collision': 'holds two paths that differ only in letter case',
+  'skill-package-depth-limit': `nests folders more than ${LIMITS.maximumDepth} deep`,
+  'skill-package-entry-limit': `holds more than ${LIMITS.maximumEntries} entries`,
+  'skill-package-file-count-limit': `holds more than ${LIMITS.maximumFiles} files`,
+  'skill-package-file-size-limit': `holds a file over ${LIMITS.maximumSingleFileBytes / 1024 / 1024} MiB`,
+  'skill-package-total-size-limit': `is over ${LIMITS.maximumTotalBytes / 1024 / 1024} MiB in total`
+}
+
+/** Checks what Skill Sharing checks when it packages the folder, so a skill that can't be placed
+ *  fails here, before approval. Why lstat-only: a link could hand agents a file outside the plugin. */
+async function assertPackageableSkill(directory: string): Promise<void> {
+  try {
+    await checkSkillPackageShape(directory, LIMITS, async (path) => {
+      // Why refuse: a dev folder's content hash skips these, so approval would not cover them.
+      if (DEV_FOLDER_SKIPPED_DIRECTORIES.has(basename(path))) {
+        throw new Error(`holds a ${basename(path)} folder, which a skill may not`)
+      }
+      return false
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(SHAPE_ERRORS[message] ?? message)
   }
 }
 
@@ -53,7 +69,7 @@ async function readSkill(
   path: string,
   providers: PluginSkillContribution['providers']
 ): Promise<PluginSkill> {
-  await assertPlainTree(folder, '', { files: 0 })
+  await assertPackageableSkill(folder)
   const text = await readContainedPluginArtifactText(
     rootDir,
     `${path}/${SKILL_FILE}`,
