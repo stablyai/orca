@@ -16,7 +16,10 @@ import {
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
-import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
+import {
+  normalizeCodexRuntimeSelection,
+  pruneInvalidCodexRuntimeSelection
+} from '../../account-management/runtime-selection'
 import {
   getWslSelectionKey,
   type CodexAccountSelectionTarget
@@ -116,9 +119,12 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
 
   // Custom CODEX_HOME overrides keep system-default launches on the mirror for legacy cleanup.
   isHostSystemDefaultRealHomeSelected(launchEnv?: NodeJS.ProcessEnv): boolean {
+    const settings = this.store.getSettings()
     return (
-      normalizeCodexRuntimeSelection(this.store.getSettings()).host === null &&
-      !hasCustomCodexHomeOverrideForLaunch(launchEnv)
+      pruneInvalidCodexRuntimeSelection(
+        normalizeCodexRuntimeSelection(settings),
+        settings.codexManagedAccounts
+      ).host === null && !hasCustomCodexHomeOverrideForLaunch(launchEnv)
     )
   }
 

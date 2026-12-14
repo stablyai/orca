@@ -132,7 +132,8 @@ export class CodexManagedHomeLifecycle {
   async importAuthFromHome(
     sourceHome: string,
     managedHomePath: string,
-    accountId: string
+    accountId: string,
+    validateSourceAuth?: (sourceAuthContents: string) => void
   ): Promise<void> {
     const trimmed = sourceHome.trim()
     if (!trimmed) {
@@ -147,12 +148,26 @@ export class CodexManagedHomeLifecycle {
       if (!isDefinitiveAbsence(error)) {
         throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
       }
+      if (validateSourceAuth) {
+        validateSourceAuth('')
+      }
       throw new Error(
         `No Codex credentials found in ${resolvedSourceHome}. Run \`codex login\` into this directory first.`
       )
     }
     const trustedHome = await this.paths.assert(managedHomePath, accountId)
+    validateSourceAuth?.(sourceAuthContents)
     writeFileAtomically(join(trustedHome, 'auth.json'), sourceAuthContents, { mode: 0o600 })
+  }
+
+  /** Remove only `auth.json` inside a verified owned home (used to clear unverified pending retries). */
+  async clearAuth(managedHomePath: string, accountId: string): Promise<void> {
+    const trustedHome = await this.paths.assert(managedHomePath, accountId)
+    rmSync(join(trustedHome, 'auth.json'), {
+      force: true,
+      maxRetries: WINDOWS_RM_MAX_RETRIES,
+      retryDelay: WINDOWS_RM_RETRY_DELAY_MS
+    })
   }
 
   /** Preserve an unreadable home: rollback could destroy a successful login. */

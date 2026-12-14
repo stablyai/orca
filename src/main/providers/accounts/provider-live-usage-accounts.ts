@@ -92,6 +92,7 @@ export function providerLiveUsageAccounts(
         for (const account of current.codexManagedAccounts) {
           if (
             account.managedHomeRuntime !== 'wsl' &&
+            !isPendingManagedAccount(account) &&
             liveUsageHomeKey(account.managedHomePath) !== shared
           ) {
             const revision = JSON.stringify([
