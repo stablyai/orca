@@ -507,7 +507,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(cpp.map((s) => `${s.name}:${s.kind}`)).toEqual([
       'Value:struct',
       'i:property',
-      'f:property'
+      'f:property',
+      'p:variable'
     ])
   })
 })

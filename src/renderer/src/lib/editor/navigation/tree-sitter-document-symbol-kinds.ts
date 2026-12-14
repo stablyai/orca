@@ -18,6 +18,10 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
     current = current.parent
   }
+  // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.
+  if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
+    current = current.parent
+  }
   // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
