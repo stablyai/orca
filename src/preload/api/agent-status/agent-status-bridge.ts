@@ -11,10 +11,22 @@ import type { PreloadApi } from '../../api-types'
 
 export const agentStatusApi = {
   onSet: (callback: (data: AgentStatusIpcPayload) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusIpcPayload) =>
+    const singleListener = (_event: Electron.IpcRendererEvent, data: AgentStatusIpcPayload) =>
       callback(data)
-    ipcRenderer.on('agentStatus:set', listener)
-    return () => ipcRenderer.removeListener('agentStatus:set', listener)
+    const batchListener = (_event: Electron.IpcRendererEvent, batch: AgentStatusIpcPayload[]) => {
+      if (!Array.isArray(batch)) {
+        return
+      }
+      for (const item of batch) {
+        callback(item)
+      }
+    }
+    ipcRenderer.on('agentStatus:set', singleListener)
+    ipcRenderer.on('agentStatus:setBatch', batchListener)
+    return () => {
+      ipcRenderer.removeListener('agentStatus:set', singleListener)
+      ipcRenderer.removeListener('agentStatus:setBatch', batchListener)
+    }
   },
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusClearIpcPayload) =>

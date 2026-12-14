@@ -291,6 +291,7 @@ describe('the desktop channel table', () => {
     'emulator:session-ended': { kind: 'notice', fields: ['worktreeId'] },
     // Classified at their one source (owner-window-agent-status.ts), pushed and pulled alike.
     'agentStatus:set': { kind: 'notice', fields: [] },
+    'agentStatus:setBatch': { kind: 'notice', fields: [] },
     'agentStatus:clear': { kind: 'notice', fields: [] },
     'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
     'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] }

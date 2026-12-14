@@ -5,9 +5,11 @@ import {
   appWindowByKey,
   appWindowOfKind,
   focusedFullWindow,
-  fullAppWindows
+  fullAppWindows,
+  mainWindowWebContents
 } from '../../window/app-window-registry'
-import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
+import { ownerOfTab, sendToAllFullWindows } from '../../window/app-window-routing'
+import { createAgentStatusFanoutBatcher } from '../../agent-hooks/window/agent-status-fanout-batcher'
 import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
@@ -38,6 +40,7 @@ export type ProcessAgentStatusListenerOptions = {
 }
 
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
+export const mainWindowAgentStatusFanout = createAgentStatusFanoutBatcher()
 
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
@@ -101,14 +104,10 @@ export function sendAgentStatusToFullWindows(
       seededDelegatePanes.add(paneKey)
     } else if (baselineWorkingToSeed && !seededDelegatePanes.has(paneKey)) {
       seededDelegatePanes.add(paneKey)
-      try {
-        effectTarget.window.webContents.send('agentStatus:set', {
-          ...baselineWorkingToSeed,
-          ownerWindowClosed: true
-        })
-      } catch {
-        // Ignore disposed renderers during teardown.
-      }
+      mainWindowAgentStatusFanout.enqueue(effectTarget.window.webContents, {
+        ...baselineWorkingToSeed,
+        ownerWindowClosed: true
+      })
     }
   }
   let observeOnlyEvent: Record<string, unknown> | null = null
@@ -124,11 +123,10 @@ export function sendAgentStatusToFullWindows(
         ? (closedOwnerEvent ??= { ...statusEvent, ownerWindowClosed: true })
         : statusEvent
       : (observeOnlyEvent ??= { ...statusEvent, observeOnly: true })
-    try {
-      entry.window.webContents.send('agentStatus:set', payload)
-    } catch {
-      // Ignore disposed renderers during teardown.
-    }
+    mainWindowAgentStatusFanout.enqueue(entry.window.webContents, payload)
+  }
+  if (statusEvent.paneSleep) {
+    mainWindowAgentStatusFanout.flush()
   }
 }
 
@@ -137,6 +135,7 @@ export function installMainWindowAgentStatusListeners(
   options: ProcessAgentStatusListenerOptions
 ): void {
   recordAgentStateCallback = options.onRecordAgentState
+  mainWindowAgentStatusFanout.reset()
   agentHookServer.setListener((row) => {
     const {
       paneKey,
@@ -223,12 +222,12 @@ export function installMainWindowAgentStatusListeners(
         ...shared,
         providerSessionOnly: true
       }
-      if (worktreeId) {
-        const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
-        const owner = appWindowByKey(ownerOfTab(ws, tabId))
-        owner?.window.webContents.send('agentStatus:set', providerSessionPayload)
-      } else {
-        sendToMainWindow('agentStatus:set', providerSessionPayload)
+      const targetContents = worktreeId
+        ? appWindowByKey(ownerOfTab(resolveAgentStatusWorkspace(worktreeId, connectionId), tabId))
+            ?.window.webContents
+        : mainWindowWebContents()
+      if (targetContents) {
+        mainWindowAgentStatusFanout.enqueue(targetContents, providerSessionPayload)
       }
       return
     }
@@ -269,7 +268,13 @@ export function installMainWindowAgentStatusListeners(
       ...(isReplay === true ? { isReplay: true } : {})
     }
     sendAgentStatusToFullWindows(statusEvent, worktreeId, connectionId)
-    appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
+    const dashboard = appWindowOfKind('dashboard')
+    if (dashboard) {
+      mainWindowAgentStatusFanout.enqueue(dashboard.webContents, statusEvent)
+      if (statusEvent.paneSleep) {
+        mainWindowAgentStatusFanout.flush()
+      }
+    }
     // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
     if (programStatusOnly !== true && identityOnly !== true) {
       recordAgentStateCallback?.(payload.agentType ?? 'unknown', payload.state)
@@ -283,6 +288,7 @@ export function installMainWindowAgentStatusListeners(
       clearClosedMainWorkingBaselineForPane(clear.paneKey)
       windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
     }
+    mainWindowAgentStatusFanout.flush()
     sendToAllFullWindows('agentStatus:clear', clear)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
   })

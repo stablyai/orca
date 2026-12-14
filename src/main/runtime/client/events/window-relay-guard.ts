@@ -124,6 +124,7 @@ export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> 
   'ui:emulatorAutoAttach': { kind: 'act', fields: ['worktreeId'] },
   'emulator:session-ended': { kind: 'notice', fields: ['worktreeId'] },
   'agentStatus:set': { kind: 'notice', fields: [] },
+  'agentStatus:setBatch': { kind: 'notice', fields: [] },
   'agentStatus:clear': { kind: 'notice', fields: [] },
   'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
   'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] }

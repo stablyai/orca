@@ -19,6 +19,7 @@ import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
   clearClosedMainWorkingBaselineForPane,
+  mainWindowAgentStatusFanout,
   resetClosedMainEffectDelegateForTests,
   sendAgentStatusToFullWindows
 } from './main-window-agent-status'
@@ -28,9 +29,9 @@ let nextWebContentsId = 500
 class FakeWebContents extends EventEmitter {
   readonly id = nextWebContentsId++
   destroyed = false
-  readonly sent: [string, Record<string, unknown>][] = []
+  readonly sent: [string, unknown][] = []
   isDestroyed = (): boolean => this.destroyed
-  send = (channel: string, payload: Record<string, unknown>): void => {
+  send = (channel: string, payload: unknown): void => {
     this.sent.push([channel, payload])
   }
 }
@@ -70,6 +71,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     electron.focused = null
     resetAppWindowRegistryForTests()
     resetClosedMainEffectDelegateForTests()
+    mainWindowAgentStatusFanout.reset()
     setWindowOwnershipReader({
       ownerOf: () => MAIN_WINDOW_KEY,
       claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
@@ -83,6 +85,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     popoutA.focus()
 
     sendAgentStatusToFullWindows({ state: 'working', paneKey: 't1:l1' }, 'repo::/a', null)
+    mainWindowAgentStatusFanout.flush()
 
     // Pop-out A is pinned as the closed-main delegate with ownerWindowClosed: true; B is observeOnly.
     expect(popoutA.webContents.sent).toEqual([
@@ -95,6 +98,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     // Focus moves to pop-out B before the agent finishes: done still lands on pinned pop-out A.
     popoutB.focus()
     sendAgentStatusToFullWindows({ state: 'done', paneKey: 't1:l1' }, 'repo::/a', null)
+    mainWindowAgentStatusFanout.flush()
 
     expect(popoutA.webContents.sent.at(-1)).toEqual([
       'agentStatus:set',
@@ -108,6 +112,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     // If the pinned delegate closes while main is still closed, delegation fails over to pop-out B.
     popoutA.close()
     sendAgentStatusToFullWindows({ state: 'working', paneKey: 't1:l1' }, 'repo::/a', null)
+    mainWindowAgentStatusFanout.flush()
     expect(popoutB.webContents.sent.at(-1)).toEqual([
       'agentStatus:set',
       { state: 'working', paneKey: 't1:l1', ownerWindowClosed: true }
@@ -116,6 +121,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     // Once main reopens, main receives the normal effect copy and pop-out B returns to observeOnly.
     const main = open('main', 'main')
     sendAgentStatusToFullWindows({ state: 'done', paneKey: 't1:l1' }, 'repo::/a', null)
+    mainWindowAgentStatusFanout.flush()
     expect(main.webContents.sent).toEqual([
       ['agentStatus:set', { state: 'done', paneKey: 't1:l1' }]
     ])
@@ -135,6 +141,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
       'repo::/a',
       null
     )
+    mainWindowAgentStatusFanout.flush()
     expect(main.webContents.sent).toEqual([
       [
         'agentStatus:set',
@@ -162,28 +169,28 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
       'repo::/a',
       null
     )
+    mainWindowAgentStatusFanout.flush()
 
-    // Pop-out receives the cached working baseline with ownerWindowClosed: true before done.
+    // Pop-out receives the cached working baseline with ownerWindowClosed: true before done in one ordered batch.
     expect(popout.webContents.sent).toEqual([
       [
-        'agentStatus:set',
-        {
-          state: 'working',
-          paneKey: 't1:l1',
-          receivedAt: 1000,
-          agentType: 'claude',
-          ownerWindowClosed: true
-        }
-      ],
-      [
-        'agentStatus:set',
-        {
-          state: 'done',
-          paneKey: 't1:l1',
-          receivedAt: 2000,
-          agentType: 'claude',
-          ownerWindowClosed: true
-        }
+        'agentStatus:setBatch',
+        [
+          {
+            state: 'working',
+            paneKey: 't1:l1',
+            receivedAt: 1000,
+            agentType: 'claude',
+            ownerWindowClosed: true
+          },
+          {
+            state: 'done',
+            paneKey: 't1:l1',
+            receivedAt: 2000,
+            agentType: 'claude',
+            ownerWindowClosed: true
+          }
+        ]
       ]
     ])
 
@@ -193,6 +200,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
       'repo::/a',
       null
     )
+    mainWindowAgentStatusFanout.flush()
     clearClosedMainWorkingBaselineForPane('t2:l1')
     popout.webContents.sent.length = 0
     sendAgentStatusToFullWindows(
@@ -200,6 +208,7 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
       'repo::/a',
       null
     )
+    mainWindowAgentStatusFanout.flush()
     expect(popout.webContents.sent).toEqual([
       [
         'agentStatus:set',
