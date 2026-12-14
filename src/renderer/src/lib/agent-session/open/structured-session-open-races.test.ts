@@ -462,13 +462,14 @@ it('keeps closed room tabs closed on subsequent new threads and opens one tab pe
   expect(front()).toMatchObject({ contentType: 'room', entityId: 'thread-3' })
 })
 
-it('waits for a pending room close before reopening the same room', async () => {
+it('waits for a pending room close before reopening the same room and restores home selection', async () => {
   publishBotGroups([room])
   const home = 'folder:research-home'
   await openBotGroup(room)
   await main!.settle()
   const originalTabId = useAppStore.getState().unifiedTabsByWorktree[home]?.[0]?.id
   expect(originalTabId).toBeDefined()
+  expect(useAppStore.getState().activeWorktreeId).toBe(home)
 
   layoutApplyTestTransport.answerWith('pending')
   useAppStore.getState().closeUnifiedTab(originalTabId!)
@@ -479,10 +480,27 @@ it('waits for a pending room close before reopening the same room', async () => 
   await reopening
   await main!.settle()
 
-  const tabs = useAppStore.getState().unifiedTabsByWorktree[home] ?? []
+  const state = useAppStore.getState()
+  const tabs = state.unifiedTabsByWorktree[home] ?? []
   expect(tabs.map((tab) => tab.entityId)).toEqual(['research-room'])
   expect(tabs[0]?.id).not.toBe(originalTabId)
-  expect(useAppStore.getState().getActiveTab(home)?.id).toBe(tabs[0]?.id)
+  expect(state.getActiveTab(home)?.id).toBe(tabs[0]?.id)
+  expect(state.activeWorktreeId).toBe(home)
+
+  // If the user switches to another workspace while waiting for the close, preserve that selection.
+  const secondTabId = tabs[0]!.id
+  layoutApplyTestTransport.answerWith('pending')
+  useAppStore.getState().closeUnifiedTab(secondTabId)
+  const supersededOpen = openBotGroup(room)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  selectWorkspace(WT)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await supersededOpen
+  await main!.settle()
+
+  expect(useAppStore.getState().activeWorktreeId).toBe(WT)
+  expect(useAppStore.getState().unifiedTabsByWorktree[home] ?? []).toHaveLength(0)
 })
 
 it('refreshes a stale host catalog on a miss and opens the newly listed group thread', async () => {
