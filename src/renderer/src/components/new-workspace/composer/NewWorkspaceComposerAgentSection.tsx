@@ -1,6 +1,5 @@
 import React from 'react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { ChevronDown, Settings2 } from 'lucide-react'
@@ -52,11 +51,15 @@ export function NewWorkspaceComposerAgentSection({
   handleSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const pending = agentSurfaceRows?.model.state === 'loading'
+  const pending =
+    agentSurfaceRows?.model.state === 'loading' &&
+    detectedAgentIds != null &&
+    (detectedAgentIds.size > 0 || quickAgent != null)
   const getPendingEntries = React.useCallback(() => {
     const agents = listedAgentIds({
-      detected: detectedAgentIds ?? TUI_AGENT_AUTO_PICK_ORDER,
-      disabled: disabledTuiAgents
+      detected: detectedAgentIds,
+      disabled: disabledTuiAgents,
+      kept: quickAgent
     })
     return agentPickerEntriesFromRows(
       agents.map((agent) => ({ kind: 'terminal', agent })),
@@ -65,7 +68,7 @@ export function NewWorkspaceComposerAgentSection({
       getAgentLabel,
       defaultTuiAgent
     )
-  }, [detectedAgentIds, disabledTuiAgents, defaultTuiAgent])
+  }, [detectedAgentIds, disabledTuiAgents, defaultTuiAgent, quickAgent])
   return (
     <>
       <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-agent">
