@@ -36,7 +36,7 @@ import { MobileDocumentPreview } from './MobileDocumentPreview'
 import { MobilePanZoomImage } from './presentation/MobilePanZoomImage'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
-import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileOfflineState } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -283,7 +283,10 @@ function MediaDownload({
       sink?.dispose()
     }
   }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt, loadConnected])
-  if (!client || (!connected && !downloaded)) {
+  if (!connected && !downloaded) {
+    return <MobileOfflineState />
+  }
+  if (!client) {
     return (
       <View style={styles.state}>
         <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>

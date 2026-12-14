@@ -125,9 +125,10 @@ export function MobileChatAttachmentDocumentPreview({
   const [mode, setMode] = useState<MobilePreviewMode>('preview')
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<State>({ status: 'loading' })
-  // A loaded attachment stays through a dropped link instead of being read again on reconnect.
-  const read = useHeldWhile(liveRead, state.status === 'ready')
-  const loadState = useHeldWhile(clientState, state.status === 'ready')
+  // A loaded attachment stays through a dropped link; a truncated one pages with the live reader.
+  const kept = state.status === 'ready' && !state.truncated
+  const read = useHeldWhile(liveRead, kept)
+  const loadState = useHeldWhile(clientState, kept)
 
   useEffect(() => {
     if (!client || loadState !== 'connected') {
