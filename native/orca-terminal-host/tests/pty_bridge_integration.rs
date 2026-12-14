@@ -37,6 +37,15 @@ impl HostHarness {
         Self::start_with(|_| {})
     }
 
+    #[cfg(windows)]
+    fn start_in_new_process_group() -> Self {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        Self::start_with(|command| {
+            command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+        })
+    }
+
     fn start_with(configure: impl FnOnce(&mut Command)) -> Self {
         let bin = env!("CARGO_BIN_EXE_orca-terminal-host");
         let mut command = Command::new(bin);
@@ -444,14 +453,28 @@ fn multiplexes_ten_concurrent_ptys_and_cleans_up_on_stdin_eof() {
 
 #[cfg(windows)]
 #[test]
-fn ctrl_c_interrupts_conpty_child_of_host_started_in_new_process_group() {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+fn ctrl_c_at_spawn_keeps_interactive_powershell_alive() {
+    let mut host = HostHarness::start_in_new_process_group();
+    let spawned = host.call(json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "powershell.exe",
+        "args": ["-NoLogo", "-NoProfile"],
+        "cols": 120,
+        "rows": 24
+    }));
+    assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
 
+    host.write_pty(1, b"\x03");
+    host.wait_for_output(1, "PS ", Duration::from_secs(15));
+    assert!(host.close_stdin_and_wait().success());
+}
+
+#[cfg(windows)]
+#[test]
+fn ctrl_c_interrupts_conpty_child_of_host_started_in_new_process_group() {
     // Orca starts the host detached; Windows disables Ctrl+C for a new process group.
-    let mut host = HostHarness::start_with(|command| {
-        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
-    });
+    let mut host = HostHarness::start_in_new_process_group();
     let spawned = host.call(json!({
         "op": "spawn",
         "ptyId": 1,
