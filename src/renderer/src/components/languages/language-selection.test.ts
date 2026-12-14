@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -6,7 +7,9 @@ import type { UiLanguage } from '../../../../shared/i18n/ui-language'
 import { useAppStore } from '@/store'
 import type * as RendererI18n from '@/i18n/i18n'
 import { loadRendererUiLanguage, RendererLanguageLoadError } from '@/i18n/i18n'
+import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { selectUiLanguage } from './language-selection'
+import { useUiLanguageSelection } from './use-ui-language-selection'
 
 vi.mock('@/i18n/i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof RendererI18n>()
@@ -63,9 +66,11 @@ function setWebClientEnvironment(enabled: boolean, readLanguage?: () => UiLangua
 }
 
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   setWebClientEnvironment(false)
   useAppStore.setState(useAppStore.getInitialState(), true)
+  useLanguageReadiness.setState(useLanguageReadiness.getInitialState(), true)
   vi.clearAllMocks()
 })
 
@@ -230,5 +235,78 @@ describe('selectUiLanguage slow catalog recovery', () => {
 
     await expect(french).resolves.toBe(true)
     expect(useAppStore.getState().settings?.uiLanguage).toBe('fr')
+  })
+
+  it('skips a stale commit in the web client when another tab writes during an overlapping same-tab save', async () => {
+    let sharedBrowserLanguage: UiLanguage = 'en'
+    setWebClientEnvironment(true, () => sharedBrowserLanguage)
+    const savingJapanese = deferred()
+    const finishJapanese = deferred()
+    const chineseCatalog = deferred<string>()
+    vi.mocked(loadRendererUiLanguage).mockImplementation(async (language) => {
+      if (language === 'zh') {
+        return chineseCatalog.promise
+      }
+      return 'ja'
+    })
+    seedSettings('en', async (updates) => {
+      if (updates.uiLanguage === 'ja') {
+        sharedBrowserLanguage = 'ja'
+        savingJapanese.resolve()
+        await finishJapanese.promise
+        return
+      }
+      if (updates.uiLanguage) {
+        sharedBrowserLanguage = updates.uiLanguage
+      }
+    })
+
+    const japanese = selectUiLanguage('ja')
+    await savingJapanese.promise
+    const chinese = selectUiLanguage('zh')
+    sharedBrowserLanguage = 'fr'
+    finishJapanese.resolve()
+    await japanese
+    chineseCatalog.resolve('zh')
+
+    await expect(chinese).resolves.toBe(false)
+    expect(sharedBrowserLanguage).toBe('fr')
+    expect(useAppStore.getState().settings?.uiLanguage).toBe('ja')
+  })
+})
+
+describe('useUiLanguageSelection error invalidation', () => {
+  it('clears a timeout error after late recovery and does not re-show it if another window switches back', async () => {
+    vi.useFakeTimers()
+    seedSettings('en')
+    const completion = deferred<string>()
+    vi.mocked(loadRendererUiLanguage).mockRejectedValueOnce(
+      new RendererLanguageLoadError(completion.promise)
+    )
+
+    const { result } = renderHook(() =>
+      useUiLanguageSelection({ onboarding: false, onClose: () => {}, disabled: false })
+    )
+
+    await act(async () => {
+      const pendingChoice = result.current.choose('zh', '中文（简体）')
+      await vi.advanceTimersByTimeAsync(5_000)
+      await pendingChoice
+    })
+    expect(result.current.error).toBe('Could not change language. Try again.')
+
+    await act(async () => {
+      completion.resolve('zh')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(useAppStore.getState().settings?.uiLanguage).toBe('zh')
+    expect(result.current.error).toBeNull()
+
+    act(() => {
+      useAppStore.setState((state) => ({
+        settings: state.settings ? { ...state.settings, uiLanguage: 'en' } : null
+      }))
+    })
+    expect(result.current.error).toBeNull()
   })
 })

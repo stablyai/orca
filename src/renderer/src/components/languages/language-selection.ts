@@ -15,10 +15,13 @@ const LATE_LOAD_GRACE_MS = 5_000
 type LanguageBaseline = {
   storeLanguage: UiLanguage | undefined
   webLanguage: UiLanguage | undefined
+  commitSeq: number
 }
 
 let selectionRevision = 0
 let saving: Promise<void> = Promise.resolve()
+let selfCommitSeq = 0
+let lastSelfCommittedLanguage: UiLanguage | undefined
 
 export const uiLanguageSelectionRevision = (): number => selectionRevision
 
@@ -36,7 +39,8 @@ function readSharedWebUiLanguage(): UiLanguage | undefined {
 function readLanguageBaseline(): LanguageBaseline {
   return {
     storeLanguage: useAppStore.getState().settings?.uiLanguage,
-    webLanguage: readSharedWebUiLanguage()
+    webLanguage: readSharedWebUiLanguage(),
+    commitSeq: selfCommitSeq
   }
 }
 
@@ -44,24 +48,32 @@ function enqueueCommit(
   revision: number,
   next: UiLanguage,
   canCommit: () => boolean,
-  baselineReady: Promise<LanguageBaseline>
+  baseline: LanguageBaseline
 ): Promise<boolean> {
   const result = saving.then(async () => {
     if (revision !== selectionRevision || !canCommit()) {
       return false
     }
-    const baseline = await baselineReady
     const { settings } = useAppStore.getState()
     if (!settings) {
       throw new Error('Settings unavailable')
     }
-    if (baseline.storeLanguage !== undefined && settings.uiLanguage !== baseline.storeLanguage) {
+    const ownCommitRan = selfCommitSeq !== baseline.commitSeq
+    const matchesStore =
+      baseline.storeLanguage === undefined ||
+      settings.uiLanguage === baseline.storeLanguage ||
+      (ownCommitRan && settings.uiLanguage === lastSelfCommittedLanguage)
+    if (!matchesStore) {
       return false
     }
     // Other browser tabs update shared storage without updating this tab's store.
     if (baseline.webLanguage !== undefined) {
       const currentWebLanguage = readSharedWebUiLanguage()
-      if (currentWebLanguage !== undefined && currentWebLanguage !== baseline.webLanguage) {
+      const matchesWeb =
+        currentWebLanguage === undefined ||
+        currentWebLanguage === baseline.webLanguage ||
+        (ownCommitRan && currentWebLanguage === lastSelfCommittedLanguage)
+      if (!matchesWeb) {
         return false
       }
     }
@@ -73,6 +85,8 @@ function enqueueCommit(
         ? { uiLanguageBeforePlugin: current }
         : {})
     })
+    selfCommitSeq += 1
+    lastSelfCommittedLanguage = normalizeUiLanguage(next)
     if (next === current && useLanguageReadiness.getState().error) {
       useLanguageReadiness.getState().retryLanguageLoad()
     }
@@ -90,7 +104,7 @@ export async function selectUiLanguage(
   canCommit: () => boolean = () => true
 ): Promise<boolean> {
   const revision = ++selectionRevision
-  const baselineReady = saving.then(readLanguageBaseline)
+  const baseline = readLanguageBaseline()
   if (!isPluginUiLanguage(next)) {
     try {
       await loadRendererUiLanguage(next)
@@ -108,14 +122,14 @@ export async function selectUiLanguage(
         }
         // Still commit if the in-flight catalog finishes after the picker unlocks.
         void error.completion.then(
-          () => enqueueCommit(revision, next, canCommit, baselineReady).catch(() => undefined),
+          () => enqueueCommit(revision, next, canCommit, baseline).catch(() => undefined),
           () => undefined
         )
         throw error
       }
     }
   }
-  return enqueueCommit(revision, next, canCommit, baselineReady)
+  return enqueueCommit(revision, next, canCommit, baseline)
 }
 
 export async function restorePreviousUiLanguage(canCommit?: () => boolean): Promise<boolean> {

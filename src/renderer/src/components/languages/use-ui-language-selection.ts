@@ -28,42 +28,38 @@ export function useUiLanguageSelection({
   announce?: boolean
 }) {
   const t = useTranslate()
-  const uiLanguage = useAppStore((state) => state.settings?.uiLanguage)
-  const catalogError = useLanguageReadiness((state) => state.error)
   const [selecting, setSelecting] = useState<UiLanguage | null>(null)
-  const [errorState, setErrorState] = useState<{
-    message: string
-    uiLanguage: UiLanguage | undefined
-    catalogError: boolean
-  } | null>(null)
-  const error =
-    errorState && errorState.uiLanguage === uiLanguage && errorState.catalogError === catalogError
-      ? errorState.message
-      : null
+  const [error, setError] = useState<string | null>(null)
   const selectionPending = useRef(false)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
+    const unsubscribeSettings = useAppStore.subscribe((state, previous) => {
+      if (
+        state.settings !== previous.settings &&
+        state.settings?.uiLanguage !== previous.settings?.uiLanguage
+      ) {
+        setError(null)
+      }
+    })
+    const unsubscribeReadiness = useLanguageReadiness.subscribe((state, previous) => {
+      if (state.error !== previous.error) {
+        setError(null)
+      }
+    })
     return () => {
       mounted.current = false
+      unsubscribeSettings()
+      unsubscribeReadiness()
     }
   }, [])
-  const reportSelectionError = (): void => {
-    if (mounted.current) {
-      setErrorState({
-        message: t('languages.changeFailed', 'Could not change language. Try again.'),
-        uiLanguage: useAppStore.getState().settings?.uiLanguage,
-        catalogError: useLanguageReadiness.getState().error
-      })
-    }
-  }
   const choose = async (language: UiLanguage, name: string): Promise<void> => {
     if (selectionPending.current || disabled) {
       return
     }
     selectionPending.current = true
     setSelecting(language)
-    setErrorState(null)
+    setError(null)
     try {
       if (await selectUiLanguage(language, () => mounted.current)) {
         if (onboarding) {
@@ -80,7 +76,9 @@ export function useUiLanguageSelection({
         }
       }
     } catch {
-      reportSelectionError()
+      if (mounted.current) {
+        setError(t('languages.changeFailed', 'Could not change language. Try again.'))
+      }
     }
     selectionPending.current = false
     if (mounted.current) {
@@ -96,7 +94,7 @@ export function useUiLanguageSelection({
     setSelecting(
       normalizeUiLanguage(useAppStore.getState().settings?.uiLanguageBeforePlugin ?? 'en')
     )
-    setErrorState(null)
+    setError(null)
     try {
       if (await restorePreviousUiLanguage(() => mounted.current)) {
         if (onboarding) {
@@ -107,7 +105,9 @@ export function useUiLanguageSelection({
         }
       }
     } catch {
-      reportSelectionError()
+      if (mounted.current) {
+        setError(t('languages.changeFailed', 'Could not change language. Try again.'))
+      }
     }
     selectionPending.current = false
     if (mounted.current) {
