@@ -38,6 +38,7 @@ import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/nat
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import type { AgentChatPermissionChoice } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type MobileNativeChatSessionOptionsController = {
   optionSurface?: SessionOptionsSurface
@@ -50,6 +51,8 @@ export type MobileNativeChatSessionOptionsController = {
   appliesOnAttach?: boolean
   /** A pick waits for the chat to attach. */
   heldPick?: boolean
+  /** The host's new-chat permission; the pill does not warn about the mode the user chose as default. */
+  permissionDefault?: AgentChatPermissionChoice | null
   setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
   invokeAction: (id: string) => Promise<boolean>
   recordCommand: (command: string) => void

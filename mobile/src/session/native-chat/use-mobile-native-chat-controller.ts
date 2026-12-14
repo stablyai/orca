@@ -235,7 +235,8 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         appliesOnAttach: structuredNativeChat.appliesOnAttach,
         heldPick: structuredNativeChat.heldPick,
         setOption: structuredNativeChat.setStructuredOption,
-        invokeAction: structuredNativeChat.invokeStructuredOption
+        invokeAction: structuredNativeChat.invokeStructuredOption,
+        newChatPermission: structuredNativeChat.newChatPermission
       },
       toggleTabChatView,
       worktreeId

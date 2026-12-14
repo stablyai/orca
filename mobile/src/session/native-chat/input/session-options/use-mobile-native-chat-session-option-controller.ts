@@ -4,6 +4,10 @@ import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent
 import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
+import {
+  newChatPermissionModeForSettings,
+  type NewChatPermissionSettings
+} from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 import { useCallback, useMemo } from 'react'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type {
@@ -55,6 +59,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     heldPick?: boolean
     setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
     invokeAction: (id: string) => Promise<boolean>
+    newChatPermission?: NewChatPermissionSettings | null
   }
   toggleTabChatView: (tabId: string) => void
   worktreeId: string
@@ -115,6 +120,9 @@ export function useMobileNativeChatSessionOptionController(args: {
     dispatchCommand,
     onAgentPicker: handleAgentPicker
   })
+  const newChatPermission = structured.newChatPermission
+  const permissionDefault =
+    agent && newChatPermission ? newChatPermissionModeForSettings(agent, newChatPermission) : null
   // Kept with nothing to pick (OMP lists no models): the "/" menu reads the chat's commands from it.
   const structuredController = useMemo<MobileNativeChatSessionOptionsController | null>(
     () =>
@@ -128,6 +136,7 @@ export function useMobileNativeChatSessionOptionController(args: {
             pendingId: structuredPendingId,
             appliesOnAttach: structured.appliesOnAttach,
             heldPick: structured.heldPick,
+            permissionDefault,
             setOption: setStructuredOption,
             invokeAction: invokeStructuredAction,
             recordCommand: () => {}
@@ -136,6 +145,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     [
       activeChatStructured,
       invokeStructuredAction,
+      permissionDefault,
       setStructuredOption,
       structuredPendingId,
       structuredSnapshot,

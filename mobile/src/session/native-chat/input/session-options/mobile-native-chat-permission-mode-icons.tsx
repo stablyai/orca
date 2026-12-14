@@ -1,15 +1,19 @@
 import { FilePenLine, Hand, ShieldAlert, ShieldCheck, type LucideIcon } from 'lucide-react-native'
 import {
   AGENT_CHAT_PERMISSION_MODE_ICON_NAMES,
-  isAgentChatPermissionMode
+  chatPermissionModeWarns,
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice
 } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 
+/** Full access reads in amber, except as the mode new chats start in (`permissionDefault`). */
 export function permissionChoiceColor(
   colors: MobilePalette,
-  value: string | undefined
+  value: string | undefined,
+  permissionDefault?: AgentChatPermissionChoice | null
 ): string | undefined {
-  return value === 'full-access' ? colors.statusAmber : undefined
+  return chatPermissionModeWarns(value, permissionDefault) ? colors.statusAmber : undefined
 }
 
 export function permissionModeIcon(value: string): LucideIcon | undefined {

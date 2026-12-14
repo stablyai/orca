@@ -25,6 +25,7 @@ import {
   createStructuredAgentSessionOptionsWriteOwner
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
+import { useMobileNewChatPermission } from '../../preferences/use-mobile-new-chat-permission'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
 const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
@@ -36,6 +37,8 @@ export function useMobileStructuredAgentOptions(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
+  /** Reads the host's new-chat permission while true; the picker warns against it. */
+  connected?: boolean
   fence: number | null
   turnId: string | null
   /** The chat has a turn or a send: its value picks keep the remembered new-chat model. */
@@ -69,6 +72,11 @@ export function useMobileStructuredAgentOptions(args: {
     unloadedTurnRevisions,
     hostSupport
   } = args
+  const newChatPermission = useMobileNewChatPermission(
+    client,
+    enabled && args.connected === true,
+    sessionId
+  )
   const optionCatalog = useMemo(
     () => (agent ? structuredAgentSessionSeedCatalog(agent) : null),
     [agent]
@@ -301,6 +309,7 @@ export function useMobileStructuredAgentOptions(args: {
     heldPick: held.heldPick,
     setStructuredOption,
     invokeStructuredOption,
-    sendSelection
+    sendSelection,
+    newChatPermission
   }
 }

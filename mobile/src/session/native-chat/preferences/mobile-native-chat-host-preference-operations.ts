@@ -2,6 +2,8 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
 import { connectionHostSettingsRead } from '../../../query/host-settings-query'
 import { settingsMember, settingsField } from '../../../settings/mobile-settings-projection'
+import { hostNewChatPermissionSettings } from '../../../../../src/shared/agent-launch/permissions/agent-chat-permission-host-support'
+import type { NewChatPermissionSettings } from '../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 
 // Missing reports let the caller tell an older host's absence from a reported value.
 function reportedBooleanSettingReader<Variant extends string>(
@@ -41,3 +43,25 @@ const rawCiResultLinesRead = bindDeferredRpcOperation(
   })
 )
 export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)
+
+const newChatPermissionReader: RpcCompatibleReader<
+  unknown,
+  'new-chat-permission',
+  NewChatPermissionSettings
+> = (raw) => ({
+  compatible: true,
+  variant: 'new-chat-permission',
+  value: hostNewChatPermissionSettings(raw == null ? undefined : settingsMember(raw)),
+  salvage: { droppedPaths: [], droppedCount: 0 }
+})
+
+const rawNewChatPermissionRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'settings.native-chat-new-chat-permission-or-skip',
+    method: 'settings.get',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: newChatPermissionReader
+  })
+)
+export const nativeChatNewChatPermissionRead = connectionHostSettingsRead(rawNewChatPermissionRead)

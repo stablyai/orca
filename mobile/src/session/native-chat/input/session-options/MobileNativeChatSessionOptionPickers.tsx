@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
-import { Clock } from 'lucide-react-native'
+import { Clock, ShieldAlert } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET, SectionHeader } from '../../../../components/list/ListGroup'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
@@ -100,7 +100,7 @@ export function MobileNativeChatSessionOptionPickers({
     }
     wasOpen.current = open
   }, [open, controller.optionSurface])
-  const { pendingId } = controller
+  const { pendingId, permissionDefault } = controller
   const snapshot = controller.snapshot.filter((descriptor) => descriptor.id !== 'interactionMode')
   const hasControls = snapshot.some((descriptor) => descriptor.settable)
   const canOpen = !sendInFlight && pendingId === null && hasControls
@@ -169,7 +169,8 @@ export function MobileNativeChatSessionOptionPickers({
   const reason = nativeChatSessionOptionDisabledReason(activeDescriptor?.disabledReason, say)
   // An Own chat looks like the mode its agent reports, as an explicit pick of that mode would.
   const permissionValue = mobileEffectivePermissionValue(permission)
-  const permissionColor = permissionChoiceColor(colors, permissionValue)
+  const fullAccess = permissionValue === 'full-access'
+  const permissionColor = permissionChoiceColor(colors, permissionValue, permissionDefault)
   const permissionIcon = !model && permissionValue ? permissionModeIcon(permissionValue) : undefined
   const primary = model
     ? nativeChatModelPillLabel(model, say)
@@ -179,7 +180,7 @@ export function MobileNativeChatSessionOptionPickers({
     : null
   const permissionReported = mobileReportedPermissionAccessibleValue(permission, t)
   // The model pill names permission only to warn; a reported Full access also says it comes from the settings.
-  const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
+  const modelPermission = permissionDeferred ?? (fullAccess ? permissionReported : undefined)
   const secondary = (model && nativeChatOptionValuesLabel(options, say)) || null
   // The pill shows only the model; its spoken name still carries effort and the permission it warns about.
   const modelValue = [primary, secondary, model && modelPermission].filter(Boolean).join(' ')
@@ -222,10 +223,10 @@ export function MobileNativeChatSessionOptionPickers({
         primary={primary}
         warning={permissionColor !== undefined}
         icon={permissionIcon}
-        leading={controller.heldPick ? Clock : undefined}
+        leading={fullAccess ? ShieldAlert : controller.heldPick ? Clock : undefined}
         accessibleName={
           model
-            ? permissionColor && !modelPermission
+            ? fullAccess && !modelPermission
               ? t(
                   'chat.sessionOptionPickers.modelFullAccessLabel',
                   'Model, {{value}}, full access',
