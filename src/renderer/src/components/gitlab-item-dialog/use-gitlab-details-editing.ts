@@ -23,7 +23,8 @@ export function useGitLabDetailsEditing(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     bodyDraft,
@@ -195,6 +196,7 @@ export function useGitLabDetailsEditing(
         showGitLabMutationError(error)
       }
     } finally {
+      onItemChanged()
       // Only while this item is still shown: a switched-to item keeps its own read and busy state.
       if (ownsResult()) {
         setDetailsSaving(false)
@@ -211,6 +213,7 @@ export function useGitLabDetailsEditing(
     item,
     labelDraft,
     mountedRef,
+    onItemChanged,
     repoSelector,
     setBodyDraft,
     setDetails,

@@ -15,7 +15,8 @@ export function useGitLabReviewActions(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     claimDetailsOwner,
@@ -111,6 +112,7 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
+        onItemChanged()
         // Only while this item is still shown: a switched-to item keeps its own read and busy state.
         if (ownsResult()) {
           setReviewerUpdating(false)
@@ -125,6 +127,7 @@ export function useGitLabReviewActions(
       handleRefresh,
       item,
       mountedRef,
+      onItemChanged,
       repoSelector,
       setDetails,
       setReviewerDraftId,
