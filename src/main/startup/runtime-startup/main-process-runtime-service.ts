@@ -224,14 +224,7 @@ export function initializeMainProcessRuntime(
     runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
   })
-  wireFleetPieces(runtime)
-  // Off unless ORCA_CREDENTIAL_GATEWAY_LISTEN names where workers' model traffic comes in.
-  void import('../../credential-gateway/credential-gateway-runtime')
-    .then(({ startCredentialGatewayFromEnvironment }) =>
-      startCredentialGatewayFromEnvironment(runtime)
-    )
-    .then((stop) => stop && deps.registerCleanup(() => void stop()))
-    .catch(() => console.warn('[credential-gateway] could not start'))
+  wireFleetPieces(runtime, deps.registerCleanup)
   return runtime
 }
 

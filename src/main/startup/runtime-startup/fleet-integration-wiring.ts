@@ -17,7 +17,8 @@ import {
 import {
   installGatewayHostPreparation,
   issueGatewayJobToken,
-  revokeGatewayJobToken
+  revokeGatewayJobToken,
+  startCredentialGatewayFromEnvironment
 } from '../../credential-gateway/credential-gateway-runtime'
 import {
   installGatewayGitCheckout,
@@ -53,7 +54,10 @@ import {
  *  this coordinator's own logins feed placement's one-login-per-host check, and a worker replaced
  *  by a move loses the credential gateway tokens it was given, and the credential gateway is prepared per host (coordinator)
  *  and fed its client material (host). */
-export function wireFleetPieces(runtime: OrcaRuntimeService): void {
+export function wireFleetPieces(
+  runtime: OrcaRuntimeService,
+  registerCleanup: (cleanup: () => void | Promise<void>) => void
+): void {
   installWorkerAccountTrust((environmentId, peerFingerprint) =>
     hostTrustTier(runtime, environmentId, peerFingerprint)
   )
@@ -134,6 +138,15 @@ export function wireFleetPieces(runtime: OrcaRuntimeService): void {
   )
   // Machines that joined with a link dial in; this one may itself be such a worker.
   wireWorkerJoin(runtime)
+  // Desktop and `orca serve` alike; off unless ORCA_CREDENTIAL_GATEWAY_LISTEN names where model traffic comes in.
+  void startCredentialGatewayFromEnvironment(runtime)
+    .then((stop) => stop && registerCleanup(stop))
+    .catch((error: unknown) =>
+      console.warn(
+        '[credential-gateway] could not start:',
+        error instanceof Error ? error.message : String(error)
+      )
+    )
 }
 
 /** Loads the move path only when a drain was left running. */
