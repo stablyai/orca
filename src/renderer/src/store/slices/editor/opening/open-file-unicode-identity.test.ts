@@ -4,6 +4,12 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import { useAppStore } from '@/store/index'
+import {
+  clearPendingNavigationRestore,
+  navigateEditorHistory
+} from '@/lib/editor/navigation/monaco-navigation-history-controller'
+import { editorNavigationHistory } from '@/lib/editor/navigation/navigation-history'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -61,7 +67,9 @@ beforeEach(async () => {
   stats.mockReset()
   vi.stubGlobal('navigator', { userAgent: 'Macintosh' })
   vi.stubGlobal('window', {
-    api: { fs: { stat: stats } }
+    api: { fs: { stat: stats } },
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout
   })
   drawn = await drawTabsFromMain(store)
 })
@@ -245,5 +253,43 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     expect(keptView).toBeDefined()
     expect(keptView?.isPreview).not.toBe(true)
     expect(store.getState().activeFileId).toBe(latest)
+  })
+
+  it('keeps a newer history navigation restore active when a superseded async open settles', async () => {
+    const wt = 'wt-nav-restore'
+    const base = useAppStore.getState()
+    const deferred = Promise.withResolvers<string | undefined>()
+    const openFile = vi.fn().mockReturnValueOnce(deferred.promise).mockReturnValue('/repo/a.ts')
+    useAppStore.setState({ openFile, setPendingEditorReveal: vi.fn() } as never)
+    editorNavigationHistory.clear(wt)
+    for (const name of ['a.ts', 'b.ts', 'c.ts']) {
+      editorNavigationHistory.record(
+        {
+          worktreeId: wt,
+          filePath: `/repo/${name}`,
+          relativePath: name,
+          runtimeEnvironmentId: null,
+          line: 10,
+          column: 1
+        },
+        { forceNewEntry: true }
+      )
+    }
+    const getPosition = vi.fn(() => ({ lineNumber: 1, column: 1 }))
+    const editor = { getPosition } as never
+    const ctx = { worktreeId: wt, filePath: '/repo/c.ts', relativePath: 'c.ts' }
+    try {
+      expect(navigateEditorHistory('back', editor, ctx)).toBe(true)
+      expect(navigateEditorHistory('back', editor, ctx)).toBe(true)
+      deferred.resolve(undefined)
+      await Promise.resolve()
+      getPosition.mockClear()
+      expect(navigateEditorHistory('forward', editor, ctx)).toBe(true)
+      expect(getPosition).not.toHaveBeenCalled()
+    } finally {
+      clearPendingNavigationRestore()
+      editorNavigationHistory.clear(wt)
+      useAppStore.setState(base, true)
+    }
   })
 })

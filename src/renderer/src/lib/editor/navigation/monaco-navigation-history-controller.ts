@@ -33,7 +33,10 @@ const IGNORED_CURSOR_SOURCES = new Set([
 let pendingRestoreTimer: number | null = null
 let pendingRestoreScope: { worktreeId: string; filePath: string } | null = null
 
-export function clearPendingNavigationRestore(): void {
+export function clearPendingNavigationRestore(scope?: typeof pendingRestoreScope): void {
+  if (scope !== undefined && pendingRestoreScope !== scope) {
+    return
+  }
   pendingRestoreScope = null
   if (pendingRestoreTimer !== null) {
     window.clearTimeout(pendingRestoreTimer)
@@ -41,13 +44,12 @@ export function clearPendingNavigationRestore(): void {
   }
 }
 
-function beginCrossFileRestore(worktreeId: string, filePath: string): void {
+function beginCrossFileRestore(worktreeId: string, filePath: string) {
   clearPendingNavigationRestore()
-  pendingRestoreScope = { worktreeId, filePath }
+  const scope = (pendingRestoreScope = { worktreeId, filePath })
   // Safety expiry in case the target editor was already mounted and no reveal callback fired.
-  pendingRestoreTimer = window.setTimeout(() => {
-    clearPendingNavigationRestore()
-  }, 500)
+  pendingRestoreTimer = window.setTimeout(() => clearPendingNavigationRestore(scope), 500)
+  return scope
 }
 
 function isPendingRestoreFor(worktreeId: string, filePath: string): boolean {
@@ -298,8 +300,8 @@ export function navigateEditorHistory(
     }
   }
 
-  beginCrossFileRestore(target.worktreeId, target.filePath)
   const { filePath, relativePath, worktreeId, runtimeEnvironmentId, line, column } = target
+  const restoreScope = beginCrossFileRestore(worktreeId, filePath)
   const language = detectLanguage(relativePath)
   const opened = state.openFile(
     { filePath, relativePath, worktreeId, runtimeEnvironmentId, language, mode: 'edit' },
@@ -309,10 +311,10 @@ export function navigateEditorHistory(
       requireSelectionForResult: true
     }
   )
+  const clearRestore = () => clearPendingNavigationRestore(restoreScope)
   const reveal = (fileId: string | undefined): void => {
     if (!fileId) {
-      clearPendingNavigationRestore()
-      return
+      return clearRestore()
     }
     if (language === 'markdown') {
       state.setMarkdownViewMode(fileId, 'source')
@@ -324,7 +326,7 @@ export function navigateEditorHistory(
       column,
       matchLength: 0,
       lfPosition: true,
-      onApplied: clearPendingNavigationRestore
+      onApplied: clearRestore
     })
   }
   void (typeof opened === 'string' ? reveal(opened) : opened.then(reveal))
