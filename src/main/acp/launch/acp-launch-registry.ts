@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
@@ -8,13 +8,12 @@ import {
   activeSharedOpenCodeAccountId,
   cachedActiveSharedOpenCodeAccountId,
   claimOpenCodeProfileProcess,
+  hasSharedOpenCodeHome,
   noteOpenCodeAuthObserved
 } from '../../managed-data-accounts/opencode-account-runtime'
 import { profileOfDataHome } from '../../managed-data-accounts/profile-sign-in-marks'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { resolve } from 'node:path'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
-import { isSharedOpenCodeAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -127,12 +126,8 @@ function openCodeLaunchSpec(
       },
       current: () => cachedActiveSharedOpenCodeAccountId(),
       target: () => cachedActiveSharedOpenCodeAccountId(),
-      usedBy: (launch) =>
-        'accountHome' in launch && isSharedOpenCodeAccountHome(launch.accountHome as never),
-      launchedId: (launch, key) =>
-        'accountHome' in launch && isSharedOpenCodeAccountHome(launch.accountHome as never) && key
-          ? key
-          : undefined,
+      usedBy: (launch) => hasSharedOpenCodeHome(launch),
+      launchedId: (launch, key) => (key && hasSharedOpenCodeHome(launch) ? key : undefined),
       spawned: (proc, chat) => {
         if (chat.key) {
           proc.onExit(claimOpenCodeProfileProcess(chat.key, 'shared'))
@@ -152,11 +147,12 @@ function openCodeLaunchSpec(
       }
     },
     onAuthObserved: (signedIn, launch) => {
-      const prepared =
-        'preparedAccount' in launch
-          ? (launch as { preparedAccount?: { key?: string } }).preparedAccount
+      const prep = 'preparedAccount' in launch ? launch.preparedAccount : undefined
+      const key =
+        typeof prep === 'object' && prep !== null && 'key' in prep && typeof prep.key === 'string'
+          ? prep.key
           : undefined
-      noteOpenCodeAuthObserved(row.agent, launch.env, signedIn, prepared?.key)
+      noteOpenCodeAuthObserved(row.agent, launch.env, signedIn, key)
     },
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,

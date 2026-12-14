@@ -151,7 +151,7 @@ describe('shared OpenCode continuation and handover invariants', () => {
     state.settings = {
       ...state.settings,
       nativeChatAutoContinueAfterUsageLimit: false
-    } as AccountSwitchSettings
+    }
 
     const cut1 = sharedCut('chat-off', A, 'openai/gpt-5')
     const result = await adapter.switch({

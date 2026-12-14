@@ -8,6 +8,21 @@ import { isSharedOpenCodeAccount, sharedOpenCodeDataHome } from './opencode-shar
 import { noteProfileSignIn, noteProfileSignInForAccount } from './profile-sign-in-marks'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
 
+export function hasSharedOpenCodeHome(launch: object): boolean {
+  const home = 'accountHome' in launch ? launch.accountHome : undefined
+  return (
+    typeof home === 'object' &&
+    home !== null &&
+    'kind' in home &&
+    home.kind === 'opencode' &&
+    'locator' in home &&
+    typeof home.locator === 'object' &&
+    home.locator !== null &&
+    'kind' in home.locator &&
+    home.locator.kind === 'shared'
+  )
+}
+
 export function activeSharedOpenCodeAccountId(state: ManagedDataAccountsState): string | null {
   const active = state.activeAccountId
   if (!active) {
