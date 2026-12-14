@@ -10,7 +10,6 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { connectorReplyTurnOutcome } from '../../../shared/agent-session/journal/journal-connector-reply-turn'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
@@ -19,11 +18,12 @@ import { AcpScriptedAgent, tick } from '../process/testing/acp-scripted-agent.te
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
 
-const MAIL: AgentMessageSource = {
+const MAIL = {
   kind: 'agent',
   senders: [],
   orchestration: { message: 'mail-notice', mailbox: 'term_sender', dispatchId: null, messages: [] }
-}
+} as const
+const AGENT_SEND = { internal: true, from: { ...MAIL, orchestration: null } } as const
 const EXTENSION = '_session/steering'
 const PROMPT = 'session/prompt'
 const CANCEL = 'session/cancel'
@@ -657,8 +657,8 @@ describe('OMP human steering', () => {
     return draft
   }
 
-  const steerCard = (chat: Chat, text: string) =>
-    queuedId(chat.rig.send(text), 'an active-turn Steer card')
+  const steerCard = (chat: Chat, text: string, options?: typeof AGENT_SEND) =>
+    queuedId(chat.rig.send(text, undefined, options), 'an active-turn Steer card')
 
   const assistantTexts = async (chat: Chat) => {
     const history = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
@@ -685,7 +685,7 @@ describe('OMP human steering', () => {
     expect(await chat.submissions(draft)).toHaveLength(1)
   }
 
-  it.each(['steer', 'send-now'] as const)(
+  it.each(['steer', 'send-now', 'agent send'] as const)(
     'joins the running turn on %s and still allows explicit Stop to cancel it',
     async (trigger) => {
       const chat = await openChat(STEERING)
@@ -700,8 +700,8 @@ describe('OMP human steering', () => {
         }
       })
       const text = 'Add this without stopping.'
-      const draft =
-        trigger === 'send-now' ? await queueAndSendNow(chat, text) : await steerCard(chat, text)
+      const send: typeof steerCard = trigger === 'send-now' ? queueAndSendNow : steerCard
+      const draft = await send(chat, text, trigger === 'agent send' ? AGENT_SEND : undefined)
       const steer = await chat.request(EXTENSION)
       expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
       chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })

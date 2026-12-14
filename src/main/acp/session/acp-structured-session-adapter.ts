@@ -180,7 +180,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          // Only Orca's own task may stop the turn; an agent's plain message steers it like a person's.
+          mail ? 'mail' : input.body.from?.orchestration ? 'cancel' : 'steer'
         )
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
