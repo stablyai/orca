@@ -1,13 +1,5 @@
 import { createServer } from 'node:http'
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -539,19 +531,18 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   const shimLog = join(root, 'cli-invocations.log')
   mkdirSync(shimBin, { recursive: true })
   for (const bin of ['agy', 'codex', 'claude']) {
-    const p = join(shimBin, bin)
-    writeFileSync(p, `#!/bin/sh\necho "${bin} $*" >> "${shimLog}"\nexit 1\n`)
-    chmodSync(p, 0o755)
+    writeFileSync(join(shimBin, bin), `#!/bin/sh\necho "${bin} $*" >> "${shimLog}"\nexit 1\n`, {
+      mode: 0o755
+    })
   }
   let httpHits = 0
   const server = createServer((_req, res) => {
     httpHits += 1
-    res.writeHead(500).end('unexpected probe')
+    res.writeHead(500).end()
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const addr = server.address()
-  const baseUrl =
-    addr && typeof addr === 'object' ? `http://127.0.0.1:${addr.port}` : 'http://127.0.0.1:0'
+  const baseUrl = `http://127.0.0.1:${addr && typeof addr === 'object' ? addr.port : 0}`
   const rl = new RateLimitService()
   try {
     const fixture = makeCodexFixture(root, ['a', 'b', 'c'])
@@ -598,23 +589,20 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
           ...over
         }
       )
-    const moved = await runBanSwitch('turn-ban', () => NOW, {
-      select: async (id, beforeCommit) => {
-        beforeCommit(() => true)
-        await rl.refreshForCodexAccountChange('a', undefined, { skipFetch: true })
-        await rl.refreshForClaudeAccountChange('a', undefined, { skipFetch: true })
-        await rl.refreshForAntigravityAccountChange(undefined, { skipFetch: true })
-        return { activeAccountId: id }
-      }
-    })
-    expect(moved).toMatchObject({ movedTo: 'b@example.test' })
-    expect(httpHits).toBe(0)
+    expect(
+      await runBanSwitch('turn-ban', () => NOW, {
+        select: async (id, beforeCommit) => {
+          beforeCommit(() => true)
+          await rl.refreshForCodexAccountChange('a', undefined, { skipFetch: true })
+          await rl.refreshForClaudeAccountChange('a', undefined, { skipFetch: true })
+          await rl.refreshForAntigravityAccountChange(undefined, { skipFetch: true })
+          return { activeAccountId: id }
+        }
+      })
+    ).toMatchObject({ movedTo: 'b@example.test' })
+    expect([httpHits, readFileSync(authBPath, 'utf8')]).toEqual([0, authBefore])
     expect(() => readFileSync(shimLog, 'utf8')).toThrow()
-    expect(readFileSync(authBPath, 'utf8')).toBe(authBefore)
-    expect(codexFetch).not.toHaveBeenCalled()
-    expect(claudeFetch).not.toHaveBeenCalled()
-    expect(agyFetch).not.toHaveBeenCalled()
-    // Manual pick during local resolution supersedes automatic switch.
+    expect([codexFetch, claudeFetch, agyFetch].every((s) => s.mock.calls.length === 0)).toBe(true)
     expect(
       await runBanSwitch('turn-manual-race', () => NOW + 1_000, {
         launchHome: async () => {
@@ -628,10 +616,8 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
       })
     ).toBeUndefined()
     expect(settings.activeCodexManagedAccountId).toBe('c')
-    // Non-awaitFetch Antigravity account change returns immediately even if fetch hangs.
     agyFetch.mockImplementationOnce(() => new Promise(() => {}))
     await rl.refreshForAntigravityAccountChange(undefined)
-    // Late rejection after select timeout rolls back persisted cooldowns.
     let rejectLateSelect!: (err: Error) => void
     let clockNow = NOW + 2_000
     settings = makeCodexFixture(root, ['a', 'b', 'c']).settings
