@@ -18,6 +18,15 @@ import { WeixinStateStore } from './weixin-state-store'
 const NOW = 1_700_000_000_000
 const TOKEN = 'fake-ilink-bot-token-0123456789'
 
+type HarnessCall = { kind: 'start' | 'send'; externalId: string; deliveryId: string }
+
+type SeamHold = {
+  deliveryId: string
+  reached: boolean
+  waiters: (() => void)[]
+  release: () => void
+}
+
 type Harness = {
   fake: FakeWeixinServer
   baseUrl: string
@@ -29,7 +38,10 @@ type Harness = {
   owed: JournalConnectorReplyRow[]
   acked: string[]
   starts: { externalId: string; deliveryId: string }[]
+  calls: HarnessCall[]
   sentProblems: string[]
+  clock: { now: number }
+  hold: SeamHold
   makeHost: () => WeixinHostService
 }
 
@@ -78,6 +90,8 @@ describe('WeixinHostService', () => {
   async function harness(options?: {
     ownerUserId?: string
     startShouldThrow?: boolean[]
+    /** Blocks the seam call for that delivery until the test releases it, for controlled races. */
+    holdDelivery?: string
   }): Promise<Harness> {
     const fake = new FakeWeixinServer()
     const baseUrl = await fake.start()
@@ -89,8 +103,32 @@ describe('WeixinHostService', () => {
     const owed: JournalConnectorReplyRow[] = []
     const acked: string[] = []
     const starts: { externalId: string; deliveryId: string; prompt: string }[] = []
+    const calls: HarnessCall[] = []
     const sentProblems: string[] = []
-    let knownDelivery = false
+    const clock = { now: NOW }
+    const hold: SeamHold = {
+      deliveryId: options?.holdDelivery ?? '',
+      reached: false,
+      waiters: [],
+      release: () => {
+        hold.reached = true
+        for (const wake of hold.waiters.splice(0)) {
+          wake()
+        }
+      }
+    }
+    const gate = async (deliveryId: string): Promise<void> => {
+      if (!hold.deliveryId || deliveryId !== hold.deliveryId) {
+        return
+      }
+      if (hold.reached) {
+        return
+      }
+      await new Promise<void>((resolve) => {
+        hold.waiters.push(resolve)
+      })
+    }
+    const knownDeliveries = new Set<string>()
     const journal: ConnectorReplyJournal = {
       read: async () => [],
       fillOutcomes: async () => false,
@@ -108,7 +146,9 @@ describe('WeixinHostService', () => {
     const shouldThrow = [...(options?.startShouldThrow ?? [])]
     const linked = new Set<string>()
     const seamStub = {
-      receipts: { known: () => knownDelivery },
+      receipts: {
+        known: (_key: unknown, deliveryId: string) => knownDeliveries.has(deliveryId)
+      },
       watch: () => () => undefined,
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: 's-1', worktreeId: 'ws-scout' } : null,
@@ -118,7 +158,10 @@ describe('WeixinHostService', () => {
         _id: string,
         input: { prompt: string }
       ) => {
+        calls.push({ kind: 'send', externalId: key.externalId, deliveryId: _id })
         starts.push({ externalId: key.externalId, deliveryId: _id, prompt: input.prompt })
+        knownDeliveries.add(_id)
+        await gate(_id)
         return { outcome: 'accepted' as const }
       },
       start: async (
@@ -131,8 +174,10 @@ describe('WeixinHostService', () => {
           throw new Error('seam start failed')
         }
         linked.add(key.externalId)
+        calls.push({ kind: 'start', externalId: key.externalId, deliveryId })
         starts.push({ externalId: key.externalId, deliveryId, prompt: input.prompt })
-        knownDelivery = true
+        knownDeliveries.add(deliveryId)
+        await gate(deliveryId)
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       }
     }
@@ -150,7 +195,7 @@ describe('WeixinHostService', () => {
         stateStore: new WeixinStateStore(stateStorePath, { persistDebounceMs: 0 }),
         apiBaseUrl: baseUrl,
         allowLoopbackBase: true,
-        now: () => NOW,
+        now: () => clock.now,
         updateBot: async (id, updater) => {
           if (id === bot.id) {
             Object.assign(bot, updater(bot))
@@ -177,7 +222,10 @@ describe('WeixinHostService', () => {
       owed,
       acked,
       starts,
+      calls,
       sentProblems,
+      clock,
+      hold,
       makeHost: host
     }
   }
@@ -524,6 +572,132 @@ describe('WeixinHostService', () => {
       await new Promise((resolve) => setTimeout(resolve, 80))
       expect(h.fake.sentMessages().map((message) => message.text)).toEqual(['late answer'])
       expect(h.acked).toEqual([weixinDeliveryId('ilink-1', 'm:501')])
+    } finally {
+      host.stop()
+    }
+  })
+
+  it("finishes the old sign-in's in-flight batch before retiring its contexts", async () => {
+    const held = weixinDeliveryId('ilink-1', 'm:701')
+    const h = await harness({ holdDelivery: held })
+    const host = h.makeHost()
+    try {
+      h.fake.queueUpdates(
+        [
+          ownerMessage({ message_id: 701, context_token: 'ctx-pre-A' }),
+          ownerMessage({ message_id: 702, context_token: 'ctx-pre-B' })
+        ],
+        'cursor-1'
+      )
+      await host.start()
+      // The first message of the batch is inside its dispatch when the account signs in again.
+      await waitFor(() => h.hold.waiters.length > 0)
+      h.fake.queueQrStatus({
+        status: 'confirmed',
+        bot_token: 'second-sign-in-token',
+        ilink_bot_id: 'ilink-1',
+        baseurl: 'https://ilinkai.weixin.qq.com',
+        ilink_user_id: 'wxid_scan_hint'
+      })
+      await host.startLogin('bot-scout')
+      await waitFor(() => host.loginStatus().state === 'confirmed')
+      h.hold.release()
+      // Once the re-scan settles, nothing from before it may answer a later message.
+      await waitFor(async () => {
+        const store = new WeixinStateStore(h.stateStorePath)
+        await store.load()
+        return (
+          store.getCursor('ilink-1') !== '' || store.getReplyBinding('ilink-1', 'm:702') === null
+        )
+      })
+      // ast-grep-ignore: test-no-real-time-wait -- the old batch settles asynchronously after the gate opens
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      const store = new WeixinStateStore(h.stateStorePath)
+      await store.load()
+      expect(store.getReplyBinding('ilink-1', 'm:701')).toBeNull()
+      expect(store.getReplyBinding('ilink-1', 'm:702')).toBeNull()
+
+      h.fake.queueUpdates([ownerMessage({ message_id: 703, context_token: 'ctx-new' })], 'cursor-2')
+      await waitFor(() =>
+        h.calls.some((call) => call.deliveryId === weixinDeliveryId('ilink-1', 'm:703'))
+      )
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:703'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-703',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:703'),
+          outcome: 'answered',
+          prose: 'after the rescan',
+          filledAt: NOW
+        }
+      })
+      host.repliesFilled()
+      await waitFor(() => h.fake.sentMessages().length === 1)
+      expect(h.fake.sentMessages()[0]?.contextToken).toBe('ctx-new')
+    } finally {
+      host.stop()
+    }
+  })
+
+  it('keeps the same Orca chat after a context is retired instead of starting another', async () => {
+    const h = await harness()
+    const host = h.makeHost()
+    try {
+      h.fake.queueUpdates([ownerMessage()], 'cursor-1')
+      await host.start()
+      await waitFor(() => h.calls.length === 1)
+      expect(h.calls[0]?.kind).toBe('start')
+
+      // A refused sign-in retires the account's contexts, not the conversation.
+      h.owed.push({
+        account: weixinReplyAccount('ilink-1'),
+        deliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+        conversation: { source: 'weixin', externalId: 'weixin:ilink-1:wxid_owner' },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: 'm-501',
+        queued: false,
+        fill: {
+          answerDeliveryId: weixinDeliveryId('ilink-1', 'm:501'),
+          outcome: 'answered',
+          prose: 'refused',
+          filledAt: NOW
+        }
+      })
+      h.fake.failNext('sendmessage', { kind: 'http', status: 401 })
+      host.repliesFilled()
+      await waitFor(() => h.acked.length === 1)
+
+      h.fake.queueUpdates([ownerMessage({ message_id: 502, context_token: 'ctx-502' })], 'cursor-2')
+      await waitFor(() => h.calls.length === 2)
+      // Same person, same linked chat: the next message continues there rather than opening a thread.
+      expect(h.calls[1]).toMatchObject({ kind: 'send' })
+    } finally {
+      host.stop()
+    }
+  })
+
+  it('hides an expired pause and resumes on its own once the deadline passes', async () => {
+    const h = await harness()
+    const store = new WeixinStateStore(h.stateStorePath, { persistDebounceMs: 0 })
+    await store.load()
+    await store.markSessionPaused('ilink-1', NOW + 60_000)
+    await store.flush()
+    const host = h.makeHost()
+    try {
+      await host.start()
+      await waitFor(() => host.listStatuses()[0]?.pollState === 'session_paused')
+      expect(host.listStatuses()[0]?.sessionPausedUntil).toBe(NOW + 60_000)
+      const before = h.fake.cursorsReceived().length
+      h.clock.now = NOW + 61_000
+      await waitFor(() => h.fake.cursorsReceived().length > before)
+      await waitFor(() => host.listStatuses()[0]?.pollState === 'connected')
+      expect(host.listStatuses()[0]?.sessionPausedUntil).toBeUndefined()
     } finally {
       host.stop()
     }

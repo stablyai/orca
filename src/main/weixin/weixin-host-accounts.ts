@@ -16,6 +16,8 @@ export type WeixinAccountDeps = {
   /** Marks the leaving account's owed answers handled, so no record dangles. */
   clearOwedReplies?: (ilinkBotId: string) => Promise<void>
   onAccountDropped: (ilinkBotId: string) => void
+  /** Writes the saved account back into the host's live copy, unless it was replaced meanwhile. */
+  onAccountUpdated?: (credential: WeixinAccountCredential) => void
   onStateChanged?: () => void
   toStatus: (credential: WeixinAccountCredential) => ConnectorWeixinAccountStatus
 }
@@ -38,7 +40,10 @@ export async function attachWeixinLoginAccount(
   const existing = await deps.credentialStore.getAccount(account.ilinkBotId)
   // A new sign-in for the same account keeps its owner and dedupe progress but retires every
   // context the old sign-in held, so no answer is posted with a token from before the scan.
+  // The old poller is stopped first: its in-flight batch finishes and writes before the cleanup,
+  // so nothing it bound can outlive the sign-in it belonged to.
   if (existing && existing.botToken !== account.botToken) {
+    await deps.stopPoller(account.ilinkBotId)
     await deps.stateStore.dropBindingsForAccount(account.ilinkBotId).catch(() => undefined)
   }
   const credential = await deps.credentialStore.saveAccount({
@@ -90,6 +95,8 @@ export async function confirmWeixinOwner(
   }
   await deps.stateStore.clearPendingOwner(ilinkBotId)
   await deps.stateStore.flush().catch(() => undefined)
+  // The router and the card read the host's live copy, so it changes before anyone is notified.
+  deps.onAccountUpdated?.(updated)
   await deps.updateBot?.(updated.botId, (bot) => ({
     ...bot,
     weixinAccounts: (bot.weixinAccounts ?? []).map((entry) =>

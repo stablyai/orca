@@ -11,6 +11,8 @@ export type WeixinStatusFacts = {
   replyProblem?: string | null
   /** Epoch ms a server-side pause ends; absent when not paused. */
   sessionPausedUntil?: number | null
+  /** The host's clock, so an already-expired pause is not shown as upcoming. */
+  now?: number
 }
 
 export function weixinAccountStatus(facts: WeixinStatusFacts): ConnectorWeixinAccountStatus {
@@ -25,7 +27,9 @@ export function weixinAccountStatus(facts: WeixinStatusFacts): ConnectorWeixinAc
     ...(credential.ownerName ? { ownerName: credential.ownerName } : {}),
     ...(pendingOwner ? { pendingOwnerUserId: pendingOwner.userId } : {}),
     pollState: poller.pollState,
-    ...(facts.sessionPausedUntil ? { sessionPausedUntil: facts.sessionPausedUntil } : {}),
+    ...(facts.sessionPausedUntil && facts.sessionPausedUntil > (facts.now ?? Date.now())
+      ? { sessionPausedUntil: facts.sessionPausedUntil }
+      : {}),
     ...(problem ? { lastError: problem } : poller.lastError ? { lastError: poller.lastError } : {})
   }
 }

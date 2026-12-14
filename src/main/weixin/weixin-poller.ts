@@ -6,6 +6,8 @@ import type { WeixinStateStore } from './weixin-state-store'
 
 /** The protocol pauses an account for an hour after ret -14. */
 export const WEIXIN_SESSION_PAUSE_MS = 60 * 60 * 1000
+/** A pause is re-checked at this cadence, so it ends on time without waking earlier. */
+export const WEIXIN_PAUSE_RECHECK_MS = 1_000
 const MAX_DIAGNOSTIC_HISTORY = 20
 
 export type WeixinStateTransition = {
@@ -189,8 +191,9 @@ export class WeixinPollerManager {
         const pausedUntil = this.options.stateStore.getSessionPausedUntil(ilinkBotId)
         if (pausedUntil && pausedUntil > this.now()) {
           this.transition(entry, 'session_paused', 'ret_minus_14')
+          const remaining = Math.min(pausedUntil - this.now(), WEIXIN_SESSION_PAUSE_MS)
           await abortableDelay(
-            Math.min(pausedUntil - this.now(), WEIXIN_SESSION_PAUSE_MS),
+            Math.min(remaining, WEIXIN_PAUSE_RECHECK_MS),
             entry.controller.signal
           )
           continue

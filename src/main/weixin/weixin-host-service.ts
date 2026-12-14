@@ -30,7 +30,12 @@ import { handleWeixinMessages } from './weixin-host-messages'
 import { clearOwedWeixinReplies } from './weixin-reply-drain'
 import { retryWeixinAccount, type WeixinRetryOutcome } from './weixin-host-recovery'
 import { WeixinPollerManager, type WeixinPollerDiagnostics } from './weixin-poller'
-import { WeixinProtocolClient, type WeixinProtocolClientOptions } from './weixin-protocol-client'
+import {
+  activateWeixinAccount,
+  startWeixinPoller,
+  type WeixinAccountActivation
+} from './weixin-host-clients'
+import type { WeixinProtocolClient, WeixinProtocolClientOptions } from './weixin-protocol-client'
 import { WeixinRouter } from './weixin-router'
 import { defaultWeixinStatePath, WeixinStateStore } from './weixin-state-store'
 import { weixinConnectorOn } from './weixin-switch'
@@ -181,33 +186,23 @@ export class WeixinHostService {
     return this.started && this.isEnabled()
   }
 
-  /** Where this account's requests go: the stored official base, or the test seam's fake server. */
-  private transportBase(credential: WeixinAccountCredential): string {
-    return this.deps.apiBaseUrl ?? credential.baseUrl
-  }
-
-  private activate(credential: WeixinAccountCredential): void {
-    this.accounts.set(credential.ilinkBotId, credential)
-    this.clients.set(
-      credential.ilinkBotId,
-      new WeixinProtocolClient({
-        ...this.clientOptions(),
-        baseUrl: this.transportBase(credential),
-        token: credential.botToken
-      })
-    )
-    if (this.isLive()) {
-      this.startPollerFor(credential)
+  private activation(): WeixinAccountActivation {
+    return {
+      accounts: this.accounts,
+      clients: this.clients,
+      poller: this.poller,
+      clientOptions: () => this.clientOptions(),
+      ...(this.deps.apiBaseUrl ? { apiBaseUrl: this.deps.apiBaseUrl } : {}),
+      isLive: () => this.isLive()
     }
   }
 
+  private activate(credential: WeixinAccountCredential): void {
+    activateWeixinAccount(this.activation(), credential)
+  }
+
   private startPollerFor(credential: WeixinAccountCredential): void {
-    this.poller.startAccount({
-      ilinkBotId: credential.ilinkBotId,
-      botId: credential.botId,
-      botToken: credential.botToken,
-      baseUrl: this.transportBase(credential)
-    })
+    startWeixinPoller(this.activation(), credential)
   }
 
   /** Starts a bind scan for one bot; a scan already running is replaced. */
@@ -243,6 +238,13 @@ export class WeixinHostService {
         this.accounts.delete(id)
         this.clients.delete(id)
         this.replyProblems.delete(id)
+      },
+      onAccountUpdated: (credential) => {
+        const live = this.accounts.get(credential.ilinkBotId)
+        // A re-scan or disconnect during the confirmation wins; never resurrect that old sign-in.
+        if (live && live.botToken === credential.botToken) {
+          this.accounts.set(credential.ilinkBotId, credential)
+        }
       },
       ...(this.deps.onStateChanged ? { onStateChanged: this.deps.onStateChanged } : {}),
       toStatus: (credential) => this.toStatus(credential)
@@ -321,7 +323,8 @@ export class WeixinHostService {
       pendingOwner: this.stateStore.getPendingOwner(credential.ilinkBotId),
       poller: this.poller.getDiagnostics(credential.ilinkBotId),
       replyProblem: this.replyProblems.get(credential.ilinkBotId) ?? null,
-      sessionPausedUntil: this.stateStore.getSessionPausedUntil(credential.ilinkBotId)
+      sessionPausedUntil: this.stateStore.getSessionPausedUntil(credential.ilinkBotId),
+      now: this.deps.now?.() ?? Date.now()
     })
   }
 }
