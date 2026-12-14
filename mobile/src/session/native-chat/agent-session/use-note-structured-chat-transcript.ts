@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
+  markStructuredStatePartial,
   noteChatTranscript,
   storedStructuredCopy
 } from '../transcript/persistence/mobile-native-chat-transcript-writer'
@@ -13,16 +14,22 @@ export function useNoteStructuredChatTranscript(
   client: RpcClient | null,
   /** The chat's identity while its live read is ready; null otherwise. */
   liveSessionKey: string | null,
-  state: StructuredAgentSessionState
+  state: StructuredAgentSessionState,
+  /** The read asked for every agent's rows. */
+  asked: boolean
 ): void {
   useEffect(() => {
     if (liveSessionKey) {
       const isLive = () => client?.getState() === 'connected'
       const allAgentRows =
-        !!client && cachedHostSubscribeCapabilities(client)?.subagentRows === true
+        asked && !!client && cachedHostSubscribeCapabilities(client)?.subagentRows === true
+      if (!allAgentRows) {
+        // Read without every agent's rows: a reconnect to a host that sends them must reload whole.
+        markStructuredStatePartial(state)
+      }
       noteChatTranscript(liveSessionKey, state, isLive, (at) =>
         storedStructuredCopy(state, at, allAgentRows)
       )
     }
-  }, [client, liveSessionKey, state])
+  }, [asked, client, liveSessionKey, state])
 }

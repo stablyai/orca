@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  markStructuredStatePartial,
   reduceStructuredChatState,
   resumableStructuredCursor,
   storedStructuredAgentSessionState,
@@ -32,6 +33,14 @@ describe('stored structured copy row scope', () => {
     expect(resumableStructuredCursor(loading)).toBeNull()
     // Re-saving it on a host that sends every agent's rows must not launder the missing rows.
     expect(storedStructuredCopy(loading, 3, true).allAgentRows).toBeUndefined()
+  })
+
+  it('keeps a state read without every agent rows partial after the host starts sending them', () => {
+    const read = storedStructuredAgentSessionState(copy(true))
+    markStructuredStatePartial(read)
+    const reconnecting = reduceStructuredChatState(read, { type: 'loading' }, 2)
+    expect(resumableStructuredCursor(reconnecting)).toBeNull()
+    expect(storedStructuredCopy(reconnecting, 3, true).allAgentRows).toBeUndefined()
   })
 
   it('resumes a copy read with every agent rows at its cursor', () => {

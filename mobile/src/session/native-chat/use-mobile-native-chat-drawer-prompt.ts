@@ -50,11 +50,14 @@ export function useMobileNativeChatDrawerPrompt({
   if (nextDrawnId !== drawnId) {
     setDrawnId(nextDrawnId)
   }
+  // Both strips name the prompt, so a Stop sent from one locks the other.
+  const strip =
+    collapsed && activePromptId !== null ? { ...collapsed, holdKey: activePromptId } : collapsed
   // An ask is always the main agent's; a permission or question names the subagent that raised it.
   const waiting = ask ? null : shown ? (shown.subagentId ?? null) : undefined
   return {
     inDrawer,
-    chatStrip: inDrawer ? null : collapsed,
+    chatStrip: inDrawer ? null : strip,
     autoFocus: activePromptId === null || drawnId !== activePromptId,
     forSheet: (card) => ({
       // The folded card stays mounted, as in the chat, and its strip is drawn under it, as on desktop.
@@ -63,7 +66,7 @@ export function useMobileNativeChatDrawerPrompt({
             Fragment,
             null,
             card,
-            collapsed ? createElement(MobileNativeChatPromptStrip, { prompt: collapsed }) : null
+            strip ? createElement(MobileNativeChatPromptStrip, { prompt: strip }) : null
           )
         : null,
       waiting

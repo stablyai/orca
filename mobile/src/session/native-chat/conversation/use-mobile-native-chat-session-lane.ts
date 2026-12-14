@@ -108,6 +108,7 @@ export function useMobileNativeChatSessionLane({
     // Holds are connection-scoped; dropping this on transport loss lets the hook
     // reacquire the provider without clearing the cached transcript.
     connected: connState === 'connected',
+    subagentRows: true,
     agent: structured ? agent : null,
     sessionCommands: sessionCommands.commands,
     onCommandsChanged: sessionCommands.invalidate,

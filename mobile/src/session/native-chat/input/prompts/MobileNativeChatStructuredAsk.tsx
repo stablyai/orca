@@ -52,6 +52,7 @@ export function MobileNativeChatStructuredAsk({
       files={files}
       initialStep={initialStep}
       onStepChange={onStepChange}
+      holdKey={draftKey}
     />
   )
 }

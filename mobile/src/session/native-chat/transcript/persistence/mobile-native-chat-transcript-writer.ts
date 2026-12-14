@@ -185,7 +185,7 @@ function listenForHidden(): void {
 // Reducer states that still show a stored copy no live read has confirmed, with when it was saved.
 const unconfirmedStates = new WeakMap<StructuredAgentSessionState, number>()
 const restoredStates = new WeakMap<StoredStructuredChatTranscript, StructuredAgentSessionState>()
-// Restored copies that may lack subagents' rows: the live read takes a fresh snapshot instead of resuming.
+// States that may lack subagents' rows (an older copy, or a read without them): reads reload whole, saves claim none.
 const partialRowStates = new WeakSet<StructuredAgentSessionState>()
 
 /** A stored structured journal as reducer state: shown, but claiming nothing about current work. One object per copy. */
@@ -212,6 +212,11 @@ export function storedStructuredAgentSessionState(
     partialRowStates.add(state)
   }
   return state
+}
+
+/** Marks a live state read without every agent's rows; it and what follows it until a whole page replaces it. */
+export function markStructuredStatePartial(state: StructuredAgentSessionState): void {
+  partialRowStates.add(state)
 }
 
 /** Where a live read resumes: none for a stored copy that may lack subagents' rows, so it reloads whole. */
