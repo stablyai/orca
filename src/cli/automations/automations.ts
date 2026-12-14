@@ -12,7 +12,6 @@ import {
   formatAutomationRemoved,
   formatAutomationRun,
   formatAutomationRuns,
-  formatAutomationRunsPage,
   formatAutomationShow,
   printAutomationResult,
   type AutomationListPayload,
@@ -33,6 +32,7 @@ import {
   readAllAutomationRuns,
   readAutomationRunsPage
 } from './automation-runs-paging'
+import { formatAutomationRunsPage } from './automation-runs-page-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getExplicitTarget } from './automation-target-flags'
@@ -308,7 +308,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { ...page, result: { runs: page.result.runs, nextCursor: page.result.nextCursor ?? null } },
       json,
-      formatAutomationRunsPage
+      (value) => formatAutomationRunsPage(value, automationId, limit ?? AUTOMATION_RUNS_PAGE_SIZE)
     )
   }
 }
