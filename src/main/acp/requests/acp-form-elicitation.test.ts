@@ -330,6 +330,15 @@ describe('ACP form choice lists longer than the card shows', () => {
     )
   })
 
+  it('refuses a long choice list even when it sits past the questions the card shows', () => {
+    const textFields = Object.fromEntries(
+      ['name', 'email', 'team', 'role'].map((key) => [key, { type: 'string' }])
+    )
+    const form = regionForm(65)
+    form.requestedSchema.properties = { ...textFields, ...form.requestedSchema.properties }
+    expect(() => acpFormElicitationPresentation(form)).toThrow('Unsupported ACP elicitation form')
+  })
+
   it('shows a long choice list when the person can type a value instead', () => {
     // Copilot and Devin take typed text as the field's value.
     expect(() => acpFormElicitationPresentation(regionForm(65), { writeIns: true })).not.toThrow()
