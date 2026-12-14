@@ -7,7 +7,6 @@ import {
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
-import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
@@ -26,6 +25,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { seedBotGroupThreadTitle } from './bot-group-thread-ai-title'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
@@ -121,7 +121,7 @@ export async function sendBotGroupMessage(
       { post: stored.sequence }
     )
     if (input.threadId) {
-      titleThread(groups, input.threadId, stored)
+      seedBotGroupThreadTitle(groups, input.threadId, stored)
     }
     remoteBodies = remote?.bodies ?? null
     return stored
@@ -133,23 +133,6 @@ export async function sendBotGroupMessage(
     void deliverTurn(groups, message, turn)
   }
   return message
-}
-
-/** A thread is named by its first post, cut to one line, unless its owner named it first. */
-function titleThread(groups: BotGroupRuntime, threadId: string, message: BotGroupMessage): void {
-  const group = groups.store.get(message.groupId)
-  if (group.threads?.find((thread) => thread.id === threadId)?.title) {
-    return
-  }
-  const title = cutBotGroupThreadTitle(botGroupMessageSummary(message))
-  const titled = {
-    ...group,
-    threads: group.threads?.map((thread) =>
-      thread.id === threadId ? { ...thread, title } : thread
-    )
-  }
-  groups.store.put(titled)
-  groups.named(titled)
 }
 
 export function assertGroupQueuedMessageAllowed(
