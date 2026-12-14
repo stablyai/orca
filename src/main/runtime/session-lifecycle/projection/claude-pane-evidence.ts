@@ -92,7 +92,8 @@ export abstract class OrcaRuntimeWithClaudePaneEvidence extends OrcaRuntimeWithR
     )
   }
 
-  /** A replacement this host just resumed at rest, that nobody has typed into, viewed or dispatched to. */
+  /** A replacement this host just resumed at rest, that nobody has typed or sent mail into, viewed,
+   *  dispatched to or seen start a turn. */
   protected claudeReplacementUntouched(pty: RuntimePtyWorktreeRecord): boolean {
     const recorded = this.paneOfPty(pty).paneKey
     if (!recorded || this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep') {
@@ -101,6 +102,10 @@ export abstract class OrcaRuntimeWithClaudePaneEvidence extends OrcaRuntimeWithR
     const { lastInputAt, shownRemotely } = this.getTerminalAttention(pty.ptyId)
     return (
       lastInputAt === null &&
+      this.terminalRunFacts.read(pty.ptyId, pty.incarnationId).firstUserInputAt === null &&
+      this.getAgentStatusRowsForPane(recorded).every(
+        (row) => row.providerSessionOnly || row.state === 'done'
+      ) &&
       !shownRemotely &&
       this.terminalRunFacts.readProcessStartedAt(pty.ptyId, pty.incarnationId) !== null &&
       !hasUnsettledOrUnknownDispatch({

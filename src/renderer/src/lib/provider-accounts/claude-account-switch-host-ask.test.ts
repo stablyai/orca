@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { announceHostMove } from './claude-account-switch-toasts'
 import {
   nextHostAskGeneration,
   reaskUnheldClaudeSessions,
@@ -45,6 +46,11 @@ describe('withReaskedHostMove', () => {
     const later = { restarting: 0, notMoved: 1, canRestart: 1, askId: '2' }
     expect(withReaskedHostMove('local', later, { accountId: 'c' })).toBe(later)
     expect(withReaskedHostMove('local', undefined, { accountId: 'c' })).toBeUndefined()
+    // Answering the re-ask keeps a slower reply from bringing it back.
+    const restart = vi.mocked(announceHostMove).mock.calls.at(-1)?.[3]
+    void restart?.()
+    expect(withReaskedHostMove('local', undefined, { accountId: 'b' })).toBeUndefined()
+    reask('b', '1', 2)
     // A new switch forgets the last one's re-ask.
     nextHostAskGeneration('local')
     expect(withReaskedHostMove('local', undefined, { accountId: 'b' })).toBeUndefined()

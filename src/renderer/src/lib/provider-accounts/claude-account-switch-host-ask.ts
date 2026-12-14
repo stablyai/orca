@@ -35,8 +35,12 @@ export function reaskUnheldClaudeSessions(notice: ClaudeHostAskNotice): void {
   const ownerKey = hostOwnerKey({ kind: 'local' })
   reaskedHostMoveByOwner.set(ownerKey, notice)
   const generation = hostAskGenerationByOwner.get(ownerKey)
-  const restart = () =>
-    isCurrentHostAsk(ownerKey, generation)
+  const restart = () => {
+    // Answered: a slower switch reply must not bring this Ask back.
+    if (reaskedHostMoveByOwner.get(ownerKey) === notice) {
+      reaskedHostMoveByOwner.delete(ownerKey)
+    }
+    return isCurrentHostAsk(ownerKey, generation)
       ? moveUnheldClaudeSessions({
           ...change,
           runningSessions: 'restart',
@@ -44,6 +48,7 @@ export function reaskUnheldClaudeSessions(notice: ClaudeHostAskNotice): void {
           ...(move.askId ? { answersAskId: move.askId } : {})
         })
       : Promise.resolve(undefined)
+  }
   announceHostMove(move, change.before, change.after, restart, hostAskToastId(ownerKey))
 }
 

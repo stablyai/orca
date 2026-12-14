@@ -29,7 +29,7 @@ type ClaudePaneRestart = ClaudePane & {
 }
 type ClaudeIdleMove = {
   replacement: boolean
-  hostSwitch: number
+  selection: number
   change: ClaudeHostSelectionChange
 }
 
@@ -46,6 +46,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   private askedClaudeMove: AskedClaudeMove | undefined
   /** Counts the switches that moved the host's account: a plan from before the latest opens no Ask. */
   private claudeHostSwitches = 0
+  /** Counts only selections that moved the host (no Ask answers): an idle refusal re-asks under its own. */
+  private claudeHostSelections = 0
 
   /** A window moves its own panes and hands over the rest; a host without one moves them all. */
   protected onClaudeAccountSelected(
@@ -76,6 +78,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (answered || claudeHostAccountSwitch(change).movesHost) {
       this.askedClaudeMove = undefined
       this.claudeHostSwitches += 1
+      this.claudeHostSelections += answered ? 0 : 1
     }
     const hostSwitch = this.claudeHostSwitches
     // The switch is already saved: a failed plan must not fail its reply.
@@ -177,7 +180,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       restart.push({
         ...pane,
         session: pane.session,
-        ...(whileIdle && { whileIdle: { replacement: false, hostSwitch, change } })
+        ...(whileIdle && {
+          whileIdle: { replacement: false, selection: this.claudeHostSelections, change }
+        })
       })
       this.restartingClaudePanes.add(pane.paneKey)
     }
@@ -209,18 +214,18 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   }
 
   /** An idle move refused at its stop joins the latest switch's Ask, which the window shows again. */
-  private reaskClaudePane(ptyId: string, { change, hostSwitch }: ClaudeIdleMove): void {
+  private reaskClaudePane(ptyId: string, { change, selection }: ClaudeIdleMove): void {
     // A later switch or answer owns the Ask now (a desktop selects before it hands panes over).
     const host = this.accounts.getClaudeAccountsSnapshot()
     if (
-      hostSwitch !== this.claudeHostSwitches ||
+      selection !== this.claudeHostSelections ||
       claudeLaunchAccountId(host, host.activeAccountId) !==
         claudeLaunchAccountId(change.after.state, change.after.accountId) ||
       this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep'
     ) {
       return
     }
-    const askId = this.askedClaudeMove?.askId ?? String(hostSwitch)
+    const askId = this.askedClaudeMove?.askId ?? String(this.claudeHostSwitches)
     const ptyIds = new Set(this.askedClaudeMove?.ptyIds).add(ptyId)
     this.askedClaudeMove = { change: this.askedClaudeMove?.change ?? change, askId, ptyIds }
     const count = ptyIds.size
@@ -261,23 +266,24 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const epoch = this.claudeSelectionEpoch
       const restarting = ptyId
       const replacement = attempt > 0 || whileIdle?.replacement === true
-      let idleRefused = false
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session, ...(whileIdle && { alreadyAtRest: true }) },
         () => this.claudePaneStillMoves(restarting, session, replacement),
         // Typing, a new turn or a viewer that arrived during the awaits keeps it where it is.
-        (current) => {
-          idleRefused =
-            whileIdle !== undefined &&
-            !(replacement
-              ? this.claudeReplacementUntouched(current)
-              : this.claudePaneIdleForAsk(current, session.id))
-          return !idleRefused
-        }
+        (current) =>
+          !whileIdle ||
+          (replacement
+            ? this.claudeReplacementUntouched(current)
+            : this.claudePaneIdleForAsk(current, session.id))
       )
       if (!result.ok) {
-        if (idleRefused && whileIdle) {
+        // Refused before its stop (typing, a viewer, a busy session): it keeps the Ask it skipped.
+        if (
+          whileIdle &&
+          result.reason !== 'create_failed' &&
+          (await this.claudePaneStillMoves(restarting, session, true))
+        ) {
           this.reaskClaudePane(restarting, whileIdle)
         }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
