@@ -1,5 +1,5 @@
-// A person's call to a relayed WSL host its machine lists idle waits through the host's wake
-// (20-25 s), and outlasting even that is answered in words. Only a person's call waits longer (E9).
+// A person's call to a relayed WSL host waits through the host's wake (20-25 s), listed idle or
+// not, and outlasting even that is answered in words. Only a person's call waits longer (E9).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -94,9 +94,10 @@ describe('a call to a relayed WSL host its machine lists idle', () => {
     expect(sent.map(({ timeoutMs }) => timeoutMs)).toEqual([15_000, 15_000])
   })
 
-  it('keeps its own budget for a person’s call to a host not listed idle', async () => {
+  it('waits through the wake before the machine has listed the host, or since it stopped it', async () => {
+    // No idle mark: the host may still be asleep, and a person's call may wake it.
     await call({ wake: true })
-    expect(sent.map(({ timeoutMs }) => timeoutMs)).toEqual([15_000])
+    expect(sent.map(({ timeoutMs }) => timeoutMs)).toEqual([60_000])
   })
 
   it('answers a person’s call that outlasts the wake with “still starting”, not a bare timeout', async () => {

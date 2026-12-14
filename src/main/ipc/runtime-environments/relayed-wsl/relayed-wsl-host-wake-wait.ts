@@ -1,4 +1,3 @@
-import type { RelayedWslHostTarget } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   RELAYED_WSL_HOST_STILL_STARTING_ERROR_CODE,
   RELAYED_WSL_WAKE_BUDGET_MS
@@ -7,15 +6,19 @@ import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remo
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
-import { isRelayedWslHostListedIdle } from './relayed-wsl-host-idle-marks'
 
-/** A call's budgets: a person's call to a host its machine listed idle waits through the wake. */
-export function relayedWslHostCallBudgets(
-  target: RelayedWslHostTarget,
-  call: { wake?: boolean; background?: boolean; timeoutMs: number; responseTimeoutMs?: number }
-): { wakeWait: boolean; timeoutMs: number; responseTimeoutMs?: number } {
-  const wakeWait =
-    call.wake === true && call.background !== true && isRelayedWslHostListedIdle(target)
+/**
+ * A call's budgets: a person's call waits through a wake of the host, whatever this desktop last
+ * heard of it. Before the machine's first list, or just after it stopped the host idle, nothing
+ * here says the host sleeps. Waiting longer wakes nothing: whether a call may wake is its tag (E9).
+ */
+export function relayedWslHostCallBudgets(call: {
+  wake?: boolean
+  background?: boolean
+  timeoutMs: number
+  responseTimeoutMs?: number
+}): { wakeWait: boolean; timeoutMs: number; responseTimeoutMs?: number } {
+  const wakeWait = call.wake === true && call.background !== true
   if (!wakeWait) {
     return { wakeWait, timeoutMs: call.timeoutMs, responseTimeoutMs: call.responseTimeoutMs }
   }

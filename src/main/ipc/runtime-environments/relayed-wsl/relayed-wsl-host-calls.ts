@@ -166,8 +166,7 @@ export async function callRelayedWslHost<TResult = unknown>(
   const idlePassive =
     call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
   const knownHostRuntimeId = relayedWslHostRuntimeId(target)
-  // Read before the call: an answer clears the idle mark the budget was chosen by.
-  const budgets = relayedWslHostCallBudgets(target, {
+  const budgets = relayedWslHostCallBudgets({
     ...call,
     timeoutMs: call.timeoutMs ?? DEFAULT_TIMEOUT_MS
   })
