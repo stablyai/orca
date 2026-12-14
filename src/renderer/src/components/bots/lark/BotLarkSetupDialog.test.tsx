@@ -429,4 +429,52 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
   })
+
+  it('discards a superseded automatic approval reply after a newer Check again already connected', async () => {
+    let resolveStale!: (v: unknown) => void
+    const staleReply = new Promise((resolve) => {
+      resolveStale = resolve
+    })
+    checkApprovalMock.mockReturnValueOnce(staleReply).mockResolvedValueOnce({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'pending-enable',
+              region: 'feishu',
+              app: {
+                ...APP,
+                region: 'feishu',
+                groupMsgStatus: 'pending_admin',
+                appEnabled: false
+              },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
+
+    // Late reply from the superseded automatic check must not replace the connected screen.
+    await act(async () => {
+      resolveStale({
+        ok: true,
+        value: { status: 'pending_admin', groupMsgStatus: 'pending_admin', appEnabled: true }
+      })
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Try it in Feishu')).toBeTruthy()
+    expect(screen.queryByText(/work now/i)).toBeNull()
+  })
 })

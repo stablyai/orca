@@ -43,7 +43,12 @@ export async function recheckLarkApproval(
           ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
           ...(probe.botName ? { botName: probe.botName } : {})
         },
-        (existing) => existing.installationId === app.installationId && existing.botId === app.botId
+        (existing) =>
+          existing.installationId === app.installationId &&
+          existing.botId === app.botId &&
+          existing.updatedAt === app.updatedAt &&
+          existing.groupMsgStatus === app.groupMsgStatus &&
+          existing.appEnabled === app.appEnabled
       )
     }
   } catch {

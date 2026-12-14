@@ -74,7 +74,8 @@ describe('larkCardFace', () => {
               ...APP,
               botId: 'bot-scout',
               wsState: 'connected',
-              groupMsgStatus: 'pending_admin'
+              groupMsgStatus: 'pending_admin',
+              appEnabled: true
             }
           ]
         }
@@ -84,7 +85,7 @@ describe('larkCardFace', () => {
       status: null
     })
 
-    // Unapproved group-read stays quiet, while an unenabled app warns in list + card header and Needs you.
+    // Unapproved group-read stays quiet only when enablement is confirmed; unknown/disabled keeps warning + Needs you.
     const testBot = {
       id: 'bot-scout',
       name: 'Scout',
@@ -104,7 +105,7 @@ describe('larkCardFace', () => {
       createdAt: 0,
       updatedAt: 0
     } as const
-    const entriesFor = (appEnabled: boolean) =>
+    const entriesFor = (appEnabled?: boolean) =>
       desktopBotConnectorEntries(
         { ...testBot, members: [], larkApps: [APP] },
         {
@@ -119,7 +120,7 @@ describe('larkCardFace', () => {
                   botId: 'bot-scout',
                   wsState: 'connected',
                   groupMsgStatus: 'pending_admin',
-                  appEnabled
+                  ...(appEnabled !== undefined ? { appEnabled } : {})
                 }
               ]
             }
@@ -131,6 +132,20 @@ describe('larkCardFace', () => {
         }
       )
     expect(entriesFor(true).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(false)
+
+    const unknownEnableFace = larkCardFace(APP, {
+      status: 'ready',
+      lark: {
+        apps: [
+          { ...APP, botId: 'bot-scout', wsState: 'connected', groupMsgStatus: 'pending_admin' }
+        ]
+      }
+    })
+    expect(unknownEnableFace).toMatchObject({
+      kind: 'pending-enable',
+      status: { label: 'App not enabled', tone: 'attention' }
+    })
+    expect(entriesFor(undefined).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(true)
 
     const notEnabledFace = larkCardFace(APP, {
       status: 'ready',

@@ -9,6 +9,7 @@ import type { Bot } from '../../shared/bot-types'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
+import { recheckLarkApproval } from './lark-approval-recheck'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
@@ -511,6 +512,65 @@ describe('LarkCredentialStore', () => {
     } finally {
       service.stop()
       await server.close()
+    }
+  })
+
+  it('drops a stale recheckLarkApproval write when a newer check already updated the app', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-stale-recheck-'))
+    dirs.push(dir)
+    const service = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      const appId = 'cli_a1b2c3d4e5f60088'
+      const legacy = await service.credentialStore.saveApp({
+        appId,
+        appSecret: 'sec_stale_1',
+        region: 'lark',
+        botId: 'bot-scout',
+        ownerOpenId: 'ou_owner_maya',
+        groupMsgStatus: 'pending_admin'
+      })
+      let releaseProbe!: () => void
+      const probeGate = new Promise<void>((resolve) => {
+        releaseProbe = resolve
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal LarkRestClient stub for stale recheck test.
+      const stubClient = {
+        probeAccess: async () => {
+          await probeGate
+          return {
+            status: 'pending_enable' as const,
+            groupMsgStatus: 'pending_admin' as const,
+            appEnabled: false
+          }
+        }
+      } as unknown as ReturnType<LarkHostService['getRestClient']>
+
+      const recheckPromise = recheckLarkApproval(
+        {
+          getRestClient: () => stubClient,
+          updateAppMetadata: (id, patch, expected) => service.updateAppMetadata(id, patch, expected)
+        },
+        legacy,
+        { lastCheckedAt: new Map(), now: 1_700_000_000_000 }
+      )
+
+      // A newer Check again already confirmed the app is enabled while the startup probe was in flight.
+      await service.updateAppMetadata(appId, { groupMsgStatus: 'pending_admin', appEnabled: true })
+      releaseProbe()
+      await recheckPromise
+
+      expect(await service.credentialStore.getApp(appId)).toMatchObject({
+        groupMsgStatus: 'pending_admin',
+        appEnabled: true
+      })
+    } finally {
+      service.stop()
     }
   })
 })
