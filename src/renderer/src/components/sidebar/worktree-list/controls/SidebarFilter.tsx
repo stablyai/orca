@@ -8,8 +8,10 @@ import {
   ListFilter,
   Moon,
   Server,
+  SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import {
@@ -58,6 +60,10 @@ const SidebarFilter = React.memo(function SidebarFilter({
 }: SidebarFilterProps) {
   const t = useTranslate()
   useUiLanguageRevision()
+  const searchProjectsLabel = t(
+    'auto.components.sidebar.SidebarFilter.489d1c8c9f',
+    'Search projects...'
+  )
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   // Expose user bindings here so the filter menu also teaches the sleeping-workspace shortcut.
   const sleepingShortcut = useShortcutLabel('sidebar.sleepingWorkspaces.toggle')
@@ -65,6 +71,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
   const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
+  const hidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const allRepos = useAppStore((s) => s.repos)
@@ -74,10 +81,12 @@ const SidebarFilter = React.memo(function SidebarFilter({
     setHideAutomationGeneratedWorkspaces,
     setHideCliCreatedWorkspaces,
     setHideDetachedHeadWorkspaces,
+    setHidePoppedOutWorkspaces,
     setAlwaysShowDefaultBranchWorkspace,
     setFilterRepoIds,
     addRepo
   } = getAppStoreState()
+  const showHidePoppedOut = canHidePoppedOut()
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -225,6 +234,17 @@ const SidebarFilter = React.memo(function SidebarFilter({
           checked={hideDetachedHeadWorkspaces}
           onChange={setHideDetachedHeadWorkspaces}
         />
+        {showHidePoppedOut && (
+          <FilterToggleRow
+            icon={<SquareArrowOutUpRight className="size-3.5" />}
+            label={t(
+              'auto.components.sidebar.SidebarWorkspaceFilterSection.poppedOut',
+              'Hide popped-out workspaces'
+            )}
+            checked={hidePoppedOutWorkspaces}
+            onChange={setHidePoppedOutWorkspaces}
+          />
+        )}
 
         {canFilterRepos && (
           <>
@@ -266,10 +286,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
             >
               <CommandInput
                 autoFocus
-                placeholder={t(
-                  'auto.components.sidebar.SidebarFilter.489d1c8c9f',
-                  'Search projects...'
-                )}
+                placeholder={searchProjectsLabel}
                 value={query}
                 onValueChange={(nextQuery) => {
                   // Reset keyboard selection when typing produces a new result list.

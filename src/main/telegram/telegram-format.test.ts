@@ -98,6 +98,24 @@ describe('telegram-format', () => {
     ).toBe(true)
   })
 
+  it('converts a table whose delimiter cells have fewer than three hyphens (GFM spec example)', () => {
+    expect(markdownToTelegramHtml('| abc | defghi |\n:-: | -----------:\nbar | baz')).toBe(
+      '• <b>bar</b>\n  defghi: baz'
+    )
+  })
+
+  it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
+    expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
+      '| <b>a</b> | b |\n|-|-|\n\nnext'
+    )
+    expect(markdownToTelegramHtml('| a | b |\n|-|-|-|\n| 1 | 2 |')).toBe(
+      '| a | b |\n|-|-|-|\n| 1 | 2 |'
+    )
+    expect(chunkTelegramHtml(markdownToTelegramHtml('| a | b |\n|-|-|'))).toEqual([
+      '| a | b |\n|-|-|'
+    ])
+  })
+
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
     const table = markdownToTelegramHtml('| Pattern | State |\n| --- | --- |\n| `a\\|b` | OK |')
     expect(table).toBe('• <b><code>a|b</code></b>\n  State: OK')

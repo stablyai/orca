@@ -61,9 +61,14 @@ function parseTableRow(line: string): string[] {
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
-function isTableSeparatorLine(line: string): boolean {
+function isTableDelimiterRow(headerLine: string, line: string): boolean {
   const cells = parseTableRow(line)
-  return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+  // Why: GFM only starts a table when the delimiter row has as many cells as the header.
+  return (
+    cells.length >= 2 &&
+    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+    cells.length === parseTableRow(headerLine).length
+  )
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
@@ -111,14 +116,20 @@ export function markdownToTelegramHtml(markdown: string): string {
       i = codeBlock.nextLine
       continue
     }
-    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
+    const delimiterLine = lines[i + 1] ?? ''
+    if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
       while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
-      blocks.push(formatTableAsCards(line, bodyLines))
+      // Why: cards are built per body row, so a header-only table would render as nothing.
+      blocks.push(
+        bodyLines.length > 0
+          ? formatTableAsCards(line, bodyLines)
+          : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
+      )
       i = j
       continue
     }
