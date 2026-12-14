@@ -51,6 +51,8 @@ describe('pulling over local ignored files', () => {
   type Setup = {
     pullRebase?: boolean
     rawConfig?: string
+    fetchRefspec?: string
+    localTag?: string
     localCommit?: boolean
     upstreamTracks?: string[]
     upstreamSymlinks?: string[]
@@ -91,6 +93,12 @@ describe('pulling over local ignored files', () => {
     }
     if (setup.rawConfig) {
       appendFileSync(join(repoPath, '.git', 'config'), setup.rawConfig)
+    }
+    if (setup.fetchRefspec) {
+      git(repoPath, 'config', '--replace-all', 'remote.origin.fetch', setup.fetchRefspec)
+    }
+    if (setup.localTag) {
+      git(repoPath, 'tag', setup.localTag)
     }
     if (setup.localCommit) {
       writeFileSync(join(repoPath, 'own.txt'), 'mine\n')
@@ -467,6 +475,37 @@ describe('pulling over local ignored files', () => {
       headSubject: /^own$/,
       file: ['config.env', MINE]
     },
+    {
+      name: 'refuses a rebase pull that would drop the file the local branch deleted when a tag is named main',
+      setup: {
+        rawConfig: '[branch "main"]\n\trebase = true\n',
+        localTag: 'main',
+        baseTracks: ['local.env'],
+        localCommit: true,
+        localRemoves: ['local.env'],
+        upstreamTracks: ['shared.txt'],
+        localFiles: { 'local.env': MINE }
+      },
+      action: 'pull',
+      refusal: 'local.env',
+      headSubject: /^own$/,
+      file: ['local.env', MINE]
+    },
+    ...['+refs/heads/main:refs/remotes/origin/custom', '+refs/heads/*:refs/remotes/custom/*'].map(
+      (fetchRefspec): Row => ({
+        name: `refuses a pull from a named branch fetched with ${fetchRefspec}`,
+        setup: {
+          fetchRefspec,
+          upstreamTracks: ['local.env'],
+          localFiles: { 'local.env': MINE }
+        },
+        action: 'pull',
+        pushTarget: { remoteName: 'origin', branchName: 'main' },
+        refusal: 'local.env',
+        headSubject: /^base$/,
+        file: ['local.env', MINE]
+      })
+    ),
     {
       name: 'pulls a path under a local ignored folder',
       setup: {

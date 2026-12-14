@@ -4,6 +4,7 @@ import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
 } from '../command-runner/git-runtime-options'
+import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
 
 const LS_FILES_PATHSPEC_BATCH = 100
 const FALSE_CONFIG_VALUES = new Set(['', 'false', 'no', 'off', '0'])
@@ -45,8 +46,9 @@ async function readConfigValues(git: Git, keys: string[]): Promise<Map<string, s
 
 /** A merge keeps a file the local branch deleted; a rebase replays onto the upstream first and loses it. */
 async function pullRebases(git: Git): Promise<boolean> {
-  const branch = await git(['symbolic-ref', '-q', '--short', 'HEAD']).then(
-    ({ stdout }) => stdout.trim(),
+  const branch = await git(['symbolic-ref', '-q', 'HEAD']).then(
+    // Not --short: it prints `heads/main` when a tag is named `main` too.
+    ({ stdout }) => stdout.trim().replace(/^refs\/heads\//, ''),
     () => ''
   )
   const branchKey = `branch.${branch}.rebase`
@@ -92,10 +94,11 @@ async function listIgnoredFiles(
 /** Incoming files that sit on an ignored local file; `git merge` and `git rebase` replace those silently. */
 async function readIgnoredFilesInTheWay(
   worktreePath: string,
-  incomingTarget: string,
+  [remote, branch]: string[],
   options: GitRuntimeOptions
 ): Promise<string[]> {
   const git: Git = (args) => gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+  const incomingTarget = remote ? await trackingRef(git, remote, branch) : '@{upstream}'
   const diffEntries = async (range: string[], filter: string): Promise<IncomingEntry[]> =>
     parseRawDiff(
       (
@@ -133,6 +136,22 @@ async function readIgnoredFilesInTheWay(
   return [...new Set([...(await listIgnoredFiles(git, files)), ...blockingFiles])]
 }
 
+/** Where fetching `branch` from `remote` stores it; a custom fetch refspec can name another ref. */
+async function trackingRef(git: Git, remote: string, branch: string): Promise<string> {
+  const source = `refs/heads/${branch}`
+  for (const refspec of await getRemoteFetchRefspecs(git, '', remote)) {
+    const [from, to] = refspec.replace(/^\+/, '').split(':')
+    const [prefix, suffix] = from.split('*')
+    if (to && from === source) {
+      return to
+    }
+    if (to && suffix !== undefined && source.startsWith(prefix) && source.endsWith(suffix)) {
+      return to.replace('*', () => source.slice(prefix.length, source.length - suffix.length))
+    }
+  }
+  return `refs/remotes/${remote}/${branch}`
+}
+
 /**
  * `git pull` has no `--no-overwrite-ignore`, so refuse when the commits already fetched for this branch
  * track a path where the user keeps an ignored file (a local `.env`). No fetch here: Source Control shows
@@ -143,11 +162,9 @@ export async function refusePullOverIgnoredFiles(
   remoteArgs: string[],
   options: GitRuntimeOptions
 ): Promise<void> {
-  const [remote, branch] = remoteArgs
-  const incomingTarget = remote ? `refs/remotes/${remote}/${branch}` : '@{upstream}'
   let inTheWay: string[]
   try {
-    inTheWay = await readIgnoredFilesInTheWay(worktreePath, incomingTarget, options)
+    inTheWay = await readIgnoredFilesInTheWay(worktreePath, remoteArgs, options)
   } catch {
     // No upstream, unborn HEAD, missing tracking ref or a probe failure: the pull itself reports those.
     return
