@@ -76,22 +76,25 @@ export function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, str
     return
   }
   let renamed = false
-  for (const name of readdirSync(dir)) {
-    const sessionId = safeDecode(name)
-    const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
-    const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
-    if (!sessionId || !owner) {
-      continue
+  try {
+    for (const name of readdirSync(dir)) {
+      const sessionId = safeDecode(name)
+      const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
+      const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
+      if (!sessionId || !owner) {
+        continue
+      }
+      const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
+      // Already there: a resumed run, or a session the woken pane started since.
+      if (!existsSync(target)) {
+        renameSync(join(dir, name), target)
+        renamed = true
+      }
     }
-    const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
-    // Already there: a resumed run, or a session the woken pane started since.
-    if (!existsSync(target)) {
-      renameSync(join(dir, name), target)
-      renamed = true
+  } finally {
+    if (renamed) {
+      syncDirectoryDurablySync(dir)
     }
-  }
-  if (renamed) {
-    syncDirectoryDurablySync(dir)
   }
 }
 
