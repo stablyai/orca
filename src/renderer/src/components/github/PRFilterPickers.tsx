@@ -28,29 +28,37 @@ function isPullRequestPickerQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export function getPullRequestPickerQueryState(query: string): {
+export function getPullRequestPickerQueryState(
+  query: string,
+  stripLeadingAt = false
+): {
   queryTooLarge: boolean
-  trimmedQuery: string
+  matchQuery: string
 } {
   const queryTooLarge = isPullRequestPickerQueryTooLarge(query)
+  const trimmedQuery = queryTooLarge ? '' : query.trim()
+  // Login pickers accept the @handle form users copy from GitHub, but @me stays
+  // the signed-in-user alias rather than a user named "me".
+  const shouldStripAt = stripLeadingAt && trimmedQuery.toLowerCase() !== '@me'
   return {
     queryTooLarge,
-    trimmedQuery: queryTooLarge ? '' : query.trim()
+    matchQuery: shouldStripAt ? trimmedQuery.replace(/^@/, '') : trimmedQuery
   }
 }
 
 export function filterPullRequestPickerOptions(
   options: PickerOption[],
-  query: string
+  query: string,
+  stripLeadingAt = false
 ): PickerOption[] {
-  const { queryTooLarge, trimmedQuery } = getPullRequestPickerQueryState(query)
+  const { queryTooLarge, matchQuery } = getPullRequestPickerQueryState(query, stripLeadingAt)
   if (queryTooLarge) {
     return []
   }
-  if (!trimmedQuery) {
+  if (!matchQuery) {
     return options
   }
-  const q = toComposedSearchQuery(trimmedQuery)
+  const q = toComposedSearchQuery(matchQuery)
   return options.filter(
     (o) =>
       includesComposedSearchText(o.primary.toLowerCase(), q) ||
@@ -93,17 +101,17 @@ function pickerFallbackText(
 }
 
 // Allow external authors/reviewers missing from the collaborator-only assignable-user list.
-function customPickerValue(
+export function customPickerValue(
   filtered: PickerOption[],
-  { queryTooLarge, trimmedQuery }: ReturnType<typeof getPullRequestPickerQueryState>,
+  { queryTooLarge, matchQuery }: ReturnType<typeof getPullRequestPickerQueryState>,
   allowCustomValue: boolean | undefined
 ): string | null {
   const show =
     allowCustomValue &&
-    trimmedQuery.length > 0 &&
+    matchQuery.length > 0 &&
     !queryTooLarge &&
-    !filtered.some((o) => o.key.toLowerCase() === trimmedQuery.toLowerCase())
-  return show ? trimmedQuery : null
+    !filtered.some((o) => o.key.toLowerCase() === matchQuery.toLowerCase())
+  return show ? matchQuery : null
 }
 
 function CustomValueItem({
@@ -142,6 +150,7 @@ export function SingleSelectList({
   emptyText,
   renderOption,
   allowCustomValue,
+  stripLeadingAt,
   onSelect
 }: {
   options: PickerOption[]
@@ -152,12 +161,16 @@ export function SingleSelectList({
   emptyText?: string
   renderOption?: (opt: PickerOption) => React.ReactNode
   allowCustomValue?: boolean
+  stripLeadingAt?: boolean
   onSelect: (value: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const filtered = useMemo(() => filterPullRequestPickerOptions(options, query), [options, query])
-  const queryState = getPullRequestPickerQueryState(query)
+  const filtered = useMemo(
+    () => filterPullRequestPickerOptions(options, query, stripLeadingAt),
+    [options, query, stripLeadingAt]
+  )
+  const queryState = getPullRequestPickerQueryState(query, stripLeadingAt)
   const { queryTooLarge } = queryState
   const customValue = customPickerValue(filtered, queryState, allowCustomValue)
   const fallback = pickerFallbackText({ customValue, loading, queryTooLarge, error, emptyText }, t)
@@ -217,6 +230,7 @@ export function MultiSelectList({
   emptyText,
   renderOption,
   allowCustomValue,
+  stripLeadingAt,
   onChange
 }: {
   options: PickerOption[]
@@ -227,13 +241,17 @@ export function MultiSelectList({
   emptyText?: string
   renderOption?: (opt: PickerOption) => React.ReactNode
   allowCustomValue?: boolean
+  stripLeadingAt?: boolean
   onChange: (next: string[], selection?: { value: string; selected: boolean }) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const filtered = useMemo(() => filterPullRequestPickerOptions(options, query), [options, query])
+  const filtered = useMemo(
+    () => filterPullRequestPickerOptions(options, query, stripLeadingAt),
+    [options, query, stripLeadingAt]
+  )
   const selectedSet = useMemo(() => new Set(selected), [selected])
-  const queryState = getPullRequestPickerQueryState(query)
+  const queryState = getPullRequestPickerQueryState(query, stripLeadingAt)
   const { queryTooLarge } = queryState
   const customValue = customPickerValue(filtered, queryState, allowCustomValue)
   const fallback = pickerFallbackText({ customValue, loading, queryTooLarge, error, emptyText }, t)

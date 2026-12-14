@@ -74,6 +74,7 @@ export async function prepareProgressiveMp4Stream(args: {
       let evictedWhilePumping = false
       let streamingAllowed = true
       let sourceBuffer: SourceBuffer | null = null
+      const scanCursor = sbUtils.createSegmentScanCursor()
       const mediaSource = new MediaSourceCtor()
       const isClosed = (): boolean => cleaned || failed || mediaSource.readyState === 'closed'
       const clearSeekTimer = (): void => {
@@ -117,7 +118,8 @@ export async function prepareProgressiveMp4Stream(args: {
           signal: lifecycle.signal,
           fetchSignal,
           isClosed,
-          allowProactiveEvict
+          allowProactiveEvict,
+          cursor: scanCursor
         })
       const readSeg = (idx: number, segSeq: number, sig: AbortSignal, prefetch?: boolean) =>
         fetchSegmentBytes(movie, segments[idx]!, segSeq, reader.readRange, sig, prefetch)
@@ -176,7 +178,8 @@ export async function prepareProgressiveMp4Stream(args: {
           sb,
           media.currentTime,
           lastAppendedSegIndex,
-          movie.video
+          movie.video,
+          scanCursor
         )
         if (target !== nextSegIndex) {
           fetchAbort.abort()

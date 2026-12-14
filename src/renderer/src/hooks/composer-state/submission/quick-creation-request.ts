@@ -24,6 +24,7 @@ export type QuickCreationRequestInput = {
   selectedRepoIsGit: boolean
   baseBranch: string | undefined
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
   sparseDirectories: string[] | null
@@ -72,6 +73,13 @@ export type QuickSubmitOptions = {
 export function buildQuickCreationRequest(
   input: QuickCreationRequestInput
 ): WorktreeCreationRequest {
+  const selection = input.selectedGitMemberIds && new Set(input.selectedGitMemberIds)
+  const memberBaseBranches =
+    selection && input.memberBaseBranches
+      ? Object.fromEntries(
+          Object.entries(input.memberBaseBranches).filter(([id]) => selection.has(id))
+        )
+      : input.memberBaseBranches
   return {
     repoId: input.repoId,
     ...(input.ephemeralVmRecipe ? { ephemeralVmRecipe: input.ephemeralVmRecipe } : {}),
@@ -85,8 +93,9 @@ export function buildQuickCreationRequest(
     ...(input.displayName ? { displayName: input.displayName } : {}),
     ...(input.displayNameKind ? { displayNameKind: input.displayNameKind } : {}),
     ...(input.selectedRepoIsGit && input.baseBranch ? { baseBranch: input.baseBranch } : {}),
-    ...(input.memberBaseBranches && Object.keys(input.memberBaseBranches).length > 0
-      ? { memberBaseBranches: input.memberBaseBranches }
+    ...(input.selectedGitMemberIds ? { selectedGitMemberIds: input.selectedGitMemberIds } : {}),
+    ...(memberBaseBranches && Object.keys(memberBaseBranches).length > 0
+      ? { memberBaseBranches }
       : {}),
     ...(input.selectedRepoIsGit && input.compareBaseRef
       ? { compareBaseRef: input.compareBaseRef }

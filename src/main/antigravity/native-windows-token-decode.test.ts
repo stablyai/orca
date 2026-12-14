@@ -114,6 +114,20 @@ describe('ordered Windows token decoding', () => {
     ).toBeNull()
   })
 
+  it('reads the unified marker the way Go decodes StoredToken.unified', () => {
+    const token = '"token":{"access_token":"a"}'
+    expect(
+      parseAntigravityWindowsSnapshot(`{"auth_method":"business","unified":true,${token}}`)
+    ).toMatchObject({ authMethod: 'business', unified: true })
+    expect(
+      parseAntigravityWindowsSnapshot(`{"UNIFIED":true,"unified":null,${token}}`).unified
+    ).toBe(true)
+    expect(parseAntigravityWindowsSnapshot(`{"unified":false,${token}}`).unified).toBe(false)
+    expect(() => parseAntigravityWindowsSnapshot(`{"unified":"true",${token}}`)).toThrow(
+      'could not be decoded'
+    )
+  })
+
   it('separates replacement-decoded authority from a lossless string snapshot', () => {
     const bytes = Buffer.concat([
       Buffer.from('{"token":{"access_token":"'),
