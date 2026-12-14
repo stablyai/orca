@@ -8,7 +8,10 @@ import type { CatalogOption } from '../../../../shared/agent-session/options/cat
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { modelMenuOptions } from '../../../../shared/agent-session/options/view/model-menu-options'
 import { structuredModelEfforts } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
+  PLUGIN_AGENT_MODEL_DESCRIPTION_MAX_LENGTH,
+  PLUGIN_AGENT_MODEL_EFFORT_DESCRIPTION_MAX_LENGTH,
   PLUGIN_AGENT_MODEL_LIST_LIMIT,
   pluginAgentSchema
 } from '../../../../shared/plugins/workers/plugin-host-api-agent-methods'
@@ -148,7 +151,7 @@ function launchCapabilities(
         catalog?.models.some((model) => model.options.some(hasEffort)) ||
         catalog?.unknownModelOptions?.some(hasEffort)
       ),
-    modelCatalog: chat ? 'dynamic' : catalog?.models.length ? 'static' : 'none'
+    modelCatalog: chat ? 'dynamic' : supported && catalog?.models.length ? 'static' : 'none'
   }
 }
 
@@ -168,6 +171,30 @@ export async function readPluginAgentsCatalog(
   }
 }
 
+function publicDescription(description: string | undefined, maxLength: number) {
+  return description && description.length <= maxLength ? { description } : {}
+}
+
+function terminalLaunchEfforts(
+  agent: TuiAgent,
+  modelId: string,
+  efforts: readonly { value: string; label: string; description?: string }[]
+) {
+  return efforts.filter(
+    (effort) =>
+      !(
+        'refusal' in
+        checkAgentLaunchModelPreferences({
+          agent,
+          surface: 'terminal',
+          model: modelId,
+          effort: effort.value,
+          openCodeModelLaunchSupported: true
+        })
+      )
+  )
+}
+
 function publicModel(model: {
   id: string
   label: string
@@ -179,13 +206,13 @@ function publicModel(model: {
   return {
     id: model.id,
     label: model.label,
-    ...(model.description ? { description: model.description } : {}),
+    ...publicDescription(model.description, PLUGIN_AGENT_MODEL_DESCRIPTION_MAX_LENGTH),
     isDefault: model.isDefault,
     ...(model.defaultEffort ? { defaultEffort: model.defaultEffort } : {}),
     efforts: model.efforts.map((effort) => ({
       value: effort.value,
       label: effort.label,
-      ...(effort.description ? { description: effort.description } : {})
+      ...publicDescription(effort.description, PLUGIN_AGENT_MODEL_EFFORT_DESCRIPTION_MAX_LENGTH)
     }))
   }
 }
@@ -238,18 +265,19 @@ export async function readPluginAgentModels(
     newLaunch: true,
     seedsModel: true
   })
-  const rows = menu.rows.map((model) =>
-    publicModel({
-      ...model,
-      efforts: surface === 'chat' ? structuredModelEfforts(model) : model.efforts
-    })
-  )
+  const rows = menu.rows.slice(0, PLUGIN_AGENT_MODEL_LIST_LIMIT).map((model) => {
+    const efforts =
+      surface === 'chat'
+        ? structuredModelEfforts(model)
+        : terminalLaunchEfforts(agent, model.id, model.efforts)
+    return publicModel({ ...model, efforts })
+  })
   const status =
     menu.status === 'listed' || menu.status === 'listing' ? menu.status : ('builtin' as const)
   return {
     agent,
     status,
-    models: rows.slice(0, PLUGIN_AGENT_MODEL_LIST_LIMIT),
-    truncated: rows.length > PLUGIN_AGENT_MODEL_LIST_LIMIT
+    models: rows,
+    truncated: menu.rows.length > PLUGIN_AGENT_MODEL_LIST_LIMIT
   }
 }

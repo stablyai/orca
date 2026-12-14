@@ -14,6 +14,8 @@ export const pluginAgentSchema = lazyZodSchema(() =>
 )
 
 export const PLUGIN_AGENT_MODEL_LIST_LIMIT = 500
+export const PLUGIN_AGENT_MODEL_DESCRIPTION_MAX_LENGTH = 1024
+export const PLUGIN_AGENT_MODEL_EFFORT_DESCRIPTION_MAX_LENGTH = 512
 
 const workspaceId = pluginWorkspaceIdSchema
 const terminalId = pluginTerminalIdSchema
@@ -59,7 +61,7 @@ const agentModelEffort = lazyZodSchema(() =>
     /** What `agent.launch`'s `effort` takes. */
     value: z.string().min(1).max(64),
     label: z.string().max(120),
-    description: z.string().max(512).optional()
+    description: z.string().max(PLUGIN_AGENT_MODEL_EFFORT_DESCRIPTION_MAX_LENGTH).optional()
   })
 )
 const agentsModelsResult = lazyZodSchema(() =>
@@ -73,7 +75,7 @@ const agentsModelsResult = lazyZodSchema(() =>
           /** What `agent.launch`'s `model` takes. */
           id: z.string().min(1).max(256),
           label: z.string().max(256),
-          description: z.string().max(1024).optional(),
+          description: z.string().max(PLUGIN_AGENT_MODEL_DESCRIPTION_MAX_LENGTH).optional(),
           isDefault: z.boolean(),
           defaultEffort: z.string().max(64).optional(),
           efforts: z.array(agentModelEffort).max(32)
