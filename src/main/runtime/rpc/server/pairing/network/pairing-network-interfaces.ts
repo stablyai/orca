@@ -9,6 +9,7 @@ import { isLinkLocalAddress } from '../../../../../../shared/network/link-local-
 import { isPairingWildcardHostname } from '../../../../../../shared/network/pairing-url'
 import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
+import { getLinuxUsbTetherInterfaceNames } from './linux-usb-tether-interfaces'
 
 export type NetworkInterface = {
   name: string
@@ -64,6 +65,7 @@ export async function getPairingNetworkInterfaces(
   const listenerCanonical = canonicalIpLiteral(listenerHost)
   const result: NetworkInterface[] = []
   const interfaces = networkInterfaces()
+  const usbTetherNames = await getLinuxUsbTetherInterfaceNames(Object.keys(interfaces))
   const hasHyperVInterface = Object.keys(interfaces).some((name) => /^vEthernet /i.test(name))
   // Unknown default route cannot attest vEthernet reachability.
   const defaultRouteInterfaceNames = hasHyperVInterface
@@ -102,16 +104,21 @@ export async function getPairingNetworkInterfaces(
       })
     }
   }
-  return result.sort((a, b) => rankInterface(a) - rankInterface(b))
+  return result.sort((a, b) => rankInterface(a, usbTetherNames) - rankInterface(b, usbTetherNames))
 }
 
-function rankInterface(iface: NetworkInterface): number {
+function rankInterface(iface: NetworkInterface, usbTetherNames: ReadonlySet<string>): number {
   const { name, address, hasDefaultRoute, tunnel } = iface
   if (isTailnetPairingInterface(iface)) {
     return 0
   }
-  // Adapter class before family: real, then tunnels, then bridges (never auto-advertised).
-  const classRank = isVirtualBridgeInterface(name, hasDefaultRoute) ? 4 : tunnel ? 2 : 0
+  // Adapter class before family: real, then tunnels and USB tethers (one VPN or one phone can dial
+  // them), then bridges (never auto-advertised).
+  const classRank = isVirtualBridgeInterface(name, hasDefaultRoute)
+    ? 4
+    : tunnel || usbTetherNames.has(name)
+      ? 2
+      : 0
   // The default-route adapter is the one the LAN reaches; it wins ties within its class.
   const defaultRouteBonus = hasDefaultRoute ? 0.5 : 0
   return classRank + (address.includes(':') ? 2 : 1) - defaultRouteBonus

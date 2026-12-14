@@ -29,7 +29,6 @@ import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-gro
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
-import { useBotSidebarManualDrag } from './use-bot-sidebar-manual-drag'
 
 import {
   LazyBotGroupMembersDialog,
@@ -49,6 +48,7 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
 import { BotWindowOfflineStrip, BotWindowUnresolvedBotRow } from './BotWindowOfflineRows'
 import {
@@ -195,6 +195,7 @@ export function SidebarBotsSection({
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
   const { open: searchOpen, endForReveal } = search
+  const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // Only the saved order can be dragged, as for workspaces.
   const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
@@ -213,7 +214,9 @@ export function SidebarBotsSection({
     const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
-  const { drag, pinnedCount } = useBotSidebarManualDrag(entries, savedEntries, listRef)
+  // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
+  const drag = useBotSidebarReorder(entries, savedEntries, listRef, draggable)
+
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
@@ -316,17 +319,15 @@ export function SidebarBotsSection({
             {/* Shares offered to this account sit first, where each agent will join the list. */}
             {collapsed || windowScoped ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
-            {savedEntries.length > 0 && entries.length === 0 ? (
-              collapsed ? null : (
-                <div className="px-4 text-xs text-muted-foreground">
-                  {t('bots.options.noneMatch', 'No bots match these filters.')}
-                </div>
-              )
+            {collapsed ? null : savedEntries.length > 0 && entries.length === 0 ? (
+              <div className="px-4 text-xs text-muted-foreground">
+                {t('bots.options.noneMatch', 'No bots match these filters.')}
+              </div>
             ) : entries.length === 0 && unresolvedClaims.length === 0 ? (
-              collapsed || hasRequests || windowScoped || !knownNoBot ? null : (
+              hasRequests || windowScoped || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
-            ) : collapsed ? null : (
+            ) : (
               <>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
@@ -335,13 +336,14 @@ export function SidebarBotsSection({
                     revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                     previewId={keyboardPreview?.botEntryKey}
                     renderEntry={(entry, index) => {
+                      const reorder = draggable && index >= drag.pinnedCount
                       const entryDrag: BotSidebarEntryDrag | undefined =
-                        draggable && index >= pinnedCount
+                        reorder || (windowDrag && entry.kind === 'bot')
                           ? {
-                              index: index - pinnedCount,
+                              index: reorder ? index - drag.pinnedCount : undefined,
                               dragging: drag.state.draggingGroupId === entry.id,
                               settling: drag.state.draggingGroupId !== null,
-                              offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
+                              offset: drag.offsets?.get(entry.id) ?? 0,
                               onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
                             }
                           : undefined
@@ -361,7 +363,7 @@ export function SidebarBotsSection({
                             onOpen={onOpenBot}
                             onManageMembers={() => setEditingGroup(entry.group)}
                             onDelete={() => void deleteGroup(entry.group)}
-                            dragHandle={entryDrag !== undefined}
+                            dragHandle={reorder}
                             {...rename}
                             selection={entrySelection}
                           />
@@ -390,8 +392,8 @@ export function SidebarBotsSection({
                     bot={bot}
                   />
                 ))}
-                {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
-                  <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
+                {drag.dropIndicatorY !== null ? (
+                  <WorktreeSidebarDropIndicator y={drag.dropIndicatorY} />
                 ) : null}
               </>
             )}
