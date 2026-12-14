@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, realpath } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { withDeclinedProjectMcpServers } from '../../../shared/agent-launch/startup/claude-project-mcp-decline-args'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -7,7 +7,7 @@ import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-m
 import { launchedAgentHome } from '../../agent-launch/trust/execution-host-workspace-trust'
 import { claudeGlobalConfigFile } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { claudeTrustKeysForHostPathAsync } from './claude-folder-trust-file-async'
+import { toClaudeTrustKey, type ClaudeTrustPathStyle } from './claude-folder-trust-file'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
 
@@ -149,4 +149,14 @@ function asObject(value: unknown): JsonObject | null {
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []
+}
+
+/** The resolved and real forms of the path. */
+async function claudeTrustKeysForHostPathAsync(
+  workspacePath: string,
+  keyStyle: ClaudeTrustPathStyle
+): Promise<string[]> {
+  const real = await realpath(workspacePath).catch(() => null)
+  const forms = [resolve(workspacePath), ...(real ? [real] : [])]
+  return [...new Set(forms.map((form) => toClaudeTrustKey(form, keyStyle)))]
 }
