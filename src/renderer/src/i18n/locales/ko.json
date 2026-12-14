@@ -6830,7 +6830,8 @@
             "machine": "컴퓨터",
             "currentWorkspace": "현재 워크스페이스",
             "unreachable": "연결할 수 없음",
-            "show": "표시"
+            "show": "표시",
+            "view": "보기"
           }
         }
       },
@@ -22072,6 +22073,8 @@
         "recordFailed": "Orca가 이 내용을 채팅 기록에 저장하지 못했습니다.",
         "attachmentExpired": "이 첨부 파일이 만료되었습니다.",
         "reattachFile": "제거한 후 다시 첨부하세요.",
+        "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
+        "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요.",
         "reattachFiles": "제거한 후 다시 첨부하세요.",
         "mailOwnerUnconfirmed": "Orca가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
         "conversationCleared": "이 대화는 지워졌습니다.",
@@ -26253,10 +26256,16 @@
       "elementCount": "요소 {{count}}개"
     },
     "signInImport": {
+      "bannerLabel": "브라우저 로그인 가져오기",
       "title": "{{browser}}에서 {{site}}에 로그인되어 있나요?",
+      "dontAsk": "묻지 않기",
       "never": "이 사이트는 묻지 않기",
       "importing": "가져오는 중…",
       "retry": "다시 시도",
+      "importAction": "가져오기",
+      "importFailed": "{{browser}}에서 로그인 정보를 가져오지 못했습니다.",
+      "showDetails": "세부 정보 표시",
+      "hideDetails": "세부 정보 숨기기",
       "notNow": "나중에",
       "imported_other": "{{browser}}에서 {{site}} 쿠키 {{count}}개를 가져왔습니다",
       "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
@@ -26641,6 +26650,14 @@
     "botWindow": {
       "offlineNotice": "호스트가 오프라인 상태입니다. 다시 연결될 때까지 작업을 수행할 수 없습니다.",
       "offlineBot": "오프라인 봇"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "봇",
+      "unavailableWorkspaceFallback": "워크스페이스",
+      "workspaceArchived": "보관됨",
+      "botRemoved": "봇 삭제됨",
+      "botUnavailable": "봇을 불러올 수 없음",
+      "workspaceRemoved": "원본 워크스페이스 제거됨"
     }
   },
   "editor": {
@@ -27841,6 +27858,7 @@
       "notSignedIn": "{{agent}}의 사용량이 소진되었습니다. Orca가 전환하려면 다른 계정에 다시 로그인해야 합니다.",
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
       "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
+      "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
       "onwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환했습니다.",
       "onwardStopped": "{{from}}에 로그인되어 있지 않고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
     },

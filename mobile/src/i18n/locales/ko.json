@@ -4436,6 +4436,8 @@
       "fallback": "워크트리"
     },
     "writeNotice": {
+      "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
+      "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요.",
       "agentRefused": "에이전트가 이를 거부했습니다.",
       "agentStarting": "에이전트가 아직 시작 중입니다.",
       "agentStillWorking": "에이전트가 아직 작업 중입니다.",
