@@ -69,6 +69,7 @@ export async function waitForClaudeStartupSettings(
     session.bypassDisabled === undefined &&
     !session.firstRootInit
   const own = claudeRunsOwnSettings(session) && session.ownStartsInAuto === undefined
+  const retryOwnStartSettings = own && session.startupSettingsSettled === true
   if ((fullAccess || own) && session.startupSettings) {
     await waitForPromiseWithSignal(
       Promise.race([
@@ -78,7 +79,7 @@ export async function waitForClaudeStartupSettings(
       signal
     )
   }
-  if (own && session.startupSettingsSettled && session.ownStartsInAuto === undefined) {
+  if (retryOwnStartSettings && session.ownStartsInAuto === undefined) {
     // An unreadable startup answer is not evidence that Claude named a mode. Retry on a later
     // input so a transient get_settings failure does not pin this process to Manual.
     await waitForPromiseWithSignal(
