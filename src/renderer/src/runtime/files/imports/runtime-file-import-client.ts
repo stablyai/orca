@@ -74,7 +74,8 @@ export async function importExternalPathsToRuntime(
     target.environmentId,
     expectedEnvironmentPairingRevision,
     expectedEnvironmentConnectionGeneration,
-    options?.assertCurrent
+    options?.assertCurrent,
+    expectedEnvironmentRuntimeId
   )
   const importSession: RuntimeFileImportSession = {
     target,

@@ -4,9 +4,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
-const { sent, stillStarting } = vi.hoisted(() => ({
+const { sent, stillStarting, onProbe } = vi.hoisted(() => ({
   sent: new Array<{ method: string; wake?: boolean }>(),
-  stillStarting: { value: false }
+  stillStarting: { value: false },
+  // What the window records while the probe is out: a host it woke answers as a new connection.
+  onProbe: { current: (): void => {} }
 }))
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (
@@ -16,6 +18,9 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
     options: { wake?: boolean }
   ) => {
     sent.push({ method, ...(options?.wake !== undefined ? { wake: options.wake } : {}) })
+    if (method === 'status.get') {
+      onProbe.current()
+    }
     if (method === 'status.get' && stillStarting.value) {
       throw new RuntimeRpcCallError({
         id: 'status.get',
@@ -37,6 +42,9 @@ vi.mock('../metadata/runtime-file-metadata-client', () => ({
 }))
 
 const { importExternalPathsToRuntime } = await import('./runtime-file-import-client')
+const { useAppStore } = await import('@/store/index')
+const { createCompatibleRuntimeStatusResponse } =
+  await import('../../rpc/testing/runtime-compatibility-test-fixture')
 
 const context = {
   target: { kind: 'environment' as const, environmentId: 'relayed-wsl:windows:wsl%3AUbuntu' },
@@ -45,18 +53,68 @@ const context = {
 }
 const drop = (options?: { wake?: true }) =>
   importExternalPathsToRuntime(context, ['/local/a.txt'], '/home/me/repo', options)
+// The window records the woken host's answer where it had none (listed idle, its status cleared):
+// the store starts a new connection for it, on this runtime.
+const recordWokenHost = (runtimeId: string) => (): void => {
+  useAppStore.getState().setRuntimeEnvironmentStatus(context.target.environmentId, {
+    status: createCompatibleRuntimeStatusResponse(runtimeId).result,
+    checkedAt: 2
+  })
+}
 
 beforeEach(() => {
   sent.length = 0
   stillStarting.value = false
+  onProbe.current = () => {}
+  useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([
+      [context.target.environmentId, { status: null, checkedAt: 1 }]
+    ])
+  })
   vi.stubGlobal('window', {
     api: {
       fs: {
         uploadExternalFileToRuntime: async () => {},
-        stageExternalPathsForRuntimeUpload: async () => ({ sources: [] })
+        stageExternalPathsForRuntimeUpload: async () => ({
+          sources: [
+            {
+              status: 'staged',
+              kind: 'file',
+              name: 'a.txt',
+              sourcePath: '/local/a.txt',
+              entries: [
+                {
+                  kind: 'file',
+                  relativePath: '',
+                  byteLength: 1,
+                  inode: 1,
+                  deviceId: 1,
+                  modifiedAtMs: 1
+                }
+              ]
+            }
+          ]
+        })
       }
     }
   })
+})
+
+it('keeps a drop going on the host its own probe woke, as that host answers anew', async () => {
+  onProbe.current = recordWokenHost('runtime-1')
+  const { results } = await drop({ wake: true })
+  expect(results).toEqual([
+    expect.objectContaining({ status: 'imported', destPath: '/home/me/repo/a.txt' })
+  ])
+  expect(sent.map(({ method }) => method)).toContain('files.commitUpload')
+})
+
+it('still ends a drop whose host came back as another runtime', async () => {
+  onProbe.current = recordWokenHost('runtime-2')
+  await expect(drop({ wake: true })).rejects.toThrow(
+    'Runtime connection changed; retry the import.'
+  )
+  expect(sent.map(({ method }) => method)).not.toContain('files.commitUpload')
 })
 
 it('lets a dropped import’s first call wake its host', async () => {

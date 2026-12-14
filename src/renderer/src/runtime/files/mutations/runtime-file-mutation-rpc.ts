@@ -8,6 +8,7 @@ import {
   getRuntimeEnvironmentRevision
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { useAppStore } from '@/store/index'
 
 type RuntimeFileMutationTarget = { kind: 'environment'; environmentId: string }
 export type RuntimeFileImportSession = {
@@ -128,21 +129,35 @@ export function createRuntimeImportSessionGuard(
   environmentId: string,
   expectedEnvironmentPairingRevision: number | undefined,
   expectedEnvironmentConnectionGeneration: number,
-  assertCallerCurrent?: () => void
+  assertCallerCurrent?: () => void,
+  /** The runtime the import's probe proved and every send is pinned to. */
+  expectedEnvironmentRuntimeId?: string
 ): () => void {
+  let connectionGeneration = expectedEnvironmentConnectionGeneration
   return () => {
     if (getRuntimeEnvironmentRevision(environmentId) !== expectedEnvironmentPairingRevision) {
       throw new Error('Runtime pairing changed; retry the import.')
     }
     // Why: a replacement runtime keeps the pairing but invalidates its predecessor's capability proof.
-    if (
-      getRuntimeEnvironmentConnectionGeneration(environmentId) !==
-      expectedEnvironmentConnectionGeneration
-    ) {
-      throw new Error('Runtime connection changed; retry the import.')
+    const current = getRuntimeEnvironmentConnectionGeneration(environmentId)
+    if (current !== connectionGeneration) {
+      // A host the import's own probe woke from an idle stop answers as a new connection once the
+      // window records it. That is the runtime the probe proved and every send is pinned to, on
+      // the same pairing, so the import keeps going; any other connection still ends it.
+      if (
+        expectedEnvironmentRuntimeId === undefined ||
+        recordedRuntimeId(environmentId) !== expectedEnvironmentRuntimeId
+      ) {
+        throw new Error('Runtime connection changed; retry the import.')
+      }
+      connectionGeneration = current
     }
     assertCallerCurrent?.()
   }
+}
+
+function recordedRuntimeId(environmentId: string): string | undefined {
+  return useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)?.status?.runtimeId
 }
 
 // Async so a stale session rejects rather than throws: cleanup's `.catch(() => {})` must see it.
