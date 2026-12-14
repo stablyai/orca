@@ -1,13 +1,12 @@
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch
@@ -103,7 +102,7 @@ export function createHostAutomaticSwitchAdapters(
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await inFlightSwitch
+          await withTimeoutResult(inFlightSwitch, 15_000)
           return
         }
         const selection = deps.hostAccountSelection(provider)
@@ -133,8 +132,6 @@ export function createHostAutomaticSwitchAdapters(
                 store.updateSettings?.(patch)
               },
               rateLimits: deps.usageRateLimits(),
-              liveAccountHomes: () =>
-                liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({

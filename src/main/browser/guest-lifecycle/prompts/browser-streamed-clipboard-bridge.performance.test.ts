@@ -119,16 +119,17 @@ function queryFrame(guest: WebContents, frame: FakeFrame): { channel: string; va
 
 function makePreloadIpc(
   onChannel?: (channel: string, cb: (event: unknown, next: unknown) => void) => void
-): Pick<IpcRenderer, 'on' | 'invoke'> {
+): Pick<IpcRenderer, 'on' | 'invoke' | 'send'> {
   const ipc = {
     on: (channel: string, cb: (event: unknown, next: unknown) => void) => {
       onChannel?.(channel, cb)
       return ipc
     },
-    invoke: async () => 'unhandled'
+    invoke: async () => 'unhandled',
+    send: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the subset of IpcRenderer methods used by installStreamedBrowserClipboard.
-  return ipc as unknown as Pick<IpcRenderer, 'on' | 'invoke'>
+  return ipc as unknown as Pick<IpcRenderer, 'on' | 'invoke' | 'send'>
 }
 
 describe('streamed browser clipboard bridge overhead contract (STA-27471)', () => {
