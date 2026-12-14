@@ -232,6 +232,28 @@ describe('terminal file-link line suffix', () => {
     ['parse error near line 12 of file /home/u/a.m', 36, '/home/u/a.m', 12, null],
     ['error: syntax error near line 3, column 9 in file /home/u/a.m', 55, '/home/u/a.m', 3, 9],
     ["warning: potential auto-insertion of ',' near line 3 of file b.m", 62, 'b.m', 3, null],
+    [
+      "warning: missing semicolon near line 12, column 5 in file '/home/u/a.m'",
+      61,
+      '/home/u/a.m',
+      12,
+      5
+    ],
+    [
+      "warning: missing semicolon near line 12, column 5 in file '/home/u/my project/a.m'",
+      74,
+      '/home/u/my project/a.m',
+      12,
+      5
+    ],
+    ["warning: missing semicolon near line 12, column 5 in file 'a.m'", 61, 'a.m', 12, 5],
+    [
+      "warning: ignoring persistent declaration near line 12 of file '/home/u/a.m'",
+      65,
+      '/home/u/a.m',
+      12,
+      null
+    ],
     ['--line 23 of file refs.bib', 20, 'refs.bib', 23, null],
     ["I was expecting a `,' or a `}'---line 5 of file refs.bib", 50, 'refs.bib', 5, null],
     ['---line 12 of file chapters/intro.bib', 20, 'chapters/intro.bib', 12, null]
