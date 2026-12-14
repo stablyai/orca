@@ -71,6 +71,7 @@ export class RuntimeBrowserTabCreation {
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForWorkspace'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'notifyBrowserPageList'

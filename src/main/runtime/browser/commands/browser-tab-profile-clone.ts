@@ -17,7 +17,9 @@ export type BrowserTabProfileCloneDependencies = {
   host: BrowserClientPageOpeningHost &
     Pick<
       RuntimeBrowserCommandHost,
-      'getAvailableAuthoritativeWindowId' | 'getAuthoritativeWindowId'
+      | 'getAvailableAuthoritativeWindowId'
+      | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForWorkspace'
     >
   targets: Pick<
     RuntimeBrowserCommandTargets,

@@ -65,6 +65,8 @@ export type RuntimeBrowserCommandHost = {
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
+  /** The window key that owns this workspace, which alone may add tabs to it; null if unknown. */
+  ownerWindowKeyForWorkspace?(worktreeId: string): string | null
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.

@@ -54,6 +54,8 @@ export type RuntimeDesktopSurface = {
   readScreenState?(): 'active' | 'idle' | 'locked'
   /** Calls `listener` when this machine's screen locks, until the returned stop runs. */
   onScreenLocked?(listener: () => void): () => void
+  /** The open window's id for a window-ownership key (`main` or a secondary window's); absent on Node hosts. */
+  windowIdOfKey?(windowKey: string): number | null
   /** The window's renderer id, which browser page retention records as a page's creator. */
   rendererIdOfWindow?(windowId: number): number | null
   /** Whether the window holding this renderer is shown; absent on Node hosts, which have no resource view. */

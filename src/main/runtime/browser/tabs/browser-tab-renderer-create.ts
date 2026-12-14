@@ -8,8 +8,22 @@ import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspa
 // Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
 const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
 
+/** The window whose renderer opens the tab: the workspace's owner, which alone may add its tabs
+ *  (a workspace opened in its own window refuses tabs from the main window), else the main one. */
+export function browserTabCreateWindowId(
+  host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId' | 'ownerWindowKeyForWorkspace'>,
+  worktreeId: string | undefined
+): number {
+  const desktop = getRuntimeDesktopSurface()
+  const ownerKey = worktreeId ? (host.ownerWindowKeyForWorkspace?.(worktreeId) ?? null) : null
+  const ownerWindowId = ownerKey !== null ? (desktop.windowIdOfKey?.(ownerKey) ?? null) : null
+  return ownerWindowId !== null && desktop.hasLiveRenderer(ownerWindowId)
+    ? ownerWindowId
+    : host.getAuthoritativeWindowId()
+}
+
 export async function createBrowserTabInRenderer(
-  host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId'>,
+  host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId' | 'ownerWindowKeyForWorkspace'>,
   url: string,
   worktreeId: string | undefined,
   profileId: string | undefined,
@@ -24,7 +38,10 @@ export async function createBrowserTabInRenderer(
   /** Layout owner: the tab the page joins, or the tab a new tab follows. */
   place?: { browserTabId?: string; afterTabId?: string }
 ): Promise<{ browserPageId: string }> {
-  const windowId = host.getAuthoritativeWindowId()
+  // A client-hosted tab opens beside its source page, which the main window shows.
+  const windowId = clientHostedSourcePageId
+    ? host.getAuthoritativeWindowId()
+    : browserTabCreateWindowId(host, worktreeId)
   const desktop = getRuntimeDesktopSurface()
   const withCaller = captureActiveRpcCall()
   const request: Omit<BrowserTabCreateRequest, 'requestId'> = {

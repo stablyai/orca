@@ -6,6 +6,7 @@ import type {
   RuntimeDesktopSurface
 } from '../runtime/construction/runtime-desktop-surface'
 import { rendererPublicationThrottle } from '../window/visibility/renderer-publication-throttle'
+import { appWindowByKey } from '../window/app-window-registry'
 
 function liveRenderer(windowId: number): Electron.WebContents | null {
   const window = BrowserWindow.fromId(windowId)
@@ -41,6 +42,7 @@ export const electronRendererWindows: Pick<
   | 'requestRenderer'
   | 'holdRendererPublication'
   | 'rendererIdOfWindow'
+  | 'windowIdOfKey'
 > = {
   hasWindow: (windowId) => {
     const window = BrowserWindow.fromId(windowId)
@@ -60,5 +62,6 @@ export const electronRendererWindows: Pick<
     const renderer = liveRenderer(windowId)
     return renderer ? rendererPublicationThrottle.acquire(renderer) : () => {}
   },
-  rendererIdOfWindow: (windowId) => liveRenderer(windowId)?.id ?? null
+  rendererIdOfWindow: (windowId) => liveRenderer(windowId)?.id ?? null,
+  windowIdOfKey: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null
 }
