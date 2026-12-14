@@ -430,6 +430,45 @@ it('adopting a lost sign-in preserves sibling unreadable envelopes and older-lay
   expect(onDisk.olderLayout).toEqual(olderLayout)
 })
 
+it('adopts a lost sign-in with the trust the tool holds at commit, not the one discovery started with', async () => {
+  // The owner turns the private sign-in trust off while discovery is answering: adoption must
+  // not resurrect it from the value it captured before the probe.
+  const folder = tempDir('lost-login-trust-')
+  let flipped = false
+  let appUrl = ''
+  const app = await signInServer(401, Promise.resolve(), () => {
+    if (!flipped && appUrl) {
+      flipped = true
+      writeFileSync(
+        botToolsPath(folder),
+        JSON.stringify({
+          servers: [{ name: 'tool-0', url: appUrl, credential: 'cred-lost-0003' }]
+        })
+      )
+    }
+    return 'sign-in'
+  })
+  appUrl = app.url
+  mkdirSync(dirname(botToolsPath(folder)), { recursive: true })
+  writeFileSync(
+    botToolsPath(folder),
+    JSON.stringify({
+      servers: [
+        { name: 'tool-0', url: app.url, credential: 'cred-lost-0003', allowPrivateAuthServer: true }
+      ]
+    })
+  )
+
+  await expect(ownedSignInKey(folder, 'tool-0', {})).resolves.toEqual({
+    folder,
+    credentialId: 'cred-lost-0003'
+  })
+  expect(flipped).toBe(true)
+  expect(readBotToolOAuth(folder, 'cred-lost-0003')?.record).not.toHaveProperty(
+    'allowPrivateAuthServer'
+  )
+})
+
 it('treats 403 and 400 refusals without OAuth metadata as key-only without altering default discovery', async () => {
   const refusing = (status: number) =>
     upstream((seen, res) => {

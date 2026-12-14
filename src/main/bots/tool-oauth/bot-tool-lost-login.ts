@@ -11,10 +11,11 @@ import {
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
-import { botToolUrlOf } from '../bot-tools-path'
+import { botToolAuthOf } from '../bot-tools-path'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
+import { signedOutOAuthRecord } from './bot-tool-oauth-record'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 export type BotToolLostLogin = 'missing' | 'unreadable'
@@ -224,8 +225,10 @@ export async function adoptLostBotToolSignIn(
     )
   }
   const adopted = await botToolCredentialsTransaction(folder, async () => {
-    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
-    if ((await botToolUrlOf(folder, credentialId)) !== url) {
+    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected, and
+    // the trust discovery used may have been turned off since, so the record takes the tool's now.
+    const currentTool = await botToolAuthOf(folder, credentialId)
+    if (!currentTool || currentTool.url !== url) {
       return undefined
     }
     return commitBotToolOAuthAsync(
@@ -237,10 +240,7 @@ export async function adoptLostBotToolSignIn(
           : {
               url,
               grant: 0,
-              record: {
-                resource: url,
-                ...(allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
-              }
+              record: signedOutOAuthRecord(url, currentTool.allowPrivateAuthServer)
             },
       { replaceUnreadable: lost === 'unreadable' }
     )
