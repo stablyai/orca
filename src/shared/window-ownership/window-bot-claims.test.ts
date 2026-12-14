@@ -733,6 +733,7 @@ describe('window-bot-claims pure model (B1)', () => {
       const req = { hostId: HOST, homeWorkspaceKey: homeKey, botId: 'bot-1', target }
       expect(parseBotOpenRequest(req)).toEqual(req)
     }
+    expect(parseBotOpenTarget({ kind: 'settings', place: 'agent' })).toEqual({ kind: 'settings' })
     for (const bad of [
       { kind: 'chat', sessionId: '' },
       { kind: 'chat', sessionId: 'sess-1', draft: '' },
