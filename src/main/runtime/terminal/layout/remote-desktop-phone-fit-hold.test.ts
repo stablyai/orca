@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PTY_A, setupMainOwnedWorkspace } from './main-owned-workspace-runtime-fixture'
 
-async function heldPhoneFitWithDesktopViewer() {
-  const { runtime } = await setupMainOwnedWorkspace()
+async function heldPhoneFitWithDesktopViewer(mobileAutoRestoreFitMs?: number) {
+  const { runtime } = await setupMainOwnedWorkspace({ mobileAutoRestoreFitMs })
   const sizes = new Map([[PTY_A, { cols: 120, rows: 32 }]])
   runtime.setPtyController({
     write: () => true,
@@ -50,5 +50,25 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
 
     expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
     expect(size()).toEqual({ cols: 130, rows: 40 })
+  })
+
+  it('gives a finite hold back when its window ends, not at soft-leave', async () => {
+    const { runtime, size } = await heldPhoneFitWithDesktopViewer(5_000)
+
+    runtime.handleMobileUnsubscribe(PTY_A, 'phone')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(size()).toEqual({ cols: 45, rows: 20 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(size()).toEqual({ cols: 120, rows: 32 })
+  })
+
+  it('gives a finite hold back when the phone disconnects inside its window', async () => {
+    const { runtime, size } = await heldPhoneFitWithDesktopViewer(5_000)
+
+    runtime.handleMobileUnsubscribe(PTY_A, 'phone')
+    await vi.advanceTimersByTimeAsync(1_000)
+    runtime.onClientDisconnected('phone')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(size()).toEqual({ cols: 120, rows: 32 })
   })
 })
