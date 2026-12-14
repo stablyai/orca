@@ -128,6 +128,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     right: 0,
     bottom: 0,
     height: 2,
+    // The text accent: 3:1 on the address pill in dark, where the brand fill isn't.
     backgroundColor: colors.accentBlue,
     transformOrigin: 'left'
   }

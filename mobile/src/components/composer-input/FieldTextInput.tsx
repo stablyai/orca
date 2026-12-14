@@ -25,7 +25,7 @@ export function FieldTextInput({ style, ...inputProps }: FieldTextInputProps): R
   const colors = useMobileColors()
   return (
     <TextInput
-      placeholderTextColor={colors.textMuted}
+      placeholderTextColor={colors.textFaint}
       selectionColor={colors.accentBlue}
       {...inputProps}
       style={[styles.fieldInput, style]}

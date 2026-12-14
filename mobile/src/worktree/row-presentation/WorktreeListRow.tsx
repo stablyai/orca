@@ -207,7 +207,7 @@ function WorktreeListRowComponent({
                 ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
                 : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
               icon: item.unread ? Eye : EyeOff,
-              background: colors.accentBlue,
+              background: colors.accentFill,
               foreground: colors.onAccent,
               onPress: () => onToggleRead(item)
             }
@@ -223,7 +223,7 @@ function WorktreeListRowComponent({
                 ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
                 : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
               icon: pinned ? PinOff : Pin,
-              background: colors.textMuted,
+              background: colors.neutralActionFill,
               foreground: colors.onAccent,
               onPress: () => onTogglePin(item)
             }

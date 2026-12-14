@@ -104,7 +104,7 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
   progressFill: {
     height: '100%',
     borderRadius: 2,
-    backgroundColor: colors.accentBlue
+    backgroundColor: colors.accentFill
   },
   editContainer: {
     flex: 1,

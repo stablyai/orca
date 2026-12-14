@@ -354,7 +354,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accentBlue
+    backgroundColor: colors.accentFill
   },
   badgeText: {
     ...type.badge,

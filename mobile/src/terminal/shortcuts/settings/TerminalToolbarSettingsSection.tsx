@@ -148,7 +148,7 @@ function ToolbarSection({
                   { label: title }
                 ),
                 icon: CircleMinus,
-                background: colors.textMuted,
+                background: colors.neutralActionFill,
                 foreground: colors.onAccent,
                 onPress: () => onEdit((ids) => ids.filter((id) => id !== item.id))
               }}
