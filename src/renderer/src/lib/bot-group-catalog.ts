@@ -10,7 +10,11 @@ import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
-import { isEntityOpenPending } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  afterPendingTab,
+  isEntityOpenPending,
+  isTabClosePending
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
@@ -122,8 +126,27 @@ export async function openBotGroupRoom(
     )
   }
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
-  const state = useAppStore.getState()
-  const existing = roomTab(state, group, roomId)
+  let state = useAppStore.getState()
+  let existing = roomTab(state, group, roomId)
+  if (existing && isTabClosePending(existing.id)) {
+    const closingTabId = existing.id
+    try {
+      await waitForPromiseWithSignal(
+        new Promise<void>((resolve) => afterPendingTab(closingTabId, () => resolve())),
+        signal
+      )
+    } catch (error) {
+      if (current?.() !== false && !signal?.aborted) {
+        throw error
+      }
+      return false
+    }
+    if (current?.() === false || signal?.aborted) {
+      return false
+    }
+    state = useAppStore.getState()
+    existing = roomTab(state, group, roomId)
+  }
   if (existing) {
     showRoomTab(workspace, existing.id)
     return true

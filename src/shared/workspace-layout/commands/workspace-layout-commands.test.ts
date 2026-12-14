@@ -638,5 +638,19 @@ describe('layout command effects', () => {
     }
     expect(thread.result.tabId).toBe('tab-thread-1')
     expect(thread.model.workspaces[WS]!.tabs.filter((tab) => tab.kind === 'room')).toHaveLength(2)
+
+    const hiddenInWindow = applyLayoutCommand(
+      thread.model,
+      { type: 'openRoomTab', workspace: WS, tabId: 'tab-room-other-window', botGroupId: 'group-1' },
+      { ...ctx, visibility: { tab: (tab) => tab.id !== 'tab-room-1' } }
+    )
+    expect(hiddenInWindow.ok).toBe(true)
+    if (!hiddenInWindow.ok) {
+      return
+    }
+    expect(hiddenInWindow.result.tabId).toBe('tab-room-other-window')
+    expect(
+      hiddenInWindow.model.workspaces[WS]!.tabs.filter((tab) => tab.kind === 'room')
+    ).toHaveLength(3)
   })
 })
