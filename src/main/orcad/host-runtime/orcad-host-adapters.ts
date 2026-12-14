@@ -13,6 +13,7 @@ import { getOrcadCliLauncherPath } from '../serve-startup/orcad-cli-launcher'
 import { createOrcadSecretStore, type OrcadSecretStore } from '../credentials/orcad-secret-store'
 import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
 import { orcadSpeechServiceFactories } from './orcad-speech-services'
+import { enableNodeSystemCaCertificates } from '../../network/node-system-ca'
 
 let quitRegisteredHandlers = (): void => {}
 
@@ -60,6 +61,7 @@ export function stampOrcadAppVersion(installRoot: () => string = resolveOrcadIns
 }
 
 export function installOrcadHostAdapters(): void {
+  enableNodeSystemCaCertificates()
   stampOrcadAppVersion()
   setAppEnvironment(createNodeAppEnvironment())
   orcadSecretStore = createOrcadSecretStore()

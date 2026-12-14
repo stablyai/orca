@@ -1,0 +1,66 @@
+import process from 'node:process'
+import * as tls from 'node:tls'
+
+const CA_CLI_FLAGS = new Set(['--use-system-ca', '--use-openssl-ca'])
+
+type NodeSystemCaTlsApi = {
+  getCACertificates?: (type: 'default' | 'system') => readonly string[]
+  setDefaultCACertificates?: (certs: readonly string[]) => void
+}
+
+export type EnableNodeSystemCaOptions = {
+  env?: NodeJS.ProcessEnv
+  execArgv?: readonly string[]
+  tlsApi?: NodeSystemCaTlsApi
+  warn?: (message: string, error: unknown) => void
+}
+
+function hasExplicitCaFlag(execArgv: readonly string[], nodeOptions: string | undefined): boolean {
+  if (execArgv.some((arg) => CA_CLI_FLAGS.has(arg))) {
+    return true
+  }
+  if (!nodeOptions) {
+    return false
+  }
+  return nodeOptions
+    .trim()
+    .split(/\s+/)
+    .some((token) => CA_CLI_FLAGS.has(token))
+}
+
+/** Merge OS trust-store CAs into Node's default CA list unless opted out or already configured. */
+export function enableNodeSystemCaCertificates(options: EnableNodeSystemCaOptions = {}): boolean {
+  const env = options.env ?? process.env
+  const execArgv = options.execArgv ?? process.execArgv
+  const tlsApi: NodeSystemCaTlsApi = options.tlsApi ?? tls
+  const warn = options.warn ?? ((message, error) => console.warn(message, error))
+
+  if (env.NODE_USE_SYSTEM_CA === '0' || env.NODE_USE_SYSTEM_CA === '1') {
+    return false
+  }
+  if (hasExplicitCaFlag(execArgv, env.NODE_OPTIONS)) {
+    return false
+  }
+  if (
+    typeof tlsApi.getCACertificates !== 'function' ||
+    typeof tlsApi.setDefaultCACertificates !== 'function'
+  ) {
+    return false
+  }
+
+  try {
+    const defaultCerts = tlsApi.getCACertificates('default')
+    if (defaultCerts.length === 0) {
+      return false
+    }
+    const systemCerts = tlsApi.getCACertificates('system')
+    if (systemCerts.length === 0) {
+      return false
+    }
+    tlsApi.setDefaultCACertificates(Array.from(new Set([...defaultCerts, ...systemCerts])))
+    return true
+  } catch (error) {
+    warn('[network] Failed to load OS CA certificates into Node TLS defaults', error)
+    return false
+  }
+}
