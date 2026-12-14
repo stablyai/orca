@@ -51,7 +51,10 @@ function definitionOf(server: BotToolServer): string {
 async function sortServer(server: BotToolServer, signal?: AbortSignal): Promise<Sorted> {
   const sorted = await sortAddedBotTool(server, signal)
   if ('failure' in sorted) {
-    return { server, unsorted: sorted.failure === 'unavailable' }
+    return {
+      server,
+      unsorted: sorted.failure === 'unavailable' || sorted.failure === 'private-endpoint'
+    }
   }
   return { ...sorted, unsorted: false }
 }
