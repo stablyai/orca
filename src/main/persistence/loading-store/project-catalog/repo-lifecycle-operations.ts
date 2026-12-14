@@ -1,5 +1,9 @@
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  REPO_CATALOG_DOMAINS,
+  WORKTREE_IDENTITY_MIGRATION_DOMAINS
+} from '../../profile-save-domains'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
@@ -20,7 +24,11 @@ import { pruneWorktreeStateForRepo as pruneWorktreeStateForRepoOperation } from 
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
 import { retireLocalWorktreeMetadataPruneStateForRepo } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
-import type { RepoUpdatePersistenceOperations } from '../../tracking-repos/repo-update-operations'
+import {
+  findRepoRowForHostScopedWrite,
+  type RepoUpdatePersistenceOperations
+} from '../../tracking-repos/repo-update-operations'
+import { applyRepoRelocationToState } from '../../tracking-repos/repo-relocation-persistence'
 import {
   bumpLocalWorktreeScanGeneration,
   retireLocalWorktreeScanGeneration
@@ -39,6 +47,7 @@ import { trackNewDriveProjectPin } from '../../../wsl/filesystem/wsl-drive-proje
 import {
   getRepoOrderOperations,
   getRepoUpdateOperations,
+  hydrateRepo,
   repoLifecycleOperationsContext,
   syncProjectHostSetupCompatibilityState,
   type RepoLifecycleOperationsContext,
@@ -228,6 +237,34 @@ export class RepoLifecycleOperations {
     updates: Parameters<RepoUpdatePersistenceOperations['updateRepo']>[1]
   ): Repo | null {
     return getRepoUpdateOperations(this).updateRepo(target, updates)
+  }
+
+  relocateRepoPath(
+    target: RepoHostTarget,
+    newPath: string,
+    worktreeIds: ReadonlyMap<string, string>,
+    options?: { gitRemoteIdentity?: Repo['gitRemoteIdentity'] }
+  ): { repo: Repo; oldPath: string } | null {
+    const context = this[repoLifecycleOperationsContext]
+    const state = context.runtime.state
+    const repo = findRepoRowForHostScopedWrite(
+      state.repos,
+      target.id,
+      getRepoExecutionHostId(target)
+    )
+    if (!repo) {
+      return null
+    }
+    const oldPath = repo.path
+    applyRepoRelocationToState(state, repo, oldPath, newPath, worktreeIds, options)
+    bumpLocalWorktreeScanGeneration(repo.id)
+    syncProjectHostSetupCompatibilityState(this)
+    scheduleSave(context.scheduling, [
+      ...REPO_CATALOG_DOMAINS,
+      ...WORKTREE_IDENTITY_MIGRATION_DOMAINS,
+      'automations'
+    ])
+    return { repo: hydrateRepo(this, repo), oldPath }
   }
 }
 

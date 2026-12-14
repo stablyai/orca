@@ -1,0 +1,532 @@
+// @orca-isolated-worker -- Owns a test SQLite journal worker bundle and real Git sandboxes.
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '../../../shared/app-lifecycle/app-environment'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '../../../shared/worktree/id'
+import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
+import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
+import { Store } from '../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore,
+  readPersistedState
+} from '../../persistence/persistence-test-harness'
+import { hashWorktreeId } from '../../pty/history/terminal-history-id'
+import { getHistoryRoot } from '../../pty/history/terminal-history-paths'
+import Database from '../../sqlite/sync-database'
+import {
+  closeTestAgentSessionRecordStores,
+  openTestAgentSessionRecordStoreSlot
+} from '../agent-session/records/agent-session-record-store-test-harness'
+import { retireAgentSessionRecordStore } from '../agent-session/records/agent-session-record-store-slot'
+import { OrcaRuntimeService } from '../orca-runtime'
+import type { RpcRequest } from '../rpc/core'
+import { RpcDispatcher } from '../rpc/dispatcher'
+import { REPO_METHODS } from '../rpc/methods/projects/repo'
+
+vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
+let sandbox: string
+let previousAppEnvironment: AppEnvironment | null = null
+
+async function initGitRepo(dir: string, message = 'init', remoteUrl?: string): Promise<void> {
+  await mkdir(dir, { recursive: true })
+  await gitExecFileAsync(['init'], { cwd: dir })
+  await gitExecFileAsync(['config', 'user.email', 'test@example.com'], { cwd: dir })
+  await gitExecFileAsync(['config', 'user.name', 'Test User'], { cwd: dir })
+  await writeFile(join(dir, 'README.md'), `${message}\n`)
+  await gitExecFileAsync(['add', 'README.md'], { cwd: dir })
+  await gitExecFileAsync(['commit', '-m', message], { cwd: dir })
+  if (remoteUrl) {
+    await gitExecFileAsync(['remote', 'add', 'origin', remoteUrl], { cwd: dir })
+  }
+}
+
+beforeEach(async () => {
+  sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-repo-relocate-')))
+  previousAppEnvironment = hasAppEnvironment() ? getAppEnvironment() : null
+  const userDataDir = join(sandbox, 'user-data')
+  setAppEnvironment({
+    getPath: (name) => (name === 'userData' ? userDataDir : sandbox),
+    getAppPath: () => sandbox,
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+})
+
+afterEach(async () => {
+  await retireAgentSessionRecordStore(async (opened) => opened?.journalDatabase.close())
+  await closeTestAgentSessionRecordStores()
+  await closeTestStores()
+  if (previousAppEnvironment) {
+    setAppEnvironment(previousAppEnvironment)
+    previousAppEnvironment = null
+  }
+  await rm(sandbox, { recursive: true, force: true, maxRetries: 3 })
+})
+
+const noopLogger = {
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+  debug: () => {}
+}
+
+async function setupRuntime(sandboxDir: string) {
+  const dataFile = join(sandboxDir, 'profile', 'data.json')
+  const journalDir = join(sandboxDir, 'profile')
+  const store = createSqliteTestStore(Store, { dataFile })
+  const runtime = new OrcaRuntimeService(store)
+  const { store: recordStore, journalDatabase } = await openTestAgentSessionRecordStoreSlot({
+    stateDirectory: journalDir,
+    hostId: 'local',
+    logger: noopLogger,
+    legacySessionTabIds: [],
+    teammateHomeBots: () => []
+  })
+  const dispatcher = new RpcDispatcher({ runtime, methods: [...REPO_METHODS] })
+  const call = (method: string, params: RpcRequest['params']) =>
+    dispatcher.dispatch({ id: 'req-1', authToken: 'test', method, params })
+  return { dataFile, journalDir, store, recordStore, journalDatabase, call }
+}
+
+describe('repo.relocate', () => {
+  it('relocates a moved Git repo across stores, histories, journal, and linked worktrees', async () => {
+    const oldRepoPath = join(sandbox, 'old-parent', 'my-app')
+    const newRepoPath = join(sandbox, 'new-parent', 'my-app')
+    const linkedWt = join(sandbox, 'linked-wt')
+    await initGitRepo(oldRepoPath, 'initial', 'https://github.com/acme/my-app.git')
+    await mkdir(join(oldRepoPath, 'packages'), { recursive: true })
+    await mkdir(join(oldRepoPath, 'docs'), { recursive: true })
+    await writeFile(join(oldRepoPath, 'docs', 'guide.md'), '# Guide\n')
+    await gitExecFileAsync(['worktree', 'add', '-b', 'feat-wt', linkedWt], { cwd: oldRepoPath })
+
+    const { dataFile, journalDir, store, recordStore, journalDatabase, call } =
+      await setupRuntime(sandbox)
+
+    expect(await call('repo.add', { path: oldRepoPath, kind: 'git' })).toMatchObject({ ok: true })
+    const [repo] = store.getRepos()
+    const oldWorktreeId = composeWorktreeId(repo.id, oldRepoPath)
+    const newWorktreeId = composeWorktreeId(repo.id, newRepoPath)
+
+    store.updateRepo(repo, {
+      worktreeBasePath: join(oldRepoPath, '.worktrees'),
+      externalWorktreeInboxBaselinePaths: [join(oldRepoPath, 'ext-base')],
+      importedExternalWorktreePaths: [join(oldRepoPath, 'ext-imp')],
+      customWorktreeVisibilitySources: [{ id: 'src-1', rootPath: join(oldRepoPath, 'vis-src') }]
+    })
+
+    const oldReadme = join(oldRepoPath, 'README.md')
+    const newReadme = join(newRepoPath, 'README.md')
+    const oldGuide = join(oldRepoPath, 'docs', 'guide.md')
+    const newGuide = join(newRepoPath, 'docs', 'guide.md')
+    const oldPtyId = `${oldWorktreeId}@@pty-1`
+    const newPtyId = `${newWorktreeId}@@pty-1`
+
+    store.setWorktreeMeta(hostWorktreeTarget({ id: oldWorktreeId, hostId: 'local' }), {
+      displayName: 'Main Workspace',
+      instanceId: 'inst-1',
+      diffComments: [
+        {
+          id: 'dc-1',
+          worktreeId: oldWorktreeId,
+          filePath: 'README.md',
+          lineNumber: 1,
+          body: 'Note',
+          createdAt: 1,
+          side: 'modified'
+        }
+      ]
+    })
+
+    store.setWorkspaceSession(
+      {
+        ...store.getWorkspaceSession('local'),
+        activeWorktreeId: oldWorktreeId,
+        tabsByWorktree: {
+          [oldWorktreeId]: [
+            {
+              id: 'tab-1',
+              worktreeId: oldWorktreeId,
+              title: 'zsh',
+              ptyId: oldPtyId,
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1,
+              startupCwd: join(oldRepoPath, 'packages')
+            }
+          ]
+        },
+        openFilesByWorktree: {
+          [oldWorktreeId]: [
+            {
+              filePath: oldReadme,
+              relativePath: 'README.md',
+              worktreeId: oldWorktreeId,
+              language: 'markdown'
+            }
+          ]
+        },
+        activeFileIdByWorktree: { [oldWorktreeId]: oldReadme },
+        unifiedTabs: {
+          [oldWorktreeId]: [
+            {
+              id: oldReadme,
+              entityId: oldReadme,
+              groupId: 'grp-1',
+              worktreeId: oldWorktreeId,
+              contentType: 'editor',
+              label: 'README.md',
+              customLabel: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            },
+            {
+              id: 'tab-chat-1',
+              entityId: 'session-chat-1',
+              groupId: 'grp-1',
+              worktreeId: oldWorktreeId,
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude',
+              label: 'Claude',
+              customLabel: null,
+              color: null,
+              sortOrder: 1,
+              createdAt: 2
+            }
+          ]
+        },
+        tabGroups: {
+          [oldWorktreeId]: [
+            {
+              id: 'grp-1',
+              worktreeId: oldWorktreeId,
+              activeTabId: oldReadme,
+              tabOrder: [oldReadme, 'tab-chat-1'],
+              recentTabIds: ['tab-chat-1', oldReadme]
+            }
+          ]
+        },
+        markdownFrontmatterVisible: { [oldReadme]: true },
+        browserTabsByWorktree: {
+          [oldWorktreeId]: [
+            {
+              id: 'bw-1',
+              worktreeId: oldWorktreeId,
+              url: '',
+              title: 'Doc',
+              loading: false,
+              faviconUrl: null,
+              canGoBack: false,
+              canGoForward: false,
+              loadError: null,
+              createdAt: 1,
+              docLocation: { kind: 'workspace-doc', worktreeId: oldWorktreeId, filePath: oldGuide }
+            }
+          ]
+        },
+        browserPagesByWorkspace: {
+          'bw-1': [
+            {
+              id: 'bp-1',
+              workspaceId: 'bw-1',
+              worktreeId: oldWorktreeId,
+              url: '',
+              title: 'Doc',
+              loading: false,
+              faviconUrl: null,
+              canGoBack: false,
+              canGoForward: false,
+              loadError: null,
+              createdAt: 1,
+              docLocation: { kind: 'workspace-doc', worktreeId: oldWorktreeId, filePath: oldGuide },
+              convertedFrom: {
+                kind: 'workspace-doc',
+                docLocation: {
+                  kind: 'workspace-doc',
+                  worktreeId: oldWorktreeId,
+                  filePath: oldReadme
+                }
+              }
+            }
+          ]
+        }
+      },
+      'local'
+    )
+
+    const now = Date.now()
+    store.createAutomation({
+      name: 'Nightly check',
+      prompt: 'Status',
+      agentId: 'claude',
+      projectId: repo.id,
+      workspaceMode: 'existing',
+      workspaceId: oldWorktreeId,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: now,
+      enabled: true
+    })
+
+    await recordStore.reserveOwner({
+      sessionId: 'session-chat-1',
+      provider: 'claude',
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: oldWorktreeId,
+        workspaceKind: 'git-worktree'
+      },
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(sandbox, 'claude-home') },
+      spawnToken: 'spawn-1',
+      claimKeyId: 'key-1',
+      handoffOperationId: null,
+      probe: { outcome: 'indeterminate', reason: 'no answer' },
+      expectedFence: null,
+      now,
+      operation: {
+        callerKey: 'test',
+        operationId: `${now}-00000000000000000000000000000001`,
+        fingerprint: 'fp-1'
+      }
+    })
+    await recordStore.pinLaunchDirectory('session-chat-1', join(oldRepoPath, 'packages'))
+    await journalDatabase.openSession({
+      sessionId: 'session-chat-1',
+      workspaceId: oldWorktreeId,
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    })
+
+    const oldDaemonDir = join(getDaemonHistoryDir(), getHistorySessionDirName(oldPtyId))
+    const newDaemonDir = join(getDaemonHistoryDir(), getHistorySessionDirName(newPtyId))
+    await mkdir(oldDaemonDir, { recursive: true })
+    await writeFile(join(oldDaemonDir, 'output.log'), 'hello')
+
+    const oldShellDir = join(getHistoryRoot(), hashWorktreeId(oldWorktreeId))
+    const newShellDir = join(getHistoryRoot(), hashWorktreeId(newWorktreeId))
+    await mkdir(oldShellDir, { recursive: true })
+    await writeFile(join(oldShellDir, 'meta.json'), JSON.stringify({ worktreeId: oldWorktreeId }))
+
+    await mkdir(join(sandbox, 'new-parent'), { recursive: true })
+    await rename(oldRepoPath, newRepoPath)
+
+    expect(await call('repo.relocate', { repo: `id:${repo.id}`, path: newRepoPath })).toMatchObject(
+      {
+        ok: true,
+        result: { repo: { id: repo.id, path: newRepoPath } }
+      }
+    )
+
+    await store.flushOrThrow()
+    const persisted = readPersistedState(dataFile)
+    const persistedRepo = persisted.repos.find((entry) => entry.id === repo.id)
+    expect(persistedRepo).toMatchObject({
+      id: repo.id,
+      path: newRepoPath,
+      worktreeBasePath: join(newRepoPath, '.worktrees'),
+      externalWorktreeInboxBaselinePaths: [join(newRepoPath, 'ext-base')],
+      importedExternalWorktreePaths: [join(newRepoPath, 'ext-imp')],
+      customWorktreeVisibilitySources: [{ id: 'src-1', rootPath: join(newRepoPath, 'vis-src') }]
+    })
+    expect(persisted.worktreeMeta[oldWorktreeId]).toBeUndefined()
+    expect(persisted.worktreeMeta[newWorktreeId]).toMatchObject({
+      displayName: 'Main Workspace',
+      priorWorktreeIds: [oldWorktreeId],
+      diffComments: [{ id: 'dc-1', worktreeId: newWorktreeId }]
+    })
+    expect(persisted.workspaceSession.activeWorktreeId).toBe(newWorktreeId)
+    expect(persisted.workspaceSession.tabsByWorktree[newWorktreeId]?.[0]).toMatchObject({
+      worktreeId: newWorktreeId,
+      ptyId: newPtyId,
+      startupCwd: join(newRepoPath, 'packages')
+    })
+    expect(persisted.workspaceSession.openFilesByWorktree?.[newWorktreeId]?.[0]).toMatchObject({
+      worktreeId: newWorktreeId,
+      filePath: newReadme
+    })
+    expect(persisted.workspaceSession.activeFileIdByWorktree?.[newWorktreeId]).toBe(newReadme)
+    expect(persisted.workspaceSession.unifiedTabs?.[newWorktreeId]).toMatchObject([
+      { id: newReadme, entityId: newReadme, worktreeId: newWorktreeId },
+      { id: 'tab-chat-1', entityId: 'session-chat-1', worktreeId: newWorktreeId }
+    ])
+    expect(persisted.workspaceSession.tabGroups?.[newWorktreeId]?.[0]).toMatchObject({
+      worktreeId: newWorktreeId,
+      activeTabId: newReadme,
+      tabOrder: [newReadme, 'tab-chat-1'],
+      recentTabIds: ['tab-chat-1', newReadme]
+    })
+    expect(persisted.workspaceSession.markdownFrontmatterVisible?.[oldReadme]).toBeUndefined()
+    expect(persisted.workspaceSession.markdownFrontmatterVisible?.[newReadme]).toBe(true)
+    expect(persisted.workspaceSession.browserTabsByWorktree?.[newWorktreeId]?.[0]).toMatchObject({
+      worktreeId: newWorktreeId,
+      docLocation: { kind: 'workspace-doc', worktreeId: newWorktreeId, filePath: newGuide }
+    })
+    expect(persisted.workspaceSession.browserPagesByWorkspace?.['bw-1']?.[0]).toMatchObject({
+      workspaceId: 'bw-1',
+      worktreeId: newWorktreeId,
+      docLocation: { kind: 'workspace-doc', worktreeId: newWorktreeId, filePath: newGuide },
+      convertedFrom: {
+        kind: 'workspace-doc',
+        docLocation: { kind: 'workspace-doc', worktreeId: newWorktreeId, filePath: newReadme }
+      }
+    })
+    expect(persisted.automations?.[0]?.workspaceId).toBe(newWorktreeId)
+    expect(existsSync(join(newDaemonDir, 'output.log'))).toBe(true)
+    expect(JSON.parse(readFileSync(join(newShellDir, 'meta.json'), 'utf8'))).toMatchObject({
+      worktreeId: newWorktreeId
+    })
+    expect(recordStore.getRecord('session-chat-1')).toMatchObject({
+      location: { workspaceId: newWorktreeId },
+      launchDirectory: join(newRepoPath, 'packages')
+    })
+    const inspectDb = new Database(journalDomainDatabasePath(journalDir), { readonly: true })
+    try {
+      const row = inspectDb
+        .prepare('SELECT workspace_id FROM journal_chat_state WHERE session_id = ?')
+        .get('session-chat-1')
+      const workspaceId =
+        row && typeof row === 'object' && 'workspace_id' in row ? row.workspace_id : undefined
+      expect(workspaceId).toBe(newWorktreeId)
+    } finally {
+      inspectDb.close()
+    }
+    const { stdout: repairedCommonDir } = await gitExecFileAsync(
+      ['rev-parse', '--git-common-dir'],
+      { cwd: linkedWt }
+    )
+    expect(await realpath(resolve(linkedWt, repairedCommonDir.trim()))).toBe(
+      join(newRepoPath, '.git')
+    )
+  })
+
+  it('records priorWorktreeIds without prior worktreeMeta and validates root symlinks', async () => {
+    const oldPath = join(sandbox, 'sym-old')
+    const newPath = join(sandbox, 'sym-new')
+    const repoLink = join(sandbox, 'repo-link')
+    const subLink = join(sandbox, 'sub-link')
+    await initGitRepo(oldPath, 'sym-init')
+    await mkdir(join(oldPath, 'src'), { recursive: true })
+
+    const { dataFile, store, call } = await setupRuntime(sandbox)
+    store.addRepo({
+      id: 'repo-symlink',
+      path: oldPath,
+      displayName: 'Symlink Repo',
+      badgeColor: '#000000',
+      addedAt: 1,
+      kind: 'git',
+      folderUpgradeGitRootPath: join(oldPath, 'nested')
+    })
+
+    await rename(oldPath, newPath)
+    await symlink(newPath, repoLink)
+    await symlink(join(newPath, 'src'), subLink)
+
+    expect(await call('repo.relocate', { repo: 'id:repo-symlink', path: subLink })).toMatchObject({
+      ok: false
+    })
+    expect(await call('repo.relocate', { repo: 'id:repo-symlink', path: repoLink })).toMatchObject({
+      ok: true,
+      result: { repo: { id: 'repo-symlink', path: newPath } }
+    })
+
+    await store.flushOrThrow()
+    const persisted = readPersistedState(dataFile)
+    const oldWorktreeId = composeWorktreeId('repo-symlink', oldPath)
+    const newWorktreeId = composeWorktreeId('repo-symlink', newPath)
+    expect(persisted.worktreeMeta[newWorktreeId]?.priorWorktreeIds).toContain(oldWorktreeId)
+    expect(
+      persisted.repos.find((entry) => entry.id === 'repo-symlink')?.folderUpgradeGitRootPath
+    ).toBe(join(newPath, 'nested'))
+  })
+
+  it('enforces guardrails, checks root commits without remotes, and refreshes remote on --force', async () => {
+    const repoA = join(sandbox, 'repo-a')
+    const subDir = join(repoA, 'src')
+    const linkedWt = join(sandbox, 'repo-a-wt')
+    const nonRepo = join(sandbox, 'not-a-repo')
+    const repoB = join(sandbox, 'repo-b')
+    const localOnlyA = join(sandbox, 'local-only-a')
+    const localOnlyB = join(sandbox, 'local-only-b')
+    const otherRepoCopy = join(sandbox, 'other-repo')
+
+    await initGitRepo(repoA, 'repo-a-init', 'https://github.com/acme/repo-a.git')
+    await mkdir(subDir, { recursive: true })
+    await gitExecFileAsync(['worktree', 'add', '-b', 'feat-wt', linkedWt], { cwd: repoA })
+    await mkdir(nonRepo, { recursive: true })
+    await initGitRepo(repoB, 'repo-b-init', 'https://github.com/acme/repo-b.git')
+    await initGitRepo(localOnlyA, 'local-a-init')
+    await initGitRepo(localOnlyB, 'local-b-init')
+    await initGitRepo(otherRepoCopy, 'other-init', 'https://github.com/acme/other.git')
+
+    const { store, call } = await setupRuntime(sandbox)
+    await call('repo.add', { path: repoA, kind: 'git' })
+    await call('repo.add', { path: repoB, kind: 'git' })
+    await call('repo.add', { path: localOnlyA, kind: 'git' })
+    await call('repo.add', { path: nonRepo, kind: 'folder' })
+
+    const folderRepo = store.getRepos().find((r) => r.path === nonRepo)!
+    const mainRepo = store.getRepos().find((r) => r.path === repoA)!
+    const localRepo = store.getRepos().find((r) => r.path === localOnlyA)!
+
+    expect(await call('repo.relocate', { repo: `id:${folderRepo.id}`, path: repoA })).toMatchObject(
+      { ok: false }
+    )
+    expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: nonRepo })).toMatchObject(
+      { ok: false }
+    )
+    expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: subDir })).toMatchObject({
+      ok: false
+    })
+    expect(
+      await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: linkedWt })
+    ).toMatchObject({ ok: false })
+    expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: repoB })).toMatchObject({
+      ok: false
+    })
+    expect(
+      await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: otherRepoCopy })
+    ).toMatchObject({ ok: false })
+    expect(
+      await call('repo.relocate', { repo: `id:${localRepo.id}`, path: localOnlyB })
+    ).toMatchObject({ ok: false })
+
+    expect(
+      await call('repo.relocate', {
+        repo: `id:${mainRepo.id}`,
+        path: otherRepoCopy,
+        force: true
+      })
+    ).toMatchObject({
+      ok: true,
+      result: {
+        repo: {
+          id: mainRepo.id,
+          path: otherRepoCopy,
+          gitRemoteIdentity: { canonicalKey: 'github.com/acme/other' }
+        }
+      }
+    })
+  })
+})

@@ -1,4 +1,5 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
+import { REPO_RELOCATE_METHODS } from './repo-relocate-methods'
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
@@ -200,6 +201,7 @@ export const REPO_METHODS = [
       )
     })
   }),
+  ...REPO_RELOCATE_METHODS,
   defineMethod({
     name: 'repo.setHidden',
     ...notShared('workspace'),

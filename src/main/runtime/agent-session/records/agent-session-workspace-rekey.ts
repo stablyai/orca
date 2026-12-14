@@ -1,3 +1,5 @@
+import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -107,8 +109,15 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
+    const from = splitWorktreeIdForFilesystem(target.fromWorkspaceId)
+    const to = splitWorktreeIdForFilesystem(target.toWorkspaceId)
+    const launchDirectory =
+      record.launchDirectory && from && to && from.repoId === to.repoId
+        ? rebasePathInsideRoot(record.launchDirectory, from.worktreePath, to.worktreePath)
+        : null
     records.set(sessionId, {
       ...record,
+      ...(launchDirectory ? { launchDirectory } : {}),
       location: {
         ...record.location,
         workspaceId: target.toWorkspaceId,

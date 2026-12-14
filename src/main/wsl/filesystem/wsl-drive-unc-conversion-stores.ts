@@ -72,7 +72,7 @@ export function wslDriveUncConversionStores(
  * its folder (checkpoint, output log) follows the id, so wake restores its scrollback and folder.
  * The folder holds no id of its own (meta.json is cwd, size and times).
  */
-function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
+export function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
   if (!existsSync(dir)) {
     return
   }
@@ -97,7 +97,7 @@ function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): 
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */
-function renameShellHistories(root: string, ids: ReadonlyMap<string, string>): void {
+export function renameShellHistories(root: string, ids: ReadonlyMap<string, string>): void {
   if (!existsSync(root)) {
     return
   }
