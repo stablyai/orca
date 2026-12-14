@@ -9,7 +9,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostBotsKey, readHostBots } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
 import type { ListedHostBots } from './host-bot-listing'
@@ -79,7 +78,6 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     group: BotGroup
     hostId: ExecutionHostId
   } | null>(null)
-  const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
   const editRequest = useRef(0)
@@ -105,9 +103,6 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     }
     if (deleting !== null) {
       setDeleting(null)
-    }
-    if (deleteFailure !== null) {
-      setDeleteFailure(null)
     }
   }
   const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) =>
@@ -189,15 +184,9 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           group={currentDeleting.group}
           onClose={() => setDeleting(null)}
           onDeleted={changed}
-          onError={setDeleteFailure}
+          onError={controller.state.setActionError}
         />
       ) : null}
-      <ConfirmModal
-        visible={deleteFailure !== null}
-        title={deleteFailure ?? ''}
-        cancelLabel={null}
-        onCancel={() => setDeleteFailure(null)}
-      />
       {currentEditing && editClient ? (
         <MobileBotGroupMembers
           key={

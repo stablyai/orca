@@ -278,10 +278,15 @@ export function shouldAttachReplyDocument(markdown: string, chunks: readonly str
 }
 
 export function buildReplyDocumentSummary(markdown: string, maxChars = 600): string {
-  const plain = markdown
-    .replace(/```[\s\S]*?```/g, '[code block]')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const lines = markdown.split(/\r\n?|\n/)
+  const summaryLines: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const codeBlock = readFencedCodeBlock(lines, i)
+    summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
+    i = codeBlock?.nextLine ?? i + 1
+  }
+  const plain = summaryLines.join(' ').replace(/\s+/g, ' ').trim()
   if (plain.length <= maxChars) {
     return plain
   }

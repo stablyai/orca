@@ -7,8 +7,13 @@ import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
 } from '../../../../../shared/github/work-items/work-item-types'
+import { setRendererUiLanguage, translate } from '@/i18n/i18n'
 import { touchWorkItemDetailsCache, workItemDetailsCache } from './work-item-details-cache'
 import { useGitHubWorkItemDetails } from './use-github-work-item-details'
+import {
+  resolveWorkItemDetailsError,
+  settleWorkItemDetailsFetch
+} from './work-item-details-fetch-settle'
 import type * as FetchSettle from './work-item-details-fetch-settle'
 
 const loadDetails = vi.hoisted(() => vi.fn<() => Promise<GitHubWorkItemDetails | null>>())
@@ -94,10 +99,11 @@ beforeEach(() => {
   vi.stubGlobal('api', pendingBridge())
 })
 
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
+  await setRendererUiLanguage('en')
 })
 
 describe('useGitHubWorkItemDetails detailsPending', () => {
@@ -151,5 +157,24 @@ describe('useGitHubWorkItemDetails detailsPending', () => {
       detailsLoaded: false,
       error: 'Sample failure'
     })
+  })
+
+  it('localizes unavailable and unidentifiable errors in the active UI language', async () => {
+    const inflight = Promise.resolve(null)
+    touchWorkItemDetailsCache('cold-key', { details: null, fetchedAt: 0, pending: inflight })
+    await settleWorkItemDetailsFetch({ detailsCacheKey: 'cold-key', inflight })
+    const entry = workItemDetailsCache.get('cold-key')
+
+    expect(resolveWorkItemDetailsError(false, null, null, entry, translate)).toBe(
+      'Unable to load details for this GitHub item.'
+    )
+
+    await setRendererUiLanguage('zh-Hant')
+    expect(resolveWorkItemDetailsError(false, null, null, entry, translate)).toBe(
+      '無法載入此 GitHub 項目的詳細資訊。'
+    )
+    expect(resolveWorkItemDetailsError(true, null, null, undefined, translate)).toBe(
+      '無法識別此 GitHub 項目。請從「任務」重新開啟。'
+    )
   })
 })

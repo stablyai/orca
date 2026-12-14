@@ -12,7 +12,6 @@ import {
   releaseSelectionPolicy,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-export { validatePinnedInstallPolicy } from './updater-pinned-install-policy'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
@@ -28,6 +27,8 @@ export type HostPinnedTargetResult =
   | { kind: 'not-ready'; channel: UpdateCheckVariant }
   | { kind: 'unavailable' }
   | { kind: 'daemon-protocol-held'; tag: string }
+
+export { validatePinnedInstallPolicy } from './updater-release-policy'
 
 /** Verifies an already-downloaded version still clears the active team release delay before install. */
 export async function isPinnedInstallAllowedByDelay(options: {

@@ -46,6 +46,11 @@ describe('handleStructuredAgentSessionCreateSupport', () => {
       ctx
     )
     expect(reply).toEqual({ supported: true })
+    expect(ctx.runtime.getStructuredAgentSessionCreateSupport).toHaveBeenCalledWith(
+      'id:wt-1',
+      'copilot',
+      { resumesConversation: true }
+    )
     expect(assertWriters).toHaveBeenCalledWith('copilot', 'session-1', undefined)
     expect(assertFolder).toHaveBeenCalledWith('id:wt-1', 'copilot', 'session-1')
   })

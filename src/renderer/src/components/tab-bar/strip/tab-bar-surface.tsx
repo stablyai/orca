@@ -1,6 +1,6 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -30,7 +30,7 @@ import {
   stripSizeClassName
 } from './rendered-tab-strip'
 
-const LazyTabBarNewTabMenuContent = lazyWithRetry(
+const LazyTabBarNewTabMenuContent = lazyWithPreload(
   () =>
     import('../create-menu/TabBarNewTabMenuContent').then((module) => ({
       default: module.TabBarNewTabMenuContent
@@ -236,6 +236,8 @@ export function renderTabBarSurface(
             title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             data-contextual-tour-target="tab-create-menu"
+            onPointerEnter={LazyTabBarNewTabMenuContent.preload}
+            onFocus={LazyTabBarNewTabMenuContent.preload}
           >
             <Plus className="w-3.5 h-3.5" />
           </button>

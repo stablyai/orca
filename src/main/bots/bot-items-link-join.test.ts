@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -12,7 +13,10 @@ let db: OrchestrationDb
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
 })
-afterEach(() => db.close())
+afterEach(() => {
+  vi.restoreAllMocks()
+  db.close()
+})
 
 function failedWorker(
   error: string,
@@ -147,6 +151,25 @@ describe('item worker links', () => {
     await itemLinkKept(id, join)
     db.updateTaskStatus(taskId, 'failed', report(`a${'y'.repeat(100)}a`))
     expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
+  })
+
+  it('leaves linked workers unknown when off-thread report and reason reads fail', async () => {
+    const id = failedWorker('Agent process exited with code 1')
+    const join = newJoin()
+    const reader = orchestrationReader()
+    const originalRead = reader.read.bind(reader)
+    vi.spyOn(reader, 'read').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: generic signature of reader.read cannot narrow inside mockImplementation.
+      ((dbArg, readName, args, signal) => {
+        if (readName === 'linkedWorkerReportsAndReasons') {
+          return Promise.reject(new Error('reader busy'))
+        }
+        return originalRead(dbArg, readName, args, signal)
+      }) as typeof reader.read
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reads = await join.readLinkedWorkers([id])
+    expect(reads.size).toBe(0)
   })
 })
 

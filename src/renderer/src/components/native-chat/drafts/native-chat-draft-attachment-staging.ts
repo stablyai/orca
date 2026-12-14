@@ -280,7 +280,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       const existing = await resolveRestoredRemoteClientFiles(
         files ? currentFiles(files).scope : scope,
         input,
-        combined,
+        files ? currentFiles(files).paths : new Set<string>(),
         session.worktreeId
       )
       if (released || controls?.signal?.aborted) {

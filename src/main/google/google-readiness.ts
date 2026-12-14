@@ -2,6 +2,7 @@
 // about the rest: grant the permission, turn the API on in the project, or ask the company admin.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   GoogleServiceReadiness,
   GoogleServiceState
@@ -80,7 +81,7 @@ export function readGoogleApiError(status: number, body: unknown): GoogleApiErro
     .find((url) => url !== undefined && CONSOLE_URL.test(url))
   return {
     status,
-    message: error?.message?.slice(0, MAX_DETAIL_CHARS) ?? `HTTP ${status}`,
+    message: sliceAtCodeUnitLimit(error?.message ?? `HTTP ${status}`, MAX_DETAIL_CHARS),
     reasons,
     ...(activationUrl ? { activationUrl } : {})
   }

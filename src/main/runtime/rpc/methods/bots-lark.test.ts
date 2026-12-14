@@ -5,11 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_LARK_OFF } from '../../../../shared/connector-bot-lark-contract'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { FakeLarkServer } from '../../../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../lark/lark-host-service'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../lark/lark-state-store'
 import type { RpcContext } from '../core'
+import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
+import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
+import {
+  initializeActiveTeamProfile,
+  observeActiveTeamSession
+} from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { BOT_LARK_METHODS } from './bots-lark'
 
 const APP_ID = 'cli_a1b2c3d4e5f60001'
@@ -105,7 +112,6 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   afterEach(async () => {
-    delete process.env.ORCA_TEST_LARK_CONNECTOR
     if (previousSecretStore) {
       Object.defineProperty(globalThis, SECRET_STORE_SLOT, previousSecretStore)
     } else {
@@ -116,34 +122,98 @@ describe('BOT_LARK_METHODS', () => {
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('returns BOT_LARK_OFF for all 10 methods when the switch is off', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '0'
-    const sampleParams: Record<string, unknown> = {
-      'bots.lark.state': null,
-      'bots.lark.startQr': { botId: 'bot-scout', region: 'feishu' },
-      'bots.lark.pollQr': { sessionId: 'sess-1' },
-      'bots.lark.cancelQr': { sessionId: 'sess-1' },
-      'bots.lark.connectManual': {
-        botId: 'bot-scout',
-        region: 'feishu',
-        appId: APP_ID,
-        appSecret: APP_SECRET
-      },
-      'bots.lark.completePairing': { appId: APP_ID },
-      'bots.lark.checkApproval': { appId: APP_ID },
-      'bots.lark.people': { appId: APP_ID, query: '' },
-      'bots.lark.disconnect': { botId: 'bot-scout', appId: APP_ID },
-      'bots.lark.exportDiagnostics': { appId: APP_ID }
+  it('returns empty state without booting a lazy host when no apps are configured, boots on demand, and returns BOT_LARK_OFF when disabled by cloud override', async () => {
+    const ensureLarkHost = vi.fn(async (opts?: { ifConfigured?: boolean }) =>
+      opts?.ifConfigured ? ({ status: 'idle' } as const) : ({ status: 'ready', host } as const)
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for lazy-boot test.
+    const lazyCtx = {
+      runtime: {
+        bots: ctx.runtime.bots,
+        larkHost: null,
+        larkHostLifecycle: {
+          ensureStarted: ensureLarkHost,
+          startIfConfigured: vi.fn(),
+          recoverWith: vi.fn(),
+          credentialFilePath: () => ''
+        }
+      }
+    } as unknown as RpcContext
+
+    expect(await callMethod('bots.lark.state', null, lazyCtx)).toEqual({
+      ok: true,
+      value: { apps: [] }
+    })
+    expect(ensureLarkHost).toHaveBeenCalledWith({ ifConfigured: true })
+
+    expect(await callMethod('bots.lark.cancelQr', { sessionId: 'sess-lazy' }, lazyCtx)).toEqual({
+      ok: true,
+      value: undefined
+    })
+    expect(ensureLarkHost).toHaveBeenLastCalledWith(undefined)
+    expect(ensureLarkHost).toHaveBeenCalledTimes(2)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext without host installer.
+    const noHostCtx = {
+      runtime: {
+        bots: ctx.runtime.bots,
+        larkHost: null,
+        larkHostLifecycle: null
+      }
+    } as unknown as RpcContext
+    expect(await callMethod('bots.lark.state', null, noHostCtx)).toEqual({
+      ok: false,
+      error: BOT_LARK_OFF
+    })
+    expect(await callMethod('bots.lark.cancelQr', { sessionId: 'sess-none' }, noHostCtx)).toEqual({
+      ok: false,
+      error: BOT_LARK_OFF
+    })
+
+    const identity = {
+      userId: 'user_lark_off',
+      cloudProfileId: 'cloud_lark_off',
+      email: 'off@example.test',
+      linkedAt: 1
     }
-    expect(BOT_LARK_METHODS).toHaveLength(10)
-    for (const method of BOT_LARK_METHODS) {
-      const res = await callMethod(method.name, sampleParams[method.name], ctx)
-      expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
+    const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
+    initializeActiveTeamProfile('/orca', profile)
+    observeActiveTeamSession('/orca', profile.id, {
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: 2,
+      identity,
+      capabilities: { flags: { [ORCA_CLOUD_LARK_CONNECTOR_FLAG]: false }, refreshedAt: 1 }
+    })
+    try {
+      const sampleParams: Record<string, unknown> = {
+        'bots.lark.state': null,
+        'bots.lark.startQr': { botId: 'bot-scout', region: 'feishu' },
+        'bots.lark.pollQr': { sessionId: 'sess-1' },
+        'bots.lark.cancelQr': { sessionId: 'sess-1' },
+        'bots.lark.connectManual': {
+          botId: 'bot-scout',
+          region: 'feishu',
+          appId: APP_ID,
+          appSecret: APP_SECRET
+        },
+        'bots.lark.completePairing': { appId: APP_ID },
+        'bots.lark.checkApproval': { appId: APP_ID },
+        'bots.lark.people': { appId: APP_ID, query: '' },
+        'bots.lark.disconnect': { botId: 'bot-scout', appId: APP_ID },
+        'bots.lark.exportDiagnostics': { appId: APP_ID }
+      }
+      expect(BOT_LARK_METHODS).toHaveLength(10)
+      for (const method of BOT_LARK_METHODS) {
+        const res = await callMethod(method.name, sampleParams[method.name], ctx)
+        expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
+      }
+    } finally {
+      observeActiveTeamSession('/orca', profile.id, undefined)
     }
   })
 
   it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     let pollCalls = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       const form = new URLSearchParams(String(init?.body ?? ''))
@@ -253,7 +323,6 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   it('saves no secret on manual connect for an unknown agent, an App ID another agent holds, or a malformed App ID', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     await host.start()
     bots = [makeBot(), { ...makeBot([{ appId: APP_ID_QR, region: 'feishu' }]), id: 'bot-pip' }]
     const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
@@ -277,8 +346,7 @@ describe('BOT_LARK_METHODS', () => {
     expect(await store.listApps()).toEqual([])
   })
 
-  it('connects manually with owner/org names, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+  it('connects manually without extra tenant/contact scopes, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
     await host.start()
 
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
@@ -290,15 +358,7 @@ describe('BOT_LARK_METHODS', () => {
     vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
       creatorId: 'ou_owner_maya'
     })
-    vi.spyOn(LarkRestClient.prototype, 'authedGet').mockImplementation(async (path) => {
-      if (path.includes('/tenant/v2/tenant/query')) {
-        return { data: { tenant: { name: 'Northstar Labs' } } }
-      }
-      if (path.includes('/contact/v3/users/ou_owner_maya')) {
-        return { data: { user: { name: 'Maya Lin' } } }
-      }
-      return {}
-    })
+    const authedGetSpy = vi.spyOn(LarkRestClient.prototype, 'authedGet')
 
     // A3: initial WS connect error does not abort setup and retries with backoff.
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -317,12 +377,11 @@ describe('BOT_LARK_METHODS', () => {
         app: {
           appId: APP_ID,
           region: 'feishu',
-          ownerOpenId: 'ou_owner_maya',
-          ownerName: 'Maya Lin',
-          tenantName: 'Northstar Labs'
+          ownerOpenId: 'ou_owner_maya'
         }
       }
     })
+    expect(authedGetSpy).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(wsSpy).toHaveBeenCalledTimes(2))
 
     stateStore.recordSeenPerson(APP_ID, 'ou_daniel', 'Daniel Cho', 1_700_000_000_000)
@@ -387,7 +446,6 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   it('reports a failed bot-record cleanup on disconnect but tolerates a missing bot', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     await host.start()
     const update = vi.spyOn(ctx.runtime.bots, 'update')
     update.mockRejectedValueOnce(new Error('disk_busy'))
@@ -401,7 +459,6 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   it('auto-mints a live pairing code when unpaired and re-mints if the router code clears', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     await host.start()
 
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
@@ -437,5 +494,100 @@ describe('BOT_LARK_METHODS', () => {
     const liveCode = refreshed.value?.apps.find((entry) => entry.appId === APP_ID)?.pairingCode
     expect(liveCode).toMatch(/^\d{6}$/)
     expect(host.router.getActivePairingCode(APP_ID)).toBe(liveCode)
+  })
+
+  it('returns refreshed Lark app name through FakeLarkServer manual pairing', async () => {
+    const server = new FakeLarkServer()
+    server.registerApp({
+      appId: APP_ID,
+      appSecret: APP_SECRET,
+      botOpenId: 'ou_bot_larkscout',
+      botName: '',
+      activateStatus: 1,
+      groupMsgMissing: true
+    })
+    await server.start()
+    const liveHost = new LarkHostService({
+      userDataPath: tmpDir,
+      credentialStore: store,
+      stateStore,
+      getBots: () => bots,
+      seam: () => null,
+      host: () => ({}),
+      domainOverride: server.baseUrl,
+      connectRetryBaseMs: 25
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext wired to live LarkHostService + FakeLarkServer
+    const liveCtx = {
+      runtime: {
+        larkHost: liveHost,
+        bots: ctx.runtime.bots
+      }
+    } as unknown as RpcContext
+    try {
+      await liveHost.start()
+      const connected = await callMethod<{
+        ok: boolean
+        value?: { status: string; pairingCode?: string; app: { botName?: string } }
+      }>(
+        'bots.lark.connectManual',
+        { botId: 'bot-scout', region: 'lark', appId: APP_ID, appSecret: APP_SECRET },
+        liveCtx
+      )
+      expect(connected.ok).toBe(true)
+      expect(connected.value?.status).toBe('pairing_needed')
+      expect(connected.value?.app.botName).toBeUndefined()
+      await server.waitForClient(APP_ID)
+
+      // Publish app version as LarkScout, then send `pair <code>` over real WS.
+      server.registerApp({
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        botOpenId: 'ou_bot_larkscout',
+        botName: 'LarkScout',
+        activateStatus: 2,
+        groupMsgMissing: false,
+        chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
+      })
+      await server.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_pair_live',
+          chat_id: 'oc_dm_maya',
+          chat_type: 'p2p',
+          message_type: 'text',
+          content: JSON.stringify({ text: `pair ${connected.value?.pairingCode}` })
+        }
+      })
+      await vi.waitFor(() =>
+        expect(server.ops.some((op) => op.content?.includes('Owner linked.'))).toBe(true)
+      )
+
+      const paired = await callMethod<{
+        ok: boolean
+        value?: {
+          paired: boolean
+          ownerOpenId?: string
+          app?: { appId: string; botName?: string; ownerOpenId?: string }
+        }
+      }>('bots.lark.completePairing', { appId: APP_ID }, liveCtx)
+      expect(paired).toMatchObject({
+        ok: true,
+        value: {
+          paired: true,
+          ownerOpenId: 'ou_owner_maya',
+          app: {
+            appId: APP_ID,
+            botName: 'LarkScout',
+            ownerOpenId: 'ou_owner_maya',
+            groupMsgStatus: 'active'
+          }
+        }
+      })
+    } finally {
+      liveHost.stop()
+      await stateStore.flush()
+      await server.close()
+    }
   })
 })

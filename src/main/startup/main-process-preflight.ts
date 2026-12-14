@@ -1,6 +1,6 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
-import { app, net } from 'electron'
+import { app } from 'electron'
 import os from 'node:os'
 import { join } from 'node:path'
 import { maybeRedirectCliLaunch } from './cli-launch/cli-launch-redirect'
@@ -8,17 +8,16 @@ import { runProfileStateRecoveryPreflight } from './profile-startup/profile-stat
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-launch/serve-mode-argv'
 import {
   configureDevUserDataPath,
+  configureDisabledChromiumFeatures,
   configureElectronNetworkCompatibility,
   configureOrcaUserDataPathEnv,
-  disableUnsupportedChromiumFeatures,
   enableMainProcessGpuFeatures,
   installDevParentDisconnectQuit,
   installDevParentSignalQuit,
   installDevParentWatchdog,
-  patchPackagedProcessPath,
-  optOutOfHiddenPageWakeUpThrottling
+  patchPackagedProcessPath
 } from './configure-process'
-import { installServeSupervisorDisconnectQuit } from '../updater/serve-update-handoff'
+import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
   installUncaughtExceptionQuitGuard,
   installUnhandledRejectionLogging
@@ -105,7 +104,9 @@ export type MainProcessPreflightOptions = {
 
 export function runMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
   try {
-    return initializeMainProcessPreflight(options)
+    return (
+      !serveUpdateHandoff.exitIfAppImagePostInstall() && initializeMainProcessPreflight(options)
+    )
   } catch (error) {
     console.error('[startup] Preflight failed:', error)
     handleMainProcessPreflightFailure(error)
@@ -173,9 +174,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       install: async (runtimeId, options) =>
         (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
     },
-    state.isServeMode ? 'unsupported-headless-serve' : 'interactive',
-    true,
-    (input, init) => net.fetch(input, init)
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
   )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
@@ -287,7 +286,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installDevParentWatchdog(shouldCoupleToDevParent)
   installDevParentSignalQuit(shouldCoupleToDevParent)
   // #16761: install supervisor disconnect after canonical path setup but before any await, which would allow orphaning before listener installation.
-  installServeSupervisorDisconnectQuit(state.isServeMode)
+  serveUpdateHandoff.installServeSupervisorDisconnectQuit(state.isServeMode)
   // Use captured userData for the next-launch press-and-hold record.
   applyMacPressAndHoldDefaultAtStartup(getCanonicalUserDataPath())
   // Late app.getPath may change across restarts; persistence needs canonical userData.
@@ -316,9 +315,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     platform: process.platform,
     ...getMainProcessLifecycleIdentity()
   })
-  disableUnsupportedChromiumFeatures()
-  // Keep unconditional because GPU-fallback launches skip feature setup.
-  optOutOfHiddenPageWakeUpThrottling()
+  // GPU fallback launches need the same disabled features.
+  configureDisabledChromiumFeatures()
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()

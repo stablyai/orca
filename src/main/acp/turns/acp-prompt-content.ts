@@ -192,29 +192,62 @@ export async function acpPromptBlocks(
   return blocks
 }
 
-function withEscapedContext(
+/** `text` with the parts of `quoted` (spans of the message's words) it holds escaped; `offset` is
+ *  where `text` starts in those words. */
+function escapeQuoted(
+  text: string,
+  offset: number,
+  quoted: NonNullable<AgentJournalMessageItem['quoted']>,
+  escape: (text: string) => string
+): string {
+  let escaped = ''
+  let at = 0
+  for (const [start, end] of quoted) {
+    const from = Math.max(start - offset, at)
+    const to = Math.min(end - offset, text.length)
+    if (from < to) {
+      escaped += text.slice(at, from) + escape(text.slice(from, to))
+      at = to
+    }
+  }
+  return escaped + text.slice(at)
+}
+
+function withEscapedCommands(
   body: AgentJournalMessageItem,
   context: AgentSessionPrependedContext | undefined,
   escape: ((text: string) => string) | undefined
 ): AgentJournalMessageItem {
-  if (!context || !escape) {
+  if (!escape || (!context && !body.quoted?.length)) {
     return body
   }
-  if ('blocks' in context) {
-    const blocks = body.blocks.map((block, index) =>
-      index < context.blocks && block.type === 'text'
-        ? { ...block, text: escape(block.text) }
-        : block
-    )
-    return { ...body, blocks }
+  const quoted = body.quoted ?? []
+  if (context && 'textChars' in context) {
+    const [merged, ...rest] = body.blocks
+    if (merged?.type !== 'text') {
+      return body
+    }
+    const words = merged.text.slice(context.textChars)
+    const text =
+      escape(merged.text.slice(0, context.textChars)) + escapeQuoted(words, 0, quoted, escape)
+    return { ...body, blocks: [{ ...merged, text }, ...rest] }
   }
-  const [merged, ...rest] = body.blocks
-  if (merged?.type !== 'text') {
-    return body
-  }
-  const text =
-    escape(merged.text.slice(0, context.textChars)) + merged.text.slice(context.textChars)
-  return { ...body, blocks: [{ ...merged, text }, ...rest] }
+  const lead = context?.blocks ?? 0
+  // Each of the person's text blocks starts where `messageWords` puts it: empty ones are skipped and
+  // the rest joined by a line break.
+  let offset = 0
+  const blocks = body.blocks.map((block, index) => {
+    if (block.type !== 'text' || (index >= lead && !block.text)) {
+      return block
+    }
+    if (index < lead) {
+      return { ...block, text: escape(block.text) }
+    }
+    const text = escapeQuoted(block.text, offset, quoted, escape)
+    offset += block.text.length + 1
+    return { ...block, text }
+  })
+  return { ...body, blocks }
 }
 
 /** Ends each text block that another follows: Orca's leading context blocks with a paragraph
@@ -252,7 +285,7 @@ export async function acpDispatchPrompt(
   }
   try {
     const blocks = await acpPromptBlocks(
-      withEscapedContext(body, prependedContext, session.spec.dialect.escapeContextCommands),
+      withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined
     )

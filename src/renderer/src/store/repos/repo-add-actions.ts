@@ -29,6 +29,9 @@ import {
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
+import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
+import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
+import { showAddProjectFailure } from './wsl-host-ready-for-add'
 
 export function createRepoAddActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -176,19 +179,48 @@ export function createRepoAddActions(
           }
           return null
         }
-        const message = err instanceof Error ? err.message : String(err)
-        const duration = ERROR_TOAST_DURATION
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration
-        })
+        showAddProjectFailure(err instanceof Error ? err.message : String(err))
         return null
       }
     },
 
     addRepo: async () => {
       // Why: the OS folder picker adds a new project on the default host; there is no row yet.
-      const target = defaultCreationHost(get().settings)
+      const state = get()
+      const { settings, runtimeEnvironments } = state
+      const target = defaultCreationHost(settings)
+      const unavailable = selectWslHostEnvironmentUnavailableReason(state)
+      const host = oneClickAddHost(target, settings, runtimeEnvironments, {
+        connect: unavailable === null,
+        statuses: state.wslHostStatuses
+      })
+      if (host) {
+        // Why: Windows' picker reaches a WSL host's distro; add its Linux path on that host (#63243).
+        let picked: Awaited<ReturnType<typeof pickDefaultWslHostFolder>>
+        try {
+          picked = await pickDefaultWslHostFolder(
+            host,
+            runtimeEnvironments,
+            state.wslHostStatuses[host.environmentId],
+            unavailable
+          )
+        } catch (err) {
+          console.error('Failed to add project:', err)
+          showAddProjectFailure(err instanceof Error ? err.message : String(err))
+          return null
+        }
+        if (picked.kind === 'picked') {
+          return get().addRepoPath(picked.linuxPath, undefined, {
+            runtimeEnvironmentId: host.environmentId
+          })
+        }
+        if (picked.kind === 'windows-drive') {
+          return get().addRepoPath(picked.windowsPath, undefined, { runtimeEnvironmentId: null })
+        }
+        if (picked.kind === 'none') {
+          return null
+        }
+      }
       if (target.kind !== 'local') {
         // Why: OS folder pickers return client-local paths; remote environments need an explicit host path (Add Project dialog).
         toast.error(

@@ -14,6 +14,7 @@ import {
   type StoreDomains,
   type StoreDomainOperations
 } from './store-domain-composition'
+import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
@@ -231,6 +232,11 @@ export class Store {
     return authority.quarantineDatabase(quarantineRoot, reason)
   }
 
+  /** Unsorted internal view. Run writes replace the array, so identity tracks history changes. */
+  getAutomationRunsSnapshot(): readonly ReadonlyAutomationRun[] {
+    return this.runtime.state.automationRuns
+  }
+
   isAutomationStorageUnverified(): boolean {
     return this.runtime.automationRunsChanges.isLoadUnverified()
   }
@@ -262,7 +268,7 @@ export class Store {
   }
 }
 
-// oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging derives Store's prototype API directly from the exact concrete domain classes installed below
+// oxlint-disable-next-line typescript-eslint/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- declaration merging derives Store's prototype API directly from the exact concrete domain classes installed below
 export interface Store extends StoreDomainOperations {}
 
 for (const OperationClass of STORE_DOMAIN_OPERATION_CLASSES) {

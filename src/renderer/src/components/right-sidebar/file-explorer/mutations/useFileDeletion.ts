@@ -45,14 +45,18 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  openFiles: FileExplorerDeletionEditor[]
+  openFiles?: FileExplorerDeletionEditor[]
   closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
 }
 
-type RunDeleteOptions = { historyMark: number; skipConfirmation?: boolean }
+type RunDeleteOptions = {
+  historyMark: number
+  skipConfirmation?: boolean
+  editors: FileExplorerDeletionEditor[]
+}
 
 type UseFileDeletionResult = {
   deleteShortcutLabel: string
@@ -80,9 +84,8 @@ export function useFileDeletion({
       }
       inFlightRef.current.add(node.path)
 
-      const operationOwner = node.operationOwner ?? { kind: 'unresolved' as const }
       // Unresolved owners use remote copy and fail closed below; they must never reach local filesystem authorization.
-      const isRemote = operationOwner.kind !== 'local'
+      const isRemote = node.operationOwner?.kind !== 'local'
 
       return runWithFinally(
         async () => {
@@ -102,7 +105,7 @@ export function useFileDeletion({
             const operationRoute = operationGuard.assertCurrent()
             const filesToClose = getFileExplorerDeletionEditors(
               useAppStore.getState(),
-              openFiles,
+              options.editors,
               node.path,
               operationRoute
             )
@@ -209,12 +212,8 @@ export function useFileDeletion({
                   return state
                 }
 
-                return {
-                  expandedDirs: {
-                    ...state.expandedDirs,
-                    [activeWorktreeId]: nextExpanded
-                  }
-                }
+                const expandedDirs = { ...state.expandedDirs, [activeWorktreeId]: nextExpanded }
+                return { expandedDirs }
               })
             }
 
@@ -235,20 +234,21 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, openFiles, refreshDir]
+    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
   )
 
   const requestDelete = useCallback(
     (node: TreeNode) => {
       const historyMark = getFileExplorerHistoryMark()
+      const editors = openFiles ?? useAppStore.getState().openFiles
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node, { historyMark }).then((deleted) => {
+      void runDelete(node, { historyMark, editors }).then((deleted) => {
         if (deleted) {
           setSelectedPaths(new Set())
         }
       })
     },
-    [runDelete, setSelectedPaths]
+    [openFiles, runDelete, setSelectedPaths]
   )
 
   const requestDeleteAll = useCallback(
@@ -260,6 +260,7 @@ export function useFileDeletion({
         requestDelete(nodes[0])
         return
       }
+      const editors = openFiles ?? useAppStore.getState().openFiles
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
@@ -302,7 +303,7 @@ export function useFileDeletion({
               ),
               confirmVariant: 'destructive'
             }),
-          deleteNode: (node) => runDelete(node, { historyMark, skipConfirmation: true })
+          deleteNode: (node) => runDelete(node, { historyMark, editors, skipConfirmation: true })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
           return
@@ -319,7 +320,7 @@ export function useFileDeletion({
         )
       })()
     },
-    [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]
+    [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths]
   )
 
   return useMemo(

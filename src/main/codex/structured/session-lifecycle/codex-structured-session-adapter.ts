@@ -1,3 +1,4 @@
+import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
 import { manageCodexSessionMcp } from './codex-session-mcp'
@@ -88,6 +89,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     (id) => this.acquisitions.get(id) !== undefined
   )
   approveAutoReviewDenial = approveCodexAutoReviewDenial(this.sessions)
+  readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
 

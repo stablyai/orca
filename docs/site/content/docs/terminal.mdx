@@ -40,6 +40,10 @@ Many terminal UIs (Zellij, tmux, Neovim, fzf, Grok) copy via **OSC 52** instead 
 
 Toggle: [Settings → Terminal → Allow TUI Clipboard Writes (OSC 52)](/docs/settings).
 
+## Predictive typing on remote terminals
+
+For a slow SSH or remote Orca Server connection, open **Settings → Terminal → Remote predictive local echo**. It is **Off** by default. Choose **Auto** to predict typing on high-latency connections or **Always** to predict once the prompt confirms echo. Orca shows predicted characters before the host confirms them; passwords and hidden-cursor screens stay hidden. You can apply the mode to all remote hosts or override it for a host, and choose **Underline**, **Dim**, or **None** for the predicted text style. See [Settings](/docs/settings#terminal).
+
 ## Search
 
 `Cmd-F` opens find-in-scrollback. The find bar reports the current match and total count, with case, regex, and match navigation. Press `Cmd-F` / `Ctrl-F` again to focus and select the query; `Escape` closes the bar. Its focus and close behavior matches the editor search bar.

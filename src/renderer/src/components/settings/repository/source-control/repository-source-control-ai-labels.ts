@@ -1,4 +1,3 @@
-import type { Translate } from '@/i18n/use-translate'
 import { lowerActionArgumentChoices } from '../../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
 import {
   sourceControlActionSelectedPreferences,
@@ -17,6 +16,8 @@ import type {
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { CustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { isCustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 
 export const ACTION_MODE_INHERIT = 'inherit'
 export const ACTION_MODE_OVERRIDE = 'override'
@@ -71,7 +72,7 @@ export function getRepositoryActionLabel(actionId: SourceControlActionId, t: Tra
   }
 }
 
-export function actionScopeLabel(hasOverride: boolean, t: Translate): string {
+export function actionScopeLabel(hasOverride: boolean, t: Translate = translate): string {
   return hasOverride
     ? t('settings.projectAction.repoScope', 'Customized for this repository')
     : t('settings.projectAction.globalScope', 'Using global settings')
@@ -83,7 +84,7 @@ export function commandTemplateStateLabel(
     inheritedTemplate: string
     actionId: SourceControlActionId
   },
-  t: Translate
+  t: Translate = translate
 ): string {
   if (args.hasOverride) {
     return t('settings.projectAction.repoPrompt', 'Repository custom prompt')
@@ -99,7 +100,7 @@ export function agentArgsStateLabel(
     agent: TuiAgent | null
     override: NonNullable<RepoSourceControlAiOverrides['actionOverrides']>[SourceControlActionId]
   },
-  t: Translate
+  t: Translate = translate
 ): string {
   const choices = args.agent
     ? sourceControlActionSelectedPreferences(args.recipe, args.agent)

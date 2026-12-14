@@ -6,6 +6,8 @@ import {
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] }
+const claude = agentCliUpdateDefinition('claude')
+const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 
 describe('claude update plan', () => {
   it.each([
@@ -13,8 +15,8 @@ describe('claude update plan', () => {
       '/opt/homebrew/Caskroom/claude-code@latest/2.1.330/claude',
       { runnable: false, command: 'brew upgrade --cask claude-code@latest' }
     ],
-    // The stable cask lags the latest channel Orca compares against.
-    ['/opt/homebrew/Caskroom/claude-code/2.1.323/claude', SELF_UPDATE],
+    // `claude update` only reports whether a Homebrew install is current.
+    [STABLE_CASK, { runnable: false, command: 'brew upgrade --cask claude-code' }],
     // A mise shim on PATH resolves into mise's own keg.
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', SELF_UPDATE],
     [
@@ -22,21 +24,27 @@ describe('claude update plan', () => {
       { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
     ]
   ])('%s', (realPath, plan) => {
-    expect(agentCliUpdateDefinition('claude').plan('2.1.323', realPath)).toEqual(plan)
+    expect(claude.plan('2.1.323', realPath)).toEqual(plan)
   })
 })
 
 describe('claude release source', () => {
   it.each([
-    ['/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe', 'claude-npm'],
+    ['/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe', { kind: 'claude-npm' }],
     [
       'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe',
-      'claude-npm'
+      { kind: 'claude-npm' }
     ],
-    ['/Users/a/.local/share/claude/versions/2.1.339', 'claude'],
-    ['C:\\Users\\a\\.local\\bin\\claude.exe', 'claude']
-  ])('%s', (realPath, kind) => {
-    expect(agentCliUpdateDefinition('claude').latest('2.1.332', realPath)).toEqual({ kind })
+    ['/Users/a/.local/share/claude/versions/2.1.339', { kind: 'claude' }],
+    ['C:\\Users\\a\\.local\\bin\\claude.exe', { kind: 'claude' }],
+    // A cask install compares with the version its cask serves.
+    [STABLE_CASK, { kind: 'homebrew-cask', cask: 'claude-code' }],
+    [
+      '/opt/homebrew/Caskroom/claude-code@latest/2.1.332/claude',
+      { kind: 'homebrew-cask', cask: 'claude-code@latest' }
+    ]
+  ])('%s', (realPath, source) => {
+    expect(claude.latest('2.1.332', realPath)).toEqual(source)
   })
 })
 

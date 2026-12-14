@@ -21,6 +21,8 @@ import {
 } from '../../../../shared/workspace-cleanup/orca-chat-history-disk-usage'
 import { HIDDEN_TAB_MIN } from './perf-notice-rules'
 import { memorySaverHours, showPerfNotice, type PerfNotice } from './perf-notice-toast'
+import type { OldOrcaChatsPreview } from '../../../../shared/workspace-cleanup/old-orca-chats'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -29,6 +31,8 @@ const QUIET_RETRY_MS = 15_000
 const HIDDEN_TABS_RECHECK_MS = 10 * MINUTE
 const CHAT_HISTORY_RECHECK_MS = 10 * MINUTE
 const CHAT_HISTORY_TIMEOUT_MS = 10_000
+const OLD_CHATS_MEASURE_INTERVAL_MS = 24 * HOUR
+const OLD_CHATS_MEASURE_TIMEOUT_MS = 60_000
 const TYPING_QUIET_MS = 5_000
 
 function mayShow(id: PerfNoticeId, now: number): boolean {
@@ -50,7 +54,11 @@ function stillApplies(notice: PerfNotice): boolean {
 /** Why the loop must hold off; rechecked after every await before anything shows. */
 type Gate = () => boolean
 
-type NoticeTracking = { hiddenTabsCheckedAt: number; chatHistoryCheckedAt: number }
+type NoticeTracking = {
+  hiddenTabsCheckedAt: number
+  chatHistoryCheckedAt: number
+  chatHistoryMeasuredAt: number
+}
 
 async function nextNotice(
   now: number,
@@ -90,36 +98,53 @@ async function nextNotice(
     return null
   }
   tracking.chatHistoryCheckedAt = now
-  let timeoutId: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<null>((resolve) => {
-    timeoutId = setTimeout(() => resolve(null), CHAT_HISTORY_TIMEOUT_MS)
-  })
-  const usage = await Promise.race([
+  const target = runtimeTargetForOwnerEnvironment(null)
+  const usage = await withTimeout(
     callRuntimeRpc<OrcaChatHistoryDiskUsage>(
-      runtimeTargetForOwnerEnvironment(null),
+      target,
       'workspaceCleanup.orcaChatHistoryDiskUsage',
       undefined,
       { timeoutMs: CHAT_HISTORY_TIMEOUT_MS }
     ),
-    timeout
-  ]).finally(() => {
-    if (timeoutId !== undefined) {
-      clearTimeout(timeoutId)
-    }
-  })
-  return blocked() || !usage || usage.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES
+    CHAT_HISTORY_TIMEOUT_MS,
+    null
+  )
+  if (
+    blocked() ||
+    !usage ||
+    usage.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES ||
+    now - tracking.chatHistoryMeasuredAt < OLD_CHATS_MEASURE_INTERVAL_MS ||
+    !mayShow('orca-chat-history', Date.now()) ||
+    !isOrcaChatHistoryNoticeEligible(useAppStore.getState().settings)
+  ) {
+    return null
+  }
+  tracking.chatHistoryMeasuredAt = Date.now()
+  const preview = await withTimeout(
+    callRuntimeRpc<OldOrcaChatsPreview | null>(target, 'workspaceCleanup.oldOrcaChats', undefined, {
+      timeoutMs: OLD_CHATS_MEASURE_TIMEOUT_MS
+    }),
+    OLD_CHATS_MEASURE_TIMEOUT_MS,
+    null
+  )
+  return !preview || preview.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES
     ? null
-    : { id: 'orca-chat-history', bytes: usage.bytes }
+    : { id: 'orca-chat-history', ...preview }
 }
 
 /** One read at a time, only while this window is focused and the user is present (shared presence
  *  tracker); input or focus restarts it after the user comes back. */
 function startPerfNoticeLoop(): () => void {
-  const tracking: NoticeTracking = { hiddenTabsCheckedAt: 0, chatHistoryCheckedAt: 0 }
+  const tracking: NoticeTracking = {
+    hiddenTabsCheckedAt: 0,
+    chatHistoryCheckedAt: 0,
+    chatHistoryMeasuredAt: 0
+  }
   let timer: ReturnType<typeof setTimeout> | null = null
   let reading = false
   let disposed = false
   let lastKeyAt = 0
+  let retainedNotice: Extract<PerfNotice, { id: 'orca-chat-history' }> | null = null
   const isQuietTime = (): boolean =>
     Date.now() - lastKeyAt < TYPING_QUIET_MS ||
     useAppStore.getState().activeModal !== 'none' ||
@@ -150,22 +175,38 @@ function startPerfNoticeLoop(): () => void {
     }
     reading = true
     try {
-      const notice = await nextNotice(Date.now(), blocked, tracking)
+      const now = Date.now()
+      if (retainedNotice && retainedNotice.expiresAt <= now) {
+        retainedNotice = null
+        tracking.chatHistoryMeasuredAt = 0
+      }
+      const notice = retainedNotice ?? (await nextNotice(now, blocked, tracking))
       const shownAt = Date.now()
+      retainedNotice = null
       // Why: during the read, another window may have shown a toast, or the user changed a setting.
-      if (notice && !blocked() && mayShow(notice.id, shownAt) && stillApplies(notice)) {
-        showPerfNotice(notice, shownAt)
+      if (
+        !disposed &&
+        notice &&
+        (notice.id !== 'orca-chat-history' || notice.expiresAt > shownAt) &&
+        mayShow(notice.id, shownAt) &&
+        stillApplies(notice)
+      ) {
+        if (!blocked()) {
+          showPerfNotice(notice, shownAt)
+        } else if (notice.id === 'orca-chat-history') {
+          retainedNotice = notice
+        }
       }
     } catch {
       // A failed reading waits for the next interval instead of retrying hot.
     } finally {
       reading = false
     }
-    schedule(READ_INTERVAL_MS)
+    schedule(retainedNotice ? QUIET_RETRY_MS : READ_INTERVAL_MS)
   }
   const onActivity = (): void => {
     if (timer === null && !reading) {
-      schedule(MINUTE)
+      schedule(retainedNotice ? 0 : MINUTE)
     }
   }
   const onKey = (): void => {
@@ -177,6 +218,7 @@ function startPerfNoticeLoop(): () => void {
   onActivity()
   return () => {
     disposed = true
+    retainedNotice = null
     clear()
     unsubscribe()
     window.removeEventListener('blur', clear)

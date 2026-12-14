@@ -25,6 +25,7 @@ export function pairedServerAskSlot(
         key={card.messageId}
         permission={prompt}
         notice={notice}
+        hideCollapseFooter={card.kind === 'server_access'}
         onRespond={async (send) => {
           const option = prompt.options.find((candidate) => candidate.send === send)
           return option ? asks.answer(card, option.send) : false

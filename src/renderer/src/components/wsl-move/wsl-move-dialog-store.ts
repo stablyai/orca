@@ -34,6 +34,8 @@ export type WslMoveDialogState =
       selected: WslMoveRowRef[]
       /** The preview of `selected`; null while it is being checked. */
       preview: WslMovePreview | null
+      /** How it was opened, so checking a refused distro again keeps "only this project". */
+      opened?: Omit<WslMoveOpenRequest, 'distro'>
     }
   | {
       stage: 'running'
@@ -187,7 +189,8 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
     candidates,
     distroPreview,
     selected,
-    preview: wholeDistro || selected.length === 0 ? distroPreview : null
+    preview: wholeDistro || selected.length === 0 ? distroPreview : null,
+    opened: { only: request.only, catalogCandidates: request.catalogCandidates }
   })
   if (!wholeDistro && selected.length > 0) {
     await recheckWslMove()
@@ -200,9 +203,9 @@ export async function recheckWslMove(): Promise<void> {
   if (dialog.stage !== 'preview') {
     return
   }
-  // Nothing listed (the distro preview was refused): check the whole distro again.
+  // Nothing listed (the distro preview was refused): check the whole distro again, as it was opened.
   if (dialog.candidates.repoIds.length + dialog.candidates.folderWorkspaceIds.length === 0) {
-    await openWslMoveDialog({ distro: dialog.distro })
+    await openWslMoveDialog({ ...dialog.opened, distro: dialog.distro })
     return
   }
   const token = ++previewToken

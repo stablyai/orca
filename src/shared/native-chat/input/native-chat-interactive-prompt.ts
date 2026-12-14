@@ -4,7 +4,10 @@ import {
   parseNativeChatStartupMenuEnvelope
 } from './approvals/native-chat-approval-envelope'
 import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
-import type { AgentJournalApprovalItem } from '../../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalPromptIntent
+} from '../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalApprovalSubject } from '../../agent-session/journal/agent-session-journal-approval-subject'
 import { parseAskFromStatus, resolveNativeChatAsk } from './native-chat-ask'
 import type { AskPrompt } from './questions/native-chat-ask-types'
@@ -22,7 +25,7 @@ export type ChatApproval = {
   subject?: AgentJournalApprovalSubject
   detail?: string
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
-  options: { label: string; send: string; declines?: true }[]
+  options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /**
    * The screen-read startup dialog envelope this card answers. It can't collapse (a freed composer's
    * Return would answer the dialog), and the host writes a choice only while its screen still reads as it.
@@ -46,6 +49,7 @@ export function chatApprovalFromJournal(body: AgentJournalApprovalItem): ChatApp
     options: body.options.map((option) => ({
       label: option.label,
       send: option.id,
+      ...(option.intent ? { intent: option.intent } : {}),
       ...(option.intent?.startsWith('reject') ? { declines: true as const } : {})
     }))
   }

@@ -127,7 +127,8 @@ export function resolveAgentSessionOptionLaunch(
   trailingAgentArgs: readonly string[] = [],
   includeCatalogDefaults = true,
   permissionTrailingArgs = trailingAgentArgs,
-  modelContext?: string
+  modelContext?: string,
+  effortContext?: string
 ): ResolvedSessionOptionLaunch {
   const resolved = resolveModelOptionLaunch(
     agent,
@@ -135,7 +136,8 @@ export function resolveAgentSessionOptionLaunch(
     trailingAgentArgs,
     includeCatalogDefaults,
     permissionTrailingArgs,
-    modelContext
+    modelContext,
+    effortContext
   )
   const permission = readLaunchPermissionChoice(values)
   if (!permission || !isTuiAgent(agent) || !agentPermissionHasTerminalChoice(agent, permission)) {
@@ -161,7 +163,8 @@ function resolveModelOptionLaunch(
   trailingAgentArgs: readonly string[],
   includeCatalogDefaults: boolean,
   originalArgs: readonly string[],
-  modelContext?: string
+  modelContext?: string,
+  effortContext?: string
 ): ResolvedSessionOptionLaunch {
   if (!hasAgentModelOptionValues(values)) {
     return { args: [], appliedValues: {} }
@@ -195,10 +198,15 @@ function resolveModelOptionLaunch(
     !modelOverridden
   )
 
+  // A raw --effort still composes the resolved leveled Antigravity id, saved or requested (#39556).
+  const compositionValues =
+    effortContext !== undefined && modelValues.effort === undefined
+      ? { ...modelValues, effort: effortContext }
+      : modelValues
   // Why: a repeated model flag can prevent the CLI from starting.
   if (modelId && appliesModel && catalog.modelApply.launchArgs) {
     const composedModelId = catalog.composeModelValue
-      ? catalog.composeModelValue(modelId, modelValues)
+      ? catalog.composeModelValue(modelId, compositionValues)
       : modelId
     args.push(...catalog.modelApply.launchArgs(composedModelId))
     appliedValues.model = modelId

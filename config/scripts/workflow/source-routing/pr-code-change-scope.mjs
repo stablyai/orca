@@ -460,8 +460,6 @@ function isPackageInput(file, prefixes) {
 export function isUnitTestSupportSource(file) {
   return (
     file === 'src/renderer/src/store/slices/editor/editor-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/browser/browser-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/linear/linear-slice-test-harness.ts' ||
     file ===
       'src/renderer/src/runtime/hosted-terminals/creation/testing/web-runtime-terminal-create.test-fixture.ts' ||
     file ===

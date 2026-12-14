@@ -41,8 +41,36 @@ for candidate in orca-ide orca Orca; do
 	fi
 done
 
+if [ -z "$ELECTRON" ] && [[ ${ORCA_APP_EXECUTABLE:-} == /* ]] &&
+	[ -f "$ORCA_APP_EXECUTABLE" ] && [ -x "$ORCA_APP_EXECUTABLE" ]; then
+	ELECTRON="$ORCA_APP_EXECUTABLE"
+fi
+
+if [ -z "$ELECTRON" ] && [ -n "${PATH:-}" ]; then
+	# System-Electron packages (e.g. AUR) ship no binary beside resources; prefer electron, then highest electron<N>.
+	BEST_VERSION=-1
+	IFS=: read -r -a PATH_DIRS <<< "$PATH"
+	for dir in "${PATH_DIRS[@]}"; do
+		case "$dir" in /*) ;; *) continue ;; esac
+		if [ -f "$dir/electron" ] && [ -x "$dir/electron" ]; then
+			ELECTRON="$dir/electron"
+			break
+		fi
+		for candidate in "$dir"/electron[0-9]*; do
+			[ -f "$candidate" ] && [ -x "$candidate" ] || continue
+			name="${candidate##*/}"
+			[[ $name =~ ^electron([0-9]+)$ ]] || continue
+			ver=$((10#${BASH_REMATCH[1]}))
+			if [ "$ver" -gt "$BEST_VERSION" ]; then
+				BEST_VERSION="$ver"
+				ELECTRON="$candidate"
+			fi
+		done
+	done
+fi
+
 if [ -z "$ELECTRON" ]; then
-	echo "Unable to locate the Orca executable next to $RESOURCES_DIR" >&2
+	echo "Unable to locate the Orca executable next to $RESOURCES_DIR or a system Electron binary on PATH" >&2
 	exit 1
 fi
 
