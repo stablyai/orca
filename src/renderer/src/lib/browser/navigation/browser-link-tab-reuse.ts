@@ -1,11 +1,11 @@
 import type { AppState } from '@/store/types'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import {
-  browserLinkUrlIdentity,
   createBrowserLinkPageMatcher,
   type BrowserLinkDestination,
   type BrowserOpenResult
 } from './browser-link-destination'
+import { browserLinkUrlIdentity } from './browser-link-url-identity'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { liveLinkOpenGroupIds, type LinkOpenIntent } from '../../links/placement/link-open-intent'
 
