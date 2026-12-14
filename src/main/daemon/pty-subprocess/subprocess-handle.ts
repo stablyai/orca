@@ -264,15 +264,17 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     signal: (sig) => {
       if (dead) {
-        return
+        return Promise.resolve(false)
       }
       if (nativeProc.signalProcess) {
         try {
           nativeProc.signalProcess(sig)
-        } catch {}
-        return
+          return Promise.resolve(true)
+        } catch {
+          return Promise.resolve(false)
+        }
       }
-      routeSignal(sig)
+      return routeSignal(sig)
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),

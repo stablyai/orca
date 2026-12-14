@@ -71,20 +71,23 @@ export async function getLocalPtyAppliedSize(
   return { cols: proc.cols, rows: proc.rows }
 }
 
-export async function sendLocalPtySignal(id: string, signal: string): Promise<void> {
+/** False when the PTY is gone or the kernel refused the signal. */
+export async function sendLocalPtySignal(id: string, signal: string): Promise<boolean> {
   const proc = ptyProcesses.get(id)
   if (!proc) {
-    return
+    return false
   }
   if ('signalProcess' in proc && typeof proc.signalProcess === 'function') {
     proc.signalProcess(signal)
-    return
+    return true
   }
-  const signalRootPid = (): void => {
+  const signalRootPid = (): boolean => {
     try {
       process.kill(proc.pid, signal)
+      return true
     } catch {
       /* Process may already be dead */
+      return false
     }
   }
   // Real SIGWINCH reaches the tty foreground group, which excludes proc.pid (posix-pty-foreground-group).
@@ -93,9 +96,9 @@ export async function sendLocalPtySignal(id: string, signal: string): Promise<vo
       readForegroundGroup: () => readPtyForegroundGroup(proc),
       ownsRoot: () => ptyProcesses.get(id) === proc
     })
-    return
+    return true
   }
-  signalRootPid()
+  return signalRootPid()
 }
 
 export async function getLocalPtyCwd(id: string): Promise<string> {

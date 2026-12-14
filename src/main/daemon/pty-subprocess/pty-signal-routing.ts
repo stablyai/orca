@@ -5,23 +5,27 @@ import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
 
 /** Sends a signal to a POSIX PTY without a native signaller.
  *  Pausing must reach the agent, not only its shell: every group of the PTY stops and resumes together,
- *  in order, so a resume sent right after a pause never lands before it. */
+ *  in order, so a resume sent right after a pause never lands before it. A pause or resume resolves
+ *  whether it was delivered, so a caller never records a stop the kernel refused. */
 export function createPtySignalRouter(
   proc: { pid: number },
   ownsRoot: () => boolean
-): (sig: string) => void {
-  let pauseQueue: Promise<void> = Promise.resolve()
+): (sig: string) => Promise<boolean> | undefined {
+  let pauseQueue: Promise<boolean> = Promise.resolve(true)
   return (sig) => {
-    const signalRootPid = (): void => {
+    const signalRootPid = (): boolean => {
       try {
         process.kill(proc.pid, sig)
-      } catch {}
+        return true
+      } catch {
+        return false
+      }
     }
     if (sig === 'SIGSTOP' || sig === 'SIGCONT') {
       pauseQueue = pauseQueue
         .then(() => signalPosixPtyProcessGroups(proc.pid, sig, signalRootPid, { ownsRoot }))
-        .catch(() => {})
-      return
+        .catch(() => false)
+      return pauseQueue
     }
     // SIGWINCH belongs to the tty foreground group; destructive signals keep the root-pid target.
     if (sig === 'SIGWINCH') {
@@ -29,8 +33,9 @@ export function createPtySignalRouter(
         readForegroundGroup: () => readPtyForegroundGroup(proc),
         ownsRoot
       })
-      return
+      return undefined
     }
     signalRootPid()
+    return undefined
   }
 }

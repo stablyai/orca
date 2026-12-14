@@ -103,12 +103,12 @@ function isProcessAlreadyGone(error: unknown): boolean {
 }
 
 /** Force-kill every process group still attached to one POSIX PTY without blocking the event loop. */
-export function forceKillPosixPtyProcessGroups(
+export async function forceKillPosixPtyProcessGroups(
   rootPid: number,
   fallback: () => void,
   deps: PosixPtyProcessGroupSignalDeps = {}
 ): Promise<void> {
-  return signalPosixPtyProcessGroups(rootPid, 'SIGKILL', fallback, deps)
+  await signalPosixPtyProcessGroups(rootPid, 'SIGKILL', fallback, deps)
 }
 
 /** Blocking variant for synchronous in-process teardown such as app quit. */
@@ -121,16 +121,17 @@ export function forceKillPosixPtyProcessGroupsSync(
 }
 
 /** Signal every process group proven to belong to one POSIX PTY. */
+/** Resolves true once the signal was delivered; false when the PTY was gone or no longer its own.
+ *  A fallback returning false (it could not signal the root) also resolves false. */
 export async function signalPosixPtyProcessGroups(
   rootPid: number,
   signal: NodeJS.Signals,
-  fallback: () => void,
+  fallback: () => boolean | void,
   deps: PosixPtyProcessGroupSignalDeps = {}
-): Promise<void> {
+): Promise<boolean> {
   const platform = deps.platform ?? process.platform
   if (platform === 'win32') {
-    fallback()
-    return
+    return fallback() !== false
   }
   let groups: number[] | null
   try {
@@ -152,13 +153,13 @@ export async function signalPosixPtyProcessGroups(
     groups = null
   }
   if (deps.ownsRoot && !deps.ownsRoot()) {
-    return
+    return false
   }
   if (deps.idleGuard && !groups) {
     throw new IdlePtyTeardownRefusal('unverifiable')
   }
   deps.idleGuard?.verifyIdle()
-  deliverPosixPtyGroupSignal(groups, signal, fallback, deps)
+  return deliverPosixPtyGroupSignal(groups, signal, fallback, deps)
 }
 
 function signalPosixPtyProcessGroupsSync(
@@ -205,12 +206,11 @@ async function readSessionIds(
 function deliverPosixPtyGroupSignal(
   groups: number[] | null,
   signal: NodeJS.Signals,
-  fallback: () => void,
+  fallback: () => boolean | void,
   deps: PosixPtyGroupSignalDeps
-): void {
+): boolean {
   if (!groups || groups.length === 0) {
-    fallback()
-    return
+    return fallback() !== false
   }
   if (signal === 'SIGSTOP') {
     // Stop the shell before its jobs so it cannot treat their suspension as completion.
@@ -226,7 +226,7 @@ function deliverPosixPtyGroupSignal(
     } catch (error) {
       if (signal === 'SIGSTOP' && pgid === groups[0]) {
         if (isProcessAlreadyGone(error)) {
-          return
+          return false
         }
         throw error
       }
@@ -248,4 +248,5 @@ function deliverPosixPtyGroupSignal(
   if (firstError !== undefined) {
     throw firstError
   }
+  return true
 }

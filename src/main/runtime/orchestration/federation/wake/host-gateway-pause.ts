@@ -1,6 +1,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   addGatewayPause,
+  confirmGatewayPause,
+  hasConfirmedGatewayPause,
   hasOpenWakeHoldOnPty,
   listGatewayPauses,
   removeGatewayPause
@@ -21,7 +23,11 @@ export type HostGatewayPauseDeps = {
   /** True when the coordinator's gateway answers its health route. */
   gatewayAnswers: () => Promise<boolean>
   resolvePty: (handle: string) => string | null
-  signalPty: (ptyId: string, signal: 'SIGSTOP' | 'SIGCONT') => Promise<void>
+  /** true delivered, false not, null/undefined when the PTY layer cannot tell. */
+  signalPty: (
+    ptyId: string,
+    signal: 'SIGSTOP' | 'SIGCONT'
+  ) => Promise<boolean | null | undefined | void>
   now?: () => number
 }
 
@@ -32,6 +38,7 @@ export class HostGatewayPause {
   private timer: ReturnType<typeof setTimeout> | null = null
   private failures = 0
   private successes = 0
+  private unsupportedNoted = false
 
   constructor(private readonly deps: HostGatewayPauseDeps) {}
 
@@ -73,9 +80,10 @@ export class HostGatewayPause {
     attempt()
   }
 
+  /** Only a stop the PTY confirmed counts; a pending one may not have reached the agent. */
   get paused(): boolean {
     const db = this.deps.db()
-    return db ? listGatewayPauses(db).length > 0 : false
+    return db ? hasConfirmedGatewayPause(db) : false
   }
 
   private schedule(): void {
@@ -104,9 +112,17 @@ export class HostGatewayPause {
 
   private async pauseAll(): Promise<void> {
     const db = this.deps.db()
-    // Windows has no process stop, so its work is not paused; gateway-dependent work there needs its own
-    // policy before it is enabled.
-    if (!db || process.platform === 'win32') {
+    // Windows has no process stop, so its work is not paused and its calls fail instead.
+    if (process.platform === 'win32') {
+      if (!this.unsupportedNoted) {
+        this.unsupportedNoted = true
+        console.warn(
+          '[orchestration] The credential gateway stopped answering; pausing agents is unsupported on Windows, so they keep running and their model and git calls fail.'
+        )
+      }
+      return
+    }
+    if (!db) {
       return
     }
     const pausedAt = new Date(this.deps.now?.() ?? Date.now()).toISOString()
@@ -117,8 +133,16 @@ export class HostGatewayPause {
       }
       // The PTY the pause records is the one stopped, and later the one resumed.
       await withDispatchSignalLock(work.dispatchId, async () => {
+        // Pending until the PTY confirms the stop; a later check sends it again.
         const pause = addGatewayPause(db, { dispatchId: work.dispatchId, ptyId, pausedAt })
-        await this.deps.signalPty(pause.ptyId, 'SIGSTOP')
+        const applied = await this.deps.signalPty(pause.ptyId, 'SIGSTOP')
+        if (applied === true) {
+          confirmGatewayPause(db, work.dispatchId)
+        } else {
+          console.warn(
+            `[orchestration] Pausing ${work.dispatchId} was not confirmed by its terminal; it stays pending.`
+          )
+        }
       }).catch((error: unknown) => {
         console.warn(
           `[orchestration] Pausing ${work.dispatchId} without the credential gateway failed:`,

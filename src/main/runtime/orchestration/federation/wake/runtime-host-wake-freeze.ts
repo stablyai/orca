@@ -109,9 +109,7 @@ export function runtimeHostGatewayPause(
         return response.ok
       },
       resolvePty: (handle) => runtime.resolveLeafForHandle(handle)?.ptyId ?? null,
-      signalPty: async (ptyId, signal) => {
-        await getProviderForPty(ptyId).sendSignal(ptyId, signal)
-      }
+      signalPty: (ptyId, signal) => getProviderForPty(ptyId).sendSignal(ptyId, signal)
     })
     gatewayPauses.set(runtime, pause)
     if (healthUrl) {

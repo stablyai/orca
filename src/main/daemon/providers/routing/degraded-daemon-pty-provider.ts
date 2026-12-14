@@ -10,6 +10,7 @@ import type {
   IPtyProvider,
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions,
+  PtySignalDelivery,
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from '../../../providers/pty/events'
@@ -146,8 +147,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
     this.freshSpawns.shutdown(id, opts, this.providerFor(id))
 
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.providerFor(id).sendSignal(id, signal)
+  sendSignal(id: string, signal: string): Promise<PtySignalDelivery> {
+    return this.providerFor(id).sendSignal(id, signal)
   }
 
   async getCwd(id: string): Promise<string> {

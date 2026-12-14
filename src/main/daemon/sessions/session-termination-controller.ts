@@ -133,11 +133,12 @@ export class SessionTerminationController {
     }
   }
 
-  signal(sig: string): void {
+  /** True delivered, false not (exited or refused), null when the handle cannot tell. */
+  async signal(sig: string): Promise<boolean | null> {
     if (this.deps.isExited()) {
-      return
+      return false
     }
-    this.deps.subprocess.signal(sig)
+    return (await this.deps.subprocess.signal(sig)) ?? null
   }
 
   /** Joins any in-flight request so disposal never starts a second process-group sweep. */

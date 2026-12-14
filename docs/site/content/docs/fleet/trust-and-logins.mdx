@@ -192,7 +192,7 @@ orca orchestration host-repo-link --host build-box --host-repo app --remove
 - A request without a client certificate, or with one from another CA, is refused in the TLS handshake.
 - Lowering the host to `none` makes its next request fail with 401.
 
-On a host whose only way out is the gateway, set `ORCA_GATEWAY_HEALTH_URL` to a URL that answers with a 2xx status while that path works. The host then pauses its agents while it gets no answer and lets them continue when it does, instead of letting their calls fail.
+On a host whose only way out is the gateway, set `ORCA_GATEWAY_HEALTH_URL` to a URL that answers with a 2xx status while that path works. On macOS and Linux the host then pauses its agents while it gets no answer and lets them continue when it does, instead of letting their calls fail; it reports itself paused only once the stop reached the agent. Windows has no process stop: there the agents keep running and their calls fail until the gateway answers again, and the host logs that pausing is unsupported.
 
 ### Revoke a host
 
