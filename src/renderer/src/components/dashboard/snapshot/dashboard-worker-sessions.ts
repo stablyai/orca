@@ -12,6 +12,10 @@ import {
   type OrchestrationSessionWorkersResult
 } from '../../../../../shared/orchestration-session-workers'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../../../../shared/orchestration/workers/structured-worker-incarnation'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
 import { dashboardWorkerOrigin } from './dashboard-worker-origin'
 
@@ -20,12 +24,16 @@ type RunWorker = {
   server?: string
   resource: { worktreeId: string | null; endpointIncarnation: string | null } | null
 }
-type Scan = (keys: ReadonlySet<string> | null, failed?: string) => void
+type ReadFailure = { key: string; retryAt: number }
+type Scan = (keys: ReadonlySet<string> | null, failure?: ReadFailure) => void
 type PendingRead = {
   listeners: Map<Scan, Set<string>>
   candidates: Map<string, string | null>
+  retries: number
+  retryTimer?: ReturnType<typeof setTimeout>
 }
 type WorkerHistory = { workers: Set<string>; misses: Map<string, string | null> }
+const retryDelaysMs = [1_000, 3_000]
 const slots = new PrioritySemaphore(2)
 const pending = new Map<string, PendingRead>()
 const history = new BoundedMap<string, WorkerHistory>({ maxEntries: 256 })
@@ -70,10 +78,11 @@ async function readRun(bot: BotRef, run: string): Promise<Set<string>> {
 async function load(
   key: string,
   read: () => Promise<Set<string>>,
-  { listeners, candidates }: PendingRead
+  request: PendingRead
 ): Promise<void> {
+  const { listeners, candidates } = request
   const release = await slots.acquire(0)
-  let failed: string | undefined
+  let failure: ReadFailure | undefined
   try {
     if (!listeners.size) {
       return
@@ -88,14 +97,32 @@ async function load(
       }
     }
     history.set(key, { workers, misses })
-  } catch {
-    // A host missing one of the two reads may still answer the other.
-    failed = key
+  } catch (error) {
+    const transient = isRecoverableRemoteRuntimeConnectionError(
+      toRemoteRuntimeClientErrorLike(error)
+    )
+    const delay = retryDelaysMs[request.retries]
+    if (transient && delay !== undefined && listeners.size) {
+      request.retries++
+      request.retryTimer = setTimeout(() => {
+        request.retryTimer = undefined
+        // Only retry rows still waiting after the other history source had a chance to match.
+        request.listeners = new Map()
+        candidates.clear()
+        listeners.forEach((keys, scan) => scan(keys))
+        void load(key, read, request)
+      }, delay)
+    } else {
+      // Once retries run out, a later change can try again without polling an offline host.
+      failure = { key, retryAt: transient ? Date.now() + 30_000 : Infinity }
+    }
   } finally {
-    pending.delete(key)
+    if (request.retryTimer === undefined) {
+      pending.delete(key)
+    }
     release()
   }
-  listeners.forEach((keys, scan) => scan(keys, failed))
+  listeners.forEach((keys, scan) => scan(keys, failure))
 }
 
 // On older hosts, the workspace identifies which history to query. Only matching sessions belong to the Bot.
@@ -122,7 +149,7 @@ export function watchLegacyWorkerSessions(
   const matched = sessions.get(tree) ?? new Set<string>()
   sessions.set(tree, matched)
   const { projection } = useAppStore.getState().agentStatusByPaneKey
-  const failures = new Set<string>()
+  const retryAfter = new Map<string, number>()
   const lookup = (
     key: string,
     pane: string,
@@ -138,12 +165,13 @@ export function watchLegacyWorkerSessions(
     ) {
       return cached.workers
     }
-    if (failures.has(key)) {
+    const deadline = retryAfter.get(key)
+    if (deadline !== undefined && Date.now() < deadline) {
       return new Set()
     }
     let request = pending.get(key)
     if (!request) {
-      request = { listeners: new Map(), candidates: new Map() }
+      request = { listeners: new Map(), candidates: new Map(), retries: 0 }
       pending.set(key, request)
       void load(key, read, request)
     }
@@ -153,12 +181,13 @@ export function watchLegacyWorkerSessions(
     const keys = request.listeners.get(scan) ?? new Set<string>()
     keys.add(pane)
     request.listeners.set(scan, keys)
-    return undefined
+    // A failed Run read must not delay the parent chat lookup.
+    return request.retries === 0 ? undefined : new Set()
   }
   let published = matched.size
-  const scan: Scan = (keys, failed) => {
-    if (failed) {
-      failures.add(failed)
+  const scan: Scan = (keys, failure) => {
+    if (failure) {
+      retryAfter.set(failure.key, failure.retryAt)
     }
     const state = useAppStore.getState()
     const rows = projection.dashboardCountedRows()
@@ -228,6 +257,12 @@ export function watchLegacyWorkerSessions(
   return () => {
     stop()
     stopLineage()
-    pending.forEach(({ listeners }) => listeners.delete(scan))
+    pending.forEach(({ listeners, retryTimer }, key) => {
+      listeners.delete(scan)
+      if (!listeners.size && retryTimer !== undefined) {
+        clearTimeout(retryTimer)
+        pending.delete(key)
+      }
+    })
   }
 }
