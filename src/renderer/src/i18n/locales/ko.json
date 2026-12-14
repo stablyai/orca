@@ -21520,8 +21520,6 @@
       "NativeChatResumeToast": {
         "resuming_one": "재개하는 중: 에이전트 {{count}}개…",
         "resuming_other": "재개하는 중: 에이전트 {{count}}개…",
-        "stoppedOn_one": "{{machine}}에서 에이전트 {{count}}개가 중지되었습니다",
-        "stoppedOn_other": "{{machine}}에서 에이전트 {{count}}개가 중지되었습니다",
         "resume": "재개",
         "close": "닫기",
         "listLabel": "에이전트",
@@ -21537,7 +21535,9 @@
         "stopped_other": "에이전트 {{count}}개가 중지되었습니다",
         "agentsResumed_one": "에이전트 {{count}}개를 재개했습니다",
         "agentsResumed_other": "에이전트 {{count}}개를 재개했습니다",
-        "showAll": "모두 보기({{total}})"
+        "showAll": "모두 보기({{total}})",
+        "waitingApproval_one": "{{count}}개 승인 대기 중",
+        "waitingApproval_other": "{{count}}개 승인 대기 중"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL 배포판을 찾을 수 없음",

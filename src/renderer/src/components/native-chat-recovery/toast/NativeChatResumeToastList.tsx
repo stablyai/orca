@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
@@ -25,11 +26,19 @@ export function NativeChatResumeToastList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [showAll, setShowAll] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const revealAll = (): void => {
+    flushSync(() => setShowAll(true))
+    // The button just left, so focus the first newly shown row that opens, or what follows it.
+    rootRef.current
+      ?.querySelector<HTMLElement>(`li:nth-child(n+${FIRST_ROWS + 1}) button, :scope > button`)
+      ?.focus()
+  }
   const shown = showAll ? rows : rows.slice(0, FIRST_ROWS)
   return (
     // Sonner starts a swipe on any pointerdown that is not on a button, which would drag the
     // report away while scrolling the list; the list keeps its pointer events to itself.
-    <div onPointerDown={(event) => event.stopPropagation()}>
+    <div ref={rootRef} onPointerDown={(event) => event.stopPropagation()}>
       <ul
         aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
         className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
@@ -41,7 +50,7 @@ export function NativeChatResumeToastList({
         ))}
       </ul>
       {rows.length > shown.length && (
-        <button type="button" className={QUIET} onClick={() => setShowAll(true)}>
+        <button type="button" className={QUIET} onClick={revealAll}>
           {t('auto.components.NativeChatResumeToast.showAll', 'Show all {{total}}', {
             total: rows.length
           })}

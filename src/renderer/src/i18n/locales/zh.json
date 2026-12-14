@@ -21519,7 +21519,6 @@
       },
       "NativeChatResumeToast": {
         "resuming_other": "正在恢复 {{count}} 个智能体…",
-        "stoppedOn_other": "{{machine}} 上有 {{count}} 个智能体已停止",
         "resume": "恢复",
         "close": "关闭",
         "listLabel": "智能体",
@@ -21531,13 +21530,14 @@
         "resumedOne": "已恢复 {{name}}",
         "needYou_other": "{{count}} 个需要你",
         "resuming_one": "正在恢复 {{count}} 个智能体…",
-        "stoppedOn_one": "{{count}} 个智能体已在 {{machine}} 上停止",
         "needYou_one": "{{count}} 个需要你",
         "stopped_other": "{{count}} 个智能体已停止",
         "stopped_one": "{{count}} 个智能体已停止",
         "agentsResumed_other": "已恢复 {{count}} 个智能体",
         "agentsResumed_one": "已恢复 {{count}} 个智能体",
-        "showAll": "显示全部 {{total}} 个"
+        "showAll": "显示全部 {{total}} 个",
+        "waitingApproval_other": "{{count}} 个等待批准",
+        "waitingApproval_one": "{{count}} 个等待批准"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",

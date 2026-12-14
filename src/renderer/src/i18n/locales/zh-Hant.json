@@ -22554,7 +22554,6 @@
       },
       "NativeChatResumeToast": {
         "resuming_other": "正在恢復 {{count}} 個代理程式…",
-        "stoppedOn_other": "{{machine}} 上有 {{count}} 個代理程式已停止",
         "resume": "恢復",
         "close": "關閉",
         "listLabel": "代理程式",
@@ -22566,13 +22565,14 @@
         "resumedOne": "已恢復 {{name}}",
         "needYou_other": "{{count}} 個需要你",
         "resuming_one": "正在恢復 {{count}} 個代理程式…",
-        "stoppedOn_one": "{{machine}} 上有 {{count}} 個代理程式已停止",
         "needYou_one": "{{count}} 個需要你",
         "stopped_other": "{{count}} 個代理程式已停止",
         "stopped_one": "{{count}} 個代理程式已停止",
         "agentsResumed_other": "已恢復 {{count}} 個代理程式",
         "agentsResumed_one": "已恢復 {{count}} 個代理程式",
-        "showAll": "顯示全部 {{total}} 個"
+        "showAll": "顯示全部 {{total}} 個",
+        "waitingApproval_other": "{{count}} 個等待核准",
+        "waitingApproval_one": "{{count}} 個等待核准"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",

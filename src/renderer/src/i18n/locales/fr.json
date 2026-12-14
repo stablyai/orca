@@ -22467,9 +22467,6 @@
         "resuming_one": "Reprise de {{count}} agent…",
         "resuming_other": "Reprise de {{count}} agents…",
         "resuming_many": "Reprise de {{count}} agents…",
-        "stoppedOn_one": "{{count}} agent arrêté sur {{machine}}",
-        "stoppedOn_other": "{{count}} agents arrêtés sur {{machine}}",
-        "stoppedOn_many": "{{count}} agents arrêtés sur {{machine}}",
         "resume": "Reprendre",
         "close": "Fermer",
         "listLabel": "Agents",
@@ -22488,7 +22485,10 @@
         "agentsResumed_one": "{{count}} agent repris",
         "agentsResumed_other": "{{count}} agents repris",
         "agentsResumed_many": "{{count}} agents repris",
-        "showAll": "Tout afficher ({{total}})"
+        "showAll": "Tout afficher ({{total}})",
+        "waitingApproval_one": "{{count}} en attente d’approbation",
+        "waitingApproval_other": "{{count}} en attente d’approbation",
+        "waitingApproval_many": "{{count}} en attente d’approbation"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Aucune distro WSL trouvée",

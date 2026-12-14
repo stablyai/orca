@@ -25,6 +25,8 @@ export type ResumeToastView = Readonly<{
     resumed: number
     resuming: number
     needsYou: number
+    /** Left for the person at an approval prompt, never tried. */
+    waitingApproval: number
     failed: number
     total: number
   }>
@@ -110,6 +112,14 @@ export function resumeToastView(
       resumed: count('resumed'),
       resuming: count('resuming'),
       needsYou,
+      waitingApproval: rows.filter(
+        (row) =>
+          row.state === 'needs-you' &&
+          !row.failure &&
+          !row.openOnly &&
+          row.candidate.activity?.state === 'blocked' &&
+          row.candidate.activity.prompts[0]?.kind === 'approval'
+      ).length,
       failed: rows.filter((row) => row.state === 'needs-you' && (row.failure || row.openOnly))
         .length,
       total: rows.length

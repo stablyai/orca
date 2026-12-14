@@ -22587,8 +22587,6 @@
       "NativeChatResumeToast": {
         "resuming_one": "Resuming {{count}} agent…",
         "resuming_other": "Resuming {{count}} agents…",
-        "stoppedOn_one": "{{count}} agent stopped on {{machine}}",
-        "stoppedOn_other": "{{count}} agents stopped on {{machine}}",
         "resume": "Resume",
         "close": "Close",
         "listLabel": "Agents",
@@ -22607,7 +22605,9 @@
         "showAll": "Show all {{total}}",
         "failedCount_one": "{{count}} agent didn’t resume",
         "failedCount_other": "{{count}} agents didn’t resume",
-        "tryAgain": "Try again"
+        "tryAgain": "Try again",
+        "waitingApproval_one": "{{count}} waiting for approval",
+        "waitingApproval_other": "{{count}} waiting for approval"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No WSL distros found",

@@ -144,10 +144,10 @@
         "needYou_other": "{{count}} need you",
         "resuming_one": "Resuming {{count}} agent…",
         "resuming_other": "Resuming {{count}} agents…",
-        "stoppedOn_one": "{{count}} agent stopped on {{machine}}",
-        "stoppedOn_other": "{{count}} agents stopped on {{machine}}",
         "stopped_one": "{{count}} agent stopped",
-        "stopped_other": "{{count}} agents stopped"
+        "stopped_other": "{{count}} agents stopped",
+        "waitingApproval_one": "{{count}} waiting for approval",
+        "waitingApproval_other": "{{count}} waiting for approval"
       },
       "PullRequestPage": {
         "statusChecksFailing_one": "{{count}} check failing",

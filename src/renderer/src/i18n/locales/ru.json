@@ -23270,10 +23270,6 @@
         "resuming_other": "Возобновляются {{count}} агента…",
         "resuming_few": "Возобновляются {{count}} агента…",
         "resuming_many": "Возобновляются {{count}} агентов…",
-        "stoppedOn_one": "{{count}} агент остановлен на {{machine}}",
-        "stoppedOn_other": "{{count}} агента остановлено на {{machine}}",
-        "stoppedOn_few": "{{count}} агента остановлено на {{machine}}",
-        "stoppedOn_many": "{{count}} агентов остановлено на {{machine}}",
         "resume": "Возобновить",
         "close": "Закрыть",
         "listLabel": "Агенты",
@@ -23295,7 +23291,11 @@
         "agentsResumed_other": "{{count}} агента возобновлено",
         "agentsResumed_few": "{{count}} агента возобновлено",
         "agentsResumed_many": "{{count}} агентов возобновлено",
-        "showAll": "Показать все ({{total}})"
+        "showAll": "Показать все ({{total}})",
+        "waitingApproval_one": "{{count}} ждёт одобрения",
+        "waitingApproval_other": "{{count}} ждут одобрения",
+        "waitingApproval_few": "{{count}} ждут одобрения",
+        "waitingApproval_many": "{{count}} ждут одобрения"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Дистрибутивы WSL не найдены",

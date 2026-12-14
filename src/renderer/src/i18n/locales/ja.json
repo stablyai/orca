@@ -21519,7 +21519,6 @@
       },
       "NativeChatResumeToast": {
         "resuming_other": "再開中：{{count}} 件の Agent…",
-        "stoppedOn_other": "{{machine}} で {{count}} 件の Agent が停止しました",
         "resume": "再開",
         "close": "閉じる",
         "listLabel": "Agent",
@@ -21531,13 +21530,14 @@
         "resumedOne": "再開済み：{{name}}",
         "needYou_other": "{{count}} 件が対応待ち",
         "resuming_one": "{{count}} 個の Agent を再開中…",
-        "stoppedOn_one": "{{machine}} で {{count}} 個の Agent が停止しました",
         "needYou_one": "{{count}} 件が要確認",
         "stopped_other": "{{count}} 件の Agent が停止しました",
         "stopped_one": "{{count}} 個の Agent が停止しました",
         "agentsResumed_other": "{{count}} 件の Agent を再開しました",
         "agentsResumed_one": "{{count}} 個の Agent を再開しました",
-        "showAll": "すべて表示（{{total}}）"
+        "showAll": "すべて表示（{{total}}）",
+        "waitingApproval_other": "{{count}} 件が承認待ち",
+        "waitingApproval_one": "{{count}} 件が承認待ち"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL ディストリビューションが見つかりません",

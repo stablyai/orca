@@ -134,6 +134,19 @@ export const failedOpen416 = scene(failedView, { open: true, width: WIDE })
 export const offer = scene(offerView)
 export const offerOpen = scene(offerView, { open: true })
 export const offerOpen416 = scene(offerView, { open: true, width: WIDE })
+/** "Show all" hands keyboard focus to the first row it reveals. */
+export const offerShowAll = defineFixture({
+  ...scene(offerView, { open: true }),
+  interact: (frame) => {
+    const showAll = [...frame.querySelectorAll('button')].find((button) =>
+      button.textContent?.startsWith('Show all')
+    )
+    showAll?.click()
+    if (!document.activeElement?.textContent?.includes('Write release notes')) {
+      throw new Error('Show all did not focus the first revealed row')
+    }
+  }
+})
 export const done = scene(doneView)
 export const resuming = scene(resumingView)
 export const resumingOpen = scene(resumingView, { open: true })

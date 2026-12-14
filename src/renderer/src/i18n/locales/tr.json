@@ -22544,8 +22544,6 @@
       "NativeChatResumeToast": {
         "resuming_one": "Devam ettiriliyor: {{count}} ajan…",
         "resuming_other": "Devam ettiriliyor: {{count}} ajan…",
-        "stoppedOn_one": "{{machine}} üzerinde {{count}} ajan durdu",
-        "stoppedOn_other": "{{machine}} üzerinde {{count}} ajan durdu",
         "resume": "Devam ettir",
         "close": "Kapat",
         "listLabel": "Ajanlar",
@@ -22561,7 +22559,9 @@
         "stopped_other": "{{count}} ajan durdu",
         "agentsResumed_one": "{{count}} ajan devam ettirildi",
         "agentsResumed_other": "{{count}} ajan devam ettirildi",
-        "showAll": "Tümünü göster ({{total}})"
+        "showAll": "Tümünü göster ({{total}})",
+        "waitingApproval_one": "{{count}} onay bekliyor",
+        "waitingApproval_other": "{{count}} onay bekliyor"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",

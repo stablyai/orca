@@ -22552,8 +22552,6 @@
       "NativeChatResumeToast": {
         "resuming_one": "Wird fortgesetzt: {{count}} Agent…",
         "resuming_other": "Werden fortgesetzt: {{count}} Agenten…",
-        "stoppedOn_one": "{{count}} Agent auf {{machine}} angehalten",
-        "stoppedOn_other": "{{count}} Agenten auf {{machine}} angehalten",
         "resume": "Fortsetzen",
         "close": "Schließen",
         "listLabel": "Agenten",
@@ -22569,7 +22567,9 @@
         "stopped_other": "{{count}} Agenten angehalten",
         "agentsResumed_one": "{{count}} Agent fortgesetzt",
         "agentsResumed_other": "{{count}} Agenten fortgesetzt",
-        "showAll": "Alle {{total}} anzeigen"
+        "showAll": "Alle {{total}} anzeigen",
+        "waitingApproval_one": "{{count}} wartet auf Freigabe",
+        "waitingApproval_other": "{{count}} warten auf Freigabe"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Keine WSL-Distributionen gefunden",

@@ -21844,9 +21844,6 @@
         "resuming_one": "Reanudando {{count}} agente…",
         "resuming_other": "Reanudando {{count}} agentes…",
         "resuming_many": "Reanudando {{count}} agentes…",
-        "stoppedOn_one": "{{count}} agente detenido en {{machine}}",
-        "stoppedOn_other": "{{count}} agentes detenidos en {{machine}}",
-        "stoppedOn_many": "{{count}} agentes detenidos en {{machine}}",
         "resume": "Reanudar",
         "close": "Cerrar",
         "listLabel": "Agentes",
@@ -21865,7 +21862,10 @@
         "agentsResumed_one": "{{count}} agente reanudado",
         "agentsResumed_other": "{{count}} agentes reanudados",
         "agentsResumed_many": "{{count}} agentes reanudados",
-        "showAll": "Mostrar los {{total}}"
+        "showAll": "Mostrar los {{total}}",
+        "waitingApproval_one": "{{count}} esperando aprobación",
+        "waitingApproval_other": "{{count}} esperando aprobación",
+        "waitingApproval_many": "{{count}} esperando aprobación"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No se encontraron distribuciones WSL",

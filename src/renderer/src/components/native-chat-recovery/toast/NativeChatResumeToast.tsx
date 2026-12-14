@@ -24,29 +24,14 @@ function leftForPerson({ phase, counts }: ResumeToastView): boolean {
 }
 
 /** One line for the whole report, naming a lone agent once anything was tried. */
-function headline(
-  view: ResumeToastView,
-  t: Translate,
-  machine: string | undefined,
-  onlyName: string | undefined
-): string {
+function headline(view: ResumeToastView, t: Translate, onlyName: string | undefined): string {
   const { phase, counts } = view
   const name = { name: onlyName }
   if (phase === 'offer') {
-    return machine
-      ? t(
-          'auto.components.NativeChatResumeToast.stoppedOn',
-          '{{count}} agents stopped on {{machine}}',
-          {
-            count: counts.total,
-            machine,
-            defaultValue_one: '{{count}} agent stopped on {{machine}}'
-          }
-        )
-      : t('auto.components.NativeChatResumeToast.stopped', '{{count}} agents stopped', {
-          count: counts.total,
-          defaultValue_one: '{{count}} agent stopped'
-        })
+    return t('auto.components.NativeChatResumeToast.stopped', '{{count}} agents stopped', {
+      count: counts.total,
+      defaultValue_one: '{{count}} agent stopped'
+    })
   }
   if (phase === 'resuming') {
     return onlyName !== undefined
@@ -65,10 +50,16 @@ function headline(
         })
   }
   if (leftForPerson(view)) {
-    return t('auto.components.NativeChatResumeToast.needYou', '{{count}} need you', {
-      count: counts.needsYou,
-      defaultValue_one: '{{count}} needs you'
-    })
+    return counts.waitingApproval === counts.needsYou
+      ? t(
+          'auto.components.NativeChatResumeToast.waitingApproval',
+          '{{count}} waiting for approval',
+          { count: counts.waitingApproval, defaultValue_one: '{{count}} waiting for approval' }
+        )
+      : t('auto.components.NativeChatResumeToast.needYou', '{{count}} need you', {
+          count: counts.needsYou,
+          defaultValue_one: '{{count}} needs you'
+        })
   }
   return onlyName !== undefined
     ? t('auto.components.NativeChatResumeToast.resumedOne', 'Resumed {{name}}', name)
@@ -117,7 +108,7 @@ export function NativeChatResumeToast({
     )
   const onlyRow = view.rows.length === 1 ? view.rows[0] : undefined
   const namesAgent = onlyRow !== undefined && !offering && !leftForPerson(view)
-  const title = headline(view, t, machineName, namesAgent ? rowName(onlyRow) : undefined)
+  const title = headline(view, t, namesAgent ? rowName(onlyRow) : undefined)
   // Resumed agents need nothing more, so once resuming starts only the rest are listed.
   const listed = offering ? view.rows : view.rows.filter((row) => row.state !== 'resumed')
   // A lone agent the title already names lists nothing new, unless it needs the person.
@@ -130,17 +121,21 @@ export function NativeChatResumeToast({
           label: t('auto.components.NativeChatResumeToast.tryAgain', 'Try again')
         }
       : null
+  // The word joiner keeps the chevron on the last word's line instead of wrapping alone.
   const chevron = hasList && (
-    <ChevronDown
-      aria-hidden="true"
-      className={`ml-1 inline size-3.5 shrink-0 align-[-2px] text-muted-foreground transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
-    />
+    <span className="whitespace-nowrap">
+      {'\u2060'}
+      <ChevronDown
+        aria-hidden="true"
+        className={`ml-1 inline size-3.5 shrink-0 align-[-2px] text-muted-foreground transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+      />
+    </span>
   )
-  // A count title wraps rather than truncate in any language, chevron after its last word; only a
-  // lone agent's name, which can be a whole prompt, is cut at two lines.
+  // A count title wraps rather than truncate in any language, chevron after its last word; a lone
+  // agent's name, which can be a whole prompt, stays on one line with the full title on hover.
   const titleText = namesAgent ? (
-    <span className="flex min-w-0 items-center">
-      <span id={titleId} className="line-clamp-2 min-w-0 break-words">
+    <span className="flex min-w-0 items-center" title={title}>
+      <span id={titleId} className="min-w-0 truncate">
         {title}
       </span>
       {chevron}
@@ -173,7 +168,7 @@ export function NativeChatResumeToast({
           ) : (
             <p>{titleText}</p>
           )}
-          {machineName && !offering && (
+          {machineName && (
             <p className="truncate text-xs font-normal text-muted-foreground" title={machineName}>
               {machineName}
             </p>
