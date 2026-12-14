@@ -1,10 +1,12 @@
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
+import type { ManualAccountSwitchResult } from '../../shared/agent-accounts/manual-account-switch-types'
 import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
   getOptionalEmailAccountInlineLabel
 } from '../../shared/agent-accounts/managed-account-display-names'
+import { printResult } from '../output/command-result-output'
 
 type AccountsBlock = {
   accounts: readonly {
@@ -76,4 +78,30 @@ export function formatAntigravityAccounts(state: AntigravityAccountState): strin
         }`
     )
     .join('\n')}`
+}
+
+export function formatManualSwitchCliNote(
+  manualSwitch: ManualAccountSwitchResult | undefined
+): string | null {
+  if (!manualSwitch || manualSwitch.keptCount <= 0) {
+    return null
+  }
+  const base =
+    manualSwitch.keptCount === 1
+      ? '1 running session stayed on its account.'
+      : `${manualSwitch.keptCount} running sessions stayed on their accounts.`
+  const blocked = manualSwitch.blocked.map((group) => group.message).join(' ')
+  return blocked ? `${base} ${blocked}` : base
+}
+
+export function printAccountSelectResult<T extends { manualSwitch?: ManualAccountSwitchResult }>(
+  response: Parameters<typeof printResult<T>>[0],
+  json: boolean,
+  format: (state: T) => string
+): void {
+  const note = formatManualSwitchCliNote(response.result.manualSwitch)
+  printResult(response, json, (state) => (note ? `${format(state)}\n${note}` : format(state)))
+  if (json && note) {
+    process.stderr.write(`${note}\n`)
+  }
 }

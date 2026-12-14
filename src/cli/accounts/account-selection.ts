@@ -10,7 +10,11 @@ import type {
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
 import type { ManualAccountSwitchResult } from '../../shared/agent-accounts/manual-account-switch-types'
-import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
+import {
+  formatAccountsBlock,
+  formatDataAccounts,
+  printAccountSelectResult
+} from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
@@ -41,32 +45,6 @@ type ProviderAccounts = {
 type ClaudeCodexSnapshot = {
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
-}
-
-export function formatManualSwitchCliNote(
-  manualSwitch: ManualAccountSwitchResult | undefined
-): string | null {
-  if (!manualSwitch || manualSwitch.keptCount <= 0) {
-    return null
-  }
-  const base =
-    manualSwitch.keptCount === 1
-      ? '1 running session stayed on its account.'
-      : `${manualSwitch.keptCount} running sessions stayed on their accounts.`
-  const blocked = manualSwitch.blocked.map((group) => group.message).join(' ')
-  return blocked ? `${base} ${blocked}` : base
-}
-
-export function printAccountSelectResult<T extends { manualSwitch?: ManualAccountSwitchResult }>(
-  response: Parameters<typeof printResult<T>>[0],
-  json: boolean,
-  format: (state: T) => string
-): void {
-  const note = formatManualSwitchCliNote(response.result.manualSwitch)
-  printResult(response, json, (state) => (note ? `${format(state)}\n${note}` : format(state)))
-  if (json && note) {
-    process.stderr.write(`${note}\n`)
-  }
 }
 
 function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {

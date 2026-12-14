@@ -134,10 +134,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  protected getAutomaticSwitchRuntime() {
-    return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
-  }
+  protected getAutomaticSwitchRuntime = () =>
+    (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   getManualAccountSwitchHandler = () => this.getAutomaticSwitchRuntime().manualSwitch
+  onManualAccountSwitchClientDisconnected = (id: string): void =>
+    this.cachedAutomaticSwitch?.manualSwitch.onClientDisconnected(id)
   protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
     this.cachedAutomaticSwitch?.manualSwitch.notePtyExited(ptyId)

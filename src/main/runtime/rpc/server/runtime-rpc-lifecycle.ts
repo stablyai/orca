@@ -305,17 +305,13 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         connectionLog.record('disconnected', socket)
         if (!hasOtherConnections) {
           this.runtime.onClientDisconnected(socket.device.deviceId)
-          this.runtime
-            .getManualAccountSwitchHandler?.()
-            .onClientDisconnected(socket.device.deviceId)
+          this.runtime.onManualAccountSwitchClientDisconnected?.(socket.device.deviceId)
           if (socket.device.clientId !== socket.device.deviceId) {
             this.runtime.onClientDisconnected(socket.device.clientId)
-            this.runtime
-              .getManualAccountSwitchHandler?.()
-              .onClientDisconnected(socket.device.clientId)
+            this.runtime.onManualAccountSwitchClientDisconnected?.(socket.device.clientId)
           }
         }
-        this.runtime.getManualAccountSwitchHandler?.().onClientDisconnected(socket.connectionId)
+        this.runtime.onManualAccountSwitchClientDisconnected?.(socket.connectionId)
       },
       // Relay handles authorization upstream; only direct failures prompt local re-pairing.
       onUnpairedDeviceAuthFailure: (metadata) => {

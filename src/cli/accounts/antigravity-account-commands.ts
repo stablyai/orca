@@ -9,8 +9,7 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { formatAntigravityAccounts } from './account-list-format'
-import { printAccountSelectResult } from './account-selection'
+import { formatAntigravityAccounts, printAccountSelectResult } from './account-list-format'
 import { getWslAccountTarget } from './account-wsl-location'
 
 async function supportsAntigravityAccounts({ client }: HandlerContext): Promise<boolean> {

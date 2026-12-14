@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { ManualAccountSwitchResult } from '../../shared/agent-accounts/manual-account-switch-types'
-import { formatManualSwitchCliNote, printAccountSelectResult } from './account-selection'
+import { formatManualSwitchCliNote, printAccountSelectResult } from './account-list-format'
 
 function makeManualSwitch(
   overrides: Partial<ManualAccountSwitchResult> = {}
