@@ -21,15 +21,17 @@ export type ManagedDataTerminalRuntime = Pick<
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
-/** Profiles keep a conversation's login and history in one store, so a limited pane never moves:
- *  its limit only starts the switch, and new terminals launch on the next profile. */
+/** Shared OpenCode 2 panes resume the same session on the next saved account; legacy per-profile
+ *  panes and panes without a session ID keep `cannotFollow` so they stay on their launch store. */
 export function createManagedDataAutomaticTerminalAdapter(
   provider: ManagedDataAccountProvider,
   agents: readonly TuiAgent[],
   limit: (row: AgentStatusIpcPayload, now: number) => AutomaticSwitchTerminalLimit | null,
   rt: ManagedDataTerminalRuntime,
-  service: () => Pick<ManagedDataAccountService, 'list' | 'onChanged'>
+  service: () => Pick<ManagedDataAccountService, 'list' | 'onChanged'> &
+    Partial<Pick<ManagedDataAccountService, 'snapshot'>>
 ): AutomaticSwitchTerminalAdapter {
+  const resumes = provider === 'opencode'
   const paneOf = (pty: RuntimePtyWorktreeRecord): AutomaticSwitchTerminalPane | null => {
     const paneKey = rt.paneOfPty(pty).paneKey
     if (!isLocalLivePty(pty) || isRemoteRuntimePtyId(pty.ptyId) || !paneKey) {
@@ -42,37 +44,30 @@ export function createManagedDataAutomaticTerminalAdapter(
     if (!row || !agent || row.structuredHost) {
       return null
     }
+    const session = normalizeAgentProviderSession(row.providerSession) ?? null
+    const profile = managedDataPaneProfile(pty.ptyId)
+    const cannotFollow =
+      !resumes || !session || !(profile?.provider === provider && profile.shared === true)
     return {
       agent,
       pty,
       paneKey,
-      session: normalizeAgentProviderSession(row.providerSession) ?? null,
-      cannotFollow: true
+      session,
+      ...(cannotFollow ? { cannotFollow: true } : {})
     }
   }
-  // The profile list is a file read; reread it only after the service reports a change.
-  let watched: ReturnType<typeof service> | undefined
-  let active: { id: string | null } | undefined
   const hostAccount = () => {
     const current = service()
-    if (current !== watched) {
-      watched = current
-      active = undefined
-      current.onChanged(() => {
-        active = undefined
-      })
-    }
-    // Boxed so the user's own store (null) stays cached too.
-    active ??= { id: current.list(provider).activeAccountId }
-    return active.id
+    return (current.snapshot ? current.snapshot(provider) : current.list(provider)).activeAccountId
   }
   return {
     agents,
-    resumes: false,
-    staysOnLaunchProfile: true,
+    resumes,
+    ...(resumes ? {} : { staysOnLaunchProfile: true as const }),
     limit,
     hostAccount,
-    isAccountSpent: () => false,
+    isAccountSpent: (accountId, cooldowns, now) =>
+      resumes && accountId !== null && (cooldowns?.[accountId] ?? 0) > now,
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       return pty ? paneOf(pty) : null

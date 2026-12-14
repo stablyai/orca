@@ -15,6 +15,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
+import { managedDataPaneRestartEnv } from '../../../../shared/agent-launch/environment/managed-data-account-resume'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
@@ -206,7 +207,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           undefined,
           {
             command: resume.command,
-            env: resume.env,
+            env: managedDataPaneRestartEnv(session.agent, session.useSelectedAccount, resume.env),
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {

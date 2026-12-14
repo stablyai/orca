@@ -176,13 +176,20 @@ export function sharedOpenCodeSwitchResult(
   if (provider !== 'opencode' || !continueEnabled || !isSharedOpenCodeAccount(destination)) {
     return undefined
   }
-  const ok = cuts.filter(
-    (c) =>
-      !c.subject &&
+  const ok = cuts.filter((c) => {
+    if (c.subject) {
+      return (
+        c.subject.resumes === true &&
+        (!modelIntegration('opencode', c.subject.model) ||
+          destination.integrations.includes(modelIntegration('opencode', c.subject.model)!))
+      )
+    }
+    return (
       isSharedOpenCodeAccountHome(c.home) &&
       (!modelIntegration('opencode', c.record?.options?.model) ||
         destination.integrations.includes(modelIntegration('opencode', c.record?.options?.model)!))
-  )
+    )
+  })
   if (ok.length === 0) {
     return undefined
   }
