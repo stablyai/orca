@@ -12,12 +12,13 @@ const PANES: Record<string, string> = {
 
 describe('a reply names the message it answers', () => {
   let db: OrchestrationDb
+  let runtime: OrcaRuntimeService
   let dispatcher: RpcDispatcher
   let requests = 0
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
-    const runtime = new OrcaRuntimeService(null)
+    runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
     vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => PANES[h] ?? null)
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((h) => PANES[h] ?? null)
@@ -64,5 +65,76 @@ describe('a reply names the message it answers', () => {
       ['5173', first.id, second.id],
       ['main', first.id, first.id]
     ])
+  })
+
+  it('surfaces recipient_delivery_held warning when replying to a terminal whose delivery is held', async () => {
+    const run = db.createRun({
+      objective: 'Align docs',
+      coordinatorHandle: 'term_lead',
+      coordinatorPaneKey: PANES.term_lead!
+    })
+    const ask = db.insertMessage({
+      from: 'term_lead',
+      to: 'term_helper',
+      subject: 'Align docs',
+      type: 'handoff',
+      runId: run.id
+    })
+    vi.spyOn(runtime, 'readTerminalMailHold').mockReturnValue({
+      kind: 'unverified',
+      terminal: 'term_lead'
+    })
+    vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+      cliCommand: 'orca',
+      runsOnNativeWindows: false
+    })
+
+    const res = await reply(ask.id, 'Aligned in PR #891')
+    expect(res).toMatchObject({
+      ok: true,
+      result: {
+        warnings: expect.arrayContaining([
+          expect.objectContaining({
+            code: 'recipient_delivery_held',
+            recipient: `run:${run.id}`,
+            message: expect.stringContaining("Orca can't notify the agent in term_lead")
+          })
+        ])
+      }
+    })
+  })
+
+  it('omits recipient_delivery_held warning when a waiting check consumes the reply', async () => {
+    const run = db.createRun({
+      objective: 'Align docs',
+      coordinatorHandle: 'term_lead',
+      coordinatorPaneKey: PANES.term_lead!
+    })
+    const ask = db.insertMessage({
+      from: 'term_lead',
+      to: 'term_helper',
+      subject: 'Align docs',
+      type: 'handoff',
+      runId: run.id
+    })
+    vi.spyOn(runtime, 'hasMessageWaiterFor').mockReturnValue(true)
+    const readHold = vi.spyOn(runtime, 'readTerminalMailHold').mockReturnValue({
+      kind: 'unverified',
+      terminal: 'term_lead'
+    })
+
+    const res = await reply(ask.id, 'Aligned in PR #891')
+    expect(res).toMatchObject({ ok: true })
+    expect(readHold).not.toHaveBeenCalled()
+    if (
+      res.ok &&
+      typeof res.result === 'object' &&
+      res.result !== null &&
+      'warnings' in res.result
+    ) {
+      expect(res.result.warnings).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'recipient_delivery_held' })])
+      )
+    }
   })
 })

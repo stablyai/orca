@@ -278,6 +278,12 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       if (!isCurrent()) {
         return
       }
+      // Retain the foreground agent we just proved so non-launched panes do not lose identity
+      // before an idle/working title transition runs a separate refresh.
+      if (agent && !pty.launchAgent && pty.foregroundAgent !== agent) {
+        pty.foregroundAgent = agent
+        this.touchMobileSessionSnapshotsForPty(ptyId)
+      }
       if (proven) {
         pty.commandPaint?.vouchRetainedPaint()
       }
