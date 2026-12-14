@@ -262,7 +262,9 @@ export async function spawnAcpStructuredConnection(input: {
               }
             } else {
               const connect =
-                preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
+                preflighted && spawning.release === launch.release
+                  ? preflighted
+                  : await acpLaunchConnect(deps, spawning, closedBeforeSpawn)
               opened = shared.connecting(connect)(
                 { ...processLaunch, args: spawning.args, cwd },
                 connectionOptions

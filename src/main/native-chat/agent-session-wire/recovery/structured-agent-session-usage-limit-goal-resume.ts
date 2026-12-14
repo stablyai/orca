@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -103,7 +104,9 @@ function continueTurnRuns(
             } else {
               const turn = await reads.newestTurn()
               const userIds = new Set(
-                [continueId, sub.providerItemId].filter((v): v is string => Boolean(v))
+                [agentJournalSubmissionKey(continueId), continueId, sub.providerItemId].filter(
+                  (v): v is string => Boolean(v)
+                )
               )
               const matches =
                 turn !== null &&
@@ -116,11 +119,7 @@ function continueTurnRuns(
                   return finish(true)
                 }
                 if (turn.state === 'completed') {
-                  return finish(
-                    turn.outcome !== 'failure' &&
-                      turn.outcome !== 'cancellation' &&
-                      turn.outcome !== 'superseded'
-                  )
+                  return finish(turn.outcome === 'success')
                 }
                 return finish(false)
               }
