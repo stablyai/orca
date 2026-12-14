@@ -110,6 +110,11 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await expect(editor(0)).toHaveText('First workspace draft')
   await expect(editor(1)).toHaveText('Second workspace draft')
   await editor(2).fill('Folder workspace draft')
+  // Three equal columns can land on fractional pixels. A click must keep the default sizes.
+  await split.getByRole('button', { name: 'Show chats side by side' }).click()
+  await split.getByRole('separator', { name: 'Resize chat column 1' }).click()
+  await expect(split.getByRole('button', { name: 'Reset chat sizes' })).toBeDisabled()
+  await split.getByRole('button', { name: 'Arrange chats in a grid' }).click()
   await row(3).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add chat to split view', exact: true }).click()
   await expect(chats).toHaveCount(4)
