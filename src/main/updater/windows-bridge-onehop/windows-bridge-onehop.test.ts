@@ -9,7 +9,8 @@ import {
   readPreBridgeUpdateOrigin,
   readWindowsUpdateOrigin,
   WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
-  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS,
+  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS,
+  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
   WINDOWS_BRIDGE_ONEHOP_ENABLED,
   WINDOWS_BRIDGE_ONEHOP_ENV,
   WINDOWS_SIGNING_BRIDGE_FLOOR,
@@ -35,6 +36,7 @@ async function makeTempDir(): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.useRealTimers()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
     if (dir) {
@@ -104,29 +106,19 @@ class FakeAutoUpdater extends EventEmitter implements OneHopAutoUpdater<FakeToke
 
 function makeFakeWindow(): {
   handle: FinishingUpdateWindowHandle
-  triggerUserClose: () => void
   progress: { detail: string; percent: number | null }[]
   closedQuietly: () => boolean
 } {
-  let listener: (() => void) | null = null
   let closedQuietly = false
   const progress: { detail: string; percent: number | null }[] = []
   return {
     progress,
     closedQuietly: () => closedQuietly,
-    triggerUserClose: () => listener?.(),
     handle: {
       show: vi.fn(),
       setProgress: (detail, percent) => progress.push({ detail, percent }),
-      onUserClosed: (cb) => {
-        listener = cb
-      },
-      clearUserClosedListener: () => {
-        listener = null
-      },
       closeQuietly: () => {
         closedQuietly = true
-        listener = null
       }
     }
   }
@@ -187,7 +179,8 @@ function makeRunnerHarness(overrides: Partial<OneHopRunnerDeps<FakeToken>> = {})
       return () => beforeQuitListeners.delete(cb)
     },
     checkTimeoutMs: 5_000,
-    downloadTimeoutMs: 5_000,
+    downloadStallTimeoutMs: 5_000,
+    downloadMaxDurationMs: 60_000,
     checkWindowDelayMs: 5,
     installHandoffTimeoutMs: 100,
     ...overrides
@@ -206,11 +199,11 @@ function makeRunnerHarness(overrides: Partial<OneHopRunnerDeps<FakeToken>> = {})
 }
 
 describe('Windows bridge one-hop config & pre-gate', () => {
-  it('honors env kill-switch and split check/download timeout constants', () => {
+  it('honors env kill-switch and check/stall/ceiling timeout constants', () => {
     expect(WINDOWS_BRIDGE_ONEHOP_ENABLED).toBe(true)
-    expect(WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS).toBeLessThan(
-      WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS
-    )
+    expect(WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS).toBe(15_000)
+    expect(WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS).toBe(30_000)
+    expect(WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS).toBe(10 * 60_000)
     expect(isWindowsBridgeOneHopEnabled({})).toBe(true)
     expect(isWindowsBridgeOneHopEnabled({ [WINDOWS_BRIDGE_ONEHOP_ENV]: '0' })).toBe(false)
     expect(isWindowsBridgeOneHopEnabled({ [WINDOWS_BRIDGE_ONEHOP_ENV]: 'false' })).toBe(false)
@@ -359,26 +352,93 @@ describe('runWindowsBridgeOneHop', () => {
     }
   })
 
-  it('uses separate check and download timeouts and fails open cleanly on both', async () => {
-    const checkHung = makeRunnerHarness({ checkTimeoutMs: 25, downloadTimeoutMs: 5_000 })
-    checkHung.updater.checkForUpdatesImpl = () => new Promise(() => {})
-    expect(await runWindowsBridgeOneHop(checkHung.deps)).toEqual({
-      action: 'continue',
-      reason: 'timeout'
+  it('allows steady-slow downloads past 2 min, times out on 30 s stall, and enforces 10 min ceiling and 15 s check cap', async () => {
+    vi.useFakeTimers()
+
+    // 1. Hung check fails open at 15 s check cap.
+    const checkHung = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
     })
+    checkHung.updater.checkForUpdatesImpl = () => new Promise(() => {})
+    const checkPromise = runWindowsBridgeOneHop(checkHung.deps)
+    await vi.advanceTimersByTimeAsync(WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS)
+    expect(await checkPromise).toEqual({ action: 'continue', reason: 'timeout' })
     expect(checkHung.updater.quitAndInstallCalls).toHaveLength(0)
 
-    const downloadHung = makeRunnerHarness({ checkTimeoutMs: 5_000, downloadTimeoutMs: 25 })
-    downloadHung.updater.downloadUpdateImpl = () => new Promise(() => {})
-    expect(await runWindowsBridgeOneHop(downloadHung.deps)).toEqual({
-      action: 'continue',
-      reason: 'timeout'
+    // 2. Steady-slow download taking 3 min (> 2 min) with progress every 15 s completes without timing out.
+    const slowSteady = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
     })
-    expect(downloadHung.token.cancel).toHaveBeenCalledTimes(1)
-    expect(downloadHung.fakeWindow.closedQuietly()).toBe(true)
+    const slowDownload = Promise.withResolvers<string[]>()
+    slowSteady.updater.downloadUpdateImpl = () => slowDownload.promise
+    const slowPromise = runWindowsBridgeOneHop(slowSteady.deps)
+    for (let step = 1; step <= 12; step++) {
+      await vi.advanceTimersByTimeAsync(15_000)
+      slowSteady.updater.emit('download-progress', {
+        percent: Math.round((step / 12) * 99),
+        total: 120_000_000,
+        transferred: step * 10_000_000
+      })
+    }
+    expect(slowSteady.token.cancel).not.toHaveBeenCalled()
+    slowDownload.resolve(['C:\\tmp\\orca.exe'])
+    expect(await slowPromise).toEqual({ action: 'installing', targetVersion: '1.4.308' })
+    expect(slowSteady.updater.quitAndInstallCalls).toEqual([[false, true]])
+
+    // 3. Stalled download (no bytes advancing for 30 s, even with duplicate unchanged progress ticks) times out.
+    const stalled = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
+    })
+    stalled.updater.downloadUpdateImpl = () => new Promise(() => {})
+    const stalledPromise = runWindowsBridgeOneHop(stalled.deps)
+    await vi.advanceTimersByTimeAsync(5_000)
+    stalled.updater.emit('download-progress', {
+      percent: 1,
+      total: 10_000_000,
+      transferred: 65_536
+    })
+    await vi.advanceTimersByTimeAsync(20_000)
+    // Duplicate unchanged transferred count must not reset the stall timer.
+    stalled.updater.emit('download-progress', {
+      percent: 1,
+      total: 10_000_000,
+      transferred: 65_536
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await stalledPromise).toEqual({ action: 'continue', reason: 'timeout' })
+    expect(stalled.token.cancel).toHaveBeenCalledTimes(1)
+    expect(stalled.fakeWindow.closedQuietly()).toBe(true)
+
+    // 4. Overall 10 min ceiling still applies even if bytes keep trickling every 15 s.
+    const ceiling = makeRunnerHarness({
+      checkTimeoutMs: WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
+      downloadStallTimeoutMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+      downloadMaxDurationMs: WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
+    })
+    ceiling.updater.downloadUpdateImpl = () => new Promise(() => {})
+    const ceilingPromise = runWindowsBridgeOneHop(ceiling.deps)
+    let bytes = 0
+    for (let step = 0; step < 41; step++) {
+      await vi.advanceTimersByTimeAsync(15_000)
+      bytes += 1_000
+      ceiling.updater.emit('download-progress', {
+        percent: Math.min(99, step),
+        total: 100_000_000,
+        transferred: bytes
+      })
+    }
+    expect(await ceilingPromise).toEqual({ action: 'continue', reason: 'timeout' })
+    expect(ceiling.token.cancel).toHaveBeenCalledTimes(1)
+    expect(ceiling.fakeWindow.closedQuietly()).toBe(true)
   })
 
-  it('fails open on offline, signature failure, user close, failed handoff, and unwritable state', async () => {
+  it('fails open on offline, signature failure, failed handoff, and unwritable state', async () => {
     const offline = makeRunnerHarness({
       resolveFeed: async () => {
         throw new Error('ENOTFOUND')
@@ -397,17 +457,6 @@ describe('runWindowsBridgeOneHop', () => {
       action: 'continue',
       reason: 'download-failed'
     })
-
-    const userClose = makeRunnerHarness()
-    userClose.updater.downloadUpdateImpl = () =>
-      new Promise(() => {
-        queueMicrotask(() => userClose.fakeWindow.triggerUserClose())
-      })
-    expect(await runWindowsBridgeOneHop(userClose.deps)).toEqual({
-      action: 'continue',
-      reason: 'user-closed'
-    })
-    expect(userClose.token.cancel).toHaveBeenCalledTimes(1)
 
     const handoffFail = makeRunnerHarness({ installHandoffTimeoutMs: 25 })
     handoffFail.updater.quitAndInstallImpl = () => {}

@@ -63,7 +63,7 @@ export type OneHopAutoUpdater<
   on: {
     (
       event: 'download-progress',
-      listener: (progress: { percent: number; total?: number }) => void
+      listener: (progress: { percent: number; total?: number; transferred?: number }) => void
     ): unknown
     (event: 'error', listener: (error: Error) => void): unknown
     (event: 'login', listener: OneHopProxyLoginListener): unknown
@@ -71,7 +71,7 @@ export type OneHopAutoUpdater<
   off: {
     (
       event: 'download-progress',
-      listener: (progress: { percent: number; total?: number }) => void
+      listener: (progress: { percent: number; total?: number; transferred?: number }) => void
     ): unknown
     (event: 'error', listener: (error: Error) => void): unknown
     (event: 'login', listener: OneHopProxyLoginListener): unknown
@@ -83,7 +83,6 @@ export type WindowsBridgeOneHopOutcome =
   | 'offline-or-unavailable'
   | 'download-failed'
   | 'timeout'
-  | 'user-closed'
   | 'install-failed'
   | 'error'
 

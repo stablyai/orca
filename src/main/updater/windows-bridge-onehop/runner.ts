@@ -1,15 +1,15 @@
-import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
-import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import type { ResolvedDefaultReleaseFeed } from '../releases/resolve-default-release-feed'
-import type { TeamUpdatePolicy } from '../releases/updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 import {
+  createDownloadProgressTracker,
   errorDetail,
   raceWithSignal,
   WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
   WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS,
-  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS,
-  WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS
+  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS,
+  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS,
+  WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS,
+  type OneHopRunnerDeps
 } from './config'
 import type { FinishingUpdateWindowHandle } from './finishing-window'
 import {
@@ -18,52 +18,21 @@ import {
   validateOneHopUpdateInfo,
   type DefaultOneHopCancellationToken,
   type OneHopAutoUpdater,
-  type OneHopProxyLoginListener,
   type OneHopRunResult,
-  type WindowsBridgeOneHopOutcome,
-  type WindowsBridgeOneHopState
+  type WindowsBridgeOneHopOutcome
 } from './trigger'
 
+export type { OneHopRunnerDeps } from './config'
 export type { OneHopAutoUpdater, OneHopRunResult, WindowsBridgeOneHopOutcome } from './trigger'
-
-export type OneHopRunnerDeps<
-  TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
-> = {
-  arch: string
-  isOrcadSidecar: boolean
-  currentVersion: string
-  originVersion: string | null
-  teamPolicy?: TeamUpdatePolicy
-  automaticUpdateMode: AutomaticUpdateMode
-  readState: () => WindowsBridgeOneHopState | null | Promise<WindowsBridgeOneHopState | null>
-  writeState: (state: WindowsBridgeOneHopState) => boolean | Promise<boolean>
-  prepareProxy: () => Promise<void>
-  resolveFeed: (signal: AbortSignal) => Promise<ResolvedDefaultReleaseFeed>
-  loadAutoUpdater: () => OneHopAutoUpdater<TToken>
-  createUpdaterLogger: () => ElectronAutoUpdater['logger']
-  resolveInstallDirectory: () => string | undefined
-  createFinishingWindow: () => FinishingUpdateWindowHandle
-  setStartupUpdateInstallInProgress: (active: boolean) => void
-  armExitWatchdog: () => void
-  disarmExitWatchdog: () => void
-  subscribeBeforeQuit: (listener: () => void) => () => void
-  onProxyLogin?: OneHopProxyLoginListener
-  recordLifecycle?: (
-    event: string,
-    data?: Record<string, string | number | boolean | null>,
-    options?: { level?: 'info' | 'warn' | 'error'; message?: string }
-  ) => void
-  checkTimeoutMs?: number
-  downloadTimeoutMs?: number
-  checkWindowDelayMs?: number
-  installHandoffTimeoutMs?: number
-}
 
 export async function runWindowsBridgeOneHop<
   TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
 >(deps: OneHopRunnerDeps<TToken>): Promise<OneHopRunResult> {
   const checkTimeoutMs = deps.checkTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS
-  const downloadTimeoutMs = deps.downloadTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS
+  const downloadStallTimeoutMs =
+    deps.downloadStallTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS
+  const downloadMaxDurationMs =
+    deps.downloadMaxDurationMs ?? WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS
   const checkWindowDelayMs = deps.checkWindowDelayMs ?? WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS
   const installHandoffTimeoutMs =
     deps.installHandoffTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS
@@ -97,16 +66,17 @@ export async function runWindowsBridgeOneHop<
   })
 
   const controller = new AbortController()
-  let abortReason: 'timeout' | 'user-closed' | null = null
+  let abortReason: 'timeout' | null = null
   let downloadToken: { cancel: () => void } | null = null
   let finishingWindow: FinishingUpdateWindowHandle | null = null
   const getFinishingWindow = (): FinishingUpdateWindowHandle | null => finishingWindow
   let phaseTimer: ReturnType<typeof setTimeout> | null = null
+  let ceilingTimer: ReturnType<typeof setTimeout> | null = null
   let checkWindowTimer: ReturnType<typeof setTimeout> | null = null
   const unsubscribers: (() => void)[] = []
   let handedOffToInstaller = false
 
-  const abort = (reason: 'timeout' | 'user-closed'): void => {
+  const abort = (reason: 'timeout'): void => {
     if (abortReason !== null) {
       return
     }
@@ -119,22 +89,26 @@ export async function runWindowsBridgeOneHop<
     }
   }
   const armPhaseTimer = (ms: number): void => {
-    if (phaseTimer) {
-      clearTimeout(phaseTimer)
-    }
+    clearTimeout(phaseTimer ?? undefined)
     phaseTimer = setTimeout(() => abort('timeout'), ms)
     phaseTimer.unref?.()
   }
+  const armCeilingTimer = (ms: number): void => {
+    clearTimeout(ceilingTimer ?? undefined)
+    ceilingTimer = setTimeout(() => abort('timeout'), ms)
+    ceilingTimer.unref?.()
+  }
   const clearTimers = (): void => {
     clearTimeout(phaseTimer ?? undefined)
+    clearTimeout(ceilingTimer ?? undefined)
     clearTimeout(checkWindowTimer ?? undefined)
     phaseTimer = null
+    ceilingTimer = null
     checkWindowTimer = null
   }
   const ensureFinishingWindow = (detail: string, percent: number | null): void => {
     if (!finishingWindow) {
       finishingWindow = deps.createFinishingWindow()
-      finishingWindow.onUserClosed(() => abort('user-closed'))
     }
     finishingWindow.setProgress(detail, percent)
     finishingWindow.show()
@@ -250,14 +224,22 @@ export async function runWindowsBridgeOneHop<
     const targetVersion = checkResult.updateInfo.version
 
     clearTimers()
-    armPhaseTimer(downloadTimeoutMs)
+    armPhaseTimer(downloadStallTimeoutMs)
+    armCeilingTimer(downloadMaxDurationMs)
     ensureFinishingWindow('Downloading update, please wait...', null)
-    const progressHandler = (progress: { percent: number; total?: number }): void => {
-      if (
-        !controller.signal.aborted &&
-        !handedOffToInstaller &&
-        Number.isFinite(progress.percent)
-      ) {
+    const didProgressAdvance = createDownloadProgressTracker()
+    const progressHandler = (progress: {
+      percent: number
+      total?: number
+      transferred?: number
+    }): void => {
+      if (controller.signal.aborted || handedOffToInstaller) {
+        return
+      }
+      if (didProgressAdvance(progress)) {
+        armPhaseTimer(downloadStallTimeoutMs)
+      }
+      if (Number.isFinite(progress.percent)) {
         const hasKnownTotal = progress.total === undefined || progress.total > 0
         finishingWindow?.setProgress(
           'Downloading update, please wait...',
@@ -282,7 +264,6 @@ export async function runWindowsBridgeOneHop<
 
     clearTimers()
     handedOffToInstaller = true
-    getFinishingWindow()?.clearUserClosedListener()
     getFinishingWindow()?.setProgress('Installing… Orca will reopen in a moment', null)
     const handoff = await invokeInstallAndAwaitQuit(
       updater,

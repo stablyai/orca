@@ -1,7 +1,18 @@
 // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import type { ElectronAutoUpdater } from '../electron-updater-loader'
+import type { ResolvedDefaultReleaseFeed } from '../releases/resolve-default-release-feed'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
+import type { TeamUpdatePolicy } from '../releases/updater-release-policy'
+import type { FinishingUpdateWindowHandle } from './finishing-window'
+import type {
+  DefaultOneHopCancellationToken,
+  OneHopAutoUpdater,
+  OneHopProxyLoginListener,
+  WindowsBridgeOneHopState
+} from './trigger'
 
 /** First Windows signing-bridge release (PR #63803); earlier installs only trust SignPath and read latest*.yml. */
 export const WINDOWS_SIGNING_BRIDGE_FLOOR = '1.4.307'
@@ -18,8 +29,11 @@ export const WINDOWS_BRIDGE_ONEHOP_MAX_ATTEMPTS = 1
 /** Cap for proxy prep + release feed + checkForUpdates so hung networks fail open quickly. */
 export const WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS = 15_000
 
-/** Cap for downloading and verifying the newer installer before failing open to the bridge app. */
-export const WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS = 120_000
+/** Give up on download if no progress bytes arrive for this long (stall / no-progress timeout). */
+export const WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_STALL_TIMEOUT_MS = 30_000
+
+/** Hard overall ceiling for download + signature verification even if bytes keep trickling in. */
+export const WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_MAX_DURATION_MS = 10 * 60_000
 
 /** Show the finishing window during check only if checking exceeds this delay (avoids flashing when up-to-date/offline). */
 export const WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS = 1_500
@@ -93,4 +107,60 @@ export function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Pro
 
 export function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 200)
+}
+
+export function createDownloadProgressTracker(): (progress: {
+  percent: number
+  transferred?: number
+}) => boolean {
+  let lastTransferred = -1
+  let lastPercent = -1
+  return (progress) => {
+    if (typeof progress.transferred === 'number' && Number.isFinite(progress.transferred)) {
+      if (progress.transferred > lastTransferred) {
+        lastTransferred = progress.transferred
+        return true
+      }
+      return false
+    }
+    if (Number.isFinite(progress.percent) && progress.percent > lastPercent) {
+      lastPercent = progress.percent
+      return true
+    }
+    return false
+  }
+}
+
+export type OneHopRunnerDeps<
+  TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
+> = {
+  arch: string
+  isOrcadSidecar: boolean
+  currentVersion: string
+  originVersion: string | null
+  teamPolicy?: TeamUpdatePolicy
+  automaticUpdateMode: AutomaticUpdateMode
+  readState: () => WindowsBridgeOneHopState | null | Promise<WindowsBridgeOneHopState | null>
+  writeState: (state: WindowsBridgeOneHopState) => boolean | Promise<boolean>
+  prepareProxy: () => Promise<void>
+  resolveFeed: (signal: AbortSignal) => Promise<ResolvedDefaultReleaseFeed>
+  loadAutoUpdater: () => OneHopAutoUpdater<TToken>
+  createUpdaterLogger: () => ElectronAutoUpdater['logger']
+  resolveInstallDirectory: () => string | undefined
+  createFinishingWindow: () => FinishingUpdateWindowHandle
+  setStartupUpdateInstallInProgress: (active: boolean) => void
+  armExitWatchdog: () => void
+  disarmExitWatchdog: () => void
+  subscribeBeforeQuit: (listener: () => void) => () => void
+  onProxyLogin?: OneHopProxyLoginListener
+  recordLifecycle?: (
+    event: string,
+    data?: Record<string, string | number | boolean | null>,
+    options?: { level?: 'info' | 'warn' | 'error'; message?: string }
+  ) => void
+  checkTimeoutMs?: number
+  downloadStallTimeoutMs?: number
+  downloadMaxDurationMs?: number
+  checkWindowDelayMs?: number
+  installHandoffTimeoutMs?: number
 }
