@@ -115,7 +115,12 @@ export function useNativeChatRestartCommand(args: {
           }
         })
         .finally(() => {
-          if (clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted) && isCurrent()) {
+          if (
+            clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted, {
+              keepImages: true
+            }) &&
+            isCurrent()
+          ) {
             setCaret(0)
           }
         })

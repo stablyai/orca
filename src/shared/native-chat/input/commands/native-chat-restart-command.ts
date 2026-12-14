@@ -10,13 +10,16 @@ export function isNativeChatRestartDraft(draft: string): boolean {
   return /^\/restart\s*$/i.test(draft)
 }
 
-/** Orca's row replaces the agent's own `restart`, which is refused under the agent SDK. */
+/** Orca's row replaces the agent's own `restart`, which is refused under the agent SDK.
+ *  An unclassified `restart` stays: it may be a skill, and the picker hides its command row. */
 export function withNativeChatRestartCommands(
   commands: readonly SlashCommandSuggestion[],
   description: string
 ): SlashCommandSuggestion[] {
   return [
     { name: NATIVE_CHAT_RESTART_COMMAND, description, orcaOwned: true },
-    ...commands.filter(({ name }) => name !== NATIVE_CHAT_RESTART_COMMAND)
+    ...commands.filter(
+      ({ name, kindUnspecified }) => name !== NATIVE_CHAT_RESTART_COMMAND || kindUnspecified
+    )
   ]
 }

@@ -259,7 +259,9 @@ export function appendToNativeChatComposerDraft(
 /** Clear only the sent draft’s unchanged portion so late acceptance cannot erase newer typing or attachments. */
 export function clearNativeChatComposerDraftIfUnchanged(
   scopeKey: string,
-  sent: NativeChatComposerDraft
+  sent: NativeChatComposerDraft,
+  /** A host command that never sends images clears only its text, so they stay armed. */
+  options?: { keepImages?: true }
 ): boolean {
   const current = readNativeChatComposerDraft(scopeKey)
   if (
@@ -268,7 +270,11 @@ export function clearNativeChatComposerDraftIfUnchanged(
   ) {
     return false
   }
-  updateNativeChatComposerDraft(scopeKey, { text: '', images: [] }, 'immediate')
+  updateNativeChatComposerDraft(
+    scopeKey,
+    options?.keepImages ? { text: '' } : { text: '', images: [] },
+    'immediate'
+  )
   return true
 }
 
