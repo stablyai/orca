@@ -11,7 +11,25 @@ it('keeps a bot side chat on a chat-capable CLI startable while a terminal conne
     (agent) => agent,
     'codex'
   )
-  const options = buildBotChatLaunchOptions({ id: 'bot' } as Bot, entries)
+  const bot: Bot = {
+    id: 'bot',
+    name: 'Bot',
+    hostId: 'local',
+    folder: 'bot',
+    folderWorkspaceId: 'fw-bot',
+    agent: 'codex',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: 'bot-chat',
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const options = buildBotChatLaunchOptions(bot, entries)
   const [codex] = matchingAgentLaunchOptions(undefined, options, 'codex', true)
   expect(codex).toMatchObject({ row: { kind: 'chat' }, terminalWaiting: false })
   expect(codex?.disabled).toBeFalsy()

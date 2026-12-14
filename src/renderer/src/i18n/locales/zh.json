@@ -32765,7 +32765,6 @@
       "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
       "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。"
     },
-    "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
     "webhooks": {
       "hookCount": "{{count}} 个 Webhook",
       "hookCount_one": "{{count}} 个 Webhook",

@@ -33587,7 +33587,6 @@
       "mentionOwnChats": "Ваши другие чаты",
       "mentionLabelChat": "Упомянут бот: {{name}}, чат"
     },
-    "newChatWithAgent": "Новый чат с {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
       "description": "Главный чат {{name}} начнётся заново на {{agent}}. Текущий разговор останется в истории.",
