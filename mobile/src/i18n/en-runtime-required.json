@@ -936,6 +936,10 @@
     "hostBottomBar": {
       "activeFilters_one": "Workspace options ({{count}} filter active)",
       "activeFilters_other": "Workspace options ({{count}} filters active)"
+    },
+    "workspaceOptionControls": {
+      "selectedGroups_one": "{{count}} group",
+      "selectedGroups_other": "{{count}} groups"
     }
   },
   "mcpServers": {
