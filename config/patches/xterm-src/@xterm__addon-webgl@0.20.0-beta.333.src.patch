@@ -32,7 +32,7 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0
      if (code !== NULL_CELL_CODE && cell.extended.underlineStyle === UnderlineStyle.DOTTED) {
        const lineWidth = Math.max(1, Math.floor(this._optionService.rawOptions.fontSize * this._coreBrowserService.dpr / 15));
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
-index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e553b38dcd6 100644
+index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3c96a30c6d6c39b90ff3bbefc05a47bdf8e6dfe1 100644
 --- a/src/GlyphRenderer.ts
 +++ b/src/GlyphRenderer.ts
 @@ -61,6 +61,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
@@ -61,7 +61,46 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e55
    private _activeBuffer: number = 0;
    private readonly _vertices: IVertices = {
      count: 0,
-@@ -388,6 +391,15 @@ export class GlyphRenderer extends Disposable {
+@@ -225,11 +228,38 @@ export class GlyphRenderer extends Disposable {
+     }
+     if (this._atlas.pageLayoutVersion !== this._lastSeenPageLayoutVersion) {
+       this._lastSeenPageLayoutVersion = this._atlas.pageLayoutVersion;
++      this._rebindMovedPages(this._atlas);
+       return true;
+     }
+     return false;
+   }
+ 
++  private _rebindMovedPages(atlas: ITextureAtlas): void {
++    // Removing merged pages shifts surviving pages left. Their pixels are already on the GPU.
++    const gl = this._gl;
++    const textures = this._atlasTextures;
++    const count = Math.min(atlas.pages.length, this._uploadedTextureCount);
++    for (let i = 0; i < count; i++) {
++      const version = atlas.pages[i].version;
++      if (textures[i].version === version) {
++        continue;
++      }
++      for (let j = i + 1; j < this._uploadedTextureCount; j++) {
++        if (textures[j].version !== version) {
++          continue;
++        }
++        const previous = textures[i];
++        textures[i] = textures[j];
++        textures[j] = previous;
++        gl.activeTexture(gl.TEXTURE0 + i);
++        gl.bindTexture(gl.TEXTURE_2D, textures[i].texture);
++        gl.activeTexture(gl.TEXTURE0 + j);
++        gl.bindTexture(gl.TEXTURE_2D, textures[j].texture);
++        break;
++      }
++    }
++  }
++
+   public updateCell(x: number, y: number, code: number, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
+     // Since this function is called for every cell (`rows*cols`), it must be very optimized. It
+     // should not instantiate any variables unless a new glyph is drawn to the cache where the
+@@ -388,15 +418,27 @@ export class GlyphRenderer extends Disposable {
          this._bindAtlasPageTexture(gl, this._atlas, i);
        }
      }
@@ -77,6 +116,19 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e55
  
      // Draw the viewport
      gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
+   }
+ 
+   public setAtlas(atlas: ITextureAtlas): void {
++    // A grid resize clears the drawing buffer, but keeps the context's textures.
++    if (this._atlas !== atlas) {
++      this.invalidateAtlasTextures();
++    }
+     this._atlas = atlas;
+     this._lastSeenPageLayoutVersion = -1;
+-    this.invalidateAtlasTextures();
+   }
+ 
+   public invalidateAtlasTextures(): void {
 diff --git a/src/RectangleRenderer.ts b/src/RectangleRenderer.ts
 index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871db1bce653 100644
 --- a/src/RectangleRenderer.ts
@@ -147,7 +199,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871d
          this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, terminal.cols, y);
        }
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
-index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810e9434a08 100644
+index bad0be5dade246bc3b0003265e18e8991eb58e9e..6ff580f8290d3e622a04fdc14d1a11115f553f9e 100644
 --- a/src/TextureAtlas.ts
 +++ b/src/TextureAtlas.ts
 @@ -3,6 +3,7 @@
@@ -158,7 +210,27 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
  import { IColorContrastCache } from 'browser/Types';
  import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
  import { tryDrawCustomGlyph } from './customGlyphs/CustomGlyphRasterizer';
-@@ -114,21 +115,26 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -42,7 +43,9 @@ const enum Constants {
+    * is enforced to ensure uploading the texture still finishes in a reasonable amount of time. A
+    * 4096 squared image takes up 16MB of GPU memory.
+    */
+-  FORCED_MAX_TEXTURE_SIZE = 4096
++  FORCED_MAX_TEXTURE_SIZE = 4096,
++  // Several rows of joined text cost 8 MiB at a 16K texture width.
++  INITIAL_OVERFLOW_HEIGHT = 128
+ }
+ 
+ interface ICharAtlasActiveRow {
+@@ -107,28 +110,33 @@ export class TextureAtlas implements ITextureAtlas {
+   public dispose(): void {
+     this._warmUpQueue?.clear();
+     this._tmpCanvas.remove();
+-    for (const page of this.pages) {
+-      page.canvas.remove();
++    for (const page of this._pages) {
++      page.dispose();
+     }
+     this._onAddTextureAtlasCanvas.dispose();
      this._onRemoveTextureAtlasCanvas.dispose();
    }
  
@@ -189,7 +261,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
            this._cacheMap.set(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT, rasterizedGlyph);
          }
        });
-@@ -138,6 +144,12 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -138,13 +146,23 @@ export class TextureAtlas implements ITextureAtlas {
    private _pageLayoutVersion = 0;
    public get pageLayoutVersion(): number { return this._pageLayoutVersion; }
  
@@ -202,16 +274,120 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
    public clearTexture(): void {
      if (this._pages.every(page => page.glyphs.length === 0)) {
        return;
-@@ -164,7 +176,7 @@ export class TextureAtlas implements ITextureAtlas {
+     }
+-    for (const page of this._pages) {
+-      page.clear();
++    // Keep one writable page. Merged or oversized pages would leave blank textures in every pane.
++    if (this._pages.length > 1 || this._overflowSizePage) {
++      this._evictAllPages();
++      this._createNewPage();
++      return;
+     }
++    this._pages[0].clear();
+     this._cacheMap.clear();
+     this._cacheMapCombined.clear();
+     this._didWarmUp = false;
+@@ -163,8 +181,9 @@ export class TextureAtlas implements ITextureAtlas {
+     if (TextureAtlas.maxAtlasPages && this._pages.length >= Math.max(4, TextureAtlas.maxAtlasPages)) {
        // Find the set of the largest 4 images, below the maximum size, with the highest
        // percentages used
++      const maxMergedSize = Math.min(TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE, Constants.FORCED_MAX_TEXTURE_SIZE);
        const pagesBySize = this._pages.filter(e => {
 -        return e.glyphs.length > 0 && e.canvas.width * 2 <= (TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE);
-+        return e.glyphs.length > 0 && e.canvas.width * 2 <= Math.min(TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE, Constants.FORCED_MAX_TEXTURE_SIZE);
++        return e !== this._overflowSizePage && e.glyphs.length > 0 && e.canvas.width * 2 <= maxMergedSize;
        }).sort((a, b) => {
          if (b.canvas.width !== a.canvas.width) {
            return b.canvas.width - a.canvas.width;
-@@ -468,6 +480,36 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -227,7 +246,7 @@ export class TextureAtlas implements ITextureAtlas {
+ 
+   private _mergePages(mergingPages: AtlasPage[], mergedPageIndex: number): AtlasPage {
+     const mergedSize = mergingPages[0].canvas.width * 2;
+-    const mergedPage = new AtlasPage(this._document, mergedSize, mergingPages);
++    const mergedPage = new AtlasPage(this._document, mergedSize, mergedSize, mergingPages);
+     for (const [i, p] of mergingPages.entries()) {
+       const xOffset = i * p.canvas.width % mergedSize;
+       const yOffset = Math.floor(i / 2) * p.canvas.height;
+@@ -243,6 +262,7 @@ export class TextureAtlas implements ITextureAtlas {
+       }
+ 
+       this._onRemoveTextureAtlasCanvas.fire(p.canvas);
++      p.dispose();
+ 
+       // Remove the merging page from active pages if it was there
+       const index = this._activePages.indexOf(p);
+@@ -256,20 +276,69 @@ export class TextureAtlas implements ITextureAtlas {
+   private _deletePage(pageIndex: number): void {
+     this._pages.splice(pageIndex, 1);
+     for (let j = pageIndex; j < this._pages.length; j++) {
++      // Only the sampler index moves. Keep the version tied to the pixels.
+       const adjustingPage = this._pages[j];
+       for (const g of adjustingPage.glyphs) {
+         g.texturePage--;
+       }
+-      adjustingPage.version = ++AtlasPage.nextVersion;
+     }
+   }
+ 
++  private _getOverflowPage(width: number, height: number): AtlasPage {
++    const limit = this._config.deviceMaxTextureSize;
++    let page = this._overflowSizePage;
++    if (page) {
++      const row = page.currentRow;
++      if (row.x + width >= limit) {
++        row.x = 0;
++        row.y += row.height;
++        row.height = 0;
++      }
++      if (row.y + height <= page.canvas.height) {
++        return page;
++      }
++      if (row.y + height > limit) {
++        this._evictAllPages();
++        page = undefined;
++      }
++    } else if (TextureAtlas.maxAtlasPages && this._pages.length >= TextureAtlas.maxAtlasPages) {
++      this._evictAllPages();
++    }
++
++    // Grow vertically as joined runs arrive. A 16K square for one RTL line costs 1 GiB.
++    const bottom = (page?.currentRow.y ?? 0) + height;
++    let nextHeight = page?.canvas.height ?? Constants.INITIAL_OVERFLOW_HEIGHT;
++    while (nextHeight < bottom) {
++      nextHeight *= 2;
++    }
++    const next = new AtlasPage(this._document, limit, Math.min(limit, nextHeight));
++    if (page) {
++      // Preserve texel positions. Only the normalized vertical coordinates change.
++      next.ctx.drawImage(page.canvas, 0, 0);
++      next.currentRow = page.currentRow;
++      for (const glyph of page.glyphs) {
++        glyph.texturePositionClipSpace.y = glyph.texturePosition.y / next.canvas.height;
++        glyph.sizeClipSpace.y = glyph.size.y / next.canvas.height;
++        next.addGlyph(glyph);
++      }
++      this._pages[this._pages.indexOf(page)] = next;
++      this._onRemoveTextureAtlasCanvas.fire(page.canvas);
++      page.dispose();
++    } else {
++      this._pages.push(next);
++    }
++    this._overflowSizePage = next;
++    this._pageLayoutVersion++;
++    this._onAddTextureAtlasCanvas.fire(next.canvas);
++    return next;
++  }
++
+   private _evictAllPages(): void {
+     const startTime = performance.now();
+     const pageCount = this._pages.length;
+     for (const page of this._pages) {
+       this._onRemoveTextureAtlasCanvas.fire(page.canvas);
+-      page.canvas.remove();
++      page.dispose();
+     }
+     this._pages.length = 0;
+     this._activePages.length = 0;
+@@ -468,6 +537,36 @@ export class TextureAtlas implements ITextureAtlas {
      return this._config.colors.contrastCache;
    }
  
@@ -248,7 +424,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
    private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
      const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
  
-@@ -538,7 +580,8 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -538,7 +637,8 @@ export class TextureAtlas implements ITextureAtlas {
      const fontWeight = bold ? this._config.fontWeightBold : this._config.fontWeight;
      const fontStyle = italic ? 'italic' : '';
      this._tmpCtx.font =
@@ -258,6 +434,78 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
      this._tmpCtx.textBaseline = TEXT_BASELINE;
  
      const powerlineGlyph = chars.length === 1 && isPowerlineGlyph(chars.charCodeAt(0));
+@@ -801,6 +901,12 @@ export class TextureAtlas implements ITextureAtlas {
+     let activePage: AtlasPage;
+     let activeRow: ICharAtlasActiveRow;
+     while (true) {
++      if (rasterizedGlyph.size.x > this._textureSize) {
++        activePage = this._getOverflowPage(rasterizedGlyph.size.x, rasterizedGlyph.size.y);
++        activeRow = activePage.currentRow;
++        break;
++      }
++
+       // If there are no active pages (the last smallest 4 were merged), create a new one
+       if (this._activePages.length === 0) {
+         const newPage = this._createNewPage();
+@@ -835,31 +941,6 @@ export class TextureAtlas implements ITextureAtlas {
+         }
+       }
+ 
+-      // Create a new page for oversized glyphs as they come up
+-      if (rasterizedGlyph.size.x > this._textureSize) {
+-        if (!this._overflowSizePage) {
+-          // Make room for the oversized page without exceeding texture capacity.
+-          if (TextureAtlas.maxAtlasPages && this._pages.length >= TextureAtlas.maxAtlasPages) {
+-            this._evictAllPages();
+-          }
+-          this._overflowSizePage = new AtlasPage(this._document, this._config.deviceMaxTextureSize);
+-          this.pages.push(this._overflowSizePage);
+-
+-          // Invalidate renderer models so all texture pages are refreshed.
+-          this._pageLayoutVersion++;
+-          this._onAddTextureAtlasCanvas.fire(this._overflowSizePage.canvas);
+-        }
+-        activePage = this._overflowSizePage;
+-        activeRow = this._overflowSizePage.currentRow;
+-        // Move to next row if necessary
+-        if (activeRow.x + rasterizedGlyph.size.x >= activePage.canvas.width) {
+-          activeRow.x = 0;
+-          activeRow.y += activeRow.height;
+-          activeRow.height = 0;
+-        }
+-        break;
+-      }
+-
+       // Create a new page if too much vertical space would be wasted or there is not enough room
+       // left in the page. The previous active row will become fixed in the process as it now has a
+       // fixed height
+@@ -1104,10 +1185,11 @@ class AtlasPage {
+ 
+   constructor(
+     document: Document,
+-    size: number,
++    width: number,
++    height = width,
+     sourcePages?: AtlasPage[]
+   ) {
+-    this.canvas = createCanvas(document, size, size);
++    this.canvas = createCanvas(document, width, height);
+     // The canvas needs alpha because we use clearColor to convert the background color to alpha.
+     // It might also contain some characters with transparent backgrounds if allowTransparency is
+     // set.
+@@ -1136,6 +1218,12 @@ class AtlasPage {
+     }
+   }
+ 
++  public dispose(): void {
++    this.canvas.remove();
++    // Retired pages can otherwise retain GPU memory until garbage collection.
++    this.canvas.width = 0;
++  }
++
+   public clear(): void {
+     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+     this._glyphs.length = 0;
 diff --git a/src/Types.ts b/src/Types.ts
 index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..0bd283ea7b2bb72d5d3f20b6e7e11e7cc44f283f 100644
 --- a/src/Types.ts
@@ -272,10 +520,20 @@ index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..0bd283ea7b2bb72d5d3f20b6e7e11e7c
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910531547d3 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..08b20a7d6878dee5cc502529acb812d2e4ee3f8c 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
-@@ -327,7 +327,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -130,6 +130,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       // other terminals may share the atlas. Retire it now so no terminal acquires the wiped
+       // atlas from here on, including one opened before the context is restored.
+       retireTerminalAtlas(this._terminal);
++      // Once restored, the new context cannot delete handles from the lost context.
++      this._glyphRenderer.clear();
++      this._rectangleRenderer.clear();
+       // Wait a few seconds to see if the 'webglcontextrestored' event is fired.
+       // If not, dispatch the onContextLoss notification to observers.
+       this._contextRestorationTimeout = setTimeout(() => {
+@@ -327,7 +330,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
        );
      }
      this._charAtlas = atlas;
@@ -284,20 +542,27 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910
      this._glyphRenderer.value?.setAtlas(this._charAtlas);
    }
  
-@@ -397,7 +397,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
-     // page's version, so re-run the update and force a full texture rebind.
-     let merged = false;
+@@ -393,21 +396,39 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       this._updateModel(start, end);
+     }
+ 
+-    // A mid-update atlas page merge invalidates vertex data and may not bump the host
+-    // page's version, so re-run the update and force a full texture rebind.
+-    let merged = false;
++    // A merge invalidates vertex coordinates. Changed pages get unique versions for upload.
      let mergeRetries = 0;
 -    while (this._charAtlas && this._glyphRenderer.value.beginFrame() && mergeRetries++ < Constants.MERGE_RETRY_LIMIT) {
+-      merged = true;
 +    // Test the retry budget before beginFrame: beginFrame latches the page layout version it
 +    // observed, so tripping the limit after consuming it would strand a stale model with no
 +    // later frame able to notice it needs rebuilding.
 +    while (this._charAtlas && mergeRetries++ < Constants.MERGE_RETRY_LIMIT && this._glyphRenderer.value.beginFrame()) {
-       merged = true;
        this._clearModel(true);
        this._updateModel(0, this._terminal.rows - 1);
-@@ -407,7 +410,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
      }
+-    if (merged) {
+-      this._glyphRenderer.value.invalidateAtlasTextures();
+-    }
  
      // Render
 -    this._rectangleRenderer.value.renderBackgrounds();
@@ -326,7 +591,7 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
        this._rectangleRenderer.value.renderCursor();
-@@ -618,6 +642,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -618,6 +639,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
        }
        this._setRowBlinkState(y, rowHasBlinkingCells);
      }

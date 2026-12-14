@@ -3,6 +3,7 @@ import type { JiraProject } from '../../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   jiraListProjectsForTarget,
   jiraStatusForTarget
@@ -41,7 +42,7 @@ export function useJiraProjectInventory(source: JiraProjectInventorySource, enab
             source,
             connected: false,
             projects: [],
-            error: error instanceof Error ? error.message : String(error)
+            error: readIpcErrorDetail(error) ?? String(error)
           })
         }
       })

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { NativeChatApprovalCard } from '../native-chat/prompts/NativeChatApprovalCard'
 import { NativeChatStructuredQuestionCard } from '../native-chat/prompts/NativeChatStructuredQuestionCard'
 import { chatApprovalFromJournal } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { sayNativeChatApprovalTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { agentSessionPromptQuestions } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { useStructuredPromptResponseHold } from '../native-chat/prompts/use-structured-prompt-response-hold'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -81,7 +82,7 @@ function Request({ session }: { session: BotGroupSession }): React.JSX.Element |
   if (prompt.body.kind === 'approval') {
     return (
       <NativeChatApprovalCard
-        approval={chatApprovalFromJournal(prompt.body)}
+        approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
         onChoose={(optionId) => void hold.respond(prompt, { kind: 'option', optionId })}
         isSubmitting={hold.holds(prompt)}
         onCancel={cancel}

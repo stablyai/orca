@@ -160,6 +160,7 @@ export function useSourceControlPanelModel() {
     handleContinueRebase,
     handleCreatePullRequest,
     handleStageAllPrimary,
+    hostedReviewCreation: actionModel.createReviewEligibility,
     isCreatePrIntentInFlight,
     isCreatingPr,
     primaryAction: actionModel.primaryAction,

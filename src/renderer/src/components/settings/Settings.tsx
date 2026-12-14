@@ -2,6 +2,7 @@ import { useSettingsStoreModel } from './page/use-settings-store-model'
 import { useSettingsInteractionController } from './page/use-settings-interaction-controller'
 import { useSettingsPageEffects } from './page/use-settings-page-effects'
 import { useSettingsNavigationModel } from './navigation/use-settings-navigation-model'
+import { isHostsSubPageUnavailable } from './page/settings-project-subpage-availability'
 import { useSettingsTerminalModel } from './page/use-settings-terminal-model'
 import { useSettingsRepoScrollEffects } from './navigation/use-settings-repo-scroll-effects'
 import { buildSettingsViewModel, useSettingsNavigationActions } from './page/settings-view-model'
@@ -27,6 +28,18 @@ function Settings(): React.JSX.Element {
   }
 
   const view = buildSettingsViewModel(model, navigation, t)
+  if (
+    isHostsSubPageUnavailable({
+      projectSubPage: model.projectSubPage,
+      activeSectionId: model.activeSectionId,
+      pendingSectionId: interactions.pendingNavSectionRef.current,
+      activeProject: view.activeProject,
+      activeCheckout: view.activeCheckout,
+      repos: model.repos
+    })
+  ) {
+    model.setProjectSubPage(null)
+  }
   const context: SettingsRenderContext = {
     model: model as LoadedSettingsStoreModel,
     interactions,

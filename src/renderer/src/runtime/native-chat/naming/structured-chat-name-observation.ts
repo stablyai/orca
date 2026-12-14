@@ -1,3 +1,4 @@
+import { ownerInputs } from '@/components/native-chat/session/status/structured-agent-session-tab-owner-cache'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
 import { shallow } from '@/store/shallow'
@@ -120,7 +121,7 @@ function observe(): () => void {
     }
     notice()
   }
-  const stopStore = useAppStore.subscribe((state, previous) => {
+  const stopStore = useAppStore.subscribeKeys(ownerInputs, (state, previous) => {
     if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
       !sameStructuredAgentSessionOwnerInputs(state, previous)
