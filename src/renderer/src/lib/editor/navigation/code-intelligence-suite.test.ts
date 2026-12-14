@@ -510,6 +510,25 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'f:property'
     ])
   })
+
+  it('lists Rust trait associated types in the document outline', async () => {
+    const src = [
+      'trait Store {',
+      '    type Item;',
+      '    type Output: Clone;',
+      '    fn get(&self) -> Self::Item;',
+      '}',
+      ''
+    ].join('\n')
+    await expect(
+      findAllDefinitionsInText('rust', src).then((symbols) =>
+        symbols.map((s) => `${s.name}:${s.kind}`)
+      )
+    ).resolves.toEqual(['Store:interface', 'Item:type', 'Output:type', 'get:method'])
+    expect(await findDefinitionsInText('rust', src, 'Item')).toEqual([
+      { line: 2, column: 10, endLine: 2, endColumn: 14 }
+    ])
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {
