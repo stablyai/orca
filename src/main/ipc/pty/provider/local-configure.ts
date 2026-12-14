@@ -4,6 +4,8 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { ptyWorktreeId } from '../../../providers/local-pty/local-pty-provider-state'
@@ -95,13 +97,21 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const [agentsOnPath, wslHookRelay] = await Promise.all([
+    const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
       agentStatusHooksEnabled
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
       ctx?.isWsl === true && agentStatusHooksEnabled
         ? loadWslHookRelayManager()
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      agentStatusHooksEnabled && claudeEnabled
+        ? isClaudeSideloadingRefused({
+            configDir:
+              baseEnv.CLAUDE_CONFIG_DIR ?? ptySettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+            env: { ...process.env, ...baseEnv }
+          })
+        : Promise.resolve(false)
     ])
     const env = await buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
@@ -124,6 +134,7 @@ export function configureLocalPtyProvider(args: {
       agentStatusHooksEnabled,
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
+      claudeSideloadRefused,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()

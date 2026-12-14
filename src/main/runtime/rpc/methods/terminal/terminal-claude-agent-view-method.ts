@@ -6,6 +6,7 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { TerminalViewClaudeAgent } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { isClaudeSideloadingRefused } from '../../../../claude/configuration/claude-sideload-policy'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
 import {
   assertTerminalSendExactPtyBinding,
@@ -108,6 +109,13 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             return result.accepted
           }
         })
+        if (view.status === 'unsupported') {
+          const configDir = runtime.requireStore().getSettings().agentDefaultEnv
+            ?.claude?.CLAUDE_CONFIG_DIR
+          if (await isClaudeSideloadingRefused({ configDir })) {
+            return { view: { status: 'unsupported', reason: 'policy-blocked' } }
+          }
+        }
         return { view }
       } catch (error) {
         if (error instanceof Error && error.message === 'terminal_guard_permission') {
