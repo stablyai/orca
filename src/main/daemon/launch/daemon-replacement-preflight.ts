@@ -22,8 +22,6 @@ import { killStaleDaemon } from './daemon-stale-kill'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import type { DaemonClient } from '../transport/client/daemon-client'
-import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -48,9 +46,8 @@ type ReplacementPreflightOptions = {
   recoveryDeadlineMs: number
   attributedReason: DaemonReplaceReason | null
   releaseAdoptionClient: () => void
-  takeAdoptionClient?: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult>
+  tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
   launchNonce: string
 }
 
@@ -65,7 +62,6 @@ export async function prepareDaemonReplacement(
     recoveryDeadlineMs,
     attributedReason,
     releaseAdoptionClient,
-    takeAdoptionClient,
     preserveDaemon,
     tryLiveHandover,
     launchNonce
@@ -163,75 +159,66 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        // Reuse the connected adoption client for shutdownIfIdle so disconnecting it first
-        // cannot trigger idle self-retirement before cleanupDaemonForProtocol connects.
-        const adoptionClientForIdleCleanup = takeAdoptionClient?.() ?? undefined
-        if (!adoptionClientForIdleCleanup) {
-          releaseAdoptionClient()
-        }
-        const incumbentPid =
-          adoptionClientForIdleCleanup?.getDaemonIdentity()?.pid ?? pidRecord?.pid
+        // Code freshness must not cost live PTYs; release our own adoption probe connection first
+        // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
+        releaseAdoptionClient()
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
         const { cleaned } = await cleanupDaemonForProtocol(
           runtimeDir,
           PROTOCOL_VERSION,
-          incumbentPid,
+          undefined,
           {
-            idleOnly: true,
-            ...(adoptionClientForIdleCleanup
-              ? { existingClient: adoptionClientForIdleCleanup }
-              : {}),
-            ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {})
+            idleOnly: true
           }
         )
         if (!cleaned) {
-          const handover = await tryLiveHandover?.({ incumbentPid })
-          if (handover?.status === 'handed-over') {
-            return handover.handle
+          const handedOver = await tryLiveHandover?.()
+          if (handedOver) {
+            return handedOver
           }
-          // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
-          if (handover?.status !== 'incumbent-exited') {
-            console.warn(
-              `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
-            )
-            return preserveDaemon()
-          }
+          console.warn(
+            `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
+          )
+          return preserveDaemon()
         }
         console.warn(
           stalePackagedBundle
             ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
             : '[daemon] Replaced idle daemon launched from a different app path'
         )
-        // Never run unfenced killStaleDaemon() after idle retirement: a concurrent fresh daemon must be adopted, not killed.
-        trackDaemonReplaced(stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
-        return null
-      }
-      const attributionHealth = await getMacDaemonTccAttributionHealth(
-        runtimeDir,
-        socketPath,
-        tokenPath
-      )
-      if (attributionHealth === 'severed') {
-        // Preserve live or unverified sessions; users can explicitly restart from Manage Sessions.
-        const liveSessionCount = await getAliveDaemonSessionCount(
+        pendingReplacement = {
+          reason: stalePackagedBundle ? 'stale_bundle' : 'different_app_path',
+          liveSessionCount: 0
+        }
+        confirmedReplacement = true
+      } else {
+        const attributionHealth = await getMacDaemonTccAttributionHealth(
+          runtimeDir,
           socketPath,
-          tokenPath,
-          recoveryDeadlineMs
+          tokenPath
         )
-        if (liveSessionCount === 0) {
-          console.warn(
-            '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
+        if (attributionHealth === 'severed') {
+          // Preserve live or unverified sessions; users can explicitly restart from Manage Sessions.
+          const liveSessionCount = await getAliveDaemonSessionCount(
+            socketPath,
+            tokenPath,
+            recoveryDeadlineMs
           )
-          pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
-          confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
-            .cleaned
+          if (liveSessionCount === 0) {
+            console.warn(
+              '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
+            )
+            pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
+            confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
+              .cleaned
+          } else {
+            return preserveDaemon()
+          }
         } else {
           return preserveDaemon()
         }
-      } else {
-        return preserveDaemon()
       }
     }
   } else {

@@ -1,5 +1,5 @@
 import { connect } from 'node:net'
-import { lstat } from 'node:fs/promises'
+import { lstatSync } from 'node:fs'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 500
 
@@ -15,18 +15,19 @@ function isMissingFileError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-export async function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
-  let occupiedUnixEntry = false
-  if (process.platform !== 'win32') {
-    try {
-      // lstat sees dangling symlinks that still occupy the endpoint name.
-      await lstat(socketPath)
-      occupiedUnixEntry = true
-    } catch (error) {
-      return isMissingFileError(error) ? 'missing' : 'unknown'
+export function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
+  return new Promise((resolve) => {
+    let occupiedUnixEntry = false
+    if (process.platform !== 'win32') {
+      try {
+        // lstat sees dangling symlinks that still occupy the endpoint name.
+        lstatSync(socketPath)
+        occupiedUnixEntry = true
+      } catch (error) {
+        resolve(isMissingFileError(error) ? 'missing' : 'unknown')
+        return
+      }
     }
-  }
-  return await new Promise((resolve) => {
     const sock = connect({ path: socketPath })
     let settled = false
     const cleanup = (): void => {
