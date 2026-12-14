@@ -43,6 +43,7 @@ export function PluginCatalogLayout({
     >
       <div className="flex flex-wrap items-center gap-2">
         <Tabs
+          className="max-w-full"
           value={filter}
           onValueChange={(value) => {
             if (isPluginCatalogFilter(value)) {
@@ -51,6 +52,7 @@ export function PluginCatalogLayout({
           }}
         >
           <TabsList
+            className="h-auto! max-w-full flex-wrap"
             aria-label={t(
               'auto.components.pluginCatalog.PluginCatalogLayout.filter',
               'Plugin filter'

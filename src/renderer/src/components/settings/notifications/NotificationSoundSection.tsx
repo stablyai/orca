@@ -119,7 +119,11 @@ export function NotificationSoundSection({
         disabled={!notificationsEnabled || isPickingSound}
         onValueChange={(value) => void handleSoundSelect(value as NotificationSoundSelectValue)}
       >
-        <SelectTrigger className="w-full max-w-[360px]" size="sm" aria-labelledby={soundLabelId}>
+        <SelectTrigger
+          className="h-auto! w-full max-w-[360px] text-left whitespace-normal"
+          size="sm"
+          aria-labelledby={soundLabelId}
+        >
           <SelectValue
             placeholder={t(
               'auto.components.settings.NotificationsPane.c258cb96dc',
@@ -127,13 +131,13 @@ export function NotificationSoundSection({
             )}
           />
         </SelectTrigger>
-        <SelectContent align="start" className="w-[--radix-select-trigger-width]">
+        <SelectContent align="start" className="w-(--radix-select-trigger-width)">
           {soundOptions.map((option) => {
             const OptionIcon = option.icon
             return (
               <SelectItem key={option.id} value={option.id}>
                 <OptionIcon className="size-4" />
-                <span className="truncate">{option.title}</span>
+                <span className="line-clamp-3 wrap-anywhere">{option.title}</span>
               </SelectItem>
             )
           })}
@@ -150,7 +154,7 @@ export function NotificationSoundSection({
       </Select>
       {notificationSettings.customSoundPath ? (
         <p
-          className="truncate font-mono text-[11px] text-muted-foreground"
+          className="line-clamp-3 font-mono wrap-anywhere text-[11px] text-muted-foreground"
           title={notificationSettings.customSoundPath}
         >
           {t('auto.components.settings.NotificationsPane.4aa5085cd7', 'Custom:')}{' '}
