@@ -4370,7 +4370,8 @@
         "parentViewFailed": "Claude could not open the parent conversation. Try again in the Claude pane.",
         "childViewFailed": "Claude could not open this agent. Try again in the Claude pane.",
         "parentNavigationSetup": "Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.",
-        "subagentNavigationSetup": "Enable Claude subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.",
+        "subagentNavigationPolicyBlocked": "Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.",
+        "subagentNavigationSetup": "Enable Claude CLI subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.",
         "permissionPrompt": "Answer Claude’s permission prompt before switching agents."
       },
       "wslHostWindowsDriveRefusal": {
@@ -16146,8 +16147,12 @@
           "manualDeleteWarning": "Only do this if no other machine sharing this home runs Orca for this profile."
         },
         "claudeSubagentNavigation": {
-          "title": "Claude subagent navigation",
-          "description": "Open Claude subagents from the sidebar. Adds a shortcut to Claude’s keybindings.json and loads an Orca mod in new Orca panes. Requires Claude 2.1.300+ and status hooks. Turning off removes Orca’s shortcut; shortcuts you delete stay deleted.",
+          "title": "Claude CLI subagent navigation",
+          "description": "Click a Claude CLI subagent in the sidebar to open it in its terminal. Uses a small Orca plugin in Claude CLI terminals only. Turn off to stop loading it.",
+          "helpLabel": "About the Claude plugin",
+          "helpTooltip": "To open subagents from the sidebar, Orca loads a small local plugin in new Claude CLI terminals and adds a shortcut to Claude’s keybindings. Needs Claude 2.1.300+ and Agent status hooks; shortcuts you delete stay deleted.",
+          "policyTitle": "Skipped automatically.",
+          "policyBody": "Your organization’s Claude policy blocks plugins, so Claude CLI starts normally without it.",
           "search": {
             "subagent": "subagent",
             "navigation": "navigation",
