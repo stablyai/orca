@@ -5,12 +5,16 @@ import type {
   ConnectorWeComBotStatus,
   WeComFailureReason
 } from '../../shared/connector-bot-wecom-contract'
+import { WeComBridge } from './wecom-bridge'
 import {
   defaultWeComCredentialStorePath,
   WeComCredentialStore,
   type WeComBotCredential
 } from './wecom-credential-store'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
+
+import { WeComRouter } from './wecom-router'
+import { defaultWeComStateStorePath, WeComStateStore } from './wecom-state-store'
 
 export type { WeComHostServiceDeps } from './wecom-host-service-types'
 import { weComConnectorOn } from './wecom-switch'
@@ -31,9 +35,12 @@ export class WeComHostService {
   private readonly isEnabled: () => boolean
   private readonly now: () => number
   private readonly live = new Map<string, LiveBot>()
+  private readonly stateStore: WeComStateStore
+  private readonly router: WeComRouter
+  private readonly bridge: WeComBridge
   private started = false
   private closed = false
-  /** Frames from the platform, already deduplicated and admitted by the router in the app layer. */
+  /** Frames from the platform, after dedupe and the router's admission: for tests and diagnostics. */
   onInbound?: (wecomBotId: string, reqId: string, body: WeComInboundBody) => void
   onPlatformEvent?: (wecomBotId: string, reqId: string, body: WeComEventBody) => void
 
@@ -44,6 +51,36 @@ export class WeComHostService {
     this.credentialStore =
       deps.credentialStore ??
       new WeComCredentialStore(defaultWeComCredentialStorePath(deps.userDataPath))
+    this.stateStore =
+      deps.stateStore ?? new WeComStateStore(defaultWeComStateStorePath(deps.userDataPath))
+    this.router = new WeComRouter({
+      getCredential: (wecomBotId) => this.live.get(wecomBotId)?.credential ?? null,
+      getBot: (botId) => this.deps.getBots().find((bot) => bot.id === botId) ?? null,
+      onAuthorizedMessage: (routed) => this.bridge.dispatchInbound(routed),
+      sendNotice: async (wecomBotId, reqId, text) => {
+        const client = this.live.get(wecomBotId)?.client
+        if (client) {
+          await client.reply(reqId, { msgtype: 'markdown', markdown: { content: text } })
+        }
+      },
+      onOwnerPaired: (credential, senderUserId) => this.pairOwner(credential, senderUserId),
+      ...(deps.now ? { now: deps.now } : {})
+    })
+    this.bridge = new WeComBridge({
+      seam: () => deps.seam?.() ?? null,
+      host: () => deps.host?.() ?? {},
+      stateStore: this.stateStore,
+      send: async (wecomBotId, reqId, body) => {
+        const client = this.live.get(wecomBotId)?.client
+        if (!client) {
+          throw new Error('wecom_not_connected')
+        }
+        await client.reply(reqId, body)
+      },
+      listBotIds: () => [...this.live.keys()],
+      replyJournal: () => deps.replyJournal?.() ?? null,
+      ...(deps.now ? { now: deps.now } : {})
+    })
   }
 
   async start(): Promise<void> {
@@ -51,9 +88,11 @@ export class WeComHostService {
       return
     }
     this.started = true
-    if (this.isEnabled()) {
-      await this.syncSavedBots()
+    if (!this.isEnabled()) {
+      return
     }
+    await this.stateStore.load()
+    await this.syncSavedBots()
   }
 
   stop(): void {
@@ -63,6 +102,8 @@ export class WeComHostService {
       bot.client.close()
     }
     this.live.clear()
+    this.bridge.stop()
+    this.stateStore.close()
   }
 
   /** Connects every saved bot that still belongs to a bot this host has. */
@@ -112,6 +153,25 @@ export class WeComHostService {
         }
         node.lastInboundMessageAt = this.now()
         this.onInbound?.(credential.wecomBotId, frame.reqId, frame.body)
+        // The platform re-pushes callbacks it did not see answered: answer each one exactly once.
+        if (
+          frame.body.msgid &&
+          !this.stateStore.markMessageSeen(credential.wecomBotId, frame.body.msgid, this.now())
+        ) {
+          return
+        }
+        void this.router
+          .handleMessage({
+            wecomBotId: credential.wecomBotId,
+            reqId: frame.reqId,
+            body: frame.body
+          })
+          .catch((error: unknown) => {
+            console.warn('[wecom] inbound routing failed', {
+              wecomBotId: credential.wecomBotId,
+              reason: error instanceof Error ? error.message : 'unknown'
+            })
+          })
       },
       onEvent: (frame) => {
         const node = this.live.get(credential.wecomBotId)
@@ -149,6 +209,10 @@ export class WeComHostService {
     const existing = this.live.get(wecomBotId)
     this.live.delete(wecomBotId)
     existing?.client.close()
+    // Nothing owed to the old connection may be delivered after it: drop the bindings with it.
+    this.stateStore.purgeBot(wecomBotId)
+    this.router.clearBot(wecomBotId)
+    this.bridge.clearBot(wecomBotId)
     if (options.deleteCredentials) {
       await this.credentialStore.deleteBot(wecomBotId)
     }
@@ -163,6 +227,9 @@ export class WeComHostService {
     for (const wecomBotId of active) {
       this.live.get(wecomBotId)?.client.close()
       this.live.delete(wecomBotId)
+      this.stateStore.purgeBot(wecomBotId)
+      this.router.clearBot(wecomBotId)
+      this.bridge.clearBot(wecomBotId)
     }
     let stored: string[] = []
     try {
@@ -171,6 +238,32 @@ export class WeComHostService {
       this.deps.onStateChanged?.()
     }
     return [...new Set([...active, ...stored])]
+  }
+
+  /** Called after the shared journal fills rows for this connector's bots. */
+  repliesFilled(): void {
+    if (this.isEnabled()) {
+      void this.bridge.drainReplies()
+    }
+  }
+
+  /** The owner's first code makes them the only person this bot answers. */
+  private async pairOwner(credential: WeComBotCredential, senderUserId: string): Promise<void> {
+    const updated = await this.credentialStore.updateBot(credential.wecomBotId, {
+      ownerWecomUserId: senderUserId
+    })
+    const live = this.live.get(credential.wecomBotId)
+    if (updated && live) {
+      live.credential = updated
+    }
+    // A different owner means the previous owner's owed replies must not land: drop them.
+    this.stateStore.purgeBot(credential.wecomBotId)
+    await this.deps.onOwnerPaired?.({
+      wecomBotId: credential.wecomBotId,
+      botId: credential.botId,
+      ownerWecomUserId: senderUserId
+    })
+    this.deps.onStateChanged?.()
   }
 
   getClient(wecomBotId: string): WeComWsClient | null {
@@ -230,6 +323,10 @@ export class WeComHostService {
     live.connectionState = update.state
     live.failureReason =
       update.state === 'failed' || update.state === 'taken_over' ? update.failureReason : undefined
+    if (update.state === 'connected') {
+      // Anything the platform owed this bot while the socket was away goes out now.
+      void this.bridge.drainReplies(wecomBotId)
+    }
     this.deps.onStateChanged?.()
   }
 }

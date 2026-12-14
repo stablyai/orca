@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import { WeComStateStore } from './wecom-state-store'
+
+const BOT = 'wecom-bot-0001'
+const OTHER = 'wecom-bot-0002'
+
+describe('WeComStateStore', () => {
+  it('answers a callback once and forgets it after the dedupe window', () => {
+    const store = new WeComStateStore(':memory:')
+    const now = 1_000_000
+
+    expect(store.markMessageSeen(BOT, 'msg-1', now)).toBe(true)
+    expect(store.markMessageSeen(BOT, 'msg-1', now + 1_000)).toBe(false)
+    // The same id on another bot is that bot's own message.
+    expect(store.markMessageSeen(OTHER, 'msg-1', now)).toBe(true)
+    expect(store.markMessageSeen(BOT, 'msg-1', now + 8 * 24 * 60 * 60 * 1_000)).toBe(true)
+  })
+
+  it('binds a reply to one message and drops it once answered', () => {
+    const store = new WeComStateStore(':memory:')
+    const externalId = `${BOT}:group:wr_group_0001`
+
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId,
+      deliveryId: 'msg-1',
+      reqId: 'callback_msg-1',
+      createdAt: 1
+    })
+    expect(store.getReplyBinding(externalId, 'msg-1')?.reqId).toBe('callback_msg-1')
+    // A different conversation never resolves the same delivery id.
+    expect(store.getReplyBinding(`${BOT}:group:wr_group_0002`, 'msg-1')).toBeNull()
+
+    store.forgetReplyBinding(externalId, 'msg-1')
+    expect(store.getReplyBinding(externalId, 'msg-1')).toBeNull()
+  })
+
+  it("purges one bot without touching another bot's dedupe trail", () => {
+    const store = new WeComStateStore(':memory:')
+    store.markMessageSeen(BOT, 'msg-1', 1_000)
+    store.markMessageSeen(OTHER, 'msg-2', 1_000)
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId: `${BOT}:single:zhangsan`,
+      deliveryId: 'msg-1',
+      reqId: 'callback_msg-1',
+      createdAt: 1_000
+    })
+
+    store.purgeBot(BOT)
+
+    expect(store.getLastInboundMessageAt(BOT)).toBeUndefined()
+    expect(store.getLastInboundMessageAt(OTHER)).toBe(1_000)
+    expect(store.replyBindingsFor(BOT)).toEqual([])
+  })
+
+  it('drops reply bindings older than the platform reply window', () => {
+    const store = new WeComStateStore(':memory:')
+    const dayMs = 24 * 60 * 60 * 1_000
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId: `${BOT}:single:zhangsan`,
+      deliveryId: 'msg-old',
+      reqId: 'callback_old',
+      createdAt: 0
+    })
+
+    store.pruneSeenMessages(dayMs + 1)
+
+    expect(store.getReplyBinding(`${BOT}:single:zhangsan`, 'msg-old')).toBeNull()
+  })
+})

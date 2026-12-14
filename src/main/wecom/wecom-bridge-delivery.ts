@@ -1,0 +1,76 @@
+// Outbound frames for WeCom: the placeholder that meets the reply window, and the answer itself.
+import type { WeComReplyBody } from './wecom-ws-types'
+
+/** Shown while the turn runs; the platform wants a reply within 5 seconds of the callback. */
+export const WECOM_PLACEHOLDER_TEXT = 'Working on it…'
+/** A stream must be finished within 10 minutes of its first frame; leave a minute of margin. */
+export const WECOM_STREAM_FINISH_DEADLINE_MS = 9 * 60 * 1_000
+/** The platform caps a message at 20480 bytes of UTF-8. */
+export const WECOM_REPLY_MAX_BYTES = 20_480
+
+export type WeComReplySender = (
+  wecomBotId: string,
+  reqId: string,
+  body: WeComReplyBody
+) => Promise<void>
+
+/** Keeps an answer inside the platform's byte cap without splitting a character. */
+export function capWeComReplyText(text: string): string {
+  if (Buffer.byteLength(text, 'utf8') <= WECOM_REPLY_MAX_BYTES) {
+    return text
+  }
+  let cut = text
+  while (Buffer.byteLength(cut, 'utf8') > WECOM_REPLY_MAX_BYTES - 3) {
+    cut = cut.slice(0, Math.floor(cut.length * 0.95))
+  }
+  return `${cut}…`
+}
+
+export function weComStreamId(deliveryId: string): string {
+  return `orca-${deliveryId}`
+}
+
+/** Opens the stream that carries this message's answer, so the platform sees a reply in time. */
+export async function openWeComReplyWindow(
+  send: WeComReplySender,
+  params: { wecomBotId: string; reqId: string; deliveryId: string; now: number }
+): Promise<{ streamId: string; accepted: boolean }> {
+  const streamId = weComStreamId(params.deliveryId)
+  try {
+    await send(params.wecomBotId, params.reqId, {
+      msgtype: 'stream',
+      stream: { id: streamId, finish: false, content: WECOM_PLACEHOLDER_TEXT }
+    })
+    return { streamId, accepted: true }
+  } catch (error: unknown) {
+    // A refused placeholder still leaves the answer possible: a plain markdown reply on the same req_id.
+    console.warn('[wecom] placeholder reply refused; the answer will be a message', {
+      wecomBotId: params.wecomBotId,
+      reason: error instanceof Error ? error.message : 'unknown'
+    })
+    return { streamId, accepted: false }
+  }
+}
+
+/** Sends an answer into the callback it belongs to, preferring the stream it already opened. */
+export async function sendWeComAnswer(
+  send: WeComReplySender,
+  params: {
+    wecomBotId: string
+    reqId: string
+    text: string
+    stream?: { id: string; startedAt: number; accepted: boolean }
+    now: number
+  }
+): Promise<void> {
+  const content = capWeComReplyText(params.text)
+  const stream = params.stream
+  if (stream?.accepted && params.now - stream.startedAt < WECOM_STREAM_FINISH_DEADLINE_MS) {
+    await send(params.wecomBotId, params.reqId, {
+      msgtype: 'stream',
+      stream: { id: stream.id, finish: true, content }
+    })
+    return
+  }
+  await send(params.wecomBotId, params.reqId, { msgtype: 'markdown', markdown: { content } })
+}
