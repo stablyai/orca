@@ -89,6 +89,9 @@ export async function findBot(
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json, cwd }) => {
     const seed = await readTextOrFileFlag(flags, cwd, 'seed', false)
+    if (seed !== undefined && !seed.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'The handoff is empty')
+    }
     if (seed !== undefined && seed.length > BOT_NEW_CHAT_SEED_MAX_CHARS) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -100,7 +103,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
-      ...(seed ? { seed } : {})
+      ...(seed !== undefined ? { seed } : {})
     })
     printResult(result, json, () =>
       seed
