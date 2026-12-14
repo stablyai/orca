@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { codexProfileNameFromFileName } from '../../../../shared/agent-launch/startup/codex-profile'
 import { observe } from '../codex-path-observation'
 import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
@@ -23,4 +24,13 @@ export function syncCodexProfilesAndRules(
     link(systemHomePath, targetHome, fileName)
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
+}
+
+/** The profiles `codex --profile` can start from this Codex home, sorted; none when unreadable. */
+export async function listCodexProfileNames(homePath: string): Promise<string[]> {
+  const fileNames = await readdir(homePath).catch(() => [])
+  return fileNames
+    .map(codexProfileNameFromFileName)
+    .filter((name): name is string => name !== null)
+    .sort()
 }

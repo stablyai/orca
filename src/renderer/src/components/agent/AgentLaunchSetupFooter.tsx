@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
+import { AgentLaunchCodexProfileRow } from './AgentLaunchCodexProfileRow'
 import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
 import {
   agentPickerButtonOrder,
@@ -102,19 +103,28 @@ export function AgentLaunchSurfaceButtons({
 
 /** The optional first prompt and the Launch buttons, which send whatever it holds. */
 export function AgentLaunchSetupFooter({
-  entry,
+  entry: pickedEntry,
+  draft,
+  onEdit,
   ref,
   disabled,
   terminalBlocked,
   onLaunch
 }: {
   entry: AgentPickerEntry
+  draft?: AgentPickerDraft
+  onEdit?: (edit: AgentPickerEdit) => void
   ref?: Ref<AgentLaunchSetupFooterHandle>
   disabled?: boolean
   terminalBlocked?: boolean
   onLaunch: (surface: AgentPickerSurface, prompt?: string) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
+  // A Codex profile applies only to a terminal, so this launch offers only that.
+  const entry: AgentPickerEntry =
+    draft?.codexProfile && pickedEntry.surfaces.includes('terminal')
+      ? { ...pickedEntry, surfaces: ['terminal'], defaultSurface: 'terminal' }
+      : pickedEntry
   const composer = useRef<NativeChatComposerHandle>(null)
   // A launch asked for while the lazy composer is still loading; it submits on mount.
   const pendingLaunch = useRef(false)
@@ -127,7 +137,8 @@ export function AgentLaunchSetupFooter({
   }, [])
   // Enter launches the default way; a Launch button names its own before it submits the prompt.
   const surface = useRef(entry.defaultSurface)
-  const launch = (next: AgentPickerSurface): void => {
+  const launch = (requested: AgentPickerSurface): void => {
+    const next = entry.surfaces.includes(requested) ? requested : entry.defaultSurface
     if (disabled || (next === 'terminal' && terminalBlocked)) {
       return
     }
@@ -143,6 +154,11 @@ export function AgentLaunchSetupFooter({
   useImperativeHandle(ref, () => ({ launch }))
   return (
     <>
+      {draft && onEdit ? (
+        <div className="shrink-0 px-2.5 py-1.5 empty:hidden">
+          <AgentLaunchCodexProfileRow entry={pickedEntry} draft={draft} onEdit={onEdit} />
+        </div>
+      ) : null}
       <div
         className="border-t border-border px-3 pt-3 pb-2"
         onKeyDownCapture={(event) => {

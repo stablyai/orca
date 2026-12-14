@@ -29982,7 +29982,10 @@
     "openAsTerminal": "Open as terminal",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "codexProfile": "Profile",
+    "codexProfileDescription": "Codex config profile for this tab. A profile opens Codex as a terminal.",
+    "codexNoProfile": "No profile"
   },
   "automations": {
     "externalManagers": {

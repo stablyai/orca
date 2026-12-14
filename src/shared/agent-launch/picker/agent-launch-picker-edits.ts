@@ -27,6 +27,7 @@ export type AgentPickerEdit =
   | { kind: 'arguments'; text: string; model?: string }
   | { kind: 'accept-arguments' }
   | { kind: 'remove-chip'; key: string; model?: string }
+  | { kind: 'codex-profile'; value: string | undefined }
 
 /** Accept the latest complete buffer once; earlier keystrokes have no semantic receipt. */
 export function acceptAgentPickerArguments(
@@ -145,6 +146,10 @@ export function applyAgentPickerEdit(
   draft: AgentPickerDraft,
   edit: AgentPickerEdit
 ): AgentPickerDraft {
+  if (edit.kind === 'codex-profile') {
+    const { codexProfile: _previous, ...rest } = draft
+    return edit.value ? { ...rest, codexProfile: edit.value } : rest
+  }
   if (entry.textGeneration && edit.kind === 'choice') {
     const choices = { ...draft.choices, options: { ...draft.choices.options } }
     const changed = new Set(draft.textChanges)
