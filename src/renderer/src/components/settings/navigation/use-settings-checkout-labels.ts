@@ -6,7 +6,11 @@ import { useShallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { getSettingsCheckoutHostId, getSettingsProjectNameSuffixes } from './settings-checkout-list'
+import {
+  getSettingsCheckoutFolderName,
+  getSettingsCheckoutHostId,
+  getSettingsProjectNameSuffixes
+} from './settings-checkout-list'
 import { getSettingsSetupCheckoutKey } from './settings-project-list'
 
 export function selectSettingsCheckoutHostLabel(
@@ -37,7 +41,8 @@ export function useSettingsCheckoutLabels(setups: readonly ProjectHostSetup[] = 
   return useMemo(() => {
     const counts = new Map<string, number>()
     const entries = setups.map((setup, index) => {
-      const title = setup.displayName
+      const title =
+        setup.displayName.trim() || getSettingsCheckoutFolderName(setup).trim() || hosts[index]
       counts.set(title, (counts.get(title) ?? 0) + 1)
       return { id: getSettingsSetupCheckoutKey(setup), title, setup, host: hosts[index] }
     })
