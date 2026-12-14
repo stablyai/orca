@@ -53,7 +53,7 @@ function NeedsYouRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const live = useBotItemLiveRead(itemBot, item.uid)
-  const pointerDownRef = useRef<{ x: number; y: number } | null>(null)
+  const pointerDownRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null)
   const spacePressedRef = useRef(false)
   // An answer to one line of several moves the item on while the ask still waits, so the ask
   // decides, not the status.
@@ -75,7 +75,20 @@ function NeedsYouRow({
   const handlePointerDown = openItem
     ? (event: React.PointerEvent<HTMLDivElement>) => {
         if (event.button === 0) {
-          pointerDownRef.current = { x: event.clientX, y: event.clientY }
+          pointerDownRef.current = { x: event.clientX, y: event.clientY, dragged: false }
+        }
+      }
+    : undefined
+
+  const handlePointerMove = openItem
+    ? (event: React.PointerEvent<HTMLDivElement>) => {
+        const down = pointerDownRef.current
+        if (
+          down &&
+          !down.dragged &&
+          Math.hypot(event.clientX - down.x, event.clientY - down.y) > POINTER_DRAG_THRESHOLD_PX
+        ) {
+          down.dragged = true
         }
       }
     : undefined
@@ -84,7 +97,7 @@ function NeedsYouRow({
     ? (event: React.MouseEvent<HTMLDivElement>) => {
         const down = pointerDownRef.current
         pointerDownRef.current = null
-        if (event.defaultPrevented) {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
           return
         }
         const interactive =
@@ -97,7 +110,8 @@ function NeedsYouRow({
         if (
           down &&
           event.detail > 0 &&
-          Math.hypot(event.clientX - down.x, event.clientY - down.y) > POINTER_DRAG_THRESHOLD_PX
+          (down.dragged ||
+            Math.hypot(event.clientX - down.x, event.clientY - down.y) > POINTER_DRAG_THRESHOLD_PX)
         ) {
           return
         }
@@ -132,14 +146,22 @@ function NeedsYouRow({
 
   const handleKeyUp = openItem
     ? (event: React.KeyboardEvent<HTMLDivElement>) => {
-        if (event.target !== event.currentTarget) {
+        if (event.key !== ' ') {
           return
         }
-        if (event.key === ' ' && spacePressedRef.current) {
-          spacePressedRef.current = false
-          event.preventDefault()
-          openItem()
+        const pressed = spacePressedRef.current
+        spacePressedRef.current = false
+        if (
+          !pressed ||
+          event.target !== event.currentTarget ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        ) {
+          return
         }
+        event.preventDefault()
+        openItem()
       }
     : undefined
 
@@ -155,6 +177,7 @@ function NeedsYouRow({
           'group/needs-you -mx-1.5 cursor-pointer rounded-md px-1.5 transition-colors hover:bg-accent/20 focus-visible:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring forced-colors:focus-visible:outline forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-[Highlight]'
       )}
       onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
       onPointerCancel={
         openItem
           ? () => {
