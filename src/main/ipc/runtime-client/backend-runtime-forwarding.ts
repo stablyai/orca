@@ -1,14 +1,23 @@
-import { ipcMain, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeStreamEventParamsSchema,
-  backendRuntimeUnavailableResponse
+  backendRuntimeUnavailableResponse,
+  type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { applySavedProxySettings } from '../../host/desktop-http-relay'
+import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import {
+  broadcastGitHubWorkItemMutation,
+  parseGitHubWorkItemMutation
+} from '../source-control/github-work-item-mutation-events'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
@@ -23,6 +32,9 @@ export type BackendRuntimeControlClient = {
 export type BackendRuntimeForwarder = {
   register(): void
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  noteAiVaultScanProgress(scanKey: string, active: boolean): void
+  clearActiveAiVaultScanProgress(): void
+  advancePRRefreshSequenceEpoch(): void
   trackSender(sender: WebContents): void
   activeStreamCount(): number
   dispose(): void
@@ -39,10 +51,30 @@ type ActiveStream = {
  * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
  */
 export function createBackendRuntimeForwarder(
-  backend: BackendRuntimeControlClient
+  backend: BackendRuntimeControlClient,
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
+  const activeAiVaultScanKeys = new Set<string>()
+  let prRefreshSequenceOffset = 0
+  let highestPrRefreshSequence = 0
+  const noteAiVaultScanProgress = (scanKey: string, active: boolean): void => {
+    if (active) {
+      activeAiVaultScanKeys.add(scanKey)
+    } else {
+      activeAiVaultScanKeys.delete(scanKey)
+    }
+  }
+  const broadcastToWindows = (channel: string, args: unknown[]): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        try {
+          window.webContents.send(channel, ...args)
+        } catch {}
+      }
+    }
+  }
   const senders = new DesktopRuntimeSenderLifecycle(
     { cleanupSubscriptionsForConnection: () => {} },
     (connectionId, senderId) => {
@@ -167,6 +199,70 @@ export function createBackendRuntimeForwarder(
     },
 
     async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
+      if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
+        const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
+        if (parsed.op === 'trash') {
+          await shell.trashItem(parsed.path)
+          return null
+        }
+        if (parsed.op === 'jiraGrant') {
+          onJiraGrants?.(parsed.grants)
+          return null
+        }
+        if (parsed.op === 'proxySettings') {
+          await applySavedProxySettings(parsed)
+          return null
+        }
+        if (parsed.channel === 'gh:prRefreshEvent') {
+          const rawEvent = parsed.args[0]
+          let eventToSend = rawEvent
+          if (
+            typeof rawEvent === 'object' &&
+            rawEvent !== null &&
+            'sequence' in rawEvent &&
+            typeof rawEvent.sequence === 'number' &&
+            Number.isFinite(rawEvent.sequence)
+          ) {
+            const sequence = prRefreshSequenceOffset + rawEvent.sequence
+            highestPrRefreshSequence = Math.max(highestPrRefreshSequence, sequence)
+            eventToSend = { ...rawEvent, sequence }
+          }
+          electronPRRefreshRenderer.sendToTrustedUI(parsed.channel, eventToSend)
+          return null
+        }
+        if (parsed.channel === 'gh:workItemMutated') {
+          const mutation = parseGitHubWorkItemMutation(parsed.args[0])
+          if (mutation) {
+            broadcastGitHubWorkItemMutation(mutation, parsed.senderId ?? undefined)
+          }
+          return null
+        }
+        if (parsed.channel === 'aiVault:scanProgress') {
+          const update = parsed.args[0]
+          if (
+            typeof update === 'object' &&
+            update !== null &&
+            'scanKey' in update &&
+            typeof update.scanKey === 'string' &&
+            'progress' in update
+          ) {
+            noteAiVaultScanProgress(update.scanKey, update.progress !== null)
+          }
+        }
+        if (parsed.senderId !== null) {
+          const target = webContents.fromId(parsed.senderId)
+          if (target && !target.isDestroyed()) {
+            try {
+              target.send(parsed.channel, ...parsed.args)
+            } catch {
+              // Renderer may disappear between isDestroyed() and send().
+            }
+          }
+          return null
+        }
+        broadcastToWindows(parsed.channel, parsed.args)
+        return null
+      }
       if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
         throw new Error('This runtime control callback is not supported.')
       }
@@ -176,6 +272,23 @@ export function createBackendRuntimeForwarder(
       }
       activeStreams.get(`${parsed.connectionId}:${parsed.subscriptionId}`)?.deliver(parsed.response)
       return null
+    },
+
+    noteAiVaultScanProgress,
+
+    clearActiveAiVaultScanProgress(): void {
+      if (activeAiVaultScanKeys.size === 0) {
+        return
+      }
+      const keys = Array.from(activeAiVaultScanKeys)
+      activeAiVaultScanKeys.clear()
+      for (const scanKey of keys) {
+        broadcastToWindows('aiVault:scanProgress', [{ scanKey, progress: null }])
+      }
+    },
+
+    advancePRRefreshSequenceEpoch(): void {
+      prRefreshSequenceOffset = highestPrRefreshSequence
     },
 
     trackSender(sender: WebContents): void {
@@ -191,6 +304,7 @@ export function createBackendRuntimeForwarder(
         entry.controller.abort()
       }
       activeStreams.clear()
+      activeAiVaultScanKeys.clear()
       ipcMain.removeHandler('runtime:call')
       ipcMain.removeHandler('runtime:subscribe')
       ipcMain.removeAllListeners('runtime:unsubscribe')

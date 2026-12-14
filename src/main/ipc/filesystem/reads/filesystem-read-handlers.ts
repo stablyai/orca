@@ -1,5 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../../../filesystem/local-file-io/filesystem-symlink-directory-entries'
-import { findSymlinkBelowRoot } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
+import { registerSymlinkReadHandlers } from './filesystem-symlink-read-handlers'
 import { markdownDocumentsFromRelativePaths } from '../../../../shared/file-listing/markdown-document-paths'
 import {
   capturePathExistence,
@@ -33,7 +33,7 @@ import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-hand
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { explainUnregisteredWslDistroRead } from '../../../wsl/discovery/wsl-distro-unregistered-read'
+import { explainRefusedReadDir } from './refused-read-dir-error'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -51,6 +51,7 @@ export function registerFilesystemReadHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
+  registerSymlinkReadHandlers(context, ipc)
   const { store } = context
 
   ipc.handle(
@@ -99,7 +100,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw await explainUnregisteredWslDistroRead(error, args)
+        throw await explainRefusedReadDir(error, args, store)
       }
     }
   )
@@ -117,6 +118,7 @@ export function registerFilesystemReadHandlers(
         wakeWslDistro?: boolean
         /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
         rangePreview?: boolean
+        notebookLimit?: boolean
       }
     ): Promise<LocalFileContent> => {
       if (args.connectionId) {
@@ -139,7 +141,10 @@ export function registerFilesystemReadHandlers(
           return args.includeLocalLogMetadata === true
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
-                imageBySignature: args.access?.kind === 'chat-image'
+                imageBySignature: args.access?.kind === 'chat-image',
+                // Why: the editor picks its view from the requested name, so a link to a
+                // notebook under another name opens as raw text and keeps the text limit.
+                notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
               })
         },
         { wake: args.wakeWslDistro === true }
@@ -238,23 +243,6 @@ export function registerFilesystemReadHandlers(
       await import('../../../native-chat/image-conversion/converted-agent-image-save')
     return discardConvertedAgentImages(paths)
   })
-
-  ipc.handle(
-    'fs:findSymlinkBelowRoot',
-    (
-      _event,
-      args: { rootPath: string; path: string; which: 'first' | 'deepest' }
-    ): Promise<string | null> =>
-      guardWslUncPathAccess(args.rootPath, async () => {
-        // Why the root: the walk only lstats the segments of a path lexically below it, never lists or reads.
-        await resolveDesktopAuthorizedPath(args.rootPath, store)
-        return findSymlinkBelowRoot(
-          args.rootPath,
-          args.path,
-          args.which === 'first' ? 'first' : 'deepest'
-        )
-      })
-  )
 
   ipc.handle(
     'fs:pathsExist',

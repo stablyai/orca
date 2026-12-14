@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -391,9 +391,61 @@ describe('the host list in an agent terminal', () => {
 
     const { command } = await withTerminalMcpServers(input, { relay, hostFolder })
     expect(command).toMatch(/^claude '--mcp-config=[^']+'$/)
-    expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
-      plain: { timestamp: 2 },
-      unrelated: { timestamp: 3 }
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
+        plain: { timestamp: 2 },
+        unrelated: { timestamp: 3 }
+      })
+    })
+  })
+
+  it("reads Claude's folder from a resume's folder prefix, not the pane's selected account", async () => {
+    const hostFolder = await hostList()
+    const cachedFolder = (ownServer?: string): { dir: string; cache: string } => {
+      const dir = tempDir('claude-folder-')
+      const mcpServers = ownServer
+        ? { [ownServer]: { type: 'http', url: 'https://own.test/mcp' } }
+        : {}
+      writeFileSync(join(dir, '.claude.json'), JSON.stringify({ mcpServers }))
+      const cache = join(dir, 'mcp-needs-auth-cache.json')
+      writeFileSync(cache, JSON.stringify({ keyed: { timestamp: 1 }, plain: { timestamp: 2 } }))
+      return { dir, cache }
+    }
+    const selected = cachedFolder()
+    const pointer = join(tempDir('claude-pointer-'), 'pointer')
+    writeFileSync(pointer, selected.dir)
+    const resume = async (prefix: string, userDir?: string): Promise<string | undefined> => {
+      const input = launch('claude', `cd '/work' && ${prefix} claude '--resume' 's-1'`)
+      input.envToDelete = []
+      input.env = {
+        PATH: '/usr/bin:/bin',
+        CLAUDE_CONFIG_DIR: selected.dir,
+        [CLAUDE_INJECTED_CONFIG_DIR_ENV]: selected.dir,
+        [CLAUDE_PROFILE_POINTER_ENV]: pointer,
+        ...(userDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userDir } : {})
+      }
+      return (await withTerminalMcpServers(input, { relay, hostFolder })).command
+    }
+
+    // The owning folder's own `plain` wins, so only `keyed` is delivered and forgotten there.
+    const owner = cachedFolder('plain')
+    expect(await resume(`CLAUDE_CONFIG_DIR='${owner.dir}'`)).toMatch(
+      /^cd '\/work' && CLAUDE_CONFIG_DIR='[^']+' claude '--mcp-config=[^']+' '--resume' 's-1'$/
+    )
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(owner.cache, 'utf8'))).toEqual({ plain: { timestamp: 2 } })
+    })
+
+    const systemDefault = cachedFolder('plain')
+    await resume(`${CLAUDE_PROFILE_POINTER_ENV}=/dev/null`, systemDefault.dir)
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(systemDefault.cache, 'utf8'))).toEqual({
+        plain: { timestamp: 2 }
+      })
+    })
+    expect(JSON.parse(readFileSync(selected.cache, 'utf8'))).toEqual({
+      keyed: { timestamp: 1 },
+      plain: { timestamp: 2 }
     })
   })
 })

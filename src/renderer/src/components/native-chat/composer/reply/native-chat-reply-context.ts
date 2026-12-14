@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { createContext, useLayoutEffect, useRef, type RefObject } from 'react'
 import { createNativeChatReplyTarget, setNativeChatReplyTarget } from './native-chat-reply-target'
 import { nativeChatPrimaryComposer } from '../focus/native-chat-composer-destination'
 
@@ -6,7 +6,15 @@ export type NativeChatReplySource = {
   messageId: string
   author: 'agent' | 'user'
   text: string
+  /** A group member's answer: the reply addresses that bot and quotes it by name. */
+  botId?: string
+  botName?: string
 }
+
+export type NativeChatReplyBot = Required<Pick<NativeChatReplySource, 'botId' | 'botName'>>
+
+/** The group member whose turn the agent rows below belong to. */
+export const NativeChatReplyBotContext = createContext<NativeChatReplyBot | null>(null)
 
 /** Points the chat's message box at `source` and hands the user back to typing there. Does nothing
  *  while the box is not shown (a question card answers instead); a queued-message editor never takes it. */
@@ -25,6 +33,12 @@ export function startNativeChatReply(from: Element | null, source: NativeChatRep
 const REVEAL_MESSAGE_EVENT = 'native-chat:reveal-message'
 /** Fired on the chat root when the transcript's messages change, so availability is asked again. */
 export const NATIVE_CHAT_MESSAGES_CHANGED_EVENT = 'native-chat:messages-changed'
+/** Tells `from`'s chat that its transcript's messages changed, so a reply strip asks again. */
+export function announceNativeChatMessagesChanged(from: Element | null): void {
+  from
+    ?.closest('[data-native-chat-root]')
+    ?.dispatchEvent(new Event(NATIVE_CHAT_MESSAGES_CHANGED_EVENT))
+}
 /** The message a live reply answers. */
 export type NativeChatRevealMessage = {
   messageId: string
@@ -126,7 +140,7 @@ export function useNativeChatMessageRevealAnswer(
     return () => {
       root.removeEventListener(REVEAL_MESSAGE_EVENT, onReveal)
       // The transcript leaving (an empty, loading or error view) is a change too.
-      root.dispatchEvent(new Event(NATIVE_CHAT_MESSAGES_CHANGED_EVENT))
+      announceNativeChatMessagesChanged(root)
     }
   }, [answering, scrollRef])
   // After the listener above: `reveal` changes with the transcript's messages, so anything showing
@@ -134,9 +148,7 @@ export function useNativeChatMessageRevealAnswer(
   useLayoutEffect(() => {
     latest.current = reveal
     if (reveal) {
-      scrollRef.current
-        ?.closest('[data-native-chat-root]')
-        ?.dispatchEvent(new Event(NATIVE_CHAT_MESSAGES_CHANGED_EVENT))
+      announceNativeChatMessagesChanged(scrollRef.current)
     }
   }, [reveal, scrollRef])
 }

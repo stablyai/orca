@@ -107,3 +107,59 @@ it('saves a long reply from a whole character when its 16,000-unit tail starts i
   })
   expect(botGroupCompletedText(chain.items)).toBe('a'.repeat(15_999))
 })
+
+function sentTurns(
+  rows: readonly (readonly [
+    itemId: string,
+    turnItemId: string,
+    body: AgentJournalRenderItem['body']
+  ])[]
+) {
+  const items = rows.map(([itemId, turnItemId, body], at): AgentJournalRenderItem => ({
+    itemId,
+    sequence: at + 1,
+    revision: 1,
+    observedAt: at + 1,
+    turnScope: { kind: 'turn', turnItemId },
+    body
+  }))
+  return indexBotGroupJournal({ items, submissions: [] })
+}
+const said = (role: 'user' | 'assistant', text: string): AgentJournalRenderItem['body'] => ({
+  kind: 'message',
+  role,
+  blocks: [{ type: 'text', text }]
+})
+const ended = (turnId: string, userItemId?: string): AgentJournalRenderItem['body'] => ({
+  kind: 'turn',
+  turnId,
+  state: 'completed',
+  ...(userItemId === undefined ? {} : { userItemId })
+})
+
+it('keeps a message on the turn it opened when a later turn with no opener anchors to it too', () => {
+  const message = agentJournalSubmissionKey('message')
+  const read = sentTurns([
+    [message, 'turn-1', said('user', 'Open the turn')],
+    ['turn-1', 'turn-1', ended('1', message)],
+    ['reply-1', 'turn-1', said('assistant', 'First reply')],
+    ['turn-2', 'turn-2', ended('2')],
+    ['reply-2', 'turn-2', said('assistant', 'Second reply')]
+  ])
+  expect(botGroupCompletedText(read('message'))).toBe('First reply')
+})
+
+it('reads a message sent mid-turn from the turn it opened, not the turn it sits in', () => {
+  const owner = agentJournalSubmissionKey('owner')
+  const mail = agentJournalSubmissionKey('mail')
+  const read = sentTurns([
+    [owner, 'turn-1', said('user', 'Hand off')],
+    ['turn-1', 'turn-1', ended('1', owner)],
+    ['handoff', 'turn-1', said('assistant', 'Handing off.')],
+    [mail, 'turn-1', said('user', "The peer's reply.")],
+    ['turn-2', 'turn-2', ended('2', mail)],
+    ['answer', 'turn-2', said('assistant', 'The answer.')]
+  ])
+  expect(botGroupCompletedText(read('owner'))).toBe('Handing off.')
+  expect(botGroupCompletedText(read('mail'))).toBe('The answer.')
+})

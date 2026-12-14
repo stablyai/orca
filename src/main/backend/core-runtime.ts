@@ -1,10 +1,18 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
+import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { StatsCollector } from '../stats/collector'
 import { activateBackendServices } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
+
+export type BackendExposedCoreServices = {
+  stats: StatsCollector
+  automations: AutomationService
+  getAdditionalCodexHomePaths: () => readonly string[]
+}
 
 export type BackendCoreHost = {
   userDataPath: string
@@ -14,7 +22,11 @@ export type BackendCoreHost = {
   prepareSecrets(userDataPath: string): Promise<void>
   runQuitHandlers(): void
   onProgress?(stage: string): void
-  exposeRuntime?(runtime: OrcaRuntimeService, store: Store): void
+  exposeRuntime?(
+    runtime: OrcaRuntimeService,
+    store: Store,
+    services: BackendExposedCoreServices
+  ): void
 }
 
 export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHandle> {

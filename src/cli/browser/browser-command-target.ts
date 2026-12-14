@@ -1,6 +1,6 @@
 import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
@@ -26,13 +26,14 @@ export async function getBrowserCommandTarget(
   client: RuntimeClient,
   options: { requiredExpectUrlCapability?: string; runtimeCapabilities?: readonly string[] } = {}
 ): Promise<BrowserCliTarget> {
+  const pageFlag = getPresentStringFlag(flags, 'page')
   const expectUrl = await getEnforceableExpectUrl(
     flags,
     client,
     options.requiredExpectUrlCapability,
     options.runtimeCapabilities
   )
-  const target = await getBrowserPageTarget(flags, cwd, client)
+  const target = await getBrowserPageTarget(flags, pageFlag, cwd, client)
   return expectUrl === undefined ? target : { ...target, expectUrl }
 }
 
@@ -101,16 +102,16 @@ export async function getScopedBrowserWorktreeSelector(
 
 async function getBrowserPageTarget(
   flags: Map<string, string | boolean>,
+  pageFlag: string | undefined,
   cwd: string,
   client: RuntimeClient
 ): Promise<BrowserCliTarget> {
-  const pageFlag = getOptionalStringFlag(flags, 'page')
   if (!pageFlag) {
     return { worktree: await getScopedBrowserWorktreeSelector(flags, cwd, client) }
   }
   const page = normalizeBrowserPageReference(pageFlag)
 
-  const explicitWorktree = getOptionalStringFlag(flags, 'worktree')
+  const explicitWorktree = getPresentStringFlag(flags, 'worktree')
   if (!explicitWorktree || explicitWorktree === 'all') {
     return { page }
   }
