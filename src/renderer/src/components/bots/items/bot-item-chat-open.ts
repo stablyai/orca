@@ -33,13 +33,14 @@ export function itemChatSession(bot: Bot, item: BotItem): string | null {
   if (item.owner.botId !== bot.id || bot.shareViewer || isSharedBotPlaceholder(bot)) {
     return null
   }
-  const id = item.chat.gone
-    ? bot.chatSessionId
-    : item.chat.kind === 'home'
-      ? (bot.chatSessionId ?? item.chat.id)
-      : item.chat.kind === 'automation'
-        ? null
-        : item.chat.id
+  const id =
+    item.chat.kind === 'automation'
+      ? null
+      : item.chat.gone
+        ? bot.chatSessionId
+        : item.chat.kind === 'home'
+          ? (bot.chatSessionId ?? item.chat.id)
+          : item.chat.id
   return id ? (readBotChatLiveSession(bot, id) ?? id) : null
 }
 
@@ -66,7 +67,12 @@ type ItemChatOpen = { placed: Promise<boolean>; cancel: () => void }
 
 /** Brings the item's chat to the front without its composer taking focus. `placed`: it opened and is
  *  the chat shown. `cancel` stops this open only, never a newer one that replaced it. */
-function openItemChat(bot: Bot, session: string, rootId: string): ItemChatOpen {
+function openItemChat(
+  bot: Bot,
+  session: string,
+  rootId: string,
+  retry: () => Promise<unknown>
+): ItemChatOpen {
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   cancelPendingBotThreadOpen()
   const source = {
@@ -96,7 +102,7 @@ function openItemChat(bot: Bot, session: string, rootId: string): ItemChatOpen {
   if (tab) {
     ours.navigate(() => state.focusGroup(home, tab.groupId))
   }
-  const placed = openBotChatTab(bot, session, intent)
+  const placed = openBotChatTab(bot, session, intent, retry)
     .catch(() => false)
     .then((opened) => opened && showsItemChat(home, session, rootId))
     .finally(() => {
@@ -115,51 +121,81 @@ function openItemChat(bot: Bot, session: string, rootId: string): ItemChatOpen {
   }
 }
 
-/** One panel's Needs you opens: when another of the bot's chats is in front, the item shows once its
- *  own chat is; only the latest open shows, and a failed one shows nothing. */
-export function createItemChatSwitch(): {
-  open: (bot: Bot, item: BotItem, show: () => void) => void
-  cancel: () => void
-} {
-  let pending: ItemChatOpen | null = null
-  const cancel = (): void => {
-    pending?.cancel()
-    pending = null
-  }
-  const open = (bot: Bot, item: BotItem, show: () => void): void => {
-    cancel()
-    const session = itemChatSession(bot, item)
-    const home = folderWorkspaceKey(bot.folderWorkspaceId)
-    const state = useAppStore.getState()
-    const focused = selectWorkspaceShown(state, home) ? selectFocusedChatTab(state, home) : null
-    if (
-      !session ||
-      !focused ||
-      isItemChat(focused.entityId, session, item.chat.id) ||
-      !opensHere(bot, session)
-    ) {
-      show()
-      return
-    }
-    const switching = openItemChat(bot, session, item.chat.id)
-    pending = switching
-    void switching.placed.then((placed) => {
-      if (pending === switching) {
-        pending = null
-        if (placed) {
-          show()
-        }
-      }
-    })
-  }
-  return { open, cancel }
+// Every item open, from Activity or a panel: only the newest shows its item or brings its chat forward.
+let itemOpen = 0
+let itemChatOpen: ItemChatOpen | null = null
+
+/** Supersedes any item open in flight. `restoring`: one was still bringing its chat forward. */
+function beginItemOpen(): { current: () => boolean; restoring: boolean } {
+  const restoring = itemChatOpen !== null
+  itemChatOpen?.cancel()
+  itemChatOpen = null
+  const mine = ++itemOpen
+  return { current: () => mine === itemOpen, restoring }
 }
 
-/** Activity's Open in bot: the item opens beside the chat that asked it, once that chat is in front.
- *  Any other item, or a chat another window shows, opens on the bot's Home as before. */
-export function openBotItemInItsChat(bot: Bot, shown: BotItem, trigger: Element | null): void {
-  const item = botItemLastRead(bot, shown.uid) ?? shown
+/** Brings the item's chat forward as the newest item open; true once it is the chat shown. */
+async function placeItemChat(bot: Bot, session: string, item: BotItem): Promise<boolean> {
+  const opening = openItemChat(bot, session, item.chat.id, async () =>
+    openBotItemInItsChat(bot, item, null, true)
+  )
+  itemChatOpen = opening
+  const placed = await opening.placed
+  if (itemChatOpen === opening) {
+    itemChatOpen = null
+  }
+  return placed
+}
+
+/** The chat in front already holds the item: an older open still landing would pull another over it. */
+function stopOlderChatOpen(): void {
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+}
+
+/** Any other item open in a panel supersedes a Needs you open in flight. */
+export function supersedeItemOpen(): void {
+  beginItemOpen()
+}
+
+/** A Needs you row in the bot's panel: when another of the bot's chats is in front, the item shows
+ *  once its own chat is; a superseded or failed open shows nothing. */
+export function openNeedsYouItem(bot: Bot, item: BotItem, show: () => void): void {
+  const open = beginItemOpen()
   const session = itemChatSession(bot, item)
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const state = useAppStore.getState()
+  const focused = selectWorkspaceShown(state, home) ? selectFocusedChatTab(state, home) : null
+  if (
+    !session ||
+    !focused ||
+    isItemChat(focused.entityId, session, item.chat.id) ||
+    !opensHere(bot, session)
+  ) {
+    if (open.restoring) {
+      stopOlderChatOpen()
+    }
+    show()
+    return
+  }
+  void placeItemChat(bot, session, item).then((placed) => {
+    if (placed && open.current()) {
+      show()
+    }
+  })
+}
+
+/** Activity's Open in bot: an item that still needs an answer opens beside the chat that asked it,
+ *  once that chat is in front. Any other item, or a chat another window shows, opens on Home. */
+export function openBotItemInItsChat(
+  bot: Bot,
+  shown: BotItem,
+  trigger: Element | null,
+  needsAnswer: boolean
+): void {
+  const item = botItemLastRead(bot, shown.uid) ?? shown
+  const session = needsAnswer ? itemChatSession(bot, item) : null
+  const open = beginItemOpen()
   if (!session || !opensHere(bot, session)) {
     openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
     return
@@ -169,13 +205,15 @@ export function openBotItemInItsChat(bot: Bot, shown: BotItem, trigger: Element 
     bot,
     () => openBotItem(bot, item.uid, item.owner.botId, trigger),
     async (listed, current) => {
-      if (!showsItemChat(home, session, item.chat.id)) {
-        return (await openItemChat(listed, session, item.chat.id).placed) && current()
+      const wanted = (): boolean => current() && open.current()
+      if (!wanted()) {
+        return false
       }
-      // Already in front: an older open still landing would pull another chat over this item.
-      cancelPendingBotThreadOpen()
-      cancelPendingChatOpen()
-      return current()
+      if (!showsItemChat(home, session, item.chat.id)) {
+        return (await placeItemChat(listed, session, item)) && wanted()
+      }
+      stopOlderChatOpen()
+      return true
     }
   )
 }

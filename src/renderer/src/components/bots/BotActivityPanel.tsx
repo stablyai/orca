@@ -53,7 +53,11 @@ import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
-import { createItemChatSwitch, focusRetainedItemPane } from './items/bot-item-chat-open'
+import {
+  focusRetainedItemPane,
+  openNeedsYouItem,
+  supersedeItemOpen
+} from './items/bot-item-chat-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
@@ -198,9 +202,8 @@ function BotActivityTab({
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
-  const [itemChat] = useState(createItemChatSwitch)
   const openItem = (uid: string): void => {
-    itemChat.cancel()
+    supersedeItemOpen()
     setReturnTo(null)
     walk.open(uid)
   }
@@ -210,7 +213,7 @@ function BotActivityTab({
       openItem(item.uid)
       return
     }
-    itemChat.open(bot, item, () => {
+    openNeedsYouItem(bot, item, () => {
       setReturnTo(null)
       walk.open(item.uid)
     })
