@@ -58,7 +58,8 @@ export class DirListingPageCache {
   async readPage(
     connectionId: string | undefined,
     request: DirPageRequest,
-    list: () => Promise<DirEntry[]>
+    list: () => Promise<DirEntry[]>,
+    fitPage?: (page: DirEntryPage) => DirEntryPage
   ): Promise<DirEntryPage> {
     // Why per connection: a socket that never listed this folder cannot read another's snapshot.
     const key =
@@ -77,11 +78,12 @@ export class DirListingPageCache {
       entries: await this.listOnce(key, list),
       listedAt: this.now()
     }
-    const page = dirEntryPageAfter(
+    const rawPage = dirEntryPageAfter(
       listing.entries,
       request.after,
       request.limit ?? FILE_READ_DIR_MAX_PAGE_ENTRIES
     )
+    const page = fitPage ? fitPage(rawPage) : rawPage
     if (key !== null) {
       this.remember(key, listing, page.hasMore)
     }

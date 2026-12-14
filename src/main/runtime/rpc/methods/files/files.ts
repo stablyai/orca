@@ -221,11 +221,9 @@ export const FILE_METHODS = [
       if (params.after === undefined && params.limit === undefined) {
         return assertDirListingWithinRemoteBudget(await list(), budget)
       }
-      const page = fitDirPageWithinRemoteBudget(
-        await dirListingPageCache.readPage(connectionId, params, list),
-        budget
+      return dirListingPageCache.readPage(connectionId, params, list, (page) =>
+        fitDirPageWithinRemoteBudget(page, budget)
       )
-      return page
     })
   }),
   defineMethod({
