@@ -250,6 +250,8 @@ export async function runWorktreeDeletesInParallel(
           target.displayName,
           {
             ...options,
+            // A normal confirmation never waives fresh dirty checks for a multi-repo task.
+            ...(currentTarget.taskFolderRoot ? { force: false } : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,
             ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
             onPreservedBranch

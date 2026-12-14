@@ -34,6 +34,7 @@ import {
   createResettableTimer,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import { startBunAotHelperHealthProbe } from '../runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {
@@ -86,6 +87,7 @@ export function spawnBackendChild(args: {
         ...withInheritedWorkerCompileCacheEnv(),
         stdio: ['ignore', 'ignore', 'pipe']
       })
+  const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)
   let isReady = false,
     settled = false,
     disposed = false,
@@ -187,6 +189,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
+        healthProbe.markReady(childPid ?? child.pid)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

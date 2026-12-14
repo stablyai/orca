@@ -32,6 +32,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
+  /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
+  reconcileStaleChildWork?: (sessionId: string) => boolean
   /** Bounded wait for provider writes already admitted; never rejects. */
   drainProviderEvidence: (sessionId: string) => Promise<unknown>
   store: StructuredAgentSessionCurrentWorkHost['store']
@@ -56,6 +58,8 @@ export type StructuredAgentSessionChildWorkReads = {
   currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
+  /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
+  nonAgentChildWorkOpen?: () => boolean
   /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
   hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
@@ -210,6 +214,17 @@ export class StructuredAgentSessionIdleSweep {
       confirmed && session.child === confirmed && !confirmed.close
         ? await this.snapshotAfterDrain(sessionId, session, confirmed)
         : null
+    // Never only keeps agents running; a handle with no agent still retires on the default window.
+    const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
+    if (
+      idleMs !== null &&
+      session.child &&
+      session.child.phase !== 'starting' &&
+      this.deps.childWorkOpen(sessionId) &&
+      this.deps.reconcileStaleChildWork?.(sessionId)
+    ) {
+      await this.deps.drainProviderEvidence(sessionId)
+    }
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
       session.child &&
@@ -220,8 +235,6 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.sessions.touch(sessionId)
       return null
     }
-    // Never only keeps agents running; a handle with no agent still retires on the default window.
-    const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
     if (idleMs === null) {
       return null
     }

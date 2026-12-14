@@ -10,6 +10,7 @@ import {
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/runtime-status-probe-diagnostics'
 import { useAppStore } from '@/store/index'
@@ -150,7 +151,7 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
                     runtimeStatus: null,
                     remoteControl: remoteControl ?? null,
                     compatibility: null,
-                    error: error instanceof Error ? error.message : String(error)
+                    error: readIpcErrorDetail(error) ?? String(error)
                   }
                 }))
               }
@@ -159,12 +160,11 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
       } catch (error) {
         if (mountedRef.current) {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate(
-                  'auto.components.settings.RuntimeEnvironmentsPane.e6410d72c3',
-                  'Failed to load runtime environments.'
-                )
+            readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.settings.RuntimeEnvironmentsPane.e6410d72c3',
+                'Failed to load runtime environments.'
+              )
           )
         }
       } finally {
