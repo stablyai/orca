@@ -65,7 +65,8 @@ function extractLineWindow(
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
   sourceText: string,
-  line: number
+  line: number,
+  hashComments = true
 ): { signature: string; docComment: string | null } | null {
   const windowData = extractLineWindow(sourceText, line)
   if (!windowData) {
@@ -127,12 +128,12 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(lines, startIdx)
+  const docComment = extractPrecedingDocComment(lines, startIdx, hashComments)
   return { signature: dedentedSig, docComment }
 }
 
-function extractPrecedingDocComment(lines: readonly string[], declIdx: number): string | null {
-  let end = declIdx - 1
+function extractPrecedingDocComment(lines: string[], idx: number, hash: boolean): string | null {
+  let end = idx - 1
   // Skip decorator / attribute lines (`@foo`, `#[derive(...)]`) directly above the declaration.
   while (end >= 0 && /^\s*(?:@[\w.]+|#\[)/.test(lines[end])) {
     end -= 1
@@ -159,12 +160,12 @@ function extractPrecedingDocComment(lines: readonly string[], declIdx: number): 
     return null
   }
 
-  // Contiguous line comments (`///`, `//`, `#`).
-  if (/^(?:\/\/\/?|#)/.test(last)) {
+  // Contiguous line comments (`///`, `//`, and `#` where the language uses it).
+  if ((hash ? /^(?:\/\/\/?|#)/ : /^\/\/\/?/).test(last)) {
     const block: string[] = []
     for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
       const text = lines[i].trim()
-      if (!/^(?:\/\/\/?|#)/.test(text)) {
+      if (!(hash ? /^(?:\/\/\/?|#)/ : /^\/\/\/?/).test(text)) {
         break
       }
       block.unshift(text)
@@ -297,7 +298,9 @@ export async function resolveSymbolHoverPreview(
     return null
   }
 
-  const snippet = extractDeclarationSnippet(targetText, primary.line)
+  // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
+  const hashComments = ['python', 'ruby', 'bash', 'php'].includes(grammar.family)
+  const snippet = extractDeclarationSnippet(targetText, primary.line, hashComments)
   if (!snippet) {
     return null
   }
