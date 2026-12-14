@@ -7,6 +7,7 @@ export type TerminalOutcomeEntry = {
   promise: Promise<TerminalLimitSwitchOutcome>
   superseded?: true
   unhydrated?: true
+  resolvedAccount?: true
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -24,7 +25,8 @@ export const isTerminalOutcomeHandled = (
     return false
   }
   const same =
-    entry.stateStartedAt === row.stateStartedAt || entry.turnEndedAt === terminalRowTurnEndedAt(row)
+    entry.stateStartedAt === row.stateStartedAt ||
+    (entry.resolvedAccount === true && entry.turnEndedAt === terminalRowTurnEndedAt(row))
   if (same && entry.stateStartedAt !== row.stateStartedAt) {
     entry.stateStartedAt = row.stateStartedAt
   }
@@ -38,6 +40,17 @@ export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: nu
   phase,
   at
 })
+
+export function markTerminalOutcomeResolvedAccount(
+  outcomeByPane: OutcomeByPane,
+  paneKey: string,
+  stateStartedAt: number
+): void {
+  const entry = outcomeByPane.get(paneKey)
+  if (entry?.stateStartedAt === stateStartedAt) {
+    entry.resolvedAccount = true
+  }
+}
 
 export function markTerminalOutcomeUnhydrated(
   outcomeByPane: OutcomeByPane,

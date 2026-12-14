@@ -83,7 +83,10 @@ export function createCodexAutomaticTerminalAdapter(
           }
     },
     panes: async () => {
-      await Promise.all([rt.warmCodexPaneAccounts?.(), warmTerminalPaneAccounts()])
+      await Promise.all([
+        rt.warmCodexPaneAccounts?.(),
+        ...(rt.persistedPaneAccounts ? [warmTerminalPaneAccounts()] : [])
+      ])
       return rt.snapshotAgyHostPtys().flatMap((pty) => codexPaneOf(pty) ?? [])
     },
     continueBeforePaste: async (pane, ptyId) => {

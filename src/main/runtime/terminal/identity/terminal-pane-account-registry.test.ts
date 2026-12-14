@@ -13,6 +13,7 @@ import {
 import { matchTerminalPaneAccount } from './terminal-pane-account-match'
 import {
   isTerminalOutcomeHandled,
+  markTerminalOutcomeResolvedAccount,
   trackTerminalOutcome,
   type TerminalOutcomeEntry
 } from '../recovery/terminal-outcome-tracking'
@@ -124,6 +125,7 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
       Promise.resolve({ outcome: 'unmoved' }),
       true
     )
+    markTerminalOutcomeResolvedAccount(outcomes, 'pane-a', replayedRow.stateStartedAt)
     // Live overlap with newer wrapper stateStartedAt but same original mainAgent.stateStartedAt is deduped.
     expect(
       isTerminalOutcomeHandled(outcomes.get('pane-a'), {
