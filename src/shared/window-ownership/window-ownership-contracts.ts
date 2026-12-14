@@ -24,8 +24,8 @@ export {
   type OwnershipWorkItemDirectLaunchPayload,
   type OwnershipWorktreeCreationComposerDraft,
   type OwnershipWorktreeCreationComposerDraftImage,
-  type OwnershipWorktreeCreationInputSyncPayload,
   type OwnershipWorktreeCreationLaunchPayload,
+  type OwnershipWorktreeCreationPreparePayload,
   type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 
@@ -74,6 +74,8 @@ export type ClaimOptions = {
 export type ClaimRefusalCode =
   | 'group_unsupported'
   | 'item_not_found'
+  /** The item's paired server predates remote window moves; only updating that server helps. */
+  | 'host_outdated'
   | 'workspace_archived'
   | 'folder_project_unsupported'
   | 'invalid_target'

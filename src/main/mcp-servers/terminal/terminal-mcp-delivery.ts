@@ -21,6 +21,7 @@ import {
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport
 } from '../../claude/cli-capabilities/claude-cli-flag-support'
+import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import { RELAY_AUTHORIZATION } from './codex-terminal-mcp-args'
 import {
@@ -236,6 +237,9 @@ export async function claudeRefusesMcpConfig(
     return false
   }
   const env = effectiveLaunchEnv(launch)
+  if (await isClaudeSideloadingRefused({ env })) {
+    return true
+  }
   const command = await resolveCommandOnLocalPath(executable, {
     env,
     ...(launch.cwd ? { cwd: launch.cwd } : {})
