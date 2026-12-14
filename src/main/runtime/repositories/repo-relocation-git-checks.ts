@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { rebasePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
@@ -24,9 +23,6 @@ export async function isSameOrSymlinkRoot(inputPath: string, rootPath: string): 
 }
 
 async function readRootCommits(repoPath: string): Promise<Set<string> | null> {
-  if (!existsSync(repoPath)) {
-    return null
-  }
   try {
     const { stdout } = await gitExecFileAsync(['rev-list', '--max-parents=0', 'HEAD'], {
       cwd: repoPath,
@@ -122,11 +118,14 @@ export async function repairLinkedWorktrees(
   newMainPath: string
 ): Promise<void> {
   const candidatePaths: string[] = []
-  const addCandidate = (dir: string): void => {
+  const addCandidate = async (dir: string): Promise<void> => {
     if (
       runtimePathsEqual(dir, newMainPath) ||
       candidatePaths.some((existing) => runtimePathsEqual(existing, dir)) ||
-      !existsSync(dir)
+      !(await stat(dir).then(
+        (entry) => entry.isDirectory(),
+        () => false
+      ))
     ) {
       return
     }
@@ -136,14 +135,14 @@ export async function repairLinkedWorktrees(
   for (const worktreeId of Object.keys(store.getAllWorktreeMeta())) {
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (parsed && parsed.repoId === repoId) {
-      addCandidate(parsed.worktreePath)
+      await addCandidate(parsed.worktreePath)
     }
   }
 
   for (const { link } of await readWorktreeLinks(join(newMainPath, '.git', 'worktrees'))) {
     const wtDir = link.replace(/[\\/]\.git$/, '')
     if (wtDir) {
-      addCandidate(rebasePathInsideRoot(wtDir, oldMainPath, newMainPath) ?? wtDir)
+      await addCandidate(rebasePathInsideRoot(wtDir, oldMainPath, newMainPath) ?? wtDir)
     }
   }
 

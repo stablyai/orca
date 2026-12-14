@@ -2,21 +2,15 @@ import { isAbsolute } from 'node:path'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
+import { inspectGitCheckoutForRelocation } from '../../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
-import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
-import { getHistoryRoot, listWslHistoryRoots } from '../../pty/history/terminal-history-paths'
+import { relocateRepoHistories } from './repo-relocation-history'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
-import {
-  renameShellHistories,
-  renameTerminalSessions
-} from '../../wsl/filesystem/wsl-drive-unc-conversion-stores'
 import type { StructuredSessionWorkspaceScope } from '../session-tabs/chat/structured-session-workspace-scope'
 import type {
   StopTerminalsForWorktreeArgs,
@@ -84,7 +78,7 @@ export class RuntimeRepositoryRelocationController {
     await refuseWindowsDriveProject(newPathInput, { kind: 'git' })
     await awaitWindowsHostGitEnvironmentReady({ cwd: newPathInput })
 
-    const gitInfo = await inspectGitRepoForRegistrationAsync(newPathInput)
+    const gitInfo = await inspectGitCheckoutForRelocation(newPathInput)
     if (!gitInfo.isRepo) {
       throw new Error(
         gitInfo.ownershipError ??
@@ -92,7 +86,7 @@ export class RuntimeRepositoryRelocationController {
           `Not a valid git repository: ${newPathInput}`
       )
     }
-    if (gitInfo.mainRepoPath !== null) {
+    if (!(await isSameOrSymlinkRoot(gitInfo.gitDir, gitInfo.commonDir))) {
       throw new Error(
         `Selected folder is a linked Git worktree, not a main repository checkout: ${newPathInput}`
       )
@@ -159,29 +153,9 @@ export class RuntimeRepositoryRelocationController {
     }
 
     try {
-      renameTerminalSessions(getDaemonHistoryDir(), worktreeIds)
+      await relocateRepoHistories(worktreeIds, this.deps.getOrchestrationDbPath?.())
     } catch (error) {
-      console.warn('[runtime] failed to rename daemon history during repo relocate', error)
-    }
-
-    for (const root of [getHistoryRoot(), ...listWslHistoryRoots()]) {
-      try {
-        renameShellHistories(root, worktreeIds)
-      } catch (error) {
-        console.warn('[runtime] failed to rename shell history during repo relocate', error)
-      }
-    }
-
-    const orchestrationDbPath = this.deps.getOrchestrationDbPath?.()
-    if (orchestrationDbPath) {
-      try {
-        rewriteWslMoveOrchestrationHistoryFile(orchestrationDbPath, {
-          inScope: (worktreeId) => worktreeIds.has(worktreeId),
-          worktreeId: (worktreeId) => worktreeIds.get(worktreeId) ?? worktreeId
-        })
-      } catch (error) {
-        console.warn('[runtime] failed to update orchestration history during repo relocate', error)
-      }
+      console.warn('[runtime] failed to move repository histories', error)
     }
 
     await repairLinkedWorktrees(store, repo.id, oldPath, newPath)

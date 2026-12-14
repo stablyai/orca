@@ -250,3 +250,22 @@ export function inspectGitRepoForRegistrationAsync(path: string): Promise<GitRep
 export function getGitRepoRootAsync(path: string): Promise<string> {
   return runGitRepoCommands(getGitRepoRootCommands(path))
 }
+
+// Relocation needs Git to confirm the checkout, even when a .git marker exists.
+export async function inspectGitCheckoutForRelocation(path: string) {
+  const probe = await runGitRepoCommands(probeGitRepo(path, true))
+  if (!probe.insideWorkTree || !probe.gitDir || !probe.commonDir) {
+    return { isRepo: false, ownershipError: probe.ownershipError } as const
+  }
+  const root = await runGitRepoCommands(readGitWorktreeRootCommands(path))
+  if (!root) {
+    return { isRepo: false } as const
+  }
+  const directory = (value: string) => resolve(path, normalizeGitRepoRootForInputPath(path, value))
+  return {
+    isRepo: true,
+    rootPath: normalizeGitRepoRootForInputPath(path, root),
+    gitDir: directory(probe.gitDir),
+    commonDir: directory(probe.commonDir)
+  } as const
+}

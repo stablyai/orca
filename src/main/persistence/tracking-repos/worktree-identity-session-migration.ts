@@ -15,13 +15,20 @@ import {
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repoint'
 
+export type WorktreeSessionPathRewriter = {
+  path: (value: string) => string
+  editorId: (id: string) => string
+  ptyId: (id: string) => string
+}
+
 /** A new session with the worktree moved, or null; published sessions are never edited. */
 export function migrateWorkspaceSessionWorktreeIdentity(
   session: WorkspaceSessionState,
   oldWorktreeId: string,
   newWorktreeId: string,
-  options?: { preserveFocus?: boolean }
+  options?: { preserveFocus?: boolean; paths?: WorktreeSessionPathRewriter }
 ): WorkspaceSessionState | null {
+  const paths = options?.paths
   const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
   const withNewWorktreeId = <T extends { worktreeId: string }>(value: T): T =>
@@ -63,13 +70,28 @@ export function migrateWorkspaceSessionWorktreeIdentity(
 
   setField(
     'tabsByWorktree',
-    moveSessionKey(session.tabsByWorktree, (tabs) => tabs.map(withNewWorktreeId))
+    moveSessionKey(session.tabsByWorktree, (tabs) =>
+      tabs.map((tab) => ({
+        ...withNewWorktreeId(tab),
+        ...(paths && tab.startupCwd ? { startupCwd: paths.path(tab.startupCwd) } : {}),
+        ...(paths && tab.ptyId ? { ptyId: paths.ptyId(tab.ptyId) } : {})
+      }))
+    )
   )
   setField(
     'openFilesByWorktree',
-    moveSessionKey(session.openFilesByWorktree, (files) => files.map(withNewWorktreeId))
+    moveSessionKey(session.openFilesByWorktree, (files) =>
+      files.map((file) =>
+        paths
+          ? { ...withNewWorktreeId(file), filePath: paths.path(file.filePath) }
+          : withNewWorktreeId(file)
+      )
+    )
   )
-  setField('activeFileIdByWorktree', moveSessionKey(session.activeFileIdByWorktree))
+  setField(
+    'activeFileIdByWorktree',
+    moveSessionKey(session.activeFileIdByWorktree, (id) => (paths && id ? paths.editorId(id) : id))
+  )
   setField(
     'browserTabsByWorktree',
     moveSessionKey(session.browserTabsByWorktree, (workspaces) =>
@@ -104,12 +126,46 @@ export function migrateWorkspaceSessionWorktreeIdentity(
   setField('activeTabIdByWorktree', moveSessionKey(session.activeTabIdByWorktree))
   setField(
     'unifiedTabs',
-    moveSessionKey(session.unifiedTabs, (tabs) => tabs.map(withNewWorktreeId))
+    moveSessionKey(session.unifiedTabs, (tabs) =>
+      tabs.map((tab) =>
+        paths
+          ? {
+              ...withNewWorktreeId(tab),
+              id: paths.editorId(tab.id),
+              entityId: paths.editorId(tab.entityId)
+            }
+          : withNewWorktreeId(tab)
+      )
+    )
   )
   setField(
     'tabGroups',
-    moveSessionKey(session.tabGroups, (groups) => groups.map(withNewWorktreeId))
+    moveSessionKey(session.tabGroups, (groups) =>
+      groups.map((group) =>
+        paths
+          ? {
+              ...withNewWorktreeId(group),
+              activeTabId: group.activeTabId
+                ? paths.editorId(group.activeTabId)
+                : group.activeTabId,
+              tabOrder: group.tabOrder.map(paths.editorId),
+              ...(group.recentTabIds
+                ? { recentTabIds: group.recentTabIds.map(paths.editorId) }
+                : {})
+            }
+          : withNewWorktreeId(group)
+      )
+    )
   )
+  if (paths && session.markdownFrontmatterVisible) {
+    const entries = Object.entries(session.markdownFrontmatterVisible)
+    if (entries.some(([id]) => paths.editorId(id) !== id)) {
+      setField(
+        'markdownFrontmatterVisible',
+        Object.fromEntries(entries.map(([id, visible]) => [paths.editorId(id), visible]))
+      )
+    }
+  }
   setField('tabGroupLayouts', moveSessionKey(session.tabGroupLayouts))
   setField('activeGroupIdByWorktree', moveSessionKey(session.activeGroupIdByWorktree))
   if (session.lastVisitedAtByWorktreeId) {

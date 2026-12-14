@@ -70,22 +70,22 @@ describe('orca repo set --path', () => {
     ).rejects.toMatchObject({ code: 'incompatible_runtime' })
   })
 
-  it('rejects a relative --path on a remote client with invalid_argument', async () => {
+  it('rejects a relative remote --path even alongside a valid visibility change', async () => {
     const remoteClient = new RuntimeClient('/mock/orca', undefined, null, 'remote-env-1')
-    const callSpy = vi.spyOn(remoteClient, 'call')
+    vi.spyOn(remoteClient, 'call').mockRejectedValue(new Error('Unexpected remote write'))
 
     await expect(
       REPO_HANDLERS['repo set']!({
         flags: new Map<string, string | boolean>([
           ['repo', 'id:repo-1'],
-          ['path', './relative-repo']
+          ['path', './relative-repo'],
+          ['external-worktree-visibility', 'show']
         ]),
         client: remoteClient,
         cwd: CWD,
         json: true
       })
     ).rejects.toMatchObject({ code: 'invalid_argument' })
-    expect(callSpy).not.toHaveBeenCalled()
   })
 
   it('chains repo.relocate then repo.update by id when combining --path with --external-worktree-visibility', async () => {

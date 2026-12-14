@@ -13,7 +13,10 @@ import {
   workspaceSessionPartitionHostId,
   workspaceSessionPartitionIdsForHost
 } from '../../../shared/workspace-session/workspace-session-partition-owner'
-import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
+import {
+  migrateWorkspaceSessionWorktreeIdentity,
+  type WorktreeSessionPathRewriter
+} from './worktree-identity-session-migration'
 import { foldWorktreeSessionDestination } from './worktree-identity-session-merge'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -119,7 +122,8 @@ export function migrateWorktreeIdentity(
   /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
   mergeDestination = false,
   /** Restrict session partition migration to this host so same-id host twins stay isolated. */
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  paths?: WorktreeSessionPathRewriter
 ): boolean {
   if (oldWorktreeId === newWorktreeId) {
     return false
@@ -219,7 +223,8 @@ export function migrateWorktreeIdentity(
       : null
     return (
       migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId, {
-        preserveFocus
+        preserveFocus,
+        paths
       }) ?? folded
     )
   }

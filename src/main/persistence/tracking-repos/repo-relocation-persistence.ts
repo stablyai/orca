@@ -14,7 +14,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { migrateWorktreeMetadataLocator } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { ownsRawIdBucket } from '../loading-store/workspace-lineage/metadata-lineage-operations'
-import { rebaseIfInside, rebaseRelocatedSessionPaths } from './repo-relocation-session-paths'
+import { rebaseIfInside, relocationSessionPaths } from './repo-relocation-session-paths'
 import { migrateWorktreeIdentity } from './worktree-identity-migration'
 
 export type RepoRelocationPersistenceOptions = {
@@ -131,6 +131,7 @@ export function applyRepoRelocationToState(
   const hostId = getRepoExecutionHostId(repo)
   rebaseRepoPaths(repo, oldPath, newPath, options)
 
+  const paths = relocationSessionPaths(oldPath, newPath)
   let identityMigrated = false
   for (const [oldWorktreeId, newWorktreeId] of worktreeIds) {
     if (oldWorktreeId === newWorktreeId) {
@@ -138,7 +139,7 @@ export function applyRepoRelocationToState(
     }
     const legacyChanged =
       ownsRawIdBucket(state, hostWorktreeTarget({ id: oldWorktreeId, hostId })) &&
-      migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId, false)
+      migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
     const canonicalChanged = migrateWorktreeMetadataLocator(
       state,
       oldWorktreeId,
@@ -153,26 +154,6 @@ export function applyRepoRelocationToState(
   }
 
   if (worktreeIds.size > 0) {
-    if (state.workspaceSession) {
-      state.workspaceSession = rebaseRelocatedSessionPaths(
-        state.workspaceSession,
-        worktreeIds,
-        oldPath,
-        newPath
-      )
-    }
-    if (state.workspaceSessionsByHostId) {
-      for (const [partition, session] of Object.entries(state.workspaceSessionsByHostId)) {
-        if (session) {
-          state.workspaceSessionsByHostId[partition] = rebaseRelocatedSessionPaths(
-            session,
-            worktreeIds,
-            oldPath,
-            newPath
-          )
-        }
-      }
-    }
     if (Array.isArray(state.automations)) {
       state.automations = state.automations.map((automation) => {
         const nextWorkspaceId = automation.workspaceId

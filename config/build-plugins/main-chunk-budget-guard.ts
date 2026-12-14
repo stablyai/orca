@@ -117,6 +117,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'imessage-worker-entry': 1024 * 1024,
   'agent-identity-worker-entry': 1024 * 1024,
   'orchestration-reader-entry': 1024 * 1024,
+  'repo-relocation-history-worker-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
   // (#60825: 2.86 s of sync SQLite off main), then past 1040 KB with multi-window ownership code;

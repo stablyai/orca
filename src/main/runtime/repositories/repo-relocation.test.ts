@@ -1,4 +1,5 @@
 // @orca-isolated-worker -- Owns a test SQLite journal worker bundle and real Git sandboxes.
+import { buildSync } from 'esbuild'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -38,6 +39,30 @@ import { REPO_METHODS } from '../rpc/methods/projects/repo'
 vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: false
 }))
+
+vi.mock(import('../../worker-threads/worker-thread-entry-path'), async (load) => {
+  const paths = await load()
+  return {
+    ...paths,
+    resolveWorkerThreadEntryPath(layout, name) {
+      if (name !== 'repo-relocation-history-worker-entry.js') {
+        return paths.resolveWorkerThreadEntryPath(layout, name)
+      }
+      const outfile = join(sandbox, name)
+      buildSync({
+        entryPoints: [
+          resolve('src/main/runtime/repositories/repo-relocation-history-worker-entry.ts')
+        ],
+        outfile,
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        logLevel: 'silent'
+      })
+      return outfile
+    }
+  }
+})
 
 let sandbox: string
 let previousAppEnvironment: AppEnvironment | null = null
@@ -273,7 +298,7 @@ describe('repo.relocate', () => {
       'local'
     )
 
-    const now = Date.now()
+    const now = Date.UTC(2026, 0, 1)
     store.createAutomation({
       name: 'Nightly check',
       prompt: 'Status',
