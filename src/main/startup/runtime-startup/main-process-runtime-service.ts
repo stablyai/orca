@@ -32,6 +32,7 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
 import { lazyHostPoolRecipes } from '../../ipc/runtime-environments/pools/lazy-host-pool-recipes'
 import { installHostPoolRecipes } from '../../runtime/orchestration/hosts/pools/host-pool-recipe-port'
 import { wireFleetPieces } from './fleet-integration-wiring'
+import { mayHoldGatewayCredentials } from '../../runtime/orchestration/db/hosts/host-gateway-cert-store'
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
@@ -214,10 +215,12 @@ export function initializeMainProcessRuntime(
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
-    // An unjoined host's gateway tokens die with it.
-    const { revokeGatewayLaunchesOfEnvironment } =
-      await import('../../credential-gateway/credential-gateway-runtime')
-    revokeGatewayLaunchesOfEnvironment(runtime, environmentId)
+    // An unjoined host's gateway tokens die with it; with none ever issued there is nothing to load.
+    if (mayHoldGatewayCredentials(runtime.getOrchestrationDb(), environmentId)) {
+      const { revokeGatewayLaunchesOfEnvironment } =
+        await import('../../credential-gateway/credential-gateway-runtime')
+      revokeGatewayLaunchesOfEnvironment(runtime, environmentId)
+    }
     return (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   })
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {

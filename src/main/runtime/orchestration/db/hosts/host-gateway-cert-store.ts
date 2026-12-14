@@ -79,3 +79,14 @@ export function recordIssuedGatewayCert(db: OrchestrationDb, cert: IssuedGateway
 export function forgetIssuedGatewayCert(db: OrchestrationDb, environmentId: string): void {
   db.db.prepare('DELETE FROM host_gateway_certs WHERE environment_id = ?').run(environmentId)
 }
+
+/** Whether this Orca ever issued a host gateway credential (a cert, or the lazily made launch table). */
+export function mayHoldGatewayCredentials(db: OrchestrationDb, environmentId: string): boolean {
+  return (
+    db.db
+      .prepare(
+        "SELECT 1 FROM host_gateway_certs WHERE environment_id = ? UNION ALL SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential_gateway_launches' LIMIT 1"
+      )
+      .get(environmentId) !== undefined
+  )
+}
