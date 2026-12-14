@@ -118,7 +118,14 @@ export function createClaudeAutomaticTerminalAdapter(
       pty: pane.pty,
       paneKey,
       session: pane.session,
-      ...(cannotFollow ? { cannotFollow: true } : {})
+      ...(cannotFollow
+        ? {
+            cannotFollow: true,
+            cannotFollowReason: team
+              ? ('agent_team_member' as const)
+              : ('unverified_conversation' as const)
+          }
+        : {})
     }
   }
   return {
@@ -202,7 +209,9 @@ export function createAntigravityAutomaticTerminalAdapter(
     pty: terminal.pty,
     paneKey,
     session: terminal.session,
-    ...(!terminal.session ? { cannotFollow: true } : {})
+    ...(!terminal.session
+      ? { cannotFollow: true, cannotFollowReason: 'unverified_conversation' as const }
+      : {})
   })
   return {
     agents: ['antigravity'],

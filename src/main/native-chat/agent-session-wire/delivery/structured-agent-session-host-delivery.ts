@@ -65,7 +65,7 @@ export type StructuredAgentSessionConversationDelivery = {
   dispose: () => void
   hasPendingWake: (id: string) => boolean
   /** After an account switch; see `retireStructuredAgentSessionChildOnOtherAccount`. */
-  offAccount: (sessionId: string, committed: () => boolean) => Promise<void>
+  offAccount: (id: string, committed: () => boolean) => Promise<'released' | 'deferred' | 'skipped'>
   adoptOpened: (
     sessionId: string,
     opened: OpenedStructuredAgentSessionConversation
@@ -152,7 +152,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
-    retireOutgrownChild,
+    retireOutgrownChild: (...a) => retireOutgrownChild(...a).then(() => undefined),
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,

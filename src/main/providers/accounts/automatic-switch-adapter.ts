@@ -1,3 +1,4 @@
+import type { ManualAccountSwitchBlockedReason } from '../../../shared/agent-accounts/manual-account-switch-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -68,6 +69,7 @@ export type AutomaticSwitchTerminalPane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
   cannotFollow?: boolean
+  cannotFollowReason?: ManualAccountSwitchBlockedReason
 }
 
 export type AutomaticSwitchTerminalLimit = {
@@ -90,6 +92,8 @@ export type AutomaticSwitchTerminalAdapter = {
     now: number
   ): boolean
   resumes: boolean
+  resumesBlockedReason?: ManualAccountSwitchBlockedReason
+  targetBlockReason?(targetAccount: string | null): ManualAccountSwitchBlockedReason | null
   /** Panes never move: a limit on a profile the host already left still asks the switch why it stays. */
   staysOnLaunchProfile?: true
   continueBeforePaste?(

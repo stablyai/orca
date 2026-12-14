@@ -63,7 +63,15 @@ export function createCodexAutomaticTerminalAdapter(
     if (!row && !session && pty.launchAgent !== 'codex' && pty.foregroundAgent !== 'codex') {
       return null
     }
-    return { agent: 'codex', pty, paneKey, session, ...(!session && { cannotFollow: true }) }
+    return {
+      agent: 'codex',
+      pty,
+      paneKey,
+      session,
+      ...(!session
+        ? { cannotFollow: true, cannotFollowReason: 'unverified_conversation' as const }
+        : {})
+    }
   }
   const settings = () => rt.store()?.getSettings() ?? {}
   return {
@@ -71,6 +79,7 @@ export function createCodexAutomaticTerminalAdapter(
     get resumes() {
       return isCodexHistorySharedAcrossAccounts(settings())
     },
+    resumesBlockedReason: 'codex_history_isolated',
     limit: detectCodexTerminalUsageLimit,
     hostAccount: () => hostSelectionId('codex', settings()),
     get paneForKey() {
