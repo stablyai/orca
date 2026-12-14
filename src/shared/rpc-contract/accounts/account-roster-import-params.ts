@@ -74,7 +74,7 @@ const DevinImportRowSchema = z
     id: safeUuid,
     label: safeText(120),
     paused: z.boolean(),
-    windsurfApiKey: safeText(512)
+    windsurfApiKey: optionalSafeText(512)
   })
   .strict()
 

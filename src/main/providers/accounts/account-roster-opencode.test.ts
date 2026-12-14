@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import {
   projectOpenCodeFilteredKeysV1,
   type OpenCodeOfflineImporter
 } from './account-roster-opencode'
+import { importDevinStaticProfilesV1 } from './account-roster-static-keys'
 
 const roots: string[] = []
 const makeRoot = () => {
@@ -29,22 +30,28 @@ const ID_2 = 'bbbbbbbb-2222-4222-8222-222222222222'
 function seedOpenCodeDb(
   dbPath: string,
   rows: [string, string, number, number][],
-  withSession = false
+  opts?: { withSession?: boolean; legacyNoActive?: boolean }
 ) {
   mkdirSync(join(dbPath, '..'), { recursive: true, mode: 0o700 })
   const db = new SyncDatabase(dbPath)
   try {
     db.exec(
-      'CREATE TABLE session (id TEXT PRIMARY KEY); CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, value TEXT, active INTEGER, created_at INTEGER);'
+      opts?.legacyNoActive
+        ? 'CREATE TABLE session (id TEXT PRIMARY KEY); CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, value TEXT, created_at INTEGER);'
+        : 'CREATE TABLE session (id TEXT PRIMARY KEY); CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, value TEXT, active INTEGER, created_at INTEGER);'
     )
-    if (withSession) {
+    if (opts?.withSession) {
       db.prepare('INSERT INTO session (id) VALUES (?)').run('s1')
     }
     const stmt = db.prepare(
-      'INSERT INTO credential (id, integration_id, value, active, created_at) VALUES (?, ?, ?, ?, ?)'
+      opts?.legacyNoActive
+        ? 'INSERT INTO credential (id, integration_id, value, created_at) VALUES (?, ?, ?, ?)'
+        : 'INSERT INTO credential (id, integration_id, value, active, created_at) VALUES (?, ?, ?, ?, ?)'
     )
     rows.forEach(([intId, val, active, created], i) =>
-      stmt.run(`r${i}`, intId, val, active, created)
+      opts?.legacyNoActive
+        ? stmt.run(`r${i}`, intId, val, created)
+        : stmt.run(`r${i}`, intId, val, active, created)
     )
   } finally {
     db.close()
@@ -52,7 +59,7 @@ function seedOpenCodeDb(
 }
 
 describe('PR 5 data pending records, local capture, and OpenCode filtered keys', () => {
-  it('projects only active key/api credentials (normalizing api->key), excludes inactive/OAuth/wellknown, and rejects conversation DBs', async () => {
+  it('projects active pure key/api + inactive metadata-only, skips extra-config/OAuth/wellknown/inactive, handles legacy schema without active, and rejects conversation DBs and symlinks', async () => {
     const srcRoot = makeRoot()
     const svc = new ManagedDataAccountService(srcRoot)
     const dbPath = join(srcRoot, 'opencode', ID_1, 'data', 'opencode', 'opencode.db')
@@ -61,6 +68,12 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
       ['openai', JSON.stringify({ type: 'key', key: 'inactive-key-canary' }), 0, 100],
       ['anthropic', JSON.stringify({ type: 'api', key: 'legacy-api-key' }), 1, 200],
       [
+        'extraCfg',
+        JSON.stringify({ type: 'key', key: 'extra-cfg-canary', headers: { a: '1' } }),
+        1,
+        200
+      ],
+      [
         'github',
         JSON.stringify({ type: 'oauth', access: 'oauth-canary', refresh: 'r', expires: 1 }),
         1,
@@ -68,6 +81,12 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
       ],
       ['custom', JSON.stringify({ type: 'wellknown', key: 'wk', token: 'wk-canary' }), 1, 200]
     ])
+    // Inactive profile has a symlinked DB; must never be opened, projected as metadata-only.
+    mkdirSync(join(srcRoot, 'opencode', ID_2, 'data', 'opencode'), { recursive: true, mode: 0o700 })
+    symlinkSync(
+      '/nonexistent/canary',
+      join(srcRoot, 'opencode', ID_2, 'data', 'opencode', 'opencode.db')
+    )
     await svc.runRosterOp(async ({ persist }) =>
       persist('opencode', {
         accounts: [
@@ -76,7 +95,8 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
             label: 'Work OC',
             integrations: ['openai', 'anthropic', 'github'],
             createdAt: 100
-          }
+          },
+          { id: ID_2, label: 'Inactive OC', integrations: ['openai'], createdAt: 200 }
         ],
         activeAccountId: ID_1
       })
@@ -92,10 +112,45 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
           { integrationId: 'openai', key: 'active-key-1' },
           { integrationId: 'anthropic', key: 'legacy-api-key' }
         ],
-        missingIntegrations: ['github', 'custom']
-      }
+        missingIntegrations: ['extraCfg', 'github', 'custom']
+      },
+      { id: ID_2, label: 'Inactive OC', paused: false, keys: [] }
     ])
-    expect(JSON.stringify(projected)).not.toMatch(/inactive-key-canary|oauth-canary|wk-canary/)
+    expect(JSON.stringify(projected)).not.toMatch(
+      /inactive-key-canary|extra-cfg-canary|oauth-canary|wk-canary/
+    )
+
+    // Legacy schema without `active`: newer OAuth supersedes older key for the same integration.
+    const legRoot = makeRoot()
+    const legSvc = new ManagedDataAccountService(legRoot)
+    seedOpenCodeDb(
+      join(legRoot, 'opencode', ID_1, 'data', 'opencode', 'opencode.db'),
+      [
+        ['openai', JSON.stringify({ type: 'key', key: 'old-key-canary' }), 1, 100],
+        [
+          'openai',
+          JSON.stringify({ type: 'oauth', access: 'new-oauth', refresh: 'r', expires: 1 }),
+          1,
+          200
+        ]
+      ],
+      { legacyNoActive: true }
+    )
+    await legSvc.runRosterOp(async ({ persist }) =>
+      persist('opencode', {
+        accounts: [{ id: ID_1, label: 'Legacy', integrations: ['openai'], createdAt: 100 }],
+        activeAccountId: ID_1
+      })
+    )
+    const legProj = await projectOpenCodeFilteredKeysV1({ service: legSvc })
+    expect(legProj?.accounts[0].keys).toEqual([])
+    expect(legProj?.accounts[0].missingIntegrations).toEqual(['openai'])
+    expect(JSON.stringify(legProj)).not.toContain('old-key-canary')
+
+    // Symlinked SQLite sidecar (`opencode.db-wal`) is rejected.
+    symlinkSync('/nonexistent/wal', `${dbPath}-wal`)
+    await expect(projectOpenCodeFilteredKeysV1({ service: svc })).rejects.toThrow(/sidecar/)
+    rmSync(`${dbPath}-wal`)
 
     // Conversation DB is rejected.
     const convRoot = makeRoot()
@@ -103,7 +158,7 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
     seedOpenCodeDb(
       join(convRoot, 'opencode', ID_1, 'data', 'opencode', 'opencode.db'),
       [['openai', JSON.stringify({ type: 'key', key: 'k' }), 1, 100]],
-      true
+      { withSession: true }
     )
     await convSvc.runRosterOp(async ({ persist }) =>
       persist('opencode', {
@@ -116,7 +171,7 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
     )
   })
 
-  it('imports filtered keys via isolated offline stdin importer, leaves pending when importer missing, guards pending launch/select, and fills in place on retry or local capture', async () => {
+  it('imports filtered keys via isolated offline stdin importer with hardened DB permissions, reports partial installs, guards pending launch/select, and fills in place on retry or local capture', async () => {
     const dstRoot = makeRoot()
     const svc = new ManagedDataAccountService(dstRoot)
     const capturedStdin: string[] = []
@@ -136,17 +191,13 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
         ],
         selectedIndex: 0
       },
-      {
-        service: svc,
-        now: () => 5000,
-        runImporter: async () => ({ ok: false, unavailable: true })
-      }
+      { service: svc, now: () => 5000, runImporter: async () => ({ ok: false, unavailable: true }) }
     )
     expect(missing.outcomes[0]).toMatchObject({
       status: 'added',
       needsSignIn: true,
       reason: 'importerUnavailable',
-      missingIntegrations: ['github']
+      missingIntegrations: ['github', 'openai']
     })
     expect(svc.list('opencode').activeAccountId).toBeNull()
     expect(svc.launchEnvironment('opencode')).toEqual({})
@@ -155,8 +206,8 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
     await svc.markSignedOut('opencode', ID_1, undefined)
     expect(svc.list('opencode').accounts[0].signedOutAt).toBe(5000)
 
-    // 2. Same-ID retry with working offline importer inspects stdin + fills pending profile in place.
-    const workingImporter: OpenCodeOfflineImporter = async ({ dataHome, stdinJson, env }) => {
+    // 2. Same-ID retry installs subset (`openai` only), hardens DB permissions, and reports uninstalled `anthropic` in missingIntegrations.
+    const partialImporter: OpenCodeOfflineImporter = async ({ dataHome, stdinJson, env }) => {
       capturedStdin.push(stdinJson)
       capturedEnv.push(env)
       const entries = JSON.parse(stdinJson) as {
@@ -164,10 +215,14 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
         type: string
         key: string
       }[]
-      seedOpenCodeDb(
-        join(dataHome, 'opencode', 'opencode.db'),
-        entries.map((e) => [e.integration_id, JSON.stringify({ type: e.type, key: e.key }), 1, 100])
-      )
+      seedOpenCodeDb(join(dataHome, 'opencode', 'opencode.db'), [
+        [
+          entries[0].integration_id,
+          JSON.stringify({ type: entries[0].type, key: entries[0].key }),
+          1,
+          100
+        ]
+      ])
       return { ok: true }
     }
     const retry = await importOpenCodeProfilesV1(
@@ -184,30 +239,37 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
           }
         ]
       },
-      { service: svc, runImporter: workingImporter }
+      { service: svc, runImporter: partialImporter }
     )
     expect(retry.outcomes[0]).toMatchObject({
       status: 'added',
       needsSignIn: false,
-      targetAccountId: ID_1
+      targetAccountId: ID_1,
+      missingIntegrations: ['anthropic']
     })
     expect(JSON.parse(capturedStdin[0])).toEqual([
       { integration_id: 'openai', type: 'key', key: 'active-key-1' },
       { integration_id: 'anthropic', type: 'key', key: 'legacy-api-key' }
     ])
     expect(capturedEnv[0].OPENCODE_AUTH_CONTENT).toBe('')
-    expect(svc.list('opencode').accounts[0].integrations).toEqual(['openai', 'anthropic'])
-    expect(svc.list('opencode').accounts[0].signedOutAt).toBeUndefined()
+    expect(capturedEnv[0].HOME).toBe(join(dstRoot, 'opencode', ID_1))
+    if (process.platform !== 'win32') {
+      const dbMode = lstatSync(
+        join(dstRoot, 'opencode', ID_1, 'data', 'opencode', 'opencode.db')
+      ).mode
+      expect(dbMode & 0o077).toBe(0)
+    }
+    expect(svc.list('opencode').accounts[0].integrations).toEqual(['openai'])
     await svc.select('opencode', ID_1)
     expect(svc.list('opencode').activeAccountId).toBe(ID_1)
 
-    // 3. OAuth-only profile lands pending; interrupted local capture leaves it pending, valid local capture completes it in place.
+    // 3. OAuth-only profile lands pending preserving existing activeAccountId; interrupted local capture leaves pending, valid capture completes it.
     await importOpenCodeProfilesV1(
-      { accounts: [{ id: ID_2, label: 'OAuth OC', paused: false, keys: [] }] },
+      { accounts: [{ id: ID_2, label: 'OAuth OC', paused: false, keys: [] }], selectedIndex: 0 },
       { service: svc, now: () => 6000 }
     )
-    const badSrc = makeRoot()
-    await expect(captureIntoPendingDataProfile(svc, 'opencode', ID_2, badSrc)).rejects.toThrow()
+    expect(svc.list('opencode').activeAccountId).toBe(ID_1)
+    await expect(captureIntoPendingDataProfile(svc, 'opencode', ID_2, makeRoot())).rejects.toThrow()
     expect(svc.list('opencode').accounts[1].signedOutAt).toBe(6000)
     expect(existsSync(join(dstRoot, 'opencode', ID_2, 'data'))).toBe(false)
 
@@ -225,9 +287,40 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
     expect(svc.list('opencode').accounts[1].signedOutAt).toBeUndefined()
   })
 
-  it('enforces 64-profile capacity limit', async () => {
+  it('supports Devin pending profile creation and same-ID fill, and enforces 64-profile capacity limit', async () => {
     const dstRoot = makeRoot()
     const svc = new ManagedDataAccountService(dstRoot)
+
+    // Create pending Devin profile (no key) -> guarded from select, then filled in place by same UUID.
+    const pend = await importDevinStaticProfilesV1(
+      { accounts: [{ id: ID_1, label: 'Pending Devin', paused: false }], selectedIndex: 0 },
+      { service: svc, now: () => 5000 }
+    )
+    expect(pend.outcomes[0]).toMatchObject({
+      status: 'added',
+      needsSignIn: true,
+      targetAccountId: ID_1
+    })
+    expect(svc.list('devin').activeAccountId).toBeNull()
+    await expect(svc.select('devin', ID_1)).rejects.toThrow(/needs sign-in/i)
+
+    const filled = await importDevinStaticProfilesV1(
+      {
+        accounts: [
+          { id: ID_1, label: 'Pending Devin', paused: false, windsurfApiKey: 'filled-key' }
+        ]
+      },
+      { service: svc }
+    )
+    expect(filled.outcomes[0]).toMatchObject({
+      status: 'added',
+      needsSignIn: false,
+      targetAccountId: ID_1
+    })
+    await svc.select('devin', ID_1)
+    expect(svc.list('devin').activeAccountId).toBe(ID_1)
+
+    // 64-profile capacity limit on OpenCode.
     const full = Array.from({ length: 64 }, (_, i) => ({
       id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
       label: `P${i}`,
@@ -238,7 +331,7 @@ describe('PR 5 data pending records, local capture, and OpenCode filtered keys',
       persist('opencode', { accounts: full, activeAccountId: full[0].id })
     )
     const res = await importOpenCodeProfilesV1(
-      { accounts: [{ id: ID_1, label: 'Over Cap', paused: false, keys: [] }] },
+      { accounts: [{ id: ID_2, label: 'Over Cap', paused: false, keys: [] }] },
       { service: svc }
     )
     expect(res.outcomes[0]).toMatchObject({ status: 'skipped', reason: 'capacityReached' })

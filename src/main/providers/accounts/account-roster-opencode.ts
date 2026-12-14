@@ -1,17 +1,21 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type {
-  AccountRosterProviderResult,
-  AccountRosterRowOutcome,
-  OpenCodeRosterImportRow
+import {
+  ACCOUNT_ROSTER_MAX_ROWS,
+  type AccountRosterProviderResult,
+  type AccountRosterRowOutcome,
+  type OpenCodeRosterImportRow
 } from '../../../shared/rpc-contract/accounts/account-roster-import-params'
 import { isPendingManagedDataAccount } from '../../managed-data-accounts/managed-data-account-state'
 import type { ManagedDataAccountService } from '../../managed-data-accounts/service'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
   assertCleanOpenCodeDb,
-  assertOwnedRegularOpenCodeDb
+  assertNoSymlinkDir,
+  assertOwnedRegularOpenCodeDb,
+  hardenAndVerifyOpenCodeDb,
+  isProvenUnregisteredDataAccount
 } from './account-roster-opencode-projection'
 
 export {
@@ -20,6 +24,7 @@ export {
 } from './account-roster-opencode-projection'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const IMPORTER_TIMEOUT_MS = 30_000
 
 export type OpenCodeOfflineImporter = (args: {
   dataHome: string
@@ -29,18 +34,43 @@ export type OpenCodeOfflineImporter = (args: {
   env: Record<string, string>
 }) => Promise<{ ok: true } | { ok: false; unavailable?: boolean }>
 
-export const defaultOpenCodeOfflineImporter: OpenCodeOfflineImporter = async ({ stdinJson, env }) =>
+export const defaultOpenCodeOfflineImporter: OpenCodeOfflineImporter = async ({
+  configHome,
+  stdinJson,
+  env
+}) =>
   new Promise((resolve) => {
+    let settled = false
+    const done = (res: { ok: true } | { ok: false; unavailable?: boolean }) => {
+      if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        resolve(res)
+      }
+    }
     const child = spawn('opencode', ['auth', 'import'], {
+      cwd: configHome,
       env,
+      windowsHide: true,
       stdio: ['pipe', 'ignore', 'ignore']
     })
+    const timer = setTimeout(() => {
+      child.kill()
+      done({ ok: false })
+    }, IMPORTER_TIMEOUT_MS)
+    child.stdin.on('error', () => {})
     child.on('error', (err: NodeJS.ErrnoException) =>
-      resolve({ ok: false, unavailable: err.code === 'ENOENT' })
+      done({ ok: false, unavailable: err.code === 'ENOENT' })
     )
-    child.on('close', (code) => resolve(code === 0 ? { ok: true } : { ok: false }))
+    child.on('close', (code) => done(code === 0 ? { ok: true } : { ok: false }))
     child.stdin.end(stdinJson)
   })
+
+function cleanSubdirs(dir: string): void {
+  for (const sub of ['data', 'state', 'config', 'cache']) {
+    rmSync(join(dir, sub), { recursive: true, force: true })
+  }
+}
 
 /** Create-only / pending-fill serialized import of OpenCode profiles via offline stdin importer. */
 export async function importOpenCodeProfilesV1(
@@ -60,6 +90,7 @@ export async function importOpenCodeProfilesV1(
     const accounts = [...state.accounts]
     const seen = new Map<string, string | null>()
     const createdDirs: { id: string; dir: string }[] = []
+    const filledPendingDirs: string[] = []
     const outcomes: AccountRosterRowOutcome[] = []
     const push = (
       index: number,
@@ -80,7 +111,13 @@ export async function importOpenCodeProfilesV1(
       })
     let changed = false
     const providerDir = join(root, 'opencode')
-    mkdirSync(providerDir, { recursive: true, mode: 0o700 })
+    try {
+      mkdirSync(providerDir, { mode: 0o700 })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') {
+        throw error
+      }
+    }
     assertOwned(providerDir)
 
     for (let index = 0; index < section.accounts.length; index += 1) {
@@ -125,6 +162,9 @@ export async function importOpenCodeProfilesV1(
         }
         assertOwned(dir)
         owned = true
+        for (const sub of ['data', 'state', 'config', 'cache']) {
+          assertNoSymlinkDir(dir, sub)
+        }
         const dataHome = join(dir, 'data')
         const stateHome = join(dir, 'state')
         const configHome = join(dir, 'config')
@@ -139,9 +179,12 @@ export async function importOpenCodeProfilesV1(
           )
           const env = {
             PATH: process.env.PATH ?? '',
+            HOME: dir,
+            USERPROFILE: dir,
             XDG_DATA_HOME: dataHome,
             XDG_STATE_HOME: stateHome,
             XDG_CONFIG_HOME: configHome,
+            XDG_CACHE_HOME: join(dir, 'cache'),
             OPENCODE_DB: 'opencode.db',
             OPENCODE_AUTH_CONTENT: ''
           }
@@ -149,6 +192,7 @@ export async function importOpenCodeProfilesV1(
           if (res.ok) {
             const dbPath = assertOwnedRegularOpenCodeDb(dir)
             if (dbPath) {
+              hardenAndVerifyOpenCodeDb(dbPath)
               const db = new SyncDatabase(dbPath, {
                 readonly: true,
                 fileMustExist: true,
@@ -165,8 +209,11 @@ export async function importOpenCodeProfilesV1(
                 db.close()
               }
             }
+            if (installed.length === 0) {
+              cleanSubdirs(dir)
+            }
           } else {
-            rmSync(dataHome, { recursive: true, force: true })
+            cleanSubdirs(dir)
             failReason = res.unavailable ? 'importerUnavailable' : 'providerFailed'
           }
         }
@@ -179,6 +226,7 @@ export async function importOpenCodeProfilesV1(
           if (!isPending) {
             const { signedOutAt: _drop, ...rest } = accounts[existingIdx]
             accounts[existingIdx] = { ...rest, integrations: installed }
+            filledPendingDirs.push(dir)
             changed = true
           }
         } else {
@@ -193,13 +241,20 @@ export async function importOpenCodeProfilesV1(
           changed = true
         }
         seen.set(id, id)
+        const installedSet = new Set(installed)
+        const missing = Array.from(
+          new Set([
+            ...(row.missingIntegrations ?? []),
+            ...row.keys.map((k) => k.integrationId).filter((intId) => !installedSet.has(intId))
+          ])
+        ).slice(0, ACCOUNT_ROSTER_MAX_ROWS)
         push(
           index,
           id,
           fillingPending && isPending ? 'kept' : 'added',
           isPending,
           failReason,
-          row.missingIntegrations
+          missing
         )
       } catch (error) {
         if (!created && !fillingPending && (error as NodeJS.ErrnoException)?.code === 'EEXIST') {
@@ -207,8 +262,10 @@ export async function importOpenCodeProfilesV1(
           push(index, null, 'skipped', false, 'unownedPath')
           continue
         }
-        if (created && owned) {
+        if (created && owned && isProvenUnregisteredDataAccount(deps.service, 'opencode', id)) {
           rmSync(dir, { recursive: true, force: true })
+        } else if (fillingPending && owned) {
+          cleanSubdirs(dir)
         }
         seen.set(id, null)
         push(index, null, 'failed', false, 'providerFailed')
@@ -231,7 +288,12 @@ export async function importOpenCodeProfilesV1(
         persist('opencode', { accounts, activeAccountId: nextActive })
       } catch {
         for (const item of createdDirs) {
-          rmSync(item.dir, { recursive: true, force: true })
+          if (isProvenUnregisteredDataAccount(deps.service, 'opencode', item.id)) {
+            rmSync(item.dir, { recursive: true, force: true })
+          }
+        }
+        for (const dir of filledPendingDirs) {
+          cleanSubdirs(dir)
         }
         throw new Error('Could not persist OpenCode accounts.')
       }
