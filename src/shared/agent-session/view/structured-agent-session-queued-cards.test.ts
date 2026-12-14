@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued-message-wire'
 import {
+  headSendableQueuedMessageCard,
   projectQueuedMessageCards,
   queuedAgentSwitch,
   queuedMessageCardSteers
@@ -158,4 +159,26 @@ it('warns before sending a card a running Hermes turn cannot take via /steer', (
   ])
   expect(actions('hermes', false)).toEqual(['send', 'send', 'send', 'send', 'send', 'send'])
   expect(actions('codex', true)).toEqual(['steer', 'steer', 'steer', 'steer', 'steer', 'steer'])
+})
+
+it('sends a paused queue’s Hermes image head only when idle and never skips a blocked head', () => {
+  const draft = message('image', 0)
+  draft.body.blocks = [{ type: 'image-ref', path: 'photo.png' }]
+  const cards = projectQueuedMessageCards([draft, message('text', 1)], [], {
+    chatAgent: 'hermes',
+    queuePaused: true
+  })
+  const image = cards[0]!
+  expect(queuedMessageCardSteers(image)).toBe(false)
+  expect(headSendableQueuedMessageCard(cards, false)).toBe(image)
+  expect(headSendableQueuedMessageCard(cards, true)).toBeNull()
+  expect(headSendableQueuedMessageCard(cards.slice(1), true)).toBe(cards[1])
+  for (const blocked of [
+    { command: true },
+    { targetsOtherAgent: true },
+    { hold: 'paused' },
+    { hold: 'returned' }
+  ] as const) {
+    expect(headSendableQueuedMessageCard([{ ...image, ...blocked }, cards[1]!], false)).toBeNull()
+  }
 })

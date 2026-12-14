@@ -287,17 +287,18 @@ export function queuedMessagesQueuePause(
   return agentMailWaiting || cards.some((card) => card.resumeEligible) ? queuePause : null
 }
 
-/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands and cross-agent cards never steer. */
+function canSendQueuedHead(
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>
+): boolean {
+  return (
+    card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
+  )
+}
+
 export function queuedMessageCardSteers(
   card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn'>
 ): boolean {
-  return (
-    card.hold !== 'paused' &&
-    card.hold !== 'returned' &&
-    !card.command &&
-    !card.targetsOtherAgent &&
-    !card.interruptsTurn
-  )
+  return canSendQueuedHead(card) && !card.interruptsTurn
 }
 
 /** The first eligible waiting card that will move the chat to another agent, or null. */
@@ -308,12 +309,14 @@ export function queuedAgentSwitch(
   return match?.switchesTo ? { agent: match.switchesTo, messageId: match.messageId } : null
 }
 
-/** The card Cmd/Ctrl+Shift+Enter steers: the head only, never one behind it. */
-export function headSteerableQueuedMessageCard(
-  cards: readonly QueuedMessageCard[]
+/** The shortcut sends only the head. An idle send does not need to be steerable. */
+export function headSendableQueuedMessageCard(
+  cards: readonly QueuedMessageCard[],
+  agentWorking: boolean
 ): QueuedMessageCard | null {
   const head = cards[0]
-  return head && queuedMessageCardSteers(head) ? head : null
+  const eligible = agentWorking ? queuedMessageCardSteers : canSendQueuedHead
+  return head && eligible(head) ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */

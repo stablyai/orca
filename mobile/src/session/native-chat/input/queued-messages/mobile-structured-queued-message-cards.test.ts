@@ -1,3 +1,4 @@
+import { headSendableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { expect, it } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
@@ -64,6 +65,8 @@ it('preserves interrupt semantics when a queued Hermes image is displayed as a c
     translate,
     { chatAgent: 'hermes', agentWorking: true }
   )
+  expect(headSendableQueuedMessageCard(cards.slice(1), false)?.messageId).toBe('caption')
+  expect(headSendableQueuedMessageCard(cards.slice(1), true)).toBeNull()
   expect(cards.map((card) => queuedMessageCardSendNowAction(card, true, false))).toEqual([
     'steer',
     'interrupt',

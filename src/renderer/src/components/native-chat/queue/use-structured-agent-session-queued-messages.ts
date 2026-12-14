@@ -17,7 +17,7 @@ import { useStructuredAgentSessionQueuedEdit } from './editing/use-structured-ag
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
 import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import {
-  headSteerableQueuedMessageCard,
+  headSendableQueuedMessageCard,
   projectQueuedMessageCards
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { useStructuredAgentSessionWaitingAgentMail } from './use-structured-agent-session-waiting-agent-mail'
@@ -202,14 +202,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     if (!enabled) {
       return false
     }
-    const head = headSteerableQueuedMessageCard(steerOrder)
+    const head = headSendableQueuedMessageCard(steerOrder, isWorking)
     if (!head || editingMessageId === head.messageId || readInFlight().has(head.messageId)) {
       return false
     }
     void steer(head.messageId)
     return true
-  }, [editingMessageId, enabled, readInFlight, steerOrder, steer])
-  const steerableHead = enabled ? headSteerableQueuedMessageCard(steerOrder) : null
+  }, [editingMessageId, enabled, isWorking, readInFlight, steerOrder, steer])
+  const steerableHead = enabled ? headSendableQueuedMessageCard(steerOrder, isWorking) : null
   // The same checks as the press, read from rendered state, so the composer never offers a dead steer.
   const headSteers =
     steerableHead !== null &&
