@@ -139,6 +139,7 @@ Keep Orca's data on a block (`ReadWriteOnce`) volume. Do not put it on shared `R
 - **When pods change**: fixed members use the `OnDelete` update strategy, so a Helm upgrade never cuts a running turn. Drain a member in Fleet, then delete its pod; it comes back on its volume with the new settings and rejoins on its old seat (volumes are kept when pods are deleted or scaled down). The on-demand manager is replaced at once; worker pods made after the upgrade use the new settings.
 - **Size, replicas, persistence**: change them on the pool (or in your values) and run the copied command again. On-demand limits and warm pods apply live; no Helm run is needed.
 - **Volume size**: StatefulSet volume templates are immutable; resize the PVCs themselves.
+- **Your own `helm upgrade`**: use `--reset-then-reuse-values` rather than `--reuse-values`, which keeps the old chart's defaults: a pool installed before the NetworkPolicy was on by default would stay without one.
 
 The chart sets a PodDisruptionBudget (`maxUnavailable: 1`), so node drains take one member at a time. Drain the host in Fleet first for a clean move at a turn boundary.
 

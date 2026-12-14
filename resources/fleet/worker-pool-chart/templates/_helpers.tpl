@@ -1,3 +1,106 @@
+{{/* values.yaml's defaults, filled into keys .Values lacks: helm upgrade --reuse-values keeps a release's values from an
+older chart without the keys added since. Keep in step with values.yaml (check-worker-pool-chart.sh compares them). */}}
+{{- define "orca-worker-pool.defaultValues" -}}
+coordinator:
+  address: ""
+  port: 6768
+  publicKey: ""
+pool:
+  name: ""
+mode: fixed
+agentsPerPod: ""
+replicas: 1
+manager:
+  admissionPolicy:
+    enabled: false
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      memory: 2Gi
+image:
+  repository: ghcr.io/stablyai/orca-worker
+  digest: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+join:
+  link: ""
+  existingSecret: ""
+  key: link
+  managerLink: ""
+  managerKey: manager-link
+serve:
+  port: 6768
+  command: orca-ide
+  init: [/usr/bin/tini, --]
+  homePath: /var/lib/orca
+  projectRoot: workspaces
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+  limits:
+    memory: 2Gi
+persistence:
+  enabled: true
+  storageClass: ""
+  size: 40Gi
+  onRetire: reuse
+priorityClassName: ""
+terminationGracePeriodSeconds: 60
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podLabels: {}
+podAnnotations: {}
+namespace:
+  create: false
+serviceAccount:
+  create: true
+  name: ""
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+resumeWorkOnRestart: true
+networkPolicy:
+  enabled: true
+  coordinatorCIDR: ""
+  dns:
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  allowPublicEgress: true
+  extraEgressCIDRs: []
+  credentialGateway:
+    cidr: ""
+    port: 0
+  apiServerCIDR: ""
+  apiServerPort: 443
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []
+{{- end -}}
+
+{{/* Sets each key of <defaults> that <values> lacks (or holds null), recursing into maps. Args: list values defaults. */}}
+{{- define "orca-worker-pool.fillDefaults" -}}
+{{- $values := index . 0 -}}
+{{- range $key, $default := index . 1 -}}
+{{- $value := index $values $key -}}
+{{- if kindIs "invalid" $value -}}
+{{- $_ := set $values $key $default -}}
+{{- else if and (kindIs "map" $value) (kindIs "map" $default) -}}
+{{- include "orca-worker-pool.fillDefaults" (list $value $default) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Every template includes this first, so a value an older release lacks renders as values.yaml's default. */}}
+{{- define "orca-worker-pool.applyDefaults" -}}
+{{- include "orca-worker-pool.fillDefaults" (list .Values (include "orca-worker-pool.defaultValues" . | fromYaml)) -}}
+{{- end -}}
+
 {{- define "orca-worker-pool.name" -}}orca-worker{{- end -}}
 
 {{- define "orca-worker-pool.fullname" -}}

@@ -22,6 +22,21 @@ check() { # <golden file> <values...>
 check "$chart/ci/golden-render.yaml" -f "$values"
 check "$chart/ci/golden-render-on-demand.yaml" -f "$values" -f "$onDemand"
 [ "${update:-}" = 1 ] && exit 0
+# helm upgrade --reuse-values keeps an older release's values, without the keys added since: a chart whose
+# values.yaml holds only those must render exactly as with values.yaml's defaults.
+old="$chart/ci/old-release-values.yaml"
+reused="$(mktemp -d)"
+trap 'rm -rf "$reused"' EXIT
+cp -R "$chart/." "$reused"
+cp "$old" "$reused/values.yaml"
+for mode in fixed on-demand; do
+  set -- --set mode="$mode" --set-string join.managerLink=link
+  if ! diff -u <(helm template example "$chart" --namespace workers -f "$old" "$@") \
+    <(helm template example "$reused" --namespace workers "$@"); then
+    echo "a $mode release with an older chart's values does not render as with values.yaml's defaults" >&2
+    exit 1
+  fi
+done
 # Refusals that keep the link and tags out: a tag instead of a digest must not render.
 if helm template example "$chart" -f "$values" --set image.digest=latest >/dev/null 2>&1; then
   echo "a tag-only image rendered" >&2

@@ -1,3 +1,4 @@
+{{- include "orca-worker-pool.applyDefaults" . }}
 {{- if ne .Values.mode "on-demand" }}
 apiVersion: apps/v1
 kind: StatefulSet

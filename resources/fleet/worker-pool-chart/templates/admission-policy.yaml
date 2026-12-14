@@ -1,3 +1,4 @@
+{{- include "orca-worker-pool.applyDefaults" . }}
 {{- if and (eq .Values.mode "on-demand") .Values.manager.admissionPolicy.enabled }}
 {{- $fullname := include "orca-worker-pool.fullname" . }}
 {{- $manager := printf "%s-manager" $fullname | trunc 63 | trimSuffix "-" }}

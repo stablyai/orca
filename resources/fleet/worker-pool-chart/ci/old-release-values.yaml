@@ -1,0 +1,19 @@
+# The values helm upgrade --reuse-values keeps from a release made with an older chart: none of the keys added since.
+mode: fixed
+coordinator:
+  address: 10.0.0.10
+  port: 6768
+  publicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+image:
+  repository: registry.example.com/orca/worker
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: IfNotPresent
+join:
+  link: link
+  key: link
+persistence:
+  enabled: true
+  storageClass: standard
+  size: 20Gi
+pool:
+  name: example
