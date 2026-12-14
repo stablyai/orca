@@ -55,7 +55,7 @@ describe('enableNodeSystemCaCertificates', () => {
       { env: {}, execArgv: ['--use-bundled-ca=true'] },
       { env: {}, execArgv: ['--use_openssl_ca'] },
       { env: { NODE_OPTIONS: '--max-old-space-size=4096 --use-system-ca' }, execArgv: [] },
-      { env: { NODE_OPTIONS: '  --use-openssl-ca\t--trace-warnings ' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '  --use-openssl-ca  --trace-warnings ' }, execArgv: [] },
       { env: { NODE_OPTIONS: '--no-use-system-ca' }, execArgv: [] },
       { env: { NODE_OPTIONS: '--use-bundled-ca=true' }, execArgv: [] },
       { env: { NODE_OPTIONS: '"--use-openssl-ca"' }, execArgv: [] },
@@ -80,7 +80,8 @@ describe('enableNodeSystemCaCertificates', () => {
   it('does not treat a CA flag name inside a quoted NODE_OPTIONS value as an explicit CA flag', () => {
     for (const nodeOptions of [
       '--title="x --use-bundled-ca y"',
-      '--title="a \\" --use-bundled-ca"'
+      '--title="a \\" --use-bundled-ca"',
+      '--title=x\t--use-bundled-ca'
     ]) {
       const installed: string[][] = []
       expect(

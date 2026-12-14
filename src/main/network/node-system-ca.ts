@@ -44,7 +44,7 @@ function tokenizeNodeOptions(nodeOptions: string): string[] {
       hasToken = true
       continue
     }
-    if (!inQuotes && /\s/.test(ch)) {
+    if (!inQuotes && ch === ' ') {
       if (hasToken) {
         tokens.push(current)
         current = ''
