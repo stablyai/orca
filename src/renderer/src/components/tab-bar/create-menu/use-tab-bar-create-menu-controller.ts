@@ -21,6 +21,8 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import { useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
+import { openWorkspaceChanges } from '@/lib/source-control/workspace-changes-tab'
 
 export function useTabBarCreateMenuController({
   worktreeId,
@@ -81,6 +83,11 @@ export function useTabBarCreateMenuController({
   // Only whether the search holds a query: the search keeps its own text, so a keystroke that
   // leaves this unchanged doesn't re-render the menu body and rebuild its agent menu.
   const [createMenuHasQuery, setCreateMenuHasQuery] = useState(false)
+  const gitScope = useGitGraphScope(worktreeId)
+  const hasViewAllChanges = !terminalOnly && gitScope !== null
+  const onViewAllChanges = hasViewAllChanges
+    ? () => void openWorkspaceChanges(worktreeId, resolvedGroupId)
+    : undefined
   const setCreateMenuQuery = useCallback(
     (query: string) => setCreateMenuHasQuery(query.trim().length > 0),
     []
@@ -136,6 +143,7 @@ export function useTabBarCreateMenuController({
         hasNewBrowser: !terminalOnly && managedBrowserCreationEnabled,
         hasNewMarkdown: !terminalOnly && Boolean(onNewFileTab),
         hasOpenMarkdown: !terminalOnly && Boolean(onOpenFileTab),
+        hasViewAllChanges,
         hasSimulator:
           !terminalOnly &&
           mobileEmulatorEnabled &&
@@ -150,6 +158,7 @@ export function useTabBarCreateMenuController({
       onNewFileTab,
       onNewSimulatorTab,
       onOpenFileTab,
+      hasViewAllChanges,
       terminalOnly,
       windowsShellEntries,
       workspaceHasSimulatorTab
@@ -186,6 +195,9 @@ export function useTabBarCreateMenuController({
         break
       case 'open-markdown':
         onOpenFileTab?.()
+        break
+      case 'view-all-changes':
+        onViewAllChanges?.()
         break
       case 'new-simulator':
       case 'go-to-simulator':
@@ -228,6 +240,7 @@ export function useTabBarCreateMenuController({
     shellLaunchTarget,
     handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption,
     launchAgentFromNewTabEntry,
-    showStaticCreateMenuItems: !createMenuHasQuery
+    showStaticCreateMenuItems: !createMenuHasQuery,
+    onViewAllChanges
   }
 }
