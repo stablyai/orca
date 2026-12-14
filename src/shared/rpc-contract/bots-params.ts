@@ -217,6 +217,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    preferredLarkAppId,
     removeMember,
     removeMembers,
     addMembers,
@@ -229,6 +230,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (preferredLarkAppId === null) {
+    delete next.preferredLarkAppId
+  } else if (preferredLarkAppId !== undefined) {
+    next.preferredLarkAppId = preferredLarkAppId
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

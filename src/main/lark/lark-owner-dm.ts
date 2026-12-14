@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { botLarkApps, type Bot } from '../../shared/bot-types'
+import { chooseLarkProactiveApp } from '../../shared/lark/lark-proactive-app'
 import type { LarkAppCredential } from './lark-credential-store'
 import { LarkRestClient, isLarkChatGoneError } from './lark-rest-client'
 import type {
@@ -168,19 +169,17 @@ export async function postToBotOwner(
     return refuse('bot_not_found')
   }
   const appIds = botLarkApps(bot).map((app) => app.appId)
-  if (appIds.length === 0) {
-    return refuse('no_feishu_app')
+  const chosen = chooseLarkProactiveApp(bot, input.appId)
+  if (!chosen.ok) {
+    return refuse(chosen.refusal, chosen.appIds ? { appIds: chosen.appIds } : {})
   }
-  if (input.appId && !appIds.includes(input.appId)) {
-    return refuse('app_not_found', { appIds })
-  }
-  if (!input.appId && appIds.length > 1) {
-    return refuse('app_ambiguous', { appIds })
-  }
-  const appId = input.appId ?? appIds[0]!
+  const { appId } = chosen
   const credential = await host.credentialStore.getApp(appId)
   if (!credential) {
-    return refuse('app_not_found', { appIds })
+    // A preferred app whose credentials are gone must say so rather than fall back to another app.
+    return refuse(chosen.via === 'preferred' ? 'preferred_app_unavailable' : 'app_not_found', {
+      appIds
+    })
   }
   const named = input.to?.trim().replace(/^@/, '').toLowerCase()
   const owner = credential.ownerOpenId?.toLowerCase()

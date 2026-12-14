@@ -20,6 +20,7 @@ export const LARK_OWNER_DM_REFUSALS = [
   'no_feishu_app',
   'app_not_found',
   'app_ambiguous',
+  'preferred_app_unavailable',
   'empty_text',
   'not_paired',
   'not_owner',
@@ -49,7 +50,9 @@ export function larkOwnerDmRefusalLine(
     case 'app_not_found':
       return `This bot has no Feishu / Lark app${apps} by that id; nothing was posted.`
     case 'app_ambiguous':
-      return `This bot has more than one Feishu / Lark app${apps}; name the one to post with --app, and nothing was posted.`
+      return `This bot has more than one Feishu / Lark app${apps}, and none is its preferred one; choose a preferred app for this bot in Orca's Feishu / Lark settings (or name one with --app), and nothing was posted.`
+    case 'preferred_app_unavailable':
+      return `This bot's preferred Feishu / Lark app${apps} is no longer connected, so nothing was posted. Choose a preferred app for this bot in Orca's Feishu / Lark settings.`
     case 'empty_text':
       return 'The text is empty, so nothing was posted.'
     case 'not_paired':

@@ -7902,10 +7902,12 @@
         "completed": "Done",
         "failed": "Failed",
         "unverifiable": "Unverifiable",
-        "unverifiableDetail": "{{bot}}’s computer can’t be reached"
+        "unverifiableDetail": "{{bot}}’s computer can’t be reached",
+        "feishu": "your Feishu DM"
       },
       "copiedKey": "Key copied",
-      "needsNewerOrca": "Webhooks need a newer version."
+      "needsNewerOrca": "Webhooks need a newer version.",
+      "resultsToFeishu": "results to your Feishu DM"
     },
     "errors": {
       "generic": "Something went wrong. Try again."
@@ -9261,6 +9263,7 @@
       "resultsToChannel": "A channel",
       "resultsToLinear": "A Linear issue",
       "resultsToNone": "Nowhere",
+      "resultsToFeishuOption": "Feishu DM",
       "channelPlaceholder": "#channel or a Slack link",
       "channelLabel": "Channel",
       "linearIssuePlaceholder": "Issue key (e.g. ENG-123) or a Linear link",

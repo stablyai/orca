@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { refreshBotLark } from '@/lib/bot-lark-state'
+import { updateBot } from '@/lib/bot-catalog'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -17,6 +18,7 @@ import { BotLarkCard } from './BotLarkCard'
 
 vi.mock('@/lib/bot-catalog', () => ({
   refreshBotHost: vi.fn().mockResolvedValue(undefined),
+  updateBot: vi.fn().mockResolvedValue(undefined),
   useBots: () => []
 }))
 
@@ -228,5 +230,68 @@ describe('BotLarkCard status states and credential update', () => {
     await waitFor(() =>
       expect(screen.queryByText(/Couldn’t read the saved Feishu credentials/i)).toBeNull()
     )
+  })
+
+  describe('the preferred Feishu/Lark app', () => {
+    const APP_B: BotLarkApp = {
+      ...APP,
+      appId: 'cli_b1b2c3d4e5f60002',
+      botName: "Maya's second agent"
+    }
+
+    async function openCard(bot: Bot, app: BotLarkApp = APP) {
+      const rowKey = botConnectorRowKey(bot, `lark:${app.appId}`)
+      const view = render(
+        <TooltipProvider>
+          <ConfirmationDialogProvider>
+            <BotConnectorPageShown.Provider value={rowKey}>
+              <BotConnectorRowKey.Provider value={rowKey}>
+                <BotLarkCard bot={bot} app={app} defaultOpen />
+              </BotConnectorRowKey.Provider>
+            </BotConnectorPageShown.Provider>
+          </ConfirmationDialogProvider>
+        </TooltipProvider>
+      )
+      await screen.findByTestId('lark-app-identity')
+      return view
+    }
+
+    it('names this app and offers to make it preferred when the bot has no preference yet', async () => {
+      await openCard({ ...BOT, larkApps: [APP, APP_B] })
+      expect(screen.getByTestId('lark-app-identity').textContent).toContain(APP.appId)
+      expect(screen.getByTestId('lark-app-identity').textContent).toContain("Maya's agent")
+      expect(screen.getByTestId('lark-preferred-other').textContent).toMatch(/No preferred app yet/)
+      fireEvent.click(screen.getByRole('button', { name: 'Make preferred' }))
+      await waitFor(() =>
+        expect(updateBot).toHaveBeenCalledWith(expect.objectContaining({ id: BOT.id }), {
+          preferredLarkAppId: APP.appId
+        })
+      )
+    })
+
+    it('shows the badge and hides the action on the preferred app', async () => {
+      await openCard({ ...BOT, larkApps: [APP, APP_B], preferredLarkAppId: APP.appId })
+      expect(screen.getByTestId('lark-preferred-badge').textContent).toMatch(/Preferred:/)
+      expect(screen.queryByRole('button', { name: 'Make preferred' })).toBeNull()
+    })
+
+    it('names the app another preference sends through', async () => {
+      await openCard({ ...BOT, larkApps: [APP, APP_B], preferredLarkAppId: APP_B.appId })
+      expect(screen.getByTestId('lark-preferred-other').textContent).toContain(
+        "Maya's second agent"
+      )
+      expect(screen.queryByTestId('lark-preferred-badge')).toBeNull()
+    })
+
+    it('says the preferred app is gone instead of quietly posting through this one', async () => {
+      await openCard({
+        ...BOT,
+        larkApps: [APP],
+        preferredLarkAppId: 'cli_cccccccccccccccc'
+      })
+      const other = screen.getByTestId('lark-preferred-other').textContent ?? ''
+      expect(other).toMatch(/no longer connected/)
+      expect(other).toContain('cli_cccccccccccccccc')
+    })
   })
 })

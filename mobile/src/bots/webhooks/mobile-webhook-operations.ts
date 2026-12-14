@@ -11,7 +11,8 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
 const ResultsToSchema = z.union([
-  z.enum(['chat', 'none', 'thread']),
+  // 'feishu' is the bot's paired owner's DM; without it a hook set to that dropped off the phone.
+  z.enum(['chat', 'none', 'thread', 'feishu']),
   z.looseObject({ channel: z.string(), label: z.string().optional() }),
   z.looseObject({ linearIssue: z.string(), label: z.string().optional() })
 ])

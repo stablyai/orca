@@ -218,6 +218,9 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
+    /** The Feishu/Lark app this bot's own messages and automation results go through when none is
+     *  named; absent on older records, and on a bot still meant to have a single app. */
+    preferredLarkAppId: z.string().min(1).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),

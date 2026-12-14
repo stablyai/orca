@@ -20,7 +20,7 @@ export const FEISHU_COMMAND_SPECS: CommandSpec[] = [
       OWNER_ONLY,
       'The message posts as a Card 2.0 like the replies there; a long one becomes a summary card plus a reply.md file.',
       'The owner’s reply continues the same Orca chat when this DM already has one; in Orca, `orca automations create --results-to feishu` sends a run’s final message here instead.',
-      '--app names the app when the bot has more than one (as `orca bot connectors` shows them).',
+      'With several Feishu / Lark apps bound, this uses the bot’s preferred one (Settings, Bots, Connectors); --app names another app for one post (as `orca bot connectors` shows them), and choosing none stops with a refusal instead of guessing.',
       TEXT_FILE
     ]
   }

@@ -51,10 +51,24 @@ A paired app's owner does not have to speak first. The bot can start a message i
 owner, and an automation can put its result there:
 
 - **From a bot's chat or automation run:** `orca feishu post @owner --text '<text>'` (or
-  `--text-file <path>`). `--app <app id>` picks the app when the bot has more than one.
+  `--text-file <path>`).
 - **From an automation:** `orca automations create --bot <name> --results-to feishu ...` (or
   `feishu:owner`). The run's final message is posted to that DM; `automations show` prints
   `results to: your Feishu DM`.
+
+**Which app sends.** One bot can be connected to several Feishu / Lark apps, so it has one
+**preferred** app: the app card under **Settings → Bots → Connectors** lists every app it is bound to
+(name, App ID and tenant, never the App Secret) and each other card has **Make preferred**. The
+preferred app is what `orca feishu post` without `--app` and every `--results-to feishu` automation
+uses, and it survives a restart. `--app <app id>` still picks another app for one post; an App ID the
+bot is not bound to is refused.
+
+- With one connected app and no preference, the only app is used, as before.
+- With several connected apps and no preference, nothing is sent: the refusal says to choose a
+  preferred app (and `--app` can name one for a single post).
+- If the preferred app was removed or is no longer paired, nothing is sent through another app either
+  — the refusal says to choose a preferred app again. The automation editor names the app a Feishu
+  result would use and points at that setting when it is missing.
 
 The destination is always the owner identity on the app's credential — the same trusted owner the
 DM reply path uses. A member's DM and a group are refused, and the refusal is said in the run and
@@ -98,8 +112,14 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 绑定了主人的应用不必等主人先说话。机器人可以在与主人的私聊里主动发一条消息，自动化也能把结果发到这里：
 
-- **在机器人的对话或自动化运行里：** `orca feishu post @owner --text '<文本>'`（或用 `--text-file <路径>`）；一个机器人有多个应用时用 `--app <app id>` 指定。
+- **在机器人的对话或自动化运行里：** `orca feishu post @owner --text '<文本>'`（或用 `--text-file <路径>`）。
 - **在自动化里：** `orca automations create --bot <名称> --results-to feishu ...`（也可写 `feishu:owner`）。这次运行的最后一条消息会发到这个私聊；`automations show` 会显示 `results to: your Feishu DM`。
+
+**用哪个应用发送。** 一个机器人可以绑定多个飞书 / Lark 应用，因此有一个**首选**应用：在 **设置 → 机器人 → 连接器** 里，每个已绑定应用是一张卡片（显示应用名、App ID 和组织，绝不显示 App Secret），除首选外的卡片上有 **Make preferred（设为首选）**。不带 `--app` 的 `orca feishu post` 和所有 `--results-to feishu` 自动化都走首选应用，重启后依旧有效。`--app <app id>` 仍可为单次发送指定另一个应用；指定机器人未绑定的 App ID 会被拒绝。
+
+- 只绑定一个应用且没有首选时，就用这个应用（与以前一致）。
+- 绑定了多个应用但没有首选时，不发送：拒绝信息会提示去选择首选应用（单次发送也可以用 `--app` 指定）。
+- 首选应用被移除或不再配对时，同样不会改投其他应用，而是拒绝并提示重新选择首选应用。自动化编辑器会显示飞书结果将用哪个应用发送，没有首选时指出设置入口。
 
 目的地只可能是应用凭据上记录的主人身份（与私聊回复用的是同一个主人校验）：同事的私聊和群聊一律拒绝，拒绝原因会写进这次运行并记日志，默认不会发出任何消息。如果应用是在此功能之前完成绑定的，第一条主动消息会用主人的 `open_id` 发到同一个私聊（行为不变）；之后会记住 Lark 返回的会话 id。主人直接回复这条消息时，会继续同一个 Orca 对话（该私聊已经绑定时）。没有需要新增或打开的设置开关。
 

@@ -30032,6 +30032,11 @@
       "resultsToNone": "Nowhere",
       "resultsToFeishu": "Your Feishu DM",
       "resultsToFeishuNeedsFeishu": "Your Feishu DM (connect Feishu / Lark first)",
+      "resultsToFeishuApp": "Your Feishu DM · {{app}}",
+      "resultsToFeishuNeedsApp": "Your Feishu DM (no preferred app)",
+      "resultsToFeishuSends": "Sends through {{app}}.",
+      "resultsToFeishuSendsPreferred": "Sends through {{app}} — this bot’s preferred app.",
+      "resultsToFeishuChooseApp": "Choose a preferred Feishu / Lark app for {{bot}} in Settings, Bots, Connectors, so this knows which app sends.",
       "channelPlaceholder": "#channel or a Slack link",
       "channelLabel": "Channel",
       "prompt": "What should it do?",
@@ -34320,6 +34325,17 @@
         "disconnectedRetrying": "Disconnected, retrying",
         "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.",
         "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca."
+      },
+      "preferred": {
+        "saved": "Preferred Feishu / Lark app saved.",
+        "saveFailed": "Could not save the preferred app. Try again.",
+        "title": "Proactive messages",
+        "thisApp": "This app: {{name}}",
+        "isPreferred": "Preferred: scheduled results and orca feishu post go through this app.",
+        "usesOther": "Scheduled results and orca feishu post go through {{name}}.",
+        "missing": "The preferred app ({{appId}}) is no longer connected. Choose a preferred app below.",
+        "noneYet": "No preferred app yet: choose one so scheduled results and orca feishu post know which app sends them.",
+        "makePreferred": "Make preferred"
       }
     },
     "toolOauth": {

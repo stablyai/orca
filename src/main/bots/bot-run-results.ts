@@ -75,8 +75,9 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     signInServer?(): OrcaSignInServer
     /** An Orca note in the run's own conversation, where its result shows. */
     noteToRun(sessionId: string, noteId: string, text: string): Promise<unknown>
-    /** The run's own conversation is the bot's owner DM, where the mirror already posts its reply. */
-    runsInOwnerDm?(sessionId: string): boolean
+    /** The run's own conversation is the owner DM of the app this bot's Feishu results would use,
+     *  where the mirror already posts its reply; another app's DM does not count. */
+    runsInOwnerDm?(sessionId: string, bot: Bot): boolean
     /** The bot's words in an event's thread through the run's own cloud conversation, linking no
      *  chat; null when Orca Cloud is not connected. */
     replyInThread(
@@ -199,7 +200,7 @@ export async function deliverBotRunResult(
   // A proactive DM to the bot's paired owner: the host proves the destination, or says why not.
   if (resultsTo === 'feishu') {
     // The run happened in the owner DM itself: the mirror posts its turn end there already.
-    if (deps.runsInOwnerDm?.(result.sessionId)) {
+    if (deps.runsInOwnerDm?.(result.sessionId, bot)) {
       return completed
     }
     const error = await deliverFeishuResult(deps, {
@@ -312,7 +313,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               { kind: 'status', text }
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
-          runsInOwnerDm: (sessionId) => runtime.larkHost?.ownerDmSession(sessionId) ?? false,
+          runsInOwnerDm: (sessionId, bot) =>
+            runtime.larkHost?.ownerDmSession(sessionId, { botId: bot.id }) ?? false,
           ...runtimeFeishuResult(runtime),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),

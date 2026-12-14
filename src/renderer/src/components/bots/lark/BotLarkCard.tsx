@@ -10,6 +10,7 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
+import { BotLarkPreferredApp } from './BotLarkPreferredApp'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
@@ -86,6 +87,7 @@ export function BotLarkCard({
   const face = larkCardFace(app, view)
   const [checkingApproval, setCheckingApproval] = useState(false)
   const [updatingCredentials, setUpdatingCredentials] = useState(false)
+
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const hostLabel = useBotComputerLabel(bot.hostId) ?? t('bots.host.thisComputer', 'this computer')
   const service =
@@ -355,6 +357,7 @@ export function BotLarkCard({
       }}
       body={
         <>
+          <BotLarkPreferredApp bot={bot} app={app} />
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
             <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
               <p>

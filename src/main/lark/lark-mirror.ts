@@ -204,13 +204,15 @@ function endedByBoundChat(
 export function larkOwnerDmSession(
   seam: () => ExternalConversationSeam | null,
   getOwnerOpenId: (appId: string) => string | null,
-  sessionId: string
+  sessionId: string,
+  onlyAppId?: string
 ): boolean {
   const externalId = seam()?.linkForSession(sessionId)?.externalId
   const parsed = externalId ? parseLarkConversationExternalId(externalId) : null
   return (
     !!parsed &&
     !!externalId &&
+    (!onlyAppId || parsed.appId === onlyAppId) &&
     larkOwnerDmLink({ seam, getOwnerOpenId }, parsed.appId, externalId) !== null
   )
 }

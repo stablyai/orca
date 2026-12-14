@@ -129,6 +129,9 @@ export function BotAutomationTargetRows(props: {
   ]
 
   const choice = botResultsToChoice(target.resultsTo)
+  // The phone is not shown a bot's Feishu / Lark app details, so this names the DM, never a guess at
+  // which app sends it; the host's refusal says so when none is preferred.
+  const feishuLabel = t('automations.botTarget.resultsToFeishuOption', 'Feishu DM')
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const threadReady = props.threadReplies && props.hasEventThread && target.runsIn === 'new'
   const icon = (Icon: typeof MessageSquare) => () => (
@@ -166,6 +169,12 @@ export function BotAutomationTargetRows(props: {
           }
         ]
       : []),
+    // The bot's paired owner's Feishu / Lark DM; the host proves the destination when it posts.
+    {
+      value: 'feishu' as const,
+      label: feishuLabel,
+      renderIcon: () => <MobileConnectorSourceIcon source="lark" size={16} />
+    },
     {
       value: 'none',
       label: t('automations.botTarget.resultsToNone', 'Nowhere'),
@@ -233,7 +242,10 @@ export function BotAutomationTargetRows(props: {
       <SectionHeader title={resultsTitle} />
       <ListGroup>
         <ChoiceRow
-          title={resultOptions.find((option) => option.value === choice)?.label ?? chatLabel}
+          title={
+            resultOptions.find((option) => option.value === choice)?.label ??
+            (choice === 'feishu' ? feishuLabel : chatLabel)
+          }
           sheetTitle={resultsTitle}
           value={choice}
           options={resultOptions}

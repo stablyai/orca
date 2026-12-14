@@ -4,6 +4,7 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { base } from '../bot-connectors-host-fixture'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
+import { useAppStore } from '@/store'
 import { BotLarkCard } from './BotLarkCard'
 
 const APP_RECORD: BotLarkApp = {
@@ -13,6 +14,18 @@ const APP_RECORD: BotLarkApp = {
   tenantName: 'Northstar Labs',
   ownerOpenId: 'ou_owner_maya',
   ownerName: 'Maya Lin'
+}
+
+const APP_SECOND: BotLarkApp = {
+  ...APP_RECORD,
+  appId: 'cli_b1b2c3d4e5f60002',
+  botName: 'Scout Two'
+}
+
+/** Shots are taken in English, whatever this computer's language is. */
+function englishShots(): void {
+  const settings = useAppStore.getState().settings
+  useAppStore.setState({ settings: settings ? { ...settings, uiLanguage: 'en' } : settings })
 }
 
 const INVENTED_BOT: Bot = {
@@ -44,6 +57,33 @@ function stubLarkHost(live: ConnectorLarkAppStatus): void {
                 { openId: 'ou_daniel', name: 'Daniel Cho' },
                 { openId: 'ou_priya', name: 'Priya Nair' }
               ]
+            }
+          }
+        }
+      }
+      return prev(args)
+    }
+  })
+  void refreshBotLark('local')
+}
+
+function stubTwoLarkApps(): void {
+  const prev = window.api.runtime.call
+  Reflect.set(window.api, 'runtime', {
+    ...window.api.runtime,
+    call: async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'bots.lark.state') {
+        return {
+          ok: true,
+          result: {
+            ok: true,
+            value: {
+              apps: [APP_RECORD, APP_SECOND].map((app) => ({
+                ...app,
+                botId: INVENTED_BOT.id,
+                groupMsgStatus: 'active',
+                wsState: 'connected'
+              }))
             }
           }
         }
@@ -140,6 +180,78 @@ export const reconnecting = defineFixture({
   render: () => (
     <Frame>
       <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+const TWO_APPS: Bot = { ...INVENTED_BOT, larkApps: [APP_RECORD, APP_SECOND] }
+
+/** Proactive messages choose one app: the preferred one says so, the other offers to become it. */
+export const preferredApp = defineFixture({
+  width: 440,
+  setup: () => {
+    englishShots()
+    stubTwoLarkApps()
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
+export const preferredElsewhere = defineFixture({
+  width: 440,
+  setup: () => {
+    englishShots()
+    stubTwoLarkApps()
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...TWO_APPS, preferredLarkAppId: APP_SECOND.appId }}
+        app={APP_RECORD}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
+export const noPreferredApp = defineFixture({
+  width: 440,
+  setup: () => {
+    englishShots()
+    stubTwoLarkApps()
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={TWO_APPS} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const preferredAppGone = defineFixture({
+  width: 440,
+  setup: () => {
+    englishShots()
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    })
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{ ...INVENTED_BOT, preferredLarkAppId: 'cli_cccccccccccccccc' }}
+        app={APP_RECORD}
+        defaultOpen
+      />
     </Frame>
   )
 })

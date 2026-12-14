@@ -12,6 +12,10 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import { botLarkApps, type Bot } from '../../../../../shared/bot-types'
+import {
+  chooseLarkProactiveApp,
+  larkProactiveAppName
+} from '../../../../../shared/lark/lark-proactive-app'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import {
@@ -24,7 +28,7 @@ import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'slack' | 'linear' | 'larkApps'> | null
+  bot: Pick<Bot, 'name' | 'slack' | 'linear' | 'larkApps' | 'preferredLarkAppId'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** This computer's Orca Cloud binds an event's run to its thread. */
@@ -51,6 +55,18 @@ export function AutomationBotTargetFields({
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
   const hasFeishu = bot ? botLarkApps(bot).length > 0 : false
+  // Which app would actually send: the bot's preferred one, its only one, or nothing yet.
+  const feishuChoice = bot ? chooseLarkProactiveApp(bot) : null
+  const feishuApp =
+    feishuChoice?.ok === true
+      ? (botLarkApps(bot!).find((app) => app.appId === feishuChoice.appId) ?? null)
+      : null
+  // The item stays short enough for the editor sidebar; the line under it names the app in full.
+  const feishuAppLabel = feishuApp
+    ? feishuApp.botName?.trim() || feishuApp.tenantName?.trim() || botName
+    : null
+  const feishuPreferred = Boolean(bot?.preferredLarkAppId) && feishuChoice?.ok === true
+  const feishuNeedsChoice = feishuChoice?.ok === false && feishuChoice.refusal === 'app_ambiguous'
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   // A place someone types; the Feishu DM is the bot's paired owner, never named.
   const namedPlace = posted && (choice === 'channel' || choice === 'linear') ? posted : null
@@ -139,19 +155,50 @@ export function AutomationBotTargetFields({
                   )}
             </SelectItem>
             {/* A proactive DM goes through the bot's own Feishu / Lark app, and only to its owner. */}
-            <SelectItem value="feishu" disabled={!hasFeishu && choice !== 'feishu'}>
-              {hasFeishu
-                ? t('automations.botTarget.resultsToFeishu', 'Your Feishu DM')
-                : t(
+            <SelectItem
+              value="feishu"
+              disabled={(!hasFeishu || feishuNeedsChoice) && choice !== 'feishu'}
+            >
+              {!hasFeishu
+                ? t(
                     'automations.botTarget.resultsToFeishuNeedsFeishu',
                     'Your Feishu DM (connect Feishu / Lark first)'
-                  )}
+                  )
+                : feishuNeedsChoice
+                  ? t(
+                      'automations.botTarget.resultsToFeishuNeedsApp',
+                      'Your Feishu DM (no preferred app)'
+                    )
+                  : feishuAppLabel
+                    ? t('automations.botTarget.resultsToFeishuApp', 'Your Feishu DM · {{app}}', {
+                        app: feishuAppLabel
+                      })
+                    : t('automations.botTarget.resultsToFeishu', 'Your Feishu DM')}
             </SelectItem>
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
           </SelectContent>
         </Select>
+        {choice === 'feishu' && (feishuApp || feishuNeedsChoice) ? (
+          <p className="text-xs leading-5 text-muted-foreground" data-testid="feishu-app-hint">
+            {feishuApp
+              ? t(
+                  feishuPreferred
+                    ? 'automations.botTarget.resultsToFeishuSendsPreferred'
+                    : 'automations.botTarget.resultsToFeishuSends',
+                  feishuPreferred
+                    ? 'Sends through {{app}} — this bot’s preferred app.'
+                    : 'Sends through {{app}}.',
+                  { app: larkProactiveAppName(feishuApp, botName) }
+                )
+              : t(
+                  'automations.botTarget.resultsToFeishuChooseApp',
+                  'Choose a preferred Feishu / Lark app for {{bot}} in Settings, Bots, Connectors, so this knows which app sends.',
+                  { bot: botName }
+                )}
+          </p>
+        ) : null}
         {namedPlace ? (
           <Input
             value={botResultsPlace(namedPlace)}

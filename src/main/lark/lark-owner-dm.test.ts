@@ -32,6 +32,9 @@ const MEMBER_OPEN_ID = 'ou_member_sam'
 const OWNER_DM = 'oc_dm_ada'
 const MEMBER_DM = 'oc_dm_sam'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const APP_B = 'cli_b1b2c3d4e5f60002'
+const OWNER_B = 'ou_owner_bea'
+const OWNER_DM_B = 'oc_dm_bea'
 
 function makeFakeSeam() {
   const listeners = new Set<ConversationWatchListener>()
@@ -136,7 +139,13 @@ describe('a bot that messages its paired owner on Feishu first', () => {
   })
 
   async function createHarness(
-    options: { paired?: boolean; ownerChatId?: string; noSeam?: boolean } = {}
+    options: {
+      paired?: boolean
+      ownerChatId?: string
+      noSeam?: boolean
+      /** The bot is bound to a second app, with its own paired owner and DM. */
+      multiApp?: boolean
+    } = {}
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-owner-dm-test-'))
     dirs.push(dir)
@@ -150,11 +159,24 @@ describe('a bot that messages its paired owner on Feishu first', () => {
     await server.start()
     servers.push(server)
 
+    if (options.multiApp) {
+      server.registerApp({
+        appId: APP_B,
+        appSecret: 'sec_scout_2',
+        botOpenId: 'ou_bot_scout_two',
+        botName: 'Scout Two'
+      })
+    }
     const bots: Bot[] = [
       makeTestBot({
         id: BOT_ID,
         name: 'Scout',
-        larkApps: [{ appId: APP, region: 'lark' }],
+        larkApps: options.multiApp
+          ? [
+              { appId: APP, region: 'lark' },
+              { appId: APP_B, region: 'lark' }
+            ]
+          : [{ appId: APP, region: 'lark' }],
         members: [{ id: MEMBER_OPEN_ID, name: 'Sam', source: 'lark', workspaceId: APP }]
       })
     ]
@@ -171,6 +193,18 @@ describe('a bot that messages its paired owner on Feishu first', () => {
       botOpenId: 'ou_bot_scout',
       botName: 'Scout'
     })
+    if (options.multiApp) {
+      await credStore.saveApp({
+        appId: APP_B,
+        appSecret: 'sec_scout_2',
+        region: 'lark',
+        botId: BOT_ID,
+        ownerOpenId: OWNER_B,
+        ownerChatId: OWNER_DM_B,
+        botOpenId: 'ou_bot_scout_two',
+        botName: 'Scout Two'
+      })
+    }
     const service = new LarkHostService({
       userDataPath: dir,
       getBots: () => bots,
@@ -187,7 +221,7 @@ describe('a bot that messages its paired owner on Feishu first', () => {
     services.push(service)
     await service.start()
     await server.waitForClient(APP)
-    return { dir, server, service, credStore, fake }
+    return { dir, server, service, credStore, fake, bots }
   }
 
   const ownerMessages = (server: FakeLarkServer) =>
@@ -426,6 +460,170 @@ describe('a bot that messages its paired owner on Feishu first', () => {
 
     expect((await saveFor('ou_owner_bea')).status).toBe('connected')
     expect((await credStore.getApp(APP))?.ownerChatId).toBeUndefined()
+  })
+
+  describe('a bot bound to more than one Feishu/Lark app', () => {
+    const sends = (server: FakeLarkServer) => server.ops.filter((op) => op.kind === 'send')
+
+    it('refuses without guessing when no app is preferred, and sends nothing', async () => {
+      const { server, service } = await createHarness({ multiApp: true })
+      const posted = await service.postToBotOwner({ botId: BOT_ID, text: 'Owner message: which?' })
+      expect(posted).toEqual({ ok: false, refusal: 'app_ambiguous', appIds: [APP, APP_B] })
+      expect(sends(server)).toHaveLength(0)
+    })
+
+    it('posts through the preferred app, not the first one', async () => {
+      const { server, service, bots } = await createHarness({ multiApp: true })
+      bots[0]!.preferredLarkAppId = APP_B
+      const posted = await service.postToBotOwner({ botId: BOT_ID, text: 'Owner message: from B.' })
+      expect(posted).toEqual({ ok: true, appId: APP_B, chatId: OWNER_DM_B })
+      const op = sends(server).at(-1)!
+      expect(op.targetId).toBe(OWNER_DM_B)
+      expect(op.receiveIdType).toBe('chat_id')
+    })
+
+    it('lets an explicitly named app win over the preferred one', async () => {
+      const { server, service, bots } = await createHarness({
+        multiApp: true,
+        ownerChatId: OWNER_DM
+      })
+      bots[0]!.preferredLarkAppId = APP_B
+      const posted = await service.postToBotOwner({
+        botId: BOT_ID,
+        text: 'Owner message: from A by name.',
+        appId: APP
+      })
+      expect(posted).toEqual({ ok: true, appId: APP, chatId: OWNER_DM })
+      expect(sends(server).at(-1)!.targetId).toBe(OWNER_DM)
+    })
+
+    it('refuses an app the bot is not bound to, even when another is preferred', async () => {
+      const { server, service, bots } = await createHarness({ multiApp: true })
+      bots[0]!.preferredLarkAppId = APP_B
+      const before = sends(server).length
+      const posted = await service.postToBotOwner({
+        botId: BOT_ID,
+        text: 'Owner message: unknown app.',
+        appId: 'cli_cccccccccccccccc'
+      })
+      expect(posted).toEqual({ ok: false, refusal: 'app_not_found', appIds: [APP, APP_B] })
+      expect(sends(server)).toHaveLength(before)
+    })
+
+    it('refuses after the preferred app is removed instead of posting through the other one', async () => {
+      const { server, service, bots } = await createHarness({ multiApp: true })
+      bots[0]!.preferredLarkAppId = APP_B
+      // The app was removed while another stayed bound: its preference is now stale, not a hint.
+      bots[0]!.larkApps = [{ appId: APP, region: 'lark' }]
+      const before = sends(server).length
+      const posted = await service.postToBotOwner({ botId: BOT_ID, text: 'Owner message: stale.' })
+      expect(posted).toEqual({ ok: false, refusal: 'preferred_app_unavailable', appIds: [APP] })
+      expect(sends(server)).toHaveLength(before)
+    })
+
+    it('keeps the preferred app across a host restart', async () => {
+      const { dir, server, service, credStore, fake, bots } = await createHarness({
+        multiApp: true
+      })
+      bots[0]!.preferredLarkAppId = APP_B
+      service.stop()
+      const restarted = new LarkHostService({
+        userDataPath: dir,
+        getBots: () => bots,
+        seam: () => fake.seam,
+        host: () => ({}),
+        credentialStore: credStore,
+        stateStore: new LarkStateStore(':memory:'),
+        isEnabled: () => true,
+        domainOverride: server.baseUrl,
+        now: () => 1_700_000_000_000,
+        connectRetryBaseMs: 20,
+        outboxRetryBaseMs: 20
+      })
+      services.push(restarted)
+      await restarted.start()
+      const posted = await restarted.postToBotOwner({
+        botId: BOT_ID,
+        text: 'Owner message: after restart.'
+      })
+      expect(posted).toEqual({ ok: true, appId: APP_B, chatId: OWNER_DM_B })
+    })
+
+    it('keeps each bot’s preference to itself', async () => {
+      const { server, service, bots } = await createHarness({ multiApp: true })
+      const otherBot = makeTestBot({
+        id: 'bot-writer',
+        name: 'Writer',
+        larkApps: [
+          { appId: APP, region: 'lark' },
+          { appId: APP_B, region: 'lark' }
+        ]
+      })
+      bots.push(otherBot)
+      bots[0]!.preferredLarkAppId = APP_B
+      otherBot.preferredLarkAppId = APP
+      expect(
+        await service.postToBotOwner({ botId: BOT_ID, text: 'Owner message: scout.' })
+      ).toMatchObject({ ok: true, appId: APP_B })
+      expect(
+        await service.postToBotOwner({ botId: 'bot-writer', text: 'Owner message: writer.' })
+      ).toMatchObject({ ok: true, appId: APP })
+      const targets = sends(server).map((op) => op.targetId)
+      expect(targets).toContain(OWNER_DM_B)
+      expect(targets).toContain(OWNER_OPEN_ID)
+    })
+
+    it('does not treat another app’s owner DM as this app’s, so a run there still posts', async () => {
+      const { server, service, fake, bots } = await createHarness({ multiApp: true })
+      const dmExternalId = larkConversationExternalId(APP, OWNER_DM)
+      fake.links.set(
+        dmExternalId,
+        dmLink(dmExternalId, { role: 'owner', dm: true, openId: OWNER_OPEN_ID })
+      )
+      const runSession = `sess_${dmExternalId}`
+      // App A holds the DM; the bot posts through B, so this run is not the mirror's card.
+      bots[0]!.preferredLarkAppId = APP_B
+      expect(service.ownerDmSession(runSession, { botId: BOT_ID })).toBe(false)
+      const notes: unknown[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery reads only these deps.
+      const deps = {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeFeishuResult reads only runtime.larkHost.
+        ...runtimeFeishuResult({ larkHost: service } as unknown as OrcaRuntimeService),
+        runsInOwnerDm: (sessionId: string, bot: Bot) =>
+          service.ownerDmSession(sessionId, { botId: bot.id }),
+        noteToRun: async () => {
+          notes.push(1)
+        }
+      } as unknown as BotRunDeliveryDependencies
+      const completion = await deliverBotRunResult(deps, {
+        automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+        run: { id: 'run-1', trigger: 'scheduled' },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
+        bot: bots[0] as unknown as Bot,
+        target: { runsIn: 'new', resultsTo: 'feishu', letBotReact: false },
+        sessionId: runSession,
+        ended: { outcome: 'success', message: 'Owner message: B while A holds the DM.' }
+      })
+      expect(completion.error).toBeUndefined()
+      expect(notes).toEqual([])
+      expect(sends(server).at(-1)!.targetId).toBe(OWNER_DM_B)
+
+      // The same run once A is preferred: the DM's own chat answers it, so nothing is posted.
+      bots[0]!.preferredLarkAppId = APP
+      expect(service.ownerDmSession(runSession, { botId: BOT_ID })).toBe(true)
+      const before = sends(server).length
+      const skipped = await deliverBotRunResult(deps, {
+        automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+        run: { id: 'run-2', trigger: 'scheduled' },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads id, name, agent and larkApps.
+        bot: bots[0] as unknown as Bot,
+        target: { runsIn: 'new', resultsTo: 'feishu', letBotReact: false },
+        sessionId: runSession,
+        ended: { outcome: 'success', message: 'Owner message: A holds the DM.' }
+      })
+      expect(skipped.error).toBeUndefined()
+      expect(sends(server)).toHaveLength(before)
+    })
   })
 
   it('knows a run in the owner’s own DM, where the mirror already posts its reply', async () => {

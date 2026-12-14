@@ -41,6 +41,9 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo, t: Translate
   if (resultsTo === 'none') {
     return t('bots.webhooks.resultsNowhere', 'results not sent')
   }
+  if (resultsTo === 'feishu') {
+    return t('bots.webhooks.resultsToFeishu', 'results to your Feishu DM')
+  }
   return t('bots.webhooks.resultsToPlace', 'results to {{place}}', {
     place: botResultsPlace(resultsTo)
   })
@@ -150,7 +153,11 @@ function runLine(
     return t('bots.webhooks.calls.run', 'run #{{number}}', { number: runNumber })
   }
   const place =
-    resultsTo === 'chat' ? t('bots.webhooks.calls.chat', 'Chat') : botResultsPlace(resultsTo)
+    resultsTo === 'chat'
+      ? t('bots.webhooks.calls.chat', 'Chat')
+      : resultsTo === 'feishu'
+        ? t('bots.webhooks.calls.feishu', 'your Feishu DM')
+        : botResultsPlace(resultsTo)
   return t('bots.webhooks.calls.runIn', 'run #{{number}} in {{place}}', {
     number: runNumber,
     place

@@ -12,7 +12,8 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkRestClient } from './lark-rest-client'
-import { larkOwnerDmSession } from './lark-mirror'
+import { ownerDmSessionOf } from './lark-owner-dm-session'
+import { listLarkAppStates, updateLarkAppMetadata } from './lark-host-app-records'
 import { postToBotOwner, type LarkOwnerPostInput } from './lark-owner-dm'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -32,8 +33,8 @@ export class LarkHostService {
   readonly bridge: LarkBridge
   readonly deps: LarkHostServiceDeps
   readonly isEnabled: () => boolean
-  private readonly appsCache = new Map<string, LarkAppCredential>()
-  private readonly clients = new Map<string, LarkRestClient>()
+  readonly appsCache = new Map<string, LarkAppCredential>()
+  readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private readonly approvalRecheckAt = new Map<string, number>()
@@ -236,48 +237,24 @@ export class LarkHostService {
     return postToBotOwner(this, input)
   }
 
-  /** Whether a run's own conversation is the bot's owner DM, where the mirror already posts its reply. */
-  ownerDmSession(sessionId: string): boolean {
+  /** Whether a run's own conversation is the owner DM of the app this bot's proactive sends would
+   *  go through: another app's DM binding does not make this app's post a duplicate. */
+  ownerDmSession(sessionId: string, options: { botId?: string } = {}): boolean {
     const ownerOpenIdOf = (appId: string): string | null =>
       this.appsCache.get(appId)?.ownerOpenId ?? null
-    return larkOwnerDmSession(this.deps.seam, ownerOpenIdOf, sessionId)
+    return ownerDmSessionOf({ ...this.deps, ownerOpenIdOf }, sessionId, options)
   }
 
-  async updateAppMetadata(
+  updateAppMetadata(
     appId: string,
     patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
     expected?: (existing: LarkAppCredential) => boolean
   ): Promise<LarkAppCredential | null> {
-    const updated = await this.credentialStore.updateApp(appId, patch, expected)
-    if (updated) {
-      const cached = this.appsCache.get(appId)
-      if (cached && (!expected || expected(cached))) {
-        this.appsCache.set(appId, updated)
-      }
-      this.deps.onStateChanged?.()
-    }
-    return updated
+    return updateLarkAppMetadata(this, appId, patch, expected)
   }
 
-  async listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
-    const stored = botId
-      ? await this.credentialStore.getAppsForBot(botId)
-      : await this.credentialStore.listApps()
-    return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
-      const last = this.stateStore.getLastInboundMessageAt(meta.appId)
-      const wsState = this.wsManager.getConnectionState(meta.appId)
-      const wsFailureReason =
-        wsState === 'failed' ? this.wsManager.getFailureReason(meta.appId) : undefined
-      return {
-        ...meta,
-        wsState,
-        ...(wsFailureReason ? { wsFailureReason } : {}),
-        wsHistory: this.wsManager.getConnectionHistory(meta.appId),
-        apiErrors: this.clients.get(meta.appId)?.lastErrors() ?? [],
-        ...(!meta.ownerOpenId ? { pairingCode: this.router.ensurePairingCode(meta.appId) } : {}),
-        ...(last !== undefined ? { lastInboundMessageAt: last } : {})
-      }
-    })
+  listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
+    return listLarkAppStates(this, botId)
   }
 
   private clearRetryTimer(appId: string): void {
