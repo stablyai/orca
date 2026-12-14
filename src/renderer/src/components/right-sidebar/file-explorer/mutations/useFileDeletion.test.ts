@@ -378,7 +378,8 @@ describe('Reopen Closed Tab after an explorer delete', () => {
       expect.objectContaining({ recordClose: 'cleanup' })
     )
 
-    expect(shownIn()).toEqual(['folder:f1'])
+    expect(shownIn()).toEqual([])
+    expect(useAppStore.getState().openFiles).toEqual([])
     expect(await reopenedPaths()).toEqual([])
   })
 
