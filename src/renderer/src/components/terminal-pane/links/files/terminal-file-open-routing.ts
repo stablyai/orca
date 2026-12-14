@@ -4,10 +4,7 @@ import {
   downloadRemoteTerminalFolder
 } from './terminal-remote-file-download-open'
 import { useAppStore } from '@/store/index'
-import {
-  activateAndRevealWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   resolveKnownWorktreeRootPathLink,
   terminalFileSourceHost
@@ -41,6 +38,8 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  captureTerminalEditorCreationGeneration,
+  prepareTerminalEditorOpen,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   statConfinedFile,
@@ -55,6 +54,10 @@ export function openDetectedFilePath(
 ): void {
   const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
+  const creationGen = captureTerminalEditorCreationGeneration(deps)
+  if (creationGen === null) {
+    return
+  }
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
@@ -273,11 +276,7 @@ export function openDetectedFilePath(
       return
     }
 
-    const {
-      worktreeId: targetWorktreeId,
-      executionHostId: targetExecutionHostId,
-      relativePath
-    } = resolveLinkedFileEditorTarget({
+    const target = resolveLinkedFileEditorTarget({
       filePath: mappedFilePath,
       worktreeId,
       worktreePath,
@@ -288,34 +287,31 @@ export function openDetectedFilePath(
       escapesWorktree: statResult.escapesWorktree
     })
 
-    if (
-      explicitGroupRequest &&
-      !isExplicitEditorScopeKept(linkIntent, targetWorktreeId, targetExecutionHostId, clientLocal)
-    ) {
-      // Why: refuse before activating the destination or touching editor state.
-      refuseExplicitNonEditorRoute()
+    const scopeKept =
+      !explicitGroupRequest ||
+      isExplicitEditorScopeKept(linkIntent, target.worktreeId, target.executionHostId, clientLocal)
+    const prepared = prepareTerminalEditorOpen(
+      target,
+      creationGen,
+      isCurrentRequest,
+      scopeKept,
+      refuseExplicitNonEditorRoute
+    )
+    if (!prepared) {
       return
-    }
-
-    if (targetWorktreeId) {
-      // Route by workspace shape and resolved host: folder keys are valid and worktree ids can repeat across hosts.
-      activateAndRevealWorkspace(targetWorktreeId, {
-        providesInitialSurface: true,
-        executionHostId: targetExecutionHostId
-      })
     }
 
     const opened = openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
-        relativePath,
-        worktreeId: targetWorktreeId || '',
+        relativePath: target.relativePath,
+        worktreeId: target.worktreeId || '',
         runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
-        ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
+        ...(clientLocal && target.worktreeId === worktreeId ? { readOnly: true } : {}),
         ...hostGrant,
         // Retain SSH owner or restored absolute remote paths become indistinguishable from client-local external files.
-        ...(relativePath === filePath &&
+        ...(target.relativePath === filePath &&
         fileContext.target.kind === 'local' &&
         fileContext.connectionId
           ? { externalSshTargetId: fileContext.connectionId }
@@ -323,7 +319,8 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column },
-      isCurrentRequest
+      isCurrentRequest,
+      prepared.canSelect
     )
     if (opened === null) {
       refuseExplicitNonEditorRoute()

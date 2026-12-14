@@ -53,6 +53,7 @@ export type TerminalFileLinkActionDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  guardWorktreeCreation?: boolean
 }
 
 export type FileLinkActions = Pick<
@@ -69,15 +70,16 @@ export function handleTerminalFileLink(
   actionContext?: TerminalLinkActionContext | null,
   actionDestination?: string
 ): boolean {
+  const guarded = { ...deps, guardWorktreeCreation: true }
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
     openDetectedFilePath(filePath, line, column, {
-      ...deps,
+      ...guarded,
       openWithSystemDefault: Boolean(event?.shiftKey)
     })
     return true
   }
-  const actions = buildFileLinkActions(filePath, line, column, deps, actionContext?.sourceOwner)
+  const actions = buildFileLinkActions(filePath, line, column, guarded, actionContext?.sourceOwner)
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,

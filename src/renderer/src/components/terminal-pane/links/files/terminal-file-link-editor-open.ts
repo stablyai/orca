@@ -42,18 +42,21 @@ export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null },
-  isCurrentRequest: () => boolean
+  isCurrentRequest: () => boolean,
+  canSelectOnSettle?: () => boolean
 ): EditorOpenResult | null {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
+  const isRevealCurrent = canSelectOnSettle
+    ? () => isCurrentRequest() && canSelectOnSettle()
+    : isCurrentRequest
   // Why on shown: a layout-owner build draws a new view only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
-    if (!shown) {
+    if (!shown || !isRevealCurrent()) {
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.
     if (
-      isCurrentRequest() &&
       existingViews.some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)
     ) {
       flashRevealedEditorView(shown.viewStateId)
@@ -74,7 +77,7 @@ export function openLinkedFileInEditor(
       shown.fileId,
       {
         viewStateId: shown.viewStateId,
-        canApply: () => isCurrentRequest() && isOpenedEditorViewCurrent(file.worktreeId, shown)
+        canApply: () => isRevealCurrent() && isOpenedEditorViewCurrent(file.worktreeId, shown)
       }
     )
   }
@@ -84,6 +87,7 @@ export function openLinkedFileInEditor(
       { ...file, language, mode: 'edit' },
       { forceContentReload: true },
       intent,
-      reveal
+      reveal,
+      canSelectOnSettle
     )
 }

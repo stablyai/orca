@@ -116,7 +116,14 @@ export function applyOpenFileToState(
     linkPlacement?.kind === 'split' ? emptySplitGroup(worktreeId, createBrowserUuid()) : undefined
   const splitState =
     splitGroup && linkPlacement?.kind === 'split'
-      ? insertSplitGroup(s, worktreeId, linkPlacement.split, splitGroup)
+      ? insertSplitGroup(
+          s,
+          worktreeId,
+          options?.selection === 'none'
+            ? { ...linkPlacement.split, activate: false }
+            : linkPlacement.split,
+          splitGroup
+        )
       : undefined
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
   // The split group lives only in splitState until this update lands, so it bypasses the live-group check.

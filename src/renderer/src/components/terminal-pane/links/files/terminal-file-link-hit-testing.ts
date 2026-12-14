@@ -10,6 +10,11 @@ import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapp
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import {
+  captureWorktreeCreationGeneration,
+  isWorktreeCreationGenerationCurrent
+} from '@/lib/workspace/creation/worktree-creation-ownership-generation'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
   repoRootFileLinkHost,
@@ -55,6 +60,14 @@ export function openFilePathLinkAtBufferPosition(
   terminalColumns: number,
   deps: FileLinkHitTestDeps
 ): boolean {
+  const floatingSource = isFloatingWorkspaceId(deps.worktreeId)
+  const creationGeneration =
+    deps.openWithSystemDefault === true
+      ? undefined
+      : captureWorktreeCreationGeneration(floatingSource)
+  if (creationGeneration === null) {
+    return false
+  }
   const gesture = ++latestClickGesture
   const host: FileLinkHost = {
     ...deps,
@@ -126,6 +139,9 @@ export function openFilePathLinkAtBufferPosition(
     openDetectedFilePath(link.absolutePath, link.line, link.column, {
       ...deps,
       openWithSystemDefault: deps.openWithSystemDefault === true,
+      ...(creationGeneration !== undefined
+        ? { terminalCreationGeneration: creationGeneration }
+        : {}),
       onOpenFailure: reportsFailure ? (failure) => onOpenFailure(reportedPath, failure) : undefined
     })
   }
@@ -163,7 +179,14 @@ export function openFilePathLinkAtBufferPosition(
     const currentHost = fileHostFingerprint(
       getTerminalFileContext(deps.worktreeId, deps.worktreePath, deps.runtimeEnvironmentId)
     )
-    if (gesture !== latestClickGesture || !isLatestOpen() || currentHost !== clickedHost) {
+    if (
+      gesture !== latestClickGesture ||
+      !isLatestOpen() ||
+      (!floatingSource &&
+        creationGeneration !== undefined &&
+        !isWorktreeCreationGenerationCurrent(creationGeneration)) ||
+      currentHost !== clickedHost
+    ) {
       return
     }
     const found = longestPath(existing)

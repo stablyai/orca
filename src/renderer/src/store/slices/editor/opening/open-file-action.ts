@@ -8,8 +8,11 @@ import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
   afterPendingTab,
+  isPendingTab,
   pendingTabGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
+import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
@@ -25,7 +28,8 @@ export function createOpenFileAction(
     options: OpenFileOptions | undefined,
     linkIntent: EditorOpenLinkIntent | null,
     /** The view once it is drawn; null when none was. */
-    onShown?: (result: EditorOpenResult | null) => void
+    onShown?: (result: EditorOpenResult | null) => void,
+    canSelect?: () => boolean
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
     const intent = editorPlacementIntent(get, editorItemWorktreeId)
@@ -71,13 +75,33 @@ export function createOpenFileAction(
           options?.groupIndex
         )
       ) ?? scratch.editorItemFileId
+    // Pending layout-owner opens preserve preview on settlement; sync renderer reuse honors isPreview.
+    const preservePreview = isPendingTab(editorItemViewStateId) ? true : scratch.editorItemIsPreview
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
     // Why after: a layout-owner build draws a new tab only with main's frame; today's is drawn already.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
-      if (shownId === null) {
+      if (shownId === null || canSelect?.() === false) {
         onShown?.(null)
         return
+      }
+      // Why: openWorkspaceEditorItem falls back to the file id when no tab exists; that is not a view.
+      const view = (get().unifiedTabsByWorktree?.[editorItemWorktreeId] ?? []).find(
+        (tab) => tab.id === shownId && tab.entityId === scratch.editorItemFileId
+      )
+      if (canSelect) {
+        if (!view) {
+          onShown?.(null)
+          return
+        }
+        get().activateTab?.(view.id, { worktreeId: editorItemWorktreeId, preservePreview })
+        if (!ownsGlobalSelection(get(), editorItemWorktreeId)) {
+          set((s) =>
+            ownsGlobalSelection(s, editorItemWorktreeId)
+              ? {}
+              : buildEditorActiveResult(s, editorItemWorktreeId, scratch.editorItemFileId)
+          )
+        }
       }
       if (options?.focusEditor) {
         set({
@@ -94,10 +118,6 @@ export function createOpenFileAction(
           }
         })
       }
-      // Why: openWorkspaceEditorItem falls back to the file id when no tab exists; that is not a view.
-      const view = (get().unifiedTabsByWorktree?.[editorItemWorktreeId] ?? []).find(
-        (tab) => tab.id === shownId && tab.entityId === scratch.editorItemFileId
-      )
       settled.result = view
         ? { fileId: scratch.editorItemFileId, viewStateId: view.id, groupId: view.groupId }
         : null
@@ -118,13 +138,19 @@ export function createOpenFileAction(
 
   return {
     openFile: (file, options) => open(file, options, null).fileId,
-    openFileForLink: (file, options, intent, onShown) =>
-      open(file, { ...options, focusEditor: true }, intent, (result) => {
-        // Why: created and reused views must land identically; creating in another group leaves focus behind.
-        if (result) {
-          get().focusGroup?.(file.worktreeId, result.groupId)
-        }
-        onShown?.(result)
-      }).result
+    openFileForLink: (file, options, intent, onShown, canSelect) =>
+      open(
+        file,
+        { ...options, focusEditor: true, ...(canSelect ? { selection: 'none' } : {}) },
+        intent,
+        (result) => {
+          // Why: created and reused views must land identically; creating in another group leaves focus behind.
+          if (result) {
+            get().focusGroup?.(options?.placementWorkspaceId ?? file.worktreeId, result.groupId)
+          }
+          onShown?.(result)
+        },
+        canSelect
+      ).result
   }
 }

@@ -1,5 +1,13 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  captureWorktreeCreationGeneration,
+  isWorktreeCreationGenerationCurrent,
+  rebaseWorktreeCreationGenerationAfterActivation
+} from '@/lib/workspace/creation/worktree-creation-ownership-generation'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -38,6 +46,10 @@ export type TerminalFileOpenDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Explicit terminal opt-in: guard editor open across pending and canceled worktree creation. */
+  guardWorktreeCreation?: boolean
+  /** Pre-captured generation from a terminal click before async path probing. */
+  terminalCreationGeneration?: number
 }
 
 /** A terminal whose workspace host no single owner names: refused, never read as this computer's. */
@@ -111,4 +123,69 @@ export async function statConfinedFile(
     return null
   }
   return { isDirectory: false, escapesWorktree: false }
+}
+
+/** Undefined for unguarded/non-editor routes; null rejects captures made while creation is visible. */
+export function captureTerminalEditorCreationGeneration(
+  deps: TerminalFileOpenDeps
+): number | null | undefined {
+  if (
+    deps.openWithSystemDefault === true ||
+    deps.downloadOnly === true ||
+    deps.explicitDestination === 'orca-browser' ||
+    deps.browserDestination !== undefined ||
+    deps.openInSourceGroupSurface === 'browser' ||
+    (deps.guardWorktreeCreation !== true && deps.terminalCreationGeneration === undefined)
+  ) {
+    return undefined
+  }
+  return (
+    deps.terminalCreationGeneration ??
+    captureWorktreeCreationGeneration(isFloatingWorkspaceId(deps.worktreeId))
+  )
+}
+
+const UNGUARDED_EDITOR_OPEN: { canSelect?: () => boolean } = {}
+
+/** Guards staleness before refusal toast/activation and rebases self-activated creating targets. */
+export function prepareTerminalEditorOpen(
+  target: { worktreeId: string; executionHostId: ExecutionHostId },
+  generation: number | undefined,
+  isCurrentRequest: () => boolean,
+  scopeKept: boolean,
+  refuseScope: () => boolean
+): { canSelect?: () => boolean } | null {
+  // The floating panel lives above main-pane creation and owns only its own isolated workspace.
+  const effectiveGeneration = isFloatingWorkspaceId(target.worktreeId) ? undefined : generation
+  if (
+    !isCurrentRequest() ||
+    (effectiveGeneration !== undefined && !isWorktreeCreationGenerationCurrent(effectiveGeneration))
+  ) {
+    return null
+  }
+  if (!scopeKept) {
+    refuseScope()
+    return null
+  }
+  let settlementGen = effectiveGeneration
+  if (target.worktreeId) {
+    activateAndRevealWorkspace(target.worktreeId, {
+      providesInitialSurface: true,
+      executionHostId: target.executionHostId
+    })
+    if (effectiveGeneration !== undefined) {
+      const rebased = rebaseWorktreeCreationGenerationAfterActivation(
+        effectiveGeneration,
+        target.worktreeId,
+        isCurrentRequest
+      )
+      if (rebased === null) {
+        return null
+      }
+      settlementGen = rebased
+    }
+  }
+  return settlementGen !== undefined
+    ? { canSelect: () => isWorktreeCreationGenerationCurrent(settlementGen) }
+    : UNGUARDED_EDITOR_OPEN
 }
