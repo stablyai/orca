@@ -3045,7 +3045,8 @@
       "computerRemoved": "Este host foi removido deste celular.",
       "couldNotLoad": "Falha ao carregar o host.",
       "couldNotSave": "Falha ao salvar o host.",
-      "save": "Salvar"
+      "save": "Salvar",
+      "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
     },
     "updates": {
       "cliFailedTitle": "Falha ao atualizar {{product}}",
@@ -7148,7 +7149,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Ociosos: {{count}}",
       "offlineTitle": "{{desktop}} está offline",
       "offlineMessage": "Reconecte-o para abrir este agente.",
       "actions": "Ações para {{title}}",
@@ -7205,7 +7205,8 @@
       "offlineSeenJustNow": "Offline · visto agora mesmo",
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
-      "clear": "Limpar"
+      "clear": "Limpar",
+      "results": "Resultados"
     },
     "swipe": {
       "read": "Lido",
