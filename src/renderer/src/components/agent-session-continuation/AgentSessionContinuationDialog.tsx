@@ -232,7 +232,7 @@ export function AgentSessionContinuationDialog({
       worktreeId,
       groupId: destination ? undefined : request.groupId,
       initialCwd,
-      beforeOpenDestination: destinations?.beforeOpen,
+      validateDestination: destinations?.validate,
       launchChoice: selection.choice,
       ...(currentPick?.draft
         ? agentPickerFreshLaunchInputs(

@@ -25,6 +25,7 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -39,7 +40,7 @@ type LaunchAgentSessionContinuationArgs = {
   worktreeId: string
   groupId?: string | null
   initialCwd?: string | null
-  beforeOpenDestination?: (hostId: ExecutionHostId | undefined) => boolean
+  validateDestination?: (hostId: ExecutionHostId | undefined) => boolean
   launchChoice?: AgentLaunchChoice
   launchSource: LaunchSource
   signal?: AbortSignal
@@ -121,7 +122,7 @@ export async function launchAgentSessionContinuation({
   worktreeId,
   groupId,
   initialCwd,
-  beforeOpenDestination,
+  validateDestination,
   launchChoice,
   launchSource,
   signal,
@@ -199,12 +200,21 @@ export async function launchAgentSessionContinuation({
   const workspace = state.getKnownWorktreeById(worktreeId, executionHostId)
   const workspaceName =
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
+  const canOpen = validateDestination
+    ? () => !signal?.aborted && validateDestination(executionHostId)
+    : undefined
   const result = launchAgentInNewTabWithOutcome({
     ...delivery,
     agentSessionLaunchPlan: plan,
-    beforeSurfaceOpen: beforeOpenDestination
-      ? () => beforeOpenDestination(executionHostId)
-      : undefined
+    beforeSurfaceOpen: canOpen
+      ? () =>
+          canOpen() &&
+          activateAndRevealWorkspace(worktreeId, {
+            executionHostId,
+            providesInitialSurface: true
+          }) !== false
+      : undefined,
+    canOpenAfterAdmission: canOpen
   })
   if (!result || 'refused' in result) {
     return false

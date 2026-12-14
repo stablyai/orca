@@ -31,7 +31,7 @@ export type HandoffDestinations = {
   choices: readonly HandoffDestination[]
   value: HandoffDestination | null
   unavailable: boolean
-  beforeOpen?: (hostId: ExecutionHostId | undefined) => boolean
+  validate?: (hostId: ExecutionHostId | undefined) => boolean
   onChange: (destination: HandoffDestination | null) => void
 }
 

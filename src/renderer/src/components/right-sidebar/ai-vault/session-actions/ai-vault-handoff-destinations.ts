@@ -12,7 +12,6 @@ import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-quali
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
@@ -79,8 +78,8 @@ function handoffDestination(
   }
 }
 
-// Agent detection may finish after the chosen folder moves or its owner changes.
-function revealHandoffDestination(
+// Either agent detection or host admission can outlive the chosen workspace.
+function validateHandoffDestination(
   session: AiVaultHandoff['session'],
   destination: HandoffDestination,
   launchHostId: AiVaultSession['executionHostId'] | undefined
@@ -103,12 +102,7 @@ function revealHandoffDestination(
     )
     return false
   }
-  return (
-    activateAndRevealWorkspace(target.id, {
-      executionHostId: target.hostId,
-      providesInitialSurface: true
-    }) !== false
-  )
+  return true
 }
 
 export function aiVaultHandoffDestinations(
@@ -145,8 +139,8 @@ export function aiVaultHandoffDestinations(
     choices: choices.sort((a, b) => a.label.localeCompare(b.label)),
     value: selected ?? destination,
     unavailable: !!destination && !selected,
-    beforeOpen: destination
-      ? (launchHostId) => revealHandoffDestination(session, destination, launchHostId)
+    validate: destination
+      ? (launchHostId) => validateHandoffDestination(session, destination, launchHostId)
       : undefined,
     onChange
   }
