@@ -262,7 +262,11 @@ export function createClaudeAtRestHistoryReconciler(options?: {
       }
     },
     proveAdvance: (input) =>
-      proveClaudeExternalHistoryAdvance(input, { cache, timeoutMs, maxBytes, maxRecords }),
+      proveClaudeExternalHistoryAdvance(
+        input,
+        { cache, timeoutMs, maxBytes, maxRecords },
+        isCompleteClaudeAtRestTail
+      ),
     forget: (sessionId) => cache.forget(sessionId),
     clear: () => cache.clear(),
     get cacheSize() {

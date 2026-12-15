@@ -114,7 +114,10 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
     return
   }
   if (session.child) {
-    await refreshIdleChildStructuredAgentSessionAtRestHistory(context, sessionId, session, record)
+    await refreshIdleChildStructuredAgentSessionAtRestHistory(context, sessionId, session, record, {
+      isOwnerObservationAtRest,
+      reconcileAtRestSession
+    })
     return
   }
   const adapter = context.deps.agents?.registration(record.provider)?.adapter

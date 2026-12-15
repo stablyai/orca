@@ -8,7 +8,7 @@ import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provide
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
-import * as atRest from './structured-agent-session-at-rest-history-refresh'
+import type * as History from './structured-agent-session-at-rest-history-refresh'
 import type { StructuredAgentSessionHostSession as HostSession } from './structured-agent-session-host-types'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import { sameProviderChild } from './structured-agent-session-provider-child'
@@ -36,10 +36,11 @@ async function hasQueuedSend(s: HostSession, signal?: AbortSignal) {
 }
 
 export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
-  ctx: atRest.RefreshOpenAtRestHistoryContext,
+  ctx: History.RefreshOpenAtRestHistoryContext,
   id: string,
   session: HostSession,
-  record: View
+  record: View,
+  atRest: Pick<typeof History, 'isOwnerObservationAtRest' | 'reconcileAtRestSession'>
 ): Promise<void> {
   const { deps, sessions, runtimeState: rt, clientDelivery, retireIdleChild: retire, signal } = ctx
   const adapter = deps.agents?.registration(record.provider)?.adapter

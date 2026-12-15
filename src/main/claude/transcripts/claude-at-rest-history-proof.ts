@@ -9,10 +9,9 @@ import type { StructuredAgentSessionExternalHistoryAdvanceInput as AdvanceInput 
 import { withAtRestProofSignal } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import * as src from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
-import { isCompleteClaudeAtRestTail } from './claude-at-rest-history'
 import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-resolve'
 import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
-import { readClaudeTranscriptTail } from './claude-transcript-tail'
+import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 
 type Cfg = {
@@ -26,7 +25,8 @@ const safeId = (id: string) => id.length > 0 && id !== '.' && id !== '..' && !/[
 
 export async function proveClaudeExternalHistoryAdvance(
   { record, journal, assertCurrent, committedAt, signal: outer }: AdvanceInput,
-  { cache, timeoutMs, maxBytes, maxRecords }: Cfg
+  { cache, timeoutMs, maxBytes, maxRecords }: Cfg,
+  validateTail: (tail: ClaudeTranscriptTail) => boolean
 ): Promise<boolean> {
   const head = activeProviderContext(record).head?.handle
   const leafUuid = head ? enc.claudeProviderHandleLeafUuid(head) : undefined
@@ -116,7 +116,7 @@ export async function proveClaudeExternalHistoryAdvance(
         onInvalidSuffix: () => (invalid = true)
       })
       check()
-      if (!tail || tail.rewound || !isCompleteClaudeAtRestTail(tail)) {
+      if (!tail || tail.rewound || !validateTail(tail)) {
         return (!invalid && !signal.aborted && save(false), false)
       }
       const replies = tail.rows.filter(isClaudeTranscriptFinalReply)

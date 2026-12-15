@@ -62,6 +62,13 @@ function runRefreshOn(rig: RestTestRig) {
   )
 }
 
+async function waitForDelivery(rig: RestTestRig, count: number) {
+  await vi.waitFor(() => {
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(count)
+    expect(rig.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(false)
+  })
+}
+
 async function setupIdleWarmChat(options?: {
   prove?: () => Promise<boolean>
   hasOpenDispatch?: () => boolean
@@ -117,7 +124,7 @@ async function setupIdleWarmChat(options?: {
     (await rig.host.send(REST_TEST_CALLER, restTestSend('hello', attached.ok ? attached.fence : 1)))
       .ok
   ).toBe(true)
-  await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalled())
+  await waitForDelivery(rig, 1)
   const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
   await session.journal.appendItem(
     { provider: 'claude', sessionId: THREAD, uuid: 'stream-1' },
@@ -156,7 +163,6 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
     expect(session.child).not.toBeNull()
 
     advance = true
-    expect(session.child).not.toBeNull()
     await runRefresh()
     expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
     expect(session.child).toBeNull()
@@ -170,8 +176,8 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
     expect((await rig.host.send(REST_TEST_CALLER, restTestSend('follow up', freshFence))).ok).toBe(
       true
     )
-    await vi.waitFor(() => expect(rig.adapter.acquire).toHaveBeenCalledTimes(2))
-    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2)
+    await waitForDelivery(rig, 2)
+    expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
   } finally {
     unsub()
   }
@@ -287,7 +293,7 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
   expect(reconcile).not.toHaveBeenCalled()
   expect(session.child).not.toBeNull()
 
-  await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+  await waitForDelivery(rig, 2)
   await appendTurn('turn-2', 'completed', rig.clock.now + 900)
 
   const confirmGate = deferred<'idle'>()
@@ -301,10 +307,7 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
   expect(rig.adapter.closeSession).not.toHaveBeenCalled()
   expect(session.child).not.toBeNull()
 
-  await vi.waitFor(() => {
-    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(3)
-    expect(rig.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(false)
-  })
+  await waitForDelivery(rig, 3)
   await appendTurn('turn-3', 'completed', rig.clock.now + 1_100)
   rig.adapter.closeSession.mockResolvedValueOnce(false)
   await runRefresh()

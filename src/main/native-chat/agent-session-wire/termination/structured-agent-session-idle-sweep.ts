@@ -148,7 +148,7 @@ export class StructuredAgentSessionIdleSweep {
     retireIdleStructuredAgentSessionChild(
       this.deps,
       (s) => this.owesWork(id, s),
-      () => this.workReads(id),
+      () => structuredAgentSessionChildHasOpenWork(this.workReads(id), null),
       (s, c) => this.snapshotAfterDrain(id, s, c),
       id,
       canRetire,

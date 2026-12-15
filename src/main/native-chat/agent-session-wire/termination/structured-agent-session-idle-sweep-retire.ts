@@ -2,16 +2,12 @@
 
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionHostSession as Session } from '../host/structured-agent-session-host-types'
-import {
-  structuredAgentSessionChildHasOpenWork,
-  type StructuredAgentSessionChildWorkReads,
-  type StructuredAgentSessionIdleSweepDeps
-} from './structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionIdleSweepDeps } from './structured-agent-session-idle-sweep'
 
 export async function retireIdleStructuredAgentSessionChild(
   deps: StructuredAgentSessionIdleSweepDeps,
   owesWork: (s: Session) => Promise<boolean>,
-  workReads: () => Omit<StructuredAgentSessionChildWorkReads, 'currentWork'>,
+  hasOpenWork: () => boolean,
   snapshotAfterDrain: (s: Session, c: NonNullable<Session['child']>) => Promise<() => boolean>,
   sessionId: string,
   canRetire: () => boolean,
@@ -55,7 +51,6 @@ export async function retireIdleStructuredAgentSessionChild(
     }
     return false
   }
-  const reads = workReads()
   return deps.serialize(sessionId, async () => {
     const s = deps.sessions.get(sessionId)
     const unchanged =
@@ -67,11 +62,7 @@ export async function retireIdleStructuredAgentSessionChild(
     }
     await deps.stopAgent(
       sessionId,
-      () =>
-        ok() &&
-        unchanged() &&
-        !deps.deliveryActive(sessionId) &&
-        !structuredAgentSessionChildHasOpenWork(reads, null)
+      () => ok() && unchanged() && !deps.deliveryActive(sessionId) && !hasOpenWork()
     )
     return !deps.isDisposed() && deps.sessions.get(sessionId) === s && s.child === null
   })
