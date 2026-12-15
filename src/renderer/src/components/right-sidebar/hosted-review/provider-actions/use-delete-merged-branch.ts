@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { deleteRuntimeGitUpstreamBranch } from '@/runtime/source-control/git/runtime-git-upstream-branch-delete'
@@ -71,8 +72,13 @@ export function useDeleteMergedBranch({
 }): { deletingBranch: boolean; branchDeleted: boolean; handleDeleteBranch: () => Promise<void> } {
   const confirm = useConfirmationDialog()
   const [deletingBranch, setDeletingBranch] = useState(false)
-  const [branchDeleted, setBranchDeleted] = useState(false)
-  const upstreamName = useAppStore((s) => s.remoteStatusesByWorktree[worktree.id]?.upstreamName)
+  // Why: the Checks panel stays mounted across worktree switches, so keep the id of the worktree whose branch was deleted.
+  const [deletedWorktreeId, setDeletedWorktreeId] = useState<string | null>(null)
+  const branchDeleted = deletedWorktreeId === worktree.id
+  const upstreamName = useAppStoreKey(
+    'remoteStatusesByWorktree',
+    (statuses) => statuses[worktree.id]?.upstreamName
+  )
   const localBranch = worktree.branch.replace(/^refs\/heads\//, '')
 
   const handleDeleteBranch = useCallback(async () => {
@@ -107,7 +113,7 @@ export function useDeleteMergedBranch({
     })
     setDeletingBranch(false)
     if (deleted) {
-      setBranchDeleted(true)
+      setDeletedWorktreeId(worktree.id)
     }
   }, [baseBranch, confirm, connectionId, deletingBranch, localBranch, upstreamName, worktree])
 

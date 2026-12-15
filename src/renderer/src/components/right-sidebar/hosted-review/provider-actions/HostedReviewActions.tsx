@@ -192,8 +192,9 @@ export default function HostedReviewActions({
     baseBranch: githubPR?.baseRefName
   })
   // Unknown status still offers the action; a known missing upstream leaves nothing to delete.
-  const upstreamMissing = useAppStore(
-    (s) => s.remoteStatusesByWorktree[worktree.id]?.hasUpstream === false
+  const upstreamMissing = useAppStoreKey(
+    'remoteStatusesByWorktree',
+    (statuses) => statuses[worktree.id]?.hasUpstream === false
   )
 
   if (review.state === 'draft' && (review.provider === 'github' || review.provider === 'gitlab')) {
