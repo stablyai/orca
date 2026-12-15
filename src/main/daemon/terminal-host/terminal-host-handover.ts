@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import { chmod, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
@@ -33,6 +34,7 @@ import {
 export type { TerminalHostHandoverBundle }
 
 export type TerminalHostHandoverAccess = {
+  ledgerDir?: string | undefined
   sessions: Map<string, Session>
   pendingCreations: Map<string, unknown>
   getKilledTombstoneIds: () => string[]
@@ -62,8 +64,9 @@ export function canImportTerminalHostHandover(
 
 export async function exportTerminalHostHandover(
   access: TerminalHostHandoverAccess,
-  bundleDir: string
-): Promise<ExportHandoverStateResult> {
+  bundleDir: string,
+  requireFence: boolean
+): Promise<ExportHandoverStateResult & { handoverId?: string }> {
   if (process.platform === 'win32' && !canReleaseHostProcessKillOnCloseJob()) {
     return { ok: false, reason: 'windows_host_job_unreleasable' }
   }
@@ -89,6 +92,10 @@ export async function exportTerminalHostHandover(
 
   const handoverId = randomBytes(16).toString('hex')
   const fenced = await rustClient.prepareHandover(handoverId)
+  if (requireFence && !fenced) {
+    await rustClient.abortHandover()
+    return { ok: false, reason: 'provider_relays_active' }
+  }
   if (access.pendingCreations.size > 0) {
     await rustClient.abortHandover()
     return { ok: false, reason: 'spawns_in_flight' }
@@ -96,7 +103,7 @@ export async function exportTerminalHostHandover(
   const bundlePath = join(bundleDir, `.ho-bundle-${randomBytes(8).toString('hex')}.json`)
   const header: TerminalHostHandoverBundle = {
     version: 2,
-    ...(fenced ? { handoverId } : {}),
+    ...(fenced ? { handoverId, sourcePid: process.pid } : {}),
     killedTombstones: access.getKilledTombstoneIds(),
     automaticSessionIds: liveSessions
       .filter((s) => access.isAutomaticSession?.(s.sessionId) === true)
@@ -129,6 +136,7 @@ export async function exportTerminalHostHandover(
   }
   return {
     ok: true,
+    ...(fenced ? { handoverId } : {}),
     bundlePath,
     exportedCount,
     rustHostEndpoint: rustClient.endpoint
@@ -252,6 +260,9 @@ export async function importTerminalHostHandover(
   }
   try {
     access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
+    if (bundle.version === 2 && bundle.handoverId && 'sourcePid' in bundle) {
+      HostTerminalLedger.consume(access.ledgerDir, bundle.sourcePid, bundle.handoverId)
+    }
   } catch (error) {
     console.warn('[daemon] Failed to notify adopted handover sessions:', error)
   }

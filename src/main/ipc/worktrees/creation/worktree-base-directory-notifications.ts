@@ -1,6 +1,8 @@
-import type { BrowserWindow } from 'electron'
 import { basename } from 'node:path'
-import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
+import {
+  hasLiveFullWindowOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { WorktreeBaseCollectedChanges } from './worktree-base-directory-change-collector'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
 import {
@@ -34,7 +36,7 @@ import {
 } from '../listing/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
   notifyTimer: ReturnType<typeof setTimeout> | null
   pendingStructureRepoIds: Set<string>
   pendingGitStatusRepoIds: Set<string>

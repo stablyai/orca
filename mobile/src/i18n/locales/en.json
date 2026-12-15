@@ -4263,6 +4263,7 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
+      "asked": "Orca asked the agent to continue after the restart.",
       "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
@@ -4510,7 +4511,6 @@
       "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
-      "offline": "{{hostName}} is offline",
       "offlineAsOf": "{{host}} is offline · as of {{time}}",
       "reconnecting": "{{hostName}} is reconnecting…",
       "stopped": "{{hostName}} is stopped. Start it on your computer.",

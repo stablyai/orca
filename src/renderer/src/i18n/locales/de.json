@@ -14485,12 +14485,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
-          "remoteServerRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem entfernten Server abgerufen. Um das Kontingent eines anderen Hosts anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
           "remoteServerCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Um einen anderen Host zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server.",
-          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server.",
-          "remoteServerIntegration": "Dieses Konto ist auf diesem entfernten Server gespeichert, und Änderungen hier werden dort übernommen. Wähle oben in den Einstellungen im Host-Menü einen anderen Host aus.",
-          "localIntegration": "Dieses Konto ist auf diesem Desktop-Client gespeichert. Wähle oben in den Einstellungen im Host-Menü einen Server aus, um dessen Konto anzuzeigen."
+          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -34456,15 +34452,9 @@
       "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto dieses Computers",
-      "changes": "Änderungen",
-      "default": "Wird zum Standard des Bots für Automatisierungen, neue Slack-Threads, Umsehen, Gedächtnispflege und neue Nebenchats",
-      "staysSame": "Bleibt unverändert",
-      "kept": "Diese Unterhaltung, Gedächtnis, Skills, Tools und Elemente",
-      "others": "Andere Chats und Slack-Threads behalten ihren Agenten",
-      "continuesOnRemote": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto seines Computers",
       "title": "{{name}} zu {{agent}} wechseln?",
-      "action": "Zu {{agent}} wechseln"
+      "action": "Zu {{agent}} wechseln",
+      "body": "Dieser Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
     },
     "followUpsChangeNotice": {
       "title": "Neu: Bots lesen Nachrichten früher",
