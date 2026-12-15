@@ -2563,7 +2563,9 @@
       },
       "noDiscordBots": "Noch keine Bots auf Discord",
       "noTelegramBots": "Noch keine Bots auf Telegram",
-      "noLarkBots": "Noch keine Bots auf Feishu / Lark"
+      "noLarkBots": "Noch keine Bots auf Feishu / Lark",
+      "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
+      "askAgentSwitchDescription": "Vor dem Wechseln des Agenten im Home-Chat eines Bots bestätigen, da dadurch auch der Standard-Agent des Bots geändert wird."
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",
@@ -23134,7 +23136,8 @@
         "agentSwitchNoAccount": "Wechsel zu {{targetAgent}} nicht möglich: Hier fehlt die Anmeldung. Melde dich bei {{targetAgent}} an und sende diese Nachricht erneut. Dieser Chat bleibt bei {{agent}}.",
         "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Freigabe bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Freigabe bittet.",
         "agentSwitchFailed": "Der Agent konnte nicht gewechselt werden. Dieser Chat bleibt bei {{agent}}.",
-        "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren."
+        "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
+        "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
       },
       "writeNotice": {
         "notDoneReadHistory": "Der Verlauf dieses Chats konnte nicht geladen werden.",
@@ -34210,7 +34213,10 @@
         "pendingTitle": "Warten auf Admin-Genehmigung",
         "pendingDetail": "Direktnachrichten und <code>@{{name}}</code>-Erwähnungen funktionieren, sobald die App aktiviert ist. Folgeantworten ohne <code>@{{name}}</code> starten automatisch nach der Admin-Genehmigung.",
         "pendingStatus": "Warten auf Genehmigung in {{org}}…",
-        "yourOrg": "Deine Organisation"
+        "yourOrg": "Deine Organisation",
+        "pendingMentionOnly": "Direktnachrichten und <code>@{{name}}</code>-Erwähnungen funktionieren jetzt (für jede weitere Nachricht in Gruppen erneut erwähnen).",
+        "pendingOptionalAdmin": "Optional: Ein Organisations-Admin kann das Verfolgen von Threads hier genehmigen.",
+        "pendingEnableBody": "{{org}} verlangt, dass ein {{service}}-Admin {{name}} aktiviert, bevor jemand Nachrichten an den Bot senden kann."
       },
       "service": {
         "feishu": "Feishu",
@@ -34293,7 +34299,12 @@
         "failedDetail": "{{service}} hat die gespeicherten Zugangsdaten abgelehnt. Die App wurde möglicherweise gelöscht oder ihr App Secret wurde geändert.",
         "disconnectedRetrying": "Getrennt, neuer Versuch",
         "credentialsUnreadableDetail": "Die gespeicherten {{service}}-Anmeldedaten auf {{host}} konnten nicht gelesen werden. Sie wurden möglicherweise von einer anderen Kopie von Orca gespeichert. Eine erneute Einrichtung ersetzt gespeicherte {{service}}-Apps für alle Agenten hier.",
-        "hostStartFailedDetail": "{{service}} konnte auf {{host}} nicht gestartet werden. Prüfe die Dateiberechtigungen oder starte Orca neu."
+        "hostStartFailedDetail": "{{service}} konnte auf {{host}} nicht gestartet werden. Prüfe die Dateiberechtigungen oder starte Orca neu.",
+        "howToAskMentionOnly": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe (für jede weitere Nachricht erneut erwähnen).",
+        "adminLinkCopied": "Link zur Admin-Genehmigung in die Zwischenablage kopiert",
+        "adminLinkCopyFailed": "Link zur Admin-Genehmigung konnte nicht kopiert werden",
+        "appNotEnabled": "App nicht aktiviert",
+        "appNotEnabledDetail": "Ein Organisations-Admin in {{org}} muss {{name}} aktivieren, bevor Direktnachrichten oder <code>@{{name}}</code>-Erwähnungen funktionieren."
       }
     },
     "toolOauth": {
@@ -34408,6 +34419,21 @@
       "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
       "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
       "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto dieses Computers",
+      "changes": "Änderungen",
+      "default": "Wird zum Standard des Bots für Automatisierungen, neue Slack-Threads, Umsehen, Gedächtnispflege und neue Nebenchats",
+      "staysSame": "Bleibt unverändert",
+      "kept": "Diese Unterhaltung, Gedächtnis, Skills, Tools und Elemente",
+      "others": "Andere Chats und Slack-Threads behalten ihren Agenten",
+      "continuesOnRemote": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto seines Computers",
+      "title": "{{name}} zu {{agent}} wechseln?",
+      "action": "Zu {{agent}} wechseln"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "Nur dieser Chat",
+      "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
     }
   },
   "plugins": {

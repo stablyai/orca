@@ -2181,7 +2181,13 @@
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
         "mcpSkillConnecting": "接続中… 準備ができるとスキルが表示されます。",
         "mcpSkillNeedsSignIn": "サインインが必要です。スキルを使用するには /mcp からサインインしてください。",
-        "mcpSkillSignInNotShared": "このサーバーのスキルを確認できません：サインイン情報は Claude Code が保持しています。"
+        "mcpSkillSignInNotShared": "このサーバーのスキルを確認できません：サインイン情報は Claude Code が保持しています。",
+        "commands": "コマンド",
+        "skills": "スキル",
+        "agents": "Agent",
+        "recent": "最近",
+        "bots": "ボット",
+        "files": "ファイル"
       },
       "goal": {
         "sentAsGoal": "ゴールとして送信されました"
@@ -4015,7 +4021,8 @@
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の System Default フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
-      "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。"
+      "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
+      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
     },
     "fileReader": {
       "copyReviewNotes": "レビューメモをコピー",
@@ -8390,7 +8397,9 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "action": "{{agent}} に切り替える"
+      "action": "{{agent}} に切り替える",
+      "continueDescription": "{{name}} のホームチャットは {{agent}} で続行します。{{agent}} はオートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットのデフォルトにもなります。",
+      "staysSame": "変更されないもの: この会話、メモリー、スキル、ツール、項目。他のチャットや Slack スレッドは現在の Agent を維持します。"
     },
     "tools": {
       "add": "ツールを追加",
