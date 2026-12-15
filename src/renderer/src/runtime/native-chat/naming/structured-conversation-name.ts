@@ -208,44 +208,60 @@ export function useStructuredChatTabPreWorkStagedAgent(
         : noSubscription(),
     [scopeKey, hostState]
   )
-  const draftAgent = useAppViewExternalStore(
+  const draftSelection = useAppViewExternalStore(
     subscribeDraft,
     () =>
       scopeKey && hostState !== null
-        ? (readNativeChatComposerDraft(scopeKey).targetSelection?.agent ?? null)
-        : null,
-    () => null
+        ? readNativeChatComposerDraft(scopeKey).targetSelection
+        : undefined,
+    () => undefined
   )
+  type DraftTargetSelection = typeof draftSelection
   const [hostClear, setHostClear] = useState<{
     sessionId: string | undefined
     lastHost: string
-    suppressedDraft: string | null
-  }>({ sessionId, lastHost: '', suppressedDraft: null })
+    lastHostDraft: DraftTargetSelection
+    suppressedDraft: DraftTargetSelection
+  }>({ sessionId, lastHost: '', lastHostDraft: undefined, suppressedDraft: undefined })
   const currentHost = hostState ?? ''
   let nextLastHost = hostClear.sessionId === sessionId ? hostClear.lastHost : ''
-  let suppressedDraft = hostClear.sessionId === sessionId ? hostClear.suppressedDraft : null
+  let nextLastHostDraft = hostClear.sessionId === sessionId ? hostClear.lastHostDraft : undefined
+  let suppressedDraft = hostClear.sessionId === sessionId ? hostClear.suppressedDraft : undefined
   if (currentHost) {
     nextLastHost = currentHost
-    suppressedDraft = null
+    nextLastHostDraft = draftSelection?.agent === currentHost ? draftSelection : undefined
+    suppressedDraft = undefined
   } else if (nextLastHost) {
-    suppressedDraft = draftAgent
+    suppressedDraft =
+      draftSelection !== undefined &&
+      draftSelection === nextLastHostDraft &&
+      draftSelection.agent === nextLastHost
+        ? draftSelection
+        : undefined
     nextLastHost = ''
-  } else if (suppressedDraft !== null && draftAgent !== suppressedDraft) {
-    suppressedDraft = null
+    nextLastHostDraft = undefined
+  } else if (suppressedDraft !== undefined && draftSelection !== suppressedDraft) {
+    suppressedDraft = undefined
   }
   if (
     hostClear.sessionId !== sessionId ||
     hostClear.lastHost !== nextLastHost ||
+    hostClear.lastHostDraft !== nextLastHostDraft ||
     hostClear.suppressedDraft !== suppressedDraft
   ) {
-    setHostClear({ sessionId, lastHost: nextLastHost, suppressedDraft })
+    setHostClear({
+      sessionId,
+      lastHost: nextLastHost,
+      lastHostDraft: nextLastHostDraft,
+      suppressedDraft
+    })
   }
-  // Clear the stale local draft pick itself so unmounting/remounting an offscreen tab row cannot resurrect it.
+  // Clear only the exact stale local draft pick that matched the cleared host selection so offscreen remounts cannot resurrect it without clobbering newer picks.
   useEffect(() => {
     if (
       scopeKey &&
-      suppressedDraft !== null &&
-      readNativeChatComposerDraft(scopeKey).targetSelection?.agent === suppressedDraft
+      suppressedDraft !== undefined &&
+      readNativeChatComposerDraft(scopeKey).targetSelection === suppressedDraft
     ) {
       setNativeChatComposerTargetSelection(scopeKey, undefined)
     }
@@ -253,7 +269,10 @@ export function useStructuredChatTabPreWorkStagedAgent(
   if (hostState === null) {
     return null
   }
-  const effectiveDraft = draftAgent !== null && draftAgent === suppressedDraft ? null : draftAgent
+  const effectiveDraft =
+    draftSelection !== undefined && draftSelection === suppressedDraft
+      ? null
+      : (draftSelection?.agent ?? null)
   return hostState || effectiveDraft || null
 }
 

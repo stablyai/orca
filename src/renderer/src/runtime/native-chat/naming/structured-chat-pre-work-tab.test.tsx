@@ -13,7 +13,10 @@ import {
   resetNativeChatComposerDraftLoadForTests
 } from '@/components/native-chat/drafts/native-chat-composer-draft-load'
 import { resetNativeChatComposerDraftPersistenceForTests } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
-import { setNativeChatComposerTargetSelection } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  setNativeChatComposerTargetSelection
+} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   resolvePreWorkChatTabPresentation,
@@ -166,6 +169,49 @@ describe('useStructuredChatTabPreWorkStagedAgent', () => {
       setNativeChatComposerTargetSelection(scope, { agent: 'gemini', pickedFromAgent: 'claude' })
     })
     expect(remounted.result.current).toBe('gemini')
+  })
+
+  it('preserves a newer optimistic local draft when a stale host clear arrives for an earlier agent', () => {
+    const scope = structuredAgentSessionDraftScopeKey(TAB.entityId)
+    const { result } = renderHook(() => useStructuredChatTabPreWorkStagedAgent(TAB))
+
+    // Initial pick of codex is echoed by the host.
+    act(() => {
+      setNativeChatComposerTargetSelection(scope, { agent: 'codex', pickedFromAgent: 'claude' })
+      mocks.emit(TAB.entityId, {
+        sessionId: TAB.entityId,
+        workspaceId: 'wt-1',
+        agent: 'claude',
+        status: null,
+        stagedTargetSelection: { agent: 'codex' },
+        latestPrompt: '',
+        updatedAt: 1
+      })
+    })
+    expect(result.current).toBe('codex')
+
+    // This window stores a newer optimistic pick (antigravity) before another window's clear of codex arrives.
+    act(() => {
+      setNativeChatComposerTargetSelection(scope, {
+        agent: 'antigravity',
+        modelLabel: 'Gemini 4',
+        pickedFromAgent: 'claude'
+      })
+      mocks.emit(TAB.entityId, {
+        sessionId: TAB.entityId,
+        workspaceId: 'wt-1',
+        agent: 'claude',
+        status: null,
+        latestPrompt: '',
+        updatedAt: 2
+      })
+    })
+    expect(result.current).toBe('antigravity')
+    expect(readNativeChatComposerDraft(scope).targetSelection).toEqual({
+      agent: 'antigravity',
+      modelLabel: 'Gemini 4',
+      pickedFromAgent: 'claude'
+    })
   })
 })
 
