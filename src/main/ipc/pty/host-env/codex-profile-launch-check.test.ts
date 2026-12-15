@@ -116,3 +116,30 @@ it.skipIf(process.platform === 'win32')(
     )
   }
 )
+
+it.skipIf(process.platform === 'win32').each([
+  ['HOME=/other CODEX_HOME= codex --profile work', 'missing'],
+  ['codex # ignored\ncodex --profile work', 'missing'],
+  ['cd subdir; CODEX_HOME=rel codex --profile work', 'defer'],
+  ['CODEX_HOME=$HOME/.codex codex --profile "$PROFILE"', 'defer'],
+  ["codex --profile '$PROFILE'", 'invalid']
+])('checks the effective profile in %s', async (launchCommand, expected) => {
+  home = await mkdtemp(join(tmpdir(), 'codex-profile-launch-'))
+  vi.stubEnv('HOME', home)
+  await mkdir(join(home, '.codex'))
+  await writeFile(join(home, '.codex', 'work.config.toml'), '')
+  const check = assertCodexProfileFileForLaunch({
+    launchCommand: launchCommand.replace('/other', `${home}/other`),
+    selectedCodexHomePath: home,
+    env: {},
+    shell: 'posix',
+    cwd: home
+  })
+  if (expected === 'defer') {
+    await expect(check).resolves.toBeUndefined()
+    return
+  }
+  await expect(check).rejects.toThrow(
+    expected === 'invalid' ? /not a valid profile name/ : /was not found/
+  )
+})
