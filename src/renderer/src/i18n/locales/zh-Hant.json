@@ -24086,7 +24086,6 @@
         "fromSender": "來自",
         "pausedSendFailedWaiting": "無法傳送。代理程式完成後，點按傳送以重試。",
         "save": "儲存",
-        "editingMessage": "正在編輯訊息",
         "editChanged": "你編輯時此訊息已更改。你編輯的內容已放入聊天輸入框。",
         "editChangedPrompt": "你編輯時此訊息已更改。回答代理程式後，你編輯的內容會出現在聊天輸入框中。",
         "editChangedNotSaved": "編輯期間，這則訊息已變更。編輯內容未儲存。",

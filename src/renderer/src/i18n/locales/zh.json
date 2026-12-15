@@ -22869,7 +22869,6 @@
         "fromSender": "来自",
         "pausedSendFailedWaiting": "无法发送，智能体完成后，点按发送以重试",
         "save": "保存",
-        "editingMessage": "正在编辑消息",
         "editChanged": "你编辑时此消息已更改，你编辑的内容已放入聊天输入框",
         "editChangedPrompt": "你编辑时此消息已更改，回答智能体后，你编辑的内容会出现在聊天输入框中",
         "editChangedNotSaved": "你编辑时此消息已更改，你的编辑未保存",

@@ -24083,7 +24083,6 @@
         "fromSender": "Von",
         "pausedSendFailedWaiting": "Senden fehlgeschlagen — zum Wiederholen auf „Senden“ drücken, sobald der Agent fertig ist.",
         "save": "Speichern",
-        "editingMessage": "Nachricht wird bearbeitet",
         "editChanged": "Diese Nachricht wurde während der Bearbeitung geändert. Die bearbeitete Fassung steht im Chat-Eingabefeld.",
         "editChangedPrompt": "Diese Nachricht wurde während der Bearbeitung geändert. Die bearbeitete Fassung steht nach der Antwort an den Agenten im Chat-Eingabefeld.",
         "editChangedNotSaved": "Diese Nachricht wurde während der Bearbeitung geändert. Die bearbeitete Fassung wurde nicht gespeichert.",

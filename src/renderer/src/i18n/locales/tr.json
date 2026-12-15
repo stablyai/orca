@@ -24082,7 +24082,6 @@
         "fromSender": "Gönderen",
         "pausedSendFailedWaiting": "Gönderilemedi — ajan işi bitirdiğinde yeniden denemek için Gönder'e basın.",
         "save": "Kaydet",
-        "editingMessage": "Mesaj düzenleniyor",
         "editChanged": "Siz düzenlerken bu mesaj değişti. Düzenlediğiniz metin sohbet kutusunda.",
         "editChangedPrompt": "Siz düzenlerken bu mesaj değişti. Ajana yanıt verdikten sonra düzenlediğiniz metin sohbet kutusuna getirilecek.",
         "editChangedNotSaved": "Siz düzenlerken bu mesaj değişti. Düzenlemeniz kaydedilmedi.",
