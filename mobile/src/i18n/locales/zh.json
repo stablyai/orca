@@ -8415,9 +8415,7 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}",
-      "continueDescription": "{{name}} 的主聊天将在 {{agent}} 上继续。{{agent}} 也会成为自动化、新 Slack 话题、巡视、记忆维护和新支线聊天的默认智能体。",
-      "staysSame": "保持不变：当前对话、记忆、技能、工具和事项。其他聊天和 Slack 话题仍保留各自的智能体。"
+      "action": "切换到 {{agent}}"
     },
     "tools": {
       "add": "添加工具",

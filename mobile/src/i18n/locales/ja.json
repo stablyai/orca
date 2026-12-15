@@ -8397,9 +8397,7 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "action": "{{agent}} に切り替える",
-      "continueDescription": "{{name}} のホームチャットは {{agent}} で続行します。{{agent}} はオートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットのデフォルトにもなります。",
-      "staysSame": "変更されないもの: この会話、メモリー、スキル、ツール、項目。他のチャットや Slack スレッドは現在の Agent を維持します。"
+      "action": "{{agent}} に切り替える"
     },
     "tools": {
       "add": "ツールを追加",
