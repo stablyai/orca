@@ -38,6 +38,7 @@ import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/autom
 import * as resultNote from './bot-run-result-note'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
+import { replacedHomeRunCompletion, runtimeHomeReplaced } from './bot-chat-replacement'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import {
@@ -82,6 +83,7 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     turnForOf(sessionId: string): Promise<ConnectorTurnFor>
     /** Live provider of the run's session; absent falls back to `bot.agent`. */
     sessionProvider?: (sessionId: string) => string | undefined
+    homeReplaced?: (bot: Bot, home: BotHomeOf, sessionId: string) => Promise<boolean> | boolean
   }
 
 export type BotRunResult = {
@@ -132,12 +134,12 @@ export async function deliverBotRunResult(
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
   // result_unavailable: never another turn's answer in its place.
-  if ('unavailable' in ended && ended.unavailable === 'shared') {
-    // Its prompt was handled in that turn; only its own result post is skipped.
-    return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
-  }
   if ('unavailable' in ended) {
-    return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
+    if (ended.unavailable === 'shared') {
+      return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
+    }
+    const replaced = await replacedHomeRunCompletion({ ...result, ended, ...deps })
+    return replaced ?? { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(
@@ -312,6 +314,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           sessionProvider: (id) =>
             getStructuredAgentSessionHost()?.deps.store.getConversation(id)?.provider,
+          homeReplaced: runtimeHomeReplaced(runtime),
           ...runtimeBotOwnerNotice(runtime)
         },
         result

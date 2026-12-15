@@ -3,7 +3,13 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { botHome, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import type {
+  Automation,
+  AutomationBotTarget
+} from '../../shared/automations/automation-definition'
+import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   closeStructuredAgentSessionChild,
@@ -94,3 +100,61 @@ export const closeBotSession = (runtime: OrcaRuntimeService, sessionId: string) 
 export function botOnAgent(bot: Bot, agent: BotAgent | undefined): Bot {
   return agent && agent !== bot.agent ? botOnSetup(bot, { agent }) : bot
 }
+
+// Shared per-Home lock queues so replacement checks wait for an in-flight reset.
+export const botHomeQueues = new Map<string, Promise<void>>()
+export const botHomeLockKey = (botId: string, of: BotHomeOf) => `${botId}:${botHomeKey(of)}`
+
+export const HOME_REPLACED_RESULT_NOTICE =
+  "This run's Home Chat was replaced by a new Home Chat, so no result was sent."
+
+/** True when `sessionId` is no longer that person's Home Chat (waits for an in-flight reset). */
+export function isBotHomeReplaced(
+  listBots: () => readonly Bot[],
+  botId: string,
+  of: BotHomeOf,
+  sessionId: string
+): Promise<boolean> {
+  return runKeyedSerializedOperation(botHomeQueues, botHomeLockKey(botId, of), async () => {
+    const bot = listBots().find((entry) => entry.id === botId)
+    const current = bot ? botHome(bot, of) : null
+    return current !== null && current !== sessionId
+  })
+}
+
+export async function replacedHomeRunCompletion(input: {
+  automation: Pick<Automation, 'bot'>
+  bot: Bot
+  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo'>
+  sessionId: string
+  ended: Extract<BotTurnEnd, { unavailable: string }>
+  homeOf: (bot: Bot, target: Automation['bot']) => BotHomeOf
+  homeReplaced?: (bot: Bot, home: BotHomeOf, sessionId: string) => Promise<boolean> | boolean
+}): Promise<{ status: 'completed'; outputSnapshot: null; error?: string } | null> {
+  if (
+    input.ended.unavailable !== 'unread' ||
+    input.target.runsIn !== 'chat' ||
+    !input.homeReplaced
+  ) {
+    return null
+  }
+  const home = input.homeOf(input.bot, input.automation.bot)
+  const chosenChat = input.automation.bot?.chat?.sessionId
+  const ranInHomeChat =
+    !chosenChat || chosenChat !== input.sessionId || botHome(input.bot, home) === input.sessionId
+  if (!ranInHomeChat || !(await input.homeReplaced(input.bot, home, input.sessionId))) {
+    return null
+  }
+  const needsExternalDelivery =
+    input.target.resultsTo !== 'none' && input.target.resultsTo !== 'chat'
+  return {
+    status: 'completed',
+    outputSnapshot: null,
+    ...(needsExternalDelivery ? { error: HOME_REPLACED_RESULT_NOTICE } : {})
+  }
+}
+
+export const runtimeHomeReplaced =
+  (runtime: Pick<OrcaRuntimeService, 'bots'>) =>
+  (bot: Bot, home: BotHomeOf, sessionId: string): Promise<boolean> =>
+    isBotHomeReplaced(() => runtime.bots.list(), bot.id, home, sessionId)

@@ -16,6 +16,8 @@ import {
   type BotRunDeliveryDependencies,
   type BotRunResult
 } from './bot-run-results'
+import { isBotHomeReplaced } from './bot-chat-replacement'
+import { botChatSessions, type BotChatHost } from './bot-chat-session'
 
 const NOTICE =
   "This run's message was answered together with another message, so its result wasn't posted."
@@ -370,5 +372,132 @@ describe('deliverBotRunResult status table', () => {
     const completion = await launched.completion
     expect(completion?.status).toBe('dispatch_failed')
     expect(released).toEqual([{ succeeded: false }])
+  })
+
+  it('completes a Home Chat run whose turn became unread because a new Home Chat replaced it', async () => {
+    const h = harness({ homeReplaced: async () => true })
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'chat', resultsTo: 'chat' } },
+        target: { runsIn: 'chat', resultsTo: 'chat', letBotReact: false },
+        ended: { unavailable: 'unread' }
+      })
+    )
+    expect(completion).toEqual({ status: 'completed', outputSnapshot: null })
+    expect(h.notices).toHaveLength(0)
+    expect(h.notes).toHaveLength(0)
+  })
+
+  it('completes with a replacement note when a replaced Home Chat run had an external resultsTo target', async () => {
+    const h = harness({ homeReplaced: async () => true })
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'chat', resultsTo: { channel: 'C123' } } },
+        target: { runsIn: 'chat', resultsTo: { channel: 'C123' }, letBotReact: false },
+        ended: { unavailable: 'unread' }
+      })
+    )
+    expect(completion).toEqual({
+      status: 'completed',
+      outputSnapshot: null,
+      error: "This run's Home Chat was replaced by a new Home Chat, so no result was sent."
+    })
+  })
+
+  it('keeps unread as dispatch_failed when the Home Chat was not replaced or the run targeted a side chat', async () => {
+    const notReplaced = await deliverBotRunResult(
+      harness({ homeReplaced: async () => false }).deps,
+      makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'chat', resultsTo: 'chat' } },
+        target: { runsIn: 'chat', resultsTo: 'chat', letBotReact: false },
+        ended: { unavailable: 'unread' }
+      })
+    )
+    expect(notReplaced.status).toBe('dispatch_failed')
+
+    let called = false
+    const sideChat = await deliverBotRunResult(
+      harness({
+        homeReplaced: async () => {
+          called = true
+          return true
+        }
+      }).deps,
+      {
+        ...makeResult({
+          automation: {
+            bot: {
+              botId: BOT.id,
+              runsIn: 'chat',
+              resultsTo: 'chat',
+              chat: { sessionId: 'side-chat' }
+            }
+          },
+          target: { runsIn: 'chat', resultsTo: 'chat', letBotReact: false },
+          ended: { unavailable: 'unread' }
+        }),
+        sessionId: 'side-chat'
+      }
+    )
+    expect(sideChat.status).toBe('dispatch_failed')
+    expect(called).toBe(false)
+  })
+
+  it('waits for an in-flight Home Chat reset before reporting isBotHomeReplaced', async () => {
+    let currentBot = makeTestBot({ id: 'bot-reset-race', name: 'Ada', chatSessionId: 'home-old' })
+    let finishCreate!: () => void
+    const createStarted = new Promise<void>((resolve) => {
+      finishCreate = resolve
+    })
+    let allowCreate!: () => void
+    const createGate = new Promise<void>((resolve) => {
+      allowCreate = resolve
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reset only reads these host members in this test.
+    const host = {
+      deps: {
+        store: {
+          getConversation: (id: string) =>
+            id === 'home-old' ? { id, location: { workspaceId: 'w1' } } : undefined,
+          listConversations: () => [],
+          lineageRevision: () => 0,
+          isSessionTabVisible: () => true
+        }
+      },
+      isSessionTabVisible: () => true,
+      setUserConversationName: async () => {},
+      setSessionTabVisibility: async () => {},
+      conversation: () => ({ listQueuedMessages: () => [] })
+    } as unknown as BotChatHost
+    const listBots = () => [currentBot]
+    const chats = botChatSessions({
+      bots: {
+        list: listBots,
+        setHome: async (_botId, _of, next) => {
+          currentBot = { ...currentBot, chatSessionId: next.sessionId }
+          return currentBot
+        }
+      },
+      host: async () => host,
+      createChat: async () => {
+        finishCreate()
+        await createGate
+      },
+      showTab: async () => {},
+      closeChat: async () => ({ stopped: true }),
+      dropUnreadMail: async () => {}
+    })
+
+    const resetPromise = chats.reset(currentBot.id, 'owner')
+    await createStarted
+    const replacedPromise = isBotHomeReplaced(listBots, currentBot.id, 'owner', 'home-old')
+    allowCreate()
+    const nextHome = await resetPromise
+
+    expect(await replacedPromise).toBe(true)
+    expect(nextHome).not.toBe('home-old')
+    expect(await isBotHomeReplaced(listBots, currentBot.id, 'owner', nextHome)).toBe(false)
   })
 })
