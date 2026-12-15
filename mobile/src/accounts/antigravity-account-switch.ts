@@ -13,13 +13,19 @@ import {
 
 export async function requestAntigravitySelect(
   client: RpcClient,
-  accountId: string
+  accountId: string,
+  /** The host applies its running-work rule without asking; older hosts reject the field. */
+  headless = false
 ): Promise<AntigravityAccountState> {
   return selectAntigravityAccount.interpret(
     // Reading agy's login may raise a keychain dialog on the host; desktop waits as long.
     await selectAntigravityAccount.request(
       client,
-      { target: ANTIGRAVITY_HOST_TARGET, accountId },
+      {
+        target: ANTIGRAVITY_HOST_TARGET,
+        accountId,
+        ...(headless && { manualSwitchMode: 'headless' })
+      },
       { timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
     )
   )
@@ -64,7 +70,8 @@ export type AntigravityChatAccounts = {
 
 export function antigravityChatAccounts(
   client: RpcClient,
-  sessionId: string
+  sessionId: string,
+  headless = false
 ): AntigravityChatAccounts {
   return {
     list: async () =>
@@ -79,7 +86,7 @@ export function antigravityChatAccounts(
         { sessionId }
       )
       return options.canSwitchAntigravityAccount === true
-        ? requestAntigravitySelect(client, accountId)
+        ? requestAntigravitySelect(client, accountId, headless)
         : null
     }
   }

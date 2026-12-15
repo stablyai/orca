@@ -187,7 +187,7 @@ export function MobileAccountsScreen() {
         // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
         const params =
           codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-        const res = await client.sendRequest(method, params)
+        const res = await client.sendRequest(method, { ...params, manualSwitchMode: 'headless' })
         if (!res.ok) {
           triggerError()
           setNotice({ title, message: res.error.message })
