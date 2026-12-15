@@ -35,7 +35,6 @@ export function useDocPreviewGuestFocus({
     }
     const previewKey = `${previewId}:${remintCount}`
     const alreadyOffered = offeredPreviewKeyRef.current === previewKey
-    offeredPreviewKeyRef.current = previewKey
     let frameId = 0
     let attempts = 0
     let claimedOnly = false
@@ -54,6 +53,7 @@ export function useDocPreviewGuestFocus({
         return
       }
       try {
+        offeredPreviewKeyRef.current = previewKey
         webview?.focus()
       } catch {
         // Why swallowed: WebViewElement.focus() reads null internals once the guest is destroyed.
