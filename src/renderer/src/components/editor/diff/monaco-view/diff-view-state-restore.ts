@@ -1,4 +1,10 @@
+import type { RefObject } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
+import {
+  diffViewStateCache,
+  setWithLRU
+} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
 
 const SETTLE_WINDOW_MS = 1000
 
@@ -127,4 +133,49 @@ export function restoreDiffViewStateWhileLayoutSettles(
   )
 
   return { dispose: stopSettling }
+}
+
+export function snapshotDiffViewState(
+  diffEditor: editor.IStandaloneDiffEditor | null,
+  modelKey: string
+): void {
+  const currentViewState = diffEditor?.saveViewState()
+  if (currentViewState) {
+    setWithLRU(diffViewStateCache, modelKey, currentViewState)
+  }
+}
+
+export function restoreAndFocusMountedDiffEditor(params: {
+  diffEditor: editor.IStandaloneDiffEditor
+  editable: boolean
+  modelKey: string
+  modelOwnerKey: string | undefined
+  viewStateId: string | undefined
+  worktreeId: string | undefined
+  autoFocusOwnerRef: RefObject<boolean>
+}): IDisposable | null {
+  const {
+    diffEditor,
+    editable,
+    modelKey,
+    modelOwnerKey,
+    viewStateId,
+    worktreeId,
+    autoFocusOwnerRef
+  } = params
+  const savedViewState = diffViewStateCache.get(modelKey)
+  const handle = savedViewState
+    ? restoreDiffViewStateWhileLayoutSettles(diffEditor, savedViewState)
+    : null
+  const canFocus = resolveMountedEditorAutoFocus({
+    fileId: modelOwnerKey ?? modelKey,
+    worktreeId,
+    viewStateId: viewStateId ?? modelKey,
+    suppressedBySiblingReveal: false,
+    autoFocusOwnerRef
+  })
+  if (canFocus()) {
+    ;(editable ? diffEditor.getModifiedEditor() : diffEditor).focus()
+  }
+  return handle
 }
