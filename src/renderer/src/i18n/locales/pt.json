@@ -35078,9 +35078,21 @@
       "sameOwner": "Use um endereço diferente das contas neste Mac."
     },
     "followUpsChangeNotice": {
-      "title": "Mudança: bots leem mais cedo",
-      "undo": "Desfazer",
-      "undone": "Os bots vão esperar até terminar"
+      "title": "Novo: bots leem mais cedo",
+      "details": "Detalhes"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensagens para um bot ocupado",
+      "description": "O que acontece quando você envia uma mensagem enquanto o bot trabalha?",
+      "steerTitle": "Ler na próxima etapa",
+      "steerTag": "Novo padrão",
+      "steerDescription": "As correções chegam mais cedo. O bot pode mudar de rumo durante a tarefa.",
+      "queueTitle": "Esperar até terminar",
+      "queueTag": "Anterior",
+      "queueDescription": "O trabalho atual continua sem interrupções e sua mensagem aguarda na fila.",
+      "footnote": "As mensagens do Slack não são afetadas. Você pode alterar isso a qualquer momento em Configurações › Bots.",
+      "usePrevious": "Usar opção anterior",
+      "keepNew": "Manter novo padrão"
     }
   },
   "speechModelUpdate": {

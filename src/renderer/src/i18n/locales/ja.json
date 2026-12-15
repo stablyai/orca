@@ -34610,9 +34610,21 @@
       "sameOwner": "この Mac のアカウントとは別のアドレスを使用してください。"
     },
     "followUpsChangeNotice": {
-      "title": "変更：ボットがメッセージを早めに読みます",
-      "undo": "元に戻す",
-      "undone": "ボットは完了まで待ちます"
+      "title": "新機能：ボットがメッセージを早めに読みます",
+      "details": "詳細"
+    },
+    "followUpsChangeDialog": {
+      "title": "作業中のボットへのメッセージ",
+      "description": "ボットの作業中に送ったメッセージの処理方法です。",
+      "steerTitle": "次のステップで処理",
+      "steerTag": "新しい既定の動作",
+      "steerDescription": "修正が早く反映されます。ボットが作業の途中で方針を変えることがあります。",
+      "queueTitle": "作業の完了を待つ",
+      "queueTag": "従来の動作",
+      "queueDescription": "現在の作業は中断されず、メッセージは順番待ちになります。",
+      "footnote": "Slack のメッセージには影響しません。「設定 › ボット」でいつでも変更できます。",
+      "usePrevious": "従来の動作に戻す",
+      "keepNew": "新しい既定の動作を使う"
     }
   },
   "speechModelUpdate": {
