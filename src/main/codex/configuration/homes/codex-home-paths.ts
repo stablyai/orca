@@ -1,4 +1,5 @@
 import {
+  constants,
   cpSync,
   lstatSync,
   mkdirSync,
@@ -232,6 +233,8 @@ function copySystemCodexResourceAsOwnedFallback(
       recursive: !isCodexProfileFile(entryName),
       force: false,
       errorOnExist: true,
+      // The target may become a dangling symlink between the existence check and the write.
+      mode: constants.COPYFILE_EXCL,
       // Materialize symlinked instructions and profiles: WSL, or Windows without link rights, cannot use a copied link.
       dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY || isCodexProfileFile(entryName)
     })
