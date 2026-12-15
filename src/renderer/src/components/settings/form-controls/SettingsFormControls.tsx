@@ -60,7 +60,11 @@ export function SettingsRow({
         className
       )}
     >
-      <div className={cn('min-w-0 grow basis-32', description ? 'space-y-1' : 'space-y-0.5')}>
+      {/* The 8rem basis is where the control wraps under the label. A caller that turns the row
+          into a column makes that basis a height, so cap the label at the height of its text. */}
+      <div
+        className={cn('min-w-0 grow basis-32 max-h-max', description ? 'space-y-1' : 'space-y-0.5')}
+      >
         {labelAccessory || setting ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {labelElement}
