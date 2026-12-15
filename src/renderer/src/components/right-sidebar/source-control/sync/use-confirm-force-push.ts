@@ -26,7 +26,7 @@ export type ForcePushConfirmRequest = {
 const shortBranch = (branch: string | null | undefined): string | null =>
   branch ? branch.replace(/^refs\/heads\//, '') : null
 
-/** Every desktop Force Push asks first; settles false when dismissed or HEAD moved while asking. */
+/** Every desktop Force Push asks first; settles false when dismissed or the branch changed while asking. */
 export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   const t = useTranslate()
@@ -50,6 +50,10 @@ export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Pro
             admissionTier: 'interactive',
             includeLineStats: false
           })
+          // A failed git status resolves with readError rather than rejecting.
+          if (status.readError !== undefined) {
+            throw new Error(status.readError)
+          }
           return shortBranch(status.branch)
         } catch (error) {
           toast.error(resolveRemoteOperationErrorMessage(error, { isForcePush: true }))

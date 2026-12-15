@@ -7,7 +7,7 @@ import { useAppStore } from '@/store'
 import { getWorktreeOperationStore } from '../panel/worktree-operation-store'
 import { useSourceControlRemoteActionRunner } from './use-remote-action-runner'
 
-const gitStatus = vi.hoisted((): { branch?: string; fail?: boolean } => ({
+const gitStatus = vi.hoisted((): { branch?: string; fail?: boolean; readError?: string } => ({
   branch: 'refs/heads/feature'
 }))
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
@@ -15,7 +15,7 @@ vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
     if (gitStatus.fail) {
       throw new Error('git status timed out')
     }
-    return { entries: [], branch: gitStatus.branch }
+    return { entries: [], branch: gitStatus.branch, readError: gitStatus.readError }
   })
 }))
 const toastError = vi.hoisted(() => vi.fn())
@@ -35,6 +35,8 @@ afterEach(() => {
   useAppStore.setState({ settings: initialSettings })
   gitStatus.branch = 'refs/heads/feature'
   gitStatus.fail = false
+  gitStatus.readError = undefined
+  toastError.mockClear()
 })
 
 function renderRunner(
@@ -194,6 +196,20 @@ it('reports a failed branch re-read and still does not push', async () => {
     return true
   })
   const { runRemoteAction } = renderRunner('wt-force-read-fails', { pushBranch }, confirm)
+
+  await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'cancelled' })
+  expect(toastError).toHaveBeenCalledTimes(1)
+  expect(pushBranch).not.toHaveBeenCalled()
+})
+
+it('reports a git status that resolved with readError and does not push', async () => {
+  const pushBranch = vi.fn(async (..._args: unknown[]) => {})
+  const confirm = vi.fn(async (_options: unknown) => {
+    gitStatus.readError = 'fatal: index file corrupt'
+    gitStatus.branch = undefined
+    return true
+  })
+  const { runRemoteAction } = renderRunner('wt-force-read-error', { pushBranch }, confirm)
 
   await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'cancelled' })
   expect(toastError).toHaveBeenCalledTimes(1)
