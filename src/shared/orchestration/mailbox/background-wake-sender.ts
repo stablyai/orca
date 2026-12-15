@@ -1,5 +1,3 @@
-import { BOT_ITEM_MAIL_SENDER } from '../../bots/bot-item-mail-sender'
-
 /** Orca's own sender for a chat worker's background-task wake: not the coordinator, and no new work. */
 export const BACKGROUND_WAKE_SENDER = 'orca:background-tasks'
 
@@ -13,7 +11,8 @@ export function storedSenderName(from: string | undefined): string | undefined {
   return isBackgroundWakeSender(from) ? BACKGROUND_WAKE_SENDER : from
 }
 
-/** Whether mail from this sender gets a `[Reply: ...]` line: Orca's own system senders take no reply. */
+/** Whether mail from this sender gets a `[Reply: ...]` line: Orca's own `orca:` senders (items,
+ *  background tasks, automations, side chats) take no reply. */
 export function offersReplyHint(from: string | undefined): boolean {
-  return from !== BOT_ITEM_MAIL_SENDER && !isBackgroundWakeSender(from)
+  return !from?.startsWith('orca:') && !isBackgroundWakeSender(from)
 }

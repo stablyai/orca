@@ -18,22 +18,21 @@ describe('formatOrchestrationCheckText reply guidance', () => {
     ...orcaItemMail,
     from_handle: 'orca_session_id:22222222-2222-4222-8222-222222222222'
   }
-  const backgroundWakeMail = {
-    ...orcaItemMail,
-    from_handle: 'orca:background-tasks'
-  }
-  const backgroundWakeHelperMail = {
-    ...orcaItemMail,
-    from_handle: 'orca-bg-wake'
-  }
   const replyAction = /^\[Reply:\s+\S+\s+orchestration reply --id msg_item_reply_fixture\b/m
   const check = (message: OrchestrationMessageSummary) =>
     formatOrchestrationCheckText({ messages: [message], count: 1 }, message.to_handle ?? '')
 
   it('omits the raw check reply action for Orca system senders only', () => {
     expect(check(botItemMail)).toMatch(replyAction)
-    expect(check(orcaItemMail)).not.toMatch(replyAction)
-    expect(check(backgroundWakeMail)).not.toMatch(replyAction)
-    expect(check(backgroundWakeHelperMail)).not.toMatch(replyAction)
+    for (const from_handle of [
+      'orca:items',
+      'orca:background-tasks',
+      'orca-bg-wake',
+      // Automation run notices and side-chat handovers: a reply to them is refused as terminal_not_found.
+      'orca:automations',
+      'orca:side-chat'
+    ]) {
+      expect(check({ ...orcaItemMail, from_handle }), from_handle).not.toMatch(replyAction)
+    }
   })
 })
