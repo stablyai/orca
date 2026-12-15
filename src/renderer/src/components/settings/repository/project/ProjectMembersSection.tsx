@@ -10,7 +10,7 @@ import {
   RefreshCw
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '../../../../../../shared/concurrency/map-with-concurrency'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId
@@ -21,6 +21,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -39,7 +40,7 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
-import { projectMemberDisk } from './project-member-disk'
+import { projectMemberDisk, resolveDiskMember } from './project-member-disk'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
 type ProjectMembersSectionProps = {
@@ -72,7 +73,8 @@ export function ProjectMembersSection({
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
   const environments = useAppStoreKey('runtimeEnvironments')
-  const disk = projectMemberDisk(repo, environments)
+  const wslEnabled = useAppStoreKey('settings', isWslHostsSettingOn)
+  const disk = projectMemberDisk(repo, wslEnabled ? environments : [])
   const repoHostId = getRepoExecutionHostId(repo)
   const connectionId = getRepoRoutingConnectionId(repo)
   const hostRepos = useMemo(
@@ -87,12 +89,11 @@ export function ProjectMembersSection({
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
-  const members = useMemo<ProjectMember[]>(() => {
-    if (project?.members && project.members.length > 0) {
-      return project.members
-    }
-    return [defaultMemberForRepo(repo)]
-  }, [project?.members, repo])
+  const projectMembers = project?.members
+  const members = useMemo<ProjectMember[]>(
+    () => (projectMembers?.length ? projectMembers : [defaultMemberForRepo(repo)]),
+    [projectMembers, repo]
+  )
 
   const repoById = useMemo(() => new Map(hostRepos.map((r) => [r.id, r])), [hostRepos])
 
@@ -157,23 +158,15 @@ export function ProjectMembersSection({
         if (!pickedPath || linkedPaths.has(pickedPath)) {
           return
         }
-        const probed = await disk.probeMemberPath({ path: pickedPath })
-        if (linkedPaths.has(probed.path)) {
+        const nextMember = await resolveDiskMember(disk, pickedPath, hostRepos, repoHostId)
+        if (
+          (nextMember.sourcePath && linkedPaths.has(nextMember.sourcePath)) ||
+          (nextMember.repoId && linkedRepoIds.has(nextMember.repoId))
+        ) {
           return
         }
-        const matchingRepo = hostRepos.find((r) => r.path === probed.path)
-        const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed.gitRemoteIdentity
-        const nextMember: ProjectMember = {
-          id: `member_${Date.now()}`,
-          displayName: matchingRepo?.displayName ?? probed.displayName,
-          kind: probed.kind,
-          ...(matchingRepo
-            ? { repoId: matchingRepo.id }
-            : { sourcePath: probed.path, sourceHostId: repoHostId }),
-          ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
-        }
         const saved = await persistMembers([...members, nextMember])
-        if (saved && probed.kind === 'git') {
+        if (saved && nextMember.kind === 'git') {
           toast.info(
             t(
               'settings.project.members.upgradedToGit',
@@ -198,34 +191,31 @@ export function ProjectMembersSection({
     void disk
       .scanNested()
       .then(async (scan) => {
+        const partial = scan.stopped || scan.timedOut || scan.truncated
+        if (partial) {
+          toast.warning(
+            t('auto.components.repo.NestedRepoScanLimitNotice.03e9beab7b', 'Scan stopped early.')
+          )
+        }
         const discovered = scan.repos.filter((entry) => !linkedPaths.has(entry.path))
         if (discovered.length === 0) {
-          toast.info(
-            t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
-          )
+          if (!partial) {
+            toast.info(
+              t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
+            )
+          }
           setSaving(false)
           return
         }
-        const addedMembers = await mapWithConcurrency(
-          discovered,
-          4,
-          async (entry, index): Promise<ProjectMember> => {
-            const matchingRepo = hostRepos.find((r) => r.path === entry.path)
-            const probed = matchingRepo
-              ? null
-              : await disk.probeMemberPath({ path: entry.path }).catch(() => null)
-            const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
-            return {
-              id: `member_${Date.now()}_${index}`,
-              displayName: matchingRepo?.displayName ?? probed?.displayName ?? entry.displayName,
-              kind: 'git',
-              ...(matchingRepo
-                ? { repoId: matchingRepo.id }
-                : { sourcePath: entry.path, sourceHostId: repoHostId }),
-              ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
-            }
+        const addedMembers = await mapWithConcurrencyUntilFailure(discovered, 4, async (entry) => {
+          const member = await resolveDiskMember(disk, entry.path, hostRepos, repoHostId)
+          if (member.kind !== 'git') {
+            throw new Error(
+              `${t('nestedImport.error.notGitRepository', 'Not a valid Git repository')}: ${entry.path}`
+            )
           }
-        )
+          return member
+        })
         if (!(await persistMembers([...members, ...addedMembers]))) {
           return
         }

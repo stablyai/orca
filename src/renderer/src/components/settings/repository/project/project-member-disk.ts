@@ -3,11 +3,15 @@ import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
+  type ExecutionHostId,
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   parseRoutableExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
+import type { ProjectMember } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 type MemberDisk = {
@@ -56,5 +60,27 @@ export function projectMemberDisk(
         { path: repo.path },
         { timeoutMs: 20_000, wake: true }
       )
+  }
+}
+
+export async function resolveDiskMember(
+  disk: MemberDisk,
+  path: string,
+  hostRepos: readonly Repo[],
+  hostId: ExecutionHostId
+): Promise<ProjectMember> {
+  const probed = await disk.probeMemberPath({ path })
+  const matchingRepo = hostRepos.find(
+    (candidate) => candidate.path === probed.path && getRepoKind(candidate) === probed.kind
+  )
+  const remote = probed.gitRemoteIdentity
+  return {
+    id: `member_${createNonSecureContextUuid()}`,
+    displayName: matchingRepo?.displayName ?? probed.displayName,
+    kind: probed.kind,
+    ...(matchingRepo
+      ? { repoId: matchingRepo.id }
+      : { sourcePath: probed.path, sourceHostId: hostId }),
+    ...(remote ? { gitRemoteIdentity: remote } : {})
   }
 }

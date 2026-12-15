@@ -1,12 +1,29 @@
 import { lstat, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { stripCredentialsFromMessage } from '../../../shared/git/remotes/git-remote-error'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
 } from '../../../shared/git/remotes/git-remote-identity'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 import { runTaskFolderGit } from '../workspaces/task-folder/task-folder-git'
+
+// The origin crosses the host boundary and is saved with the project.
+function projectRemoteUrl(origin: string): string {
+  if (!origin.includes('://')) {
+    return origin.split(/[?#]/, 1)[0]
+  }
+  const url = URL.parse(origin)
+  if (!url) {
+    return ''
+  }
+  if (url.protocol !== 'ssh:') {
+    url.username = ''
+  }
+  url.password = ''
+  url.search = ''
+  url.hash = ''
+  return url.href
+}
 
 export async function probeProjectMemberPath(memberPath: string): Promise<{
   path: string
@@ -31,12 +48,22 @@ export async function probeProjectMemberPath(memberPath: string): Promise<{
       throw error
     }
   )
-  if (!marker?.isDirectory() && !marker?.isFile()) {
+  if (!marker) {
     return { ...member, kind: 'folder' }
   }
+  if (!marker.isDirectory() && !marker.isFile()) {
+    throw new Error(`Invalid Git marker in ${targetPath}`)
+  }
 
-  const remoteUrl = stripCredentialsFromMessage(
-    await runTaskFolderGit(targetPath, ['config', '--get', 'remote.origin.url']).catch(() => '')
+  const remoteUrl = projectRemoteUrl(
+    await runTaskFolderGit(targetPath, ['config', '--local', '--get', 'remote.origin.url']).catch(
+      (error: unknown) => {
+        if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
+          return ''
+        }
+        throw error
+      }
+    )
   ).trim()
   const canonicalKey = normalizeGitRemoteUrl(remoteUrl)
   return {
