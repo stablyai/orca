@@ -11,6 +11,7 @@ import {
 import { botFailureText, readBotFailure } from '../../shared/bots/bot-failure-copy'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import type { BotItemBotActor } from './bot-items-input'
+import { BOT_ITEMS_NUMBER_SEQ_STEP } from './bot-items-delete'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import {
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
@@ -146,27 +147,37 @@ describe('items write floor', () => {
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
     expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
-    expect(floorOf(newer)).toBe(5)
+    expect(floorOf(newer)).toBe(BOT_ITEMS_MIGRATIONS.length)
     expect(floorOf(newer)).toBe(writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length))
     newer.close()
   })
 
-  it('lets 5-step (#56247), 6-step (#56615), and 7-step (#57091) builds keep writing a v8 file while keeping 4-step builds read-only', () => {
-    const { path } = itemsFile()
-    expect(readFile(path, floorOf)).toBe(5)
+  it('lets 5-step (#56247), 6-step (#56615), and 7-step (#57091) builds keep writing a v8 file while keeping pre-v9 builds read-only on v9', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-v8-floor-'))
+    dirs.push(dir)
+    const v8Path = join(dir, 'v8.sqlite')
+    migrateAs(v8Path, BOT_ITEMS_MIGRATIONS.slice(0, 8))
+    expect(readFile(v8Path, floorOf)).toBe(5)
     // A 4-step build (pre-#56247) is below floor 5 and stays read-only.
-    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4)))).toBe(
+    expect(
+      readFile(v8Path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4)))
+    ).toBe('read-only')
+    // Main #56247 (5 steps), #56615 (6 steps), and #57091 (7 steps) are at or above floor 5 on a v8 file.
+    expect(
+      readFile(v8Path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 5)))
+    ).toBe('newer')
+    expect(
+      readFile(v8Path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6)))
+    ).toBe('newer')
+    expect(
+      readFile(v8Path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 7)))
+    ).toBe('newer')
+
+    // Step 9 (item_number_seq) raises write_floor to 9 so pre-v9 builds open read-only.
+    const { path } = itemsFile()
+    expect(readFile(path, floorOf)).toBe(BOT_ITEMS_MIGRATIONS.length)
+    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 8)))).toBe(
       'read-only'
-    )
-    // Main #56247 (5 steps), #56615 (6 steps), and #57091 (7 steps) are at or above floor 5 and stay writable.
-    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 5)))).toBe(
-      'newer'
-    )
-    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6)))).toBe(
-      'newer'
-    )
-    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 7)))).toBe(
-      'newer'
     )
   })
 
@@ -256,7 +267,7 @@ describe('items write floor', () => {
 
     readFile(path, (db) => {
       expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
-      expect(floorOf(db)).toBe(5)
+      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
       expect(
         db
           .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
@@ -294,7 +305,7 @@ describe('items write floor', () => {
 
     readFile(path, (db) => {
       expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
-      expect(floorOf(db)).toBe(5)
+      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
       expect(
         db
           .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
@@ -334,7 +345,7 @@ describe('items write floor', () => {
 
     readFile(path, (db) => {
       expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
-      expect(floorOf(db)).toBe(5)
+      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
       expect(
         db
           .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
@@ -345,8 +356,8 @@ describe('items write floor', () => {
           .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")
           .get()
       ).toBeTruthy()
-      // Main's 6-step build can still write the upgraded v7 file (floor 5 <= 6).
-      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6))).toBe('newer')
+      // Step 9 raised the write floor to 9, so a 6-step build now opens read-only.
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6))).toBe('read-only')
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({
@@ -373,7 +384,7 @@ describe('items write floor', () => {
 
     readFile(path, (db) => {
       expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
-      expect(floorOf(db)).toBe(5)
+      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
       expect(
         db
           .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
@@ -389,11 +400,12 @@ describe('items write floor', () => {
     reopened.dispose()
   })
 
-  it('orders main steps 5-6 ahead of catch-up step 7 and covering-index step 8', () => {
+  it('orders main steps 5-6 ahead of catch-up step 7, covering-index step 8, and number-seq step 9', () => {
     expect(BOT_ITEMS_MIGRATIONS[4]).toBe(BOT_ITEMS_REASSIGN_STEP)
     expect(BOT_ITEMS_MIGRATIONS[5]).toBe(BOT_ITEMS_PR_WATCH_STEP)
     expect(BOT_ITEMS_MIGRATIONS[6]).toBe(SHARING_PREVIEW_CATCHUP_STEP)
     expect(BOT_ITEMS_MIGRATIONS[7]).toBe(BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP)
+    expect(BOT_ITEMS_MIGRATIONS[8]).toBe(BOT_ITEMS_NUMBER_SEQ_STEP)
   })
 
   it('adds the column once when a second opener adds it first', () => {
@@ -479,7 +491,7 @@ describe('items write floor', () => {
         .get()
     }).toEqual({
       version: BOT_ITEMS_MIGRATIONS.length + 1,
-      floor: 5,
+      floor: BOT_ITEMS_MIGRATIONS.length,
       halfDone: undefined
     })
     db.close()

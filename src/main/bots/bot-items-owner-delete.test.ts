@@ -252,6 +252,53 @@ describe('BotItemsStore.ownerDelete', () => {
     )
     expect(ro.get(uid)?.status).toBe('done')
   })
+
+  it('blocks pre-v9 writers via write_floor after deleting the highest-numbered item so numbers are never reused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-delete-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    const store = BotItemsStore.open(path)
+    seedItem(store, BOT_A, 'Item 1', 'working')
+    seedItem(store, BOT_A, 'Item 2', 'working')
+    const thirdUid = seedItem(store, BOT_A, 'Item 3', 'working')
+    expect(store.get(thirdUid)!.number).toBe(3)
+    store.ownerStatus({ uids: [thirdUid], to: 'done' }, OWNER)
+    store.ownerDelete([thirdUid], BOT_A.botId)
+    store.dispose()
+
+    // An older (pre-v9) build lacks item_number_seq and would allocate MAX(number)+1 = #3;
+    // the raised write_floor forces it to open read-only and refuse writes.
+    const olderDb = new SyncDatabase(path)
+    try {
+      expect(migrateSqliteSchema(olderDb, BOT_ITEMS_MIGRATIONS.slice(0, 8))).toBe('read-only')
+      const olderStore = new BotItemsStore(olderDb, true, false)
+      expect(() => seedItem(olderStore, BOT_A, 'From old build', 'planned')).toThrowError(
+        expect.objectContaining({ code: 'items_read_only' })
+      )
+    } finally {
+      olderDb.close()
+    }
+
+    // Reopening with this build allocates #4, never reusing deleted #3.
+    const reopened = BotItemsStore.open(path)
+    stores.push(reopened)
+    const fourthUid = seedItem(reopened, BOT_A, 'Item 4', 'planned')
+    expect(reopened.get(fourthUid)!.number).toBe(4)
+  })
+
+  it('re-checks ownerBotId inside the delete transaction to close reassignment TOCTOU races', () => {
+    const store = openMemoryStore()
+    const closedA = seedItem(store, BOT_A, 'Closed A', 'working')
+    const closedB = seedItem(store, BOT_B, 'Closed B', 'working')
+    store.ownerStatus({ uids: [closedA, closedB], to: 'done' }, OWNER)
+
+    // Batch containing another bot's item rolls back completely inside the transaction.
+    expect(() => store.ownerDelete([closedA, closedB], BOT_A.botId)).toThrowError(
+      expect.objectContaining({ code: 'not_found' })
+    )
+    expect(store.get(closedA)?.status).toBe('done')
+    expect(store.get(closedB)?.status).toBe('done')
+  })
 })
 
 describe('bots.items.owner.delete RPC handler', () => {

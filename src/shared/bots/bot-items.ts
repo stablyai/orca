@@ -74,7 +74,9 @@ export const BOT_ITEM_LIMITS = {
   listPage: 50,
   /** Also the most items one list read names by uid. */
   listPageMax: 100,
-  eventsPage: 50
+  eventsPage: 50,
+  /** Maximum items accepted by one owner bulk-write RPC call (status, snooze, delete). */
+  ownerBatchMax: 200
 } as const
 
 export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation'] as const

@@ -5,7 +5,11 @@ import {
   BOTS_ITEM_DELETE_CAPABILITY
 } from '../../../../../shared/bot-runtime-capabilities'
 import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
-import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemStatus
+} from '../../../../../shared/bots/bot-items'
 import { botHostTakes } from '../bot-host-capability'
 
 /** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
@@ -68,4 +72,28 @@ export function deleteBotItems(
     botId: bot.id,
     items: uids
   })
+}
+
+/** Deletes closed items across owning bots, chunking each bot to the RPC batch limit (200) and
+ *  collecting all deleted UIDs even when another bot or a later chunk fails. */
+export async function deleteBotItemsAcrossBots<I extends Pick<BotItem, 'uid'>>(
+  items: readonly I[],
+  botOf: BotRef | ((item: I) => BotRef)
+): Promise<{ deleted: ReadonlySet<string>; failed: boolean; firstError?: unknown }> {
+  const deleted = new Set<string>()
+  const settled = await Promise.allSettled(
+    botItemsByBot(items, botOf).map(async ([ref, mine]) => {
+      const uids = mine.map((item) => item.uid)
+      for (let i = 0; i < uids.length; i += BOT_ITEM_LIMITS.ownerBatchMax) {
+        const res = await deleteBotItems(ref, uids.slice(i, i + BOT_ITEM_LIMITS.ownerBatchMax))
+        for (const uid of res.deleted) {
+          deleted.add(uid)
+        }
+      }
+    })
+  )
+  const failed = settled.find(
+    (entry): entry is PromiseRejectedResult => entry.status === 'rejected'
+  )
+  return failed ? { deleted, failed: true, firstError: failed.reason } : { deleted, failed: false }
 }

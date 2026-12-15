@@ -15,7 +15,10 @@ export const BOT_ITEM_OWNER_DELETE_METHOD = defineMethod({
     const store = botItems.store()
     const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
     assertItemsOfBot(params.botId, items)
-    const result = await store.ownerDelete(items.map((item) => item.uid))
+    const result = await store.ownerDelete(
+      items.map((item) => item.uid),
+      params.botId
+    )
     botItems.changed(result.deleted)
     return { deleted: result.deleted.map((entry) => entry.uid) }
   }

@@ -305,7 +305,7 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(migrateBotItems(db)).toBe('current')
     expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
     const floor = db.prepare("SELECT value FROM schema_meta WHERE key = 'write_floor'").get()?.value
-    expect(floor).toBe(5)
+    expect(floor).toBe(BOT_ITEMS_MIGRATIONS.length)
 
     const plan = explainPlan(
       db,

@@ -15,7 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botErrorMessage } from '../bot-presentation'
-import { botItemsByBot, deleteBotItems } from './bot-item-bulk-writes'
+import { deleteBotItemsAcrossBots } from './bot-item-bulk-writes'
 
 /** Confirms before running permanent deletion on one or more closed items. */
 export function useBotItemDelete(onDelete: (items: readonly BotItem[]) => Promise<void>): {
@@ -53,24 +53,18 @@ export function useBotItemDelete(onDelete: (items: readonly BotItem[]) => Promis
   }
 }
 
-/** Confirms and deletes closed items grouped by owning bot, reporting errors via toast. */
+/** Confirms and deletes closed items grouped by owning bot, clearing succeeded UIDs even on partial failure. */
 export function useBotItemsDeleteAction(
   botOf: BotRef | ((item: BotItem) => BotRef),
   onDeleted?: (deletedUids: ReadonlySet<string>) => void
 ): { ask: (items: readonly BotItem[]) => void; dialog: React.JSX.Element } {
   return useBotItemDelete(async (items) => {
-    try {
-      await Promise.all(
-        botItemsByBot(items, botOf).map(([ref, mine]) =>
-          deleteBotItems(
-            ref,
-            mine.map((item) => item.uid)
-          )
-        )
-      )
-      onDeleted?.(new Set(items.map((item) => item.uid)))
-    } catch (error) {
-      toast.error(botErrorMessage(error))
+    const { deleted, failed, firstError } = await deleteBotItemsAcrossBots(items, botOf)
+    if (deleted.size > 0) {
+      onDeleted?.(deleted)
+    }
+    if (failed) {
+      toast.error(botErrorMessage(firstError))
     }
   })
 }

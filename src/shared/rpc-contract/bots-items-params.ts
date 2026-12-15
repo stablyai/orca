@@ -256,7 +256,7 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
 export const BotItemsOwnerDelete = lazyZodSchema(() =>
   z.object({
     ...Owner,
-    items: z.array(z.string().min(1)).min(1, 'Name the items').max(200)
+    items: z.array(z.string().min(1)).min(1, 'Name the items').max(BOT_ITEM_LIMITS.ownerBatchMax)
   })
 )
 
