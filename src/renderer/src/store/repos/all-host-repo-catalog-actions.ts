@@ -199,6 +199,8 @@ export function createAllHostRepoCatalogActions(
         return
       }
 
+      // Why: a failed environment list loads no server catalogs, so a missing project proves nothing.
+      let environmentsListed = false
       // Merge hosts as they resolve; unreachable peers can wait a full timeout and parallel loads must not clobber.
       await loadRuntimeHostCatalogs(
         get,
@@ -244,11 +246,14 @@ export function createAllHostRepoCatalogActions(
             )
           }
         },
-        () => latestAllHostRepoCatalogGenerationByStore.get(get) === generation
+        () => latestAllHostRepoCatalogGenerationByStore.get(get) === generation,
+        () => {
+          environmentsListed = true
+        }
       )
       await Promise.all(hostRefreshes)
       // Validate saved repo UI only after all hosts answer; local-first paint otherwise erases offline-runtime filters.
-      if (!failed && get().reposFetchGeneration === generation) {
+      if (!failed && environmentsListed && get().reposFetchGeneration === generation) {
         validateRepoScopedUi()
       }
     }

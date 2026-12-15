@@ -40,7 +40,15 @@ describe('orca.yaml hook trust for a project on a host that has not answered', (
 
   beforeEach(() => {
     uiSet.mockClear()
-    vi.stubGlobal('api', { ...window.api, ui: { ...window.api?.ui, set: uiSet } })
+    vi.stubGlobal('api', {
+      ...window.api,
+      ui: { ...window.api?.ui, set: uiSet },
+      // No servers are paired, and the list answered.
+      runtimeEnvironments: {
+        ...window.api?.runtimeEnvironments,
+        list: vi.fn().mockResolvedValue([])
+      }
+    })
   })
 
   afterEach(() => {
@@ -68,6 +76,25 @@ describe('orca.yaml hook trust for a project on a host that has not answered', (
     expect(Object.keys(store.getState().trustedOrcaHooks)).toEqual(['local-repo'])
     // Main keeps the map ui:stateChanged re-broadcasts, so it must lose the entry too.
     expect(uiSet).toHaveBeenCalledWith({ trustedOrcaHooks: { 'local-repo': trust['local-repo'] } })
+  })
+
+  it('keeps it when the server list could not be read', async () => {
+    vi.stubGlobal('api', {
+      ...window.api,
+      runtimeEnvironments: {
+        ...window.api.runtimeEnvironments,
+        list: vi.fn().mockRejectedValue(new Error('main is busy'))
+      }
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createTestStore()
+    live.repos = [repo('local-repo')]
+    store.setState({ repos: [repo('local-repo')], trustedOrcaHooks: trust })
+    await store.getState().fetchReposForAllHosts()
+    expect(store.getState().trustedOrcaHooks).toEqual(trust)
+    expect(uiSet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ trustedOrcaHooks: expect.anything() })
+    )
   })
 
   it('leaves main alone when every listed project keeps its trust', async () => {
