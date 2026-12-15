@@ -242,7 +242,7 @@ function createAcpAdapter(
       keptWork: async (sessionId) => {
         const work = await context.host()?.currentWork(sessionId)
         // The oldest unanswered send is the prompt the agent owes; later ones are queued behind it.
-        const sends = work?.restatedSubmissions() ?? []
+        const sends = work?.unansweredSends() ?? []
         const send = sends[0]
         const turn = work?.activeTurn()
         const body = turn?.item.body

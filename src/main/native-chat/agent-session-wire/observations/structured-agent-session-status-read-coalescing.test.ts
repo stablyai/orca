@@ -47,7 +47,7 @@ function makeWorkState(working: boolean): JournalObserverResult['work'] {
     activeTurn: null,
     latestTurn: null,
     actionablePrompts: [],
-    restatedSubmissions: [],
+    unansweredSends: [],
     viewKey: `view:${working}`,
     workViewKey: `work:${working}`
   }

@@ -67,7 +67,7 @@ export type JournalObserverResult = {
     activeTurnOpener?: AgentJournalRenderItem | null
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
-    restatedSubmissions: AgentJournalSubmission[]
+    unansweredSends: AgentJournalSubmission[]
     viewKey: string
     workViewKey: string
   }

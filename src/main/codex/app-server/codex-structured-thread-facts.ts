@@ -78,7 +78,12 @@ export function codexThreadStoppedRunning(payload: unknown): boolean {
 
 /** Only an explicit active status establishes execution ownership. */
 export function codexThreadIsActive(payload: unknown): boolean {
-  return record(record(payload)?.status)?.type === 'active'
+  return codexThreadActivity(payload) === true
+}
+
+export function codexThreadActivity(payload: unknown): boolean | null {
+  const type = record(record(payload)?.status)?.type
+  return type === 'active' ? true : type === 'idle' ? false : null
 }
 
 export function codexThreadWaitsOnUser(payload: unknown): boolean {

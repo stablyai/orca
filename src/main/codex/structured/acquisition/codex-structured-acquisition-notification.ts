@@ -6,7 +6,7 @@ import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-ech
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
 import {
-  codexThreadIsActive,
+  codexThreadActivity,
   readCodexThreadId
 } from '../../app-server/codex-structured-thread-facts'
 
@@ -38,7 +38,7 @@ export function codexAcquisitionNotificationHandler(input: {
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
     const threadId = readCodexThreadId(params)
     if (method === 'thread/status/changed' && threadId && threadId === input.primaryThreadId()) {
-      input.dispatchEchoes.observeStatus(codexThreadIsActive(params))
+      input.dispatchEchoes.observeStatus(codexThreadActivity(params))
     }
     if (method === 'thread/settings/updated' && threadId && threadId === input.primaryThreadId()) {
       const settings = readRecord(readRecord(params).threadSettings)

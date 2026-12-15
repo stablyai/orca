@@ -83,7 +83,7 @@ export function readJournalSqlWorkState(
       latestStructuredAgentSessionTurn(boundary ? [boundary] : [])
     ),
     actionablePrompts,
-    restatedSubmissions: work.restatedSubmissions(),
+    unansweredSends: work.unansweredSends(),
     viewKey: work.viewKey(),
     workViewKey: work.workViewKey()
   }
@@ -151,14 +151,6 @@ function readWork(
     }
     case 'item':
       return { kind: 'item', current: work.isCurrentItem(operation.itemId) }
-    case 'send':
-      return {
-        kind: 'send',
-        generationEnded: work.generationEnded(operation.submission),
-        owesSend: work.owesSend(operation.submission),
-        handsOver: work.handsOver(operation.submission),
-        published: work.publishedSubmission(operation.submission)
-      }
     case 'attempt-ended': {
       const send = context.submission(operation.clientMessageId)
       const facts = context.inputAttempt(operation.clientMessageId)

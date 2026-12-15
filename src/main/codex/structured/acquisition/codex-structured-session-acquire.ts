@@ -61,11 +61,10 @@ export async function acquireCodexStructuredSession(input: {
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
 }): Promise<AgentSessionAcquisition> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
-  const sessionId = acquireInput.identity.sessionId
+  const { sessionId, providerHandle: provenHandle } = acquireInput.identity
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined
-  const provenHandle = acquireInput.identity.providerHandle
   let primaryThreadId =
     provenHandle &&
     isAgentSessionProviderHandleInNamespace(provenHandle, CODEX_STRUCTURED_HANDLE_NAMESPACE)
@@ -77,7 +76,9 @@ export async function acquireCodexStructuredSession(input: {
     (clientMessageId, providerIdentity) =>
       deps.onDispatchSettledLate?.(
         codexEchoedSend(sessionId, clientMessageId, providerIdentity, dispatchEchoes)
-      )
+      ),
+    (clientMessageId, reason) =>
+      deps.onDispatchSettledLate?.({ sessionId, clientMessageId, state: 'unknown', reason })
   )
   let account: AgentSessionAccountKind | undefined
   // Frame row identities include this generation.

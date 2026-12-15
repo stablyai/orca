@@ -14,8 +14,6 @@ export type AgentSessionPublishedWork = Pick<
   | 'working'
   | 'viewKey'
   | 'workViewKey'
-  | 'publishedSubmission'
-  | 'restatedSubmissions'
   | 'requestProjection'
 >
 
@@ -43,7 +41,6 @@ export function agentSessionPublishedWorkFields(
   return publishedWorkFields(null, work)
 }
 
-/** Page-local effective values; off-page sends ride separately budgeted subscriber batches. */
 export function withPublishedWork(
   page: AgentSessionHistoryPage,
   work: AgentSessionPublishedWork | undefined
@@ -53,8 +50,7 @@ export function withPublishedWork(
   }
   return {
     ...page,
-    ...publishedWorkFields(page.latestTurn, work),
-    submissions: page.submissions.map(work.publishedSubmission)
+    ...publishedWorkFields(page.latestTurn, work)
   }
 }
 

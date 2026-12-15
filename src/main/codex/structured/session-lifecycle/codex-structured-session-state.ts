@@ -4,10 +4,8 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../../native-ch
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionAtRestCommands } from '../../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { settleStructuredAgentSessionLateDispatch } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-late-dispatch'
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
@@ -114,19 +112,9 @@ export type CodexStructuredSessionAdapterDeps = {
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
-  /** The provider's exact receipt or explicit refusal for a send admitted earlier. */
+  /** Receipt, refusal or end-of-attempt evidence for an earlier send. */
   onDispatchSettledLate?: (
-    input: { sessionId: string; clientMessageId: string } & (
-      | {
-          providerIdentity: AgentJournalItemIdentity
-          /** The running turn it joined, which another send opened. */
-          answeredInTurn?: AgentJournalAnsweredTurnIdentity
-        }
-      | ({
-          state: 'rejected'
-          answeredInTurn?: AgentJournalAnsweredTurnIdentity
-        } & AgentJournalDispatchRejection)
-    )
+    input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]
   ) => void | Promise<void>
   /** The sends Codex holds (`CodexDispatchEchoes.heldSends`) changed with no journal row. */
   onHeldSendsChanged?: (input: { sessionId: string }) => void

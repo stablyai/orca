@@ -1,3 +1,6 @@
+import { codexTurnLifecycleIdentity } from '../../../../../codex/structured/journal/codex-structured-journal-translation-turns'
+import { withPublishedWork } from '../../../observations/agent-session-published-work'
+import { StructuredAgentSessionObservedWork } from '../../../observations/structured-agent-session-observed-work'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -315,3 +318,89 @@ describe('subscriber catch-up reconciliation after transient authority changes',
     }
   })
 })
+
+it.each(['turn', 'idle'])(
+  'keeps delivery pending until Codex reports %s evidence',
+  async (evidence) => {
+    const journal = await openCodexJournal()
+    const openedThrough = journal.cursor()
+    const id = 'unanswered'
+    await journal.appendSubmission({
+      clientMessageId: id,
+      payloadFingerprint: 'fp',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+      fence: 1
+    })
+    let write: Promise<unknown> | undefined
+    const echoes = createCodexDispatchEchoes(undefined, undefined, (clientMessageId, reason) => {
+      write = journal.settleLateDispatch({
+        clientMessageId,
+        state: 'unknown',
+        reason,
+        recovered: true,
+        fence: 1
+      })
+    })
+    echoes.arm(id)
+    if (evidence === 'turn') {
+      echoes.bindTurn(id, 'thread-1', 'turn-1', 'start')
+      await journal.appendItem(
+        codexTurnLifecycleIdentity(SESSION, 'turn-1'),
+        { kind: 'turn', turnId: 'turn-1', state: 'running', userItemId: 'codex:thread-1:turn-1:0' },
+        { fence: 1, ownerFence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      echoes.published('thread-1', 'turn-1')
+    } else {
+      echoes.answered(id, echoes.tick())
+    }
+    expect(echoes.heldSends().size).toBe(0)
+    const { result, work } = await journal.history(
+      { direction: 'tail', limit: 10 },
+      {
+        read: {
+          authority: {
+            handle: 'test',
+            record: null,
+            child: { fence: 1, heldSends: [...echoes.heldSends()] },
+            handingOver: [],
+            continuingUnadmitted: [],
+            finalizing: [],
+            openedThrough,
+            operationalRevision: 0
+          },
+          operation: { kind: 'state' }
+        }
+      }
+    )
+    if (!result.ok || work?.result.kind !== 'state') {
+      throw new Error('missing history')
+    }
+    const view = new StructuredAgentSessionObservedWork(journal, work.result.state, work.cursor)
+    expect(withPublishedWork(result.page, view)).toMatchObject({
+      working: evidence === 'turn',
+      submissions: [{ clientMessageId: id, dispatchState: 'pending' }]
+    })
+    if (evidence === 'turn') {
+      echoes.endTurn('thread-1', 'turn-1', { status: 'completed' })
+    } else {
+      echoes.observeStatus(false)
+    }
+    await write
+    expect(await journal.reads.submission(id)).toMatchObject({
+      dispatchState: 'unknown',
+      recovered: true,
+      reason:
+        evidence === 'turn'
+          ? 'provider_ended_before_acknowledgement'
+          : 'provider_idle_before_acknowledgement'
+    })
+    expect(echoes.settle(id)).toBe(true)
+    await journal.settleLateDispatch({
+      clientMessageId: id,
+      state: 'accepted',
+      fence: 1,
+      providerIdentity: { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 0 }
+    })
+    expect(await journal.reads.submission(id)).toMatchObject({ dispatchState: 'accepted' })
+  }
+)

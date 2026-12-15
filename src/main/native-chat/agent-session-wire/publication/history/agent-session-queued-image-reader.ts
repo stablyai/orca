@@ -243,8 +243,7 @@ export async function queuedImageReaderEvent(
     )
     for (const id of changed) {
       const key = agentJournalSubmissionKey(id)
-      const original = submissions.get(id) ?? inputs.get(id)?.submission
-      const send = original && work ? work.publishedSubmission(original) : original
+      const send = submissions.get(id) ?? inputs.get(id)?.submission
       const active = now.get(id) === true && send?.dispatchState !== 'accepted'
       if (
         !saved.has(key) &&

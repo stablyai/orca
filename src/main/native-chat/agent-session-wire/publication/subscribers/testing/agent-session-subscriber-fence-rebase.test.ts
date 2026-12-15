@@ -28,8 +28,6 @@ function makePublishedWork(working: boolean): StructuredAgentSessionObservedWork
     working: () => working,
     viewKey: () => `view:${working}`,
     workViewKey: () => `work:${working}`,
-    publishedSubmission: (submission) => submission,
-    restatedSubmissions: () => [],
     requestProjection: () => ({ identity: '', marker: { version: 0, items: [] }, items: [] })
   } as unknown as StructuredAgentSessionObservedWork
 }

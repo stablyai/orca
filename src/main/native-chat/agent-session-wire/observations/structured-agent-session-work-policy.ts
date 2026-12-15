@@ -16,7 +16,6 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import { isUnansweredStructuredAgentSessionDispatch } from '../../../../shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
-import { admittedStructuredSubmission } from './structured-agent-session-submission-presentation'
 
 export type StructuredAgentSessionWorkFacts = {
   item: (id: string) => AgentJournalRenderItem | null
@@ -160,20 +159,9 @@ export class StructuredAgentSessionWorkPolicy {
     return `${this.liveFence}${this.ownerUnverifiable ? ':unverifiable' : ''}`
   }
 
-  /** Include held sends/working state; viewKey separately identifies published request markers. */
   workViewKey(): string {
-    const sends = this.unansweredSends().map(
-      (submission) => `${submission.clientMessageId}:${this.holds(submission) ? 1 : 0}`
-    )
-    return `${this.viewKey()}|${this.working() ? 1 : 0}|${sends.join(',')}`
+    return `${this.viewKey()}|${this.working() ? 1 : 0}`
   }
-
-  /** A send as clients are told it. One handed to the live child that it no longer holds, with no
-   *  answer, reads in doubt: no client counts it as work, and its echo or refusal still settles it. */
-  publishedSubmission = (submission: AgentJournalSubmission): AgentJournalSubmission =>
-    this.unanswered(submission) && !this.holds(submission)
-      ? admittedStructuredSubmission(submission, this.generationEnded(submission))
-      : submission
 
   private unanswered(submission: AgentJournalSubmission): boolean {
     return (
@@ -186,13 +174,8 @@ export class StructuredAgentSessionWorkPolicy {
     )
   }
 
-  private unansweredSends(): AgentJournalSubmission[] {
+  unansweredSends(): AgentJournalSubmission[] {
     return this.facts.recoverableSubmissions().filter((submission) => this.unanswered(submission))
-  }
-
-  /** Restate held-send changes even without journal rows. */
-  restatedSubmissions(): AgentJournalSubmission[] {
-    return this.unansweredSends().map(this.publishedSubmission)
   }
 
   private holds(submission: AgentJournalSubmission): boolean {

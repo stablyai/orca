@@ -1,7 +1,6 @@
 import type { JournalSqlQueueFacts } from './journal-sql-queue-read'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type { JournalSqlFailure } from './journal-sql-failure'
-import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalCurrentWorkAuthority, JournalObserverResult } from './journal-observer-read'
 
@@ -18,7 +17,6 @@ export type JournalWorkRead =
   | { kind: 'turn' }
   | { kind: 'child-work' }
   | { kind: 'item'; itemId: string }
-  | { kind: 'send'; submission: AgentJournalSubmission }
   | { kind: 'attempt-ended'; clientMessageId: string }
 
 export type JournalWorkReadResult =
@@ -42,13 +40,6 @@ export type JournalWorkReadResult =
       working: boolean
     }
   | { kind: 'item'; current: boolean }
-  | {
-      kind: 'send'
-      generationEnded: boolean
-      owesSend: boolean
-      handsOver: boolean
-      published: AgentJournalSubmission
-    }
   | { kind: 'attempt-ended'; ended: boolean }
 
 export type JournalWorkAnswer<K extends JournalWorkRead['kind']> = Extract<

@@ -1,4 +1,8 @@
 import {
+  DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
+  DISPATCH_DOUBT_PROVIDER_IDLE
+} from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
+import {
   createCodexDispatchReceiptCorrelation,
   ensureDispatchEchoCapacity,
   MAX_CODEX_RECORDED_TURN_ENDS,
@@ -30,7 +34,7 @@ export type CodexDispatchEchoes = {
   /** Record an answer or timeout that names no turn. */
   answered: (clientMessageId: string, at: number) => void
   /** Only status received after a no-turn answer determines whether that send is held. */
-  observeStatus: (active: boolean) => void
+  observeStatus: (active: boolean | null) => void
   /** Sends awaiting admission to a published turn; exact echoes remain independently armed. */
   heldSends: () => ReadonlySet<string>
   /** False at capacity preserves older pending sends. */
@@ -64,12 +68,8 @@ export type CodexDispatchEchoes = {
   hasOpened: (threadId: string, turnId: string) => boolean
   /** Latest answered turn still unopened after its wait was exhausted. */
   answeredTurnLeftUnopened: (threadId: string, openTurnIds: ReadonlySet<string>) => string | null
-  /** Settle bound sends on failure or interruption; completed turns leave missing echoes for recovery. */
-  endTurn: (
-    threadId: string,
-    turnId: string,
-    end: CodexTurnEnd
-  ) => { clientMessageId: string; via: AgentJournalTurnJoin }[]
+  /** Retain completed sends for late receipt correlation. */
+  endTurn: (threadId: string, turnId: string, end: CodexTurnEnd) => void
   /** Submission origin retained while the send remains armed. */
   requestOrigin: (clientMessageId: string) => CodexDispatchRequestOrigin | null
   /** A turn/start reply named the turn this send opened, recorded at reply receipt. */
@@ -86,7 +86,8 @@ export type CodexDispatchEchoes = {
 
 export function createCodexDispatchEchoes(
   onHeldChange?: () => void,
-  onReceipt?: (clientMessageId: string, identity: AgentJournalItemIdentity) => void
+  onReceipt?: (clientMessageId: string, identity: AgentJournalItemIdentity) => void,
+  onDoubt?: (clientMessageId: string, reason: string) => void
 ): CodexDispatchEchoes {
   const armed = new Map<
     string,
@@ -97,11 +98,27 @@ export function createCodexDispatchEchoes(
       openedTurn?: { threadId: string; turnId: string }
       answeredAt?: number
       turnEnded?: true
+      doubtSettled?: true
       expected?: CodexExpectedDispatchReceipt
     }
   >()
   let clock = 0
-  let status: { active: boolean; at: number } | null = null
+  let status: { active: boolean | null; at: number } | null = null
+  let idleAt = 0
+  const settleDoubt = (id: string): void => {
+    const entry = armed.get(id)
+    if (!entry || entry.doubtSettled || entry.answeredAt === undefined) {
+      return
+    }
+    if (entry.turn ? !entry.turnEnded : idleAt <= entry.answeredAt) {
+      return
+    }
+    entry.doubtSettled = true
+    onDoubt?.(
+      id,
+      entry.turn ? DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED : DISPATCH_DOUBT_PROVIDER_IDLE
+    )
+  }
   const publishedTurns = new Set<string>()
   const heldSends = (): Set<string> =>
     new Set(
@@ -147,14 +164,12 @@ export function createCodexDispatchEchoes(
   const unopenedTurns = new Set<string>()
   const openedTurns = new Set<string>()
   const turnKey = (threadId: string, turnId: string): string => JSON.stringify([threadId, turnId])
-  const settles = (end: CodexTurnEnd): boolean => end.status !== 'completed'
-  const leftUnopened = (threadId: string, turnId: string): void => {
-    unopenedTurns.add(turnKey(threadId, turnId))
-    for (const oldest of unopenedTurns) {
-      if (unopenedTurns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
+  const trimTurns = (turns: Set<string> | Map<string, CodexTurnEnd>): void => {
+    for (const key of turns.keys()) {
+      if (turns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
         break
       }
-      unopenedTurns.delete(oldest)
+      turns.delete(key)
     }
   }
   const answeredTurn = (
@@ -177,11 +192,18 @@ export function createCodexDispatchEchoes(
         const entry = armed.get(clientMessageId)
         if (entry) {
           entry.answeredAt = at
+          settleDoubt(clientMessageId)
         }
       }),
     observeStatus: (active) =>
       reporting(() => {
         status = { active, at: ++clock }
+        if (active === false) {
+          idleAt = status.at
+          for (const id of armed.keys()) {
+            settleDoubt(id)
+          }
+        }
       }),
     heldSends,
     arm(clientMessageId, requestedAt) {
@@ -227,8 +249,9 @@ export function createCodexDispatchEchoes(
         const end = endedTurns.get(turnKey(threadId, turnId)) ?? null
         if (end) {
           entry.turnEnded = true
+          settleDoubt(clientMessageId)
         }
-        if (end && settles(end)) {
+        if (end && end.status !== 'completed') {
           armed.delete(clientMessageId)
         }
         return end
@@ -237,54 +260,26 @@ export function createCodexDispatchEchoes(
       answeredTurn(threadId, openTurnIds, (key) => !unopenedTurns.has(key)),
     answeredTurnLeftUnopened: (threadId, openTurnIds) =>
       answeredTurn(threadId, openTurnIds, (key) => unopenedTurns.has(key)),
-    leftUnopened,
-    opened: (threadId, turnId) => {
-      openedTurns.add(turnKey(threadId, turnId))
-      for (const oldest of openedTurns) {
-        if (openedTurns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
-          break
-        }
-        openedTurns.delete(oldest)
-      }
-    },
+    leftUnopened: (threadId, turnId) => trimTurns(unopenedTurns.add(turnKey(threadId, turnId))),
+    opened: (threadId, turnId) => trimTurns(openedTurns.add(turnKey(threadId, turnId))),
     published: (threadId, turnId) =>
-      reporting(() => {
-        publishedTurns.add(turnKey(threadId, turnId))
-        for (const oldest of publishedTurns) {
-          if (publishedTurns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
-            break
-          }
-          publishedTurns.delete(oldest)
-        }
-      }),
+      reporting(() => trimTurns(publishedTurns.add(turnKey(threadId, turnId)))),
     hasOpened: (threadId, turnId) => openedTurns.has(turnKey(threadId, turnId)),
     endTurn: (threadId, turnId, end) =>
       reporting(() => {
         const turn = turnKey(threadId, turnId)
         endedTurns.delete(turn)
-        endedTurns.set(turn, end)
-        for (const oldest of endedTurns.keys()) {
-          if (endedTurns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
-            break
+        trimTurns(endedTurns.set(turn, end))
+        for (const [id, entry] of armed) {
+          if (entry.turn?.threadId !== threadId || entry.turn.turnId !== turnId) {
+            continue
           }
-          endedTurns.delete(oldest)
-        }
-        const bound = [...armed].flatMap(([clientMessageId, entry]) =>
-          entry.turn && turnKey(entry.turn.threadId, entry.turn.turnId) === turn
-            ? [{ clientMessageId, via: entry.turn.via, entry }]
-            : []
-        )
-        // Completed turns echo accepted input first; missing echoes no longer count as held.
-        for (const { entry } of bound) {
           entry.turnEnded = true
+          settleDoubt(id)
+          if (end.status !== 'completed') {
+            armed.delete(id)
+          }
         }
-        if (!settles(end)) {
-          return []
-        }
-        for (const { clientMessageId } of bound) {
-          armed.delete(clientMessageId)
-        }
-        return bound.map(({ clientMessageId, via }) => ({ clientMessageId, via }))
       }),
     requestOrigin: (clientMessageId) => {
       const origin = armed.get(clientMessageId)
@@ -314,6 +309,7 @@ export function createCodexDispatchEchoes(
     latestSequence: () => nextSequence - 1,
     clear: () => {
       status = null
+      idleAt = 0
       armed.clear()
       endedTurns.clear()
       receiptCorrelation.clear()
