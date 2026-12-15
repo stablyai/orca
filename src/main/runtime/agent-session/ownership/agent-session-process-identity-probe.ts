@@ -35,14 +35,15 @@ async function defaultIsPidPresent(pid: number, platform: NodeJS.Platform): Prom
     return true
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code
-    if (code === 'ESRCH') {
-      return false
+    // Windows also answers EPERM for PIDs it no longer runs (#61230); a complete table settles it.
+    if (code === 'EPERM' && platform === 'win32') {
+      const rows = isWindowsProcessStartTimeAvailable({ requireCompleteWalk: true })
+        ? await readFreshWindowsIdentities()
+        : null
+      return rows?.some((row) => row.pid === pid) ?? true
     }
-    if (platform === 'win32' && code === 'EPERM') {
-      const rows = await readWindowsProcessIdentities({ requireCompleteWalk: true })
-      return rows === null || rows.some((row) => row.pid === pid)
-    }
-    return true
+    // Only ESRCH proves absence; permissions and transient failures remain inconclusive.
+    return code !== 'ESRCH'
   }
 }
 
@@ -115,15 +116,17 @@ async function readDarwinProcessStartTimesMs(
   return observed
 }
 
-async function readWindowsProcessIdentities(options?: { requireCompleteWalk: boolean }) {
-  if (!isWindowsProcessStartTimeAvailable(options)) {
-    return null
-  }
+/** Identity-only reads avoid per-process command-line OpenProcess calls; null when unreadable. */
+function readFreshWindowsIdentities() {
   return readWindowsProcessIdentityTableFresh().catch(() => null)
 }
 
 async function readWindowsProcessStartTimeMs(pid: number): Promise<number | null> {
-  const rows = await readWindowsProcessIdentities()
+  // Without creation-time capability, a full native scan would only return null.
+  if (!isWindowsProcessStartTimeAvailable()) {
+    return null
+  }
+  const rows = await readFreshWindowsIdentities()
   return rows?.find((row) => row.pid === pid)?.creationTimeMs ?? null
 }
 
@@ -131,14 +134,12 @@ async function readWindowsProcessStartTimesMs(
   pids: readonly number[]
 ): Promise<Map<number, number | null>> {
   const observed = new Map<number, number | null>(pids.map((pid) => [pid, null]))
-  if (pids.length === 0) {
+  if (pids.length === 0 || !isWindowsProcessStartTimeAvailable()) {
     return observed
   }
-  const table = await readWindowsProcessIdentities()
-  if (!table) {
-    return observed
-  }
-  const startTimesByPid = new Map(table.map((row) => [row.pid, row.creationTimeMs ?? null]))
+  // A missing process table is unknown, never evidence that every owner exited.
+  const table = await readFreshWindowsIdentities()
+  const startTimesByPid = new Map(table?.map((row) => [row.pid, row.creationTimeMs ?? null]))
   for (const pid of pids) {
     observed.set(pid, startTimesByPid.get(pid) ?? null)
   }

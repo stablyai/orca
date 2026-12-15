@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { WindowsProcessIdentityRow } from '../../../windows/windows-process-table'
 import { probeAgentSessionProcessIdentity } from './agent-session-process-identity-probe'
 
 const { requireNative } = vi.hoisted(() => ({ requireNative: vi.fn() }))
@@ -13,45 +12,30 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('releases a Windows owner denied by OpenProcess only when the process table omits its PID', async () => {
-  const identity = {
-    hostId: 'host',
-    pid: process.pid + 1,
-    processStartTimeMs: null,
-    spawnToken: ''
-  }
+it('proves an EPERM Windows PID gone only when a complete process table omits it', async () => {
+  const pid = process.pid + 1
   const self = { pid: process.pid, ppid: 1, name: 'node.exe' }
-  const getAllProcesses =
-    vi.fn<(callback: (rows: WindowsProcessIdentityRow[] | Error) => void) => void>()
-  getAllProcesses
-    .mockImplementationOnce((callback) => callback([self]))
-    .mockImplementationOnce((callback) =>
-      callback([self, { pid: identity.pid, ppid: 1, name: 'owner.exe' }])
-    )
-    .mockImplementationOnce((callback) => callback(new Error('process table unavailable')))
-    .mockImplementation((callback) => callback([self]))
+  const tables: unknown[] = [[self], [self, { pid, ppid: 1, name: 'owner.exe' }], new Error('x')]
   const native = {
     ProcessDataFlag: { None: 0, CommandLine: 2, CreationTime: 4 },
     supportedProcessDataFlags: 4,
-    getSnapshotProcessCreationTime: () => undefined,
-    getAllProcesses
+    getSnapshotProcessCreationTime: (): number | undefined => undefined,
+    getAllProcesses: (callback: (rows: unknown) => void) => callback(tables.shift() ?? [self])
   }
   requireNative.mockReturnValue(native)
   Object.defineProperty(process, 'platform', { value: 'win32' })
   vi.spyOn(process, 'kill').mockImplementation(() => {
-    throw Object.assign(new Error('permission denied'), { code: 'EPERM' })
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
   })
-  const args = { identity }
+  const probe = () =>
+    probeAgentSessionProcessIdentity({
+      identity: { hostId: 'host', pid, processStartTimeMs: null, spawnToken: '' }
+    }).then((result) => result.outcome)
 
-  await expect(probeAgentSessionProcessIdentity(args)).resolves.toEqual({ outcome: 'pid-absent' })
-  await expect(probeAgentSessionProcessIdentity(args)).resolves.toMatchObject({
-    outcome: 'indeterminate'
-  })
-  await expect(probeAgentSessionProcessIdentity(args)).resolves.toMatchObject({
-    outcome: 'indeterminate'
-  })
+  expect(await probe()).toBe('pid-absent')
+  // Listed, unreadable, and an addon that cannot reject truncated walks all stay unproven.
+  expect(await probe()).toBe('indeterminate')
+  expect(await probe()).toBe('indeterminate')
   Reflect.deleteProperty(native, 'getSnapshotProcessCreationTime')
-  await expect(probeAgentSessionProcessIdentity(args)).resolves.toMatchObject({
-    outcome: 'indeterminate'
-  })
+  expect(await probe()).toBe('indeterminate')
 })

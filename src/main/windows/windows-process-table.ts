@@ -323,7 +323,8 @@ export function isWindowsProcessStartTimeAvailable({
   return (
     native !== null &&
     ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0 &&
-    // The snapshot getter postdates the addon change that rejects truncated process walks.
+    // A complete walk lets a missing PID prove absence. getProcessList rejects truncated walks
+    // since #54295, and this export landed later (#61659), so it marks such a binary.
     (!requireCompleteWalk || typeof native.getSnapshotProcessCreationTime === 'function')
   )
 }
