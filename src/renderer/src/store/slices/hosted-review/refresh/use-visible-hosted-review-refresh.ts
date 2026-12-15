@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { onRuntimeEnvironmentRevisionsChanged } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store/index'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
@@ -16,6 +17,7 @@ import {
 } from '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets'
 
 export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean }): void {
+  const visibility = useAppStoreKey('reviewVisibility')
   useEffect(() => {
     if (!enabled) {
       return
@@ -62,17 +64,23 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
     const unsubscribe = useAppStore.subscribe((state, previous) => {
       update(visibleHostedReviewRefreshInputsChanged(state, previous))
     })
+    const stopReports = visibility.subscribe((next, previous) => {
+      if (next.reported !== previous.reported) {
+        update(true)
+      }
+    })
     const stopRevisionChanges = onRuntimeEnvironmentRevisionsChanged(() => update(true))
     const stopTrackingFocus = trackWindowActive(bridgePause.setFocused)
     visibilityChanged()
     document.addEventListener('visibilitychange', visibilityChanged)
     return () => {
       unsubscribe()
+      stopReports()
       stopRevisionChanges()
       stopFollowingCadence()
       document.removeEventListener('visibilitychange', visibilityChanged)
       stopTrackingFocus()
       scheduler.dispose()
     }
-  }, [enabled])
+  }, [enabled, visibility])
 }

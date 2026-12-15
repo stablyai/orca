@@ -5,7 +5,10 @@ import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
-import { redactRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
+import {
+  isRuntimeRelayEndpoint,
+  redactRuntimeRelayEndpoint
+} from '../pairing/runtime-relay-endpoint'
 import { sharedHostConnection } from '../pairing/shared-host-keys'
 import type { WslHostServerStop } from '../wsl-hosts/wsl-host-types'
 import {
@@ -141,6 +144,22 @@ export function runtimePairingRepairRoute(
     return 'ssh'
   }
   return isRepairableWithAccessLink(environment) ? 'access-link' : 'connect'
+}
+
+/** Paired by the user with an access link and reached directly: a refusal there is fixed by a new link. Relay keeps Retry. */
+export function isDirectUserPairedRuntimeEnvironment(
+  environment: Pick<
+    PublicKnownRuntimeEnvironment,
+    'source' | 'orcadDeployment' | 'endpoints' | 'preferredEndpointId'
+  >
+): boolean {
+  if (runtimePairingRepairRoute(environment) !== 'access-link') {
+    return false
+  }
+  const endpoint =
+    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
+    environment.endpoints[0]
+  return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
 }
 
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */
