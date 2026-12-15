@@ -15,6 +15,8 @@ import {
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
 
+import { pluginChatSessionId } from '../../../../shared/plugins/workers/plugin-host-api-chat-navigation'
+
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
 
@@ -63,6 +65,25 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   ),
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
+  ),
+  'agent.openChat': bind(
+    api['agent.openChat'],
+    async ({ workspaceId, orcaSessionId, restore }, ctx) => {
+      const sessionId = pluginChatSessionId(orcaSessionId)
+      if (!sessionId) {
+        throw new PluginHostCallError('invalid_params', 'Expected an Orca session ID')
+      }
+      ctx.scope.assertActive()
+      return renderer(ctx.services).openChatSession(
+        {
+          kind: 'open-chat-session',
+          workspaceId,
+          orcaSessionId: sessionId,
+          restore: restore !== false
+        },
+        ctx.scope
+      )
+    }
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
     const scope = parseWorkspaceKey(workspaceId)

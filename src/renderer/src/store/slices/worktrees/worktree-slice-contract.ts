@@ -285,6 +285,7 @@ export type WorktreeSlice = {
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      withoutAgentWake?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -302,7 +303,7 @@ export type WorktreeSlice = {
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
     executionHostId?: ExecutionHostId,
-    options?: { fromOwnerRouting?: boolean }
+    options?: { fromOwnerRouting?: boolean; withoutAgentWake?: boolean }
   ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]

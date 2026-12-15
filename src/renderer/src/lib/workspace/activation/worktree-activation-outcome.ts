@@ -17,12 +17,13 @@ export type WorkspaceActivationOutcome =
   | {
       refused:
         | { reason: 'workspace-missing'; failureNotified: false }
-        | { reason: 'path-blocked'; failureNotified: true }
-        | { reason: 'owned-by-other-window'; failureNotified: true }
+        | { reason: 'path-blocked'; failureNotified: boolean }
+        | { reason: 'owned-by-other-window'; failureNotified: boolean }
     }
 
 export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   executionHostId?: ExecutionHostId
+  runtimeEnvironmentId?: string | null
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   revealInSidebar?: boolean
   showWorkspaceList?: boolean

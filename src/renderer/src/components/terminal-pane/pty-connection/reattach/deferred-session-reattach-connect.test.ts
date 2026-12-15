@@ -45,6 +45,11 @@ import {
 } from '../lifecycle/hibernated-pane-wake'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { createPanePtyBinding } from '../pane-pty-binding'
+import {
+  signalExplicitTerminalSelection,
+  signalWorkspaceActivation
+} from '@/lib/workspace/activation/workspace-activation-signal'
 
 const WORKTREE = 'repo::/wt'
 const TAB_ID = 'tab-1'
@@ -148,6 +153,7 @@ describe('deferred dead-session reattach admission and live-replacement attach',
 
   afterEach(() => {
     globalThis.window = originalWindow
+    signalWorkspaceActivation()
   })
 
   it('keeps hidden paired-host deferred retries under automatic-restore admission instead of upgrading to user-resume', async () => {
@@ -220,9 +226,9 @@ describe('deferred dead-session reattach admission and live-replacement attach',
     expect(wakeHibernated).not.toHaveBeenCalled()
   })
 
-  it('does not treat a dead persisted layoutPtyId as a live replacement when ptyIdsByTabId is empty', async () => {
+  it('wakes only the deliberately selected hibernated pane after a passive reveal', () => {
     const connect = vi.fn()
-    const { session } = makeSession(connect, false)
+    const { session, isVisibleRef } = makeSession(connect, false)
     const wakeHibernated = vi.fn(async () => 'pty-woken')
     session.wakeHibernatedAgentPane = wakeHibernated
     session.hibernatedWakeTarget = { ptyId: null, record: SLEEPING_RECORD }
@@ -233,9 +239,20 @@ describe('deferred dead-session reattach admission and live-replacement attach',
     }
     storeState.ptyIdsByTabId[TAB_ID] = []
 
-    expect(session.consumeHibernatedAgentWake()).toBe(
-      'repo::/wt\u0000claude\u0000session_id\u0000s-1'
-    )
+    session.ptySizeReassertion = { ...session.ptySizeReassertion, request: () => {} }
+    session.armVisibleRemoteViewportClaim = () => {}
+    session.claimPendingVisibleRemoteViewport = () => {}
+    session.requestKnownWindowsShiftEnterReconfirmation = () => {}
+    session.sampleVisiblePaneForegroundAgent = () => {}
+    const binding = createPanePtyBinding(session)
+    signalWorkspaceActivation(WORKTREE)
+    isVisibleRef.current = true
+    binding.noteVisibilityResume()
+    signalExplicitTerminalSelection(WORKTREE, 'sibling-tab')
+    expect(session.hibernatedWakeTarget?.record).toBe(SLEEPING_RECORD)
+    expect(wakeHibernated).not.toHaveBeenCalled()
+    signalExplicitTerminalSelection(WORKTREE, TAB_ID)
+    signalExplicitTerminalSelection(WORKTREE, TAB_ID)
     expect(wakeHibernated).toHaveBeenCalledTimes(1)
     expect(connect).not.toHaveBeenCalled()
   })

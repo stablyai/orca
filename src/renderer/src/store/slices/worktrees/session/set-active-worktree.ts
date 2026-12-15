@@ -24,6 +24,10 @@ import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import {
+  isPassiveWorkspaceActivation,
+  prepareWorkspaceActivation
+} from '@/lib/workspace/activation/workspace-activation-signal'
+import {
   clearWorktreeSleepIntent,
   hasWorktreeSleepIntent
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -35,6 +39,7 @@ import type { AppState } from '../../../types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow,
   routeWorkspaceSelectionToOwner
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -98,7 +103,9 @@ export function createSetActiveWorktree(
         executionHostId ?? findKnownWorktreeById(get(), worktreeId, executionHostId)?.hostId
       if (
         !isCurrentTabWindowWorkspace(worktreeId, hostId) &&
-        routeWorkspaceSelectionToOwner(worktreeId, hostId)
+        (options?.withoutAgentWake
+          ? !isWorkspaceOwnedByThisWindow(worktreeId, hostId)
+          : routeWorkspaceSelectionToOwner(worktreeId, hostId))
       ) {
         return false
       }
@@ -112,6 +119,10 @@ export function createSetActiveWorktree(
         set(stateTransition.patch)
       }
       return false
+    }
+    // Store subscribers need the wake policy as soon as the accepted selection is published.
+    if (options?.withoutAgentWake !== undefined) {
+      prepareWorkspaceActivation(options.withoutAgentWake ? (worktreeId ?? undefined) : undefined)
     }
     if (!worktreeId) {
       cancelActiveWorktreeRemoval()
@@ -171,7 +182,10 @@ export function createSetActiveWorktree(
       )
 
       // Defer prep until input quiet. First activation tags even rehydrated PTYs to suppress click activity; bump generation only for dead tabs or remount kills live shells.
-      const skipSpawn = isPersonWorkspace || options?.skipActivationSpawn === true
+      const skipSpawn =
+        isPersonWorkspace ||
+        options?.skipActivationSpawn === true ||
+        options?.withoutAgentWake === true
       const tabs = skipSpawn ? [] : (s.tabsByWorktree[worktreeId ?? ''] ?? [])
       const wakeable = tabs.filter(isWakeable)
       const allDead =
@@ -248,13 +262,15 @@ export function createSetActiveWorktree(
     })
 
     // Activation explicitly wakes (null only clears selection for sleep); clear intent after remount-generation update so waiting panes connect once.
-    clearWorktreeSleepIntent(worktreeId)
+    if (!worktreeId || !isPassiveWorkspaceActivation(worktreeId)) {
+      clearWorktreeSleepIntent(worktreeId)
+    }
 
     if (worktreeId && shouldPrepareTerminalTabs) {
       const prepareTerminalTabs = (): void => {
         pendingActivationTerminalPrepCancels.delete(worktreeId)
         set((s) => {
-          if (s.activeWorktreeId !== worktreeId) {
+          if (s.activeWorktreeId !== worktreeId || isPassiveWorkspaceActivation(worktreeId)) {
             return s
           }
           const tabs = s.tabsByWorktree[worktreeId] ?? []

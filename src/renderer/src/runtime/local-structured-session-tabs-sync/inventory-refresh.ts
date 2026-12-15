@@ -88,16 +88,17 @@ export function refreshLocalStructuredSessionTabs(
  *  removed a chat before the host answered its close: nothing republishes an unchanged list. */
 export async function refreshLocalStructuredSessionWorktreeTabs(
   worktreeId: string,
-  options: { reacceptCurrentVersion?: boolean } = {}
+  options: { reacceptCurrentVersion?: boolean; signal?: AbortSignal } = {}
 ): Promise<RuntimeMobileSessionTabsResult | null> {
   // Structured chat can be switched off mid-call, which wipes the mirror; a late answer must not re-seed it.
   const expectedGeneration = localStructuredSessionGeneration()
   const snapshot = await callRuntimeRpc<RuntimeMobileSessionTabsResult>(
     { kind: 'local' },
     'session.tabs.list',
-    { worktree: toRuntimeWorktreeSelector(worktreeId) }
+    { worktree: toRuntimeWorktreeSelector(worktreeId) },
+    ...(options.signal ? [{ signal: options.signal, abortableLocal: true }] : [])
   )
-  if (!isCurrentLocalStructuredSessionGeneration(expectedGeneration)) {
+  if (options.signal?.aborted || !isCurrentLocalStructuredSessionGeneration(expectedGeneration)) {
     return null
   }
   applyStructuredSessionTabSnapshots([snapshot], undefined, options)

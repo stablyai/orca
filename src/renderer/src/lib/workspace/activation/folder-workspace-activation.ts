@@ -62,21 +62,24 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     { runtimeEnvironmentId }
   )
   if (blocksFolderWorkspaceActivation(pathStatus)) {
-    notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace.folderPath)
-    return { refused: { reason: 'path-blocked', failureNotified: true } }
+    if (!opts?.withoutAgentWake) {
+      notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace.folderPath)
+    }
+    return { refused: { reason: 'path-blocked', failureNotified: !opts?.withoutAgentWake } }
   }
 
   const previousActive = readPreviousActive(state)
   if (
-    state.setActiveFolderWorkspace(
-      folderWorkspaceId,
-      opts?.executionHostId,
-      opts?.fromOwnerRouting ? { fromOwnerRouting: true } : undefined
-    ) === false
+    state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
+      ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {}),
+      withoutAgentWake: opts?.withoutAgentWake === true
+    }) === false
   ) {
-    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
+    return {
+      refused: { reason: 'owned-by-other-window', failureNotified: !opts?.withoutAgentWake }
+    }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(opts?.withoutAgentWake ? workspaceKey : undefined)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
@@ -89,6 +92,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
   const shouldGateAgentActivation =
+    !opts?.withoutAgentWake &&
     !opts?.startup &&
     !opts?.setup &&
     !opts?.backendStartupTerminalSpawned &&
@@ -97,22 +101,28 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
         shouldAutoCreateInitialTerminal(
           state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
         )))
-  if (!shouldGateAgentActivation) {
-    resumeSleepingAgentSessionsForWorktree(workspaceKey)
-  } else {
+  if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
+  } else if (!opts?.withoutAgentWake) {
+    resumeSleepingAgentSessionsForWorktree(workspaceKey)
   }
-  const primaryTabId = shouldGateAgentActivation
-    ? null
-    : ensureFolderWorkspaceInitialTerminal(folderWorkspace, opts?.startup, providesInitialSurface, {
-        seedUserDefaultSurface,
-        setup: opts?.setup,
-        backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
-      })
+  const primaryTabId =
+    opts?.withoutAgentWake || shouldGateAgentActivation
+      ? null
+      : ensureFolderWorkspaceInitialTerminal(
+          folderWorkspace,
+          opts?.startup,
+          providesInitialSurface,
+          {
+            seedUserDefaultSurface,
+            setup: opts?.setup,
+            backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
+          }
+        )
 
   if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
@@ -124,14 +134,20 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     })
   }
 
-  if (opts?.providesInitialSurface !== true && !opts?.backendStartupTerminalSpawned) {
+  if (
+    !opts?.withoutAgentWake &&
+    opts?.providesInitialSurface !== true &&
+    !opts?.backendStartupTerminalSpawned
+  ) {
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
       agent: opts?.agent
     })
   }
-  recordShownTabFocus(useAppStore.getState(), workspaceKey)
+  if (!opts?.withoutAgentWake) {
+    recordShownTabFocus(useAppStore.getState(), workspaceKey)
+  }
 
   return { opened: { primaryTabId } }
 }

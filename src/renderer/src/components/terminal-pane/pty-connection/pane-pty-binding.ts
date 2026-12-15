@@ -1,3 +1,7 @@
+import {
+  isPassiveWorkspaceActivation,
+  onExplicitTerminalSelection
+} from '@/lib/workspace/activation/workspace-activation-signal'
 import type { IDisposable } from '@xterm/xterm'
 import type { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
@@ -10,7 +14,10 @@ import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
-import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
+import {
+  wakeHibernatedPaneFromDesktop,
+  wakeHibernatedPaneIfArmed
+} from './lifecycle/hibernated-pane-wake'
 import { syncRemoteOutputCadence } from './output/remote-output-cadence'
 
 export type PanePtyBinding = IDisposable & {
@@ -40,6 +47,20 @@ export type PanePtyBinding = IDisposable & {
 const SHIFT_ENTER_RECONFIRM_IDLE_MS = 350
 
 export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBinding {
+  const { worktreeId, tabId } = session.deps
+  let stopWaitingForTerminalSelection: (() => void) | undefined
+  const resumePtyOnReveal = (): void => {
+    if (!session.deps.isVisibleRef.current || isPassiveWorkspaceActivation(worktreeId)) {
+      return
+    }
+    stopWaitingForTerminalSelection?.()
+    stopWaitingForTerminalSelection = undefined
+    wakeHibernatedPaneFromDesktop(session)
+    consumeRestartReplacement(session)
+    session.resumeDeferredSpawnOnReveal()
+    session.mainPaneStartOnReveal?.()
+    session.transport.wakeForUse?.()
+  }
   session.reconcileIfSessionMissing = (
     hasPty: HasPty,
     livenessRequestedAt = performance.now()
@@ -103,13 +124,17 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.armVisibleRemoteViewportClaim()
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
-      session.consumeHibernatedAgentWake()
-      consumeRestartReplacement(session)
-      session.resumeDeferredSpawnOnReveal()
-      session.mainPaneStartOnReveal?.()
-
-      session.transport.wakeForUse?.()
-
+      if (isPassiveWorkspaceActivation(worktreeId)) {
+        stopWaitingForTerminalSelection ??= onExplicitTerminalSelection(
+          (workspaceId, terminalId) => {
+            if (workspaceId === worktreeId && terminalId === tabId) {
+              resumePtyOnReveal()
+            }
+          }
+        )
+      } else {
+        resumePtyOnReveal()
+      }
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },
@@ -149,6 +174,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt),
     dispose() {
       session.disposed = true
+      stopWaitingForTerminalSelection?.()
+      session.stopWaitingForHibernatedSelection?.()
       session.deps.releaseResumeInPlace?.()
       session.discardAgentPreReadyDraft?.()
       session.cleanupKittyFileReader()

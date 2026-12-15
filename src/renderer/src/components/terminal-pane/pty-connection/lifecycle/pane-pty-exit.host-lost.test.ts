@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { deliverPtyExitToHandlers } from '../../pty-transport/delivery/pty-exit-delivery'
-import { consumeRestartReplacement } from '../spawn/restart-replacement-on-show'
+import { createPanePtyBinding } from '../pane-pty-binding'
+import {
+  signalExplicitTerminalSelection,
+  signalWorkspaceActivation
+} from '@/lib/workspace/activation/workspace-activation-signal'
 import { paneSessionStub as stub } from '../test-fixtures/pane-session-stub'
 import { bindPanePtyExit } from './pane-pty-exit'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -28,6 +32,7 @@ vi.mock('@/lib/agent-session/resume/sleeping-agent-pane-ownership', () => ({}))
 
 const PTY_1 = 'wt@@106739b0'
 const PTY_2 = 'wt@@206739b0'
+const WORKTREE = 'repo::/worktree'
 
 function createHiddenMountedSession(options?: { wsl?: boolean }) {
   storeState.terminalLayoutsByTabId = {
@@ -43,8 +48,10 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
     agentCompletionCoordinator: stub(),
     predictiveEcho: undefined,
     manager: stub({ getPanes: () => [{}] }),
+    ptySizeReassertion: stub(),
     deps: stub({
       tabId: 'tab-1',
+      worktreeId: WORKTREE,
       isPtyShutdownPending: () => false,
       paneTransportsRef: { current: new Map([[1, transport]]) },
       consumeSuppressedPtyExit: () => false,
@@ -104,9 +111,18 @@ describe('mounted hidden pane recovery after host_lost exit', () => {
     expect(ctx.session.restartReplacementPtyId).toBe(PTY_1)
     expect(ctx.spawnColdRestoreAgentResume).not.toHaveBeenCalled()
 
+    const binding = createPanePtyBinding(ctx.session)
+    signalWorkspaceActivation(WORKTREE)
     ctx.session.deps.isVisibleRef.current = true
-    consumeRestartReplacement(ctx.session)
+    binding.noteVisibilityResume()
+    signalExplicitTerminalSelection(WORKTREE, 'sibling-tab')
+    expect(ctx.session.restartReplacementPtyId).toBe(PTY_1)
+    expect(ctx.spawnColdRestoreAgentResume).not.toHaveBeenCalled()
+    signalExplicitTerminalSelection(WORKTREE, 'tab-1')
+    signalExplicitTerminalSelection(WORKTREE, 'tab-1')
+    expect(ctx.session.restartReplacementPtyId).toBeNull()
     expect(ctx.spawnColdRestoreAgentResume).toHaveBeenCalledTimes(1)
+    signalWorkspaceActivation()
 
     // A second immediate host_lost within cooldown must not spin a respawn loop.
     ctx.setTransportPtyId(PTY_2)

@@ -1,3 +1,4 @@
+import { isPassiveWorkspaceActivation } from './workspace-activation-signal'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
 import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
@@ -292,6 +293,9 @@ export function gateWorktreeAgentActivation(
     return existing
   }
   const resume = (id: string, options?: ResumeSleepingAgentSessionsOptions): number => {
+    if (!resumeOptions && isPassiveWorkspaceActivation(id)) {
+      return 0
+    }
     if (!resumeOptions) {
       return resumeSleepingAgentSessionsForWorktree(id, options)
     }

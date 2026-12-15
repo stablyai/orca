@@ -6,7 +6,10 @@ import {
   setPluginFrameGuestLogSink
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
-import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+import {
+  bindPluginChatOpenAuthorization,
+  requestPluginViewFromRenderer
+} from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
 
@@ -24,10 +27,16 @@ export function bindPluginDesktopViews(
     return
   }
   // The one main window, so a worker's editor.open and commands.run always reach the same one.
-  setPluginHostRendererRequest((body) => {
+  bindPluginChatOpenAuthorization()
+  setPluginHostRendererRequest((body, scope) => {
     const window = getMainWindow()
     return window && !window.isDestroyed()
-      ? requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS)
+      ? requestPluginViewFromRenderer(
+          window.webContents,
+          body,
+          scope ? 12_000 : HOST_ACTION_TIMEOUT_MS,
+          scope
+        )
       : null
   })
   setPluginViewForRpc(async () => {

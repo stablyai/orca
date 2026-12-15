@@ -264,6 +264,7 @@ export type PluginsApi = {
   onChanged: (callback: (event: PluginChangeEvent) => void) => () => void
   takeRequiredPluginFailures?: () => Promise<{ pluginKeys: readonly string[]; notify: boolean }>
   /** `orca plugin open` / `shot`: main asks this window to show a plugin view. Desktop only. */
+  authorizeChatOpen?: (requestId: string) => Promise<boolean>
   onViewRequest?: (callback: (request: PluginViewRequest) => void) => () => void
   answerViewRequest?: (reply: PluginViewReply) => void
   /** A consented http(s) URL from a plugin Link or Markdown link click, for the link setting to route. */

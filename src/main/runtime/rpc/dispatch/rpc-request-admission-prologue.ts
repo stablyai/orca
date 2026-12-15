@@ -118,6 +118,24 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     if (callerScope.kind !== 'bot-share') {
       return admitted
     }
+    // Plugin recovery is limited to the local desktop.
+    const params = admitted.params
+    if (
+      method.name === 'agentSession.reveal' &&
+      params &&
+      typeof params === 'object' &&
+      ('viewOnlyWorkspaceId' in params || 'localPluginChatOpenRequestId' in params)
+    ) {
+      reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
+      return reject(
+        errorResponse(
+          request.id,
+          meta,
+          'forbidden',
+          'Plugin chat recovery requires the local desktop'
+        )
+      )
+    }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
     // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.
     const admitTeammate = (

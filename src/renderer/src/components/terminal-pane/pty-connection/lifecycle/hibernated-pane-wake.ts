@@ -1,4 +1,8 @@
 import { useAppStore } from '@/store'
+import {
+  getPassiveTerminalSelection,
+  onExplicitTerminalSelection
+} from '@/lib/workspace/activation/workspace-activation-signal'
 import { parseLegacyNumericPaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getProviderSessionClaimKey } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
@@ -48,6 +52,27 @@ function isRemoteAttachOrRecoveryActive(session: ConnectPanePtySession): boolean
   return phase === 'connecting' || phase === 'recovering' || phase === 'backoff'
 }
 
+export function wakeHibernatedPaneFromDesktop(session: ConnectPanePtySession): void {
+  if (session.disposed || !session.hibernatedWakeTarget) {
+    return
+  }
+  const { worktreeId, tabId } = session.deps
+  const selection = getPassiveTerminalSelection(worktreeId, tabId)
+  if (selection === 'waiting') {
+    session.stopWaitingForHibernatedSelection ??= onExplicitTerminalSelection(
+      (workspaceId, terminalId) => {
+        if (workspaceId === worktreeId && terminalId === tabId) {
+          session.stopWaitingForHibernatedSelection?.()
+          session.stopWaitingForHibernatedSelection = null
+          session.consumeHibernatedAgentWake()
+        }
+      }
+    )
+  } else if (selection === 'selected' || session.deps.isVisibleRef.current) {
+    session.consumeHibernatedAgentWake()
+  }
+}
+
 export function installHibernatedPaneWake(session: ConnectPanePtySession): void {
   // Suppressed hidden hibernation exits still owe a wake; retain the exact PTY/record so a later session cannot be adopted.
   session.hibernatedWakeTarget = null
@@ -56,6 +81,13 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
   session.pendingHibernatedWakeTarget = null
   // Claim the provider session throughout async replacement spawn so repeated mobile activation cannot duplicate resume.
   session.hibernatedWakeInFlightClaimKey = null
+  session.stopWaitingForHibernatedSelection = null
+  const clearWakeTarget = (): void => {
+    session.hibernatedWakeTarget = null
+    session.pendingHibernatedWakeTarget = null
+    session.stopWaitingForHibernatedSelection?.()
+    session.stopWaitingForHibernatedSelection = null
+  }
   // Share guarded wake consumption between reveal and arm-time visibility checks so a reveal racing kill resumes exactly once.
   session.consumeHibernatedAgentWake = (claimedProviderSessions?: Set<string>): string | null => {
     const target = session.hibernatedWakeTarget
@@ -70,8 +102,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     const currentRecord = session.getSleepingRecordForPane(state)?.record
     // If another conversation now owns this pane's sleeping record, never consume or attach under the stale target.
     if (currentRecord && getProviderSessionClaimKey(currentRecord) !== claimKey) {
-      session.hibernatedWakeTarget = null
-      session.pendingHibernatedWakeTarget = null
+      clearWakeTarget()
       return null
     }
     const layoutPtyId =
@@ -88,8 +119,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
         return null
       }
       claimedProviderSessions?.add(claimKey)
-      session.hibernatedWakeTarget = null
-      session.pendingHibernatedWakeTarget = null
+      clearWakeTarget()
       releaseHiddenAgentResumeHold(session)
       session.hiddenAgentResumeReleased = true
       if (!isRemoteAttachOrRecoveryActive(session)) {
@@ -103,15 +133,13 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     }
     // Why claim keys: a held pane can wait a whole session, and a re-capture of the same session must not strand it.
     if (!currentRecord) {
-      session.hibernatedWakeTarget = null
-      session.pendingHibernatedWakeTarget = null
+      clearWakeTarget()
       return null
     }
     const currentPtyId = session.transport.getPtyId()
     // Null or the old PTY means no replacement; a different bound ID proves another flow already owns the pane.
     if (currentPtyId !== null && currentPtyId !== target.ptyId) {
-      session.hibernatedWakeTarget = null
-      session.pendingHibernatedWakeTarget = null
+      clearWakeTarget()
       return null
     }
     if (!session.wakeHibernatedAgentPane) {
@@ -122,8 +150,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     }
     // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
     claimedProviderSessions?.add(claimKey)
-    session.hibernatedWakeTarget = null
-    session.pendingHibernatedWakeTarget = null
+    clearWakeTarget()
     session.hibernatedWakeInFlightClaimKey = claimKey
     // Reveal must resume the recorded session or fresh shell behind the otherwise frozen frame.
     const wake: () => Promise<string | null> = target.wake ?? session.wakeHibernatedAgentPane

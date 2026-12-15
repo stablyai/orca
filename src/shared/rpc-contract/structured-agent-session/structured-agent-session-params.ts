@@ -45,11 +45,20 @@ export const CommandsParams = lazyZodSchema(() =>
   OptionsParams.extend({ pickedAgent: PickedAgent.optional() }).strict()
 )
 
-export const RevealParams = lazyZodSchema(() =>
+export const ScopedRevealCheckParams = lazyZodSchema(() =>
   OptionsParams.extend({
-    botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    navigation: z.literal('caller').optional()
+    viewOnlyWorkspaceId: z.string().min(1).max(1024),
+    localPluginChatOpenRequestId: z.uuid()
   }).strict()
+)
+
+export const RevealParams = lazyZodSchema(() =>
+  ScopedRevealCheckParams.partial({ viewOnlyWorkspaceId: true, localPluginChatOpenRequestId: true })
+    .extend({
+      navigation: z.literal('caller').optional(),
+      botLinkTarget: BotLinkOpenTargetSchema.optional()
+    })
+    .strict()
 )
 
 export const SwitchToChatParams = lazyZodSchema(() =>

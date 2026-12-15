@@ -48,6 +48,9 @@ export function activateAndRevealWorktreeWithOutcome(
 ): WorkspaceActivationOutcome {
   const state = useAppStore.getState()
   if (isFloatingWorkspaceId(worktreeId)) {
+    if (opts?.withoutAgentWake) {
+      return { refused: { reason: 'workspace-missing', failureNotified: false } }
+    }
     return openFloatingWorkspace(state)
   }
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
@@ -57,6 +60,9 @@ export function activateAndRevealWorktreeWithOutcome(
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
+    if (opts?.withoutAgentWake) {
+      return { refused: { reason: 'workspace-missing', failureNotified: false } }
+    }
     signalWorkspaceActivation()
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
@@ -83,12 +89,15 @@ export function activateAndRevealWorktreeWithOutcome(
       stampsVisit: !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null
     }),
-    ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
+    ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {}),
+    withoutAgentWake: opts?.withoutAgentWake === true
   })
   if (activated === false) {
-    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
+    return {
+      refused: { reason: 'owned-by-other-window', failureNotified: !opts?.withoutAgentWake }
+    }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(opts?.withoutAgentWake ? worktreeId : undefined)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
@@ -98,7 +107,11 @@ export function activateAndRevealWorktreeWithOutcome(
     opts && 'runtimeEnvironmentId' in opts
       ? (opts.runtimeEnvironmentId ?? null)
       : runtimeEnvironmentIdOrLocalUnlessTwin(postActivationState, wt.id)
-  if (opts?.notifyHostRuntime !== false && isWebRuntimeSessionActive(ownerRuntimeEnvironmentId)) {
+  if (
+    !opts?.withoutAgentWake &&
+    opts?.notifyHostRuntime !== false &&
+    isWebRuntimeSessionActive(ownerRuntimeEnvironmentId)
+  ) {
     // Why: paired web clients own only local selection, so the desktop host publishes session surfaces without treating it as a nav command.
     void activateWebRuntimeSessionWorktree({
       worktreeId,
@@ -108,26 +121,28 @@ export function activateAndRevealWorktreeWithOutcome(
 
   // Decide gate before resuming: resume consumes sleeping evidence, and late structured inventory can otherwise authorize a shell beside a pending chat (STA-1111).
   const shouldGateAgentActivation =
+    !opts?.withoutAgentWake &&
     !hasActivationWork &&
     (workspaceHasSleepingAgentSessions(postActivationState, worktreeId) ||
       (canInspectAgentActivationInventory() &&
         shouldAutoCreateInitialTerminal(
           postActivationState.reconcileWorktreeTabModel(worktreeId).renderableTabCount
         )))
-  if (!shouldGateAgentActivation) {
-    // Resume preserved provider sessions before shell seeding; synchronous tab creation prevents an extra bare shell.
-    resumeSleepingAgentSessionsForWorktree(worktreeId)
-  } else {
+  if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(worktreeId, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
       ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
+  } else if (!opts?.withoutAgentWake) {
+    resumeSleepingAgentSessionsForWorktree(worktreeId)
   }
 
   const primaryTabId =
-    shouldGateAgentActivation || (providesInitialSurface && !hasActivationWork)
+    opts?.withoutAgentWake ||
+    shouldGateAgentActivation ||
+    (providesInitialSurface && !hasActivationWork)
       ? null
       : ensureWorktreeHasInitialTerminal(
           useAppStore.getState(),
@@ -172,6 +187,7 @@ export function activateAndRevealWorktreeWithOutcome(
   }
 
   const startupAccepted =
+    !opts?.withoutAgentWake &&
     opts?.notifyHostRuntime !== false &&
     !opts?.backendStartupTerminalSpawned &&
     opts?.providesInitialSurface !== true &&
@@ -182,7 +198,9 @@ export function activateAndRevealWorktreeWithOutcome(
       startup: opts?.startup,
       agent: opts?.agent
     })
-  recordShownTabFocus(useAppStore.getState(), worktreeId)
+  if (!opts?.withoutAgentWake) {
+    recordShownTabFocus(useAppStore.getState(), worktreeId)
+  }
 
   return { opened: { primaryTabId, ...(startupAccepted ? { startupAccepted } : {}) } }
 }

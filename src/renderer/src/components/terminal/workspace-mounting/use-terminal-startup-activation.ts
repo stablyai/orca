@@ -1,3 +1,4 @@
+import { isPassiveWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -49,6 +50,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       !workspaceSessionReady ||
       !terminalStartupRestorationReady ||
       !activeWorktreeId ||
+      isPassiveWorkspaceActivation(activeWorktreeId) ||
       activeWorktreeCreationPending
     ) {
       return
@@ -65,6 +67,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       if (
         cancelled ||
         outcome === 'blocked' ||
+        isPassiveWorkspaceActivation(activeWorktreeId) ||
         useAppStore.getState().activeWorktreeId !== activeWorktreeId
       ) {
         return
@@ -120,7 +123,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       !workspaceSessionReady ||
       !terminalStartupRestorationReady ||
       !hydrationSucceeded ||
-      !activeWorktreeId
+      !activeWorktreeId ||
+      isPassiveWorkspaceActivation(activeWorktreeId)
     ) {
       return
     }
