@@ -73,7 +73,6 @@ export function NativeChatSearchResults({
             href={hit.url}
             target="_blank"
             rel="noreferrer"
-            title={hit.url}
             className="block truncate text-chat-foreground underline underline-offset-2 hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={(event) => {
               event.stopPropagation()

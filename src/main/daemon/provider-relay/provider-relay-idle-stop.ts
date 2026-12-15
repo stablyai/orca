@@ -3,6 +3,7 @@ import type {
   ProviderRelayRecord
 } from '../protocol/daemon-provider-relay-protocol'
 import {
+  isProviderRelayKeptLine,
   isProviderRelayQuietLine,
   ProviderRelayOpenWork,
   ProviderRelayWorkReader
@@ -48,15 +49,21 @@ export class ProviderRelayIdleStop {
   private reader: ProviderRelayWorkReader | null = null
   private work: ProviderRelayOpenWork | null = null
   private carried: Record<string, string[][]> | null = null
+  private carriedTracked = false
   /** What the attached app was handed, followed until it ends: the app may ack an end, then drop. */
   private handed: ProviderRelayOpenWork | null = null
   private ended: Record<string, string[][]> | null = null
   private armed = false
+  private lastPending = 0
   /** Busy when last checked: the next agent line starts a fresh window. */
   private waitingForLine = false
   private lastActivityAt = Date.now()
   private timer: ReturnType<typeof setTimeout> | null = null
   private quietNames: ReadonlySet<string> = new Set()
+  private forgettable: ReadonlySet<string> | null = null
+  /** Armed with a forgettable list: an unread line since the detach isn't on it. Judged as each
+   *  line arrives, since the spool moves unread lines to its file, out of reach, at the detach. */
+  private keptUnread = false
 
   constructor(private readonly host: IdleStopHost) {}
 
@@ -111,17 +118,23 @@ export class ProviderRelayIdleStop {
     return this.armed
   }
 
+  private workingPendingCount(): number {
+    return Math.max(0, this.host.pendingCount() - (this.host.askingCount?.() ?? 0))
+  }
+
   /**
-   * Tracked, but it lost count of the work (lines it never saw, or too many tasks), and nothing it
-   * does know of is open or waiting: the detached cap bounds it as it does unknown work.
+   * Tracked, but it lost count of the work (lines it never saw, or too many tasks), or only holds
+   * unendable work whose completion the daemon cannot observe, and nothing endable is open or
+   * running: the detached cap bounds it as it does unknown work.
    */
   get unaccounted(): boolean {
-    return (
-      this.armed &&
-      this.work?.unaccounted === true &&
-      !this.work.knownBusy &&
-      this.host.pendingCount() === 0
-    )
+    if (!this.armed || !this.work || this.workingPendingCount() > 0) {
+      return false
+    }
+    if (!this.work.unaccounted && !this.work.knownBusy) {
+      return false
+    }
+    return this.reader ? !this.reader.hasEndable(this.work) : !this.work.knownBusy
   }
 
   /**
@@ -170,7 +183,14 @@ export class ProviderRelayIdleStop {
       this.adopt(policy)
     }
     this.work = policy?.open ? this.openWorkAtDetach(policy.open) : null
+    const forgettable = this.forgettable
+    if (forgettable) {
+      const lines = this.host.unacked()
+      this.keptUnread =
+        lines === null || lines.some(({ line }) => isProviderRelayKeptLine(line, forgettable))
+    }
     this.armed = this.work !== null
+    this.lastPending = this.workingPendingCount()
     this.host.log?.('relay-detached', { armed: this.armed, busy: this.work?.busy ?? null })
     this.waitingForLine = false
     this.lastActivityAt = Date.now()
@@ -178,10 +198,15 @@ export class ProviderRelayIdleStop {
   }
 
   /** The work open when an app attached, which it can't see yet; null when none was tracked. */
-  carriedWork(): { openWork?: Record<string, string[][]>; endedWork?: Record<string, string[][]> } {
+  carriedWork(): {
+    openWork?: Record<string, string[][]>
+    endedWork?: Record<string, string[][]>
+    openWorkTracked?: true
+  } {
     return {
       ...(this.carried ? { openWork: this.carried } : {}),
-      ...(this.ended ? { endedWork: this.ended } : {})
+      ...(this.ended ? { endedWork: this.ended } : {}),
+      ...(this.carried && this.carriedTracked ? { openWorkTracked: true as const } : {})
     }
   }
 
@@ -189,6 +214,7 @@ export class ProviderRelayIdleStop {
     // A takeover or a dropped stream hands on what the last app was handed and hasn't ended since.
     const prior = this.carried
     const unread = prior && this.reader ? this.reader.endable(prior, false) : {}
+    this.carriedTracked = this.work !== null
     this.carried = this.work?.keys(true) ?? (prior && { ...unread, ...this.handed?.keys() })
     // Only work a marker can end is followed; the rest stays carried as it is.
     const readable = this.carried && (this.reader?.endable(this.carried) ?? this.carried)
@@ -198,6 +224,7 @@ export class ProviderRelayIdleStop {
     // passes none on, since that app may have acked them already.
     this.ended = this.work?.endedKeys() ?? null
     this.armed = false
+    this.lastPending = 0
     this.waitingForLine = false
     this.work = null
     this.clearTimer()
@@ -211,12 +238,21 @@ export class ProviderRelayIdleStop {
   /** Called for every stdout line; attached it reads lines only while handed work is open. */
   observeAgentLine(line: string): void {
     this.lastActivityAt = Date.now()
+    if (this.armed && this.forgettable && !this.keptUnread) {
+      this.keptUnread = isProviderRelayKeptLine(line, this.forgettable)
+    }
     if (this.armed && this.work && this.reader) {
-      this.reader.read(line).forEach((change) => this.work?.apply(change))
-      // Lost count of, or left only waiting on an approval, while detached: the cap counts it
-      // (from its detach) even with the idle stop off.
+      let changed = false
+      for (const change of this.reader.read(line)) {
+        this.work.apply(change)
+        changed = true
+      }
+      const pending = this.workingPendingCount()
+      const pendingDropped = this.lastPending > 0 && pending === 0
+      this.lastPending = pending
+      // Lost count of, left with only unendable work, or only waiting on an approval: cap counts it.
       const waiting = (this.host.askingCount?.() ?? 0) > 0 && this.onlyWaiting
-      if ((this.work.unaccounted && this.unaccounted) || waiting) {
+      if (((changed || pendingDropped) && this.unaccounted) || waiting) {
         this.host.idleUnread?.()
       }
     } else if (this.handed && this.reader) {
@@ -243,8 +279,14 @@ export class ProviderRelayIdleStop {
     }
     this.policy = policy
     this.quietNames = new Set(policy.quiet ?? [])
+    this.forgettable = policy.forgettable ? new Set(policy.forgettable) : null
     this.host.workRequests?.(policy.workRequests ?? [])
     this.host.startApprovals?.(policy.startApprovals ?? [])
+  }
+
+  /** Unread output an app may need back: lines named forgettable (or replies) don't count. */
+  private unreadKept(): boolean {
+    return this.forgettable ? this.keptUnread : this.host.unread?.() === true
   }
 
   private openWorkAtDetach(open: Record<string, string[][]>): ProviderRelayOpenWork {
@@ -299,7 +341,7 @@ export class ProviderRelayIdleStop {
       return
     }
     // Only an attach takes it; the detached cap bounds how long it waits.
-    if (this.host.unread?.()) {
+    if (this.unreadKept()) {
       this.host.log?.('relay-idle-unread', { quietMs: quietFor })
       this.host.idleUnread?.()
       return

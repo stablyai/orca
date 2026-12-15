@@ -11,7 +11,7 @@ export function createTerminalRevealWarning(handle: string, error?: unknown): st
       : `Orca could not make it discoverable.${reason}`
   return [
     `Terminal ${handle} is running, but ${status}`,
-    `Run \`orca terminal focus --terminal ${handle}\` to reveal and focus it.`
+    `Run \`orca terminal switch --terminal ${handle}\` to ask Orca to show it.`
   ].join(' ')
 }
 

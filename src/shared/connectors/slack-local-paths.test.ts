@@ -121,6 +121,22 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(input)).toBe(expected)
   })
 
+  it.each([
+    [String.raw`[C:\Users\ada\proj\](https://e.test/x)`, String.raw`[proj\](https://e.test/x)`],
+    [String.raw`![C:\Users\ada\p\](https://e.test/x.png)`, String.raw`![p\](https://e.test/x.png)`],
+    [String.raw`[see /tmp/a\](https://e.test/x)`, String.raw`[see a\](https://e.test/x)`],
+    [String.raw`[see /tmp/a\](docs/x.md)`, String.raw`[see a\](docs/x.md)`],
+    [String.raw`![/tmp/a\](c.png)`, String.raw`![a\](c.png)`],
+    [String.raw`see C:\Users\ada\proj\) now`, String.raw`see proj\) now`],
+    [String.raw`[at /tmp/a\*b](https://x.test)`, String.raw`[at a\*b](https://x.test)`]
+  ])(
+    'keeps an escape of the closing bracket or delimiter after a local path %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
   it('preserves bracketed remote URL targets beside a local report path', () => {
     expect(redactLocalPaths('https://[2001:db8::1]/Users/ada/report.html /Users/ada/a.md')).toBe(
       'https://[2001:db8::1]/Users/ada/report.html a.md'
@@ -384,6 +400,21 @@ describe('redactLocalPaths', () => {
   })
 
   it.each([
+    '근무는 월~금/주말 제외입니다',
+    '서울~부산/대구 노선',
+    '東京~大阪/京都',
+    'Пн~Пт/выходные'
+  ])('keeps a ~ that joins two words in any script %#', (text) => {
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+
+  it('still reduces a home path that non-ASCII text touches', () => {
+    expect(redactLocalPaths('파일은 ~/notes/plan.md에 있습니다')).toBe('파일은 plan.md에 있습니다')
+    expect(redactLocalPaths('경로는~/notes/plan.md')).toBe('경로는plan.md')
+    expect(redactLocalPaths('/Users/홍길동/문서/회의록.md')).toBe('회의록.md')
+  })
+
+  it.each([
     ['see file:///C:/Users/ada/report.pdf ok', 'see report.pdf ok'],
     ['[report](file:///C:/Users/ada/report.pdf)', 'report'],
     ['![](FILE:///c:/Users/ada/shots/a.png)', 'a.png'],
@@ -434,5 +465,61 @@ describe('redactLocalPaths', () => {
 
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
     expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('My Docs\\deck.pdf')
+  })
+
+  it.each([
+    ["![](/Users/ada/shots/before.png 'before shot')", 'before.png'],
+    ["[](/Users/ada/My Docs/a.png 'dir/sub')", 'a.png'],
+    ["[deck](</Users/ada/My Docs/deck.pdf> 'Q4 deck')", 'deck'],
+    ['![](/Users/ada/shots/before.png (before shot))', 'before.png'],
+    ['[deck](</Users/ada/My Docs/deck.pdf> (Q4 deck))', 'deck'],
+    [String.raw`[deck](</Users/ada/My Docs/deck.pdf> "Q4 \"final\" deck")`, 'deck'],
+    [String.raw`![](/Users/ada/shots/before.png "a \"b\" c")`, 'before.png'],
+    [String.raw`![](/Users/ada/shots/before.png 'it\'s a shot')`, 'before.png'],
+    [String.raw`![](/Users/ada/shots/before.png "a\\")`, 'before.png']
+  ])(
+    'strips single-quoted, parenthesized and escaped Markdown titles from local targets %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
+  it.each([
+    [String.raw`Saved to \\wsl$\Ubuntu\home\ada\report.pdf.`, 'Saved to report.pdf.'],
+    [String.raw`at \\wsl.localhost\Ubuntu\home\ada\Desktop\shot.png`, 'at shot.png'],
+    ['see //wsl$/Ubuntu/home/ada/x.csv ok', 'see x.csv ok'],
+    ['see //wsl.localhost/Ubuntu/tmp/out.log ok', 'see out.log ok'],
+    ['see file://wsl.localhost/Ubuntu/home/ada/report.pdf ok', 'see report.pdf ok'],
+    ['see file:////wsl$/Ubuntu/tmp/a.txt ok', 'see a.txt ok'],
+    ['see FILE://WSL.LOCALHOST/Ubuntu/home/ada/report.pdf ok', 'see report.pdf ok'],
+    [String.raw`in \\wsl$\Ubuntu\home\ada and \\wsl.localhost\Ubuntu\root`, 'in ~ and ~'],
+    ['in file://wsl.localhost/Ubuntu/home/ada/', 'in ~'],
+    [String.raw`[report](\\wsl$\Ubuntu\home\ada\report.pdf)`, 'report'],
+    [String.raw`![](<\\wsl.localhost\Ubuntu\home\ada\My Shots\a.png>)`, 'a.png'],
+    ['<file://wsl.localhost/Ubuntu/home/ada/r.html|the report>', 'the report'],
+    [String.raw`<\\wsl$\Ubuntu\home\ada\r.html>`, 'r.html'],
+    ['`\\\\wsl.localhost\\Ubuntu\\home\\ada\\plan.md`', '`plan.md`'],
+    [String.raw`see \\wsl$\Ubuntu\home\ada\My Docs\secret.txt now`, 'see secret.txt now'],
+    [
+      String.raw`at \\wsl$\Ubuntu\mnt\Alice (Work)\private\report.txt, https://x.dev/a`,
+      'at report.txt, https://x.dev/a'
+    ],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.txt https://x.dev/b/c`, 'a.txt https://x.dev/b/c'],
+    [`(${String.raw`\\wsl$\Ubuntu\tmp\a.txt`})\nnext/line`, '(a.txt)\nnext/line'],
+    [String.raw`(\\wsl$\Ubuntu\home\ada)`, '(~)'],
+    [String.raw`(see \\wsl$\Ubuntu\home\ada).`, '(see ~).'],
+    [String.raw`x \\wsl$\Ubuntu\root) y`, 'x ~) y'],
+    [String.raw`at \\wsl$\Ubuntu\mnt\Alice (Work)\a.txt)`, 'at a.txt)'],
+    [String.raw`open \\wsl$\Ubuntu\ now`, 'open Ubuntu now'],
+    ['\\\\wsl$\\Ubuntu\\', 'Ubuntu']
+  ])('redacts Windows WSL UNC paths and file URLs %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it('leaves remote URLs containing wsl$ segments and lookalike UNC hosts alone', () => {
+    const text = String.raw`See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x, \\wsl.localhost.example.com\Ubuntu\a.txt, and wsl.localhost/Ubuntu/a.txt.`
+    expect(redactLocalPaths(text)).toBe(text)
   })
 })

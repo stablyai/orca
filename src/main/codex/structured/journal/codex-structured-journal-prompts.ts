@@ -1,3 +1,4 @@
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
@@ -127,7 +128,7 @@ export class CodexJournalPrompts {
         prompt.promptKey === selected.promptKey
     )
     const mutations = group.flatMap(([, prompt]) => {
-      const body = cancelledJournalPromptBody(prompt.body)
+      const body = cancelledJournalPromptBody(prompt.body, 'dismissed')
       const producer = this.deps.attributionFor(prompt.threadId, prompt.turnId)
       return body ? [journalLifecycleItemMutation(producer, prompt.identity, body)] : []
     })
@@ -144,6 +145,17 @@ export class CodexJournalPrompts {
       }
     }
     return admission
+  }
+
+  tombstone(
+    settlementId: string,
+    identities: readonly AgentJournalItemIdentity[]
+  ): CodexJournalTranslationAdmission {
+    return appendCodexLifecycleMutations(
+      this.deps.sink,
+      settlementId,
+      identities.map((identity) => ({ kind: 'tombstone' as const, identity }))
+    )
   }
 
   dispose(): void {
@@ -173,7 +185,7 @@ export class CodexJournalPrompts {
       }
       const evicted = this.pending.get(oldest)
       if (evicted) {
-        const cancelled = cancelledJournalPromptBody(evicted.body)
+        const cancelled = cancelledJournalPromptBody(evicted.body, 'superseded')
         if (cancelled) {
           const admission = appendCodexLifecycleItem(
             this.deps.sink,

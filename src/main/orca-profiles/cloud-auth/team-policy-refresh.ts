@@ -1,5 +1,6 @@
 import type { OrcaAccountService } from '../orca-account-service'
 import {
+  checkTeamPolicyExpiry,
   getActivePolicyRefreshState,
   onTeamCapabilitiesInvalidated
 } from './active-team-capabilities'
@@ -44,6 +45,7 @@ export function scheduleTeamPolicyRefresh(
         await account.refreshAuth({ notifyUnchanged: false })
       }
     } finally {
+      checkTeamPolicyExpiry()
       refreshing = false
       schedule()
     }

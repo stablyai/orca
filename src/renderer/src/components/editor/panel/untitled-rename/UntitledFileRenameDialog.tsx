@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useId, useRef, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,6 +36,8 @@ export function UntitledFileRenameDialog({
   onConfirm
 }: UntitledFileRenameDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const nameFieldId = useId()
+  const folderFieldId = useId()
   const [name, setName] = useState('')
   const [dir, setDir] = useState(worktreePath)
   const [error, setError] = useState<string | null>(null)
@@ -172,11 +174,15 @@ export function UntitledFileRenameDialog({
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <div>
-            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+            <label
+              htmlFor={nameFieldId}
+              className="text-[11px] font-medium text-muted-foreground mb-1 block"
+            >
               {t('auto.components.editor.UntitledFileRenameDialog.b6ed807cc6', 'Name')}
             </label>
             <div className="flex items-center gap-1.5">
               <Input
+                id={nameFieldId}
                 ref={setNameInputNode}
                 value={name}
                 onChange={(e) => {
@@ -202,11 +208,15 @@ export function UntitledFileRenameDialog({
             </div>
           </div>
           <div>
-            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+            <label
+              htmlFor={folderFieldId}
+              className="text-[11px] font-medium text-muted-foreground mb-1 block"
+            >
               {t('auto.components.editor.UntitledFileRenameDialog.30099dca46', 'Folder')}
             </label>
             <div className="flex items-center gap-1.5">
               <Input
+                id={folderFieldId}
                 value={dir}
                 onChange={(e) => {
                   setDir(e.target.value)
@@ -244,7 +254,9 @@ export function UntitledFileRenameDialog({
             </div>
           </div>
         </div>
-        {displayError && <p className="text-xs text-destructive mt-1">{displayError}</p>}
+        {displayError && (
+          <p className="text-xs text-destructive mt-1 [overflow-wrap:anywhere]">{displayError}</p>
+        )}
         <DialogFooter className="mt-1">
           <Button variant="outline" size="sm" onClick={onClose}>
             {t('auto.components.editor.UntitledFileRenameDialog.949711deb4', 'Cancel')}

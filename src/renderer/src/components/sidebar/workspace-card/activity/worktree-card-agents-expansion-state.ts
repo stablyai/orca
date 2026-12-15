@@ -120,15 +120,24 @@ export type WorktreeAgentExpansionControls = {
   toggleCompactRootList: () => void
 }
 
+const noopUnsubscribe = (): void => {}
+const subscribeToNothing = (): (() => void) => noopUnsubscribe
+const getDefaultExpansionState = (): WorktreeAgentExpansionState => DEFAULT_EXPANSION_STATE
+
 /** Restore each worktree’s disclosures across virtualizer and sibling-lineage remounts. */
 export function useWorktreeAgentExpansionState(
   worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  enabled = true
 ): WorktreeAgentExpansionControls {
   const key = expansionKey(worktreeId, executionHostId)
   const subscribe = useCallback((listener: () => void) => subscribeExpansion(key, listener), [key])
   const getSnapshot = useCallback(() => readExpansionState(key), [key])
-  const current = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const current = useSyncExternalStore(
+    enabled ? subscribe : subscribeToNothing,
+    enabled ? getSnapshot : getDefaultExpansionState,
+    enabled ? getSnapshot : getDefaultExpansionState
+  )
 
   const commit = useCallback(
     (next: WorktreeAgentExpansionState) => {

@@ -1,13 +1,17 @@
 import { codeBlockMarkdown } from './html-code-block-markdown'
-import { escapeTableCell } from './markdown-table-rows'
+import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
 import {
   inlineChildren,
   inlineMarkdown,
   inlineNodesMarkdown,
-  textContent,
   trailingLineBreaks
 } from './html-inline-markdown'
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
+import { escapeFenceLikeLines } from './markdown-code-fence'
+
+function paragraphMarkdown(nodes: Iterable<Node>): string {
+  return escapeFenceLikeLines(inlineNodesMarkdown(nodes).trim())
+}
 
 function* paragraphCodeNodes(element: Element): Generator<Node | null> {
   const pending: (Node | null)[] = []
@@ -46,7 +50,7 @@ function blocksAroundLists(element: Element, preserveCode = false): string {
   const blocks: string[] = []
   let inline: Node[] = []
   const flushInline = () => {
-    const markdown = inlineNodesMarkdown(inline).trim()
+    const markdown = paragraphMarkdown(inline)
     if (markdown) {
       blocks.push(markdown)
     }
@@ -71,7 +75,7 @@ function blocksAroundLists(element: Element, preserveCode = false): string {
     }
     if (tag === 'ul' || tag === 'ol') {
       flushInline()
-      blocks.push(listMarkdown(child, 0))
+      blocks.push(listMarkdown(child))
       continue
     }
     if (containsLists && holdsUnownedList(child)) {
@@ -85,11 +89,11 @@ function blocksAroundLists(element: Element, preserveCode = false): string {
   return blocks.filter(Boolean).join('\n\n')
 }
 
-function quoteMarkdown(element: Element): string {
+function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
   const blocks: string[] = []
   let inline: Node[] = []
   const flushInline = () => {
-    const markdown = inlineNodesMarkdown(inline).trim()
+    const markdown = paragraphMarkdown(inline)
     if (markdown) {
       blocks.push(markdown)
     }
@@ -101,7 +105,7 @@ function quoteMarkdown(element: Element): string {
       /^(p|div|h[1-6]|blockquote|pre|ul|ol|table|hr)$/.test(child.tagName.toLowerCase())
     ) {
       flushInline()
-      const markdown = blockMarkdown(child)
+      const markdown = blockMarkdown(child, legacyChildIndent)
       if (markdown.trim()) {
         blocks.push(markdown)
       }
@@ -113,7 +117,7 @@ function quoteMarkdown(element: Element): string {
   return blocks
     .join('\n\n')
     .split('\n')
-    .map((line) => `> ${line}`)
+    .map((line) => (line ? `> ${line}` : '>'))
     .join('\n')
 }
 
@@ -150,9 +154,9 @@ function tableCellMarkdown(cell: Element): string {
 }
 
 // Unknown block elements serialize inline content so browser-created tags cannot lose user text.
-export function blockMarkdown(node: Node): string {
+export function blockMarkdown(node: Node, legacyChildIndent = false): string {
   if (node.nodeType === Node.TEXT_NODE) {
-    return textContent(node).trim()
+    return paragraphMarkdown([node])
   }
   if (!(node instanceof Element)) {
     return ''
@@ -168,16 +172,16 @@ export function blockMarkdown(node: Node): string {
     if (node.querySelector('pre') && hasParagraphCodeBlock(node)) {
       return blocksAroundLists(node, true)
     }
-    return holdsUnownedList(node) ? blocksAroundLists(node) : inlineChildren(node).trim()
+    return holdsUnownedList(node) ? blocksAroundLists(node) : paragraphMarkdown(node.childNodes)
   }
   if (tag === 'blockquote') {
-    return quoteMarkdown(node)
+    return quoteMarkdown(node, legacyChildIndent)
   }
   if (tag === 'pre') {
     return codeBlockMarkdown(node)
   }
   if (tag === 'ul' || tag === 'ol') {
-    return listMarkdown(node, 0)
+    return listMarkdown(node, '', legacyChildIndent)
   }
   if (tag === 'table') {
     const rows = Array.from(node.querySelectorAll('tr'))
@@ -188,7 +192,9 @@ export function blockMarkdown(node: Node): string {
       Array.from(row.children).map((cell) => escapeTableCell(tableCellMarkdown(cell)))
     const headers = cellsFor(rows[0]!)
     const bodyRows = rows.slice(1).map(cellsFor)
-    const separator = headers.map(() => '---').join(' | ')
+    const separator = Array.from(rows[0]!.children, (cell) =>
+      alignedSeparator(cell.getAttribute('align'))
+    ).join(' | ')
     const body = bodyRows.length
       ? `\n${bodyRows.map((row) => `| ${row.join(' | ')} |`).join('\n')}`
       : ''
@@ -200,5 +206,5 @@ export function blockMarkdown(node: Node): string {
   if (tag === 'img') {
     return inlineMarkdown(node)
   }
-  return inlineChildren(node).trim()
+  return paragraphMarkdown(node.childNodes)
 }

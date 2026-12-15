@@ -18,12 +18,18 @@ type Params<Result, Tab> = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
-  applySessionTabs: (result: Result) => SessionTabsApplyOutcome<Tab>
+  applySessionTabs: (
+    result: Result,
+    source?: SessionTabsStreamSource,
+    listFence?: number
+  ) => SessionTabsApplyOutcome<Tab>
   consumeAcceptedSessionTabs: (
     result: Result,
     effectiveTabs: readonly Tab[],
     source: SessionTabsStreamSource
   ) => void
+  observeListResult?: (result: Result, listFence?: number) => void
+  captureListFence?: () => number
   fetchTerminals: (options?: MobileTerminalInventoryRefreshOptions) => Promise<boolean>
   terminalInventoryRecoveryScopeKey: string
   hasRecoveryNeed: () => boolean
@@ -54,6 +60,8 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
   worktreeId,
   applySessionTabs,
   consumeAcceptedSessionTabs,
+  observeListResult,
+  captureListFence,
   fetchTerminals,
   terminalInventoryRecoveryScopeKey,
   hasRecoveryNeed,
@@ -102,6 +110,8 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
             scope: `id:${worktreeId}`,
             apply: applySessionTabs,
             consumeAccepted: consumeAcceptedSessionTabs,
+            observeListResult,
+            captureListFence,
             hasRecoveryNeed: combinedHasRecoveryNeed,
             allowRecoveryPoll: getPendingTerminalRecoveryContextKey ? allowRecoveryPoll : undefined,
             getApplicationRevision,
@@ -115,6 +125,8 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
       applySessionTabs,
       client,
       consumeAcceptedSessionTabs,
+      observeListResult,
+      captureListFence,
       getApplicationRevision,
       allowRecoveryPoll,
       combinedHasRecoveryNeed,

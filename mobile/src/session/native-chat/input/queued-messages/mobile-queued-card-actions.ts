@@ -2,7 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 
 /** Which control started a card's action, so that one shows it pending. */
-export type MobileQueuedCardControl = 'send' | 'more' | 'move' | 'deleteAll' | 'resume'
+export type MobileQueuedCardControl = 'send' | 'more' | 'move' | 'deleteAll' | 'resume' | 'sendAll'
 
 const NO_IDS: ReadonlyMap<string, MobileQueuedCardControl> = new Map()
 

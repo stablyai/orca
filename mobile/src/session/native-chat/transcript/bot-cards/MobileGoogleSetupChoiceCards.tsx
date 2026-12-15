@@ -12,7 +12,8 @@ import {
   googleSetupChoiceLocked
 } from '../../../../../../src/shared/google/google-setup-card-view'
 import { GOOGLE_SETUP_MODES } from '../../../../../../src/shared/google/google-setup-run'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAskOptionRow } from '../../input/prompts/MobileNativeChatAskOptionRow'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { MobileBotCardActions } from './MobileBotCardFrame'
@@ -34,9 +35,12 @@ import {
 } from './MobileGoogleSetupCardParts'
 
 export function MobileGoogleSetupPathCard({
-  scope
+  scope,
+  newest
 }: {
   scope: MobileGoogleSetupScope
+  /** A refused bot change writes the path card again at the bottom; only the newest copy acts. */
+  newest: boolean
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const { run, fontScale } = scope
@@ -44,6 +48,7 @@ export function MobileGoogleSetupPathCard({
   const answered = run.answers.path?.values[0]
   const chosen = GOOGLE_SETUP_MODES.find((mode) => mode === answered)
   const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
+  const moved = !newest && !locked
   const receipt =
     answered === 'not-now'
       ? t('chat.botCards.google.receipt.dismissed', '✓ Dismissed')
@@ -58,7 +63,7 @@ export function MobileGoogleSetupPathCard({
       trailing={googleSetupOwnerStep(t, 1)}
       title={t('chat.botCards.google.path.title', 'How should we set it up?')}
       meta={
-        locked
+        locked || moved
           ? null
           : t(
               'chat.botCards.google.path.why',
@@ -72,9 +77,14 @@ export function MobileGoogleSetupPathCard({
           <MobileGoogleSetupReceipt
             text={receipt}
             fontScale={fontScale}
-            {...(googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
+            {...(newest && googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
           />
         ) : null
+      ) : moved ? (
+        <MobileGoogleSetupMuted
+          text={t('chat.botCards.google.movedDown', 'Continued further down.')}
+          fontScale={fontScale}
+        />
       ) : (
         <>
           <View>
@@ -167,6 +177,7 @@ export function MobileGoogleSetupServicesCard({
   scope: MobileGoogleSetupScope
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const { run, fontScale } = scope
   const { busy, error, reopened, reopen, answer } = useMobileGoogleSetupAnswer(scope)
   const answered = googleSetupAnsweredServices(run)
@@ -189,7 +200,7 @@ export function MobileGoogleSetupServicesCard({
         answered ? (
           <MobileGoogleSetupReceipt
             text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
-              what: googleServicesList(t, answered)
+              what: googleServicesList(t, locale, answered)
             })}
             fontScale={fontScale}
             {...(googleSetupChoiceChangeable(run)

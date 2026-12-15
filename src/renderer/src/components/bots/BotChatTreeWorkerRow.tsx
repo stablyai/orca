@@ -46,11 +46,12 @@ export function WorkerStateIcon({
 }
 
 function Elapsed({ worker }: { worker: BotChatTreeWorker }): React.JSX.Element | null {
+  const t = useTranslate()
   const counting = worker.state === 'running'
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   return end === undefined ? null : (
-    <>{formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))}</>
+    <>{formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000), t)}</>
   )
 }
 
@@ -93,6 +94,9 @@ function Meta({
   if (worker.waitsOnBackground) {
     return <>{t('bots.activity.waitsOnBackground', 'Waiting on its background task')}</>
   }
+  if (worker.idle) {
+    return <>{t('components.native-chat.workerDock.idle', 'Idle')}</>
+  }
   if (worker.state === 'asking-bot') {
     return (
       <>
@@ -128,6 +132,7 @@ export function botChatTreeWorkerOpen(
     return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
   if (dispatchId && !worker.neverStarted) {
+    const workerHost = parseExecutionHostId(worker.hostId)
     return () =>
       openOrchestrationWorker(
         {
@@ -135,7 +140,10 @@ export function botChatTreeWorkerOpen(
           title: worker.title,
           worktreeId: worktreeId ?? null,
           chatSessionId: null,
-          host: worker.host
+          host: worker.host,
+          ...(worker.host === 'remote' && workerHost?.kind === 'runtime'
+            ? { hostEnvironmentId: workerHost.environmentId }
+            : {})
         },
         botTarget(bot)
       )
@@ -152,7 +160,8 @@ export function BotChatTreeWorkerRow({
   bot,
   worker,
   chat,
-  showChat = false
+  showChat = false,
+  onAfterOpen
 }: {
   bot: Bot
   worker: BotChatTreeWorker
@@ -160,6 +169,7 @@ export function BotChatTreeWorkerRow({
   chat: string
   /** Listed apart from its chat, so a second line names it. */
   showChat?: boolean
+  onAfterOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const parsedHost = parseExecutionHostId(worker.hostId)
@@ -181,7 +191,14 @@ export function BotChatTreeWorkerRow({
   // Stopped on its usage limit, it reads stopped, never running; a question for the owner still wins.
   const found = useBotUsageLimitStopIndex().byWorkspace.get(worktreeId ?? '')
   const stop = found && worker.state !== 'needs-you' ? found : null
-  const onOpen = botChatTreeWorkerOpen(bot, worker)
+  const openWorker = botChatTreeWorkerOpen(bot, worker)
+  const onOpen =
+    openWorker && onAfterOpen
+      ? () => {
+          openWorker()
+          onAfterOpen()
+        }
+      : openWorker
   const running = botChatTreeWorkerRunning(worker)
   return (
     <WorkerActivityRow
@@ -194,6 +211,7 @@ export function BotChatTreeWorkerRow({
       workspaceId={worktreeId ?? null}
       worker={null}
       canStop={running && Boolean(dispatchId)}
+      target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}
       nested={{ settled: !running }}
@@ -202,6 +220,8 @@ export function BotChatTreeWorkerRow({
           <UsageLimitStopMark stop={stop} />
         ) : worker.waitsOnBackground ? (
           <AgentStateDot state="monitoring" size="md" title={null} />
+        ) : worker.idle ? (
+          <AgentStateDot state="idle" size="md" title={null} />
         ) : (
           <WorkerStateIcon state={worker.state} />
         )

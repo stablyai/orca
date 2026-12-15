@@ -8,6 +8,7 @@ import {
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { installOrcaStatusContent, refreshProfileOrcaStatusContent } from './hermes-config-yaml'
 import { UNMANAGED_HERMES_PLUGIN_DETAIL } from './hermes-home-filesystem'
+import { hermesActiveProfileName } from '../../shared/hermes/hermes-active-profile-home'
 import {
   HERMES_PLUGIN_MARKER,
   HERMES_PLUGIN_NAME,
@@ -93,31 +94,37 @@ async function updateRemoteConfigAtomic(
   }
 }
 
-async function installRemoteManagedProfiles(sftp: SFTPWrapper, profilesDir: string): Promise<void> {
-  const names = await listRemoteDirectory(sftp, profilesDir).catch((error: unknown) => {
-    console.warn(`[hermes] could not list remote profiles in ${profilesDir}:`, error)
-    return null
-  })
+/** Profiles carrying Orca's managed plugin, and the active one (which the root's chats run) while it carries none. */
+async function installRemoteManagedProfiles(sftp: SFTPWrapper, hermesHome: string): Promise<void> {
+  const profilesDir = `${hermesHome}/profiles`
+  const [names, activeProfile] = await Promise.all([
+    listRemoteDirectory(sftp, profilesDir).catch((error: unknown) => {
+      console.warn(`[hermes] could not list remote profiles in ${profilesDir}:`, error)
+      return null
+    }),
+    readTextFileRemote(sftp, `${hermesHome}/active_profile`).catch(() => null)
+  ])
+  const activeName = activeProfile === null ? null : hermesActiveProfileName(activeProfile)
   for (const name of names ?? []) {
     const home = `${profilesDir}/${name}`
     const pluginDir = `${home}/plugins/${HERMES_PLUGIN_NAME}`
+    const active = name === activeName
     try {
       const existingPlugin = await readRemotePluginFiles(sftp, pluginDir)
-      if (
-        !existingPlugin.manifest?.includes(HERMES_PLUGIN_MARKER) ||
-        !existingPlugin.init?.includes(HERMES_PLUGIN_MARKER)
-      ) {
+      const managed =
+        existingPlugin.manifest?.includes(HERMES_PLUGIN_MARKER) &&
+        existingPlugin.init?.includes(HERMES_PLUGIN_MARKER)
+      // The active profile gets Orca's copy unless the user keeps their own there.
+      if (active ? hasUnmanagedRemotePluginFile(existingPlugin) : !managed) {
         continue
       }
       const configPath = `${home}/config.yaml`
+      const update = (content: string | null) => refreshProfileOrcaStatusContent(content, active)
       const existing = await readTextFileRemote(sftp, configPath)
-      const next = refreshProfileOrcaStatusContent(existing)
+      const next = update(existing)
       if (next.content !== null) {
         await writeRemotePluginFiles(sftp, pluginDir, existingPlugin)
-        await updateRemoteConfigAtomic(sftp, configPath, refreshProfileOrcaStatusContent, {
-          existing,
-          next
-        })
+        await updateRemoteConfigAtomic(sftp, configPath, update, { existing, next })
       }
     } catch (error) {
       console.warn(`[hermes] skipped remote profile ${home}:`, error)
@@ -174,7 +181,7 @@ export async function installHermesHooksRemote(
         detail: `Could not parse remote Hermes config.yaml: ${updated.detail}`
       }
     }
-    await installRemoteManagedProfiles(sftp, `${remoteHermesHome}/profiles`)
+    await installRemoteManagedProfiles(sftp, remoteHermesHome)
     return {
       agent: 'hermes',
       state: 'installed',

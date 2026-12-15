@@ -28,12 +28,15 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getDragGroupHostHeaderKey, hostScopedDragGroupKey } from './groups'
 import {
   collectDropWrites,
   dropWriteRows,
   uniqueDraggedKeys,
   type DraggedWorktreeCopies
 } from './dragged-worktree-copies'
+
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 function readManualOrderCatalog(): WorktreeManualOrderCatalog {
   const state = useAppStore.getState()
@@ -61,9 +64,8 @@ export function useWorktreeStatusMutations(args: {
   sortBy: SortBy
 }) {
   const { workspaceStatuses, sortBy } = args
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
-  const setWorktreesPinnedAndReveal = useAppStore((s) => s.setWorktreesPinnedAndReveal)
+  const { updateWorktreeMeta, updateWorktreesMeta, setWorktreesPinnedAndReveal } =
+    getAppStoreState()
 
   const moveWorktreesToStatus = useCallback(
     (
@@ -115,9 +117,13 @@ export function useWorktreeStatusMutations(args: {
       // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
       const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(rowsFor.status))
       const manualOrderCatalog = readManualOrderCatalog()
+      const targetGroupKey = hostScopedDragGroupKey(
+        getWorkspaceStatusGroupKey(dropArgs.status),
+        dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
+      )
       const order = buildManualOrderUpdatesForGroupDrop({
         groups: dropArgs.groups,
-        targetGroupKey: getWorkspaceStatusGroupKey(dropArgs.status),
+        targetGroupKey,
         draggedIds: draggedKeys,
         dropIndex: dropArgs.dropIndex,
         now: Date.now(),

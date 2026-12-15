@@ -12,6 +12,10 @@ export type AgentSenderHandleReads = {
   readLeafHandle(leaf: RuntimeLeafRecord): string | null
   /** One reader per walk, so a lookup that must index records does it once per build. */
   readPtyHandles(): (pty: RuntimePtyWorktreeRecord) => string | null
+  /** Moves on any terminal/leaf/handle/incarnation/launch-token change read by livePanes. */
+  terminalIdentityRevision?(): number
+  /** Moves when main-owned layout surfaces change (when layout owner is main). */
+  mainSurfacesRevision?(): unknown
 }
 
 /** Orchestration issues terminal handles; sender rows only read the ones already issued. */
@@ -19,7 +23,10 @@ export type TerminalHandleAccess = Pick<
   RuntimeAgentOrchestrationDependencies,
   'issueLeafHandle' | 'issuePtyHandle'
 > &
-  AgentSenderHandleReads
+  AgentSenderHandleReads & {
+    /** Moves when a terminal, handle or binding the orchestration projection resolves changes. */
+    terminalBindingRevision?(): number
+  }
 
 export type Dependencies = Omit<
   RuntimeAgentOrchestrationDependencies,

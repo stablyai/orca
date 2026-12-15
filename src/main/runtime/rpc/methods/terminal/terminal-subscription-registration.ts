@@ -27,7 +27,8 @@ export type TerminalSubscriptionRegistration = {
   addMobilePresence(
     ptyId: string,
     clientId: string,
-    viewport: { cols: number; rows: number } | undefined
+    viewport: { cols: number; rows: number } | undefined,
+    intent?: 'user'
   ): Promise<void>
   /** Releases and ends the stream. */
   release(): void
@@ -154,13 +155,18 @@ export function registerTerminalSubscription({
         }
       }
     },
-    async addMobilePresence(ptyId, clientId, viewport) {
+    async addMobilePresence(ptyId, clientId, viewport, intent) {
       if (released) {
         return
       }
       // Release during layout await must undo presence/driver registered before it.
       presence = { ptyId, clientId }
-      await runtime.handleMobileSubscribe(ptyId, clientId, viewport)
+      await runtime.handleMobileSubscribe(
+        ptyId,
+        clientId,
+        viewport,
+        intent ? { intent } : undefined
+      )
     },
     release,
     releaseSilently() {

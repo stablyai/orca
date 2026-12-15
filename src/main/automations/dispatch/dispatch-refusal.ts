@@ -70,6 +70,10 @@ export async function describeStoppedWslDistroRefusal(
     // A runtime needing repair fails its own dispatch; the path alone still names a UNC distro.
   }
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
+  if (blocked?.state === 'offline') {
+    // An offline bridge project (slice 10): no start lifts it, so the copy names Move or Remove.
+    return automationRunFailure('wslBridgeOffline', { distro: blocked.distro })
+  }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
 }
 
@@ -150,9 +154,11 @@ export function missedBeyondGrace(input: {
   scheduledFor: number
   now: number
   wakeGateDelayMs: number
+  /** A scheduled run's spread after its occurrence, which is not lateness. */
+  spreadMs?: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
   return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
 

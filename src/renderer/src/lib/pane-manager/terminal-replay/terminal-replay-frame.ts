@@ -5,6 +5,17 @@ export type TerminalReplayFrameCapture =
   // Pixels exist but cannot be copied; withholding the screen would flash it blank.
   | { kind: 'unavailable' }
 
+export function releaseTerminalReplayFrame(frame: HTMLElement | null): void {
+  if (!frame) {
+    return
+  }
+  for (const canvas of frame.querySelectorAll('canvas')) {
+    canvas.width = 0
+    canvas.height = 0
+  }
+  frame.remove()
+}
+
 // A transaction-local image, never a cached terminal buffer or an input target.
 export function retainTerminalReplayFrame(
   screen: HTMLElement,
@@ -14,6 +25,7 @@ export function retainTerminalReplayFrame(
   if (initialBounds.width <= 0 || initialBounds.height <= 0 || !screen.childElementCount) {
     return { kind: 'empty' }
   }
+  let frame: HTMLElement | null = null
   try {
     // WebGL discards its drawing buffer after compositing, so copy in the task that repaints it.
     if (screen.querySelector('canvas') && !repaintForCapture()) {
@@ -24,7 +36,7 @@ export function retainTerminalReplayFrame(
     if (bounds.width <= 0 || bounds.height <= 0) {
       return { kind: 'empty' }
     }
-    const frame = document.createElement('div')
+    frame = document.createElement('div')
     frame.dataset.terminalReplayFrame = 'true'
     frame.setAttribute('aria-hidden', 'true')
     frame.inert = true
@@ -72,6 +84,7 @@ export function retainTerminalReplayFrame(
       const copy = copies[index]
       const context = copy?.getContext('2d')
       if (!copy || !context) {
+        releaseTerminalReplayFrame(frame)
         return { kind: 'unavailable' }
       }
       Object.assign(copy.style, {
@@ -84,6 +97,7 @@ export function retainTerminalReplayFrame(
     screen.after(frame)
     return { kind: 'retained', frame }
   } catch {
+    releaseTerminalReplayFrame(frame)
     // A lost/disposed canvas must not abort the authoritative replay.
     return { kind: 'unavailable' }
   }

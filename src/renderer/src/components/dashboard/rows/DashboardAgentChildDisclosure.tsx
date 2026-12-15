@@ -47,11 +47,11 @@ export function DashboardAgentChildDisclosure({
 
   return (
     <span
-      className="agent-child-disclosure relative inline-grid h-5 min-w-5 shrink-0 items-center justify-items-end"
+      className="agent-child-disclosure relative inline-grid min-w-5 shrink-0 items-center justify-items-end"
       data-expanded={childAgentsExpanded}
     >
       <span
-        className="agent-child-disclosure-time col-start-1 row-start-1 pointer-events-none"
+        className="agent-child-disclosure-time col-start-1 row-start-1 pointer-events-none flex"
         aria-hidden
       >
         {timestamp}

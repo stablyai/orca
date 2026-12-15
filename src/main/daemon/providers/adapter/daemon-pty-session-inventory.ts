@@ -18,10 +18,18 @@ import {
   type ListSessionsResult
 } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { captureProviderRelayInventory } from '../../../provider-relay/provider-relay-ownership'
 import { PtyProcessListAdmission } from '../../../providers/pty/process-list-admission'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 
+const MAX_TARGET_ID_CHARS = 64 * 1024
+
 export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspection {
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.client.isConnected() && this.ptyInventory.hasProvenWslPty(id, expectedIncarnationId)
+  }
+
   async listProcesses(opts?: {
     deadlineMs?: number
     ptyIds?: readonly string[]
@@ -32,18 +40,26 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
       // Share the teardown deadline so handshake cannot consume a fresh budget before inventory.
       return await this.withDaemonRetry(async () => {
         await this.ensureConnected(opts?.deadlineMs)
-        const inventory = this.ptyInventory.begin()
+        // A target read skips unrelated rows and never reconciles them as absent,
+        // so it takes no snapshot of every terminal this adapter owns.
+        const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
+        const inventory = requested ? null : this.ptyInventory.begin()
         try {
+          const target = requested && [...requested]
           const result = await this.client.request<ListSessionsResult>(
             'listSessions',
-            undefined,
+            // Daemons from earlier builds ignore the target and send every row, filtered below.
+            // A target too long to send is not sent: the read costs what it did before.
+            target && target.join('').length <= MAX_TARGET_ID_CHARS
+              ? { sessionIds: target }
+              : undefined,
             remainingDaemonRequestTimeoutMs(opts?.deadlineMs)
           )
           const admission = new PtyProcessListAdmission()
           const processes: PtyProcessInfo[] = []
           const aliveSessionIds = new Map<string, string | undefined>()
-          // A target read skips unrelated rows and never reconciles them as absent.
-          const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
+          const wslIncarnations =
+            inventory && process.platform === 'win32' ? new Map<string, string>() : undefined
           for (const session of result.sessions) {
             if (requested && !requested.has(session.sessionId)) {
               continue
@@ -51,39 +67,48 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             if (!session.isAlive) {
               continue
             }
+            const duplicate = wslIncarnations && aliveSessionIds.has(session.sessionId)
             aliveSessionIds.set(session.sessionId, session.incarnationId)
             const { worktreeId } = parsePtySessionId(session.sessionId)
-            processes.push(
-              admission.admit({
-                id: session.sessionId,
-                ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
-                ...(session.pid ? { rootProcessId: session.pid } : {}),
-                // Spawn cwd remains authoritative until the daemon reports live cwd.
-                cwd: session.cwd ?? this.initialCwds.get(session.sessionId) ?? '',
-                // The listing carries no title; attach seeds the live one from the daemon snapshot.
-                title: '',
-                ...(session.foregroundProcess
-                  ? { foregroundProcess: session.foregroundProcess }
-                  : {}),
-                ...(worktreeId ? { worktreeId } : {}),
-                ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
-                ...(session.paneKey ? { paneKey: session.paneKey } : {}),
-                ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
-                ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),
-                ...(session.state === 'exiting' ? { exiting: true as const } : {}),
-                ...this.validatedAgentSessionOwners(session.agentSessionOwners)
-              })
-            )
+            const process = admission.admit({
+              id: session.sessionId,
+              ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
+              ...(session.pid ? { rootProcessId: session.pid } : {}),
+              // Spawn cwd remains authoritative until the daemon reports live cwd.
+              cwd: session.cwd ?? this.initialCwds.get(session.sessionId) ?? '',
+              // The listing carries no title; attach seeds the live one from the daemon snapshot.
+              title: '',
+              ...(session.foregroundProcess
+                ? { foregroundProcess: session.foregroundProcess }
+                : {}),
+              ...(worktreeId ? { worktreeId } : {}),
+              ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
+              ...(session.paneKey ? { paneKey: session.paneKey } : {}),
+              ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
+              ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),
+              ...(session.state === 'exiting' ? { exiting: true as const } : {}),
+              ...this.validatedAgentSessionOwners(session.agentSessionOwners)
+            })
+            processes.push(process)
+            if (wslIncarnations) {
+              if (duplicate) {
+                wslIncarnations.delete(process.id)
+              } else if (process.incarnationId && process.wslDistro?.trim() && !process.exiting) {
+                wslIncarnations.set(process.id, process.incarnationId)
+              }
+            }
           }
-          if (!requested) {
-            this.ptyInventory.commit(inventory, aliveSessionIds)
+          if (inventory) {
+            this.ptyInventory.commit(inventory, aliveSessionIds, wslIncarnations)
             this.publishAuditObservation(
               recordAuthenticatedInventory(this.auditContext, this.exactDaemonIncarnation)
             )
           }
           return processes
         } finally {
-          this.ptyInventory.end(inventory)
+          if (inventory) {
+            this.ptyInventory.end(inventory)
+          }
         }
       })
     } catch (error) {
@@ -128,18 +153,56 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   }
 
   /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */
-  async listSessionsAndRelays(): Promise<{ sessions: SessionInfo[]; liveRelays: number }> {
-    await this.ensureConnected()
-    const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
+  async listSessionsAndRelays(options?: { deadlineMs: number; signal?: AbortSignal }): Promise<{
+    sessions: SessionInfo[]
+    liveRelays: number
+    outstandingRelays?: number
+    relayCountReported?: true
+    identity: DaemonEndpointIdentity | null
+  }> {
+    await this.ensureConnected(options?.deadlineMs)
+    const identity = this.client.getDaemonIdentity()
+    const settleRelays =
+      options && identity?.launchNonce ? captureProviderRelayInventory(identity.launchNonce) : null
+    const result = await this.client.request<ListSessionsResult>(
+      'listSessions',
+      undefined,
+      remainingDaemonRequestTimeoutMs(options?.deadlineMs),
+      options?.signal
+    )
+    if (
+      options &&
+      (!this.client.isConnected() ||
+        identity?.launchNonce !== this.client.getDaemonIdentity()?.launchNonce)
+    ) {
+      throw new Error('Daemon changed during session inventory')
+    }
     const sessions = result.sessions
       .filter((s) => s.isAlive)
       .map((session) => ({
         ...session,
         ...this.validatedAgentSessionOwners(session.agentSessionOwners)
       }))
+    const liveRelays = countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
+    const outstanding = result.outstandingRelays
+    const validCount = (count: number | undefined): count is number =>
+      typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+    if (
+      options &&
+      ((result.liveRelays !== undefined && !validCount(result.liveRelays)) ||
+        (outstanding !== undefined && (!validCount(outstanding) || outstanding > liveRelays)))
+    ) {
+      throw new Error('Daemon returned an invalid relay count')
+    }
+    if (result.liveRelays === 0) {
+      settleRelays?.()
+    }
     return {
       sessions,
-      liveRelays: countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
+      liveRelays,
+      identity,
+      ...(validCount(outstanding) ? { outstandingRelays: outstanding } : {}),
+      ...(!validCount(result.liveRelays) ? {} : { relayCountReported: true })
     }
   }
 

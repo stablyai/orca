@@ -1,5 +1,6 @@
 ---
 title: Commit & push from Orca
+description: Stage, commit, force-push with lease, generate commit and PR details with AI action recipes, inspect Git Graph, and resolve conflicts inside Orca.
 ---
 
 You can commit, push, and open the review without leaving Orca. The commit panel lives next to the diff viewer and is designed for the common case — review, stage, commit, push, move on.
@@ -24,13 +25,15 @@ When you've rewritten history (rebase, amend, squash) and the remote only has ol
 
 After the branch is pushed, use the Source Control panel's hosted review action to create the pull request or merge request. Confirm the base branch, title, description, and draft state before submitting. Bitbucket Cloud can create pull requests from the same composer; it has no draft PRs, so Draft is hidden. For GitHub, when the selected base already has an open PR you can **Stack this PR above #N** — see [Stacked pull requests](/docs/review/github#stacked-pull-requests).
 
+On a branch that is already pushed, **Create PR** runs the configured generation agent to draft the title and description before it submits, instead of sending the placeholder title and an empty body. A Draft choice you made is preserved even when the agent returns a different draft state.
+
 If Orca needs to run a follow-up commit as part of the Create PR flow and that commit fails — hooks reject it, or the working tree has an uncommittable state — the dialog surfaces a detailed failure summary with the hook output and next-step buttons instead of dropping you back into the panel with no context. Use **Fix with AI** from the summary to hand the failure to an agent, or resolve it yourself and rerun.
 
-Use **Generate pull request details with AI** in the create-review dialog when you want Orca to draft the title, description, and draft state from the branch diff and commits. Generated copy aims for short ELI5 problem/solution sections and linked-issue guidance (`Fixes` vs `Refs` when a GitHub issue is attached). Orca keeps your selected base branch, rejects empty descriptions, and surfaces a clear error so you can retry instead of shipping a blank body. Review the fields before creating the review.
+Use **Generate pull request details with AI** in the create-review dialog when you want Orca to draft the title, description, and draft state from the branch diff and commits. Generated copy aims for short ELI5 problem/solution sections and linked-issue guidance (`Fixes` vs `Refs` when a GitHub issue is attached). Orca keeps your selected base branch, rejects empty descriptions, and surfaces a clear error so you can retry instead of shipping a blank body. Review the fields before creating the review. Source Control AI can run these generation actions through OMP when OMP is the selected action agent.
 
 ## Per-repo AI action recipes
 
-**Generate with AI**, **Generate pull request details with AI**, **Fix with AI**, and **Resolve with AI** are all Source Control AI actions — each one is backed by an **action recipe** that picks the agent, CLI arguments, and prompt template Orca runs when you trigger the action. Edit them under [Settings → Git & Source Control](/docs/settings) → **Action recipes**, either as your global default or scoped to the current repository.
+**Generate with AI**, **Generate pull request details with AI**, **Fix with AI**, and **Resolve with AI** are all Source Control AI actions — each one is backed by an **action recipe** that picks the agent, CLI arguments, and prompt template Orca runs when you trigger the action. Edit them under [Settings → Git & Source Control](/docs/settings) → **Action recipes**, either as your global default or scoped to the current repository. For commit messages, pull request details, branch names, and chat names, choose the agent, **Model**, and **Effort** in the action card and save your changes. The commit message model is the default for the other text actions unless they specify their own. Existing Arguments continue to work; when a picker replaces a recognized model or effort flag, Orca removes that flag on save.
 
 Templates can include variables such as `{basePrompt}`, `{branch}`, `{stagedFiles}`, `{stagedPatch}`, and **`{linkedIssue}`** for commit messages; PR details also support `{baseBranch}`, `{currentTitle}`, `{currentBody}`, `{commitSummary}`, `{changedFiles}`, and `{patch}`.
 
@@ -44,17 +47,21 @@ Amending is explicit — **Commit → Amend**. Orca won't amend commits that hav
 
 ## Source control panel
 
-The sidebar **Source Control** panel exposes the same actions without leaving your current view: stage and discard files, write a commit message, and run **Commit**, **Push**, **Pull**, or **Sync** as one-click actions. Paths render as UTF-8 even when they contain non-ASCII characters.
+The sidebar **Source Control** panel exposes the same actions without leaving your current view: stage and discard files, write a commit message, and run **Commit**, **Push**, **Pull**, or **Sync** as one-click actions. Paths render as UTF-8 even when they contain non-ASCII characters. **Stage all** stages every change even when the changed-file list is capped, because the host resolves the full set of paths.
 
-The branch context row at the top shows the current branch (or detached HEAD) stacked above the compare base (`branch → base`) so Create PR and remote actions never hide which branch you're on. When the branch has a usable merge base, a compact chip shows total lines added and removed against that fork point (one ranged diff, not a sum of staged/unstaged areas). Hover the chip for a **Code breakdown** when the host publishes splits: **Source**, **Tests**, and **Generated** (generated only when non-zero) — path heuristics only, not content analysis. Long branch names truncate so they do not cover the chip.
+The branch context row at the top shows the current branch (or detached HEAD) stacked above the compare base (`branch → base`) alongside **Create PR** or the existing PR link so Create PR and remote actions never hide which branch you're on. When the branch has a usable merge base, a compact chip shows total lines added and removed against that fork point (one ranged diff, not a sum of staged/unstaged areas). Hover the chip for a **Code breakdown** when the host publishes splits: **Source**, **Tests**, and **Generated** (generated only when non-zero) — path heuristics only, not content analysis. Long branch names truncate so they do not cover the chip.
 
-**Committed on Branch** shows changes since the common ancestor with the selected base. Changes made only on the base branch are excluded. If an untracked file overlaps a file deleted or renamed from that ancestor, the line-total chip clears any previously shown number until an exact total is available again. Staging the file restores an exact total.
+**Committed** shows changes since the common ancestor with the selected base. Changes made only on the base branch are excluded. If an untracked file overlaps a file deleted or renamed from that ancestor, the line-total chip clears any previously shown number until an exact total is available again. Staging the file restores an exact total.
 
-Right-click a changed file for **Copy Path** / **Copy Relative Path** (relative to the worktree root).
+Click the branch name in Source Control to switch or create a branch in place. Folder workspaces also have Source Control, with a card for each attached repository.
+
+Open **Graph** from the changed-file header or its **More** menu to browse local and remote branches, tags, commits, and changed files. From a commit, you can check it out, cherry-pick it, or revert it.
+
+Use the changed-file header button to switch between **View as tree** and **View as list**. Right-click a changed file for **Copy Path** / **Copy Relative Path** (relative to the worktree root).
 
 The panel's primary button at the bottom shifts with state so the next useful action is always one click away: **Stage Files** when there are unstaged changes, then **Commit**, then **Push** / **Pull** / **Sync** depending on how the branch sits against its upstream.
 
-When a merge, rebase, cherry-pick, or revert leaves conflicts, Source Control shows **Resolve with AI** next to **Review conflicts** so you can either hand the conflict set to an agent or inspect it yourself before continuing. For an in-progress merge or rebase you no longer want, use **Abort merge** or **Abort rebase** from Source Control.
+When a merge, rebase, cherry-pick, or revert pauses with conflicts, the branch row shows the operation and its next available action. Use **Resolve with AI** (**Resolve**) to hand conflicts to an agent when AI actions are enabled, or choose **Review conflicts** to inspect them yourself. Once ready, use **Continue**; if a step failed, the row may offer **Retry**. To stop an in-progress operation you no longer want, open its **⋯** menu and select **Abort** (**Abort merge** / **Abort rebase**) twice to confirm.
 
 ## Next steps
 

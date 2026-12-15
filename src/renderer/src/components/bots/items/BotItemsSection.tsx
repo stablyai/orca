@@ -42,7 +42,9 @@ export function BotItemsSection({
   asks,
   offline,
   focusFallback,
-  scroller
+  scroller,
+  personMark = null,
+  teammate = null
 }: {
   bot: Bot
   list: BotItemsShownList
@@ -62,6 +64,10 @@ export function BotItemsSection({
   focusFallback: React.RefObject<HTMLElement | null>
   /** The panel's scroller, for windowing long groups. */
   scroller?: React.RefObject<HTMLDivElement | null>
+  /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
+  personMark?: ((item: BotItem) => string | null) | null
+  /** The teammate whose items the list shows, by name. */
+  teammate?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
@@ -80,9 +86,16 @@ export function BotItemsSection({
         <BotItemsLoading afterAsks={asks.needs.length > 0} />
       )
     }
+    if (items.length === 0 && teammate) {
+      return (
+        <p className="px-2 py-10 text-left text-xs text-muted-foreground">
+          {t('bots.items.empty.person', 'No items from {{name}}.', { name: teammate })}
+        </p>
+      )
+    }
     if (items.length === 0 && !filtered) {
       return asking ? (
-        <p className="px-6 py-1.5 text-center text-xs text-muted-foreground">
+        <p className="px-2 py-1.5 text-left text-xs text-muted-foreground">
           {t(
             'bots.items.empty.short',
             'No items yet. When {{bot}} takes something on, it shows up here.',
@@ -90,11 +103,14 @@ export function BotItemsSection({
           )}
         </p>
       ) : (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-xs text-muted-foreground">
-          <ListChecks className="size-5" />
-          <b className="text-[13px] font-medium text-foreground">
-            {t('bots.items.empty.title', 'No items yet')}
-          </b>
+        // Icon and title on one row, the body below: all flush on the rows' and section headers' left rail.
+        <div className="flex flex-col gap-2 px-2 py-12 text-left text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <ListChecks className="size-4 shrink-0" />
+            <b className="text-[13px] font-medium text-foreground">
+              {t('bots.items.empty.title', 'No items yet')}
+            </b>
+          </div>
           {t(
             'bots.items.empty.body',
             'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
@@ -138,6 +154,7 @@ export function BotItemsSection({
         offline={offline}
         focusFallback={focusFallback}
         scroller={scroller}
+        personMark={personMark}
       />
       {itemsNote()}
     </>
