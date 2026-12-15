@@ -56,7 +56,7 @@ export function BotSidebarNewMenu({
           {newLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
+      <DropdownMenuContent side="bottom" align="start" sideOffset={6} density="comfortable">
         <DropdownMenuItem onSelect={onNewBot}>
           <BotIcon />
           {newBotLabel}

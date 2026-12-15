@@ -294,7 +294,10 @@ export function BotChatTreeGroup({
                 </span>
               ) : null}
               <BotChatRowEnd
-                className="-my-0.5 ml-auto"
+                className={cn(
+                  '-my-0.5 ml-auto',
+                  unfolded !== null && !foldable && 'mr-6 @max-[18rem]:mr-0'
+                )}
                 text={
                   chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null
                 }
@@ -311,7 +314,7 @@ export function BotChatTreeGroup({
               />
             </span>
             <span className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} status={status} />
               </span>
               <ChatRowWork chat={chat} />
@@ -320,7 +323,7 @@ export function BotChatTreeGroup({
         </div>
       </BotChatContextMenu>
       {open ? (
-        <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
+        <div className="mb-1 ml-4 flex flex-col border-l border-border pl-1.5 @max-[240px]:ml-2 @max-[240px]:pl-1">
           {workers.map((worker) => (
             <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
           ))}
@@ -340,7 +343,7 @@ export function BotChatTreeGroup({
             onFewer={
               limit > CHATS_TAB_FIRST_WORKERS ? () => onFold(true, CHATS_TAB_FIRST_WORKERS) : null
             }
-            className="py-1 pl-5 text-xs"
+            className="py-1 pl-7 text-xs"
           />
         </div>
       ) : null}

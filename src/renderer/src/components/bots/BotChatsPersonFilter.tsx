@@ -51,7 +51,7 @@ export function BotChatsPersonFilter({
               {on ? (
                 <span
                   aria-hidden
-                  className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-foreground"
+                  className="absolute top-0 right-0 size-1.5 rounded-full bg-foreground ring-1 ring-sidebar"
                 />
               ) : null}
             </Button>

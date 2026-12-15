@@ -88,7 +88,12 @@ export function BotChatRowEnd({
           }}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          <ChevronDown className={cn('size-3.5', !fold.open && '-rotate-90')} />
+          <ChevronDown
+            className={cn(
+              'size-3.5 transition-transform motion-reduce:transition-none',
+              !fold.open && '-rotate-90'
+            )}
+          />
         </Button>
       ) : null}
     </span>

@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 
 type SearchHint = {
+  empty: boolean
   pausedMatches: number
   hasOtherFilters: boolean
   clearSearch: () => void
@@ -45,7 +46,11 @@ export function BotSidebarFilterHint({
     <div
       className={cn(
         'flex shrink-0 gap-x-2 gap-y-1 py-1 text-xs text-muted-foreground',
-        !search ? 'flex-col items-start px-4' : 'flex-wrap items-center px-3'
+        !search
+          ? 'flex-col items-start px-4'
+          : search.empty
+            ? 'flex-col items-center px-3 text-center'
+            : 'flex-wrap items-center px-3'
       )}
     >
       <span className="min-w-0 break-words">
