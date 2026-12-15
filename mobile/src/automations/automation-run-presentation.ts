@@ -12,6 +12,7 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
     dispatched: t('automations.mobile.dispatched', 'Dispatched'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
+    precheck_failed: t('automations.mobile.precheckFailed', 'Precheck failed'),
     skipped_missed: t('automations.mobile.skippedMissedSchedule', 'Skipped · missed schedule'),
     skipped_unavailable: t(
       'automations.mobile.skippedHostUnavailable',
@@ -50,6 +51,9 @@ export function runMatchesOutcome(run: MobileAutomationRun, outcome: string): bo
   }
   if (outcome === 'skipped') {
     return run.status.startsWith('skipped_')
+  }
+  if (outcome === 'dispatch_failed') {
+    return run.status === 'dispatch_failed' || run.status === 'precheck_failed'
   }
   if (outcome === 'active') {
     return ['pending', 'dispatching', 'dispatched'].includes(run.status)

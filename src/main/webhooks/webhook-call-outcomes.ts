@@ -43,6 +43,7 @@ export function settledRunOutcome(run: AutomationRun): WebhookCallOutcome | null
     case 'completed':
       return { state: 'completed', runId: run.id }
     case 'dispatch_failed':
+    case 'precheck_failed':
       return { state: 'failed', runId: run.id, reason }
     case 'skipped_missed':
       return { state: 'missed', runId: run.id }

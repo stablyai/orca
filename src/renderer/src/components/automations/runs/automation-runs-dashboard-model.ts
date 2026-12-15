@@ -1,6 +1,7 @@
-import type {
-  AutomationRun,
-  AutomationRunStatus
+import {
+  isFailedAutomationRunStatus,
+  type AutomationRun,
+  type AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -122,7 +123,7 @@ function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatus
     return status === 'completed'
   }
   if (filter === 'failed') {
-    return status === 'dispatch_failed'
+    return isFailedAutomationRunStatus(status)
   }
   if (filter === 'skipped') {
     return status.startsWith('skipped')
@@ -171,7 +172,7 @@ export function countAutomationRunOutcomes(
       continue
     }
     const successful = entry.run.status === 'completed'
-    const failed = entry.run.status === 'dispatch_failed'
+    const failed = isFailedAutomationRunStatus(entry.run.status)
     if (entry.run.scheduledFor >= weekAgo) {
       counts.successful7d += successful ? 1 : 0
       counts.failed7d += failed ? 1 : 0

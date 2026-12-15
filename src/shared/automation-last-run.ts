@@ -1,5 +1,9 @@
 // Run facts both the desktop and the phone page list automations by; each side words them.
-import type { AutomationRun, AutomationRunStatus } from './automations/history/automation-run'
+import {
+  isFailedAutomationRunStatus,
+  type AutomationRun,
+  type AutomationRunStatus
+} from './automations/history/automation-run'
 
 export type AutomationLastRunTone =
   | 'failed'
@@ -23,7 +27,7 @@ export function indexLatestAutomationRuns<
 }
 
 export function getToneForAutomationRunStatus(status: AutomationRunStatus): AutomationLastRunTone {
-  if (status === 'dispatch_failed') {
+  if (isFailedAutomationRunStatus(status)) {
     return 'failed'
   }
   if (status === 'completed') {

@@ -61,7 +61,7 @@ function skippedBeforeLaunch(run: AutomationRun): boolean {
     run.launchedAt === undefined &&
     !run.terminalPaneKey &&
     !run.terminalSessionId &&
-    getToneForAutomationRunStatus(run.status) === 'skipped'
+    (getToneForAutomationRunStatus(run.status) === 'skipped' || run.status === 'precheck_failed')
   )
 }
 

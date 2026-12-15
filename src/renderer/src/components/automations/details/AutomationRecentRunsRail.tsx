@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import {
   getAutomationRunListedAt,
+  isFailedAutomationRunStatus,
   type AutomationRun
 } from '../../../../../shared/automations/history/automation-run'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -89,7 +90,7 @@ export function AutomationRecentRunsRail({
                         <span
                           className={cn(
                             'ml-1.5',
-                            run.status === 'dispatch_failed'
+                            isFailedAutomationRunStatus(run.status)
                               ? 'text-destructive'
                               : 'text-muted-foreground'
                           )}
