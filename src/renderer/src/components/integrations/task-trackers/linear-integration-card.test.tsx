@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { IntegrationsPane } from '@/components/settings/integrations/IntegrationsPane'
 import { ConnectIntegrationsList } from '@/components/feature-wall/setup/integrations/ConnectIntegrationsList'
 import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store'
 import { LinearIntegrationCard } from './linear-integration-card'
@@ -75,9 +76,7 @@ const rtStatus = {
 
 function seedRemoteEnvironment(): void {
   useAppStore.setState({
-    settings: { activeRuntimeEnvironmentId: null } as ReturnType<
-      typeof useAppStore.getState
-    >['settings'],
+    settings: { ...getDefaultSettings('/test'), activeRuntimeEnvironmentId: null },
     runtimeEnvironments: [
       {
         id: environmentId,
@@ -148,9 +147,7 @@ it('keeps the card mounted when the Host menu crosses between the default host a
   // @ts-expect-error -- happy-dom's window is the global the card reads `window.api` from.
   window.api = { linear: { status: () => new Promise(() => {}) } }
   useAppStore.setState({
-    settings: { activeRuntimeEnvironmentId: null } as ReturnType<
-      typeof useAppStore.getState
-    >['settings']
+    settings: { ...getDefaultSettings('/test'), activeRuntimeEnvironmentId: null }
   })
   const other = {
     target: { kind: 'environment', environmentId: 'host-a' },
