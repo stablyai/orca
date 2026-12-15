@@ -36,14 +36,17 @@ export async function prepareClaudeProfileForLaunch(
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
 export function createAccountRemovalLock() {
   const removals = new Map<string, Promise<void>>()
+  const generations = new Map<string, number>()
   return {
     wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    generation: (accountId: string): number => generations.get(accountId) ?? 0,
     async remove(
       dataRoot: string,
       accountId: string,
       setups: ReadonlyMap<string, Promise<unknown>>,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
+      generations.set(accountId, (generations.get(accountId) ?? 0) + 1)
       const previous = removals.get(accountId)
       const pendingSetup = setups.get(accountId)
       const run = (async () => {
@@ -91,15 +94,22 @@ export async function runClaudeAccountSetup(args: {
   profile: ClaudeProfileDescriptor
   onlyIfExisting: boolean
   waitRemoval: () => Promise<void> | undefined
+  wasCancelled?: () => boolean
   envReady: Promise<unknown>
   runWorker: () => Promise<ClaudeProfileSetupReport>
   invalidateAccountHomes: () => void
 }): Promise<ClaudeProfileSetupReport> {
   await args.waitRemoval()?.catch(() => {})
+  if (args.wasCancelled?.()) {
+    return { outcome: 'refused', surfaces: {}, warnings: [] }
+  }
   if (args.onlyIfExisting && !(await stat(args.profile.home).catch(() => null))?.isDirectory()) {
     return { outcome: 'prepared', surfaces: {}, warnings: [] }
   }
   await args.envReady
+  if (args.wasCancelled?.()) {
+    return { outcome: 'refused', surfaces: {}, warnings: [] }
+  }
   try {
     const report = await args.runWorker()
     if (report.outcome === 'prepared') {

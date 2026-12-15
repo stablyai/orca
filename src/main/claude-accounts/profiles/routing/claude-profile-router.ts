@@ -1,7 +1,8 @@
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
-  claudeHostLaunchPreparation
+  claudeHostLaunchPreparation,
+  claudeHostTerminalEnv
 } from './claude-account-usage-preparation'
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
@@ -10,7 +11,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
 import { ClaudeConfigDirRoutes } from './claude-profile-config-dirs'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -32,7 +32,6 @@ import {
   getSelectedClaudeAccountIdForTarget,
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
-import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 import {
   ClaudeProfileHomesCache,
   isDirectory,
@@ -269,6 +268,8 @@ export class ClaudeProfileRouter {
     onlyIfExisting = false
   ): Promise<ClaudeProfileSetupReport> {
     const { dataRoot, getSettings, runSetup } = this.args
+    const gen = this.removalLock.generation(profile.accountId)
+    const cancelled = (): boolean => this.removalLock.generation(profile.accountId) !== gen
     return this.configDirs.setUpOnce(
       profile.accountId,
       this.setups,
@@ -278,6 +279,7 @@ export class ClaudeProfileRouter {
           profile,
           onlyIfExisting,
           waitRemoval: () => this.removalLock.wait(profile.accountId),
+          wasCancelled: cancelled,
           envReady: this.envReady,
           invalidateAccountHomes: () => this.homesCache.invalidateAccountHomes(),
           runWorker: async () => {
@@ -296,7 +298,10 @@ export class ClaudeProfileRouter {
             })
           }
         }),
-      () => this.setUp(profile, onlyIfExisting),
+      () =>
+        cancelled()
+          ? Promise.resolve({ outcome: 'refused', surfaces: {}, warnings: [] })
+          : this.setUp(profile, onlyIfExisting),
       onlyIfExisting
     )
   }
@@ -307,27 +312,17 @@ export class ClaudeProfileRouter {
 
   /** A broken account selection must not prevent opening a terminal. */
   terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
-    // Pass the pointer without waiting on the guest.
-    if (target?.runtime === 'wsl') {
-      return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }
-    }
-    // Save the user's value so the shell function can restore it on System default.
-    const base = this.configDirs.terminalEnv(this.pointerPath)
-    // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved) {
-      return base
-    }
-    try {
-      this.writePointer()
-      // Refresh without delaying terminal creation.
-      const profile = this.routedProfile()
-      if (profile) {
-        this.setUpInBackground(profile)
-      }
-      return { ...base, ...this.launchEnv() }
-    } catch {
-      return base
-    }
+    return claudeHostTerminalEnv({
+      dataRoot: this.args.dataRoot,
+      pointerPath: this.pointerPath,
+      envResolved: this.envResolved,
+      target,
+      baseEnv: () => this.configDirs.terminalEnv(this.pointerPath),
+      writePointer: () => this.writePointer(),
+      routedProfile: () => this.routedProfile(),
+      setUpInBackground: (profile) => this.setUpInBackground(profile),
+      launchEnv: () => this.launchEnv()
+    })
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {

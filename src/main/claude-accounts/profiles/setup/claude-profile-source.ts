@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   readFile,
   readdir,
@@ -36,37 +36,89 @@ async function orNullWhenAbsent<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export async function readClaudeProfileSource(profileHome: string): Promise<string | null> {
+export type ClaudeProfileSourceRecord = {
+  configDir: string
+  /** SHA-256 digests of regular files copied by Orca from `configDir`. */
+  copiedFiles: Record<string, string>
+}
+
+export async function readClaudeProfileSourceRecord(
+  profileHome: string
+): Promise<ClaudeProfileSourceRecord | null> {
   const text = await orNullWhenAbsent(() => readFile(sourceRecordPath(profileHome), 'utf8'))
   try {
     const record = text === null ? null : parseJsonWithoutByteOrderMark(text)
-    const dir =
-      typeof record === 'object' && record !== null && 'configDir' in record
-        ? record.configDir
-        : undefined
-    return typeof dir === 'string' && dir ? dir : null
+    if (typeof record !== 'object' || record === null || !('configDir' in record)) {
+      return null
+    }
+    const dir = record.configDir
+    if (typeof dir !== 'string' || !dir) {
+      return null
+    }
+    const copiedFiles: Record<string, string> = {}
+    if (
+      'copiedFiles' in record &&
+      typeof record.copiedFiles === 'object' &&
+      record.copiedFiles !== null
+    ) {
+      for (const [name, digest] of Object.entries(record.copiedFiles)) {
+        if (typeof digest === 'string' && digest) {
+          copiedFiles[name] = digest
+        }
+      }
+    }
+    return { configDir: dir, copiedFiles }
   } catch {
     // An unparsable record is rewritten by the next setup.
     return null
   }
 }
 
+export async function readClaudeProfileSource(profileHome: string): Promise<string | null> {
+  return (await readClaudeProfileSourceRecord(profileHome))?.configDir ?? null
+}
+
+function sameCopiedFiles(left: Record<string, string>, right: Record<string, string>): boolean {
+  const keys = Object.keys(left)
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key])
+}
+
 export async function writeClaudeProfileSource(
   profileHome: string,
   source: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  copiedFiles: Record<string, string> = {}
 ): Promise<void> {
-  const recorded = await readClaudeProfileSource(profileHome)
-  if (recorded !== null && sameClaudeProfilePath(recorded, source, platform)) {
+  const recorded = await readClaudeProfileSourceRecord(profileHome)
+  if (
+    recorded !== null &&
+    sameClaudeProfilePath(recorded.configDir, source, platform) &&
+    sameCopiedFiles(recorded.copiedFiles, copiedFiles)
+  ) {
     return
   }
   const target = sourceRecordPath(profileHome)
   const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
+  const payload =
+    Object.keys(copiedFiles).length > 0
+      ? { configDir: resolve(source), copiedFiles }
+      : { configDir: resolve(source) }
   try {
-    await writeFile(staged, `${JSON.stringify({ configDir: resolve(source) })}\n`, { mode: 0o600 })
+    await writeFile(staged, `${JSON.stringify(payload)}\n`, { mode: 0o600 })
     await renameFileWithWindowsRetryAsync(staged, target)
   } finally {
     await rm(staged, { force: true })
+  }
+}
+
+/** True when `source/settings.json` exists and cannot be read or parsed as a JSON object. */
+export async function hasUnreadableClaudeSettings(source: string): Promise<boolean> {
+  try {
+    const text = await readFile(join(source, 'settings.json'), 'utf8')
+    const parsed: unknown = parseJsonWithoutByteOrderMark(text)
+    return typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)
+  } catch (error) {
+    return !isDefinitiveAbsence(error)
   }
 }
 
@@ -107,6 +159,17 @@ async function sameBytes(left: string, right: string | Buffer): Promise<boolean>
   try {
     const other = typeof right === 'string' ? await readFile(right) : right
     return (await readFile(left)).equals(other)
+  } catch {
+    return false
+  }
+}
+
+async function matchesDigest(file: string, expectedDigest: string): Promise<boolean> {
+  try {
+    const digest = createHash('sha256')
+      .update(await readFile(file))
+      .digest('hex')
+    return digest === expectedDigest
   } catch {
     return false
   }
@@ -160,6 +223,7 @@ async function releaseEntry(
   previous: string,
   next: string,
   orcaCopies: Partial<Record<string, Buffer>>,
+  copiedFileDigests: Readonly<Record<string, string>>,
   platform: NodeJS.Platform
 ): Promise<void> {
   const target = join(profileHome, name)
@@ -181,9 +245,12 @@ async function releaseEntry(
     return
   }
   const copy = orcaCopies[name]
+  const expectedDigest = copiedFileDigests[name]
   if (
     !(await lstatIfPresent(join(next, name)).catch(() => undefined)) &&
-    ((await sameBytes(target, old)) || (copy !== undefined && (await sameBytes(target, copy))))
+    ((expectedDigest !== undefined && (await matchesDigest(target, expectedDigest))) ||
+      (await sameBytes(target, old)) ||
+      (copy !== undefined && (await sameBytes(target, copy))))
   ) {
     await unlink(target)
   }
@@ -199,7 +266,8 @@ export async function releaseClaudeProfileSource(
   previous: string,
   next: string,
   orcaCopies: Partial<Record<string, Buffer>> = {},
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  copiedFileDigests: Readonly<Record<string, string>> = {}
 ): Promise<boolean> {
   const names = (await orNullWhenAbsent(() => readdir(profileHome))) ?? []
   let released = true
@@ -209,7 +277,7 @@ export async function releaseClaudeProfileSource(
       continue
     }
     try {
-      await releaseEntry(profileHome, name, previous, next, orcaCopies, platform)
+      await releaseEntry(profileHome, name, previous, next, orcaCopies, copiedFileDigests, platform)
     } catch {
       released = false
     }

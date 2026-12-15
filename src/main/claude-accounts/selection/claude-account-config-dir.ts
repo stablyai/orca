@@ -141,8 +141,48 @@ export function removedClaudeAccountSettingsPatch(
   }
 }
 
+// Per-account save queue: keeps rollbacks isolated from concurrent saves without blocking on sign-in.
+const pendingConfigDirSaves = new Map<string, Promise<unknown>>()
+
+function serializeAccountConfigDirSave<T>(
+  accountId: string | null,
+  operation: () => Promise<T>
+): Promise<T> {
+  const key = accountId ?? ''
+  const previous = pendingConfigDirSaves.get(key)
+  const run = (previous ?? Promise.resolve()).then(operation)
+  const tracked = run
+    .then(
+      () => undefined,
+      () => undefined
+    )
+    .finally(() => {
+      if (pendingConfigDirSaves.get(key) === tracked) {
+        pendingConfigDirSaves.delete(key)
+      }
+    })
+  pendingConfigDirSaves.set(key, tracked)
+  return run
+}
+
 /** null accountId addresses System default; a null dir restores the default folder. */
-export async function saveClaudeConfigDir(
+export function saveClaudeConfigDir(
+  store: ClaudeAccountStore,
+  list: () => ClaudeRateLimitAccountsState,
+  accountId: string | null,
+  dir: string | null,
+  effects?: {
+    rateLimits: ClaudeAccountUsage
+    refreshSystemDefaultUsage: () => void
+    notifyChanged: () => void
+  }
+): Promise<ClaudeRateLimitAccountsState> {
+  return serializeAccountConfigDirSave(accountId, () =>
+    applyClaudeConfigDirSave(store, list, accountId, dir, effects)
+  )
+}
+
+async function applyClaudeConfigDirSave(
   store: ClaudeAccountStore,
   list: () => ClaudeRateLimitAccountsState,
   accountId: string | null,

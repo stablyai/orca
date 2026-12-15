@@ -73,7 +73,8 @@ export function linkClaudeProfileDirectory(
 export function copyClaudeProfileFile(
   source: string,
   target: string,
-  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText
+  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText,
+  onManagedBytes?: (bytes: Buffer) => void
 ): ClaudeProfileSurfaceOutcome {
   let desired: Buffer
   let mode: number
@@ -91,6 +92,7 @@ export function copyClaudeProfileFile(
       return 'user-owned'
     }
     if (readFileSync(target).equals(desired)) {
+      onManagedBytes?.(desired)
       return 'unchanged'
     }
   } catch (error) {
@@ -99,5 +101,6 @@ export function copyClaudeProfileFile(
     }
   }
   writeFileAtomically(target, desired, { mode })
+  onManagedBytes?.(desired)
   return 'synced'
 }

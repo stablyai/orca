@@ -17,6 +17,7 @@ import {
 } from '../../selection/claude-account-selection'
 import { saveClaudeConfigDir } from '../../selection/claude-account-config-dir'
 import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { checkClaudeConfigFolder } from '../claude-config-folder'
 import { describeClaudeProfile } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from '../setup/claude-profile-setup'
 import { ClaudeProfileRouter } from './claude-profile-router'
@@ -148,7 +149,7 @@ describe('Managed account config folder', () => {
     const accountHome = router.accountHome('acct')
     mkdirSync(accountHome, { recursive: true })
     const linked = join(root!, 'home', 'link-to-account')
-    symlinkSync(accountHome, linked)
+    symlinkSync(accountHome, linked, process.platform === 'win32' ? 'junction' : 'dir')
     expect(await router.configDirs.overlapsAccountFolders(linked)).toBe(true)
     expect(await router.configDirs.overlapsAccountFolders(join(root!, 'home'))).toBe(false)
   })
@@ -180,6 +181,13 @@ describe('Managed account config folder', () => {
         await expect(saveClaudeConfigDir(store, list, 'acct', locked)).rejects.toThrow(
           "Can't read folder"
         )
+        // Mode 0400 allows listing entries but blocks traversal to settings.json.
+        chmodSync(locked, 0o400)
+        await expect(saveClaudeConfigDir(store, list, 'acct', locked)).rejects.toThrow(
+          "Can't read folder"
+        )
+        chmodSync(locked, 0o500)
+        expect(await checkClaudeConfigFolder(locked)).toBeNull()
       } finally {
         chmodSync(locked, 0o700)
       }
@@ -275,5 +283,59 @@ describe('Managed account config folder', () => {
     expect(store.getSettings().claudeConfigDirs).toEqual({ systemDefault: work, accounts: {} })
     await router.repointAccount('acct')
     expect(existsSync(router.accountHome('acct'))).toBe(false)
+  })
+
+  it('cancels a launch setup queued behind repointAccount when account removal starts', async () => {
+    let workerCalls = 0
+    const repointStarted = Promise.withResolvers<void>()
+    const finishRepoint = Promise.withResolvers<void>()
+    const { router } = managedRouter(async () => {
+      workerCalls++
+      if (workerCalls === 1) {
+        repointStarted.resolve()
+        await finishRepoint.promise
+      }
+      return { outcome: 'prepared' as const, surfaces: {}, warnings: [] }
+    })
+    mkdirSync(router.accountHome('acct'), { recursive: true })
+
+    const repoint = router.repointAccount('acct')
+    await repointStarted.promise
+    // Queue a full launch setup (`onlyIfExisting=false`) behind the running repoint setup.
+    const queuedLaunch = router.prepareAccount('acct').catch(() => null)
+    const removal = router.removeAccount('acct')
+    finishRepoint.resolve()
+    await Promise.all([repoint, queuedLaunch, removal])
+
+    expect(workerCalls).toBe(1)
+    expect(existsSync(router.accountHome('acct'))).toBe(false)
+  })
+
+  it('serializes concurrent saves for the same account so two failures restore the original folder', async () => {
+    const firstSetupStarted = Promise.withResolvers<void>()
+    const finishFirstSetup = Promise.withResolvers<void>()
+    let calls = 0
+    const { router, store, home, work, personal } = managedRouter(async () => {
+      calls++
+      if (calls === 1) {
+        firstSetupStarted.resolve()
+        await finishFirstSetup.promise
+      }
+      return { outcome: 'refused' as const, surfaces: {}, warnings: [] }
+    })
+    const third = join(home, '.claude-third')
+    mkdirSync(third, { recursive: true })
+    mkdirSync(router.accountHome('acct'), { recursive: true })
+    installClaudeProfileRouter(router)
+    const list = () => ({ accounts: [], activeAccountId: null })
+
+    const saveB = saveClaudeConfigDir(store, list, 'acct', personal)
+    await firstSetupStarted.promise
+    const saveC = saveClaudeConfigDir(store, list, 'acct', third)
+    finishFirstSetup.resolve()
+
+    await expect(saveB).rejects.toThrow()
+    await expect(saveC).rejects.toThrow()
+    expect(store.getSettings().claudeConfigDirs).toEqual({ accounts: { acct: work } })
   })
 })

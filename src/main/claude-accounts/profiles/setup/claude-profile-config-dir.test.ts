@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { describeClaudeProfile } from '../claude-profile-paths'
+import { shareClaudeProfileHistory } from './claude-profile-history'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import {
   readClaudeProfileSource,
@@ -126,6 +127,66 @@ describe('Claude account config folder', () => {
     expect(existsSync(join(home, 'history.jsonl'))).toBe(false)
     expect(existsSync(join(home, 'history.jsonl.orca-profile-link'))).toBe(false)
     expect(readFileSync(join(work, 'history.jsonl'), 'utf8')).toBe('work prompt\n')
+
+    // Also releases the hardlink when the old folder was already deleted (no stale conflict left).
+    linkSync(join(work, 'history.jsonl'), join(home, 'history.jsonl'))
+    writeFileSync(join(home, 'history.jsonl.orca-profile-link'), `${linked.dev}:${linked.ino}\n`)
+    rmSync(work, { recursive: true, force: true })
+    expect(await releaseClaudeProfileSource(home, work, personal)).toBe(true)
+    expect(existsSync(join(home, 'history.jsonl'))).toBe(false)
+    expect(existsSync(join(home, 'history.jsonl.orca-profile-link'))).toBe(false)
+  })
+
+  it('drops copied files from a custom folder even after the old folder edited or deleted them', async () => {
+    const { userHome, personal, home, setUp } = fixture()
+    const customA = join(userHome, '.claude-a')
+    mkdirSync(customA, { recursive: true })
+    writeFileSync(join(customA, 'CLAUDE.md'), 'memory v1\n')
+    writeFileSync(join(customA, 'keybindings.json'), '{"v":1}\n')
+    writeFileSync(join(customA, 'custom-note.txt'), 'original\n')
+    expect((await setUp(customA)).outcome).toBe('prepared')
+    expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toBe('memory v1\n')
+
+    // Old folder changes before switching; user also customizes custom-note.txt inside the profile.
+    writeFileSync(join(customA, 'CLAUDE.md'), 'memory v2\n')
+    rmSync(join(customA, 'keybindings.json'))
+    writeFileSync(join(home, 'custom-note.txt'), 'account-specific\n')
+
+    expect((await setUp(personal)).outcome).toBe('prepared')
+    expect(existsSync(join(home, 'CLAUDE.md'))).toBe(false)
+    expect(existsSync(join(home, 'keybindings.json'))).toBe(false)
+    expect(readFileSync(join(home, 'custom-note.txt'), 'utf8')).toBe('account-specific\n')
+  })
+
+  it('refuses a folder switch when the new folder has malformed settings.json and keeps the old source', async () => {
+    const { work, personal, home, setUp } = fixture()
+    expect((await setUp(work)).outcome).toBe('prepared')
+    writeFileSync(join(personal, 'settings.json'), '{not-valid-json')
+
+    const report = await setUp(personal)
+    expect(report.outcome).toBe('refused')
+    expect(report.surfaces['settings.json']).toBe('failed')
+    expect(await readClaudeProfileSource(home)).toBe(work)
+    expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
+    expect(JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8'))).toEqual({
+      model: 'work',
+      theme: 'dark'
+    })
+  })
+
+  it('does not recreate a disappeared chosen folder during history setup', async () => {
+    const { userHome, home } = fixture()
+    const missing = join(userHome, '.claude-gone')
+    mkdirSync(home, { recursive: true })
+    await expect(
+      shareClaudeProfileHistory({
+        profileHome: home,
+        userHome,
+        userConfigDir: missing,
+        createDefaultHome: false
+      })
+    ).rejects.toThrow(`Folder not found: ${missing}`)
+    expect(existsSync(missing)).toBe(false)
   })
 
   it('matches Windows junction paths regardless of casing or \\\\?\\ prefix', () => {

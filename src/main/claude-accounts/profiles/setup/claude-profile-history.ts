@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import '../../../filesystem/atomic-file-publication'
 import { mergeDirectoryIntoLink } from '../../../filesystem/merged-directory-link'
 import { resolveClaudeDefaultHome } from '../claude-profile-paths'
+import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import {
+  ClaudeProfileSurfaceError,
   createClaudeProfileReport,
   runClaudeProfileSurface,
   warnClaudeProfile,
@@ -47,12 +49,24 @@ export async function shareClaudeProfileHistory(args: {
   userHome: string
   /** The user's own CLAUDE_CONFIG_DIR; `~/.claude` when unset. */
   userConfigDir?: string
+  /** False for user-chosen folders so a disappeared folder is never recreated empty. */
+  createDefaultHome?: boolean
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileReport> {
   const report = createClaudeProfileReport()
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
-  mkdirSync(defaultHome, { recursive: true, mode: 0o700 })
+  if (args.createDefaultHome ?? true) {
+    mkdirSync(defaultHome, { recursive: true, mode: 0o700 })
+  } else {
+    const problem = await checkClaudeConfigFolder(defaultHome)
+    if (problem) {
+      throw new ClaudeProfileSurfaceError(
+        'unreadable',
+        claudeConfigFolderProblemMessage(defaultHome, problem)
+      )
+    }
+  }
   for (const name of CLAUDE_PROFILE_HISTORY_DIRS) {
     await runClaudeProfileSurface(report, name, () =>
       mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)

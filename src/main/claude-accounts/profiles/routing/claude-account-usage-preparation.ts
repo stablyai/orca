@@ -15,6 +15,8 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
+import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 
 /** Non-blocking mismatch check for active rate-limit fetches. */
 export async function isClaudeAccountFolderMismatchedAsync(
@@ -124,5 +126,36 @@ export function claudeHostLaunchPreparation(
       runtime: 'host',
       wslDistro: null
     }
+  }
+}
+
+/** A broken account selection must not prevent opening a terminal. */
+export function claudeHostTerminalEnv(args: {
+  dataRoot: string
+  pointerPath: string
+  envResolved: boolean
+  target?: ClaudeAccountSelectionTarget
+  baseEnv: () => ClaudeEnvPatch
+  writePointer: () => boolean
+  routedProfile: () => ClaudeProfileDescriptor | null
+  setUpInBackground: (profile: ClaudeProfileDescriptor) => void
+  launchEnv: () => ClaudeEnvPatch
+}): ClaudeEnvPatch {
+  if (args.target?.runtime === 'wsl') {
+    return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(args.dataRoot)}` }
+  }
+  const base = args.baseEnv()
+  if (!args.envResolved) {
+    return base
+  }
+  try {
+    args.writePointer()
+    const profile = args.routedProfile()
+    if (profile) {
+      args.setUpInBackground(profile)
+    }
+    return { ...base, ...args.launchEnv() }
+  } catch {
+    return base
   }
 }

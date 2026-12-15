@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -184,6 +184,8 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** Filled with SHA-256 digests of regular files Orca copied, so folder switches drop stale copies. */
+  copiedFiles?: Record<string, string>
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -215,9 +217,19 @@ export async function provisionClaudeProfile(args: {
       if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
+      const recordCopy = args.copiedFiles
+        ? (bytes: Buffer) => {
+            args.copiedFiles![name] = createHash('sha256').update(bytes).digest('hex')
+          }
+        : undefined
       return name === 'CLAUDE.md' && imported
-        ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
-        : copyClaudeProfileFile(source, target)
+        ? copyClaudeProfileFile(
+            source,
+            target,
+            () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT),
+            recordCopy
+          )
+        : copyClaudeProfileFile(source, target, undefined, recordCopy)
     })
   }
   await runClaudeProfileSurface(report, 'settings.json', () =>
