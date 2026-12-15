@@ -2292,6 +2292,15 @@
         "role": {
           "generalPurpose": "一般用途"
         }
+      },
+      "botContext": {
+        "soul": "已套用更新後的靈魂",
+        "memory": "記憶已在此聊天之外被編輯"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 項變更",
+        "changes_other": "{{count}} 項變更",
+        "tidiedMemory": "已整理記憶"
       }
     },
     "hostOfflineBanner": {

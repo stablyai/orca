@@ -103,7 +103,8 @@ export function classifyMainBuildModule(
   if (
     sets.workerCoreIds.has(id) ||
     normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
-    normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts')
+    normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts') ||
+    normalizedId.endsWith('/src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts')
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-core`
   }
@@ -154,14 +155,23 @@ export function classifyMainBuildModule(
       ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
-  // The daemon's shared helpers are Zod-free even for light workers. The build guard enforces it.
-  if (sets.daemonIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))) {
+  // The daemon's shared helpers (and backend bootstrap's Zod-free lock deps) stay Zod-free.
+  if (
+    (sets.daemonIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))) ||
+    (sets.backendStaticIds.has(id) && sets.zodFreeWorkerIds.has(id))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
-  if (sets.zodLightWorkerIds.has(id) && sets.cliIds.has(id)) {
+  if (
+    sets.cliIds.has(id) &&
+    (sets.zodLightWorkerIds.has(id) ||
+      (sets.backendStaticIds.has(id) &&
+        !sets.daemonIds.has(id) &&
+        !sets.zodIsolatedWorkerIds.has(id)))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
   }
   if (sets.zodLightWorkerIds.has(id)) {
