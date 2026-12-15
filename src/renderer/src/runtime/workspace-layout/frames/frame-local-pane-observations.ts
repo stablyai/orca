@@ -46,6 +46,19 @@ function carryHistory(previous: Staged | undefined, current: PublishedPaneBindin
   return history
 }
 
+// Merge confirmed history only at flush so discarded deltas cannot mutate it.
+function withDeferred(previous: Staged | undefined, pane: Staged): Staged {
+  const history = carryHistory(previous, pane) ?? previous?.superseded
+  if (!history || !pane.ptyId) {
+    return pane
+  }
+  for (const [id, generation] of pane.superseded ?? []) {
+    history.set(id, generation)
+  }
+  history.delete(pane.ptyId)
+  return { ...pane, superseded: history }
+}
+
 export function noteLocalRecord(
   ws: LocalWorkspace,
   change: Exclude<WorkspaceLayoutRecordChange, { change: 'removed' }>
@@ -80,8 +93,7 @@ export function noteLocalRecord(
     ws.dirty.delete(id)
   }
   for (const binding of change.bindings?.set ?? []) {
-    const prev = ws.dirty.get(binding.leafId) ?? ws.deferred.get(binding.leafId)
-    ws.deferred.delete(binding.leafId)
+    const prev = ws.dirty.get(binding.leafId)
     const generation = ws.leaves.get(binding.leafId)?.last?.generation
     if (
       !binding.ptyId ||
@@ -89,6 +101,7 @@ export function noteLocalRecord(
       binding.ptyGeneration === undefined ||
       (generation !== undefined && binding.ptyGeneration <= generation)
     ) {
+      ws.deferred.delete(binding.leafId)
       ws.dirty.delete(binding.leafId)
     } else {
       const superseded = carryHistory(prev, binding) ?? prev?.superseded
@@ -102,9 +115,8 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
     const ws = observed.get(key)
     if (ws?.deferred.size) {
       for (const [id, binding] of ws.deferred) {
-        ws.dirty.set(id, binding)
+        ws.dirty.set(id, ws.dirty.get(id) ?? { ...binding, superseded: undefined })
       }
-      ws.deferred.clear()
     }
   }
   function observe(
@@ -154,7 +166,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
           const next = new Map<string, number>()
           if (rowPtyId && rowPtyId !== last?.ptyId) {
             const rowGen = history.get(rowPtyId)
-            if (rowGen !== undefined) {
+            if (rowGen !== undefined && rowGen < ptyGeneration) {
               next.set(rowPtyId, rowGen)
             }
           }
@@ -164,7 +176,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
                 continue
               }
               const gen = history.get(id)
-              if (gen !== undefined) {
+              if (gen !== undefined && gen < ptyGeneration) {
                 next.set(id, gen)
                 if (next.size === eligible) {
                   break
@@ -208,7 +220,9 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         for (const [id, binding] of prev.dirty) {
           const leaf = prev.leaves.get(id)
           if (leaf) {
-            update(key, prev, leaf, binding)
+            const pane = withDeferred(prev.deferred.get(id), binding)
+            prev.deferred.delete(id)
+            update(key, prev, leaf, pane)
           }
         }
         prev.dirty.clear()
@@ -246,11 +260,11 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
           const survives = old?.owner.entityId === entityId
           const leaf = { owner, last: survives ? old.last : undefined }
           ws.leaves.set(pane.leafId, leaf)
-          const staged = survives
-            ? (prev?.dirty.get(pane.leafId) ?? prev?.deferred.get(pane.leafId))
-            : undefined
-          const superseded = carryHistory(staged, pane)
-          update(key, ws, leaf, superseded ? { ...pane, superseded } : pane)
+          const dirty = survives && prev?.dirty.get(pane.leafId)
+          const superseded = dirty ? carryHistory(dirty, pane) : undefined
+          const staged = superseded ? { ...pane, superseded } : pane
+          const deferred = survives ? prev?.deferred.get(pane.leafId) : undefined
+          update(key, ws, leaf, withDeferred(deferred, staged))
         }
       }
       observed.set(key, ws)

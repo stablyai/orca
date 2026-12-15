@@ -247,7 +247,6 @@ export function createLocalPaneRetirementTracker() {
   function clearPending(): void {
     for (const ws of observed.values()) {
       ws.dirty.clear()
-      ws.deferred.clear()
       ws.rebuild = true
     }
   }

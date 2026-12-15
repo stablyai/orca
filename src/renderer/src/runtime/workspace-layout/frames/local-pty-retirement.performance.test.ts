@@ -8,18 +8,17 @@ import {
   measureAlignedRetirement
 } from './local-pty-retirement-performance.test-fixture'
 import { LEAF_A, TAB_ID, setupLocal } from './local-pty-retirement.test-fixture'
-
 it('publishes local replacement and retirement in one store write', async () => {
   const { store, init, bind } = setupLocal([{ leafId: LEAF_A, ptyId: 'old', ptyGeneration: 1 }])
   await init()
   store.getState().updateTabPtyId(TAB_ID, 'old')
-  let writes = 0
-  const unsubscribe = store.subscribe(() => {
-    writes++
+  const writes: unknown[] = []
+  const unsubscribe = store.subscribe(({ terminalLayoutsByTabId, ptyIdsByTabId }) => {
+    writes.push([terminalLayoutsByTabId[TAB_ID]?.ptyIdsByLeafId?.[LEAF_A], ptyIdsByTabId[TAB_ID]])
   })
   try {
     await bind(2, [{ leafId: LEAF_A, ptyId: 'new', ptyGeneration: 2 }])
-    expect(writes).toBe(1)
+    expect(writes).toEqual([['new', []]])
   } finally {
     unsubscribe()
   }
@@ -39,7 +38,6 @@ it.each([750, 7500])('bounds release candidates after %i held flushes', (count) 
   tracker.released('hot')
   expect(flush({}).retired?.get('hot')?.get('tab-0')?.ids.length).toBe(1)
 })
-
 it('checks one changed leaf and skips title, editor, status and repeated bindings', () => {
   for (const [width, depth] of [
     [20, 2],
@@ -53,16 +51,14 @@ it('checks one changed leaf and skips title, editor, status and repeated binding
     const tree = { tabId: 'tab-0', root: structuredClone(root), panes: titles }
     expect(flush({ paneTrees: { set: [tree] } }).visits).toBe(0)
     expect(flush({ editorDrafts: { removed: ['a'] } }).visits).toBe(0)
-    expect(
-      flush({ bindings: { set: [{ leafId: replacement.leafId, status: 'starting' }] } }).visits
-    ).toBe(0)
+    const starting = { leafId: replacement.leafId, status: 'starting' as const }
+    expect(flush({ bindings: { set: [starting] } }).visits).toBe(0)
     const changed = flush({ bindings: { set: [replacement] } })
     expect(changed.visits).toBe(1)
     expect(changed.retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0'])
     expect(flush({ bindings: { set: [replacement] } }).visits).toBe(0)
   }
 })
-
 it('targets one retired tab and leaves adopted bindings untouched', () => {
   for (const width of [20, 200]) {
     const { flush, tabs } = seed(width, 2)
@@ -281,7 +277,6 @@ it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) 
     }
   }
 })
-
 it('drops closed held tabs and defers the surviving tab until release without another frame', () => {
   for (const width of [20, 200]) {
     const { tracker, layout, tabs, cache, holds, state } = seed(width * 2, 1)
@@ -291,9 +286,7 @@ it('drops closed held tabs and defers the surviving tab until release without an
       layout.tabs[0]!.terminal!.panes = [replacement]
       tracker.noteFrame({ type: 'workspace', key: 'hot', layout })
       expect(tracker.observe(cache, ['hot'], holds, state)).toBeUndefined()
-      for (const end of release.slice(width)) {
-        end()
-      }
+      release.slice(width).forEach((end) => end())
       expect(tracker.leafCount('hot')).toBe(width)
       release[0]!()
       tracker.released('hot')
@@ -301,9 +294,7 @@ it('drops closed held tabs and defers the surviving tab until release without an
       expect(retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0'])
       expect(tracker.leafCount('hot')).toBe(width)
     } finally {
-      for (const end of release) {
-        end()
-      }
+      release.forEach((end) => end())
     }
   }
 })

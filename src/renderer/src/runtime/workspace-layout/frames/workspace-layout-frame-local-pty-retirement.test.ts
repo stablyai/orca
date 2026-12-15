@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
@@ -73,7 +73,6 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     expect(ptyIds).toEqual(['pty-new'])
     expect(ptyIds.some((id) => !Object.values(bindings).includes(id))).toBe(false)
   })
-
   it('retires across gapped unbound/starting frames and on workspace-rebuild and forced full-rebuild paths', async () => {
     const { store, check, emit, records, bind, init } = setupLocal([pane('pty-1', 1)])
     await init()
@@ -104,16 +103,13 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
       type: 'workspace',
       key: WT,
       seq: 6,
-      layout: makeLayout(WT, [pane('pty-4', 5)], {
-        color: '#ff0000'
-      })
+      layout: makeLayout(WT, [pane('pty-4', 5)], { color: '#ff0000' })
     })
     expect(check.fullBuilt).toContain(WT)
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual([])
     expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBeNull()
     expect(check.failures).toEqual([])
   })
-
   it('preserves a newer local optimistic bind B across a still-A frame and subsequent echo B, plus unrelated local ids', async () => {
     const { store, check, records, bind, init } = setupLocal([pane('pty-a', 1)])
     await init()
@@ -143,7 +139,6 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe('pty-local-extra')
     expect(check.failures).toEqual([])
   })
-
   it('keeps live split siblings, falls back tab.ptyId to survivor, and preserves swapped or moved ids across sibling leaves', async () => {
     const { store, check, bind, init } = setupLocal(
       [pane('pty-a', 1), { leafId: LEAF_B, ptyId: 'pty-b', ptyGeneration: 1 }],
@@ -169,7 +164,6 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe('pty-a2')
     expect(check.failures).toEqual([])
   })
-
   it('defers retirement for held tabs until redraw on release', async () => {
     const { store, check, bind, init } = setupLocal([pane('pty-old', 1)])
     await init()
@@ -193,7 +187,6 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
       releasePaneTree()
     }
   })
-
   it.each(['plain', 'reorder', 'held'])('retires both attached predecessors (%s)', async (mode) => {
     const { store, emit, bind, records } = setupLocal([])
     const layout = makeLayout(WT, [pane('a', 1)])
@@ -227,20 +220,30 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     await bind(2, [pane('b', 2)])
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual([])
   })
-  it.each(['epoch-1', 'epoch-2'])(
-    'compares resubscription history only within the same epoch (%s)',
-    async (epoch) => {
-      const { store, init, status, emit } = setupLocal([pane('a', 1)])
-      await init()
-      store.getState().updateTabPtyId(TAB_ID, 'a')
-      status({ state: 'lost' })
-      status({ state: 'connecting' })
-      const layout = makeLayout(WT, [pane('b', 2)])
-      await emit({ type: 'snapshot', epoch, seq: 2, workspaces: [{ key: WT, layout }] })
-      expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(epoch === 'epoch-1' ? [] : ['a'])
+  it.each([
+    ['epoch-1', false, []],
+    ['epoch-2', false, ['a']],
+    ['epoch-1', true, []],
+    ['epoch-2', true, ['a', 'b']]
+  ] as const)('resubscribes in %s with held=%s', async (epoch, held, expected) => {
+    const { store, init, status, emit, bind } = setupLocal([pane('a', 1)])
+    await init()
+    store.getState().updateTabPtyId(TAB_ID, 'a')
+    const release = held ? holdTabPaneTree(TAB_ID) : undefined
+    if (release) {
+      onTestFinished(release)
+      store.getState().updateTabPtyId(TAB_ID, 'b')
+      await bind(2, [pane('b', 2)])
+      await bind(3, [pane('c', 3)])
     }
-  )
-
+    status({ state: 'lost' })
+    status({ state: 'connecting' })
+    const layout = makeLayout(WT, [held ? pane('c', 3) : pane('b', 2)])
+    await emit({ type: 'snapshot', epoch, seq: held ? 4 : 2, workspaces: [{ key: WT, layout }] })
+    release?.()
+    await flushMicrotasks()
+    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(expected)
+  })
   it('handles same-id generation bump, missing generation, sleeping pane, epoch/release reset, and leaves paired projection unchanged', async () => {
     const { store, check, sync, emit, bind, init } = setupLocal([pane('pty-a', 1)])
     await init()
@@ -257,13 +260,9 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
     await bind(5, [{ leafId: LEAF_A, ptyId: 'pty-sleep', status: 'sleeping', ptyGeneration: 3 }])
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
-    const next = makeLayout(WT, [pane('pty-epoch2', 4)])
-    await emit({
-      type: 'snapshot',
-      epoch: 'epoch-2',
-      seq: 1,
-      workspaces: [{ key: WT, layout: next }]
-    })
+    const layout2 = makeLayout(WT, [pane('pty-epoch2', 4)])
+    const workspaces = [{ key: WT, layout: layout2 }]
+    await emit({ type: 'snapshot', epoch: 'epoch-2', seq: 1, workspaces })
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
     store.getState().updateTabPtyId(TAB_ID, 'pty-epoch2', 'pty-a')
     await bind(1, [pane('pty-epoch3', 5)], 'epoch-3')
