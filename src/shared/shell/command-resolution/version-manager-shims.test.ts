@@ -519,4 +519,49 @@ describe.skipIf(process.platform === 'win32')('version-manager-shims', () => {
     // codex active in mise, claude inactive in mise, aider fails open when asdf binary is missing.
     expect([...found].sort()).toEqual(['aider', 'codex'])
   })
+
+  it('answers every WSL shim from one slow batch without probe slots timing out', async () => {
+    vi.useFakeTimers()
+    try {
+      const names = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']
+      const mockRunWsl = vi.mocked(runWslProcess)
+      mockRunWsl.mockReset()
+      mockRunWsl
+        .mockResolvedValueOnce({
+          code: 0,
+          timedOut: false,
+          environmentResolved: true,
+          stderr: '',
+          stdout: [
+            '__ORCA_AGENT_ENV__HOME=/home/wsl',
+            '__ORCA_AGENT_ENV__PATH=/home/wsl/.asdf/shims:/usr/bin',
+            ...names.map((n) => `__ORCA_AGENT_PATH__${n}\t/home/wsl/.asdf/shims/${n}`)
+          ].join('\n')
+        })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) =>
+              setTimeout(
+                () =>
+                  resolve({
+                    code: 0,
+                    timedOut: false,
+                    environmentResolved: true,
+                    stderr: '',
+                    stdout: names
+                      .map((_, i) => `__ORCA_SHIM_RES__${i}\t126\tNo version is set`)
+                      .join('\n')
+                  }),
+                3_000
+              )
+            )
+        )
+      const found = detectWslCommandsOnPath({ distro: 'Ubuntu' }, names)
+      await vi.advanceTimersByTimeAsync(3_100)
+      expect([...(await found)]).toEqual([])
+      expect(mockRunWsl).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

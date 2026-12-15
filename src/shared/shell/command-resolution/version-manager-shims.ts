@@ -45,6 +45,9 @@ let active = 0
 const waiters: (() => void)[] = []
 // Expire rather than drop: passive (cached-only) reads keep the last verdict until a real probe replaces it.
 export const clearVersionManagerShimCache = (): void => buckets.forEach((b) => (b.expiresAt = 0))
+const batchRunners = new WeakSet<ShimProbeRunner>()
+/** Mark a runner that answers from one shared batch, not a process, so it takes no probe slot. */
+export const batchShimRunner = (runner: ShimProbeRunner) => (batchRunners.add(runner), runner)
 const isBad = (res: Awaited<ReturnType<ShimProbeRunner>> | null): res is null =>
   !res || res.timedOut || Boolean(res.outputTruncated)
 const defaultRunner: ShimProbeRunner = async (spec) =>
@@ -59,6 +62,11 @@ async function runBoundedProbe(
   deadline: number
 ) {
   const timedOut = { code: null, stdout: '', stderr: '', timedOut: true }
+  if (batchRunners.has(runner)) {
+    return runner({ ...spec, timeoutMs: deadline - Date.now(), maxOutputBytes: 65_536 }).catch(
+      () => null
+    )
+  }
   if (active >= 4) {
     const left = deadline - Date.now()
     const ok =
