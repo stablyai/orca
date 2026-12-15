@@ -212,6 +212,10 @@ describe('buildUsageWindowTrend', () => {
     // The new account's line starts at its first reading.
     expect(valueAt(resetMs, 'new')).toBeUndefined()
     expect(valueAt(NOW_MS - DAY_MS, 'new')).toBe(2)
+    // Pooled starts only once both accounts have a reading, carrying the old account's 10% forward.
+    const pooledAt = (tMs: number) => weekly.samples.find((s) => s.tMs === tMs)?.pooled
+    expect(pooledAt(resetMs)).toBeNull()
+    expect(pooledAt(NOW_MS - DAY_MS)).toBe(6)
     // Pace keeps its own buckets: 7 days for a weekly window, the current 5h window otherwise.
     expect(weekly.paceBuckets[0]?.startMs).toBe(NOW_MS - 7 * DAY_MS)
     expect(weekly.paceBuckets.at(-1)?.endMs).toBe(NOW_MS)
