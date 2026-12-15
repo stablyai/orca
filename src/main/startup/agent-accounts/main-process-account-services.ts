@@ -104,7 +104,10 @@ export async function initializeMainProcessAccountServices(
       await store.updateSettingsAndFlush({ searchShortcutOptIn: choice })
     },
     getSearchShortcutPluginOwners: () =>
-      toSearchShortcutPluginOwners(core.pluginService?.contentPacks.commands.list() ?? [])
+      toSearchShortcutPluginOwners(
+        core.pluginService?.contentPacks.commands.list() ?? [],
+        areFloatingWorkspaceShortcutsActive(store.getSettings())
+      )
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
   browserManager.setSettingsResolver(() => ({
