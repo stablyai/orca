@@ -4,7 +4,8 @@ import { hostBotsKey } from './host-bots-read'
 import { botFailureMessage } from './bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
+import { MobileBotGroupReader } from './MobileBotGroupTurns'
+import { useMobileBotGroupSessions } from './use-mobile-bot-group-sessions'
 import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
 import { ChevronLeft, Ellipsis } from 'lucide-react-native'
@@ -128,7 +129,7 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
+  const composer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
   const stop = async (botId?: string) => {
     try {
@@ -257,7 +258,7 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
+          <MobileBotGroupApprovalDock {...{ group, bots, sessions, composer, connected }} />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"

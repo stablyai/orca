@@ -8,9 +8,12 @@ import {
 } from '../../../../shared/bots/bot-group'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
+import { nativeChatWorkerApprovalParty } from '../native-chat/worker-approvals/NativeChatWorkerApprovals'
+import { useNativeChatPinnedWorkerApprovals } from '../native-chat/worker-approvals/native-chat-worker-approval-feed'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  workerApprovals: ReturnType<typeof useNativeChatPinnedWorkerApprovals>
 }
 
 export function useBotGroupSessions(): {
@@ -88,6 +91,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     isVisible: visible,
     queueFollowUps: true
   })
+  const workerApprovals = useNativeChatPinnedWorkerApprovals(
+    target,
+    nativeChatWorkerApprovalParty(turn)
+  )
   const turnAnchors = useMemo(
     () => structuredAgentTurnAnchors(controller.journalItems, controller.submissions),
     [controller.journalItems, controller.submissions]
@@ -119,7 +126,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
-  const session = useMemo(() => ({ ...controller, groupTurnItems: journal }), [controller, journal])
+  const session = useMemo(
+    () => ({ ...controller, groupTurnItems: journal, workerApprovals }),
+    [controller, journal, workerApprovals]
+  )
   useEffect(() => {
     report(turn.sessionId, session)
   }, [turn.sessionId, report, session])

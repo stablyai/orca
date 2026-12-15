@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -22,6 +22,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileStructuredAgentSession } from '../session/native-chat/agent-session/use-mobile-structured-agent-session'
+import { useMobileWorkerApprovals } from '../session/native-chat/input/prompts/use-mobile-worker-approvals'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -59,24 +60,7 @@ const NO_ITEMS: AgentJournalRenderItem[] = []
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
-}
-
-export function useMobileBotGroupSessions() {
-  const [sessions, setSessions] = useState<ReadonlyMap<string, MobileBotGroupSession>>(new Map())
-  const report = useCallback(
-    (id: string, session: MobileBotGroupSession | null) =>
-      setSessions((previous) => {
-        const next = new Map(previous)
-        if (session) {
-          next.set(id, session)
-        } else {
-          next.delete(id)
-        }
-        return next
-      }),
-    []
-  )
-  return { sessions, report }
+  workerApprovals: Pick<ReturnType<typeof useMobileWorkerApprovals>, 'open' | 'answer'>
 }
 const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
 
@@ -112,6 +96,12 @@ export const MobileBotGroupReader = memo(function Reader({
     hostSupport: support,
     onSendError: onError
   })
+  const { open, answer } = useMobileWorkerApprovals({
+    client,
+    connState: visible && connected ? 'connected' : 'disconnected',
+    sessionId: turn.sessionId,
+    onAnswerError: onError
+  })
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
   const groupTurnItems = useMemo(
     () => indexJournal(session.journal, turn.operationIds),
@@ -143,7 +133,10 @@ export const MobileBotGroupReader = memo(function Reader({
     groupTurnItems,
     session.journal
   ])
-  const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
+  const view = useMemo(
+    () => ({ ...session, groupTurnItems, workerApprovals: { open, answer } }),
+    [session, groupTurnItems, open, answer]
+  )
   useEffect(() => {
     report(turn.sessionId, view)
   }, [turn.sessionId, view, report])

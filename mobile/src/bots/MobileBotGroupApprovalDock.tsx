@@ -5,6 +5,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { MobileNativeChatPromptStrip } from '../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
+import { useMobileNativeChatWorkerApprovalSlot } from '../session/native-chat/input/prompts/MobileNativeChatWorkerApproval'
 import { useMobileComposerFocused } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileNativeChatDraftHasText } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import {
@@ -23,15 +24,22 @@ export function MobileBotGroupApprovalDock({
   group,
   bots,
   sessions,
-  composer
+  composer,
+  connected = true
 }: {
   group: Pick<BotGroup, 'members'>
   bots: readonly Pick<PhoneBot, 'id' | 'name'>[]
+  connected?: boolean
   sessions: ReadonlyMap<
     string,
     Pick<
       MobileBotGroupSession,
-      'permission' | 'question' | 'respondPermission' | 'respondQuestion' | 'cancelPrompt'
+      | 'permission'
+      | 'question'
+      | 'respondPermission'
+      | 'respondQuestion'
+      | 'cancelPrompt'
+      | 'workerApprovals'
     >
   >
   composer?: {
@@ -69,8 +77,29 @@ export function MobileBotGroupApprovalDock({
     activePrompt?.id ?? null,
     composerFocused || composerHasDraft || composerBusy
   )
+  const workerSources = group.members.flatMap(({ sessionId }) => {
+    const source = sessions.get(sessionId)?.workerApprovals
+    return source ? [source] : []
+  })
+  const open = workerSources
+    .flatMap((source) => source.open)
+    .sort((a, b) => (a.askedAt ?? a.at).localeCompare(b.askedAt ?? b.at))
+  const worker = useMobileNativeChatWorkerApprovalSlot(
+    connected
+      ? {
+          open,
+          receipts: [],
+          answer: (entry, decision) =>
+            workerSources.find((source) => source.open.includes(entry))?.answer(entry, decision) ??
+            Promise.resolve(false)
+        }
+      : undefined,
+    Boolean(request),
+    undefined,
+    composerFocused || composerHasDraft || composerBusy
+  )
   if (!request || !requestMember) {
-    return null
+    return worker.strip ? <MobileNativeChatPromptStrip prompt={worker.strip} /> : worker.card
   }
   return (
     <View>
