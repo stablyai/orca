@@ -159,13 +159,16 @@ export function useNativeChatMessageRail({
     }
   }, [items, readActiveId])
 
-  // Measure before paint because rail-dependent padding would otherwise shift transcript text.
+  // CSS @container owns transcript horizontal padding; measure only sizes the rail overlay.
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') {
       return
     }
     const measure = (): void => {
+      if (element.clientWidth <= 0 || element.clientHeight <= 0) {
+        return
+      }
       setWideEnough(element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
       setMaxTicks(nativeChatRailTickCapacity(element.clientHeight))
     }

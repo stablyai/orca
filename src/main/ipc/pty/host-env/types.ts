@@ -31,6 +31,8 @@ export type BuildPtyHostEnvOptions = {
   /** CLIs found on this host's PATH; a plain shell installs only these agents' plugins. */
   agentsOnPath?: ReadonlySet<TuiAgent>
   claudeSubagentNavigationEnabled?: boolean
+  /** True when Claude managed settings (`disableSideloadFlags: true`) refuse Orca plugin dirs. */
+  claudeSideloadRefused?: boolean
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings
@@ -43,6 +45,8 @@ export type BuildPtyHostEnvOptions = {
 export type CodexHomeLaunchContext = {
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
+  /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */
+  pollWindowsSandboxMarker?: boolean
 }
 
 // Codex hook-trust preparation may await app-server I/O without blocking main (#16441).

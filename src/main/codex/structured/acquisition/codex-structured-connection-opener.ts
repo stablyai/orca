@@ -10,6 +10,7 @@ import {
 } from '../../app-server/codex-server-launch-telemetry'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import { codexSharedJoinProblemFacts } from '../../app-server/shared-servers/codex-shared-server-problem-facts'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
@@ -193,7 +194,8 @@ export function codexConnectionOpener(
           reportCodexSharedServerProblem(
             isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
               ? 'system_home_refused'
-              : 'join_failed'
+              : 'join_failed',
+            codexSharedJoinProblemFacts(error, connectionLaunch, launch.codexVersion ?? undefined)
           )
         }
         throw error

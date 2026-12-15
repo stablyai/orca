@@ -1,7 +1,7 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -15,6 +15,7 @@ import { NumberField } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
+import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
@@ -41,7 +42,7 @@ export function ExperimentalPane({
   optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
@@ -64,7 +65,7 @@ export function ExperimentalPane({
   )
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
@@ -230,6 +231,8 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+
+        <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

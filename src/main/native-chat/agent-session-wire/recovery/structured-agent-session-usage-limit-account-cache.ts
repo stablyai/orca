@@ -3,7 +3,10 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import { switchFreeIdentity } from './structured-agent-session-usage-limit-chain'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import { withMovedCutReset } from './structured-agent-session-usage-limit-account-schedule'
-import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
+import type {
+  UsageLimitAccountLabel,
+  UsageLimitAccountScope
+} from './structured-agent-session-usage-limit-account-types'
 import {
   sameAccountHome,
   type UsageLimitRelaunchedCuts
@@ -14,16 +17,16 @@ export type UsageLimitAccountMove = {
   cut: string
   to: AgentSessionAccountHome
   at: number
-  /** The name of the account moved to, when it is out of quota too; '' when it has none. */
-  label?: string
-} & Partial<UsageLimitSavedAccountMove>
+} & Partial<UsageLimitSavedAccountMove> &
+  /** The account moved to, when it is out of quota too; its label is '' when it has none. */
+  Partial<UsageLimitAccountLabel>
 
 /** Keep the first observed move time while the cut, target and target quota stay the same. */
 export function noteAccountMove(
   moves: Map<string, UsageLimitAccountMove>,
   id: string,
   move: UsageLimitAccountMove | null,
-  label: () => string | undefined
+  label: () => UsageLimitAccountLabel | undefined
 ): void {
   if (!move) {
     moves.delete(id)
@@ -36,8 +39,7 @@ export function noteAccountMove(
     prior.account !== move.account ||
     prior.limitedUntil !== move.limitedUntil
   ) {
-    const name = label()
-    moves.set(id, { ...move, ...(name !== undefined ? { label: name } : {}) })
+    moves.set(id, { ...move, ...label() })
   }
 }
 

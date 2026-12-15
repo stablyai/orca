@@ -164,7 +164,29 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
-      ephemeralVms: getEphemeralVmsSearchEntry()
+      ephemeralVms: getEphemeralVmsSearchEntry(),
+      bunAotRuntime: {
+        title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
+        description: translate(
+          'settings.experimental.bunAotRuntime.description',
+          'Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.bun', 'bun'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.aot', 'aot'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.runtime', 'runtime'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.memory', 'memory'),
+          ...translateSearchKeyword(
+            'settings.experimental.bunAotRuntime.kw.performance',
+            'performance'
+          ),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
+        ]
+      }
     }) satisfies Record<string, SettingsSearchEntry>
 )
 

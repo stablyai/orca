@@ -2,14 +2,14 @@ import { readForkMarker, withForkMarker } from '../publication/history/agent-ses
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   settlePostAcquisitionAttachFailure,
-  settleUnsupportedReservation
+  settleUnsupportedReservation,
+  warnFailedProviderStart
 } from './structured-agent-session-attach-failure'
 import {
   failedAcquisitionRefusal,
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
-import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 import type {
@@ -64,6 +64,7 @@ export type AttachFlowInput = {
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
+  stateDirectory?: string
   authority: AgentSessionAttachAuthority
   callerKey: string
   telemetryCaller?: () => string | undefined
@@ -251,13 +252,13 @@ export async function performAttach(
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
       const thrown = failed ? error : preSpawnFailureInWords(error, wording)
-      if (failed || thrown !== error || keptProviderRelayUnreachableWithin(error)) {
-        input.logger.warn('starting the provider failed', {
-          scope: 'provider-start',
-          sessionId,
-          error
-        })
-      }
+      warnFailedProviderStart(
+        input.logger,
+        sessionId,
+        wording.record,
+        error,
+        Boolean(failed || thrown !== error)
+      )
       return (
         failed ?? {
           ok: false,
@@ -279,7 +280,11 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          stateDirectory: input.stateDirectory,
+          logger: input.logger
+        })
         await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })

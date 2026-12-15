@@ -29,6 +29,7 @@ import type {
   ActivePluginCustomEditor,
   CustomEditorViewChoice
 } from '@/store/plugins/file-editors/plugin-custom-editors'
+import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 
@@ -42,6 +43,7 @@ type EditorPanelRenderModelParams = {
   markdownDefaultViewMode?: MarkdownDefaultViewMode
   markdownRichModeSizeOverridden: boolean
   isChangesMode: boolean
+  hasGitBaseline: boolean
   canOpenWorkspaceFileBrowser: boolean
   /** Enabled plugins' editors for this file, in priority order. */
   customEditors?: readonly ActivePluginCustomEditor[]
@@ -58,6 +60,7 @@ export function getEditorPanelRenderModel({
   markdownDefaultViewMode,
   markdownRichModeSizeOverridden,
   isChangesMode,
+  hasGitBaseline,
   canOpenWorkspaceFileBrowser,
   customEditors = [],
   customEditorChoice
@@ -110,6 +113,11 @@ export function getEditorPanelRenderModel({
     matchingWorktreeEntry,
     matchingBranchEntry
   )
+  // Why: raw-text views keep the text file limit; a larger notebook shows only the notebook view.
+  const notebookOverTextLimit =
+    viewerLanguage === 'notebook' &&
+    (editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? '').length >
+      NOTEBOOK_RAW_TEXT_MAX_CHARS
   const markdownViewModes = getMarkdownViewModes({
     language: viewerLanguage,
     mode: activeFile.mode,
@@ -120,7 +128,7 @@ export function getEditorPanelRenderModel({
     { language: viewerLanguage, mode: activeFile.mode, diffSource: activeFile.diffSource },
     markdownDefaultViewMode
   )
-  const storedMarkdownViewMode = markdownViewMode[activeFile.id]
+  const storedMarkdownViewMode = notebookOverTextLimit ? undefined : markdownViewMode[activeFile.id]
   const mdViewMode: MarkdownViewMode =
     hasViewModeToggle &&
     storedMarkdownViewMode !== undefined &&
@@ -135,7 +143,7 @@ export function getEditorPanelRenderModel({
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =
-    isBinaryEditSurface || !canToggleChangesModeForFile(activeFile)
+    isBinaryEditSurface || !hasGitBaseline || !canToggleChangesModeForFile(activeFile)
       ? editorToggleModes.filter((mode) => mode !== 'changes')
       : editorToggleModes
   const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
@@ -147,7 +155,10 @@ export function getEditorPanelRenderModel({
     activeFile.conflict === undefined
   // Read-only tabs keep raw source, as for every other rich view.
   const textEditorEligible =
-    customEditorContentReady && !rawReadOnly && inlineFileContent?.isBinary !== true
+    customEditorContentReady &&
+    !rawReadOnly &&
+    !notebookOverTextLimit &&
+    inlineFileContent?.isBinary !== true
   // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
   const bytesEditorEligible =
     customEditorContentReady && inlineFileContent?.byteSource !== undefined
@@ -247,7 +258,7 @@ export function getEditorPanelRenderModel({
     mdViewMode,
     hasViewModeToggle,
     availableEditorToggleModes: toggleModes,
-    hasEditorToggle: toggleModes.length > 1,
+    hasEditorToggle: !notebookOverTextLimit && toggleModes.length > 1,
     effectiveToggleValue,
     customEditors: customEditorToggle?.editors ?? [],
     customEditorTitles: Object.fromEntries(

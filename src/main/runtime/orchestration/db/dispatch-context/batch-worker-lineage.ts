@@ -19,7 +19,9 @@ import {
 } from '../row-column-lists'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 import { resolveWorkerLineageFacts } from './worker-follow-up-plan'
-import { DISPATCH_WORKER_RESULT_SQL } from './dispatch-worker-result'
+import { DISPATCH_WORKER_RESULT_SQL, ownsTurnFailure } from './dispatch-worker-result'
+import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
+import { workerResultSummary } from '../../../../../shared/orchestration-session-workers'
 
 const TASK_COLUMN_LIST = selectColumns(TASK_COLUMNS)
 const TASK_STATE_COLUMN_LIST = TASK_COLUMNS.map((col) =>
@@ -191,6 +193,10 @@ export function batchResolveWorkerLineages(
 export type BatchedDispatchWorkerRows = {
   dispatches: Map<string, DispatchContextRow>
   tasks: Map<string, TaskRow>
+  /** Pre-projected Task titles when `compactTasks` omitted full `spec` across the worker thread boundary. */
+  taskTitles?: Map<string, string | null>
+  /** Pre-clipped Task result summaries when `compactTasks` omitted full `result` across the worker thread boundary. */
+  taskSummaries?: Map<string, string | null>
   workerDispatches: Map<string, WorkerDispatchRow>
   federatedDispatches: Map<string, FederatedDispatchRow>
   resourcesByHandle: Map<string, WorkerTerminalResourceRow>
@@ -204,6 +210,8 @@ export function batchReadDispatchWorkerRows(
     extraTaskIds?: readonly string[]
     structuredHandlesToFetch?: readonly string[]
     includeTaskResults?: boolean
+    /** Clip `spec` and `result` on the reader thread so large reports never cross MessagePort. */
+    compactTasks?: boolean
   } = {}
 ): BatchedDispatchWorkerRows {
   const uniqueIds = [...new Set(dispatchIds)]
@@ -227,13 +235,31 @@ export function batchReadDispatchWorkerRows(
     }
   }
   const tasks = new Map<string, TaskRow>()
+  const taskTitles = options.compactTasks ? new Map<string, string | null>() : undefined
+  const taskSummaries =
+    options.compactTasks && options.includeTaskResults !== false
+      ? new Map<string, string | null>()
+      : undefined
   if (taskIds.size > 0) {
     const sql =
       options.includeTaskResults === false ? TASKS_WITHOUT_RESULT_BY_ID_SQL : TASKS_BY_ID_SQL
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TASK_COLUMN_LIST names every column of TaskRow.
     const rows = connection.db.prepare(sql).all(JSON.stringify([...taskIds])) as TaskRow[]
     for (const row of rows) {
-      tasks.set(row.id, row)
+      if (options.compactTasks) {
+        const display = buildOrchestrationTaskDisplayMetadata({
+          spec: row.spec,
+          taskTitle: row.task_title,
+          displayName: row.display_name
+        })
+        taskTitles!.set(row.id, display.taskTitle || display.displayName || null)
+        if (taskSummaries && row.result !== null && !ownsTurnFailure(row.result)) {
+          taskSummaries.set(row.id, row.result ? workerResultSummary(row.result) : null)
+        }
+        tasks.set(row.id, { ...row, spec: '', result: null })
+      } else {
+        tasks.set(row.id, row)
+      }
     }
   }
 
@@ -268,7 +294,15 @@ export function batchReadDispatchWorkerRows(
     }
   }
 
-  return { dispatches, tasks, workerDispatches, federatedDispatches, resourcesByHandle }
+  return {
+    dispatches,
+    tasks,
+    ...(taskTitles ? { taskTitles } : {}),
+    ...(taskSummaries ? { taskSummaries } : {}),
+    workerDispatches,
+    federatedDispatches,
+    resourcesByHandle
+  }
 }
 
 export function batchReadDispatchResults(

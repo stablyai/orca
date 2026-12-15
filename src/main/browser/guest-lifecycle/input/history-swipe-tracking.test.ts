@@ -38,6 +38,7 @@ function fixture(options?: { canGoBack?: boolean; canGoForward?: boolean; withPa
   const rendererEmitter = new EventEmitter()
   const frame = {}
   let activeId: number | null = null
+  let gestureSends = 0
   let contentsDestroyed = false
   let guestDestroyed = false
   let suppressed = false
@@ -54,6 +55,7 @@ function fixture(options?: { canGoBack?: boolean; canGoForward?: boolean; withPa
     send: (channel: string, id: number | null) => {
       if (channel === HISTORY_SWIPE_GESTURE_CHANNEL) {
         activeId = id
+        gestureSends += 1
       } else if (channel === HISTORY_SWIPE_LOCK_CHANNEL && typeof id === 'number') {
         lockedIds.push(id)
       }
@@ -95,6 +97,7 @@ function fixture(options?: { canGoBack?: boolean; canGoForward?: boolean; withPa
     sent,
     lockedIds,
     activeId: () => activeId,
+    gestureSends: () => gestureSends,
     navigations: () => sent.filter(([channel]) => channel !== 'ui:historySwipe'),
     cleanup: () => {
       cleanupSwipe()
@@ -108,6 +111,7 @@ function fixture(options?: { canGoBack?: boolean; canGoForward?: boolean; withPa
         availability
       ),
     suppress: () => void (suppressed = true),
+    unsuppress: () => void (suppressed = false),
     destroyAll: () => {
       guestDestroyed = true
       contentsDestroyed = true
@@ -141,25 +145,22 @@ describe('history swipe tracking', () => {
 
   it('arms only after a native trackpad begin and stays off when the native monitor is unavailable', () => {
     const f = fixture()
-    f.input('gestureScrollBegin')
-    expect(f.activeId()).toBeNull()
-    f.wheel({ deltaX: -150 })
-    f.input('gestureScrollEnd')
-
+    const scrollWithoutTouch = (): void => {
+      f.input('gestureScrollBegin')
+      f.wheel({ deltaX: -150 })
+      f.input('gestureScrollEnd')
+    }
+    scrollWithoutTouch()
     emitPhase('begin')
     emitPhase('lift')
-    f.input('gestureScrollBegin')
-    expect(f.activeId()).toBeNull()
-
+    scrollWithoutTouch()
     emitPhase('begin')
     emitPhase('cancel')
-    f.input('gestureScrollBegin')
-    expect(f.activeId()).toBeNull()
-
+    scrollWithoutTouch()
     emitPhase('begin')
     f.emitter.emit('blur')
-    f.input('gestureScrollBegin')
-    expect(f.activeId()).toBeNull()
+    scrollWithoutTouch()
+    expect(f.gestureSends()).toBe(0)
     expect(f.navigations()).toEqual([])
     f.cleanup()
 
@@ -168,6 +169,57 @@ describe('history swipe tracking', () => {
     unavailable.beginTrackpadGesture()
     expect(unavailable.activeId()).toBeNull()
     unavailable.cleanup()
+  })
+
+  it('arms a scroll whose native touch begin arrives after the scroll begin', () => {
+    const f = fixture()
+    f.input('gestureScrollBegin')
+    f.input('gestureScrollEnd')
+    emitPhase('begin')
+    expect(f.gestureSends()).toBe(0)
+    emitPhase('lift')
+
+    f.input('gestureScrollBegin')
+    emitPhase('begin')
+    f.wheel({ deltaX: -150 })
+    expect(f.lockedIds).toHaveLength(1)
+    emitPhase('lift')
+    expect(f.navigations()).toEqual([
+      ['ui:browserHistoryNavigate', { browserPageId: 'p1', direction: 'back' }]
+    ])
+
+    // A mouse-wheel scroll still open when a touch begins must not use up that touch's begin.
+    f.input('gestureScrollBegin')
+    f.beginTrackpadGesture()
+    f.wheel({ deltaX: -150 })
+    expect(f.lockedIds).toHaveLength(2)
+    emitPhase('lift')
+    f.cleanup()
+  })
+
+  it('never arms a pending scroll that began suppressed, was lifted, or belongs to another surface', () => {
+    const f = fixture()
+    f.suppress()
+    f.input('gestureScrollBegin')
+    f.unsuppress()
+    emitPhase('begin')
+    expect(f.gestureSends()).toBe(0)
+    emitPhase('lift')
+
+    f.input('gestureScrollBegin')
+    emitPhase('lift')
+    emitPhase('begin')
+    expect(f.gestureSends()).toBe(0)
+    emitPhase('lift')
+
+    const other = fixture()
+    f.input('gestureScrollBegin')
+    emitPhase('begin')
+    expect(f.gestureSends()).toBe(1)
+    expect(other.gestureSends()).toBe(0)
+    emitPhase('lift')
+    other.cleanup()
+    f.cleanup()
   })
 
   it('commits on native lift, cancels on native cancel, and falls through from page to app history', () => {

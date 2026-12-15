@@ -2,7 +2,12 @@ import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab, updateBot } from '@/lib/bot-catalog'
+import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import {
+  focusWindowByKey,
+  routeWorkspaceSelectionToOwner
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   endSharedBotPendingOpen,
   rememberSharedBotOpen,
@@ -15,6 +20,7 @@ import {
   isPersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -30,8 +36,8 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
-import { BotSidebarRow } from './BotSidebarRow'
+import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
+import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
@@ -58,10 +64,13 @@ type BotRowProps = {
   onOpen: () => void
   /** The fold toggle for a bot with workspaces. */
   fold?: BotRowFold | null
+  /** Set when another window owns this bot's home; renders as a quiet marker row with zero host reads. */
+  windowMarkerKey?: string | null
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  selection?: BotSidebarRowSelection
 }
 
 export function BotRow({
@@ -70,36 +79,48 @@ export function BotRow({
   isActive,
   onOpen,
   fold = null,
+  windowMarkerKey = null,
   dragHandle = false,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  selection
 }: BotRowProps): React.JSX.Element {
+  const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const compact = useAppStore((state) => state.botSidebarView.compactRows === true)
-  const details = useBotRowDetails(bot, home)
+  const compact = useAppStoreKey('botSidebarView', (view) => view.compactRows === true)
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
-  const upNextNew = useBotUpNextUnseen(bot)
-  const age = offline || compact ? null : botRowLineAge(line, now, intlLocale)
+  const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
+  const age = isMarker || compact || offline ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
-  const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
+  const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const hostPill = !compact && hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
-    setBotPurpose(purposeKey, description)
-  }, [purposeKey, description])
+    if (!isMarker) {
+      setBotPurpose(purposeKey, description)
+    }
+  }, [isMarker, purposeKey, description])
   useEffect(() => () => setBotPurpose(purposeKey, null), [purposeKey])
 
   // Opening never unfolds; only the chevron folds. A double-click's second click renames, a held key repeats.
   const open = (event: { detail: number; repeat?: boolean }): void => {
-    if (!(event.detail > 1 || event.repeat)) {
-      openBotFromSidebar(bot, onOpen)
+    if (event.detail > 1 || event.repeat) {
+      return
     }
+    if (windowMarkerKey) {
+      void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
+        console.warn('[ownership] Focus bot window failed:', error)
+      })
+      return
+    }
+    openBotFromSidebar(bot, onOpen)
   }
   const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
   return (
@@ -113,16 +134,26 @@ export function BotRow({
         }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
+        windowBadge={
+          isMarker && windowMarkerKey ? (
+            <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" />
+          ) : null
+        }
+        windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
         status={offline ? null : status}
         // The badge alone says it: its tip names the limit and when it resumes.
-        stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
+        stopTip={
+          !isMarker && !offline && limit
+            ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale)
+            : null
+        }
         isUnread={isUnread}
-        isActive={isActive || opening}
+        isActive={isMarker ? false : isActive || opening}
         expanded={fold ? !fold.folded : undefined}
         dimmed={bot.paused || offline}
-        offline={compact && offline}
+        offline={!isMarker && compact && offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
         beginRename={beginRename}
@@ -136,9 +167,10 @@ export function BotRow({
           }
         }}
         age={age}
+        // Time by the name, Up next count under it; both end where the fold strip starts.
         line={
-          // Time by the name, Up next count under it; both end where the fold strip starts.
-          !compact && (line || description || fold || upNextNew > 0 || hostPill || offline) ? (
+          isMarker ? null : !compact &&
+            (line || description || fold || upNextNew > 0 || hostPill || offline) ? (
             <BotRowLineView
               line={line}
               fallback={description}
@@ -165,9 +197,10 @@ export function BotRow({
               <BotUpNextCount
                 count={upNextNew}
                 onReveal={() => {
-                  if (openBotFromSidebar(bot, onOpen)) {
+                  openBotFromSidebar(bot, () => {
+                    onOpen()
                     revealBotUpNext(bot.id)
-                  }
+                  })
                 }}
               />
             </div>
@@ -186,10 +219,27 @@ export function BotRow({
           <BotHoverDetails
             bot={bot}
             details={details}
+            windowKey={windowMarkerKey}
             showHostOnFocus={keyboardFocus}
-            onOpenHome={() => openBotHomePanelFromSidebar(bot, onOpen)}
+            onOpenHome={() => {
+              if (windowMarkerKey) {
+                void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
+                  console.warn('[ownership] Focus bot window failed:', error)
+                })
+                return
+              }
+              openBotHomePanelFromSidebar(bot, onOpen)
+            }}
           />
         )}
+        menuHeader={
+          <BotRowWindowMenuItems
+            bot={bot}
+            home={home}
+            windowKey={windowMarkerKey}
+            offline={offline}
+          />
+        }
         menuItems={
           shared ? null : (
             <BotRowMenuItems
@@ -201,6 +251,7 @@ export function BotRow({
           )
         }
         menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+        selection={selection}
       />
       {sharing === 'people' ? (
         <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
@@ -209,11 +260,11 @@ export function BotRow({
   )
 }
 
-// Each row open; a Home open still out yields to any later sidebar open.
+// Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
-function startSidebarHomeOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
-  void openBotHomeTab(bot, current ? { current } : undefined)
+function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
+  void openBotWorkspace(bot, current ? { current } : undefined)
     .then((opened) => {
       if (opened) {
         onOpened()
@@ -224,27 +275,30 @@ function startSidebarHomeOpen(bot: Bot, onOpened: () => void, current?: () => bo
     })
 }
 
-/** Opens the bot's Home chat as clicking its sidebar row does; `onOpened` runs once Home opens. */
+/** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (routeWorkspaceSelectionToOwner(home, bot.hostId)) {
+    return false
+  }
   const active = useAppStore.getState().activeWorktreeId
   // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
   if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
     const click = rowOpenClick
     endTeammateView(home, 'agent-row', () => {
-      startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
     })
     return true
   }
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
-  if (rememberSharedBotOpen(bot, (listed, current) => openBotHomeTab(listed, { current }))) {
+  if (rememberSharedBotOpen(bot, (listed, current) => openBotWorkspace(listed, { current }))) {
     onOpened()
     return true
   }
   const click = rowOpenClick
-  startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
   return true
 }
 

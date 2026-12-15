@@ -50,6 +50,7 @@ describe('standalone orcad artifact identity without mobile-web/manifest.json', 
     expect(filenames).toContain('orcad.exe')
     expect(filenames).toContain('windows-process-tree.node')
     expect(filenames).toContain('windows-security.node')
+    expect(filenames).toContain('windows-registry.node')
     expect(filenames).toContain('bin/orca.exe')
     expect(filenames).toContain('bin/conpty/conpty.dll')
     expect(filenames).toContain('bin/conpty/OpenConsole.exe')

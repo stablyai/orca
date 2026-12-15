@@ -1,4 +1,4 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -265,12 +265,10 @@ export class RpcDispatcher {
       legacyCoordinator,
       (callerFingerprint, mutation) => {
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-        // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
+        // With main owning the layout, no reply goes out before the writes its call queued commit.
         // A layout-write method's reply already waits, and names the frame after its writes.
         const answer = (call: () => unknown): unknown =>
-          ORCA_LAYOUT_OWNER_IS_MAIN && method.answersLayoutWrite !== true
-            ? afterRequestWrites(async () => call())
-            : call()
+          method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
         return runWithActiveRpcCaller(
           context.caller,
           () =>
@@ -295,7 +293,10 @@ export class RpcDispatcher {
               })
             ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId()
+          context.deviceSelf?.clientInstanceId(),
+          context.clientKind === 'mobile' &&
+            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
+            MOBILE_TASK_FILE_METHODS.has(request.method)
         )
       }
     )

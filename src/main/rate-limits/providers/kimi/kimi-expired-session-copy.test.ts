@@ -9,6 +9,7 @@ import {
   formatKimiSessionExpired,
   getProviderUsageErrorMessage
 } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import { fetchKimiRateLimits } from './kimi-fetcher'
 
 const fetchMock = vi.hoisted(() => vi.fn())
@@ -121,5 +122,17 @@ describe('Kimi expired-session shared usage copy', () => {
       )
     ).toBeNull()
     expect(formatRateLimitUserFacingError(unknown, t)).toBe(unknown)
+  })
+
+  it('ignores blank KIMI_CODE_BASE_URL/KIMI_CODE_OAUTH_HOST overrides when resolving credentials', () => {
+    expect(
+      resolveKimiCodeRuntimeAuth(
+        '[providers."managed:kimi-code"]\nbase_url = "https://api.kimi.com/coding/v1/"\n',
+        { KIMI_CODE_BASE_URL: '   ', KIMI_CODE_OAUTH_HOST: '' }
+      )
+    ).toEqual({
+      tokenName: 'kimi-code',
+      usageUrl: 'https://api.kimi.com/coding/v1/usages'
+    })
   })
 })

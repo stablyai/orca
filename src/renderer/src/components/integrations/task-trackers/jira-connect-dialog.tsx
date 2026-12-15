@@ -5,7 +5,7 @@ import {
 } from '@/lib/work-items/task-provider-error-copy'
 import { useId, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +29,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
 import type { JiraConnectArgs } from '../../../../../shared/jira/jira-types'
 import type { JiraConnectResult } from '@/runtime/jira/runtime-jira-client'
+import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the credentials, in place of the default host. */
 export type JiraConnectDialogHost = {
@@ -61,10 +62,13 @@ export function JiraConnectDialog({
   contentClassName
 }: JiraConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const connectJira = useAppStore((s) => s.connectJira)
-  const settings = useAppStore((s) => s.settings)
-  const hostSupportsScopedTokens = useAppStore((s) => s.jiraStatus?.supportsScopedTokens === true)
-  const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
+  const connectJira = appStoreActions.connectJira
+  const settings = useAppStoreKey('settings')
+  const hostSupportsScopedTokens = useAppStoreKey(
+    'jiraStatus',
+    (jiraStatus) => jiraStatus?.supportsScopedTokens === true
+  )
+  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const remoteRuntime = isEnvironmentRuntimeContextKey(providerRuntimeContextKey)
   const supportsScopedTokens = host
@@ -369,7 +373,7 @@ export function JiraConnectDialog({
               />
             </div>
             {connectState === 'error' && connectError ? (
-              <p id={errorId} role="alert" className="text-xs text-destructive">
+              <p id={errorId} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {connectError}
               </p>
             ) : null}

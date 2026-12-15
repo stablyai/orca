@@ -19,12 +19,27 @@ export function WorktreeCardStatusLane({
   card: WorktreeCardController
   showUnreadAction: boolean
 }): React.JSX.Element {
+  const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   const sleepingMail = useHasSleepingMail(card.worktree.id)
   const hasHeldBrowserPrompt = useWorktreeHasHeldBrowserPrompt(card.worktree.id)
   const reviewStale = useWslHostOffForRepo(card.repo)
   // The dot also speaks for its agents and collapsed child workspaces.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const lineageStatus = useWorktreeCardLineageLaneStatus()
+
+  if (isWindowMarker) {
+    return (
+      <div
+        className={cn(
+          'flex shrink-0 justify-center',
+          card.newCardStyle ? 'mr-1 w-5 items-center' : 'w-4 items-center',
+          card.affiliateListMode && 'px-1'
+        )}
+        data-worktree-card-status-slot=""
+      />
+    )
+  }
+
   return (
     <div
       className={cn(

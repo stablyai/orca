@@ -6,6 +6,7 @@ import { activityThreadStatusId } from '@/components/activity/threads/activity-t
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
@@ -23,6 +24,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 /** Select threads by revealing their existing panes; threads whose panes are gone remain listed but inert. */
 export type SidebarAgentsListProps = {
@@ -46,7 +48,7 @@ export default function SidebarAgentsList({
   ...listProps
 }: SidebarAgentsListProps): React.JSX.Element | null {
   useTranslation()
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const selectedPaneKey = useAppStore((s) =>
     active && s.activeWorktreeId ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId) : null
   )
@@ -109,12 +111,12 @@ function SidebarAgentsListBody({
   const t = useTranslate()
   // Subscribe here because the translated search row mounts conditionally.
   useTranslation()
-  const compactMode = useAppStore((s) => s.agentsCompactMode)
-  const setCompactMode = useAppStore((s) => s.setAgentsCompactMode)
-  const showSearch = useAppStore((s) => s.agentsShowSearch)
-  const setShowSearch = useAppStore((s) => s.setAgentsShowSearch)
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
-  const setShowChildAgents = useAppStore((s) => s.setAgentsShowChildAgents)
+  const compactMode = useAppStoreKey('agentsCompactMode')
+  const setCompactMode = appStoreActions.setAgentsCompactMode
+  const showSearch = useAppStoreKey('agentsShowSearch')
+  const setShowSearch = appStoreActions.setAgentsShowSearch
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
+  const setShowChildAgents = appStoreActions.setAgentsShowChildAgents
   const activityFilterInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleShowSearchChange = useCallback(

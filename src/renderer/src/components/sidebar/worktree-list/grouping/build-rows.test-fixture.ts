@@ -13,7 +13,6 @@ import {
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
   getPinnedWorktreeDisplayPolicy,
-  getSectionGroupBy,
   type ImportedWorktreesCardCandidate,
   type NewExternalWorktreesInboxCandidate,
   type PendingCreationRef,
@@ -56,10 +55,11 @@ export function buildSidebarRowPlan(
   filterRepoIds: readonly string[] = []
 ) {
   return planSidebarRows({
-    groupBy: getSectionGroupBy(groupBy),
+    groupBy,
     sortBy: 'smart',
     worktrees,
     repoMap,
+    repos: [...repoMap.values()],
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder,
     workspaceStatuses,

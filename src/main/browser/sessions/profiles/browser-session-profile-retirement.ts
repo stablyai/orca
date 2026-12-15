@@ -32,6 +32,9 @@ export async function retireDeletedBrowserSessionProfile(
   profile: BrowserSessionProfile,
   beforeRetirement?: () => Promise<void> | undefined
 ): Promise<void> {
+  await import('../../cookies/refresh/browser-cookie-import-record')
+    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
+    .catch(() => {})
   try {
     await beforeRetirement?.()
   } catch (error) {

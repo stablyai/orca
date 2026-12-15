@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BotCreateOfferSchema, botCreateOfferOf } from '../../../../shared/bots/bot-proposal'
+import {
+  BotCreateOfferSchema,
+  botCreateOfferOf,
+  proposalCreateParams
+} from '../../../../shared/bots/bot-proposal'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -294,14 +298,25 @@ describe('a bot offering to create on a paired server', () => {
     const { offer, methods } = pairedFixture({ unavailable: true })
     expect(await offer({})).toMatchObject({ ok: true, result: { offered: false } })
     const worktrees = [{ id: 'w1', name: 'Source' }]
-    expect(await offer({ name: 'Local proposal', worktrees })).toMatchObject({
+    const launch = { model: 'gpt-5.4', options: { effort: 'medium' } }
+    expect(await offer({ name: 'Local proposal', worktrees, launch })).toMatchObject({
       ok: true,
-      result: { offered: true }
+      result: { offered: true, message: expect.stringContaining('gpt-5.4 · medium') }
     })
-    expect(botCreateOfferOf(savedStatus())?.proposal).toMatchObject({
+    const body = savedStatus()
+    expect(body.text).toContain('gpt-5.4 · medium')
+    const saved = botCreateOfferOf(body)
+    if (!saved) {
+      throw new Error('Expected a saved offer')
+    }
+    expect(saved.proposal).toMatchObject({
       name: 'Local proposal',
-      worktrees
+      worktrees,
+      agent: 'codex'
     })
+    const target = { templatePackages: true }
+    expect(proposalCreateParams(saved.proposal, 'codex', target).launch).toEqual(launch)
+    expect(proposalCreateParams(saved.proposal, 'claude', target)).not.toHaveProperty('launch')
     expect(methods).toEqual([])
   })
 })

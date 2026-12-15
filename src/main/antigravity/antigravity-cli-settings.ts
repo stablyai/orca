@@ -5,6 +5,7 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import { isWindowsWslUncPath } from './antigravity-process-cwd'
 
@@ -22,7 +23,7 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = { toolPermission?: string }
+export type AntigravityCliUserSettings = { toolPermission?: string; model?: string }
 
 function expandHomePath(
   value: string,
@@ -69,15 +70,18 @@ export async function readAntigravityCliSettings(
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
+    parsed = parseJsonWithoutByteOrderMark(text)
   } catch {
     return null
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return null
   }
-  const raw = 'toolPermission' in parsed ? parsed.toolPermission : undefined
-  return typeof raw === 'string' && raw.trim() ? { toolPermission: raw.trim() } : {}
+  const trimmed = (raw: unknown): string | undefined =>
+    typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
+  const toolPermission = trimmed('toolPermission' in parsed ? parsed.toolPermission : undefined)
+  const model = trimmed('model' in parsed ? parsed.model : undefined)
+  return { ...(toolPermission ? { toolPermission } : {}), ...(model ? { model } : {}) }
 }
 
 /** Whether the user's host `antigravity-cli/settings.json` sets `toolPermission: "always-proceed"`. */
@@ -87,6 +91,15 @@ export async function antigravityOwnPermissionGrantsFullAccess(
 ): Promise<boolean> {
   const settings = await readAntigravityCliSettings(antigravityUserHome(env, platform))
   return settings?.toolPermission === 'always-proceed'
+}
+
+/** The model the user's host agy starts on (`model` in its `settings.json`, a model name or id);
+ *  `agy acp` leaves it unapplied (1.5.25). */
+export async function readAntigravityConfiguredModel(
+  env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
+  return (await readAntigravityCliSettings(antigravityUserHome(env, platform)))?.model
 }
 
 function resolveLaunchPathValue(

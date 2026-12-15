@@ -34,7 +34,7 @@ export type PromptHoldCallbacks = {
   readPrompts: () => ReadonlySet<string>
   readAsksOnlyQuestions: () => boolean
   readLatestState: () => StructuredAgentSessionStatusState
-  readTurnHold: (state: StructuredAgentSessionStatusState) => 'goal' | 'workers' | null
+  readTurnHold: (state: StructuredAgentSessionStatusState) => 'switch' | 'goal' | 'workers' | null
   broadcastPromptAware: (event: AgentSessionAttentionEdge, heard?: Set<string>) => void
 }
 
@@ -159,7 +159,7 @@ export class SessionPromptHolds {
     const prompts = this.callbacks.readPrompts()
     if (prompts.size === 0) {
       const hold = this.callbacks.readTurnHold(this.callbacks.readLatestState())
-      if (hold === 'goal') {
+      if (hold === 'goal' || hold === 'switch') {
         this.owed = null
         return
       }

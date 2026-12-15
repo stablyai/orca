@@ -78,9 +78,12 @@ function buildBotGroupJournalIndex(
     const promptKey = agentJournalSubmissionKey(submission?.clientMessageId ?? operationId)
     const providerId = submission?.providerItemId
     const prompt = items.get(promptKey) ?? (providerId ? items.get(providerId) : undefined)
+    const rowTurn = prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined
+    const sitsInTurnItDidNotOpen = rowTurn !== undefined && turnAnchors.get(rowTurn) !== promptKey
     const turnId =
-      (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined) ??
+      (sitsInTurnItDidNotOpen ? undefined : rowTurn) ??
       openedBy.get(promptKey) ??
+      rowTurn ??
       (providerId ? openedBy.get(providerId) : undefined) ??
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }

@@ -114,10 +114,12 @@ async function gitPullRebaseFromBaseUnlocked(
           : ['merge', '--ff-only', rebaseRef],
         { ...operationOptions, env: reflogActionEnv(reflogAction) }
       )
+      const headOid = integratedUpstreamOid ? await readHeadOid(operationOptions) : null
       // rebase.autoStash can land the rebase yet leave the reapplied edits conflicted.
       return {
         autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(`${stdout}\n${stderr}`),
-        ...(integratedUpstreamOid ? { integratedUpstreamOid } : {})
+        ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
+        ...(headOid ? { headOid } : {})
       }
     } catch (error) {
       if (integratedUpstreamOid && ownRun && rebaseDirAbsentBeforeSpawn) {
@@ -151,13 +153,26 @@ async function readOwnRunIdentity(
   options: Parameters<typeof gitExecFileAsync>[1]
 ): Promise<{ onto: string; origHead: string } | null> {
   try {
-    const onto = (
-      await gitExecFileAsync(['rev-parse', '--verify', rebaseRef], options)
-    ).stdout.trim()
-    const origHead = (
-      await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], options)
-    ).stdout.trim()
-    return onto && origHead ? { onto, origHead } : null
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '--revs-only', `${rebaseRef}^{object}`, 'HEAD^{object}'],
+      options
+    )
+    const [onto, origHead, ...rest] = stdout.trim().split(/\r?\n/)
+    return onto && origHead && rest.length === 0 ? { onto, origHead } : null
+  } catch {
+    return null
+  }
+}
+
+async function readHeadOid(
+  options: Parameters<typeof gitExecFileAsync>[1]
+): Promise<string | null> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '-q', '--verify', 'HEAD^{commit}'],
+      options
+    )
+    return stdout.trim() || null
   } catch {
     return null
   }

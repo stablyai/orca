@@ -1,6 +1,9 @@
 import { EDITOR_DRAFT_FIELDS } from './workspace-layout-beside'
 import { childRecord, omitStoredFields, pickStoredFields } from './stored-record-fields'
-import { editorFileKey, editorTabNamesFile } from '../editor-tabs/workspace-layout-editor-tab-file'
+import {
+  createEditorTabFileResolver,
+  editorFileKey
+} from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
 import type { LayoutBrowserTab, LayoutEditorFile, LayoutTab } from '../workspace-layout-model'
 import { readStoredBrowserTabState, readStoredEditorDraft } from './workspace-layout-stored-views'
@@ -43,19 +46,21 @@ export function loadEditorFiles(
   if (!files) {
     return undefined
   }
-  const workspace = { worktreeId, tabs, editorFiles: files }
+  const previewTabs = tabs.filter((tab) => tab.kind === 'editor' && tab.isPreview)
+  if (previewTabs.length > 0) {
+    const resolveFile = createEditorTabFileResolver({ worktreeId, tabs, editorFiles: files })
+    // The file's copy is true when any of its tabs is preview (split groups share one file).
+    for (const tab of previewTabs) {
+      const file = resolveFile(tab.entityId)
+      if (file && file.isPreview !== true) {
+        delete tab.isPreview
+      }
+    }
+  }
   return files.map((file) => {
     const draft = readStoredEditorDraft(file)
     if (draft) {
       childRecord(view.editorDrafts, key)[editorFileKey(file)] = draft
-    }
-    const fileTabs = tabs.filter(
-      (tab) => tab.kind === 'editor' && editorTabNamesFile(workspace, tab.entityId, file)
-    )
-    // The file's copy is true when any of its tabs is preview (split groups share one file).
-    const demoted = file.isPreview === true ? [] : fileTabs.filter((tab) => tab.isPreview)
-    for (const tab of demoted) {
-      delete tab.isPreview
     }
     return omitStoredFields(file, [...EDITOR_DRAFT_FIELDS, 'isPreview', 'worktreeId'])
   })

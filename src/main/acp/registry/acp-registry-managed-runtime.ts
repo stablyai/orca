@@ -7,7 +7,10 @@ import type { ManagedAgentCli, ManagedRuntimePin } from '../../node-runtime/mana
 import { runtimeDownloadBytes } from '../../node-runtime/runtime-download-size'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
 import { requireRuntimeAnswersVersion } from '../../node-runtime/managed-runtime-version-check'
-import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
+import {
+  agentCliMinimumVersion,
+  type AgentCliMinimumVersionPolicy
+} from '../../agent-launch/preflight/agent-cli-minimum-version'
 import {
   compareAppVersions,
   parseCliVersion
@@ -27,7 +30,7 @@ export type AcpRegistryManagedAgent = {
   /** Where the registry's `cmd` sits in the release, so launches find it without reading the disk. */
   command: (platform: NodeJS.Platform) => string
   /** The launch gate's floors; a listed release below them is never installed. */
-  minimumVersions: readonly string[]
+  minimumVersions: AgentCliMinimumVersionPolicy
   /** Another name the agent's own installer gives the command, which its sign-in hint uses. */
   alias?: (platform: NodeJS.Platform) => string
 }

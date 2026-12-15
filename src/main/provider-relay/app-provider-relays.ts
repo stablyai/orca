@@ -149,8 +149,12 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
       track(launch.chatKey, child, launch.markers)
       const keep = async (): Promise<void> => {
         // A failed detach request still hands the agent off (as at quit); it is listed again
-        // either way, so the next open reattaches it rather than starting a second agent.
-        await child.detach(policyFor(launch.markers), KEEP_READER_WAIT_MS).catch(() => {})
+        // either way, so the next open reattaches it rather than starting a second agent. The
+        // daemon gets back the work it tracked before this attach, so it idle-stops the agent
+        // as it would have; read after the final flush, since an ack meanwhile voids it.
+        const policy = () =>
+          policyFor(launch.markers, child.attachSnapshot.unopenedHandBackWork(child.attachResult))
+        await child.detach(policy, KEEP_READER_WAIT_MS).catch(() => {})
         child.dropHeldOutput()
         if (attached.get(launch.chatKey) === child) {
           attached.delete(launch.chatKey)
@@ -263,7 +267,14 @@ async function launchRelayed(
         // was lost, or another app's). Nothing starts beside it, here or in the daemon, and it is
         // not ended from here: a listing can't prove that no app is about to take it.
         if ('refused' in spawned && spawned.refused === 'chat-running') {
-          throw new KeptProviderRelayUnreachableError(chatKey, 'unrouted')
+          const currentDaemon = prepared.client.getDaemonIdentity() ?? spawnedBy
+          throw new KeptProviderRelayUnreachableError(
+            chatKey,
+            'unrouted',
+            currentDaemon
+              ? { daemonInstance: currentDaemon.launchNonce, daemonPid: currentDaemon.pid }
+              : {}
+          )
         }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return traceProviderRelayLaunchFallback('relay spawn refused', why)

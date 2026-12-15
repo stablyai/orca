@@ -88,6 +88,20 @@ export class ScheduledCleanupPacer {
   nextDelayMs(ranMs: number, backlog: boolean): number {
     return scheduledDelayAfterRun(ranMs, backlog, this.consecutiveFailures)
   }
+
+  snapshot(): number {
+    return this.readBudget
+  }
+
+  /** Clamped: a saved zero would double to zero forever. */
+  restore(readBudget: unknown): void {
+    if (typeof readBudget === 'number' && Number.isInteger(readBudget)) {
+      this.readBudget = Math.min(
+        WORKSPACE_CLEANUP_PASS_READ_BUDGET,
+        Math.max(MIN_ADAPTIVE_READ_BUDGET, readBudget)
+      )
+    }
+  }
 }
 
 /** How long a launch waits for its first run: a run that finished before the restart still earns its
@@ -112,12 +126,16 @@ function startupDelayAfterLastRun(
  *  usual one. A run that ended in an error (cancelled at quit) read only part of the fleet and earns none. */
 export async function deferStartupRun(
   historyDirectory: string,
+  savedLastRun: Promise<{ startedAt: number; finishedAt: number } | null>,
   reschedule: (delayMs: number) => void
 ): Promise<void> {
   try {
-    const lastRun = (await readWorkspaceCleanupRunHistory(historyDirectory)).find(
-      (run) => run.error === undefined
-    )
+    // History skips uneventful runs, so it only fills in until the first progress save.
+    const lastRun =
+      (await savedLastRun) ??
+      (await readWorkspaceCleanupRunHistory(historyDirectory)).find(
+        (run) => run.error === undefined
+      )
     const delayMs = startupDelayAfterLastRun(lastRun, Date.now())
     if (delayMs > STARTUP_DELAY_MS) {
       reschedule(delayMs)

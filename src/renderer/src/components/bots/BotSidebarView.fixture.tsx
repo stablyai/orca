@@ -23,6 +23,7 @@ import {
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { SidebarBotsSection } from './SidebarBotsSection'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getLineageGroupKey,
   PROJECTS_SECTION_GROUP_KEY
@@ -103,7 +104,9 @@ const group: BotGroup = {
 function Sidebar(): React.JSX.Element {
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
-  const projectsCollapsed = useAppStore((s) => s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+  const projectsCollapsed = useAppStoreKey('collapsedGroups', (groups) =>
+    groups.has(PROJECTS_SECTION_GROUP_KEY)
+  )
   return (
     <ConfirmationDialogProvider>
       <div className="flex h-[480px] flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
@@ -180,6 +183,7 @@ export const compactHidden = defineFixture({
       hidePausedBots: false,
       hideSleepingBots: false,
       hideSharedBots: false,
+      hidePoppedOutBots: false,
       hideSleepingWorkers: false,
       compactRows: true
     }
