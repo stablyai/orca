@@ -29,7 +29,9 @@ export type UsageAccountQuotaRow = {
   provider: ProviderRateLimits
 }
 
-type AccountGroup = ReturnType<typeof buildClaudeStatusSwitchGroups>[number]
+type AccountGroup =
+  | ReturnType<typeof buildCodexStatusSwitchGroups>[number]
+  | ReturnType<typeof buildClaudeStatusSwitchGroups>[number]
 
 function sameRuntime(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
   return left.runtime === right.runtime && left.wslDistro === right.wslDistro

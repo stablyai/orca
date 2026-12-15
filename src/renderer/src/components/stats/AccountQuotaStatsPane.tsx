@@ -25,7 +25,7 @@ export function AccountQuotaStatsPane({ host }: { host: StatsHost }): React.JSX.
       : host.target
   const accountOwner = resolveAccountOwner(selectedHost, environments ?? [])
   const { rateLimits, remoteOwner, refreshRemote, accounts, accountsUnverifiable } =
-    useAccountOwnerUsage(accountOwner, localRateLimits, true)
+    useAccountOwnerUsage(accountOwner, localRateLimits, null, { includeAccounts: true })
   return (
     <div className="@container space-y-5">
       <UsageAccountQuotas
@@ -45,7 +45,7 @@ export function AccountQuotaStatsPane({ host }: { host: StatsHost }): React.JSX.
           openSettingsTarget({
             pane: 'accounts',
             repoId: null,
-            hostScope: getUsageOwnerHostScope(remoteOwner)
+            hostScope: getUsageOwnerHostScope(remoteOwner) ?? undefined
           })
           openSettingsPage()
         }}
