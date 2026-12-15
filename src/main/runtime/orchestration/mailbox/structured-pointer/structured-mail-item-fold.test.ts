@@ -124,4 +124,20 @@ describe('structured mail: non-image ORCA:ITEMS folding', () => {
     expect(cardIds()).toEqual([[first, second], [withImage], [after]])
     expect(cards[1]!.blocks).toContainEqual({ type: 'image-ref', path: imagePath })
   })
+
+  it('does not fold ORCA:ITEMS mail across different or missing itemOwner values', async () => {
+    const delivery = makeDelivery()
+    const botA = { botId: 'bot-a', name: 'Bot A' }
+    const botB = { botId: 'bot-b', name: 'Bot B' }
+    const a1 = itemMail({ itemOwner: botA }, 'a1')
+    const a2 = itemMail({ itemOwner: botA }, 'a2')
+    const b1 = itemMail({ itemOwner: botB }, 'b1')
+    const legacy = itemMail(undefined, 'legacy')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(cardIds()).toEqual([[a1, a2], [b1], [legacy]])
+    expect(botItemMailOwner(cards[0]!.from)).toEqual(botA)
+    expect(botItemMailOwner(cards[1]!.from)).toEqual(botB)
+    expect(botItemMailOwner(cards[2]!.from)).toBeNull()
+  })
 })

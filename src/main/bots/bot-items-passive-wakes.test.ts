@@ -185,6 +185,16 @@ describe('passive ORCA:ITEMS wake suppression', () => {
       NOW + 5
     )
     expect(store.owedMail(0).mails).toHaveLength(1)
+    store.markMailSent(store.owedMail(0).mails[0]!.changes.map(({ event }) => event.id))
+
+    // Closing an owner-assigned item with active linked work STILL wakes so the bot stops it.
+    const ownedWithWork = addItem(store, [{ kind: 'dispatch', ref: 'ctx_owned_live' }])
+    store.reassign(ownedWithWork, { kind: 'owner' }, OWNER, {}, NOW + 6)
+    const closedOwned = store.ownerStatus({ uids: [ownedWithWork], to: 'canceled' }, OWNER, NOW + 7)
+    expect(closedOwned.items).toEqual([
+      { uid: ownedWithWork, eventId: expect.any(Number), woke: true }
+    ])
+    expect(store.owedMail(0).mails).toHaveLength(1)
   })
 
   it('bots.items.owner.status checks live dispatches and automations before suppressing close wakes', async () => {
