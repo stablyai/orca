@@ -24,6 +24,12 @@ import {
   structuredChatForkSourceSavedName,
   structuredChatNameReadsSource
 } from './structured-chat-shown-name'
+import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import {
+  readNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraft
+} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 
 const noSubscription = (): (() => void) => () => {}
 
@@ -157,4 +163,109 @@ export type StructuredChatTabNamingFailure = {
   sessionId: string
   executionHostId: string | null
   error: AgentSessionNamingError
+}
+
+/** Next-turn agent staged on a pre-work empty chat tab (`summary.status === null`), or null. */
+export function useStructuredChatTabPreWorkStagedAgent(
+  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
+): string | null {
+  const owner = useAppStateValue((state) =>
+    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
+  )
+  const sessionId = tab?.entityId
+  const viewActive = useAppStateViewActive()
+  const feed = useMemo(() => {
+    const target = structuredAgentSessionTargetForHost(owner)
+    return target ? getStructuredAgentSessionStatusFeed(target) : null
+  }, [owner])
+  const watched = sessionId ? feed : null
+  useEffect(() => (viewActive ? watched?.activate() : undefined), [viewActive, watched])
+  const subscribeFeed = useCallback(
+    (listener: () => void) =>
+      watched && sessionId ? watched.subscribeSession(sessionId, listener) : noSubscription(),
+    [watched, sessionId]
+  )
+  const hostState = useAppViewExternalStore(
+    subscribeFeed,
+    () => {
+      if (!watched || !sessionId) {
+        return null
+      }
+      const summary = watched.getSnapshot().get(sessionId)
+      if (!summary || summary.status !== null) {
+        return null
+      }
+      return summary.stagedTargetSelection?.agent ?? ''
+    },
+    () => null
+  )
+  const scopeKey = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
+  const subscribeDraft = useCallback(
+    (listener: () => void) =>
+      scopeKey && hostState !== null
+        ? subscribeToNativeChatComposerDraft(scopeKey, listener)
+        : noSubscription(),
+    [scopeKey, hostState]
+  )
+  const draftAgent = useAppViewExternalStore(
+    subscribeDraft,
+    () =>
+      scopeKey && hostState !== null
+        ? (readNativeChatComposerDraft(scopeKey).targetSelection?.agent ?? null)
+        : null,
+    () => null
+  )
+  if (hostState === null) {
+    return null
+  }
+  return hostState || draftAgent || null
+}
+
+/** Resolve a pre-work empty chat tab's icon agent and default label without touching renamed, started, or bot tabs. */
+export function resolvePreWorkChatTabPresentation(args: {
+  baseAgent: string | undefined
+  preWorkStagedAgent: string | null
+  tabLabel: string
+  conversationName: string | null
+  customLabel: string | null | undefined
+  userNamed: boolean
+  isBotChat: boolean
+}): { agent: string | undefined; label: string } {
+  if (args.isBotChat || !args.preWorkStagedAgent) {
+    return { agent: args.baseAgent, label: args.tabLabel }
+  }
+  const canRewriteLabel =
+    !args.conversationName &&
+    !args.customLabel &&
+    !args.userNamed &&
+    args.tabLabel === defaultAgentChatLabel(args.baseAgent)
+  return {
+    agent: args.preWorkStagedAgent,
+    label: canRewriteLabel ? defaultAgentChatLabel(args.preWorkStagedAgent) : args.tabLabel
+  }
+}
+
+/** Reactive pre-work icon agent and default label for an agent-session tab row. */
+export function useStructuredChatTabPreWorkPresentation(
+  tab:
+    | Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId' | 'agentSessionAgent' | 'customLabel'>
+    | undefined,
+  liveAgent: string | undefined,
+  tabLabel: string,
+  conversationName: string | null,
+  userNamed: boolean,
+  isBotChat: boolean
+): { agent: string | undefined; label: string } | null {
+  const preWorkStagedAgent = useStructuredChatTabPreWorkStagedAgent(isBotChat ? undefined : tab)
+  return tab
+    ? resolvePreWorkChatTabPresentation({
+        baseAgent: liveAgent ?? tab.agentSessionAgent,
+        preWorkStagedAgent,
+        tabLabel,
+        conversationName,
+        customLabel: tab.customLabel,
+        userNamed,
+        isBotChat
+      })
+    : null
 }
