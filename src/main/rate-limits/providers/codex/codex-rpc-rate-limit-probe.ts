@@ -68,7 +68,7 @@ type CodexAppServerRpcResult =
   | { kind: 'timeout'; stderr: string }
   | { kind: 'aborted' }
 
-function runCodexAppServerRequest(
+export function runCodexAppServerRequest(
   options: CodexAppServerBaseOptions & { method: string; params?: unknown }
 ): Promise<CodexAppServerRpcResult> {
   return new Promise<CodexAppServerRpcResult>((resolve) => {

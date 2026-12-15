@@ -106,18 +106,19 @@ export class CodexAccountIdentity {
   }
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
+  async resolveSystemDefault(usesProviderAuth: boolean): Promise<CodexSystemDefaultIdentity> {
     let contents: string
     try {
       contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {
-        // Environment API keys can authenticate without an auth.json file.
-        return this.systemDefaultIdentity(
-          false,
-          usesProviderAuth || this.hasEnvApiKey() ? 'api-key' : 'none'
-        )
+        if (!usesProviderAuth && !this.hasEnvApiKey()) {
+          const { readKeyringAuthKind } = await import('./codex-keyring-account')
+          const kind = await readKeyringAuthKind(join(homedir(), '.codex'))
+          return this.systemDefaultIdentity(kind !== 'none', kind)
+        }
+        return this.systemDefaultIdentity(false, 'api-key')
       }
       console.warn(
         '[codex-accounts] Failed to read system-default Codex identity',

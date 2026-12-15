@@ -9,6 +9,7 @@ import {
   supplementBackendMetadata,
   tryReadSystemDefaultCodexViaRpc
 } from './codex-app-server-spawn'
+import { isManagedHostCodexHome } from './codex-rpc-proxy-env'
 import { getCodexHomePath, readCodexBackendFile } from './codex-backend-auth'
 import { readCodexBackendOnlyUsage } from './codex-backend-only-usage'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
@@ -18,18 +19,43 @@ import { codexUnavailable } from './codex-rate-limit-unavailable'
 const CONFIG_TIMEOUT_MS = 1_500
 const MAX_CONFIG_BYTES = 256 * 1024
 
+async function readUsageConfig(path: string, signal: AbortSignal) {
+  const text = await readCodexBackendFile(path, signal, async (file) => {
+    const { buffer } = await readNodeFileWithinLimit(file, MAX_CONFIG_BYTES, {
+      regularFileOnly: true
+    })
+    return buffer.toString('utf8')
+  })
+  return parseToml(text.replace(/^\uFEFF/, ''), {
+    maxDepth: 32,
+    unsafeKeyBehaviour: 'drop'
+  })
+}
+
+export async function systemDefaultUsesKeyring(
+  home = getCodexHomePath(),
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (parseWslUncPath(home) || isManagedHostCodexHome(home)) {
+    return false
+  }
+  try {
+    const config = await readUsageConfig(
+      join(home, 'config.toml'),
+      abortSignalWithTimeout(signal, CONFIG_TIMEOUT_MS)
+    )
+    return (
+      config.cli_auth_credentials_store === 'keyring' ||
+      config.cli_auth_credentials_store === 'auto'
+    )
+  } catch {
+    return false
+  }
+}
+
 async function configNeedsRpc(path: string, signal: AbortSignal): Promise<boolean> {
   try {
-    const text = await readCodexBackendFile(path, signal, async (file) => {
-      const { buffer } = await readNodeFileWithinLimit(file, MAX_CONFIG_BYTES, {
-        regularFileOnly: true
-      })
-      return buffer.toString('utf8')
-    })
-    const config = parseToml(text.replace(/^\uFEFF/, ''), {
-      maxDepth: 32,
-      unsafeKeyBehaviour: 'drop'
-    })
+    const config = await readUsageConfig(path, signal)
     const url = config.chatgpt_base_url
     return (
       config.profile !== undefined ||

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +36,7 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
   }
 })
 
+import { CodexAccountIdentity } from '../../../codex-accounts/credentials/codex-account-identity'
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
@@ -66,6 +67,39 @@ beforeEach(() => {
   spawn.mockReset()
   httpFetch.mockReset()
 })
+
+it.each(['auto', 'keyring'])(
+  'reads a fileless %s login only for the host system default',
+  async (store) => {
+    const root = homeWithAuth('{}')
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    const home = join(root, '.codex')
+    mkdirSync(home)
+    writeFileSync(join(home, 'config.toml'), `cli_auth_credentials_store = "${store}"`)
+    vi.stubEnv('CODEX_HOME', home)
+    vi.stubEnv('OPENAI_API_KEY', '')
+    spawn
+      .mockImplementationOnce(() =>
+        createFakeAppServerChild((request, emit) => {
+          if (request.method === 'initialize') {
+            emit(JSON.stringify({ id: request.id, result: {} }))
+          } else if (request.method === 'account/read') {
+            emit(JSON.stringify({ id: request.id, result: { account: { type: 'chatgpt' } } }))
+          }
+        })
+      )
+      .mockImplementation(() => usageRpcChild(37))
+    const identity = new CodexAccountIdentity((path) => path)
+    expect(await identity.resolveSystemDefault(false)).toMatchObject({
+      hasAuth: true,
+      authKind: 'oauth'
+    })
+    expect((await fetchCodexRateLimits({ codexHomePath: home })).session?.usedPercent).toBe(37)
+    vi.stubEnv('CODEX_HOME', join(home, 'other'))
+    expect((await fetchCodexRateLimits({ codexHomePath: home })).status).toBe('unavailable')
+  }
+)
 
 it('reads WSL usage over HTTP with Orca headers without starting app-server', async () => {
   const realPlatform = process.platform

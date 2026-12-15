@@ -40,7 +40,10 @@ import {
   supplementBackendMetadata
 } from './codex-app-server-spawn'
 import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
-import { readUnselectedSystemDefaultCodexUsage } from './codex-usage-routing'
+import {
+  readUnselectedSystemDefaultCodexUsage,
+  systemDefaultUsesKeyring
+} from './codex-usage-routing'
 
 const RPC_TIMEOUT_MS = 10_000
 const REDEEM_RPC_TIMEOUT_MS = 20_000
@@ -157,10 +160,14 @@ async function readCodexRateLimits(
   const authPresence = await probeCodexAuthPresence(options?.codexHomePath, {
     signal: options?.signal
   })
+  const probeKeyring =
+    authPresence === 'absent' &&
+    !options?.backendUsageOnly &&
+    (await systemDefaultUsesKeyring(options?.codexHomePath ?? undefined, options?.signal))
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  if (authPresence !== 'present') {
+  if (authPresence !== 'present' && !probeKeyring) {
     return codexUnavailable(
       codexAuthPresenceFailureMessage(authPresence),
       authPresence === 'absent' ? 'unavailable' : 'error'

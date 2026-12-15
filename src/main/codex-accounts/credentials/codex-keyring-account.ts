@@ -1,0 +1,48 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
+import { classifyCodexAccountRead } from '../../codex/structured/catalog/codex-models-cache-freshness'
+import {
+  resolveCodexHomeProcessLockKey,
+  withCodexHomeProcessLock
+} from '../../codex-cli/codex-home-process-lock'
+import { runCodexAppServerProbe } from '../../rate-limits/providers/codex/codex-app-server-spawn'
+import { runCodexAppServerRequest } from '../../rate-limits/providers/codex/codex-rpc-rate-limit-probe'
+import { systemDefaultUsesKeyring } from '../../rate-limits/providers/codex/codex-usage-routing'
+
+type AuthKind = CodexSystemDefaultIdentity['authKind']
+const ACCOUNT_TIMEOUT_MS = 5000
+const pending = new Map<string, Promise<AuthKind>>()
+
+export async function readKeyringAuthKind(home: string): Promise<AuthKind> {
+  if (!(await systemDefaultUsesKeyring(home))) {
+    return 'none'
+  }
+  const key = resolveCodexHomeProcessLockKey(home)
+  const existing = pending.get(key)
+  if (existing) {
+    return existing
+  }
+  const signal = AbortSignal.timeout(ACCOUNT_TIMEOUT_MS)
+  const probe = withCodexHomeProcessLock(key, async (): Promise<AuthKind> => {
+    signal.throwIfAborted()
+    const reply = await runCodexAppServerProbe(
+      { codexHomePath: home, signal, rpcTimeoutMs: ACCOUNT_TIMEOUT_MS },
+      (ctx) =>
+        runCodexAppServerRequest({
+          ...ctx,
+          signal,
+          method: 'account/read',
+          params: { refreshToken: false }
+        })
+    )
+    const kind = reply.kind === 'ok' ? classifyCodexAccountRead(reply.result) : 'unknown'
+    return kind === 'chatgpt' ? 'oauth' : kind === 'apiKey' ? 'api-key' : 'none'
+  })
+  const result = waitForPromiseWithSignal(probe, signal).catch((): AuthKind => 'none')
+  pending.set(key, result)
+  try {
+    return await result
+  } finally {
+    pending.delete(key)
+  }
+}
