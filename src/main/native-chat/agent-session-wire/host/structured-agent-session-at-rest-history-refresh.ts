@@ -103,7 +103,10 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
       ...(context.signal ? { signal: context.signal } : {})
     })
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith('session-')) {
+    if (
+      context.signal?.aborted ||
+      (error instanceof Error && error.message.startsWith('session-'))
+    ) {
       return
     }
     context.deps.logger.warn('reconciling external provider history on open failed', {

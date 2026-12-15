@@ -1,6 +1,6 @@
 // Perf contract: an unchanged Antigravity transcript costs one stat per refresh, with no directory
-// walk, payload read or journal write (#703, #39805); a chat closed mid-flight ends the flight and
-// keeps no stamp (#37263).
+// walk, payload read or journal write (#703, #39805); closing a chat mid-flight ends the flight at
+// once instead of at the reconcile deadline (#37263).
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -124,12 +124,13 @@ it('reconciles an external turn once, then revalidates the unchanged transcript 
   expect(opened.journal.cursor()).toEqual(cursor)
 })
 
-it('a chat closed while its transcript stat hangs ends the flight and keeps no stamp', async () => {
+it('a chat closed while its transcript stat hangs ends the flight and writes nothing', async () => {
   const sessionId = 'perf-closed-mid-flight'
   const harness = await chatWithExternalTurn(sessionId)
   const opened = await harness.openAtRest()
   const cursor = opened.journal.cursor()
-  expect(getReconcileCacheEntry(sessionId)).toBeDefined()
+  const stamp = getReconcileCacheEntry(sessionId)
+  expect(stamp).toBeDefined()
 
   fsHang.stat = true
   resetCounts()
@@ -142,7 +143,7 @@ it('a chat closed while its transcript stat hangs ends the flight and keeps no s
   await refresh
   vi.useRealTimers()
 
-  expect(getReconcileCacheEntry(sessionId)).toBeUndefined()
+  expect(getReconcileCacheEntry(sessionId)).toEqual(stamp)
   expect(fsCalls).toEqual({ stat: 1, readdir: 0, open: 0, readFile: 0 })
   expect(opened.journal.cursor()).toEqual(cursor)
 })

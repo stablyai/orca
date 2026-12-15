@@ -9,7 +9,6 @@ import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
 import {
-  forgetReconcileCacheEntry,
   getReconcileCacheEntry,
   matchesCleanReconcileCache,
   readReconcileBoundaryKey,
@@ -101,7 +100,15 @@ async function runReconcile(
         const revalidated = await revalidateAntigravitySourceStamp(cached.source, controller.signal)
         if (
           revalidated === cached.stamp &&
-          (await matchesCleanReconcileCache(record.sessionId, cached, journal, currentCursor, now))
+          (await matchesCleanReconcileCache(
+            record.sessionId,
+            cached,
+            journal,
+            currentCursor,
+            now,
+            undefined,
+            input.signal
+          ))
         ) {
           return
         }
@@ -117,6 +124,7 @@ async function runReconcile(
       return
     }
     if (found.kind === 'too-large') {
+      input.signal?.throwIfAborted()
       storeReconcileCooldown(record.sessionId, providerSessionId, found.cacheKey, currentCursor)
       input.logger.warn('Antigravity chat did not catch up on turns made outside it', {
         scope: 'antigravity-transcript-reconcile',
@@ -137,7 +145,8 @@ async function runReconcile(
         journal,
         currentCursor,
         now,
-        source
+        source,
+        input.signal
       ))
     ) {
       return
@@ -265,7 +274,8 @@ async function runReconcile(
           ? reconcileCursorKey(journal.cursor())
           : (comparedCursor ?? reconcileCursorKey(journal.cursor()))
       const boundaryKey = await readReconcileBoundaryKey(journal).catch(() => '')
-      if (reconcileCursorKey(journal.cursor()) === verifiedCursor) {
+      // A chat closed mid-flight keeps no stamp from it.
+      if (!input.signal?.aborted && reconcileCursorKey(journal.cursor()) === verifiedCursor) {
         storeReconcileSuccess(
           record.sessionId,
           providerSessionId,
@@ -275,8 +285,8 @@ async function runReconcile(
         )
       }
     } else if (
-      cacheOutcome === 'cooldown' ||
-      (outcome === 'skipped' && controller.signal.aborted && !input.signal?.aborted)
+      !input.signal?.aborted &&
+      (cacheOutcome === 'cooldown' || (outcome === 'skipped' && controller.signal.aborted))
     ) {
       storeReconcileCooldown(
         record.sessionId,
@@ -289,9 +299,5 @@ async function runReconcile(
   } finally {
     clearTimeout(timer)
     input.signal?.removeEventListener('abort', closed)
-    // A chat closed mid-flight keeps no stamp this flight wrote after its close.
-    if (input.signal?.aborted) {
-      forgetReconcileCacheEntry(record.sessionId)
-    }
   }
 }

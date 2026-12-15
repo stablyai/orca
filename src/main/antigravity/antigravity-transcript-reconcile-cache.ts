@@ -50,7 +50,8 @@ export async function matchesCleanReconcileCache(
   journal: StructuredAgentSessionGoneRun['journal'],
   currentCursor: string,
   now: number,
-  source?: AntigravityTranscriptSource
+  source?: AntigravityTranscriptSource,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (cached.outcome === 'cooldown') {
     return (cached.expiresAt ?? 0) > now
@@ -60,6 +61,9 @@ export async function matchesCleanReconcileCache(
   }
   const boundary = await readReconcileBoundaryKey(journal)
   if (boundary === cached.boundaryKey) {
+    if (signal?.aborted) {
+      return true
+    }
     reconciledStamps.set(sessionId, {
       ...cached,
       ...(source ? { source } : {}),
