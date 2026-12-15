@@ -14,6 +14,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   'id' | 'status' | 'runtimeEnvironmentId'
 > & {
   workspaceId: string
+  /** Repository the recipe was launched from, shared by its successive VM checkouts. */
+  sourceRepoId?: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
@@ -23,6 +25,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
+  /** Only a current snapshot can establish that a workspace has no VM. */
+  ephemeralVmCatalogStatus: 'pending' | 'failed' | 'loaded'
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -71,6 +75,7 @@ export function projectEphemeralVmWorkspaceRuntimes(
     byWorkspaceId[record.workspaceId] = {
       id: record.id,
       workspaceId: record.workspaceId,
+      ...(record.repoId ? { sourceRepoId: record.repoId } : {}),
       status: record.status,
       ...(record.runtimeEnvironmentId ? { runtimeEnvironmentId: record.runtimeEnvironmentId } : {}),
       ...(failure ? { failure } : {}),
@@ -97,6 +102,7 @@ function sameRuntimes(
       right !== undefined &&
       left.id === right.id &&
       left.status === right.status &&
+      left.sourceRepoId === right.sourceRepoId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
       left.failure?.error === right.failure?.error &&
@@ -116,6 +122,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
+  ephemeralVmCatalogStatus: 'pending',
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -123,18 +130,37 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
       return Promise.resolve()
     }
     const sequence = ++refreshSequence
+    // Keep a failed retry in the same state so it cannot schedule itself again.
+    set((state) =>
+      state.ephemeralVmCatalogStatus === 'loaded' ? { ephemeralVmCatalogStatus: 'pending' } : state
+    )
     const refresh = (async (): Promise<void> => {
-      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      let next: EphemeralVmLifecycleSlice['ephemeralVmRuntimesByWorkspaceId']
+      try {
+        next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      } catch (error) {
+        if (sequence !== refreshSequence) {
+          return latestRefresh
+        }
+        // Retain the previous map for lifecycle readers, but no longer rely on missing entries.
+        set((state) =>
+          state.ephemeralVmCatalogStatus !== 'failed'
+            ? { ephemeralVmCatalogStatus: 'failed' }
+            : state
+        )
+        throw error
+      }
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
-          ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
-      )
+      set((state) => ({
+        ephemeralVmCatalogStatus: 'loaded',
+        ephemeralVmRuntimesByWorkspaceId: sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+          ? state.ephemeralVmRuntimesByWorkspaceId
+          : next
+      }))
     })()
     latestRefresh = refresh
     return refresh
