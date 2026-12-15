@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -79,6 +79,20 @@ function keyringHome(store: string) {
   vi.stubEnv('OPENAI_API_KEY', '')
   return home
 }
+
+it('does not infer sign-out from a config it cannot read', async () => {
+  const config = join(keyringHome('auto'), 'config.toml')
+  const identity = new CodexAccountIdentity((path) => path)
+  writeFileSync(config, 'cli_auth_credentials_store = "auto')
+  expect(await identity.resolveSystemDefault(false)).toBeUndefined()
+  expect(await fetchCodexRateLimits()).toMatchObject({
+    status: 'error',
+    error: 'Codex sign-in status is unavailable'
+  })
+  unlinkSync(config)
+  expect(await identity.resolveSystemDefault(false)).toMatchObject({ authKind: 'none' })
+  expect((await fetchCodexRateLimits()).status).toBe('unavailable')
+})
 
 it('distinguishes a failed keyring probe from a confirmed sign-out', async () => {
   keyringHome('keyring')

@@ -168,9 +168,10 @@ async function readCodexRateLimits(
     return abortedCodexRateLimitResult()
   }
   if (authPresence !== 'present' && !probeKeyring) {
+    const failure = probeKeyring === undefined ? 'unavailable' : authPresence
     return codexUnavailable(
-      codexAuthPresenceFailureMessage(authPresence),
-      authPresence === 'absent' ? 'unavailable' : 'error'
+      codexAuthPresenceFailureMessage(failure),
+      failure === 'absent' ? 'unavailable' : 'error'
     )
   }
 

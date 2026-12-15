@@ -1,6 +1,7 @@
 import { join, win32 } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -35,7 +36,7 @@ async function readUsageConfig(path: string, signal: AbortSignal) {
 export async function systemDefaultUsesKeyring(
   home = getCodexHomePath(),
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   if (parseWslUncPath(home) || isManagedHostCodexHome(home)) {
     return false
   }
@@ -48,8 +49,8 @@ export async function systemDefaultUsesKeyring(
       config.cli_auth_credentials_store === 'keyring' ||
       config.cli_auth_credentials_store === 'auto'
     )
-  } catch {
-    return false
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? false : undefined
   }
 }
 
@@ -65,11 +66,7 @@ async function configNeedsRpc(path: string, signal: AbortSignal): Promise<boolea
     )
   } catch (error) {
     // An unreadable configuration cannot confirm the direct endpoint.
-    return !(
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-    )
+    return !isDefinitiveAbsence(error)
   }
 }
 

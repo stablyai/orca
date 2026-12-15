@@ -14,8 +14,9 @@ const ACCOUNT_TIMEOUT_MS = 5000
 const pending = new Map<string, Promise<AuthKind>>()
 
 export async function readKeyringAuthKind(home: string): Promise<AuthKind> {
-  if (!(await systemDefaultUsesKeyring(home))) {
-    return 'none'
+  const usesKeyring = await systemDefaultUsesKeyring(home)
+  if (!usesKeyring) {
+    return usesKeyring === undefined ? undefined : 'none'
   }
   const key = resolveCodexHomeProcessLockKey(home)
   const existing = pending.get(key)
