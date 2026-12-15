@@ -2,7 +2,8 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   claudeLaunchAccountId,
-  type ClaudeHostFolders
+  claudeTranscriptConfigDir,
+  resolveClaudePaneFolder
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
@@ -26,7 +27,7 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
-import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
+import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
 type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
 type RestartedClaudeEntry = {
@@ -45,7 +46,7 @@ export type AutomaticTerminalRuntime = {
   readonly handleByPtyId: ReadonlyMap<string, string>
   readonly claudeAgentTeams: { holdsHandle(handle: string): boolean }
   readonly accounts: {
-    getClaudeAccountsSnapshot(): ClaudeHostFolders & { activeAccountId: string | null }
+    getClaudeAccountsSnapshot(mode?: 'folders'): ClaudeRateLimitAccountsState
   }
   readonly store: () =>
     | {
@@ -85,10 +86,10 @@ const liveSnapshotGuards = (rt: AutomaticTerminalRuntime, agent: 'claude' | 'ant
   },
   ...(rt.getAgentStatusRowsForSessionId
     ? {
-        sessionRowPaneKeys: (id: string): string[] =>
-          rt.getAgentStatusRowsForSessionId!(id)
-            .filter((r) => r.agentType === agent && r.providerSession?.id === id)
-            .map((r) => r.paneKey)
+        sessionRowPaneKeys: (sessionId: string): string[] =>
+          rt.getAgentStatusRowsForSessionId!(sessionId)
+            .filter((row) => row.agentType === agent && row.providerSession?.id === sessionId)
+            .map((row) => row.paneKey)
       }
     : {})
 })
@@ -97,19 +98,22 @@ export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
 ): AutomaticSwitchTerminalAdapter {
   let cachedKey: string | null = null
-  let cachedSnapshot: (ClaudeHostFolders & { activeAccountId: string | null }) | null = null
-  const getSnapshot = () => {
+  let cachedSnapshot: ClaudeRateLimitAccountsState | null = null
+  let foldersOnly = false
+  const getSnapshot = (mode?: 'folders') => {
     const settings = rt.store()?.getSettings()
     const key = `${rt.getClaudeSelectionEpoch()}:${settings ? (normalizeClaudeRuntimeSelection(settings).host ?? '') : ''}`
-    if (cachedSnapshot && cachedKey === key) {
+    if (cachedSnapshot && cachedKey === key && (mode || !foldersOnly)) {
       return cachedSnapshot
     }
+    cachedSnapshot = rt.accounts.getClaudeAccountsSnapshot(mode)
+    foldersOnly = mode === 'folders'
     cachedKey = key
-    return (cachedSnapshot = rt.accounts.getClaudeAccountsSnapshot())
+    return cachedSnapshot
   }
   const isTeam = (ptyId: string) => {
-    const h = rt.handleByPtyId.get(ptyId)
-    return h !== undefined && rt.claudeAgentTeams.holdsHandle(h)
+    const handle = rt.handleByPtyId.get(ptyId)
+    return handle !== undefined && rt.claudeAgentTeams.holdsHandle(handle)
   }
   const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
     agent: 'claude',
@@ -143,9 +147,9 @@ export function createClaudeAutomaticTerminalAdapter(
           rt.restartedClaudePanes.delete(ptyId)
         }
       }
-      return rt.listClaudePanes().flatMap((p) => {
-        const k = rt.paneOfPty(p.pty).paneKey
-        return k ? [toClaudePane(p, k)] : []
+      return rt.listClaudePanes().flatMap((pane) => {
+        const paneKey = rt.paneOfPty(pane.pty).paneKey
+        return paneKey ? [toClaudePane(pane, paneKey)] : []
       })
     },
     paneAccount: (pane) => {
@@ -158,24 +162,20 @@ export function createClaudeAutomaticTerminalAdapter(
         return restarted.accountId
       }
       if (
+        !claudeTranscriptConfigDir(pane.session?.transcriptPath) ||
         rt
           .getAgentStatusRowsForPane(pane.paneKey)
           .some((c) => c.agentType === 'claude' && c.providerSessionOnly)
       ) {
         return undefined
       }
-      const f = resolveHostClaudePaneFolder(
-        undefined,
+      const f = resolveClaudePaneFolder(
         pane.session?.transcriptPath,
         rt.store()?.getSettings().claudeManagedAccounts ?? [],
-        getSnapshot(),
+        getSnapshot('folders'),
         process.platform
       )
-      return !f || f.kind === 'own-folder'
-        ? undefined
-        : f.kind === 'system-default'
-          ? null
-          : f.accountId
+      return f?.kind === 'account' ? f.accountId : f?.kind === 'system-default' ? null : undefined
     },
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
@@ -240,21 +240,18 @@ export function createAntigravityAutomaticTerminalAdapter(
         }
       }
       return rt.snapshotAgyHostPtys().flatMap((pty) => {
-        const t = pty.connected ? rt.agyTerminalOf(pty) : null
-        const k = t ? rt.paneOfPty(pty).paneKey : null
-        return t && k ? [toAgyPane(t, k)] : []
+        const terminal = pty.connected ? rt.agyTerminalOf(pty) : null
+        const paneKey = terminal ? rt.paneOfPty(pty).paneKey : null
+        return terminal && paneKey ? [toAgyPane(terminal, paneKey)] : []
       })
     },
     paneAccount: (pane) => {
       const id = pane.pty.ptyId
-      const n = rt.agyTerminalNotes.get(id)
-      if (
-        n &&
-        !n.inferred &&
-        (explicitlyNotedPtyIds.has(id) || !rt.isReattachedPty(pane.pty)) &&
-        n.account !== ''
-      ) {
-        return n.account
+      const noted = rt.agyTerminalNotes.get(id)
+      const ok =
+        noted && !noted.inferred && (explicitlyNotedPtyIds.has(id) || !rt.isReattachedPty(pane.pty))
+      if (ok && noted.account !== '') {
+        return noted.account
       }
       const p = rt.persistedPaneAccounts?.match('antigravity', pane)
       return p?.matched && p.accountId ? p.accountId : undefined
