@@ -9,7 +9,7 @@ import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { recordTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { publishSpawnAccount } from './spawn-account'
 import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
@@ -60,18 +60,12 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings: deps.getSettings?.()
   })
-  if (result.isReattach !== true && input.paneKey && result.incarnationId) {
-    const codexRecord = peekCodexPaneAccount(result.id)
-    if (codexRecord?.selectionKey === 'host') {
-      recordTerminalPaneAccount(result.id, {
-        provider: 'codex',
-        paneKey: input.paneKey,
-        incarnationId: result.incarnationId,
-        accountId: codexRecord.accountId,
-        ...(args.resumeProviderSession?.id ? { sessionId: args.resumeProviderSession.id } : {})
-      })
-    }
-  }
+  publishSpawnAccount(
+    state,
+    input.paneKey,
+    input.resumeArgvDropped,
+    state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null
+  )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
     isReattach: result.isReattach === true,
