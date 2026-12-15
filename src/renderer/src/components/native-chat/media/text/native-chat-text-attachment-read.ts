@@ -8,6 +8,7 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { sharedPromiseSettlementWaiters } from '../../../../../../shared/concurrency/promise-settlement-waiters'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
@@ -162,7 +163,10 @@ function createStagedChatAttachmentReader(
         ) {
           throw error
         }
-        if (error instanceof Error && error.message === 'File changed during read') {
+        if (
+          error instanceof Error &&
+          unwrapIpcErrorMessage(error.message) === 'File changed during read'
+        ) {
           throw new Error(STAGED_CHANGED_ERROR)
         }
         throw new Error(STAGED_READ_ERROR)

@@ -129,6 +129,14 @@ describe('staged client attachment reader', () => {
       desktopRead({ path: desktopPath, offset: 0, length: 64, expectedSnapshot: first.snapshot })
     ).rejects.toThrow('Attachment changed')
 
+    // Electron IPC-wrapped mid-read rewrite error maps to STAGED_CHANGED_ERROR.
+    vi.mocked(window.api.fs.readFileChunk).mockRejectedValueOnce(
+      new Error("Error invoking remote method 'fs:readFileChunk': Error: File changed during read")
+    )
+    await expect(
+      desktopRead({ path: desktopPath, offset: 0, length: 64, expectedSnapshot: first.snapshot })
+    ).rejects.toThrow('Attachment changed')
+
     // Over-budget files throw AttachmentOverSizeLimitError.
     vi.mocked(window.api.fs.readFileChunk).mockResolvedValueOnce({
       contentBase64: '',
