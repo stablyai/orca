@@ -349,6 +349,7 @@ export async function openKeptClaudeAgentConnection(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch constructs the SDK user envelope after mapping every content block.
       return inbox.push(message as unknown as SDKUserMessage, beforeDispatch, signal)
     },
+    closeAfterExit: close,
     close: (options) => {
       closeRequested = true
       return close(options)

@@ -69,7 +69,7 @@ export function observeClaudeSessionExit(
   lifecycle.sessions.delete(sessionId)
   // Register cleanup ownership before semantic publication can wake another provider write.
   const cleanup = Promise.resolve()
-    .then(() => session.connection.close())
+    .then(() => session.connection.closeAfterExit?.() ?? session.connection.close())
     .catch(() => false)
   const closePromise =
     claudeStartDied(session) && providerExitObserved(error)

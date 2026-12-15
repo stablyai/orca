@@ -100,6 +100,8 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   ) => Promise<void>
   /** Resolves true after processless settlement, or root exit plus observed tree exit. */
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
+  /** Exit cleanup must preserve the cause of a pending write failure. */
+  closeAfterExit?: () => Promise<boolean>
 }
 
 export async function openClaudeStreamJsonConnection(
