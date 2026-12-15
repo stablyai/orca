@@ -20,6 +20,30 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   return `${(value / 1_000_000_000).toFixed(1)}B`
 }
 
+export function formatReasoningTokens(
+  value: number,
+  incomplete: boolean,
+  t: Translate,
+  intlLocale: string
+): string {
+  if (!incomplete) {
+    return formatTokens(value, intlLocale)
+  }
+  if (value <= 0) {
+    return t('auto.components.stats.OpenCodeUsagePane.362231082f', 'Unknown')
+  }
+  const unit =
+    value >= 1_000_000_000
+      ? { divisor: 1_000_000_000, suffix: 'B' }
+      : TOKEN_UNITS_BELOW_BILLION.findLast(({ divisor }) => value >= divisor)
+  if (!unit) {
+    return `≥ ${value.toLocaleString(intlLocale)}`
+  }
+  // A lower bound must never round up.
+  const tenths = Math.floor(value / (unit.divisor / 10))
+  return `≥ ${(tenths / 10).toFixed(1)}${unit.suffix}`
+}
+
 export function formatCost(value: number | null): string {
   if (value === null) {
     return 'n/a'

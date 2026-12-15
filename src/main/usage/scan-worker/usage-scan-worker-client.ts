@@ -142,3 +142,19 @@ export async function scanMuseUsageOnWorker(
   }
   return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
 }
+
+export type AntigravityUsageScanRequest = Extract<
+  UsageScanWorkerScanBody,
+  { providerId: 'antigravity' }
+>
+
+export async function scanAntigravityUsageOnWorker(
+  scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
+  request: AntigravityUsageScanRequest
+) {
+  const value = await scan(request)
+  if (value.operation !== 'scan' || value.providerId !== 'antigravity') {
+    throw wrongProvider('antigravity', value)
+  }
+  return value
+}

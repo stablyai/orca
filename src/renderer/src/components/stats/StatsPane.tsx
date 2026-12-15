@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
+import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 import { useAppStore } from '../../store'
+import { useRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/use-runtime-environment-capability'
+import { ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
+import { AntigravityUsagePane } from './AntigravityUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -68,7 +72,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'antigravity' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -99,6 +103,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'antigravity',
+    get label() {
+      return translate('accounts.antigravity.title', 'Antigravity')
     }
   },
   {
@@ -149,13 +159,27 @@ function StatsPaneContent({
   const summary = useAppStore((s) => s.statsSummary)
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
-  // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
-  const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
-    : USAGE_ANALYTICS_OPTIONS
+  const [selectedTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const web = isWebClientLocation()
+  const environmentId = useAppStore((state) =>
+    state.statsHost.kind === 'environment'
+      ? state.statsHost.environmentId
+      : web
+        ? state.runtimeEnvironments[0]?.id
+        : null
+  )
+  const remoteSupportsAntigravity = useRuntimeEnvironmentCapability(
+    environmentId,
+    ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY
+  )
+  const supportsAntigravity = (!web && !environmentId) || remoteSupportsAntigravity
+  const usageOptions = USAGE_ANALYTICS_OPTIONS.filter(
+    (option) =>
+      !(hostName && option.id === 'grok') && (supportsAntigravity || option.id !== 'antigravity')
+  )
   const activeUsageOption =
-    usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
+    usageOptions.find((option) => option.id === selectedTab) ?? usageOptions[0]
+  const activeUsageTab = activeUsageOption.id
 
   useEffect(() => {
     recordFeatureInteraction('usage-tracking')
@@ -259,7 +283,7 @@ function StatsPaneContent({
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
-            <UsageOverviewPane />
+            <UsageOverviewPane supportsAntigravity={supportsAntigravity} />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (
@@ -268,6 +292,8 @@ function StatsPaneContent({
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageTab === 'antigravity' ? (
+            <AntigravityUsagePane />
           ) : (
             <GrokUsagePane />
           )}

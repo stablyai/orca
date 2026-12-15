@@ -2,6 +2,11 @@ import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
+import { scanAntigravityUsage } from '../../antigravity-usage/scanner'
+import {
+  conversationRoots,
+  type CachedConversation
+} from '../../antigravity-usage/conversation-sources'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
@@ -132,6 +137,16 @@ async function runScan(
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
+    }
+    case 'antigravity': {
+      const { sources, ...report } = await scanAntigravityUsage(
+        await conversationRoots(request.userData),
+        request.worktrees,
+        await readUsageSourceCache<CachedConversation>(request.sourceCache),
+        onFilesScanned
+      )
+      await persistSourceCache(request.sourceCache, sources)
+      return { operation: 'scan', providerId: 'antigravity', ...report }
     }
     case 'muse': {
       const result = await scanMuseUsageFiles(
