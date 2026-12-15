@@ -120,6 +120,12 @@ const LAUNCHERS = new Set([
   'numactl',
   'strace',
   'bwrap',
+  'caffeinate',
+  'dbus-run-session',
+  'doas',
+  'pkexec',
+  'runuser',
+  'setpriv',
   'npx',
   'pnpx',
   'pnx',
@@ -127,15 +133,10 @@ const LAUNCHERS = new Set([
   'wsl',
   'wsl.exe'
 ])
-const WSL_VALUE_FLAGS = new Set([
-  '-d',
-  '--distribution',
-  '--distribution-id',
-  '-u',
-  '--user',
-  '--cd',
-  '--shell-type'
-])
+const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
+const WSL_VALUE_FLAGS = valueFlags(
+  '-d --distribution --distribution-id -u --user --cd --shell-type'
+)
 // Package runners launch the package named by their subcommand: `pnpm exec claude` runs claude.
 const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
   ['npm', new Set(['exec', 'x'])],
@@ -148,7 +149,6 @@ const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
 // npx, bunx and yarn dlx also take `-p`, which npm itself reads as `--parseable`.
 const LONG_PACKAGE_FLAGS = new Set(['--package'])
 const PACKAGE_FLAGS = new Set(['--package', '-p'])
-const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
@@ -160,33 +160,14 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['ionice', new Set(['-c', '--class', '-n', '--classdata'])],
   [
     'chrt',
-    new Set([
-      '-T',
-      '--sched-runtime',
-      '-P',
-      '--sched-period',
-      '-D',
-      '--sched-deadline',
-      '-U',
-      '--clamp-min',
-      '-X',
-      '--clamp-max'
-    ])
+    valueFlags(
+      '-T --sched-runtime -P --sched-period -D --sched-deadline -U --clamp-min -X --clamp-max'
+    )
   ],
   ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
   [
     'flock',
-    new Set([
-      '-w',
-      '--timeout',
-      '--wait',
-      '-E',
-      '--conflict-exit-code',
-      '-c',
-      '--command',
-      '--start',
-      '--length'
-    ])
+    valueFlags('-w --timeout --wait -E --conflict-exit-code -c --command --start --length')
   ],
   [
     'unshare',
@@ -197,6 +178,22 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
     )
   ],
   ['chroot', valueFlags('--userspec --groups -u -g -G')],
+  ['taskset', valueFlags('-c --cpu-list')],
+  ['caffeinate', valueFlags('-t -w')],
+  ['dbus-run-session', valueFlags('--config-file --dbus-daemon')],
+  ['doas', valueFlags('-a -u')],
+  ['pkexec', valueFlags('--user')],
+  [
+    'runuser',
+    valueFlags('-g --group -G --supp-group -u --user -s --shell -w --whitelist-environment')
+  ],
+  [
+    'setpriv',
+    valueFlags(
+      '--ambient-caps --inh-caps --bounding-set --ruid --euid --rgid --egid --reuid --regid ' +
+        '--groups --securebits --pdeathsig --selinux-label --apparmor-profile'
+    )
+  ],
   [
     'systemd-run',
     valueFlags(
@@ -271,6 +268,8 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 ])
 // `chrt -f 50 claude` takes a priority, but `chrt -o claude` runs claude without one.
 const CHRT_PRIORITY = /^\d+$/
+// `taskset -c`/`--cpu-list` names CPUs instead of the positional mask.
+const TASKSET_CPU_LIST_OPTION = /^(?:-c|--cpu-list(?:=|$))/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
@@ -278,6 +277,7 @@ export function commandProgramIndex(words: readonly string[]): number {
   let launcherIndex = -1
   let launcherValuesLeft = 0
   let chrtPriorityPending = false
+  let tasksetCpuListOption = false
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
@@ -285,12 +285,15 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     if (launcher && word.startsWith('-')) {
+      if (launcher === 'taskset' && TASKSET_CPU_LIST_OPTION.test(word)) {
+        tasksetCpuListOption = true
+      }
       index += LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)
         ? 1
         : (LAUNCHER_MULTI_VALUE_FLAGS.get(launcher)?.get(word) ?? 0)
       continue
     }
-    if (launcherValuesLeft > 0) {
+    if (launcherValuesLeft > 0 && !(launcher === 'taskset' && tasksetCpuListOption)) {
       launcherValuesLeft -= 1
       continue
     }
@@ -312,6 +315,7 @@ export function commandProgramIndex(words: readonly string[]): number {
     launcherIndex = index
     launcherValuesLeft = LAUNCHER_POSITIONAL_VALUES.get(name) ?? 0
     chrtPriorityPending = name === 'chrt'
+    tasksetCpuListOption = false
   }
   return -1
 }
