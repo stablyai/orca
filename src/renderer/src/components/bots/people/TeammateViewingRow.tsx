@@ -1,6 +1,7 @@
 // Whose workspace the main area shows while it is a teammate's, and the way back. One row across
 // the whole area above every tab strip, at the strip row's height; it is the window's drag region.
 import { useEffect } from 'react'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -54,7 +55,7 @@ export function TeammateViewingRow({
     >
       {/* Same spacers the top strip keeps: the floating sidebar toggles stay clickable. */}
       {sidebarOpen ? null : (
-        <div className="-ml-3 w-(--collapsed-sidebar-header-width) shrink-0 [-webkit-app-region:no-drag]" />
+        <CollapsedSidebarHeaderSpacer className="-ml-3 [-webkit-app-region:no-drag]" />
       )}
       <ConnectorAvatar avatarUrl={null} name={name} className="size-4" />
       <p className="m-0 min-w-0 flex-1 truncate font-medium text-foreground">

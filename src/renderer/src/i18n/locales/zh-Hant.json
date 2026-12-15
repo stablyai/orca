@@ -842,9 +842,12 @@
       "importing": "正在匯入…",
       "submit": "匯入",
       "result": {
-        "passwordsCount": "已新增 {{count}} 組密碼",
-        "cookiesCount": "已匯入 {{count}} 個 Cookie",
-        "historyCount": "已匯入 {{count}} 個頁面",
+        "passwordsCount_one": "已新增 {{count}} 組密碼",
+        "passwordsCount_other": "已新增 {{count}} 組密碼",
+        "cookiesCount_one": "已匯入 {{count}} 個 Cookie",
+        "cookiesCount_other": "已匯入 {{count}} 個 Cookie",
+        "historyCount_one": "已匯入 {{count}} 個頁面",
+        "historyCount_other": "已匯入 {{count}} 個頁面",
         "extensionsCount": "已安裝 {{count}} 個",
         "extensionsAlready": "先前已安裝 {{count}} 個"
       },
@@ -2250,7 +2253,9 @@
       },
       "noDiscordBots": "Discord 上還沒有機器人",
       "noTelegramBots": "Telegram 上還沒有機器人",
-      "noLarkBots": "Feishu / Lark 上還沒有機器人"
+      "noLarkBots": "Feishu / Lark 上還沒有機器人",
+      "askAgentSwitch": "切換機器人的代理程式前先詢問",
+      "askAgentSwitchDescription": "在機器人的 Home Chat 中切換代理程式前先確認，這也會變更該機器人的預設代理程式。"
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",
@@ -2727,7 +2732,8 @@
         "automation": "刪除自動化",
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
-        "chat": "刪除聊天"
+        "chat": "刪除聊天",
+        "forcePush": "強制推送分支"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -2771,7 +2777,8 @@
           "about": "關於",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "force_push": "強制推送"
         }
       },
       "cli": {
@@ -10440,7 +10447,6 @@
           "9fec52de4b": "如何複製 Cookie",
           "remoteServerFallback": "遠端伺服器",
           "loadAccountsFailed": "無法載入供應商帳戶。",
-          "accountScopePrefix": "帳戶範圍",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
           "remoteEmptyClaudeAccounts": "{{value0}} 上沒有受管理的 Claude 帳戶。它使用其系統預設的 Claude 登入；請在該伺服器上新增帳戶。",
           "remoteEmptyCodexAccounts": "{{value0}} 上沒有受管理的 Codex 帳戶。它使用其系統預設的 Codex 登入；請在該伺服器上新增帳戶。",
@@ -10484,7 +10490,6 @@
               "9447604f08": "OpenCode Go API 金鑰"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "在此桌面上管理的帳戶保持不變。請在設定頂端的「主機」選單中選擇「本機」以檢視它們。",
           "apiKeyUpdateFailed": "MiniMax API 金鑰更新失敗。",
           "91a1b78e67": "帳戶位置",
           "699680a328": "移除帳戶",
@@ -19061,7 +19066,6 @@
             "eb88125c6f": "✓ 已驗證 — 免費試用仍然有效。",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ 更新",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
             "f39be6ca14": "/signup",
             "capturingPage": "（正在擷取頁面）",
@@ -19090,8 +19094,7 @@
             "22ae7b4d9d": "給團隊的一句簡短說明——在發布前彙總剩餘工作。",
             "5a55c00a81": "推出計畫",
             "218503f9f3": "自動儲存",
-            "cda56c5915": "notes / launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "notes / launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "設定"
@@ -23137,7 +23140,8 @@
         "agentSwitchNoAccount": "無法切換至 {{targetAgent}}：此處尚未登入。請登入 {{targetAgent}} 後重新傳送此訊息。此聊天仍使用 {{agent}}。",
         "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此此聊天在需要核准時會維持使用 {{agent}}。",
         "agentSwitchFailed": "無法切換代理程式，此聊天會維持使用 {{agent}}。",
-        "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。"
+        "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
+        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
       },
       "writeNotice": {
         "notDoneReadHistory": "無法載入此聊天的歷史記錄。",
@@ -23984,6 +23988,10 @@
         "unreported": "此工作階段無法提供上下文用量。"
       },
       "agentMessage": {
+        "automationsSender": "自動化",
+        "itemsSender": "項目",
+        "backgroundTasksSender": "背景任務",
+        "sideChatSender": "旁支聊天",
         "unnamedSender": "一個代理程式",
         "goToAgent": "前往代理程式",
         "senderReplaced": "{{name}} 已不在其終端機中執行；目前有另一個代理程式在該終端機中執行。如有需要，請從側邊欄開啟該終端機。",
@@ -27020,6 +27028,14 @@
       "title": "PR 已取消連結",
       "description": "此工作區已隱藏 PR #{{number}}。重新連結以恢復檢查與審查詳細資訊。",
       "relink": "連結 PR #{{number}}"
+    },
+    "diverged": {
+      "title": "分支已分歧",
+      "body": "{{upstream}} 上有你的提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
+      "afterRebase": "變基後請強制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
     }
   },
   "sourceControl": {
@@ -27384,6 +27400,11 @@
       "failedTitle": "有 {{count}} 個必要機密無法解析",
       "attentionTitle": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
+    },
+    "forcePushConfirm": {
+      "title": "強制推送",
+      "description": "這可能會覆寫 {{upstream}} 上其他人的提交。",
+      "descriptionRemote": "這可能會覆寫遠端上其他人的提交。"
     }
   },
   "agentsSidebarIntro": {
@@ -34249,7 +34270,10 @@
         "pendingTitle": "等待管理員核准",
         "pendingDetail": "應用程式啟用後即可使用私訊與 <code>@{{name}}</code> 提及。管理員核准後，無須 <code>@{{name}}</code> 的後續回覆也會自動生效。",
         "pendingStatus": "正在等待 {{org}} 核准…",
-        "yourOrg": "你的組織"
+        "yourOrg": "你的組織",
+        "pendingMentionOnly": "私訊和 <code>@{{name}}</code> 提及現在即可使用（群組中每次後續訊息需再次提及）。",
+        "pendingOptionalAdmin": "選用：組織管理員可在此核准討論串追蹤權限。",
+        "pendingEnableBody": "{{org}} 要求 {{service}} 管理員先啟用 {{name}}，其他人才能傳送訊息給它。"
       },
       "service": {
         "feishu": "Feishu",
@@ -34332,7 +34356,12 @@
         "failedDetail": "{{service}} 拒絕了已儲存的憑證。該應用程式可能已被刪除，或其 App Secret 已變更。",
         "disconnectedRetrying": "已中斷連線，正在重試",
         "credentialsUnreadableDetail": "無法讀取 {{host}} 上已儲存的 {{service}} 憑證。它們可能是由另一份 Orca 儲存的。重新設定會取代此處所有代理程式已儲存的 {{service}} 應用程式。",
-        "hostStartFailedDetail": "無法在 {{host}} 上啟動 {{service}}。請檢查檔案權限或重新啟動 Orca。"
+        "hostStartFailedDetail": "無法在 {{host}} 上啟動 {{service}}。請檢查檔案權限或重新啟動 Orca。",
+        "howToAskMentionOnly": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code>（每次後續訊息需再次提及）。",
+        "adminLinkCopied": "已將管理員核准連結複製到剪貼簿",
+        "adminLinkCopyFailed": "無法複製管理員核准連結",
+        "appNotEnabled": "應用程式未啟用",
+        "appNotEnabledDetail": "{{org}} 的組織管理員必須先啟用 {{name}}，私訊或 <code>@{{name}}</code> 提及才能生效。"
       }
     },
     "toolOauth": {
@@ -34416,6 +34445,21 @@
       "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
       "invalidOwner": "請輸入電子郵件地址，或加上 + 與國碼的電話號碼。",
       "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "此 Home Chat 將使用本機的 {{agent}} 帳戶，在 {model} 上繼續",
+      "changes": "變更項目",
+      "default": "成為機器人在自動化、新 Slack 討論串、四處檢視、記憶維護和新旁支聊天中的預設代理程式",
+      "staysSame": "保持不變",
+      "kept": "目前的對話、記憶、技能、工具和項目",
+      "others": "其他聊天和 Slack 討論串會保留原本的代理程式",
+      "continuesOnRemote": "此 Home Chat 將使用其電腦的 {{agent}} 帳戶，在 {model} 上繼續",
+      "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
+      "action": "切換到 {{agent}}"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "僅限此聊天",
+      "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在 Home Chat 中切換。"
     }
   },
   "plugins": {
