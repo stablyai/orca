@@ -1,6 +1,8 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
 import { connectionHostSettingsRead } from '../../../query/host-settings-query'
+import { hostReadClient } from '../../../query/host-read-client'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { settingsMember, settingsField } from '../../../settings/mobile-settings-projection'
 
 // Missing reports let the caller tell an older host's absence from a reported value.
@@ -19,6 +21,27 @@ function reportedBooleanSettingReader<Variant extends string>(
     }
   }
 }
+
+export const botQueueFollowUpsRead = connectionHostSettingsRead(
+  bindDeferredRpcOperation(
+    defineRpcOperation({
+      name: 'settings.bot-follow-up-behavior-or-skip',
+      method: 'settings.get',
+      acceptance: 'success-result-or-skip',
+      barrier: 'after-caller-barrier',
+      read: (raw: unknown) => {
+        const settings = raw == null ? undefined : settingsMember(raw)
+        const value = settings == null ? undefined : settingsField(settings, 'botFollowUps')
+        return {
+          compatible: true as const,
+          variant: 'bot-follow-up-behavior' as const,
+          value: value === 'queue' || value === 'steer' ? value === 'queue' : null,
+          salvage: { droppedPaths: [], droppedCount: 0 }
+        }
+      }
+    })
+  )
+)
 
 const rawQueueFollowUpsRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -41,3 +64,15 @@ const rawCiResultLinesRead = bindDeferredRpcOperation(
   })
 )
 export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)
+
+const currentBotFollowUps = connectionHostSettingsRead(botQueueFollowUpsRead, 'in-flight')
+
+export async function readCurrentBotQueueFollowUps(client: RpcClient): Promise<boolean> {
+  const preference = botQueueFollowUpsRead.interpret(
+    await currentBotFollowUps.request(hostReadClient(client))
+  )
+  if (!preference.accepted) {
+    throw new Error('Could not read bot follow-up preference')
+  }
+  return preference.value ?? false
+}

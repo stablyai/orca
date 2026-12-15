@@ -1,7 +1,6 @@
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
@@ -31,7 +30,6 @@ const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',
