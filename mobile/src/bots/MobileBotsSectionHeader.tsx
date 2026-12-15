@@ -114,7 +114,7 @@ export function MobileBotsSectionHeader({
       ? `${summaryLabel}, ${loadingStatus}`
       : loadingStatus
     : summaryLabel
-  return (
+  const header = (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
       count={count > 0 ? count : undefined}
@@ -126,6 +126,7 @@ export function MobileBotsSectionHeader({
       onToggle={canCollapse ? onToggle : undefined}
     />
   )
+  return loading && !canCollapse ? <View style={styles.loadingHeader}>{header}</View> : header
 }
 
 /** Quiet lines after the last bot: no bots yet, or a computer whose bots can't list. */
@@ -253,7 +254,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   reservedAdd: { width: ADD_SLOT_WIDTH, height: HEADER_ICON_SIZE },
-  reservedControls: { width: RESERVED_CONTROLS_WIDTH, height: HEADER_ICON_SIZE },
+  // Match the disclosure band’s 44 pt height and smaller bottom inset before controls appear.
+  loadingHeader: { marginBottom: spacing.xs - spacing.xsm },
+  reservedControls: {
+    width: RESERVED_CONTROLS_WIDTH,
+    height: ADD_TARGET - spacing.lg - spacing.xs
+  },
   spinnerSlot: {
     width: HEADER_ICON_SIZE,
     height: HEADER_ICON_SIZE,
