@@ -72,7 +72,8 @@ class Retirement(unittest.TestCase):
         subprocess.run(args, cwd=root, check=True)
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
+        # Linux rejects tmpfs for journal retirement, even when it backs /tmp.
+        temp = tempfile.TemporaryDirectory(dir=Path.cwd() if sys.platform == "linux" else None)
         self.addCleanup(temp.cleanup)
         self.db = Path(temp.name) / "history.db"
         db = sqlite3.connect(self.db)
