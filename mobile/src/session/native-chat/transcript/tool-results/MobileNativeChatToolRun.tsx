@@ -164,7 +164,8 @@ export function ToolRun({
   previousTodoWrite,
   previousUpdatePlan,
   fontScale = 1,
-  viewedImages
+  viewedImages,
+  flat = false
 }: MobileNativeChatToolRunProps): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const colors = useMobileColors()
@@ -218,6 +219,25 @@ export function ToolRun({
   ].filter((mark) => mark !== null)
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
+  const members = (
+    <ToolRunMemberList
+      blocks={blocks}
+      previousTodoWrite={previousTodoWrite}
+      previousUpdatePlan={previousUpdatePlan}
+      disclosureId={disclosureId}
+      asides={asides}
+      fontScale={fontScale}
+    />
+  )
+  if (flat) {
+    // Its steps sit on the transcript's own columns, one per line, in the order they ran.
+    return (
+      <View testID={mobileNativeChatMemberId('run')}>
+        {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+        {members}
+      </View>
+    )
+  }
 
   return (
     <View style={styles.run} testID={mobileNativeChatMemberId('run')}>
@@ -263,7 +283,7 @@ export function ToolRun({
           </Text>
         ) : null}
 
-        <View style={open ? styles.caretOpen : undefined}>
+        <View style={[styles.rowEnd, open && styles.caretOpen]}>
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>
       </Pressable>
@@ -276,14 +296,7 @@ export function ToolRun({
           memoryKey={runKey}
           owner={disclosureId}
         >
-          <ToolRunMemberList
-            blocks={blocks}
-            previousTodoWrite={previousTodoWrite}
-            previousUpdatePlan={previousUpdatePlan}
-            disclosureId={disclosureId}
-            asides={asides}
-            fontScale={fontScale}
-          />
+          {members}
         </ToolRunMembers>
       ) : null}
     </View>

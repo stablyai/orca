@@ -129,6 +129,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },
+  // Every disclosure chevron sits at its row's end, past the words.
+  rowEnd: {
+    marginLeft: 'auto'
+  },
   detail: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
     paddingVertical: spacing.xs,

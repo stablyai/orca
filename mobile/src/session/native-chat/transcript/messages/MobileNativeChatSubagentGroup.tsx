@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Text, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { View } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import {
   nativeChatSubagentGroupHeader,
@@ -20,10 +20,11 @@ import type {
   NativeChatSubagentGroupBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
+import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
+import { formatNativeChatDuration } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-chat-step-words'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -31,7 +32,6 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
-import { scaledType } from './mobile-native-chat-message-styles'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
 function subagentDetails(
@@ -55,8 +55,8 @@ function subagentDetails(
   return text || facts ? { text, facts } : null
 }
 
-/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
- *  when it failed, then its name. Opens to what it is doing or its result. */
+/** One subagent as one line: its name, its result muted beside it once it finished, and its running time
+ *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do. */
 function SubagentRow({
   agent,
   groupId,
@@ -67,12 +67,10 @@ function SubagentRow({
   fontScale: number
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const [sheetOpen, setSheetOpen] = useState(false)
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
-  const type = scaledType(typography.bodySize, fontScale)
-  // A finished agent's answer, in one line under its name, so it reads without a tap.
   const result =
     state === 'working'
       ? null
@@ -98,43 +96,42 @@ function SubagentRow({
       t('chat.eventRow.doneValue', 'done')
     )
   return (
-    <MobileNativeChatEventRow
-      testID="subagent-row"
-      icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-      label={agent.label}
-      value={value}
-      valueTone={state === 'failed' ? 'failed' : undefined}
-      subtitle={
-        result ? (
-          <Text
-            style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}
-            numberOfLines={1}
-          >
-            {result}
-          </Text>
-        ) : undefined
-      }
-      disclosureKey={`subagent:${groupId}:${agent.id}`}
-      fontScale={fontScale}
-      details={
-        details ? (
-          <>
-            {details.text ? (
-              <Text selectable style={[styles.text, type]}>
-                {details.text}
-              </Text>
-            ) : null}
-            {details.facts ? (
-              <Text style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}>
-                {details.facts}
-              </Text>
-            ) : null}
-          </>
-        ) : null
-      }
-    >
-      <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+    <>
+      <MobileNativeChatEventRow
+        testID="subagent-row"
+        icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
+        label={result ? `${agent.label}: ${result}` : agent.label}
+        preview={result}
+        value={value}
+        valueTone={state === 'failed' ? 'failed' : undefined}
+        disclosureKey={`subagent:${groupId}:${agent.id}`}
+        fontScale={fontScale}
+        onOpen={details ? () => setSheetOpen(true) : undefined}
+      >
+        <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
+      </MobileNativeChatEventRow>
+      {details ? (
+        <MobileNativeChatSubagentSheet
+          visible={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          title={agent.label}
+          subtitle={[
+            state === 'failed'
+              ? t('chat.toolSheet.failed', 'Failed')
+              : state === 'working'
+                ? t('chat.eventRow.running', 'Running')
+                : t('chat.toolSheet.done', 'Done'),
+            agent.startedAt !== undefined && agent.settledAt !== undefined
+              ? formatNativeChatDuration((agent.settledAt - agent.startedAt) / 1000, t)
+              : null
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          text={details.text}
+          facts={details.facts}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -196,8 +193,7 @@ export function MobileNativeChatSubagentGroup({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { gap: spacing.xs },
-  text: { color: colors.textPrimary },
-  facts: { color: colors.textMuted }
+// One-line rows stack on their own 32 pt pitch.
+const stylesSheet = themedStyleSheet(() => ({
+  group: {}
 }))

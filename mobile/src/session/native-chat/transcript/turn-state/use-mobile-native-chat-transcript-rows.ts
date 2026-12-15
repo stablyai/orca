@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import {
   mobileNativeChatOutlivesTurn,
+  mobileNativeChatReportsFinishedWork,
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
@@ -50,7 +51,7 @@ function mobileNativeChatTurnFold({
   expandedTurnKeys: ReadonlySet<string>
   botAnswers: boolean
 }): NativeChatTurnFold {
-  return nativeChatTurnFold({
+  const fold = nativeChatTurnFold({
     rows: rows.map((message, index) => {
       const row = nativeChatTurnFoldRow(
         message,
@@ -63,6 +64,18 @@ function mobileNativeChatTurnFold({
     settledTurnKeys,
     expandedTurnKeys
   })
+  // A settled turn's finished background work is told by the step that started it, open or folded.
+  const reports = rows.flatMap((message, index) => {
+    const turnKey = turnKeys[index]
+    return turnKey !== undefined &&
+      settledTurnKeys.has(turnKey) &&
+      mobileNativeChatReportsFinishedWork(message)
+      ? [index]
+      : []
+  })
+  return reports.length === 0
+    ? fold
+    : { ...fold, foldedRows: new Set([...fold.foldedRows, ...reports]) }
 }
 
 // Invisible thoughts neither join nor split work runs; visible thoughts stay inside the run.

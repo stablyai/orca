@@ -88,6 +88,7 @@ export function MobileNativeChatEventRow({
   value,
   valueTone,
   details,
+  onOpen,
   disclosureKey,
   fontScale,
   onLongPress,
@@ -113,6 +114,8 @@ export function MobileNativeChatEventRow({
   value?: ReactNode
   valueTone?: 'failed' | 'attention'
   details?: ReactNode
+  /** Opens the row's details somewhere else (a sheet) instead of under it. */
+  onOpen?: () => void
   /** Where the transcript remembers whether this row's details are open. */
   disclosureKey?: string
   fontScale: number
@@ -143,13 +146,20 @@ export function MobileNativeChatEventRow({
   const after = large ? null : previewWords
   // Large text has no room for the preview, so the opened row starts with it.
   const moved = large && previewWords ? previewWords : null
-  const toggles = moved !== null || (details !== undefined && details !== null && details !== false)
+  const toggles =
+    onOpen !== undefined ||
+    moved !== null ||
+    (details !== undefined && details !== null && details !== false)
   const type = chatRowType(fontScale)
   const line = { height: type.lineHeight }
   const chevron = toggles ? (
     <View
       pointerEvents="none"
-      style={[styles.icon, subtitle ? styles.trailing : line, open && styles.chevronOpen]}
+      style={[
+        styles.icon,
+        subtitle ? styles.trailing : line,
+        open && !onOpen && styles.chevronOpen
+      ]}
     >
       <ChevronRight
         size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
@@ -165,8 +175,8 @@ export function MobileNativeChatEventRow({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={[label, state, time?.full].filter(Boolean).join(', ')}
-            accessibilityState={{ expanded: open }}
-            onPress={() => setOpen(!open)}
+            accessibilityState={onOpen ? undefined : { expanded: open }}
+            onPress={onOpen ?? (() => setOpen(!open))}
             onLongPress={onLongPress}
             style={styles.toggle}
           >
@@ -224,7 +234,7 @@ export function MobileNativeChatEventRow({
         ) : null}
         {chevron}
       </View>
-      {toggles && open ? (
+      {toggles && open && !onOpen ? (
         <View style={styles.details}>
           {moved ? <Text style={[styles.moved, type]}>{moved}</Text> : null}
           {details}
