@@ -129,7 +129,8 @@ export async function spawnIpcPty(
     terminalColorQueryReplies,
     terminalKittyKeyboardProtocol,
     telemetry,
-    agentLaunch
+    agentLaunch,
+    launchSessionOptions
   } = transportOptions
   const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
   // Live reattaches return before the daemon's spawn gate; dead-session cold restores still spawn and must declare intent.
@@ -187,6 +188,13 @@ export async function spawnIpcPty(
     ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),
     ...(terminalKittyKeyboardProtocol === true ? { terminalKittyKeyboardProtocol: true } : {}),
     ...(telemetry ? { telemetry } : {}),
-    ...(agentLaunch && !admittedSessionId ? { agentLaunch } : {})
+    ...(agentLaunch && !admittedSessionId ? { agentLaunch } : {}),
+    // Only the pane's own startup command applies them; a resume override runs another.
+    ...(launchSessionOptions &&
+    command &&
+    connectOptions.command === undefined &&
+    !admittedSessionId
+      ? { launchSessionOptions }
+      : {})
   })
 }

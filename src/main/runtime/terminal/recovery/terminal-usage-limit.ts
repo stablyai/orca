@@ -209,6 +209,22 @@ export class TerminalUsageLimit {
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
+      const isCurrent = () =>
+        isTerminalPaneCurrent(
+          this.deps,
+          isAgentPaneIdlePhase,
+          terminal,
+          paneKey,
+          pane,
+          row.stateStartedAt
+        )
+      const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
+      const fresh =
+        Number.isFinite(after) && turnEndedAt > after && turnEndedAt <= now && resetAt > now
+      // A busy pane can stay on the old login after a manual switch. Only that login was refused.
+      if (!onward && fresh && terminal.hostAccount() !== account && isCurrent()) {
+        terminal.noteOffHostLimit?.(account, resetAt, now)
+      }
       let originalCut: AutomaticAccountSwitchCut['cut'] | undefined = onward?.originalCut
       let result: AutomaticAccountSwitchResult | undefined
       for (
@@ -224,27 +240,7 @@ export class TerminalUsageLimit {
           }
           break
         }
-        if (
-          !onward &&
-          !(
-            Number.isFinite(after) &&
-            turnEndedAt > after &&
-            turnEndedAt <= now &&
-            cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) > now
-          )
-        ) {
-          return UNMOVED
-        }
-        const isCurrent = () =>
-          isTerminalPaneCurrent(
-            this.deps,
-            isAgentPaneIdlePhase,
-            terminal,
-            paneKey,
-            pane,
-            row.stateStartedAt
-          )
-        if (!isCurrent()) {
+        if ((!onward && !fresh) || !isCurrent()) {
           return UNMOVED
         }
         const switchPromise = runTerminalSwitch({

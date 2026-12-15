@@ -404,6 +404,7 @@ export function NativeChatMessageList({
             key={session.sessionId}
             messages={turnRows.structureMessages ?? turnRows.messages}
             turnKeys={turnRows.turnKeys}
+            inline={scope.inSheet}
           />
         </div>
       </NativeChatPullRequestChangeContext.Provider>

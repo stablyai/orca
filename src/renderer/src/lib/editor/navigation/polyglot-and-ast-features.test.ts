@@ -608,6 +608,52 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('classifies C++ member functions as methods and friend, free and out-of-line functions as functions', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  void draw();',
+      '  void render() {}',
+      '  int* ptr();',
+      '  const T& get() const;',
+      '  template<class T> void f(T);',
+      '#ifdef DEBUG',
+      '  void dump();',
+      '#elifdef TRACE',
+      '  void log();',
+      '#else',
+      '  void trace();',
+      '#endif',
+      '  friend void swap(Widget&);',
+      '};',
+      'struct Point { void move(); };',
+      'union Value { void reset(); };',
+      'void freeFn();',
+      'void Widget::draw() {}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Widget:class',
+      'draw:method',
+      'render:method',
+      'ptr:method',
+      'get:method',
+      'f:method',
+      'dump:method',
+      'log:method',
+      'trace:method',
+      'swap:function',
+      'Point:struct',
+      'move:method',
+      'Value:struct',
+      'reset:method',
+      'freeFn:function',
+      'draw:function'
+    ])
+  })
+
   it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
     const rbSrc = [
       'class Admin::UsersController < ApplicationController',
@@ -671,7 +717,7 @@ describe('Co-worker review regression invariants', () => {
     ].join('\n')
     expect(
       (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
-    ).toEqual(['Widget:class', '~Widget:function', '~Widget:function'])
+    ).toEqual(['Widget:class', '~Widget:method', '~Widget:function'])
 
     const csSrc = ['public class Store {', '  ~Store() {}', '}', ''].join('\n')
     expect(
@@ -779,11 +825,8 @@ describe('Co-worker review regression invariants', () => {
     ].join('\n')
     const cppSymbols = await findAllDefinitionsInText('cpp', cppSrc)
     const cppKinds = new Map(cppSymbols.map((s) => [s.name, s.kind]))
-    expect(cppKinds.get('draw')).toBe('function')
-    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual([
-      'class',
-      'function'
-    ])
+    expect(cppKinds.get('draw')).toBe('method')
+    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual(['class', 'method'])
     for (const field of ['count', 'name', 'ref', 'argv', 'items', 'grid', 'x', 'y']) {
       expect(cppKinds.get(field)).toBe('property')
     }

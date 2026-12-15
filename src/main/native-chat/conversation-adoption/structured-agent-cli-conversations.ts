@@ -24,6 +24,8 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
+    providerSessionId?: string
+    transcriptPath?: string
   }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>
   /** Admission and lookup share one store path; null means this account has none. */
   conversationStore: (input: {

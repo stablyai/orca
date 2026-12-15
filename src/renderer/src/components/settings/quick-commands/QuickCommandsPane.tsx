@@ -389,6 +389,7 @@ export function QuickCommandsPane({
           open
           mode={editor.mode}
           command={editor.command}
+          hostId={editor.hostId}
           repos={hostRepos}
           defaultAdvancedOpen
           agentPromptMaxLength={getTerminalQuickCommandHostPromptMaxLength(

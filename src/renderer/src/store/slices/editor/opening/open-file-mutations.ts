@@ -1,3 +1,4 @@
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
@@ -125,6 +126,7 @@ export function createOpenFileMutations(
       if (!worktreeId) {
         return
       }
+      clearPendingFrameDrawnFollow(worktreeId)
       const groupId =
         state.activeGroupIdByWorktree?.[worktreeId] ?? state.groupsByWorktree?.[worktreeId]?.[0]?.id
       if (!groupId) {

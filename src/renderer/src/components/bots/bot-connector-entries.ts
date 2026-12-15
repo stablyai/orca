@@ -179,10 +179,7 @@ export function botConnectorEntries(
       const tone = telegramCardFace(tg, telegram).status?.tone
       return tone === 'attention'
     },
-    larkNeedsOwner: (app) => {
-      const tone = larkCardFace(app, lark).status?.tone
-      return tone === 'attention' || tone === 'warning'
-    },
+    larkNeedsOwner: (app) => larkCardFace(app, lark).status?.tone === 'attention',
     weixinNeedsOwner: (account) => {
       const live =
         weixin.status === 'ready'

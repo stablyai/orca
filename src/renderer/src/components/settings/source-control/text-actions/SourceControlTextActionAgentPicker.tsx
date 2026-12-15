@@ -2,7 +2,7 @@ import type {
   TextModelChange,
   TextActionPickerProps
 } from './source-control-text-action-picker-props'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shallow, useShallow } from '@/store/shallow'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAppStore } from '@/store/index'
@@ -47,6 +47,7 @@ import {
   type AgentPickerDraft
 } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useCommitMessagePickerDetection } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
 import { getAgentCatalogForAction } from '../source-control-action-recipe-options'
 
 export function SourceControlTextActionAgentPicker(props: TextActionPickerProps) {
@@ -104,11 +105,13 @@ const TextActionPicker = memo(
         normalizeSourceControlAiSettings(settings?.sourceControlAi, settings?.commitMessageAi),
       [props.source, settings?.sourceControlAi, settings?.commitMessageAi]
     )
-    const host = parseRoutableExecutionHostId(repo ? getRepoExecutionHostId(repo) : 'local')
+    const executionHostId = repo ? getRepoExecutionHostId(repo) : 'local'
+    const host = parseRoutableExecutionHostId(executionHostId)
     const hostKey = repo
       ? getRepoCommitMessageModelDiscoveryHostKey(repo)
       : LOCAL_COMMIT_MESSAGE_HOST_KEY
     const scope = props.repoId ? 'repo' : 'global'
+    const [menuOpen, setMenuOpen] = useState(false)
     const discovery = useTextActionModelDiscovery(
       hostKey,
       props.repoId,
@@ -239,8 +242,10 @@ const TextActionPicker = memo(
                 label: model.label,
                 isDefault: model.id === params?.model,
                 efforts:
-                  model.thinkingLevels?.map((level) => ({ value: level.id, label: level.label })) ??
-                  [],
+                  model.thinkingLevels?.map((level) => ({
+                    value: level.id,
+                    label: level.label
+                  })) ?? [],
                 defaultEffort: resolveThinkingLevel({
                   model,
                   source: inheritedSource,
@@ -256,7 +261,12 @@ const TextActionPicker = memo(
     }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy])
     const agentArgs = props.draft.agentArgs ?? ''
     const ownerKey = JSON.stringify([operation, hostKey, agentArgs])
-    const entries = catalogEntries.map((entry) =>
+    const { entries: detectedEntries, model: pickerModel } = useCommitMessagePickerDetection(
+      catalogEntries,
+      host?.id,
+      menuOpen && !(props.repoId && (!repo || !host))
+    )
+    const entries = detectedEntries.map((entry) =>
       textActionPickerEntryView(entry, ownerKey, agentArgs, discovery.listing === entry.agent, t)
     )
     const draftForEntry = (entry: AgentPickerEntry): AgentPickerDraft => {
@@ -317,18 +327,8 @@ const TextActionPicker = memo(
           entries,
           draftForEntry,
           triggerLabel: triggerLabel || t('settings.agents.defaultAgentTitle', 'Default agent'),
-          model: {
-            state: 'settled',
-            rows: entries.flatMap((entry) => entry.rows),
-            detection: {
-              detectedIds: entries.map((entry) => entry.agent),
-              isLoading: false,
-              isRefreshing: false,
-              detectionFailed: false,
-              needsServerUpdate: false,
-              refresh: async () => entries.map((entry) => entry.agent)
-            }
-          },
+          model: pickerModel,
+          onOpenChange: setMenuOpen,
           onCatalogOpen: discovery.discover,
           onPick: (agent, draft, entry) => {
             const inherited = draft && props.agent === null && agent === activeAgent
