@@ -21,6 +21,7 @@ import type { TerminalColdActivationController } from '../workspace-mounting/ter
 import type { TerminalWatcherInputSnapshot } from './terminal-watcher-input-snapshot'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 import { withUnadmittedMountTabIds } from '../workspace-mounting/background-terminal-worktree-mount'
+import { registerMountedWorktreeEvictionCoverage } from '../workspace-mounting/mounted-worktree-lru-eviction'
 
 // Why shared: surfaces without watchable live tabs need no per-pass allocation.
 const NO_PARKED_TAB_IDS: ReadonlySet<string> = new Set()
@@ -270,7 +271,15 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
     workspaceSurfaceIdSet,
     workspaceSurfaceIds
   ])
-  useEffect(() => () => disposeAllParkedTerminalWatchers(), [])
+  useEffect(() => {
+    const unregisterCoverage = registerMountedWorktreeEvictionCoverage(
+      mountedWorktreeIdsRef.current
+    )
+    return () => {
+      unregisterCoverage()
+      disposeAllParkedTerminalWatchers()
+    }
+  }, [mountedWorktreeIdsRef])
 
   useTerminalStartupActivation(controller)
 }

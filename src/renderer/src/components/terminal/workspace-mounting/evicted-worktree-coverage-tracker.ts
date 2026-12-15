@@ -18,6 +18,7 @@ export type CoverageSnapshot = {
 }
 
 export type EvictedWorktreeCoverageTracker = {
+  mounted: boolean
   evicted: Set<string>
   pendingRecheckIds: Set<string>
   tabsRefByWorktree: Map<string, readonly TerminalTab[] | undefined>
@@ -33,8 +34,8 @@ export type EvictedWorktreeCoverageTracker = {
 const activeTrackers = new Set<EvictedWorktreeCoverageTracker>()
 let unsubscribeParkingInputs: (() => void) | null = null
 
-function syncActiveTrackerSubscription(tracker: EvictedWorktreeCoverageTracker): void {
-  if (tracker.evicted.size > 0) {
+export function syncActiveTrackerSubscription(tracker: EvictedWorktreeCoverageTracker): void {
+  if (tracker.mounted && tracker.evicted.size > 0) {
     activeTrackers.add(tracker)
     if (!unsubscribeParkingInputs) {
       unsubscribeParkingInputs = subscribeAddressedTerminalParkingInputs((worktreeId) => {
@@ -56,6 +57,7 @@ function syncActiveTrackerSubscription(tracker: EvictedWorktreeCoverageTracker):
 
 export function createEvictedWorktreeCoverageTracker(): EvictedWorktreeCoverageTracker {
   return {
+    mounted: false,
     evicted: new Set(),
     pendingRecheckIds: new Set(),
     tabsRefByWorktree: new Map(),
@@ -66,6 +68,20 @@ export function createEvictedWorktreeCoverageTracker(): EvictedWorktreeCoverageT
     lastPruneRestrictionsVersion: -1,
     lastCoverage: null
   }
+}
+
+export function disposeEvictedWorktreeCoverageTracker(
+  tracker: EvictedWorktreeCoverageTracker
+): void {
+  tracker.mounted = false
+  tracker.evicted.clear()
+  tracker.pendingRecheckIds.clear()
+  tracker.tabsRefByWorktree.clear()
+  tracker.tabIdsByWorktree.clear()
+  tracker.tabOwnerByTabId.clear()
+  tracker.lastPruneCatalog = null
+  tracker.lastCoverage = null
+  syncActiveTrackerSubscription(tracker)
 }
 
 function clearWorktreeTabIndex(tracker: EvictedWorktreeCoverageTracker, worktreeId: string): void {

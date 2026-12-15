@@ -16,9 +16,11 @@ import { layoutHoldsOnlyOverlayViews } from '../workbench/released-layout-eligib
 import { getUnparkedEditorSlotPresenceRevision } from '../workbench/unparked-editor-slot-presence'
 import {
   createEvictedWorktreeCoverageTracker,
+  disposeEvictedWorktreeCoverageTracker,
   forgetEvictedWorktreeForCoverage,
   reconcileEvictedMountedWorktreeCoverage,
   recordEvictedWorktreeForCoverage,
+  syncActiveTrackerSubscription,
   type EvictedWorktreeCoverageTracker
 } from './evicted-worktree-coverage'
 import { MountedTerminalWorktrees } from './split-group-mount'
@@ -32,6 +34,7 @@ type MountedWorktreeRecency = {
   touched: Map<string, number>
   coverage: EvictedWorktreeCoverageTracker
   lastEvictionInputs: readonly unknown[] | null
+  unsubscribeDelete: (() => void) | null
 }
 
 const recencyByMountSet = new WeakMap<ReadonlySet<string>, MountedWorktreeRecency>()
@@ -101,21 +104,36 @@ function getMountedWorktreeRecency(mountSet: ReadonlySet<string>): MountedWorktr
   let recency = recencyByMountSet.get(mountSet)
   if (!recency) {
     const touched = new Map<string, number>()
+    // Clear recency on every mount-set deletion (including pruning) while keeping evicted coverage records separate.
+    const unsubscribeDelete =
+      mountSet instanceof MountedTerminalWorktrees
+        ? mountSet.onDelete((id) => {
+            touched.delete(id)
+          })
+        : null
     recency = {
       seq: 0,
       touched,
       coverage: createEvictedWorktreeCoverageTracker(),
-      lastEvictionInputs: null
-    }
-    // Clear recency on every mount-set deletion (including pruning) while keeping evicted coverage records separate.
-    if (mountSet instanceof MountedTerminalWorktrees) {
-      mountSet.onDelete((id) => {
-        touched.delete(id)
-      })
+      lastEvictionInputs: null,
+      unsubscribeDelete
     }
     recencyByMountSet.set(mountSet, recency)
   }
   return recency
+}
+
+/** Scope evicted-workspace parking invalidation subscriptions to the mounted workbench lifetime. */
+export function registerMountedWorktreeEvictionCoverage(mountSet: ReadonlySet<string>): () => void {
+  const recency = getMountedWorktreeRecency(mountSet)
+  recency.coverage.mounted = true
+  syncActiveTrackerSubscription(recency.coverage)
+  return () => {
+    recency.unsubscribeDelete?.()
+    recency.unsubscribeDelete = null
+    disposeEvictedWorktreeCoverageTracker(recency.coverage)
+    recencyByMountSet.delete(mountSet)
+  }
 }
 
 export function touchMountedWorktreeRecency(

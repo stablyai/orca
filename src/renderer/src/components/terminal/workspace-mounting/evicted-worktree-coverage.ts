@@ -20,8 +20,10 @@ import type { TerminalParkingFoundation } from './use-terminal-parking-foundatio
 
 export {
   createEvictedWorktreeCoverageTracker,
+  disposeEvictedWorktreeCoverageTracker,
   forgetEvictedWorktreeForCoverage,
   recordEvictedWorktreeForCoverage,
+  syncActiveTrackerSubscription,
   type EvictedWorktreeCoverageTracker
 } from './evicted-worktree-coverage-tracker'
 
@@ -111,17 +113,9 @@ function reconcileOneEvictedWorktree(
     !isUnboundRestoredTerminalTab(tab, storeState) &&
     (!controller.terminalParkingEnabled || !canWatcherCoverParkedTerminalTab(id, tab))
 
-  if (!mounted.has(id)) {
-    if (worktreeTabs.some(isUncovered)) {
-      mounted.add(id)
-      forgetEvictedWorktreeForCoverage(tracker, id)
-      clearPreservedParkedWatcherEviction(id)
-    }
-    return
-  }
-  // Partially remounted workspace: widen allowed tabs for excluded live siblings that lost coverage, leaving unbound saved tabs deferred.
-  const restriction = restrictions.get(id)
-  if (!restriction) {
+  const isMounted = mounted.has(id)
+  const restriction = isMounted ? restrictions.get(id) : undefined
+  if (isMounted && !restriction) {
     forgetEvictedWorktreeForCoverage(tracker, id)
     clearPreservedParkedWatcherEviction(id)
     return
@@ -129,7 +123,7 @@ function reconcileOneEvictedWorktree(
   const uncoveredTabIds: string[] = []
   let hasExcludedLiveSibling = false
   for (const tab of worktreeTabs) {
-    if (restriction.has(tab.id) || isUnboundRestoredTerminalTab(tab, storeState)) {
+    if (restriction?.has(tab.id) || isUnboundRestoredTerminalTab(tab, storeState)) {
       continue
     }
     if (isUncovered(tab)) {
@@ -139,23 +133,32 @@ function reconcileOneEvictedWorktree(
     }
   }
   if (uncoveredTabIds.length > 0) {
-    applyBackgroundMountTabRestriction(restrictions, mounted, id, uncoveredTabIds)
-    if (deferred.has(id)) {
-      revealActivationDeferredTabs({
-        restrictions,
-        deferredMountTabIdsByWorktree: deferred,
-        worktreeId: id,
-        allTabIds: worktreeTabs.map((tab) => tab.id),
-        immediateTabIds: new Set(uncoveredTabIds)
-      })
-    }
-    const nextRestriction = restrictions.get(id)
-    if (nextRestriction && worktreeTabs.every((tab) => nextRestriction.has(tab.id))) {
+    const uncoveredSet = new Set(uncoveredTabIds)
+    const allTabsAdmitted = worktreeTabs.every(
+      (tab) => restriction?.has(tab.id) || uncoveredSet.has(tab.id)
+    )
+    if (allTabsAdmitted) {
       restrictions.delete(id)
       deferred.delete(id)
+    } else {
+      // Restrict remount to just the uncovered live tabs so covered siblings and unbound saved tabs remain deferred.
+      applyBackgroundMountTabRestriction(restrictions, mounted, id, uncoveredTabIds)
+      if (deferred.has(id)) {
+        revealActivationDeferredTabs({
+          restrictions,
+          deferredMountTabIdsByWorktree: deferred,
+          worktreeId: id,
+          allTabIds: worktreeTabs.map((tab) => tab.id),
+          immediateTabIds: uncoveredSet
+        })
+      }
+    }
+    if (!isMounted) {
+      mounted.add(id)
+      clearPreservedParkedWatcherEviction(id)
     }
   }
-  if (!hasExcludedLiveSibling) {
+  if (mounted.has(id) && !hasExcludedLiveSibling) {
     forgetEvictedWorktreeForCoverage(tracker, id)
   }
 }
