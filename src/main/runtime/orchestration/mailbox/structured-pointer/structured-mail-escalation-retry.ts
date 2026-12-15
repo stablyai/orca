@@ -1,0 +1,69 @@
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { MessageRow } from '../../db/orchestration-records'
+import type { StructuredMailboxParking } from '../structured-mail/structured-mailbox-parking'
+import {
+  shouldReleaseOrchestrationPointer,
+  type OrchestrationMessageWaiter
+} from '../terminal-pointer/mailbox-pointer-eligibility'
+import {
+  admitStructuredMailCard,
+  type StructuredMailCardAdmission
+} from './structured-mail-card-admission'
+import type { StructuredMailPasses } from './structured-mail-passes'
+import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
+
+/** Re-offer only the escalation that failed, through the normal reservation and admission path. */
+export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWaiter>({
+  getAdmission,
+  passes,
+  parking,
+  failed
+}: {
+  getAdmission: () => StructuredMailCardAdmission<TWaiter>
+  passes: StructuredMailPasses
+  parking: StructuredMailboxParking
+  failed: (mailbox: string) => void
+}) {
+  return async (db: OrchestrationDb, message: MessageRow, target: StructuredPointerTarget) => {
+    const admission = getAdmission()
+    const { deps } = admission
+    const mailbox = message.to_handle
+    if (admission.authority.ended(mailbox) || deps.host.mailHeld?.(target.sessionId)) {
+      return false
+    }
+    if (passes.has(mailbox)) {
+      return true
+    }
+    if (
+      db.getStructuredMailSend(mailbox, message.id) ||
+      shouldReleaseOrchestrationPointer(db, mailbox, [message], deps.getMessageWaiters(mailbox))
+    ) {
+      return false
+    }
+    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message])
+    if (narrowed && narrowed.messages.length === 0) {
+      return false
+    }
+    let retry = false
+    await passes.run(
+      mailbox,
+      undefined,
+      async () => {
+        const step = await admitStructuredMailCard(
+          admission,
+          db,
+          mailbox,
+          target,
+          [message],
+          deps.senderSnapshotReader?.() ?? deps.senderSnapshot
+        )
+        retry = step === 'park'
+        if (!retry && db.getStructuredMailSend(mailbox, message.id)) {
+          parking.park(mailbox, target.sessionId)
+        }
+      },
+      () => failed(mailbox)
+    )
+    return retry
+  }
+}

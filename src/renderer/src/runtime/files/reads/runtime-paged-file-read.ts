@@ -40,6 +40,11 @@ export const REMOTE_PATH_IS_DIRECTORY_MESSAGE = 'Remote path is a directory'
 export const REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE =
   'Remote file is larger than the 512 KB this Orca server can send. Update the server to open it.'
 
+export type RendererRuntimeFilePreviewResult = RuntimeFilePreviewResult & {
+  /** Raw decoded bytes when a paged remote binary read skips re-encoding to base64. */
+  binaryBytes?: Uint8Array<ArrayBuffer>
+}
+
 export type PagedRemoteFileRead =
   | { kind: 'ok'; bytes: Uint8Array<ArrayBuffer> }
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
@@ -207,8 +212,8 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean }
-): Promise<RuntimeFilePreviewResult> {
+  options: { pageOversized: boolean; preferBinaryBytes?: boolean }
+): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
@@ -228,17 +233,23 @@ export async function readRemoteFilePreview(
     if (paged.kind !== 'ok') {
       throw error
     }
-    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes)
+    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes, {
+      preferBinaryBytes: options.preferBinaryBytes
+    })
   }
 }
 
 /** The `files.readPreview` result for bytes the host was too large to send in one reply. */
 export function pagedFilePreviewResult(
   relativePath: string,
-  bytes: Uint8Array
-): RuntimeFilePreviewResult {
+  bytes: Uint8Array<ArrayBuffer>,
+  options?: { preferBinaryBytes?: boolean }
+): RendererRuntimeFilePreviewResult {
   const mimeType = previewableBinaryMimeType(relativePath)
   if (mimeType) {
+    if (options?.preferBinaryBytes) {
+      return { content: '', binaryBytes: bytes, isBinary: true, isImage: true, mimeType }
+    }
     return { content: bytesToBase64(bytes), isBinary: true, isImage: true, mimeType }
   }
   return pagedTextFileResult(bytes)

@@ -6,6 +6,7 @@ import {
   ListChecks,
   MessagesSquare,
   Plug,
+  Users,
   Workflow
 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
@@ -21,7 +22,8 @@ export function getDefaultRightSidebarActivityItems({
   isBot = false,
   showsHomeTab = isBot,
   needsYou = 0,
-  connectorsNeedingOwner = 0
+  connectorsNeedingOwner = 0,
+  showsPeopleTab = false
 }: {
   t: Translate
   explorerShortcut: string
@@ -32,6 +34,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab?: boolean
   needsYou?: number
   connectorsNeedingOwner?: number
+  /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
+  showsPeopleTab?: boolean
 }): ActivityBarItem[] {
   return [
     {
@@ -86,6 +90,18 @@ export function getDefaultRightSidebarActivityItems({
       botPageOnly: true,
       labeledTab: isBot
     },
+    ...(showsPeopleTab
+      ? [
+          {
+            id: 'bot-people' as const,
+            icon: Users,
+            title: t('bots.people.tab', 'People'),
+            shortcut: '',
+            botPageOnly: true,
+            labeledTab: isBot
+          }
+        ]
+      : []),
     {
       id: 'vault',
       icon: AgentSessionHistoryIcon,
@@ -125,7 +141,7 @@ export function getDefaultRightSidebarActivityItems({
       icon: Plug,
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
       shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
-      sshOnly: true
+      remoteHostOnly: true
     }
   ]
 }

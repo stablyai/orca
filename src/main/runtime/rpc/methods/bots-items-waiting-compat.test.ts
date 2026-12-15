@@ -3,6 +3,7 @@ import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../shared/bot-runtime-cap
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { RpcContext } from '../core'
 import {
@@ -41,7 +42,13 @@ describe('Waiting for a client that predates it', () => {
     expect(botItemStatusesForClient(['working'], current)).toEqual(['working'])
   })
 
-  it('is read by the paired desktop and phone', () => {
+  it('is read by this desktop, the paired desktop and the phone', () => {
+    const desktop = {
+      clientKind: 'runtime' as const,
+      clientCapabilities: [...DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES]
+    }
+    expect(botItemsForClient([item], desktop)[0]!.status).toBe('waiting')
+    expect(botItemEventsForClient([moved], desktop)[0]!.data).toMatchObject({ to: 'waiting' })
     expect(remoteRuntimeClientCapabilities()).toContain(BOTS_ITEM_WAITING_CAPABILITY)
   })
 
@@ -64,6 +71,7 @@ describe('Waiting for a client that predates it', () => {
       botItems: {
         store: () => ({ get: async (id: string) => store.get(id) }),
         changed: () => {},
+        numbers: { saw: () => {} },
         views: async (records: readonly { status: BotItemStatus }[]) =>
           records.map((record) => makeTestBotItem(1, { status: record.status })),
         sendOwedMail: async () => {}
@@ -80,5 +88,29 @@ describe('Waiting for a client that predates it', () => {
     expect((await answer(older)).item.status).toBe('working')
     expect((await answer(current)).item.status).toBe('waiting')
     store.dispose()
+  })
+})
+
+describe('a wait_ended event for a client that predates it', () => {
+  const ended: BotItemEvent = {
+    id: 'e6',
+    kind: 'wait_ended',
+    actor: { kind: 'orca', why: 'wait' },
+    data: { id: 'a1', name: 'PR o/r#1', ending: { kind: 'cancelled', at: 1 } },
+    at: 1
+  }
+
+  it('is left out for an older client, which would draw it blank, and kept for this build’s', () => {
+    expect(botItemEventsForClient([ended], older)).toEqual([])
+    const desktop = {
+      clientKind: 'runtime' as const,
+      clientCapabilities: [...DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES]
+    }
+    const phone = {
+      clientKind: 'mobile' as const,
+      clientCapabilities: remoteRuntimeClientCapabilities()
+    }
+    expect(botItemEventsForClient([ended], desktop)).toEqual([ended])
+    expect(botItemEventsForClient([ended], phone)).toEqual([ended])
   })
 })

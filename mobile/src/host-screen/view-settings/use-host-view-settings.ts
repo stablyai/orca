@@ -7,19 +7,13 @@ import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
+  createLegacyLineageTracker,
   type MobileViewPatch,
   type MobileViewState,
   type WorkspaceViewSettings
 } from '../../worktree/workspace-list/workspace-view-settings'
-import {
-  changedWorkspaceRowFilters,
-  NO_WORKSPACE_ROW_FILTERS
-} from '../../../../src/shared/workspace-view/workspace-row-filters'
-import {
-  hostCardLayoutWrite,
-  hostViewSettingsRead,
-  hostViewSettingsWrite
-} from '../host-screen-operations'
+import * as rowFilters from '../../../../src/shared/workspace-view/workspace-row-filters'
+import * as hostOps from '../host-screen-operations'
 import { hostListSettingsRead } from './host-list-settings-operations'
 import type {
   AgentActivityDisplayMode,
@@ -32,12 +26,12 @@ import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
 } from './use-host-pending-view-changes'
+import { translate } from '../../i18n/mobile-i18n'
 import type {
   FilterState,
   WorkspaceListItem
 } from '../../worktree/workspace-list/workspace-list-types'
 
-const REFUSED_NOTE = 'The desktop did not take that change.'
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
 export function useHostViewSettings(args: {
@@ -51,6 +45,7 @@ export function useHostViewSettings(args: {
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef, rememberView } = state
 
   const localEditsRef = useRef(0)
+  const legacyTrackerRef = useRef<ReturnType<typeof createLegacyLineageTracker> | null>(null)
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
   const pendingChanges = pendingViewChanges?.controls ?? null
 
@@ -81,7 +76,7 @@ export function useHostViewSettings(args: {
       const opsAtRequest = pendingChanges?.lastOpId() ?? 0
       try {
         const [uiReply, settingsReply] = await Promise.all([
-          hostViewSettingsRead.request(requestClient).catch(() => null),
+          hostOps.hostViewSettingsRead.request(requestClient).catch(() => null),
           hostListSettingsRead.request(requestClient).catch(() => null)
         ])
         // Why the client, not the host id: a new host always arrives with a new client.
@@ -94,7 +89,7 @@ export function useHostViewSettings(args: {
         if (hostSettings.accepted) {
           setShowPinnedInGroups(hostSettings.value.showPinnedWorktreesInGroups)
         }
-        const uiRead = uiReply ? hostViewSettingsRead.interpret(uiReply) : null
+        const uiRead = uiReply ? hostOps.hostViewSettingsRead.interpret(uiReply) : null
         const read = uiRead?.accepted ? uiRead.value : undefined
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
         const ui = read as WorkspaceViewSettings | undefined
@@ -110,9 +105,23 @@ export function useHostViewSettings(args: {
         if (localEditsRef.current !== editsAtRequest) {
           return
         }
+        const clearedLegacy = ui
+          ? (legacyTrackerRef.current ??= createLegacyLineageTracker()).sync(
+              client,
+              ui.collapsedGroups,
+              (alias) => void pendingChanges?.sendCollapse(alias, false)
+            )
+          : []
         let next = ui
-          ? withPendingViewChanges(applyDesktopViewSettings(viewRef.current, ui), waiting)
+          ? withPendingViewChanges(
+              applyDesktopViewSettings(viewRef.current, ui),
+              waiting,
+              ui.collapsedGroups
+            )
           : viewRef.current
+        for (const key of clearedLegacy) {
+          next = applyCollapse(next, key, false)
+        }
         if (hostSettings.accepted) {
           const { compactWorktreeCards, newCardStyle } = hostSettings.value
           next = { ...next, compactWorktreeCards, newCardStyle }
@@ -128,7 +137,9 @@ export function useHostViewSettings(args: {
   )
   // A refusal undoes the change by re-reading what the desktop holds.
   const refused = useCallback(() => {
-    setActionError(REFUSED_NOTE)
+    setActionError(
+      translate('hostScreen.viewSettings.desktopRejected', 'The desktop did not take that change.')
+    )
     void syncViewSettingsFromDesktop()
   }, [setActionError, syncViewSettingsFromDesktop])
 
@@ -156,7 +167,7 @@ export function useHostViewSettings(args: {
           .then((outcome) => outcome === 'refused' && refused())
         return
       }
-      void hostViewSettingsWrite.request(client, payload).catch(() => {})
+      void hostOps.hostViewSettingsWrite.request(client, payload).catch(() => {})
     },
     [client, applyViewState, pendingChanges, refused]
   )
@@ -190,7 +201,10 @@ export function useHostViewSettings(args: {
   const clearFilters = useCallback(() => {
     persistViewSettings({
       // Only what differs: an older host's strict ui.set refuses a key it does not know.
-      filters: changedWorkspaceRowFilters(viewRef.current.filters, NO_WORKSPACE_ROW_FILTERS)
+      filters: rowFilters.changedWorkspaceRowFilters(
+        viewRef.current.filters,
+        rowFilters.NO_WORKSPACE_ROW_FILTERS
+      )
     })
   }, [persistViewSettings])
 
@@ -236,8 +250,11 @@ export function useHostViewSettings(args: {
       const updates = getWorktreeCardModeUpdates(layout === 'compact' ? 'Compact' : 'Default')
       void (async () => {
         try {
-          const reply = await hostCardLayoutWrite.request(client, updates.settings)
-          if (!hostCardLayoutWrite.interpret(reply).accepted || clientRef.current !== client) {
+          const reply = await hostOps.hostCardLayoutWrite.request(client, updates.settings)
+          if (
+            !hostOps.hostCardLayoutWrite.interpret(reply).accepted ||
+            clientRef.current !== client
+          ) {
             return
           }
         } catch {
@@ -262,6 +279,12 @@ export function useHostViewSettings(args: {
         const collapsed = !viewRef.current.collapsedGroups.includes(key)
         localEditsRef.current += 1
         applyViewState(applyCollapse(viewRef.current, key, collapsed))
+        ;(legacyTrackerRef.current ??= createLegacyLineageTracker()).onToggle(
+          client,
+          key,
+          collapsed,
+          (alias) => void pendingChanges.sendCollapse(alias, false)
+        )
         void pendingChanges.sendCollapse(key, collapsed).then((outcome) => {
           if (outcome === 'unavailable') {
             persistViewSettings({ collapsedGroups: [...viewRef.current.collapsedGroups] })

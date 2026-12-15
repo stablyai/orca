@@ -98,7 +98,8 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
             iid: activeGitLabReview.number,
             discussionId: threadId,
             resolved: resolve,
-            repoOwnerExecutionHostId
+            repoOwnerExecutionHostId,
+            projectRef: activeGitLabReview.gitlabProject
           })
         } catch (error) {
           result = { ok: false, error: errorMessage(error) }
@@ -190,7 +191,8 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
   const observation = useAgentMenuObservation(
     activeWorktreeId,
     sourceControlAiActionsVisible,
-    useAgentDetectionTargetForWorktree(activeWorktreeId)
+    useAgentDetectionTargetForWorktree(activeWorktreeId),
+    { revalidateStaleInventory: false }
   )
   const launchState = useAppStore.getState()
   const noAgentFor = (actionId: SourceControlActionId): boolean =>

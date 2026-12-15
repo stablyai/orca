@@ -112,6 +112,7 @@ export function cardDisplayChoices(
       issue: t('hostScreen.workspaceOptionControls.githubIssues', 'GitHub issues'),
       'linear-issue': t('hostScreen.workspaceOptionControls.linearIssues', 'Linear issues'),
       'jira-issue': t('hostScreen.workspaceOptionControls.jiraIssues', 'Jira issues'),
+      pr: t('hostScreen.workspaceOptionControls.prMrLink', 'PR/MR link'),
       comment: t('hostScreen.workspaceOptionControls.notes', 'Notes'),
       automation: t('hostScreen.workspaceOptionControls.automation', 'Automation'),
       cli: 'Orca CLI',

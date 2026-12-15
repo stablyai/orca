@@ -1,3 +1,5 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import type { ClientPageList } from './runtime-browser-client-page'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -16,21 +18,29 @@ import type {
 } from './runtime-browser-page-registry'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
 
+/** The page an initialization is for, by identity alone: which list hears is read from the
+ *  registry's record (`ClientPageList`), which an adoption has not published yet. */
+export type InitializingPage = Pick<
+  RuntimeBrowserClientPage,
+  'browserPageId' | 'workspaceId' | 'browserProfileId' | 'placement'
+>
+
 export function admitRuntimeBrowserPageInitialization(input: {
   authority: Pick<BrowserHostLeaseRegistry, 'admitClientPageInitialization'>
   lease: BrowserHostLeaseIdentity
   pages: RuntimeBrowserPageRegistry
-  page: RuntimeBrowserClientPage
+  page: InitializingPage
   previous?: BrowserClientHostedPageInventory
   pageHostGeneration?: number
   url: string
+  deferred?: boolean
   replace?: boolean
   creationTimeoutMs?: number
   closeTimeoutMs?: number
   claim?(): void
   resolveExecutionHostKey(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
-  notifyWorkspace(workspaceId: string): void
-  releaseUnrecoverablePage?(page: RuntimeBrowserClientPage): void
+  notifyPageList(page: ClientPageList): void
+  releaseUnrecoverablePage?(page: InitializingPage): void
   settled?(outcome: InitializationOutcome): void
   signal?: AbortSignal
   completed?(url?: string): void
@@ -54,8 +64,14 @@ export function admitRuntimeBrowserPageInitialization(input: {
     workspaceId: page.workspaceId,
     expected: page.placement,
     url: input.url,
+    ...(input.deferred ? { deferred: true } : {}),
     replace: input.replace,
-    changed: () => input.notifyWorkspace(page.workspaceId),
+    changed: () => {
+      const current = input.pages.getPage(page.browserPageId)
+      if (current) {
+        input.notifyPageList(current)
+      }
+    },
     ...(input.previous ? { previous: input.previous } : {}),
     ...(input.pageHostGeneration === undefined
       ? {}
@@ -66,7 +82,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
     creationTimeoutMs: input.creationTimeoutMs,
     isCurrent,
     resolveExecutionHostKey: async () => {
-      const resolved = await input.resolveExecutionHostKey(page.workspaceId)
+      const resolved = await input.resolveExecutionHostKey(toWireWorkspaceId(page.workspaceId))
       if (resolved.status === 'resolved') {
         return resolved.executionHostKey
       }
@@ -85,11 +101,12 @@ export function admitRuntimeBrowserPageInitialization(input: {
         placement,
         executionHostKey
       )
-      input.pages.updatePage(page.browserPageId, placement, {
-        url: redactKagiSessionToken(normalizeBrowserNavigationUrl(url) ?? url),
-        loading: false
-      })
-      input.notifyWorkspace(page.workspaceId)
+      input.notifyPageList(
+        input.pages.updatePage(page.browserPageId, placement, {
+          url: redactKagiSessionToken(normalizeBrowserNavigationUrl(url) ?? url),
+          loading: false
+        })
+      )
       const published = input.pages.getPage(page.browserPageId)
       if (!published || !sameRuntimeBrowserPlacement(published.placement, placement)) {
         throw new Error('browser_page_placement_stale')

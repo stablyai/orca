@@ -33,9 +33,10 @@ import {
 
 import {
   ORCAD_MIGRATION_MANIFEST_TOO_LARGE,
-  describeOversizedOrcadMigrationPayload,
-  formatKib
+  describeOversizedOrcadMigrationPayload
 } from '../../../../managed-server/migration/catalog/orcad-migration-payload-capacity'
+
+import { formatFileSize } from '../../../../../shared/text/format-bytes'
 
 import { hasDormantState } from '../dormancy/orcad-migration-dormant-state'
 
@@ -166,8 +167,9 @@ function moveAutomationRunsToBlob(payload: OrcadMigrationCatalogPayload): {
   if (bytes.length > maxBytes) {
     throw new Error(
       `This SSH host's automation run history is too large to move to its Orca server ` +
-        `(${formatKib(bytes.length)}, limit ${formatKib(maxBytes)}). Delete automations you no ` +
-        `longer need from this host's projects; their run history goes with them. Then reconnect. ` +
+        `(${formatFileSize(bytes.length, 'up')}, limit ${formatFileSize(maxBytes, 'down')}). ` +
+        `Delete automations you no longer need from this host's projects; their run history goes ` +
+        `with them. Then reconnect. ` +
         `(orcad_migration_automation_run_history_too_large)`
     )
   }

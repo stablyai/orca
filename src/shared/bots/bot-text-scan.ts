@@ -2,6 +2,7 @@
 // bot carries (secrets, risky setup commands, hidden characters). A flag is a reason to look; no flag
 // never means the text is safe.
 import { redactString } from '../observability/redactor'
+import { getCommandTokenPathBasename } from '../shell/command-resolution/command-token-scanner'
 
 // "password: x", "API key is x", "Authorization: Bearer x": a secret word, then a value. Matched against
 // the line with camelCase and snake_case split, so accessToken and DATABASE_PASSWORD read as words.
@@ -9,7 +10,7 @@ const SECRET_LINE =
   /\b(passwords?|passwd|passcodes?|pins?|api ?keys?|secrets?|tokens?|private ?keys?|cookies?|credentials?|authorization)\b.*?(:|=|\bis\b)\s*\S|\bbearer\s+\S/i
 // Shapes keys have even where no word names them.
 const SECRET_SHAPE =
-  /\b(sk-[\w-]{8,}|sk-ant-[\w-]{8,}|xox[abprs]-[\w-]{8,}|xapp-[\w-]{8,}|gh[opsu]_[\w]{8,}|github_pat_\w{8,}|AKIA[0-9A-Z]{12,}|AIza[\w-]{20,}|tvly-[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,})/
+  /\b(sk-[\w-]{8,}|sk-ant-[\w-]{8,}|xox[abprse]-[\w-]{8,}|xapp-[\w-]{8,}|gh[opsu]_[\w]{8,}|github_pat_\w{8,}|AKIA[0-9A-Z]{12,}|AIza[\w-]{20,}|tvly-[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,})/
 // A URL's query and sign-in part (user:pass@) often carry its key, as MCP addresses do.
 const URL_QUERY = /\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/@"'`<>]+@)?([^\s?#"'`<>]*)\?[^\s#"'`<>]*/gi
 const KEY_BLOCK_START = /-----BEGIN [A-Z0-9 ]+-----/
@@ -118,7 +119,14 @@ function hasSecretQueryParam(line: string): boolean {
   return false
 }
 
-const FETCH_TOOLS = new Set(['curl', 'wget'])
+const FETCH_TOOLS = new Set([
+  'curl',
+  'wget',
+  'irm',
+  'iwr',
+  'invoke-restmethod',
+  'invoke-webrequest'
+])
 const SHELLS = new Set([
   'sh',
   'bash',
@@ -128,6 +136,9 @@ const SHELLS = new Set([
   'fish',
   'pwsh',
   'powershell',
+  'cmd',
+  'iex',
+  'invoke-expression',
   'python',
   'python3',
   'node',
@@ -135,23 +146,47 @@ const SHELLS = new Set([
   'ruby'
 ])
 const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
-// `bash <(curl …)` and `sh -c "$(curl …)"` run a download as surely as a pipe does.
-const FETCH_SUBSTITUTION = /(?:<\(|\$\()\s*(?:curl|wget)\b/i
+// `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
+// run a download as surely as a pipe does.
+const FETCH_SUBSTITUTION =
+  /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
 // Options whose value curl sends as the request body; `@file` makes that value a local file.
 const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
 const FORM_OPTION = /^(?:-F|--form)$/
 const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
+// A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
+const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
+
+/** Whether the word at `index` is where a command starts: first, or after a pipe, &&, ; or a `$` prompt. */
+function startsCommand(words: readonly string[], index: number): boolean {
+  return index === 0 || COMMAND_SEPARATORS.has(words[index - 1]) || words[index - 1] === '$'
+}
 
 /** The line's words, with pipes, && and ; as words of their own and quotes stripped. */
 function commandWords(line: string): string[] {
-  return line
-    .replace(/\|\|?|&&|;/g, ' $& ')
-    .split(/\s+/)
-    .map((word) => word.replace(/^["'`(]+|["'`)]+$/g, ''))
-    .filter(Boolean)
+  const words: string[] = []
+  for (const token of line.replace(/\|\|?|&&|;/g, ' $& ').match(COMMAND_WORD) ?? []) {
+    const quotedArgument = token.startsWith('"') && !startsCommand(words, words.length)
+    for (const piece of quotedArgument ? token.split(/\s+/) : [token]) {
+      const word = piece.replace(/^["'`(]+|["'`)]+$/g, '')
+      if (word) {
+        words.push(word)
+      }
+    }
+  }
+  return words
 }
 
-const commandName = (word: string): string => (word.split('/').at(-1) ?? word).toLowerCase()
+/** The command a word names, the same for `/usr/bin/curl`, `curl` and `C:\Windows\System32\curl.exe`;
+ *  none for an option, so `-d@C:\temp\curl.exe` stays an argument. */
+function commandName(word: string): string {
+  if (word.startsWith('-')) {
+    return ''
+  }
+  return getCommandTokenPathBasename(word)
+    .toLowerCase()
+    .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
+}
 
 function pipesToShell(words: readonly string[], line: string): boolean {
   if (FETCH_SUBSTITUTION.test(line)) {
@@ -179,9 +214,7 @@ function pipesToShell(words: readonly string[], line: string): boolean {
 function runsSudo(words: readonly string[]): boolean {
   return words.some(
     (word, index) =>
-      commandName(word) === 'sudo' &&
-      index + 1 < words.length &&
-      (index === 0 || COMMAND_SEPARATORS.has(words[index - 1]) || words[index - 1] === '$')
+      commandName(word) === 'sudo' && index + 1 < words.length && startsCommand(words, index)
   )
 }
 

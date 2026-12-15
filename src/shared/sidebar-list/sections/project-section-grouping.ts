@@ -1,107 +1,36 @@
-import type { ProjectPreference } from '../../personal-project-order'
-import {
-  projectPreferenceKeyForSetup,
-  resolveProjectPreferenceKey
-} from '../../project-preference-identity'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
-import { orderProjectSections, type ActivityItem } from './project-section-order'
+import { resolveProjectPreferenceKey } from '../../project-preference-identity'
+import { getRepoExecutionHostId } from '../../execution-host/execution-host'
+// The desktop sidebar's Project sections; the paired phone calls these same functions.
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
-import type { Repo } from '../../repository/repo-types'
+import { orderProjectSections, type ActivityItem } from './project-section-order'
 import {
   buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
+  getProjectHeaderRevealTarget,
   isCheckoutScopedProjectSetup,
   type ProjectGroupingIndex,
-  type ProjectGroupingModel
-} from './project-grouping-index'
-export { buildProjectGroupingIndex, isCheckoutScopedProjectSetup } from './project-grouping-index'
-export type {
-  ProjectGroupingIndex,
-  ProjectGroupingModel,
-  ProjectSectionModel,
-  ProjectSectionProject,
-  ProjectSectionSetup
+  type ProjectGroupingModel,
+  type ProjectHeaderRevealTarget,
+  type ProjectSectionEntry,
+  type ProjectSectionModel,
+  type ProjectSectionProject,
+  type ProjectSectionRepo,
+  type ProjectSectionSetup
 } from './project-grouping-index'
 
-/** The repo fields section grouping, labelling and ordering read. */
-export type ProjectSectionRepo = {
-  id: string
-  displayName: string
-  path: string
-  addedAt?: number
-  connectionId?: string | null
-  executionHostId?: ExecutionHostId | null
-}
-
-/** One project section: its rows, the repo that anchors its header, and every repo it holds. */
-export type ProjectSectionEntry<Item, R extends ProjectSectionRepo = Repo> = {
-  label: string
-  projectPreferenceKey?: string
-  projectPreference?: ProjectPreference
-  items: Item[]
-  /** Owning-project activity, when display placement files rows under another project. */
-  activityItems?: readonly Item[]
-  repo?: R
-  repoIds: Set<string>
-}
-
-export type ProjectHeaderRevealTarget<R extends Pick<ProjectSectionRepo, 'displayName'> = Repo> = {
-  key: string
-  label: string
-  repo?: R
-  projectId?: string
-}
-
-export function getProjectGroupingForRepo<R extends Pick<ProjectSectionRepo, 'displayName'>>(
-  repoId: string,
-  repoMap: ReadonlyMap<string, R>,
-  projectIndex: ProjectGroupingIndex | null,
-  ownerRepo?: R & ProjectSectionRepo
-): ProjectHeaderRevealTarget<R> {
-  const repo = ownerRepo ?? repoMap.get(repoId)
-  const ownerHost = ownerRepo ? getRepoExecutionHostId(ownerRepo) : undefined
-  const setup = ownerHost
-    ? projectIndex?.setupByRepoHostId.get(JSON.stringify([ownerHost, repoId]))
-    : projectIndex?.setupByRepoId.get(repoId)
-  const project = setup ? projectIndex?.projectById.get(setup.projectId) : undefined
-  if (!setup || !project) {
-    return {
-      key: `repo:${repoId}`,
-      label: repo?.displayName ?? 'Unknown',
-      repo
-    }
-  }
-  if (projectIndex?.hostLocalCollisionIds.has(project.id)) {
-    return {
-      key: `project:${projectPreferenceKeyForSetup(setup)}`,
-      label: repo?.displayName ?? setup.displayName,
-      repo,
-      projectId: project.id
-    }
-  }
-  if (projectIndex && isCheckoutScopedProjectSetup(setup, projectIndex)) {
-    // Why: only the ambiguous surface needs checkout-specific headers.
-    return {
-      key: `project:${project.id}::setup:${repoId}`,
-      label: repo?.displayName ?? setup.displayName,
-      repo,
-      projectId: project.id
-    }
-  }
-  // Provisioned copies and unambiguous checkouts share project identity rather than path-scoped setup identity.
-  return {
-    key: `project:${project.id}`,
-    label: project.displayName,
-    repo,
-    projectId: project.id
-  }
-}
-
-export function getProjectHeaderRevealTarget(
-  repoId: string,
-  repoMap: Map<string, Repo>,
-  projectGrouping?: ProjectGroupingModel
-): ProjectHeaderRevealTarget {
-  return getProjectGroupingForRepo(repoId, repoMap, buildProjectGroupingIndex(projectGrouping))
+export {
+  buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
+  getProjectHeaderRevealTarget,
+  isCheckoutScopedProjectSetup,
+  type ProjectGroupingIndex,
+  type ProjectGroupingModel,
+  type ProjectHeaderRevealTarget,
+  type ProjectSectionEntry,
+  type ProjectSectionModel,
+  type ProjectSectionProject,
+  type ProjectSectionRepo,
+  type ProjectSectionSetup
 }
 
 /** Actual membership, independent of where a lineage occurrence is displayed. */
@@ -121,10 +50,13 @@ export function buildProjectOwnershipIndex<Item, R extends ProjectSectionRepo>(a
       args.projectIndex,
       args.repoOfItem?.(item)
     ).key
-    const entry = ownership.get(key) ?? { items: [], repoIds: new Set<string>() }
+    let entry = ownership.get(key)
+    if (!entry) {
+      entry = { items: [], repoIds: new Set<string>() }
+      ownership.set(key, entry)
+    }
     entry.items.push(item)
     entry.repoIds.add(repoId)
-    ownership.set(key, entry)
   }
   return ownership
 }
@@ -192,18 +124,21 @@ export function buildProjectSections<
 }): [string, ProjectSectionEntry<Item, R>][] {
   const { repoMap, projectIndex } = args
   const sections = new Map<string, ProjectSectionEntry<Item, R>>()
-  const ownership = buildProjectOwnershipIndex(args)
-  for (const item of args.items) {
+  let anyRehomed = false
+  for (let i = 0; i < args.items.length; i += 1) {
+    const item = args.items[i]
     const repoId = args.repoIdOf(item)
+    const displayRepoId = args.displayRepoIdOf ? args.displayRepoIdOf(item) : repoId
+    if (displayRepoId !== repoId) {
+      anyRehomed = true
+    }
     addItemToProjectSection(
       sections,
       item,
-      args.displayRepoIdOf?.(item) ?? repoId,
+      displayRepoId,
       repoMap,
       projectIndex,
-      args.displayRepoIdOf && args.displayRepoIdOf(item) !== repoId
-        ? undefined
-        : args.repoOfItem?.(item)
+      displayRepoId === repoId ? args.repoOfItem?.(item) : undefined
     )
   }
   // Repos may precede scans; ignore stale placeholder IDs instead of rendering Unknown headers.
@@ -211,15 +146,28 @@ export function buildProjectSections<
     ensureProjectSectionForRepo(sections, repoId, repoMap, projectIndex, { requireRepo: true })
   }
   // Pinned worktrees leave natural groups, but actionable notices still need project sections.
-  for (const [repoId, fallbackRepo] of args.noticeRepos ?? []) {
-    ensureProjectSectionForRepo(sections, repoId, repoMap, projectIndex, { fallbackRepo })
+  if (args.noticeRepos) {
+    for (const [repoId, fallbackRepo] of args.noticeRepos) {
+      ensureProjectSectionForRepo(sections, repoId, repoMap, projectIndex, { fallbackRepo })
+    }
   }
   // Ensure a section for first-workspace creation so its pending row is not dropped.
-  for (const repoId of args.pendingRepoIds ?? []) {
-    ensureProjectSectionForRepo(sections, repoId, repoMap, projectIndex)
+  if (args.pendingRepoIds) {
+    for (const repoId of args.pendingRepoIds) {
+      ensureProjectSectionForRepo(sections, repoId, repoMap, projectIndex)
+    }
   }
-  for (const [key, section] of sections) {
-    section.activityItems = ownership.get(key)?.items ?? []
+  if (anyRehomed) {
+    const ownership = buildProjectOwnershipIndex(args)
+    for (const [key, section] of sections) {
+      section.activityItems = ownership.get(key)?.items ?? []
+    }
+  } else {
+    for (const section of sections.values()) {
+      section.activityItems = section.items
+    }
+  }
+  for (const section of sections.values()) {
     if (projectIndex?.personalProjectOrder) {
       const preferenceKey = section.repo
         ? resolveProjectPreferenceKey(

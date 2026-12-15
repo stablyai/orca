@@ -1,3 +1,4 @@
+import type { RepoKind } from '../../../../src/shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
@@ -12,6 +13,7 @@ import type {
   MobileBotChatLineFacts,
   MobileBotChatPagingFacts,
   MobileBotChatRowFacts,
+  MobileBotAvatarSource,
   MobileBotGroupRowFacts,
   MobileBotRowFacts
 } from '../../bots/host-bot-row-facts'
@@ -71,10 +73,18 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botDivider?: true
   /** A bot's chat row in the Bots list, drawn over its bot's home row. */
   botChat?: MobileBotChatRowFacts
-  /** A chat's worker paging row ("Show 8 more workers · Show fewer"), drawn over its bot's home row. */
+  /** A chat's worker paging row ("Show N more workers · Show fewer"), drawn over its bot's home row. */
   botChatPaging?: MobileBotChatPagingFacts
-  /** Holds a bot's place until its first chats read lands, so its rows don't swap under you. */
-  botChatLoading?: true
+  /** The Bots list's "Show {n} more" row after its first bots, drawn over the first bot's home row. */
+  botsShowMore?: { hidden: number }
+  /** The Bots list's one Paused header after its active bots, drawn over the first paused bot's home row. */
+  botsPaused?: {
+    count: number
+    open: boolean
+    faces: readonly { id: string; avatar: MobileBotAvatarSource }[]
+    /** Each paused bot's Needs you facts, which the folded header adds up. */
+    needs: readonly NonNullable<Section['botPreview']>[number]['needs'][]
+  }
   /** A bot worker's workspace under its chat, drawn as one line. */
   botChatLine?: MobileBotChatLineFacts
   /** Drawn faded, as a paused bot and its workspaces are. */
@@ -94,6 +104,7 @@ export type SectionRepo = ProjectSectionRepo & {
   projectGroupId?: string | null
   projectGroupOrder?: number
   hiddenAt?: number
+  kind?: RepoKind
 }
 
 // Pending creations name only their project; null belongs under the list’s own header.
@@ -121,14 +132,16 @@ export type Section = {
   botCount?: number
   /** Quiet lines after a Bots list's last row, e.g. a computer too old to list its bots. */
   endLines?: BotsListEndLine[]
+  /** Each listed bot's state, which the folded header sums up. */
   botPreview?: {
-    id: string
-    name: string
-    avatar: MobileBotRowFacts['avatar']
     status: WorktreeStatus
     unread: boolean
     paused: boolean
     attention?: boolean
+    needs: {
+      line: Pick<MobileBotRowFacts['line'], 'workers' | 'itemsNeedingYou'>
+      agents: NonNullable<Worktree['agents']>
+    }
   }[]
   data: WorkspaceListItem[]
 }
@@ -143,4 +156,5 @@ export type ProjectSectionCatalog = {
   /** Manual header rank; undefined keeps first-row order. */
   repoOrder: ReadonlyMap<string, number> | undefined
   projectOrderBy: ProjectOrderBy
+  unlistedHostIds?: readonly string[]
 }

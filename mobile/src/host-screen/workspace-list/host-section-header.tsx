@@ -1,16 +1,15 @@
 import { memo } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { ChevronRight, FolderTree, Pin } from 'lucide-react-native'
-import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pin } from 'lucide-react-native'
+import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
-import { WORKTREE_ROW_LAYOUT } from '../../worktree/row-presentation/worktree-list-row-layout'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Section } from '../../worktree/workspace-list/workspace-list-types'
 import type { RepoLook } from '../catalog/host-repo-looks'
-import { hostScreenStyles as styles } from '../host-screen-styles'
 import { HostPendingCreationRow } from './host-pending-creation-row'
+import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
 
 // Takes the header's own fields, not the section, so a poll that rebuilds sections skips unchanged headers.
@@ -32,74 +31,69 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
   projectPinned: boolean
   onToggleProjectPin: HostScreenController['settings']['toggleProjectPin']
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const { pinRepo } = props
   const pendingCreations = props.pendingCreations?.map((creation) => (
     <HostPendingCreationRow key={creation.key} creation={creation} />
   ))
   if (!props.title) {
     return pendingCreations ? <>{pendingCreations}</> : null
   }
+  // A repo's own icon is the section's only repo colour once its rows hide the repo; a project
+  // group (a folder of repos) has none.
+  const icon =
+    props.icon === 'pin' ? (
+      <Pin size={12} color={colors.textMuted} />
+    ) : props.groupByRepo && !props.isProjectGroup ? (
+      <MobileRepoIcon
+        repoIcon={props.repoLook?.icon ?? null}
+        size={14}
+        color={props.repoLook?.color ?? colors.textSecondary}
+      />
+    ) : undefined
+  const indent = projectGroupHeaderIndent(props.projectGroupDepth)
   return (
     <>
-      <Pressable
-        style={({ pressed }) => [
-          styles.sectionHeader,
-          props.projectGroupDepth
-            ? {
-                paddingLeft:
-                  WORKTREE_ROW_LAYOUT.indicatorInset +
-                  projectGroupHeaderIndent(props.projectGroupDepth)
-              }
-            : null,
-          pressed && { backgroundColor: colors.translucentFill }
-        ]}
-        onPress={() => props.onToggle(props.collapseKey)}
-      >
-        <View style={styles.sectionChevron}>
-          <DisclosureChevron expanded={!props.collapsed} collapsedDeg={0} expandedDeg={90}>
-            <ChevronRight size={12} color={colors.textMuted} />
-          </DisclosureChevron>
-        </View>
-        {props.icon === 'pin' && (
-          <Pin size={12} color={colors.textMuted} style={styles.sectionIcon} />
-        )}
-        {props.groupByRepo && props.isProjectGroup ? (
-          <FolderTree size={12} color={colors.textPrimary} style={styles.sectionIcon} />
-        ) : props.groupByRepo ? (
-          <View style={styles.sectionRepoIcon}>
-            <MobileRepoIcon
-              repoIcon={props.repoLook?.icon ?? null}
-              size={14}
-              color={props.repoLook?.color ?? colors.textSecondary}
-            />
-          </View>
-        ) : null}
-        <Text style={styles.sectionTitle}>{props.title}</Text>
-        <Text style={styles.sectionCount}>{props.count}</Text>
-        {props.pinRepo ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={props.pinLabel}
-            hitSlop={8}
-            onPress={(event) => {
-              event.stopPropagation()
-              if (props.pinRepo) {
-                void props.onToggleProjectPin(props.pinRepo)
-              }
-            }}
-          >
-            <Pin size={14} color={props.projectPinned ? colors.textPrimary : colors.textMuted} />
-          </Pressable>
-        ) : null}
-        {props.pending && (
-          <ActivityIndicator
-            size="small"
-            color={colors.textMuted}
-            style={styles.sectionPendingSpinner}
-          />
-        )}
-      </Pressable>
+      <View style={indent > 0 ? { paddingLeft: indent } : undefined}>
+        <SectionHeader
+          title={props.title}
+          count={props.count}
+          accessibilityLabel={`${props.title}, ${props.count}`}
+          icon={icon}
+          trailing={
+            props.pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
+          }
+          action={
+            pinRepo ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={props.pinLabel}
+                accessibilityState={{ selected: props.projectPinned }}
+                onPress={() => void props.onToggleProjectPin(pinRepo)}
+                style={({ pressed }) => [styles.pin, pressed && pressedStyle]}
+              >
+                <Pin
+                  size={14}
+                  color={props.projectPinned ? colors.textPrimary : colors.textMuted}
+                />
+              </Pressable>
+            ) : undefined
+          }
+          expanded={!props.collapsed}
+          onToggle={() => props.onToggle(props.collapseKey)}
+        />
+      </View>
       {pendingCreations}
     </>
   )
 })
+
+const stylesSheet = themedStyleSheet(() => ({
+  pin: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center'
+  }
+}))

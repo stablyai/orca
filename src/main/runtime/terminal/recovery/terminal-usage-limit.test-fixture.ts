@@ -1,0 +1,84 @@
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+
+export const PANE_KEY = 'tab-1:leaf-1'
+export const PTY_ID = 'pty-1'
+export const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
+
+export const makeRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture for unit tests
+  ({
+    agentType: 'claude',
+    state: 'done',
+    paneKey: PANE_KEY,
+    connectionId: null,
+    receivedAt: NOW,
+    stateStartedAt: NOW - 1000,
+    mainAgent: {
+      state: 'done',
+      outcome: 'failure',
+      stateStartedAt: NOW - 1000,
+      failure: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
+    },
+    ...overrides
+  }) as AgentStatusIpcPayload
+
+export const movedToDone = (
+  overrides: Partial<Extract<AgentPaneChange, { kind: 'moved' }>> = {}
+): Extract<AgentPaneChange, { kind: 'moved' }> => ({
+  kind: 'moved',
+  paneKey: PANE_KEY,
+  workspace: { worktreeId: 'wt-1', sshHostId: null },
+  from: 'working',
+  to: 'done',
+  at: NOW,
+  transition: 'errored',
+  ...overrides
+})
+
+export const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal PTY record fixture for unit tests
+  ({
+    ptyId,
+    worktreeId: 'wt-1',
+    cwd: '/tmp/wt-1',
+    connectionId: null,
+    connected: true
+  }) as unknown as RuntimePtyWorktreeRecord
+
+export const makeMockRuntime = (
+  pty: RuntimePtyWorktreeRecord,
+  overrides: Partial<AutomaticTerminalRuntime> = {}
+): AutomaticTerminalRuntime =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticTerminalRuntime test double
+  ({
+    ptysById: new Map([[pty.ptyId, pty]]),
+    ptyController: () => null,
+    restartedClaudePanes: new Map(),
+    getClaudeSelectionEpoch: () => 1,
+    agyTerminalNotes: new Map(),
+    agyPanePlans: async () => {},
+    handleByPtyId: new Map(),
+    claudeAgentTeams: { holdsHandle: () => false },
+    accounts: {
+      getClaudeAccountsSnapshot: () => ({
+        activeAccountId: null,
+        systemDefaultDir: '/tmp/sys',
+        accountDirs: {}
+      })
+    },
+    store: () => undefined,
+    isReattachedPty: () => false,
+    getPtyRecordForPaneKey: () => pty,
+    paneOfPty: () => ({ paneKey: PANE_KEY }),
+    listClaudePanes: () => [],
+    snapshotAgyHostPtys: () => [],
+    claudePaneOf: () => null,
+    getAgentStatusRowsForPane: () => [],
+    agyTerminalOf: () => null,
+    agyInFront: async () => true,
+    forgetAgyInvocation: () => {},
+    ...overrides
+  }) as unknown as AutomaticTerminalRuntime

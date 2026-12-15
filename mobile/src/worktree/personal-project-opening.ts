@@ -1,3 +1,8 @@
+import {
+  getWorktreeRowIdentity,
+  isSameWorktreeRow
+} from './row-presentation/worktree-host-row-identity'
+import type { HostWorktreeActionsArgs } from '../host-screen/host-worktree-actions-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { MobileViewState } from './workspace-list/workspace-view-settings'
 import { randomUUID } from 'expo-crypto'
@@ -25,7 +30,7 @@ type PersonalOpeningArgs = {
   client: RpcClient | null
   capabilities: readonly string[]
   catalog: ServedProjectSections | null
-  target: Worktree
+  target: Worktree | Pick<Worktree, 'worktreeId' | 'hostId'>
   rows: readonly Worktree[]
 }
 
@@ -38,19 +43,47 @@ export function captureMobilePersonalOpening(
     : null
 }
 
+export function captureHostListPersonalOpening(
+  args: Pick<
+    HostWorktreeActionsArgs,
+    'client' | 'hostId' | 'hostCapabilities' | 'projectCatalog' | 'state'
+  >,
+  selected: Parameters<typeof getWorktreeRowIdentity>[0]
+): Promise<PersonalOpening | null> | null {
+  const { client, hostId, hostCapabilities, projectCatalog, state } = args
+  const rows = [...state.worktrees, ...state.serverWorkspaces.worktrees]
+  const identity = getWorktreeRowIdentity(selected)
+  const target = rows.find((row) => getWorktreeRowIdentity(row) === identity)
+  return target
+    ? captureMobilePersonalOpening({
+        client,
+        hostId,
+        capabilities: hostCapabilities,
+        catalog: projectCatalog ?? state.servedProjectSections,
+        rows,
+        target
+      })
+    : null
+}
+
 async function capturePersonalOpening(args: PersonalOpeningArgs): Promise<PersonalOpening | null> {
+  const target =
+    'repoId' in args.target
+      ? args.target
+      : args.rows.find((row) => isSameWorktreeRow(row, args.target))
   if (
     !args.client ||
     !args.hostId ||
     !args.catalog ||
-    args.target.workspaceKind === 'folder-workspace'
+    !target ||
+    target.workspaceKind === 'folder-workspace'
   ) {
     return null
   }
   const projectKey = resolveProjectPreferenceKey(
-    args.target.repoId,
+    target.repoId,
     args.catalog.setups,
-    args.target.hostId ?? 'local'
+    target.hostId ?? 'local'
   )
   if (!projectKey) {
     return null

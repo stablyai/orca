@@ -10,6 +10,7 @@ import {
   type BundledSkillPlanEntry
 } from './bundled-skill-plan'
 import type { SkillInstallProviderId } from '../installation/skill-install-providers'
+import { bundledSkillOpPublished } from './bundled-skill-backup-refusal'
 import { bundledSkillLocation, type BundledSkillLocation } from './bundled-skill-locations'
 
 /** Ordered by precedence: a skill shows its highest state. */
@@ -36,7 +37,8 @@ const OP_PLAN_STATE: Readonly<Record<BundledSkillOpKind, BundledSkillPlanState>>
 }
 
 export const BUNDLED_SKILL_LEAVE_REASON_TEXT: Readonly<Record<BundledSkillLeaveReason, string>> = {
-  edited: 'Skill edited outside Orca',
+  // Why neutral: an older Orca release with extra files and a hand edit both land here.
+  edited: "This copy differs from Orca's",
   'other-build': 'Installed by another Orca version',
   other: 'A different skill uses this name',
   unwritable: "Orca can't write to this folder",
@@ -279,7 +281,7 @@ export type BundledSkillOutcomeSummary = {
   text: BundledSkillOutcomeText
   /** Printed as warnings; never part of the exit code. */
   leftAlone: BundledSkillLeftAlone[]
-  /** e.g. "Updated - 1 skipped: Skill edited outside Orca". */
+  /** e.g. "Updated - 1 skipped: This copy differs from Orca's". */
   line: string
 }
 
@@ -313,7 +315,7 @@ export type BundledSkillResultSummary = {
   ok: boolean
   /** The CLI's exit code: 1 only when an op failed or found the disk changed. */
   exitCode: 0 | 1
-  /** Skills the run changed: "Updated N skills · M skipped". */
+  /** Skills with at least one published operation, including partial successes. */
   changedCount: number
   leftAloneCount: number
   skills: BundledSkillOutcomeSummary[]
@@ -327,8 +329,7 @@ export function summarizeBundledSkillOutcomes(
   return {
     ok,
     exitCode: ok ? 0 : 1,
-    changedCount: skills.filter((skill) => ['Updated', 'Installed', 'Linked'].includes(skill.text))
-      .length,
+    changedCount: result.skills.filter((skill) => skill.ops.some(bundledSkillOpPublished)).length,
     leftAloneCount: skills.filter((skill) => skill.leftAlone.length > 0).length,
     skills
   }

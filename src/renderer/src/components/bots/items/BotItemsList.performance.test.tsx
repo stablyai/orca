@@ -11,20 +11,19 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { groupBotItems } from '../../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+import type { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 
 // Each row works out its age line once per render of its item; the activity time names the row.
 const rowRenders = vi.hoisted((): { at: number[] } => ({ at: [] }))
 
 vi.mock('./use-bot-items', () => ({ setBotItemsStatus: vi.fn() }))
-vi.mock('@/lib/time-format/short-time-ago', async (importOriginal) => {
-  const actual = await importOriginal<{
-    formatShortTimeAgo: (ts: number, now?: number) => string
-  }>()
+vi.mock('../../../../../shared/time-format/short-time-ago', async (importOriginal) => {
+  const actual = await importOriginal<{ formatShortTimeAgo: typeof formatShortTimeAgo }>()
   return {
     ...actual,
-    formatShortTimeAgo: (ts: number, now?: number) => {
-      rowRenders.at.push(ts)
-      return actual.formatShortTimeAgo(ts, now)
+    formatShortTimeAgo: (...args: Parameters<typeof actual.formatShortTimeAgo>) => {
+      rowRenders.at.push(args[0])
+      return actual.formatShortTimeAgo(...args)
     }
   }
 })

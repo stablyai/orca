@@ -3,7 +3,9 @@
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
-import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
+import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
+import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { getActiveManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 
 // Retain pending-banner vs explicit-disabled reasons for UI; shared types cross IPC while this re-export preserves main callers.
 export type ConsentState = TelemetryConsentState
@@ -47,12 +49,26 @@ function isEnvVarTruthy(name: string): boolean {
   return false
 }
 
-function resolveEnvOverride(): ConsentState | null {
+export function resolveTelemetryDisableEnv(): ConsentState | null {
   if (isEnvVarTruthy('DO_NOT_TRACK')) {
     return { effective: 'disabled', reason: 'do_not_track' }
   }
   if (isEnvVarTruthy('ORCA_TELEMETRY_DISABLED')) {
     return { effective: 'disabled', reason: 'orca_disabled' }
+  }
+  return null
+}
+
+function resolveEnvOverride(): ConsentState | null {
+  if (
+    getActiveManagedPolicy()?.disableTelemetry === true ||
+    getActiveTeamCapabilities()?.teamPolicy?.disableTelemetry === true
+  ) {
+    return { effective: 'disabled', reason: 'orca_disabled' }
+  }
+  const disabled = resolveTelemetryDisableEnv()
+  if (disabled) {
+    return disabled
   }
   // Any nonempty CI marker disables transmission, including non-boolean build IDs.
   if (CI_ENV_VARS.some((v) => process.env[v] !== undefined && process.env[v] !== '')) {
@@ -66,7 +82,7 @@ export function isConsentEnvOverridden(): boolean {
   return resolveEnvOverride() !== null
 }
 
-export function resolveConsent(settings: GlobalSettings): ConsentState {
+export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): ConsentState {
   const envOverride = resolveEnvOverride()
   if (envOverride) {
     return envOverride
@@ -135,4 +151,14 @@ export function recordSharingAtLaunch(store: Store): void {
   } catch (err) {
     console.warn('[telemetry] failed to record sharing state at launch', err)
   }
+}
+
+/** Days up to the one sharing last turned back on may hold activity from while it was off; they are never sent.
+ *  Day strings may be local or UTC and zones can change, so one day of margin covers the shift. */
+export function isBeforeSharingResumed(
+  telemetry: GlobalSettings['telemetry'] | undefined,
+  day: string
+): boolean {
+  const resumedDay = telemetry?.sharingResumedDay
+  return resumedDay !== undefined && day <= shiftDay(resumedDay, 1)
 }

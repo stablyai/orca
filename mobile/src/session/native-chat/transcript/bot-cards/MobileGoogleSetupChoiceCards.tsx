@@ -8,10 +8,12 @@ import {
 } from '../../../../../../src/shared/google/google-scopes'
 import {
   googleSetupAnsweredServices,
-  googleSetupChoiceChangeable
+  googleSetupChoiceChangeable,
+  googleSetupChoiceLocked
 } from '../../../../../../src/shared/google/google-setup-card-view'
 import { GOOGLE_SETUP_MODES } from '../../../../../../src/shared/google/google-setup-run'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAskOptionRow } from '../../input/prompts/MobileNativeChatAskOptionRow'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { MobileBotCardActions } from './MobileBotCardFrame'
@@ -33,16 +35,20 @@ import {
 } from './MobileGoogleSetupCardParts'
 
 export function MobileGoogleSetupPathCard({
-  scope
+  scope,
+  newest
 }: {
   scope: MobileGoogleSetupScope
+  /** A refused bot change writes the path card again at the bottom; only the newest copy acts. */
+  newest: boolean
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const { run, fontScale } = scope
   const { busy, error, reopened, reopen, answer } = useMobileGoogleSetupAnswer(scope)
   const answered = run.answers.path?.values[0]
   const chosen = GOOGLE_SETUP_MODES.find((mode) => mode === answered)
-  const locked = answered !== undefined && !reopened
+  const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
+  const moved = !newest && !locked
   const receipt =
     answered === 'not-now'
       ? t('chat.botCards.google.receipt.dismissed', '✓ Dismissed')
@@ -57,7 +63,7 @@ export function MobileGoogleSetupPathCard({
       trailing={googleSetupOwnerStep(t, 1)}
       title={t('chat.botCards.google.path.title', 'How should we set it up?')}
       meta={
-        locked
+        locked || moved
           ? null
           : t(
               'chat.botCards.google.path.why',
@@ -67,10 +73,17 @@ export function MobileGoogleSetupPathCard({
       fontScale={fontScale}
     >
       {locked ? (
-        <MobileGoogleSetupReceipt
-          text={receipt}
+        answered !== undefined ? (
+          <MobileGoogleSetupReceipt
+            text={receipt}
+            fontScale={fontScale}
+            {...(newest && googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
+          />
+        ) : null
+      ) : moved ? (
+        <MobileGoogleSetupMuted
+          text={t('chat.botCards.google.movedDown', 'Continued further down.')}
           fontScale={fontScale}
-          {...(googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
         />
       ) : (
         <>
@@ -109,7 +122,7 @@ export function MobileGoogleSetupAccountCard({
   const { run, fontScale } = scope
   const { busy, error, reopened, reopen, answer } = useMobileGoogleSetupAnswer(scope)
   const answered = run.answers.account?.values[0]
-  const locked = answered !== undefined && !reopened
+  const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
   return (
     <MobileGoogleSetupFrame
       heading={t('chat.botCards.google.progress.heading', 'Setting up Google')}
@@ -117,13 +130,15 @@ export function MobileGoogleSetupAccountCard({
       fontScale={fontScale}
     >
       {locked ? (
-        <MobileGoogleSetupReceipt
-          text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
-            what: answered
-          })}
-          fontScale={fontScale}
-          {...(googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
-        />
+        answered !== undefined ? (
+          <MobileGoogleSetupReceipt
+            text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
+              what: answered
+            })}
+            fontScale={fontScale}
+            {...(googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
+          />
+        ) : null
       ) : (
         <>
           <View>
@@ -162,10 +177,11 @@ export function MobileGoogleSetupServicesCard({
   scope: MobileGoogleSetupScope
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const { run, fontScale } = scope
   const { busy, error, reopened, reopen, answer } = useMobileGoogleSetupAnswer(scope)
   const answered = googleSetupAnsweredServices(run)
-  const locked = answered !== null && !reopened
+  const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
   const [picked, setPicked] = useState<GoogleServiceChoice[]>(answered ?? ['gmail'])
   const toggle = (choice: GoogleServiceChoice) =>
     setPicked((current) =>
@@ -180,22 +196,24 @@ export function MobileGoogleSetupServicesCard({
       title={t('chat.botCards.google.services.title', 'Which Google services should I use?')}
       fontScale={fontScale}
     >
-      {locked && answered ? (
-        <MobileGoogleSetupReceipt
-          text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
-            what: googleServicesList(t, answered)
-          })}
-          fontScale={fontScale}
-          {...(googleSetupChoiceChangeable(run)
-            ? {
-                onChange: () => {
-                  // From the latest answer, which another device may have changed.
-                  setPicked(answered)
-                  reopen()
+      {locked ? (
+        answered ? (
+          <MobileGoogleSetupReceipt
+            text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
+              what: googleServicesList(t, locale, answered)
+            })}
+            fontScale={fontScale}
+            {...(googleSetupChoiceChangeable(run)
+              ? {
+                  onChange: () => {
+                    // From the latest answer, which another device may have changed.
+                    setPicked(answered)
+                    reopen()
+                  }
                 }
-              }
-            : {})}
-        />
+              : {})}
+          />
+        ) : null
       ) : (
         <>
           <View>

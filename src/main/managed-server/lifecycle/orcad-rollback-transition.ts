@@ -32,7 +32,12 @@ import {
   withOrcadRollbackRescue
 } from '../activation/orcad-activation-transaction-transitions'
 import { writeOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
-import { ROLLBACK_STALE_COUNT, rollbackRecountRefusal } from './orcad-rollback-admission'
+import {
+  ROLLBACK_STALE_COUNT,
+  rollbackLiveChatRefusal,
+  rollbackRecountRefusal
+} from './orcad-rollback-admission'
+import { createOrcadManagedStopRequest } from './orcad-managed-remote-stop'
 import { runFencedStop } from '../activation/orcad-fenced-stop'
 import { execOrcadRemoteOr, withoutAbortSignal } from '../install/orcad-remote-runtime-control'
 import { execOrcadStateMutationOr } from '../host-state/orcad-state-mutation-exec'
@@ -76,6 +81,10 @@ export async function rollbackOrcadLocked(
   options: OrcadRollbackOptions,
   lock: OrcadActivationLockControl
 ): Promise<OrcadRollbackResult> {
+  const liveChats = rollbackLiveChatRefusal(options.census)
+  if (liveChats) {
+    return liveChats
+  }
   const now = options.now ?? ((): Date => new Date())
   const snapshot = options.record.snapshot
   const presence = snapshot
@@ -136,21 +145,36 @@ export async function rollbackOrcadLocked(
     now: startedAt
   })
   const fenced = await runFencedStop({
+    admissionFenceId: barrierTarget.fencedManagedStop ? transaction.transactionId : undefined,
     recountCensus: options.recountCensus,
     releaseIncumbentAdmission: options.releaseIncumbentAdmission,
     now: () => now().getTime(),
-    refuse: rollbackRecountRefusal,
-    prepare: () => writeOrcadActivationTransaction(options, transaction),
+    refuse: (census) => rollbackRecountRefusal(census, barrierTarget.fencedManagedStop),
+    prepare: (deadline) => {
+      if (deadline !== undefined) {
+        lock.retainOnError()
+        transaction = {
+          ...transaction,
+          stopRequest: createOrcadManagedStopRequest(
+            barrierTarget.context,
+            transaction.transactionId,
+            deadline
+          )
+        }
+      }
+      return writeOrcadActivationTransaction(options, transaction)
+    },
     stale: () => ROLLBACK_STALE_COUNT,
-    stop: async () => {
+    stop: (stillFenced) => {
       lock.retainOnError()
       // Cancellation after mutation could strand a stopped host; finish or recover instead.
       options = withoutAbortSignal(options)
       // Pre-lock census can go stale; the fenced stop supplies the terminal-safety proof.
       return stopIncumbentBehindTerminalBarrier(
         options,
-        transaction.transactionId,
-        barrierTarget.context
+        transaction.stopRequest ??
+          createOrcadManagedStopRequest(barrierTarget.context, transaction.transactionId),
+        stillFenced
       )
     },
     // Withdrawn stops leave the incumbent serving and needing admission reopened.

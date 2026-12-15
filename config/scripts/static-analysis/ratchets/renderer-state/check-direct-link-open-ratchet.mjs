@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Web links from Orca's UI go through openAppHttpLink so they honour the link setting (#28692).
 
@@ -33,7 +36,12 @@ function isScannedPath(rel) {
 
 function collectDirectLinkOpenCounts(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
+  for (const [rel, source] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['shell.openUrl(', 'window.open('],
+    isScannedPath
+  )) {
     const count = source.replace(COMMENT, ' ').match(DIRECT_OPEN)?.length ?? 0
     if (count > 0) {
       counts.set(rel, count)

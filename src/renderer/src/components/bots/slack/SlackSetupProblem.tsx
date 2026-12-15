@@ -11,7 +11,13 @@ import { connectRuntimeEnvironmentAndRecordStatus } from '@/components/status-ba
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { BotHostOutage } from '../use-bot-host-outage'
-import type { BotSlackSetupStep } from './use-bot-slack-setup'
+import type { BotSlackSetupStep } from './slack-setup-step'
+import {
+  slackSetupProblemDetails,
+  type SlackSetupProblem
+} from '../../../../../shared/bots/slack-setup-problem-details'
+
+export type { SlackSetupProblem }
 
 /** Slack refused the saved token itself; `slack_refused` is any refusal, so it keeps its own words. */
 const TOKEN_REJECTED = 'grant_expired'
@@ -21,12 +27,6 @@ const failedForHost = (step: BotSlackSetupStep): boolean =>
   step.kind === 'failed' &&
   !step.local &&
   (step.code === BOT_SLACK_DESKTOP_ERRORS.failed || !step.code)
-
-export type SlackSetupProblem =
-  | { kind: 'reconnecting' | 'offline'; code: string; environmentId: string }
-  | { kind: 'other-user' | 'expired'; teamId: string }
-  /** `mine`: this desktop's own token was refused, so the new one is saved here. */
-  | { kind: 'token-rejected'; code: string; teamId?: string; mine?: true }
 
 /** The step's known failure, or null for every other step, and for failures still said in one line. */
 export function slackSetupProblem(
@@ -52,6 +52,7 @@ export function slackSetupProblem(
         : null
     case 'checking':
     case 'pick':
+    case 'prepare':
     case 'token':
     case 'setting-up':
     case 'ready':
@@ -77,12 +78,13 @@ export function useResumeWhenHostReturns(
   const waited = useRef(false)
   // Any outage, including one Reconnect can't end: the wait is over only when the server answers.
   const hostDown = outage !== null
-  // The step shown while the server last answered; a new failure is a new step object.
-  const [stepWhileUp, setStepWhileUp] = useState<BotSlackSetupStep | null>(hostDown ? null : step)
-  if (!hostDown && stepWhileUp !== step) {
-    setStepWhileUp(step)
+  // The failure shown while the server last answered. Only failed steps are kept objects; derived
+  // ones (installed, other-user, expired) are rebuilt every render, so comparing them would loop.
+  const [failedWhileUp, setFailedWhileUp] = useState<BotSlackSetupStep | null>(null)
+  if (!hostDown && step.kind === 'failed' && failedWhileUp !== step) {
+    setFailedWhileUp(step)
   }
-  const failedBefore = hostDown && step.kind === 'failed' && step === stepWhileUp
+  const failedBefore = hostDown && step === failedWhileUp
   useEffect(() => {
     const pending = step.kind === 'checking' || step.kind === 'setting-up'
     if (hostDown && (pending || (failedForHost(step) && !failedBefore))) {
@@ -96,36 +98,6 @@ export function useResumeWhenHostReturns(
     }
   }, [step, hostDown, failedBefore, retry])
   return failedBefore ? null : outage
-}
-
-function problemCode(problem: SlackSetupProblem): string {
-  switch (problem.kind) {
-    case 'other-user':
-      return 'other_user'
-    case 'expired':
-      return 'link_expired'
-    case 'reconnecting':
-    case 'offline':
-    case 'token-rejected':
-      return problem.code || 'unknown'
-  }
-}
-
-/** The technical lines under Details, for whoever reads them out to support. */
-export function slackSetupProblemDetails(
-  problem: SlackSetupProblem,
-  where: { botName: string; hostName: string | null }
-): string {
-  const teamId = 'teamId' in problem ? problem.teamId : undefined
-  return [
-    `code: ${problemCode(problem)}`,
-    `computer: ${where.hostName ?? 'this computer'}`,
-    `bot: ${where.botName}`,
-    ...(problem.kind === 'reconnecting' || problem.kind === 'offline'
-      ? [`connection: ${problem.kind}`]
-      : []),
-    ...(teamId ? [`workspace: ${teamId}`] : [])
-  ].join('\n')
 }
 
 function problemWords(
@@ -142,7 +114,7 @@ function problemWords(
         }),
         next: t(
           'bots.slack.problem.reconnectingNext',
-          'Slack setup starts again by itself once {{host}} is back. You don’t need to start over or paste a token.',
+          'Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -151,7 +123,7 @@ function problemWords(
         headline: t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName }),
         next: t(
           'bots.slack.problem.offlineNext',
-          'Check that Orca is running on {{host}}, then reconnect. Slack setup starts again once {{host}} is back.',
+          'Check that Orca is running on {{host}}, then reconnect. Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -169,13 +141,10 @@ function problemWords(
       }
     case 'expired':
       return {
-        headline: t(
-          'bots.slack.problem.expired',
-          'The Slack link expired before the connection was approved.'
-        ),
+        headline: t('bots.slack.problem.expired', 'Slack sign-in didn’t finish.'),
         next: t(
           'bots.slack.problem.expiredNext',
-          'Get a new link and approve the connection in Slack.'
+          'The Slack link expired before anyone approved the connection.'
         )
       }
     case 'token-rejected':
@@ -242,8 +211,13 @@ export function SlackSetupProblemStep({
             {t('bots.slack.problem.reconnect', 'Reconnect')}
           </Button>
         )
-      case 'other-user':
       case 'expired':
+        return (
+          <Button autoFocus onClick={() => onNewLink(problem.teamId)}>
+            {t('bots.slack.setup.newLink', 'Get a new link')}
+          </Button>
+        )
+      case 'other-user':
         return (
           <Button autoFocus onClick={() => onNewLink(problem.teamId)}>
             {t('bots.slack.setup.newLink', 'Get a new link')}
@@ -263,6 +237,11 @@ export function SlackSetupProblemStep({
         {problem.kind === 'reconnecting' ? (
           <p role="status" className="flex items-center gap-2 text-sm">
             <LoadingSpinner className="size-4" />
+            {headline}
+          </p>
+        ) : problem.kind === 'expired' ? (
+          // Nothing broke: the link ran out before anyone used it.
+          <p role="alert" className="text-sm">
             {headline}
           </p>
         ) : (

@@ -1,5 +1,4 @@
 import { filesystemErrorCode } from './bundled-skill-filesystem-error'
-import { moveAcrossFilesystems } from './bundled-skill-verified-backup'
 
 import { constants, createReadStream } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -19,7 +18,7 @@ import {
   type SkillDirectoryEntry,
   type SkillFilesystemEntryKind
 } from '../filesystem/skill-install-filesystem'
-import { createNativeSkillAlias } from '../filesystem/skill-native-alias'
+import { createNativeSkillSlotAlias } from '../filesystem/skill-native-alias'
 
 export type BundledSkillPathStat = { kind: SkillFilesystemEntryKind; mtimeMs: number | null }
 
@@ -44,9 +43,10 @@ export type BundledSkillFilesystem = {
   /** Creates a private backup directory (0700 on POSIX), tightening existing permissions. */
   ensureDirectory(path: string): Promise<void>
   rename(source: string, target: string): Promise<void>
-  /** Move into backups (copy/verify/remove across filesystems); directories become private. */
-  moveToBackup(source: string, target: string): Promise<void>
+  /** Makes a backed-up directory private on POSIX. */
+  privatizeBackup(path: string): Promise<void>
   remove(path: string): Promise<void>
+  /** Links to the slot `target` itself, so a skill manager's link there keeps being followed. */
   createLink(target: string, linkPath: string): Promise<void>
 }
 
@@ -144,12 +144,11 @@ export const nativeBundledSkillFilesystem: BundledSkillFilesystem = {
     }
   },
   rename: nativeSkillInstallFilesystem.rename,
-  moveToBackup: async (source, target) => {
-    await moveAcrossFilesystems(nativeBundledSkillFilesystem, source, target)
-    if (process.platform !== 'win32' && (await lstat(target)).isDirectory()) {
-      await chmod(target, 0o700)
+  privatizeBackup: async (path) => {
+    if (process.platform !== 'win32' && (await lstat(path)).isDirectory()) {
+      await chmod(path, 0o700)
     }
   },
   remove: nativeSkillInstallFilesystem.remove,
-  createLink: createNativeSkillAlias
+  createLink: createNativeSkillSlotAlias
 }

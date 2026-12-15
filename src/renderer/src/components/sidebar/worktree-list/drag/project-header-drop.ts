@@ -56,6 +56,28 @@ export function getSidebarOrderedRepoHeaderRowsByBucket(
   return buckets
 }
 
+export function indexSidebarProjectHeaders(
+  rowsByBucket: ReadonlyMap<ProjectHeaderDragBucketKey, readonly RepoHeaderRow[]>
+) {
+  const repoIdsByBucket = new Map<string, string[]>()
+  const keysByBucket = new Map<string, string[]>()
+  const bucketByRowKey = new Map<string, string>()
+  const indexByRowKey = new Map<string, number>()
+  for (const [bucket, rows] of rowsByBucket) {
+    const ids: string[] = []
+    const keys: string[] = []
+    for (const [index, row] of rows.entries()) {
+      ids.push(row.repo.id)
+      keys.push(row.key)
+      bucketByRowKey.set(row.key, bucket)
+      indexByRowKey.set(row.key, index)
+    }
+    repoIdsByBucket.set(bucket, ids)
+    keysByBucket.set(bucket, keys)
+  }
+  return { repoIdsByBucket, keysByBucket, bucketByRowKey, indexByRowKey }
+}
+
 export function getSidebarOrderedRepoHeaderIdsByBucket(
   rows: readonly Row[]
 ): Map<ProjectHeaderDragBucketKey, string[]> {
