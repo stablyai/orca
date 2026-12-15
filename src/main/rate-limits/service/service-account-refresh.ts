@@ -191,9 +191,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     sameTarget: boolean,
     skip?: boolean
   ): Promise<RateLimitState> {
-    const prev = this.state[p]
-    if (outId && prev && sameTarget && this.hasOutgoingAccountUsage(p, outId)) {
-      ;(p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).set(outId, prev)
+    if (sameTarget && outId) {
+      this.retainOutgoingUsage(p, outId)
     }
     this.activeFailureStreakByProvider[p] = 0
     this.clearAccountObservationState(p)

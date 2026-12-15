@@ -1,3 +1,4 @@
+import { selectedUsageIds } from '../../rate-limits/service/service-types'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
@@ -258,10 +259,15 @@ export function createProviderAccountServices(
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
-  rateLimits.setInactiveClaudeAccountsResolver(() => {
+  rateLimits.setInactiveClaudeAccountsResolver((selected) => {
     const settings = store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
-    const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
+    const activeIds = selectedUsageIds(
+      selection,
+      settings.claudeManagedAccounts,
+      HOST_SYSTEM_DEFAULT_USAGE_IDS.claude,
+      selected
+    )
     const inactive = settings.claudeManagedAccounts
       .filter((account) => !activeIds.has(account.id))
       .map((account) => ({
@@ -273,9 +279,11 @@ export function createProviderAccountServices(
     // System default has no saved id, so it is read under its own key while a saved host account is selected.
     return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
   })
-  rateLimits.setInactiveCodexAccountsResolver(() =>
-    resolveInactiveCodexAccounts(store.getSettings(), (account) =>
-      codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
+  rateLimits.setInactiveCodexAccountsResolver((selected) =>
+    resolveInactiveCodexAccounts(
+      store.getSettings(),
+      (account) => codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account),
+      selected
     )
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.

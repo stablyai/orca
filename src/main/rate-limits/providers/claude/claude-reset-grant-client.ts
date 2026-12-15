@@ -242,13 +242,13 @@ export async function executeClaudeResetGrant(args: {
   if (outcome === 'staleOffer' || args.isStopped()) {
     return { outcome }
   }
+  if (outcome === 'reset' || (outcome !== 'rateLimited' && !args.isChargedAccountActive())) {
+    args.invalidateChargedAccountCache()
+  }
   if (outcome === 'reset') {
     args.onReset?.()
   }
   if (!args.isChargedAccountActive()) {
-    if (outcome !== 'rateLimited') {
-      args.invalidateChargedAccountCache()
-    }
     return { outcome }
   }
   if (outcome !== 'rateLimited') {

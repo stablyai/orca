@@ -1,7 +1,10 @@
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { RateLimitServicePolling } from './service-polling'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
+  type PreviewResolver,
+  type SelectedUsageSlots,
   type InactiveCodexAccountInfo,
   type InactiveCodexHome
 } from './service-types'
@@ -103,7 +106,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           }
         }
         if (!this.isCurrentInactiveCodexAccount(account.id)) {
-          this.inactiveCodexCache.delete(account.id)
           this.pushToRenderer()
           continue
         }
@@ -179,7 +181,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         return
       }
       if (!this.isCurrentInactiveCodexAccount(account.id)) {
-        this.inactiveCodexCache.delete(account.id)
         return
       }
       const cached = this.inactiveCodexCache.get(account.id) ?? null
@@ -201,17 +202,72 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.pushToRenderer()
   }
 
-  protected pruneInactiveClaudeState(): void {
-    this.pruneInactiveMap(
-      this.inactiveClaudeAccountsResolver?.(),
+  protected pruneInactiveMap(
+    resolve: PreviewResolver<{ id: string }> | null,
+    cache: Map<string, ProviderRateLimits>,
+    fetching: Set<string>
+  ) {
+    const selected: SelectedUsageSlots = new Map()
+    const ids = resolve?.(selected)
+    const currentIds = new Set((ids ?? []).map((account) => account.id))
+    for (const [accountId, reading] of cache) {
+      const meta = reading.usageMetadata
+      if (
+        !currentIds.has(accountId) &&
+        !selected
+          .get(accountId)
+          ?.some((slot) =>
+            isSameUsageSlot(
+              slot,
+              meta?.readingAccount ?? meta?.attemptedAccount ?? meta?.authFailureAccount
+            )
+          )
+      ) {
+        cache.delete(accountId)
+      }
+    }
+    for (const accountId of fetching) {
+      if (!currentIds.has(accountId)) {
+        fetching.delete(accountId)
+      }
+    }
+    return currentIds
+  }
+
+  protected retainOutgoingUsage(p: 'claude' | 'codex', outId: string) {
+    const prev = this.state[p]
+    if (!prev || !this.hasOutgoingAccountUsage(p, outId)) {
+      return
+    }
+    const cache = p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
+    const retained = cache.get(outId)
+    if (retained) {
+      const stamp = prev.usageMetadata
+      const prior = retained.usageMetadata
+      if (
+        prev.updatedAt < retained.updatedAt ||
+        !isSameUsageSlot(
+          stamp?.readingAccount ?? stamp?.attemptedAccount,
+          prior?.readingAccount ?? prior?.attemptedAccount
+        )
+      ) {
+        return
+      }
+    }
+    cache.set(outId, prev)
+  }
+
+  protected pruneInactiveClaudeState() {
+    return this.pruneInactiveMap(
+      this.inactiveClaudeAccountsResolver,
       this.inactiveClaudeCache,
       this.inactiveClaudeFetching
     )
   }
 
-  protected pruneInactiveCodexState(): void {
-    this.pruneInactiveMap(
-      this.inactiveCodexAccountsResolver?.(),
+  protected pruneInactiveCodexState() {
+    return this.pruneInactiveMap(
+      this.inactiveCodexAccountsResolver,
       this.inactiveCodexCache,
       this.inactiveCodexFetching
     )

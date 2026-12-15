@@ -11,6 +11,7 @@ import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/a
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import {
   type ActiveRateLimitProvider,
+  type PreviewResolver,
   type InactiveCodexAccountInfo,
   type InternalRateLimitState,
   type CodexHomePathResolver,
@@ -181,8 +182,8 @@ export abstract class RateLimitServiceState {
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
   protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
   protected antigravityAccounts: AntigravityAccountUsage[] = []
-  protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
-  protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
+  protected inactiveClaudeAccountsResolver: PreviewResolver<InactiveClaudeAccount> | null = null
+  protected inactiveCodexAccountsResolver: PreviewResolver<InactiveCodexAccountInfo> | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
@@ -221,10 +222,14 @@ export abstract class RateLimitServiceState {
 
   protected buildInactiveArray(
     cache: Map<string, ProviderRateLimits>,
-    fetching: Set<string>
+    fetching: Set<string>,
+    preview: ReadonlySet<string>
   ): InactiveAccountUsage[] {
     const result: InactiveAccountUsage[] = []
     for (const [accountId, limits] of cache) {
+      if (!preview.has(accountId)) {
+        continue
+      }
       result.push({
         accountId,
         rateLimits: limits,
@@ -283,24 +288,6 @@ export abstract class RateLimitServiceState {
   protected updateState(next: InternalRateLimitState): void {
     this.state = next
     this.pushToRenderer()
-  }
-
-  protected pruneInactiveMap(
-    ids: readonly { id: string }[] | undefined,
-    cache: Map<string, ProviderRateLimits>,
-    fetching: Set<string>
-  ): void {
-    const currentIds = new Set((ids ?? []).map((account) => account.id))
-    for (const accountId of cache.keys()) {
-      if (!currentIds.has(accountId)) {
-        cache.delete(accountId)
-      }
-    }
-    for (const accountId of fetching) {
-      if (!currentIds.has(accountId)) {
-        fetching.delete(accountId)
-      }
-    }
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
