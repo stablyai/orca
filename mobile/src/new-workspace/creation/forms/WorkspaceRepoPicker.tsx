@@ -62,7 +62,11 @@ export function useWorkspaceRepos(
   lockAutoSelection: () => void
 ) {
   const hasSource =
-    source?.kind === 'branch' || (source?.kind === 'work-item' && !!source.baseBranch)
+    source?.kind === 'branch' ||
+    (source?.kind === 'work-item' &&
+      (!!source.baseBranch ||
+        (source.item.provider !== 'linear' &&
+          (source.item.type === 'pr' || source.item.type === 'mr'))))
   const [edits, setEdits] = useState<{ scope: string; choices: Choices }>()
   const exec = repo ? getRepoExecutionHostId(repo) : null
   const queryKey = ['create-repos', hostId, exec, repo?.id]

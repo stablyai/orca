@@ -54,7 +54,7 @@ const taskStatus = defineHostQuery({
     const worktree = `id:${target.worktree}`
     const info = await client.sendRequest('worktree.show', { worktree })
     if (!info.ok) {
-      return null
+      throw new Error(info.error.message)
     }
     const { worktree: row } = z
       .object({

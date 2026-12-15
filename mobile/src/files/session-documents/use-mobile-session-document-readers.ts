@@ -1,6 +1,5 @@
 import { isFloatingWorkspaceWorktreeId } from '../../session/floating-workspace'
-import * as z from 'zod'
-import { relativePathInsideRoot } from '../../../../src/shared/file-access/cross-platform-path'
+import { mobileTaskFilePath } from './mobile-task-file-path'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useCallback, useEffect, useRef } from 'react'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
@@ -52,16 +51,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
       ) {
         return tab.relativePath
       }
-      const info = await client.sendRequest('worktree.show', { worktree: `id:${worktreeId}` })
-      if (!info.ok) {
-        throw new Error(info.error.message)
-      }
-      const root = z
-        .object({ worktree: z.object({ taskFolderRoot: z.string().nullish() }) })
-        .parse(info.result).worktree.taskFolderRoot
-      return root
-        ? (relativePathInsideRoot(root, tab.filePath) ?? tab.relativePath)
-        : tab.relativePath
+      return mobileTaskFilePath(client, worktreeId, tab.relativePath, tab.filePath)
     },
     [client, taskFolders, worktreeId]
   )
