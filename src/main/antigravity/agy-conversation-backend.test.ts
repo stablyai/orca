@@ -509,3 +509,40 @@ it('treats configOptions as authoritative over diverging legacy models while pre
     )
   ).toBeUndefined()
 })
+
+it('keeps a saved family level across effort changes only while the selector represents that level', () => {
+  const family = 'gemini-3-flash'
+  const high = 'gemini-3-flash-high'
+  const low = 'gemini-3-flash-low'
+  const response = {
+    configOptions: makeDualCfg(family, [[family, 'Gemini 3 Flash']], 'high', ['low', 'high']),
+    models: makeDualModels(high, [
+      [low, low],
+      [high, high]
+    ])
+  }
+  const cursor = AGY_CONVERSATION_BACKEND.record({}, response)
+  expect(readAgyConversationBackend(cursor)?.model).toBe(high)
+  for (const current of [high, family]) {
+    const resumed = {
+      ...response,
+      configOptions: makeDualCfg(
+        current,
+        [[family, 'Gemini 3 Flash']],
+        current === high ? 'high' : 'low',
+        ['low', 'high']
+      )
+    }
+    expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, resumed)).toBe(false)
+    expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, resumed)).toBe(high)
+  }
+  const direct = {
+    ...response,
+    models: makeDualModels(family, [
+      [family, 'Gemini 3 Flash'],
+      [high, 'Gemini 3 Flash (High)']
+    ])
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, direct)).toBe(true)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, direct)).toBeUndefined()
+})

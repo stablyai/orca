@@ -8,6 +8,10 @@ import type {
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import {
+  antigravityFamilyEfforts,
+  antigravityListedFamilySelection
+} from '../acp/acp-dialects/antigravity-model-families'
 import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
 import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
 import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
@@ -93,37 +97,88 @@ function authRoute({ antigravityChatAuth }: AcpConversationBackendLaunch) {
 
 type SessionResponse = Parameters<AcpConversationBackend['record']>[1]
 
-function sessionModels(response: SessionResponse) {
+function readSessionModels(response: SessionResponse) {
   const config = response.configOptions ?? []
   const option = acpSelectByCategory(config, 'model')
   const models = response.models ?? null
+  const available = models?.availableModels ?? []
   if (!option) {
-    return { option, current: models?.currentModelId, concrete: models?.currentModelId }
-  }
-  const { model, effort } = acpCurrentModelAndEffort(ANTIGRAVITY_ACP_DIALECT, config, models)
-  const concrete = acpConcreteModelId(model, effort, models, ANTIGRAVITY_ACP_DIALECT, config)
-  return { option, current: option.currentValue, concrete }
-}
-
-function resumeModelInventory(response: SessionResponse) {
-  const { option, current, concrete } = sessionModels(response)
-  const available = response.models?.availableModels ?? []
-  if (!option) {
-    return { ids: new Set(available.map((row) => row.modelId)), current, concrete }
-  }
-  const choices = acpSelectChoices(option)
-  const ids = new Set(choices.map((choice) => choice.value))
-  // A configured selector can represent several concrete provider models.
-  if (current && ids.has(current) && concrete) {
-    ids.add(concrete)
-  }
-  const variants = groupedSelectorVariants(ids, choices, available)
-  for (const group of variants.values()) {
-    for (const row of group.values()) {
-      ids.add(row.modelId)
+    const current = models?.currentModelId
+    return {
+      current,
+      concrete: current,
+      count: available.length,
+      has: (id: string) => available.some((row) => row.modelId === id)
     }
   }
-  return { ids, current, concrete }
+
+  const current = option.currentValue
+  const { model, effort } = acpCurrentModelAndEffort(ANTIGRAVITY_ACP_DIALECT, config, models)
+  const resolve = (value: string | undefined, level: string | undefined) =>
+    acpConcreteModelId(value, level, models, ANTIGRAVITY_ACP_DIALECT, config)
+  const concrete = resolve(model, effort)
+  const choices = acpSelectChoices(option)
+  const ids = new Set(choices.map((choice) => choice.value))
+  if (ids.has(current) && concrete) {
+    ids.add(concrete)
+  }
+
+  // Only a configured family or grouped selector can offer a concrete provider row.
+  function variantLookup() {
+    const rows = new Set(available.map((row) => row.modelId))
+    const families = antigravityFamilyEfforts(available, null)
+    const listed = choices.map(({ value }) => ({
+      id: value,
+      efforts: families.get(value)?.efforts ?? []
+    }))
+    const selectors = new Set(
+      choices.map((choice) => choice.value).filter((id) => !rows.has(id) && !families.has(id))
+    )
+    for (const group of groupedSelectorVariants(selectors, choices, available).values()) {
+      for (const row of group.values()) {
+        ids.add(row.modelId)
+      }
+    }
+    return (id: string) => {
+      if (ids.has(id) || !rows.has(id)) {
+        return ids.has(id)
+      }
+      const selection = antigravityListedFamilySelection({ model: id }, listed)
+      return selection !== null && resolve(selection.model, selection.effort) === id
+    }
+  }
+  let variant: ReturnType<typeof variantLookup> | undefined
+  const has = (id: string) => {
+    if (!ids.has(id) && available.length && choices.length) {
+      variant ??= variantLookup()
+      if (variant(id)) {
+        ids.add(id)
+      }
+    }
+    return ids.has(id)
+  }
+  return { current, concrete, count: choices.length, has }
+}
+
+// Movement, restore and recording share the start response, never live option updates.
+const sessionModelsByResponse = new WeakMap<
+  SessionResponse,
+  {
+    config: SessionResponse['configOptions']
+    models: SessionResponse['models']
+    value: ReturnType<typeof readSessionModels>
+  }
+>()
+
+function sessionModels(response: SessionResponse) {
+  const cached = sessionModelsByResponse.get(response)
+  const { configOptions: config, models } = response
+  if (cached && cached.config === config && cached.models === models) {
+    return cached.value
+  }
+  const value = readSessionModels(response)
+  sessionModelsByResponse.set(response, { config, models, value })
+  return value
 }
 
 type ReplacementDiagnosis = {
@@ -236,12 +291,15 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    const { ids, current } = resumeModelInventory(response)
-    return Boolean(ids.size && ((model && !ids.has(model)) || (current && !ids.has(current))))
+    const { has, current, count } = sessionModels(response)
+    return Boolean(count && ((model && !has(model)) || (current && !has(current))))
   },
   offeredResumeModel: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    const { ids, current, concrete } = resumeModelInventory(response)
-    return model && ids.has(model) ? (model === current ? (concrete ?? model) : model) : undefined
+    if (!model) {
+      return undefined
+    }
+    const { has, current, concrete } = sessionModels(response)
+    return has(model) ? (model === current ? (concrete ?? model) : model) : undefined
   }
 }
