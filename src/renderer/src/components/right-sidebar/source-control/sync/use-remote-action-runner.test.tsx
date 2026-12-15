@@ -7,15 +7,22 @@ import { useAppStore } from '@/store'
 import { getWorktreeOperationStore } from '../panel/worktree-operation-store'
 import { useSourceControlRemoteActionRunner } from './use-remote-action-runner'
 
-const gitStatus = vi.hoisted((): { branch?: string; fail?: boolean; readError?: string } => ({
-  branch: 'refs/heads/feature'
-}))
+const gitStatus = vi.hoisted(
+  (): { branch?: string; head?: string; fail?: boolean; readError?: string } => ({
+    branch: 'refs/heads/feature'
+  })
+)
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
   getRuntimeGitStatus: vi.fn(async () => {
     if (gitStatus.fail) {
       throw new Error('git status timed out')
     }
-    return { entries: [], branch: gitStatus.branch, readError: gitStatus.readError }
+    return {
+      entries: [],
+      branch: gitStatus.branch,
+      head: gitStatus.head,
+      readError: gitStatus.readError
+    }
   })
 }))
 const toastError = vi.hoisted(() => vi.fn())
@@ -36,6 +43,7 @@ afterEach(() => {
   gitStatus.branch = 'refs/heads/feature'
   gitStatus.fail = false
   gitStatus.readError = undefined
+  gitStatus.head = undefined
   toastError.mockClear()
 })
 
@@ -214,4 +222,20 @@ it('reports a git status that resolved with readError and does not push', async 
   await expect(runRemoteAction('force_push')).resolves.toEqual({ status: 'cancelled' })
   expect(toastError).toHaveBeenCalledTimes(1)
   expect(pushBranch).not.toHaveBeenCalled()
+})
+
+it('force pushes a detached HEAD with an explicit target once confirmed', async () => {
+  gitStatus.branch = undefined
+  gitStatus.head = 'abc123'
+  const pushBranch = vi.fn(async (..._args: unknown[]) => {})
+  const { runRemoteAction } = renderRunner('wt-detached-active', { pushBranch })
+  const target = {
+    target: { kind: 'local' as const },
+    worktreeId: 'wt-detached',
+    worktreePath: '/repo/wt-detached',
+    pushTarget: { remoteName: 'origin', branchName: 'feature' }
+  }
+
+  await expect(runRemoteAction('force_push', { target })).resolves.toEqual({ status: 'ok' })
+  expect(pushBranch).toHaveBeenCalledTimes(1)
 })

@@ -27,7 +27,7 @@ export type ForcePushConfirmRequest = {
 const shortBranch = (branch: string | null | undefined): string | null =>
   branch ? branch.replace(/^refs\/heads\//, '') : null
 
-/** The current branch, or undefined when the read failed: reported like a failed push so it stays blocked. */
+/** The current branch (HEAD commit when detached), or undefined when the read failed: reported like a failed push so it stays blocked. */
 async function readForcePushBranch(context: RuntimeGitContext): Promise<string | null | undefined> {
   try {
     const status = await getRuntimeGitStatus(context, {
@@ -38,7 +38,7 @@ async function readForcePushBranch(context: RuntimeGitContext): Promise<string |
     if (status.readError !== undefined) {
       throw new Error(status.readError)
     }
-    return shortBranch(status.branch)
+    return shortBranch(status.branch) ?? (status.head ? `HEAD@${status.head}` : null)
   } catch (error) {
     toast.error(resolveRemoteOperationErrorMessage(error, { isForcePush: true }))
     return undefined
