@@ -13,6 +13,7 @@ type ChecksPanelBranchActionsInput = Pick<
   | 'isRemoteOperationActive'
   | 'isSyncingBranch'
   | 'ownerTarget'
+  | 'pullBranch'
   | 'pushBranch'
   | 'setGitStatusRefreshNonce'
   | 'setIsPublishingBranch'
@@ -30,6 +31,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     isRemoteOperationActive,
     isSyncingBranch,
     ownerTarget,
+    pullBranch,
     pushBranch,
     setGitStatusRefreshNonce,
     setIsPublishingBranch,
@@ -37,6 +39,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     syncBranch
   } = model
   const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
+  const [isPullingBranch, setIsPullingBranch] = useState(false)
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -165,6 +168,42 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     setGitStatusRefreshNonce
   ])
+  // Diverged twins: Pull merges both versions; a conflict surfaces through the git status refresh.
+  const handlePullBranch = useCallback(async (): Promise<void> => {
+    if (!activeWorktreeId || !activeWorktree?.path || isPullingBranch || isRemoteOperationActive) {
+      return
+    }
+    const connectionId = activeConnectionId ?? undefined
+    setIsPullingBranch(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await pullBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the pull failure toast.
+        }
+      },
+      () => {
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsPullingBranch(false)
+      }
+    )
+  }, [
+    activeWorktree,
+    activeWorktreeId,
+    activeConnectionId,
+    isPullingBranch,
+    isRemoteOperationActive,
+    ownerTarget,
+    pullBranch,
+    setGitStatusRefreshNonce
+  ])
   const handleForcePushBranch = useCallback(async (): Promise<void> => {
     if (
       !activeWorktreeId ||
@@ -219,7 +258,9 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     pushBeforeCreatePullRequest,
     handlePublishBranch,
     handleSyncBranch,
+    handlePullBranch,
     handleForcePushBranch,
+    isPullingBranch,
     isForcePushingBranch
   }
 }
