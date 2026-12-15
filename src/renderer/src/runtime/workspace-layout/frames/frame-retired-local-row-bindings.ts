@@ -25,6 +25,11 @@ export function frameRetiredLocalRowBindingsPatch(
     let nextRows: TerminalTab[] | undefined
     let indexByTabId: Map<string, number> | undefined
     for (const [tabId, { rowIndex, ids }] of candidates) {
+      const hintedRow = rows[rowIndex]?.id === tabId ? rows[rowIndex] : undefined
+      const current = state.ptyIdsByTabId[tabId]
+      if (hintedRow && ids.every((id) => hintedRow.ptyId !== id && !current?.includes(id))) {
+        continue
+      }
       const stillBound = new Set(
         Object.values(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {})
       )
@@ -33,8 +38,8 @@ export function frameRetiredLocalRowBindingsPatch(
       }
       // Optimistic placement can differ from main's terminal order.
       let index = rowIndex
-      let row = rows[index]
-      if (row?.id !== tabId) {
+      let row = hintedRow
+      if (!row) {
         if (!indexByTabId) {
           indexByTabId = new Map()
           for (const [position, { id }] of rows.entries()) {
@@ -53,7 +58,6 @@ export function frameRetiredLocalRowBindingsPatch(
       if (!row) {
         continue
       }
-      const current = state.ptyIdsByTabId[tabId]
       const obsolete = (id: string) => ids.includes(id) && !stillBound.has(id)
       const remaining = current?.some(obsolete) ? current.filter((id) => !obsolete(id)) : current
       if (remaining && remaining !== current) {

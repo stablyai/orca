@@ -204,6 +204,52 @@ function terminalRow(
   }
 }
 
+it.each([20, 200])('leaves %i pane bindings unread for an aligned already-absent PTY', (depth) => {
+  const { flush, tabs } = seed(1, depth)
+  const { retired } = flush({ bindings: { set: [replacement] } })
+  const { id, terminal } = tabs[0]!
+  const rows = [terminalRow(id, 'hot', 0, 'new')]
+  const ids = ['new', ...terminal.panes.slice(1).map(({ ptyId }) => ptyId)]
+  let bindingMapReads = 0
+  let bindingValueReads = 0
+  const ptyIdsByLeafId: Record<string, string> = {}
+  for (const [i, { leafId }] of terminal.panes.entries()) {
+    Object.defineProperty(ptyIdsByLeafId, leafId, {
+      enumerable: true,
+      get() {
+        bindingValueReads++
+        return ids[i]
+      }
+    })
+  }
+  const tabsByWorktree = { hot: rows }
+  const ptyIdsByTabId = { [id]: ids }
+  const state = {
+    tabsByWorktree,
+    ptyIdsByTabId,
+    terminalLayoutsByTabId: {
+      [id]: {
+        root: terminal.root,
+        activeLeafId: null,
+        expandedLeafId: null,
+        get ptyIdsByLeafId() {
+          bindingMapReads++
+          return ptyIdsByLeafId
+        }
+      }
+    }
+  }
+  const patch = frameRetiredLocalRowBindingsPatch(state, retired!)
+  expect(patch).toEqual({})
+  const applied = { ...state, ...patch }
+  expect(applied.tabsByWorktree).toBe(tabsByWorktree)
+  expect(applied.tabsByWorktree.hot).toBe(rows)
+  expect(applied.ptyIdsByTabId).toBe(ptyIdsByTabId)
+  expect(applied.ptyIdsByTabId[id]).toBe(ids)
+  expect(bindingValueReads).toBe(0)
+  expect(bindingMapReads).toBe(0)
+})
+
 it.each([20, 200])(
   'leaves %i unrelated workspaces unread for a displaced already-absent PTY',
   (workspaceCount) => {
@@ -295,8 +341,8 @@ it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (wi
       expect(patch.ptyIdsByTabId?.[id]).toEqual([`new-${id}`])
     }
   }
-  // One bucket pass and two reads per eligible candidate. Still-bound candidates skip row lookup.
-  expect(rowReads).toBeLessThanOrEqual(width + 2 * (width / 2))
+  // One hint per candidate, one bucket pass, and one fallback read per eligible candidate.
+  expect(rowReads).toBeLessThanOrEqual(2 * width + width / 2)
 })
 
 it('drops closed held tabs and defers the surviving tab until release without another frame', () => {
