@@ -23,6 +23,7 @@ import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import type { UsageMachineView } from './use-usage-host-options'
 import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
+import { applyPausedAccountsToSections } from './use-usage-details-paused-accounts'
 import {
   buildUsageDetailsSubmenuData,
   hasUsageDetailsChart
@@ -169,7 +170,11 @@ export function UsageDetailsDialog({
     }
   }, [open, owner, waitingForRoster, antigravityRuntime, antigravityDistro, rosterKey])
 
-  const chartState = useUsageDetailsChartState(open, envId ?? LOCAL_USAGE_READINGS_HOST_ID)
+  const chartState = useUsageDetailsChartState(
+    open,
+    envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+    wslHostDistro === null
+  )
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
@@ -274,36 +279,46 @@ export function UsageDetailsDialog({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, lastUpdatedAt, isUpdating } = useMemo(
-    () =>
-      open
-        ? buildUsageDetailsSubmenuData({
-            providers,
-            ownerUsage,
-            antigravityRoster: antigravityRoster ?? undefined,
-            codexInfo,
-            claudeInfo,
-            display,
-            hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
-            readings: chartState.readings,
-            now,
-            t
-          })
-        : { sections: [], lastUpdatedAt: null, isUpdating: false },
-    [
-      antigravityRoster,
-      chartState.readings,
-      claudeInfo,
-      codexInfo,
-      display,
-      envId,
-      now,
-      open,
-      ownerUsage,
+  const { sections, lastUpdatedAt, isUpdating } = useMemo(() => {
+    if (!open) {
+      return { sections: [], lastUpdatedAt: null, isUpdating: false }
+    }
+    const built = buildUsageDetailsSubmenuData({
       providers,
+      ownerUsage,
+      antigravityRoster: antigravityRoster ?? undefined,
+      codexInfo,
+      claudeInfo,
+      display,
+      hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+      readings: chartState.readings,
+      now,
       t
-    ]
-  )
+    })
+    return {
+      ...built,
+      sections: applyPausedAccountsToSections(built.sections, chartState.pausedAccounts, {
+        codex: wslHostDistro === null && codexInfo.target.runtime === 'host',
+        claude: wslHostDistro === null && claudeInfo.target.runtime === 'host',
+        antigravity: antigravityRuntime !== 'wsl'
+      })
+    }
+  }, [
+    antigravityRoster,
+    antigravityRuntime,
+    chartState.pausedAccounts,
+    chartState.readings,
+    claudeInfo,
+    codexInfo,
+    display,
+    envId,
+    now,
+    open,
+    ownerUsage,
+    providers,
+    t,
+    wslHostDistro
+  ])
 
   const codexConfirmAccountLabel = ownerUsage.remoteOwner
     ? codexInfo.group?.targets.find((item) => item.id === codexReset.confirmedResetAccountId)?.label
