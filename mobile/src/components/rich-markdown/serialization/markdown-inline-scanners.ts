@@ -23,6 +23,8 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
   let noParenFrom = text.length
   let lastFrom = -1
   let lastFound = -1
+  // Many `![` or `[` can share one `](`, so each destination is scanned once.
+  let closes: Map<number, number | null> | null = null
   // Titles read as linkTarget splits them: `"` to the next `"`, then `)` right after.
   const titleEnd = (quote: number): number => {
     if (quote + 1 >= noQuoteFrom) {
@@ -76,7 +78,7 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     lastFound = close
     return close
   }
-  return (openParen) => {
+  const close = (openParen: number): number | null => {
     const balanced = balancedClose(openParen)
     const first = balanced?.title ? null : firstClose(openParen + 1)
     if (!balanced || first === null) {
@@ -84,6 +86,13 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     }
     // A spaced address can't tell a paren group from a lone `(` and the prose after it, so it keeps the first `)`.
     return /\s/.test(text.slice(openParen + 1, balanced.at)) ? first : balanced.at
+  }
+  return (openParen) => {
+    closes ??= new Map()
+    if (!closes.has(openParen)) {
+      closes.set(openParen, close(openParen))
+    }
+    return closes.get(openParen) ?? null
   }
 }
 
