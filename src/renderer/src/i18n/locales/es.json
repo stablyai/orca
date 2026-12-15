@@ -32852,9 +32852,7 @@
         "change": "Cambiar",
         "answeredSkippedCount": "Respondidas: {{count}}, omitidas: {{skipped}}",
         "skip": "Omitir",
-        "skipQuestion": "Omitir esta pregunta",
-        "gotIt": "Entendido",
-        "navigateTip": "Navegar"
+        "skipQuestion": "Omitir esta pregunta"
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
       "wait": {

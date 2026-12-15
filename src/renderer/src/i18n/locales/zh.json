@@ -31938,9 +31938,7 @@
         "skipQuestion": "跳过此问题",
         "answered": "已回答",
         "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "更改",
-        "gotIt": "知道了",
-        "navigateTip": "导航"
+        "change": "更改"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {

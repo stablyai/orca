@@ -31364,9 +31364,7 @@
         "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
         "answeredSkippedCount": "{{count}} yanıtlandı, {{skipped}} atlandı",
         "skip": "Atla",
-        "skipQuestion": "Bu soruyu atla",
-        "gotIt": "Anladım",
-        "navigateTip": "Gezin"
+        "skipQuestion": "Bu soruyu atla"
       },
       "chat": {
         "moreItems": "+{{count}} tane daha",
