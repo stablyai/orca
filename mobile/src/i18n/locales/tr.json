@@ -8811,9 +8811,7 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "action": "{{agent}} ajanına geç",
-      "continueDescription": "{{name}} botunun Ana sohbeti {{agent}} üzerinde devam eder. {{agent}} ayrıca otomasyonlar, yeni Slack ileti dizileri, Etrafa göz at, Bellek bakımı ve yeni yan sohbetler için varsayılan olur.",
-      "staysSame": "Aynı kalır: bu konuşma, bellek, beceriler, araçlar ve öğeler. Diğer sohbetler ve Slack ileti dizileri kendi ajanlarını korur."
+      "action": "{{agent}} ajanına geç"
     },
     "tools": {
       "add": "Araç ekle",

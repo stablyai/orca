@@ -8595,9 +8595,7 @@
     },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
-      "action": "Cambiar a {{agent}}",
-      "continueDescription": "El Home Chat de {{name}} continúa en {{agent}}. {{agent}} también pasa a ser el predeterminado para automatizaciones, nuevos hilos de Slack, Revisión, Mantenimiento de la memoria y nuevos chats laterales.",
-      "staysSame": "Se mantiene igual: esta conversación, memoria, habilidades, herramientas y elementos. Otros chats e hilos de Slack conservan su agente."
+      "action": "Cambiar a {{agent}}"
     },
     "tools": {
       "add": "Añadir una herramienta",

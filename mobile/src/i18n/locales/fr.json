@@ -8595,9 +8595,7 @@
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
-      "action": "Passer à {{agent}}",
-      "continueDescription": "Le Home Chat de {{name}} continue sur {{agent}}. {{agent}} devient aussi l’agent par défaut pour les automatisations, les nouveaux fils Slack, Tour d’horizon, Entretien de la mémoire et les nouveaux chats annexes.",
-      "staysSame": "Inchangé : cette conversation, la mémoire, les skills, les outils et les éléments. Les autres chats et fils Slack conservent leur agent."
+      "action": "Passer à {{agent}}"
     },
     "tools": {
       "add": "Ajouter un outil",

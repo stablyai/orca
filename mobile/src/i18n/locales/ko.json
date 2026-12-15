@@ -8915,9 +8915,7 @@
     },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "action": "{{agent}}(으)로 전환",
-      "continueDescription": "{{name}}의 홈 채팅은 {{agent}}에서 계속됩니다. {{agent}}은(는) 자동화, 새 Slack 스레드, 둘러보기, 메모리 관리 및 새 사이드 채팅의 기본 에이전트도 됩니다.",
-      "staysSame": "유지되는 항목: 이 대화, 메모리, 스킬, 도구 및 항목. 다른 채팅과 Slack 스레드는 기존 에이전트를 유지합니다."
+      "action": "{{agent}}(으)로 전환"
     },
     "tools": {
       "add": "도구 추가",
