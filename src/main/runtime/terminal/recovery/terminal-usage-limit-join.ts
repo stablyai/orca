@@ -130,18 +130,17 @@ export async function joinOrRunTerminalSwitch(args: {
     })
     const entry: InFlightTerminalSwitch = { account, promise }
     inFlightMap.set(adapter.provider, entry)
-    try {
-      const settled = await awaitWithinDeadline(promise, deadline, deps.now)
-      if (!settled.ok) {
-        return { aborted: true, result: undefined, committedSwitch: false }
-      }
-      result = settled.value
-      committedSwitch = Boolean(result && 'movedTo' in result && result.movedTo !== undefined)
-    } finally {
+    void promise.finally(() => {
       if (inFlightMap.get(adapter.provider) === entry) {
         inFlightMap.delete(adapter.provider)
       }
+    })
+    const settled = await awaitWithinDeadline(promise, deadline, deps.now)
+    if (!settled.ok) {
+      return { aborted: true, result: undefined, committedSwitch: false }
     }
+    result = settled.value
+    committedSwitch = Boolean(result && 'movedTo' in result && result.movedTo !== undefined)
     break
   }
   return { aborted: false, result, committedSwitch }

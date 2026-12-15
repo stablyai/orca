@@ -10,6 +10,7 @@ import type {
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  isTerminalAccountSpent,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
@@ -221,6 +222,19 @@ export class TerminalUsageLimit {
       return UNMOVED
     }
     const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
+    if (
+      !onward &&
+      resetAt <= now &&
+      !isTerminalAccountSpent(
+        adapter,
+        account,
+        this.deps.readCooldowns(adapter.provider),
+        now,
+        limit.group
+      )
+    ) {
+      return UNMOVED
+    }
     // A busy pane can stay on the old login after a switch. Record its expiry without rotating host.
     if (!onward && resetAt > now && terminal.hostAccount() !== account && isCurrent()) {
       terminal.noteOffHostLimit?.(account, resetAt, now)
@@ -250,6 +264,9 @@ export class TerminalUsageLimit {
     if (reasonOutcome) {
       return reasonOutcome
     }
+    if (!isCurrent()) {
+      return UNMOVED
+    }
     const { outcome } = await moveLimitedTerminalPane({
       adapter,
       pane,
@@ -257,7 +274,8 @@ export class TerminalUsageLimit {
       limit,
       mover: this.deps.paneMover(),
       deps: this.deps,
-      deadline
+      deadline,
+      isCurrent
     })
     maybeRememberTerminalOnward(
       this.pendingOnwardByPane,

@@ -221,8 +221,8 @@ export class AutomaticPaneHolderStore {
     target: string | null
   ) {
     const clearGen = this.clearGeneration
-    const providerGen = this.generationByProvider.get(provider) ?? 0
     const existing = this.inFlightScanByProvider.get(provider)
+    const providerGen = this.generationByProvider.get(provider) ?? 0
     if (
       existing &&
       existing.target === target &&
@@ -231,12 +231,16 @@ export class AutomaticPaneHolderStore {
     ) {
       return existing.promise
     }
+    const nextGen = existing ? providerGen + 1 : providerGen
+    if (existing) {
+      this.generationByProvider.set(provider, nextGen)
+    }
     this.activeScans += 1
     const promise = scanAutomaticPaneHolders(terminal, target)
       .then((result) => {
         if (
           this.clearGeneration === clearGen &&
-          (this.generationByProvider.get(provider) ?? 0) === providerGen
+          (this.generationByProvider.get(provider) ?? 0) === nextGen
         ) {
           for (const ptyId of this.exitedDuringScan) {
             noteHolderSnapshotPtyExited(result.snapshot, ptyId)
@@ -258,7 +262,7 @@ export class AutomaticPaneHolderStore {
           this.exitedDuringScan.clear()
         }
       })
-    this.inFlightScanByProvider.set(provider, { target, clearGen, providerGen, promise })
+    this.inFlightScanByProvider.set(provider, { target, clearGen, providerGen: nextGen, promise })
     return promise
   }
 

@@ -190,8 +190,12 @@ export async function moveLimitedTerminalPane(args: {
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   allowSameAccount?: boolean
   deadline: number
+  isCurrent?: () => boolean
 }): Promise<{ outcome: TerminalLimitSwitchOutcome; targetSpent: boolean; sameAccount: boolean }> {
-  const { adapter, pane, account, limit, mover, deps, allowSameAccount, deadline } = args
+  const { adapter, pane, account, limit, mover, deps, allowSameAccount, deadline, isCurrent } = args
+  if (isCurrent && !isCurrent()) {
+    return { outcome: { outcome: 'unmoved' }, targetSpent: false, sameAccount: false }
+  }
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
   const cooldowns = deps.readCooldowns(adapter.provider)
@@ -205,7 +209,8 @@ export async function moveLimitedTerminalPane(args: {
     target,
     allowSameAccount,
     deadline,
-    now: deps.now
+    now: deps.now,
+    isCurrent
   })
   if (!moveResult.moved) {
     return { outcome: { outcome: 'unmoved' }, targetSpent: false, sameAccount }

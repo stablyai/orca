@@ -188,7 +188,7 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     )
     expect(restarted).toHaveLength(5)
     expect(scans).toBe(1)
-    expect(claudePaneOfCalls).toBe(totalPanes + 5)
+    expect(claudePaneOfCalls).toBe(totalPanes)
 
     for (let i = 5; i < 5 + completions; i += 1) {
       const paneKey = `t:${i}`
@@ -198,8 +198,8 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     }
     expect(restarted).toHaveLength(5 + completions)
     expect(scans).toBe(1)
-    // 1 coalesced scan visits all N panes; each movePane calls paneForKey once for itself.
-    expect(claudePaneOfCalls).toBe(totalPanes + 5 + completions)
+    // 1 coalesced scan visits all N panes; subsequent movePane calls do zero extra paneForKey lookups.
+    expect(claudePaneOfCalls).toBe(totalPanes)
   }
 
   await runScale(50, 45)

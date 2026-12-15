@@ -67,18 +67,14 @@ export class AutomaticPaneMover {
       allowSameAccount?: boolean
       deadline?: number
       now?: () => number
+      isCurrent?: () => boolean
     }
   ): Promise<AutomaticPaneMoveResult> {
     const now = options?.now ?? this.deps.now ?? Date.now
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
-      const current = terminal.paneForKey?.(pane.paneKey)
-      if (
-        current &&
-        current.pty.ptyId !== pane.pty.ptyId &&
-        terminal.paneAccount(current) === target
-      ) {
-        return { moved: true, ptyId: current.pty.ptyId }
+      if (options?.isCurrent && !options.isCurrent()) {
+        return { moved: false, reason: 'superseded' }
       }
       if (!this.deps.isSwitchingEnabled()) {
         this.holders.clear(provider)
@@ -122,7 +118,15 @@ export class AutomaticPaneMover {
           return { moved: false, reason: 'shared_session' }
         }
       }
-      return await this.restartPane(provider, terminal, pane, target, options?.deadline, now)
+      return await this.restartPane(
+        provider,
+        terminal,
+        pane,
+        target,
+        options?.deadline,
+        now,
+        options?.isCurrent
+      )
     } catch (error: unknown) {
       console.warn('[runtime] could not move a terminal at turn end', { provider, error })
       return { moved: false, reason: 'error' }
@@ -135,7 +139,8 @@ export class AutomaticPaneMover {
     pane: AutomaticSwitchTerminalPane,
     targetAccount: string | null,
     deadline?: number,
-    clock?: () => number
+    clock?: () => number,
+    isCurrent?: () => boolean
   ): Promise<AutomaticPaneMoveResult> {
     const now = clock ?? this.deps.now ?? Date.now
     try {
@@ -144,6 +149,7 @@ export class AutomaticPaneMover {
         terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) &&
+        (isCurrent === undefined || isCurrent()) &&
         (deadline === undefined || now() < deadline)
       const followupPrompt =
         this.deps.continuesAfterUsageLimit?.() === true
