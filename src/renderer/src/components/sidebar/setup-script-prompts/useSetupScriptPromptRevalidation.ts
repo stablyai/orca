@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -22,7 +22,7 @@ export function useSetupScriptPromptRevalidation(input: {
   requestRevalidation: () => void
 }): void {
   const { activeRepo, isDismissed, sidebarOpen, promptState, requestRevalidation } = input
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
   const repoHost = parseExecutionHostId(activeRepo ? getRepoExecutionHostId(activeRepo) : null)
   const repoRuntimeEnvironmentId = repoHost?.kind === 'runtime' ? repoHost.environmentId : null

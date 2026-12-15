@@ -11,6 +11,7 @@ import { compareAgentJournalPositions } from '../../../../../../shared/agent-ses
 import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatExpandedTurnKeys } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatMarksNewMessages } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   nativeChatSlotIndexOf,
@@ -225,7 +226,7 @@ export function useNativeChatNewRowsMarker(
   dismiss: () => void
 } {
   // Off tracks nothing, so nothing is ever marked.
-  const enabled = useAppStore((state) => nativeChatMarksNewMessages(state.settings))
+  const enabled = useAppStoreKey('settings', (settings) => nativeChatMarksNewMessages(settings))
   // Why main's report: focus inside a browser pane's webview leaves the document without focus and
   // fires no blur, so the document's own focus would count a reader still in Orca as away.
   const active = useWindowActive(enabled && isShowingLatest)

@@ -1,6 +1,7 @@
 import { usePairedActivityRefresh } from './use-paired-activity-refresh'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -70,9 +71,9 @@ export function useBotHostRead<T, S = T>(
   )
   // A new chat, thread or turn of the Home chat re-reads at once, for a read that shows them.
   const followsChats = read.kinds.some((kind) => CHAT_KINDS.includes(kind))
-  const chatsKey = useAppStore((s) =>
+  const chatsKey = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     followsChats && workspaceId
-      ? (s.unifiedTabsByWorktree[workspaceId] ?? [])
+      ? (unifiedTabsByWorktree[workspaceId] ?? [])
           .flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
           .join('|')
       : ''
@@ -86,8 +87,8 @@ export function useBotHostRead<T, S = T>(
         )
       : ''
   )
-  const chatState = useAppStore((s) =>
-    followsChats && statusPaneKey ? s.agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
+  const chatState = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
+    followsChats && statusPaneKey ? agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
   )
   const subscribe = useCallback(
     (listener: () => void) =>

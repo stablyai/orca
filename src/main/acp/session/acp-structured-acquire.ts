@@ -122,11 +122,17 @@ export async function acquireAcpStructuredSession(input: {
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
+      let steeringChanged = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        steeringChanged = routeAcpSessionEvent(
+          { lane: slot.lane, options },
+          event,
+          now(),
+          slot.reattaching
+        )
         if (event.kind === 'known') {
           const isReplay =
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
@@ -154,7 +160,12 @@ export async function acquireAcpStructuredSession(input: {
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+        reportAcpReadySessionUpdate(
+          session,
+          event.notification.update,
+          deps.onEvent,
+          steeringChanged
+        )
       }
     })
   )

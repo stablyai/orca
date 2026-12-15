@@ -301,6 +301,8 @@ function DropdownMenuSubTrigger({
   hideChevron,
   variant = 'default',
   density,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
   inset?: boolean
@@ -323,6 +325,8 @@ function DropdownMenuSubTrigger({
         }),
         className
       )}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     >
       {hideChevron ? (

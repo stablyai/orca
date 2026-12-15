@@ -29,6 +29,7 @@ import { appWindowList } from '../../window/window-list/app-window-list-coordina
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
+import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -40,6 +41,8 @@ export function abortMainProcessQuit(): void {
   appWindowList.resumeAfterQuitAborted()
   state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
   state.store?.resumeAfterQuitAborted?.()
+  // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
+  installedBundleRestart.onQuitAborted()
 }
 
 function installBeforeQuitHandler(): void {

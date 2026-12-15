@@ -29,6 +29,8 @@ export type MarkdownBlockSplit = {
   whole: boolean
   /** Cached incrementally so streaming tokens do not rescan the full document for BOMs. */
   hasBom?: boolean
+  /** Whether parsing from the penultimate block has already confirmed the final cut. */
+  tailCutConfirmed?: boolean
 }
 
 /** The last block, which is still growing, and the one it may yet join. */
@@ -76,6 +78,24 @@ function wholeDocument(source: string, literalMath = false, hasBom?: boolean): M
   }
 }
 
+function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolean {
+  const before = previous.blocks.at(-UNSETTLED_BLOCKS)
+  const last = previous.blocks.at(-1)
+  // A sliced, indented opener must retain the original discovery context.
+  if (!before || !last || source[last.start - 1] !== '\n') {
+    return false
+  }
+  if (before.closedFence) {
+    return true
+  }
+  if (!previous.tailCutConfirmed || !last.tree) {
+    return false
+  }
+  // After a blank line, unindented prose cannot grow into a list marker. HTML and definitions can cross blocks.
+  const tail = source.slice(last.start)
+  return /\n\r?\n$/.test(before.text) && /^\p{L}/u.test(tail) && !/<|\[/.test(tail)
+}
+
 export function splitMarkdownTopLevelBlocks(
   source: string,
   previous: MarkdownBlockSplit | null,
@@ -94,16 +114,8 @@ export function splitMarkdownTopLevelBlocks(
       ? previous.hasBom || source.includes('\uFEFF', previous.source.length)
       : source.includes('\uFEFF')
     : undefined
-  // A sliced, indented opener must retain the original discovery context.
-  const last = grewFromPrevious ? previous.blocks.at(-1) : undefined
   let unsettled =
-    parse &&
-    grewFromPrevious &&
-    previous.blocks.at(-UNSETTLED_BLOCKS)?.closedFence &&
-    last &&
-    source[last.start - 1] === '\n'
-      ? 1
-      : UNSETTLED_BLOCKS
+    parse && grewFromPrevious && canParseLastBlock(previous, source) ? 1 : UNSETTLED_BLOCKS
   // Declining must restore the original discovery window before choosing any cuts.
   const candidateBase = grewFromPrevious ? (previous.blocks.at(-unsettled)?.start ?? 0) : 0
   if (parse && (hasBom || !canReuse(source.slice(candidateBase)))) {
@@ -165,7 +177,9 @@ export function splitMarkdownTopLevelBlocks(
     }
     return block
   })
-  return { source, blocks: [...settled, ...blocks], whole: false, hasBom }
+  // A sliced opener can parse differently until we start there. A one-block reparse keeps that cut.
+  const tailCutConfirmed = blocks.length === 2 || (unsettled === 1 && blocks.length === 1)
+  return { source, blocks: [...settled, ...blocks], whole: false, hasBom, tailCutConfirmed }
 }
 
 function shiftMarkdownPositions(node: Nodes, offset: number, lines: number): void {
