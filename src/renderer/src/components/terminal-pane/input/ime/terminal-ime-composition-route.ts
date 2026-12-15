@@ -123,6 +123,7 @@ export function installTerminalImeCompositionRoute(args: {
   }
 
   let textareaStale = false
+  let latestSessionId = 0
   const onKeyDown = (event: Event): void => {
     if (event instanceof KeyboardEvent) {
       textareaStale = textareaStalenessAfterKey(event) ?? textareaStale
@@ -137,6 +138,7 @@ export function installTerminalImeCompositionRoute(args: {
     if (!sessions.has(detail.id)) {
       addPendingCompositionSession(terminalElement, detail.id)
     }
+    latestSessionId = Math.max(latestSessionId, detail.id)
     sessions.set(detail.id, {
       ptyId: args.capturedTransport.getPtyId(),
       origin:
@@ -160,7 +162,11 @@ export function installTerminalImeCompositionRoute(args: {
     event.preventDefault()
     sessions.delete(detail.id)
     removePendingCompositionSession(terminalElement, detail.id)
-    const committedValue = event.target instanceof HTMLTextAreaElement ? event.target.value : null
+    // A newer composition already writes into the textarea, so it no longer shows this commit alone.
+    const committedValue =
+      event.target instanceof HTMLTextAreaElement && latestSessionId === detail.id
+        ? event.target.value
+        : null
     const data =
       // Escape mid-composition marks the textarea stale too, so a cancelled rewrite stays cancelled.
       (captured.origin &&
