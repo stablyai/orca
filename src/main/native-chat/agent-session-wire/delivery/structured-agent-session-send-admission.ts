@@ -1,4 +1,5 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -53,6 +54,8 @@ export type StructuredSendAdmissionParams = {
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
+  /** Refuses fresh admission if the send would queue, switch providers, or see the public cursor move past this position. */
+  immediateAtCursor?: AgentJournalCursor
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 }
@@ -61,6 +64,7 @@ export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
+  | 'immediateAtCursor'
   | 'admitting'
   | 'failedTurnContinuationOfTurnItemId'
 >
@@ -205,7 +209,8 @@ export async function admitStructuredAgentSessionSend(
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),
-        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {}),
+        ...(params.immediateAtCursor ? { immediateAtCursor: params.immediateAtCursor } : {})
       },
       () => {
         try {

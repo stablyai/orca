@@ -28,7 +28,12 @@ import {
   publishedQueuedBodyBytes
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalSendAdmissionResult } from './journal-send-admission'
+import {
+  sendAdmissionImmediateCursorMoved,
+  sendAdmissionReplacedEpochRefusal,
+  sendAdmissionSupersededRefusal,
+  type JournalSendAdmissionResult
+} from './journal-send-admission'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
@@ -108,28 +113,12 @@ export function applyJournalSqlSendAdmission(
         )
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
   }
-  if (
-    operation.expectedEpoch !== undefined &&
-    journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
-      operation.expectedEpoch
-  ) {
-    return refused(
-      refuse(
-        'agent_session_operation_invalid',
-        { reason: 'continuationSuperseded' },
-        'This chat’s conversation was replaced before the send was admitted.'
-      )
-    )
+  const publicCursor = () => journalDomainPublicCursor(db, target, Number(head.last_sequence))
+  if (operation.expectedEpoch !== undefined && publicCursor().epoch !== operation.expectedEpoch) {
+    return refused(sendAdmissionReplacedEpochRefusal())
   }
   const eligibility = journalDomainInputEligibility(scope, facts.send)
-  const superseded = () =>
-    refused(
-      refuse(
-        'agent_session_operation_invalid',
-        { reason: 'continuationSuperseded' },
-        'This chat has moved on. Check the latest messages before continuing.'
-      )
-    )
+  const superseded = () => refused(sendAdmissionSupersededRefusal())
   const launch = operation.expectedContinuationLaunch
   // Provider startup may prove a launch while this send waits for the writer.
   if (
@@ -217,6 +206,16 @@ export function applyJournalSqlSendAdmission(
   ) {
     return superseded()
   }
+  const targetSel = input.targetSelection
+  const switches =
+    targetSel !== undefined &&
+    eligibility.record !== null &&
+    targetSel.agent !== eligibility.record.provider
+  if (
+    sendAdmissionImmediateCursorMoved(operation.immediateAtCursor, queue || switches, publicCursor)
+  ) {
+    return superseded()
+  }
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.
     const carriedIds = carried.map((row) => row.card.messageId)
@@ -276,11 +275,6 @@ export function applyJournalSqlSendAdmission(
     return empty({ kind: 'immediate' })
   }
   const settled = settleCarried()
-  const targetSel = input.targetSelection
-  const switches =
-    targetSel !== undefined &&
-    eligibility.record !== null &&
-    targetSel.agent !== eligibility.record.provider
   const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
   const submissionInput = targetOpts
     ? { ...input, options: targetOpts }

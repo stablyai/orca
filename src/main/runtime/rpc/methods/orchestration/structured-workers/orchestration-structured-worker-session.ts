@@ -14,10 +14,7 @@ import {
   agentSessionFailureDetailText,
   quotedProviderDetail
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -26,9 +23,10 @@ import type { AgentSessionRecord } from '../../../../../../shared/agent-session/
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import type { SessionDispatchPreamble } from '../../../../orchestration/workers/launch/held-dispatch-preamble'
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import {
-  sendAgentTurn,
+  sendChosenDispatchPreambleTurn,
   type StructuredAgentTurnHost
 } from '../../../../orchestration/turn-delivery/send-agent-turn'
 import {
@@ -265,40 +263,41 @@ export async function sendStructuredWorkerPreamble(args: {
   host: StructuredWorkerPreambleHost
   sessionId: string
   dispatchId: string
-  preamble: string
+  /** The text, or how to choose it once this send's operation and the runtime fence it carries are known. */
+  preamble: string | ((operationId: string, fence: number) => Promise<SessionDispatchPreamble>)
   /** Who the task is from (`dispatchTaskSource`), shown on the worker's turn. */
   from: AgentMessageSource
+  /** Re-checked inside the atomic admission write so an abandon or stop during `preamble` refuses the send. */
+  admitting?: () => void
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
 }): Promise<'accepted' | 'pending' | 'starting'> {
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: args.preamble }],
-    from: args.from
-  }
-  if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
+  const { host, sessionId, dispatchId, from, admitting, budgetMs } = args
+  if (host.deps.store.selectWritableRecord(sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
-  const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
-  const outcome = await sendAgentTurn({
-    kind: 'structured-session',
-    host: args.host,
-    sessionId: args.sessionId,
-    callerKey: structuredPointerCallerKey(args.dispatchId),
-    ...(args.budgetMs === undefined ? {} : { budgetMs: args.budgetMs }),
-    turn: {
-      body,
-      delivery: 'now',
-      operationId: mintAgentSessionOperationId(Date.now()),
-      expectedRuntimeFence: fence
-    }
+  const operationId = mintAgentSessionOperationId(Date.now())
+  // Read before the preamble is chosen, so the choice is checked against the fence this send carries.
+  const fence = host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
+  const chosen =
+    typeof args.preamble === 'string' ? args.preamble : await args.preamble(operationId, fence)
+  const outcome = await sendChosenDispatchPreambleTurn({
+    host,
+    sessionId,
+    callerKey: structuredPointerCallerKey(dispatchId),
+    budgetMs,
+    chosen,
+    from,
+    delivery: 'now',
+    operationId,
+    expectedRuntimeFence: fence,
+    admitting
   })
   if (outcome.kind === 'refused') {
     throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
   }
   const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
-  return state === 'pending' && args.host.reads.agentStarting(args.sessionId) ? 'starting' : state
+  return state === 'pending' && host.reads.agentStarting(sessionId) ? 'starting' : state
 }
 
 /** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */

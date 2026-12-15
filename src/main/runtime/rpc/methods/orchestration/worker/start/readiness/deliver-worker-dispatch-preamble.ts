@@ -25,6 +25,8 @@ import { sendStructuredWorkerPreamble } from '../../../structured-workers/orches
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
+import { chooseSessionDispatchPreamble } from '../../../../../../orchestration/workers/launch/held-dispatch-preamble'
+import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
@@ -67,7 +69,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
-  const preamble = buildDispatchPreamble({
+  const preambleParams = {
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -86,7 +88,19 @@ export async function deliverWorkerDispatchPreamble(args: {
     devMode: args.devMode,
     ...cliTarget,
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
-  })
+  }
+  const preamble = buildDispatchPreamble(preambleParams)
+  // A follow-up into a chat that still holds an earlier full preamble gets the short form (#45461).
+  const sessionPreamble = (sessionId: string, operationId: string, fence: number) =>
+    chooseSessionDispatchPreamble({
+      db: args.db,
+      host: getStructuredAgentSessionHost(),
+      dispatchId: args.dispatchId,
+      sessionId,
+      operationId,
+      fence,
+      params: preambleParams
+    })
   if (chat) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
@@ -96,20 +110,31 @@ export async function deliverWorkerDispatchPreamble(args: {
       )
     }
     const from = workerTaskSource(args)
-    const delivery = await sendChatTask({ db: args.db, dispatch, from, preamble })
+    const delivery = await sendChatTask({
+      db: args.db,
+      dispatch,
+      from,
+      preamble: sessionPreamble
+    })
     return { structuredTurnStart: chatTaskTurnStart(delivery) }
   }
-  if (structuredSession) {
-    // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
+  // A stop or abandon mid-delivery hands the session/terminal back: nothing more goes in.
+  const assertStarting = (): void => {
     if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
+  }
+  if (structuredSession) {
+    // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
+    assertStarting()
     const delivery = await sendStructuredWorkerPreamble({
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
-      preamble,
+      preamble: (operationId, fence) =>
+        sessionPreamble(structuredSession.identity.sessionId, operationId, fence),
       from: workerTaskSource(args),
+      admitting: assertStarting,
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
     return {
@@ -136,12 +161,6 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
-  // A stop or abandon mid-delivery hands the terminal back: nothing more of the brief goes in.
-  const assertStarting = (): void => {
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
-      throw new Error('request_aborted')
-    }
-  }
   const beforeWrite = async (ptyId: string): Promise<void> => {
     assertStarting()
     await briefGuard?.beforeWrite(ptyId)

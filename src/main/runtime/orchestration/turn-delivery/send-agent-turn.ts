@@ -4,6 +4,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentSessionSendSubmission,
   type AgentSessionQueuedSendReceipt
@@ -19,6 +21,10 @@ import {
   dispatchPreambleSendOptions,
   type DispatchPreambleSendOptions
 } from '../workers/launch/worker-dispatch-preamble'
+import {
+  normalizeSessionDispatchPreamble,
+  type SessionDispatchPreamble
+} from '../workers/launch/held-dispatch-preamble'
 import type { RuntimeAgentPromptWriteOptions } from '../../terminal/input/agent-prompt-write-options'
 
 /** now steers a running turn; queue holds busy-chat input until its turn ends. */
@@ -38,6 +44,8 @@ export type StructuredSessionTurn = {
   expectedRuntimeFence: number
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  /** Refuses fresh admission if the send would queue or the public cursor moved past this position. */
+  immediateAtCursor?: AgentJournalCursor
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
@@ -170,6 +178,7 @@ async function sendStructuredSessionTurn(
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
+      ...(turn.immediateAtCursor ? { immediateAtCursor: turn.immediateAtCursor } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )
@@ -200,4 +209,52 @@ async function sendStructuredSessionTurn(
     ...admission,
     submission: agentSessionSendSubmission(settled?.value) ?? answered
   }
+}
+
+/** Sends a chosen dispatch preamble with its atomic cursor guard, falling back once to the full
+ *  preamble if the chat turned busy or moved past the proven cursor before admission. */
+export async function sendChosenDispatchPreambleTurn(args: {
+  host: StructuredAgentTurnHost
+  sessionId: string
+  callerKey: string
+  budgetMs?: number
+  chosen: SessionDispatchPreamble
+  from: AgentMessageSource
+  delivery: AgentTurnDelivery
+  operationId: string
+  expectedRuntimeFence: number
+  admitting?: () => void
+}): Promise<StructuredSessionTurnOutcome> {
+  const { text, fallback } = normalizeSessionDispatchPreamble(args.chosen)
+  const sendBody = (value: string, immediateAtCursor?: AgentJournalCursor) =>
+    sendAgentTurn({
+      kind: 'structured-session',
+      host: args.host,
+      sessionId: args.sessionId,
+      callerKey: args.callerKey,
+      ...(args.budgetMs === undefined ? {} : { budgetMs: args.budgetMs }),
+      turn: {
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: value }],
+          from: args.from
+        },
+        delivery: args.delivery,
+        operationId: args.operationId,
+        expectedRuntimeFence: args.expectedRuntimeFence,
+        ...(immediateAtCursor ? { immediateAtCursor } : {}),
+        ...(args.admitting ? { admitting: args.admitting } : {})
+      }
+    })
+  const first = await sendBody(text, fallback?.cursor)
+  if (
+    first.kind === 'refused' &&
+    fallback &&
+    first.refusal.details?.reason === 'continuationSuperseded'
+  ) {
+    fallback.replaceReceipt()
+    return sendBody(fallback.fullText)
+  }
+  return first
 }
