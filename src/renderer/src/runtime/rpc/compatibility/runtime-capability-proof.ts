@@ -114,8 +114,11 @@ async function resolveRuntimeEnvironmentCapabilities(
     try {
       await waitForPromiseWithSignal(cached.check, admissionSignal)
     } catch (error) {
-      cachedError = error
-      failed = true
+      // A background refusal says nothing about a foreground caller's ability to wake the host.
+      if (background || !cached.background) {
+        cachedError = error
+        failed = true
+      }
     }
     let current = runtimeCompatibilityChecks.get(trimmed)
     // Join any sibling refresh already started while we awaited instead of duplicating status.get.
@@ -124,11 +127,13 @@ async function resolveRuntimeEnvironmentCapabilities(
         await waitForPromiseWithSignal(current.check, admissionSignal)
         current = runtimeCompatibilityChecks.get(trimmed)
       } catch (error) {
-        if (failed) {
-          throw cachedError
+        if (background || !current?.background) {
+          if (failed) {
+            throw cachedError
+          }
+          cachedError = error
+          failed = true
         }
-        cachedError = error
-        failed = true
       }
     }
     const fresh = !failed || current !== cached ? readFreshCached(current) : null

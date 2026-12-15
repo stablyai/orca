@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { gitLabApiFor } from '../../repository-gitlab/gitlab-owner-api'
 import { clearRuntimeCompatibilityCache } from '../../rpc/compatibility/runtime-compatibility-cache'
@@ -82,4 +83,44 @@ it('refuses older servers and reprobes the capability after an in-place upgrade'
       params: { repo: 'id:registered-fork', prNumber: 7, prRepo: target.prRepo }
     })
   )
+})
+
+it('lets a foreground draft action reprobe after an in-flight background refusal', async () => {
+  const repo: Repo = {
+    id: 'registered-fork',
+    executionHostId: 'runtime:paired',
+    path: '/mirrored/path',
+    displayName: 'Repo',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const target = {
+    provider: 'github' as const,
+    number: 7,
+    prRepo: { host: 'github.com', owner: 'base', repo: 'app' }
+  }
+  const backgroundReply = Promise.withResolvers<unknown>()
+  const remoteCall = vi.fn(
+    async ({ method, background }: { method: string; background?: boolean }) => {
+      if (method === 'status.get') {
+        return background ? backgroundReply.promise : createCompatibleRuntimeStatusResponse()
+      }
+      return { id: method, ok: true, result: { ok: true } }
+    }
+  )
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call: remoteCall } } })
+
+  const read = expect(readHostedReviewProperties(repo, target)).rejects.toThrow('Host is idle')
+  const draft = expect(markGitHubHostedReviewDraft(repo, target)).resolves.toEqual({ ok: true })
+  backgroundReply.resolve({
+    id: 'status',
+    ok: false,
+    error: { code: RUNTIME_IDLE_STOPPED_ERROR_CODE, message: 'Host is idle' }
+  })
+  await Promise.all([read, draft])
+  expect(remoteCall.mock.calls.map(([{ method, background }]) => [method, background])).toEqual([
+    ['status.get', true],
+    ['status.get', undefined],
+    ['github.markPRDraft', undefined]
+  ])
 })
