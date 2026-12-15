@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { optionForDecision, readPushPrompt } from './prompt-action-choice'
+import { labelSignalsBroaderScope, optionForDecision, readPushPrompt } from './prompt-action-choice'
 
 const allow = { optionId: 'allow_once', label: 'Allow once', role: 'approve' }
 const always = { optionId: 'allow_always', label: 'Always allow', role: 'approve-always' }
@@ -49,5 +49,36 @@ describe('optionForDecision', () => {
 
   it('refuses Deny when no deny option exists', () => {
     expect(optionForDecision({ promptId: 'p', options: [allow] }, 'deny')).toBeNull()
+  })
+
+  it.each([
+    "Yes, and don't ask again for this command",
+    "Yes, don't ask again this session",
+    'Yes, allow all edits during this session',
+    'Yes, for this project',
+    'Allow every time',
+    'Yes, and remember this'
+  ])('refuses one-tap Allow when the approve label is "%s"', (label) => {
+    const broad = { optionId: 'yes', label, role: 'approve' }
+    expect(optionForDecision({ promptId: 'p', options: [broad, deny] }, 'allow')).toBeNull()
+    // Deny stays one tap.
+    expect(optionForDecision({ promptId: 'p', options: [broad, deny] }, 'deny')?.optionId).toBe(
+      'reject_once'
+    )
+  })
+
+  it.each(['Yes', 'Yes, proceed', 'Allow once', 'Yes (y)', 'Approve'])(
+    'keeps one-tap Allow for the plain label "%s"',
+    (label) => {
+      const plain = { optionId: 'yes', label, role: 'approve' }
+      expect(optionForDecision({ promptId: 'p', options: [plain, deny] }, 'allow')).toBe(plain)
+    }
+  )
+})
+
+describe('labelSignalsBroaderScope', () => {
+  it('does not match words that only contain the signal', () => {
+    expect(labelSignalsBroaderScope('Allow')).toBe(false)
+    expect(labelSignalsBroaderScope('Yes, install the totality package')).toBe(false)
   })
 })

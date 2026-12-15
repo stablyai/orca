@@ -46,10 +46,21 @@ export function readPushPrompt(value: unknown): MobilePushPrompt | null {
   return { promptId, options: read as MobilePushPromptOption[] }
 }
 
+// CLIs label wider grants as "Yes, and don't ask again for ...", "Yes, allow all edits this
+// session" or "... for this project". The host tags those `approve`, so the label is checked too.
+const BROAD_SCOPE_LABEL =
+  /\b(always|don'?t ask|do not ask|ask again|again|all|every|any|session|project|remember|forever|permanently|from now on)\b/i
+
+/** True when the label reads like a grant wider than this one request. */
+export function labelSignalsBroaderScope(label: string): boolean {
+  return BROAD_SCOPE_LABEL.test(label)
+}
+
 /**
  * The option a one-tap Allow or Deny sends, or null when the prompt is not a plain pair.
- * Allow only ever maps to a single `approve` option. `approve-always` and menus with several
- * choices are never answered from a notification, so the user opens the phone for those.
+ * Allow only ever maps to a single `approve` option whose label is not a wider grant.
+ * `approve-always`, "don't ask again" style labels and menus with several approve choices are
+ * never answered from a notification, so the user opens the phone for those.
  */
 export function optionForDecision(
   prompt: MobilePushPrompt,
@@ -57,5 +68,13 @@ export function optionForDecision(
 ): MobilePushPromptOption | null {
   const role = decision === 'allow' ? 'approve' : 'deny'
   const matches = prompt.options.filter((option) => option.role === role)
-  return matches.length === 1 ? matches[0] : null
+  if (matches.length !== 1) {
+    return null
+  }
+  const [match] = matches
+  // Deny is never widened by its label. Allow must not grant more than this one request.
+  if (decision === 'allow' && labelSignalsBroaderScope(match.label)) {
+    return null
+  }
+  return match
 }
