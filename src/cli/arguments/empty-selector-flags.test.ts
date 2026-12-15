@@ -10,6 +10,7 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // orchestration check --run/--types widened what it read and --ack skipped the acknowledgment,
+// orchestration gate-list --run/--task/--status widened the scope or listed every gate,
 // orchestration worker-start --task started a new task, --deps dropped a dependency edge and --run
 // used the caller's Run,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
@@ -82,6 +83,12 @@ describe('empty selector flags', () => {
     // A whitespace-only --question passed the server's presence check and delivered a blank question.
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']]],
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']], '   '],
+    ['orchestration gate-list', 'run', ['orchestration', 'gate-list'], []],
+    ['orchestration gate-list', 'run', ['orchestration', 'gate-list'], [], '   '],
+    ['orchestration gate-list', 'task', ['orchestration', 'gate-list'], []],
+    ['orchestration gate-list', 'task', ['orchestration', 'gate-list'], [], '   '],
+    ['orchestration gate-list', 'status', ['orchestration', 'gate-list'], []],
+    ['orchestration gate-list', 'status', ['orchestration', 'gate-list'], [], '   '],
     ['orchestration worker-start', 'task', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'deps', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'run', ['orchestration', 'worker-start'], [['spec', 'x']]],
