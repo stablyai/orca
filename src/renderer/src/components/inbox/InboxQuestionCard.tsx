@@ -9,6 +9,7 @@ import { InboxAnswerField } from './InboxAnswerField'
 import { InboxAvatar } from './InboxAvatar'
 import { inboxModelLabel } from './inbox-model-label'
 import { InboxCloseButton } from './InboxCloseButton'
+import { otherDraftRevision, rememberOtherDraftRevision } from './inbox-other-draft-revisions'
 import { questionRefusalCode } from './inbox-owner-calls'
 import { useOwnerAction } from './use-owner-action'
 
@@ -67,7 +68,8 @@ export function InboxQuestionCard({
   const [draft, setDraft] = useState<string | null>(null)
   // The wording each typed answer was started on: text typed for an old one is not sent as the answer to a new one.
   const [draftRevision, setDraftRevision] = useState(entry.revision)
-  const [otherRevision, setOtherRevision] = useState(entry.revision)
+  // Null: restored words whose wording is unknown, held back as stale on their first send.
+  const [otherRevision, setOtherRevision] = useState(() => otherDraftRevision(entry.id))
   const [reworded, setReworded] = useState(false)
   const { doing, error, run } = useOwnerAction<'answer' | 'archive'>()
 
@@ -79,7 +81,10 @@ export function InboxQuestionCard({
     setDraft(value)
   }
   // Text typed on an older wording is held back once, so the owner reads the new one; sending again goes through.
-  const heldBackAsStale = (startedOn: number, readAgain: (revision: number) => void): boolean => {
+  const heldBackAsStale = (
+    startedOn: number | null,
+    readAgain: (revision: number) => void
+  ): boolean => {
     if (startedOn === entry.revision) {
       setReworded(false)
       return false
@@ -124,13 +129,14 @@ export function InboxQuestionCard({
         <InboxCloseButton
           label={t('inbox.archiveUnanswered', 'Archive without answering')}
           disabled={doing !== null}
-          onClose={() =>
+          onClose={() => {
+            setReworded(false)
             run('archive', () =>
               onDismiss().catch((failure: unknown) => {
                 throw refusalOf(failure, t, draft !== null)
               })
             )
-          }
+          }}
         />
       }
     >
@@ -147,7 +153,12 @@ export function InboxQuestionCard({
               answer(text, draft !== null)
             },
             sendOther: (words) => {
-              if (!heldBackAsStale(otherRevision, setOtherRevision)) {
+              if (
+                !heldBackAsStale(otherRevision, (revision) => {
+                  setOtherRevision(revision)
+                  rememberOtherDraftRevision(entry.id, revision)
+                })
+              ) {
                 answer(words, true)
               }
               return false
@@ -156,6 +167,7 @@ export function InboxQuestionCard({
               setReworded(false)
               if (starting) {
                 setOtherRevision(entry.revision)
+                rememberOtherDraftRevision(entry.id, entry.revision)
               }
             },
             edit: changeDraft,
