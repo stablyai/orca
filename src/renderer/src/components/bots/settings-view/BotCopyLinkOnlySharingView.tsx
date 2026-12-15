@@ -1,6 +1,5 @@
 // Main-branch Settings › Sharing view when team sharing is off: Share bot… or the live copy link.
 import { Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -8,6 +7,7 @@ import { BotShareOfflineRow, BotShareUpdatedLine } from '../sharing/BotShareDial
 import type { LinkRead } from '../sharing/use-bot-share-link'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { appStoreActions } from '@/store/actions'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export function BotCopyLinkOnlySharingView({
   bot,
@@ -74,10 +74,6 @@ export function BotCopyLinkOnlySharingView({
       </>
     )
   }
-  const copy = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(link.url)
-    toast.success(t('bots.share.linkCopied', 'Link copied'))
-  }
   return (
     <>
       <SettingsInsetGroup>
@@ -99,7 +95,11 @@ export function BotCopyLinkOnlySharingView({
             </span>
           </span>
           <div className="flex basis-full gap-1.5 pt-1.5 pl-6.5">
-            <Button variant="outline" size="sm" onClick={() => void copy()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
+            >
               <Copy />
               {t('bots.share.copyLink', 'Copy link')}
             </Button>

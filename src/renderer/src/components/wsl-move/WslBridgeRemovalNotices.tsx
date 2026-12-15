@@ -4,6 +4,7 @@ import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -143,12 +144,18 @@ export function WslBridgeRemovalNoticeCard({
 export function useWslBridgeRemovalNotices(
   registry: WslBridgeDistroRegistry
 ): WslBridgeRemovalNotice[] {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const folders = useAppStore(selectFolderWorkspaces)
-  const settingOn = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
-  const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds ?? EMPTY)
-  const dismissed = useAppStore((s) => s.settings?.wslBridgeRemovalNoticesDismissed ?? EMPTY)
+  const legacyIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.wslDriveLegacyGitRepoIds ?? EMPTY
+  )
+  const dismissed = useAppStoreKey(
+    'settings',
+    (settings) => settings?.wslBridgeRemovalNoticesDismissed ?? EMPTY
+  )
   const records = useWslMoveOrchestratorStatus((s) => s.records)
   const recordsLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   return useMemo(

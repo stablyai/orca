@@ -657,7 +657,7 @@
         "reload": "Yeniden yükle"
       },
       "sshPage": {
-        "stored": "{{host}} tarayıcısında saklandı.",
+        "stored": "{{host}} için kaydedildi.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
       },
       "agentPrompt": {
@@ -4227,8 +4227,8 @@
               "cookiesSkipped": "{{value0}} çerez atlandı.",
               "partitionSkippedCounts": "Site bölümlendirme bilgileri okunamayan çerezler: {{value0}}. Ayrıca atlanan ilişkili çerezler: {{value1}}. Yeniden oturum açmadan önce bu profildeki ilgili siteleri kontrol edin.",
               "partitionSkipped": "{{value0}} çerez, site bölümlemesi okunamadığı için içe aktarılmadı. Orca'da bu sitelerde tekrar oturum açın.",
-              "locationClientHosted": "Bu cihazdan okundu ve {{value0}} çalışma alanı için burada saklandı.",
-              "locationRemoteHost": "{{value0}} üzerindeki tarayıcılardan okundu ve orada saklandı.",
+              "locationClientHosted": "{{value0}} için bu cihaza kaydedildi.",
+              "locationRemoteHost": "{{value0}} üzerinde okundu ve kaydedildi.",
               "googleCookiesSkippedLocal": "Google çerezleri içe aktarılmadı. Bu profille Orca'da bir tarayıcı açıp Google'da oturum açın.",
               "googleCookiesSkippedClientHosted": "Google çerezleri içe aktarılmadı. Bu profille {{value0}} çalışma alanında bir tarayıcı sekmesi açın (bu cihazda açılır), ardından Google'da oturum açın.",
               "googleCookiesSkippedRemoteWorkspace": "Google çerezleri içe aktarılmadı. Bu profille {{value0}} çalışma alanında bir tarayıcı sekmesi açıp Google'da oturum açın."
@@ -5343,7 +5343,6 @@
         "setupFailedShort": "Başarısız",
         "setupExitCode": "Çıkış kodu {{code}}",
         "localOnly": "Yalnızca yerel",
-        "needsGitRepo": "Bir Git reposu gerekiyor",
         "editingPreset": "Ön ayar düzenleniyor",
         "unsavedChanges": "Kaydedilmemiş değişiklikler",
         "unsavedPresetCreateHint": "Ön ayar değişiklikleri kaydedilmedi. Oluşturmak için Gelişmiş bölümünden kaydedin veya iptal edin."
@@ -10460,7 +10459,6 @@
           "9fec52de4b": "Çerez nasıl kopyalanır",
           "remoteServerFallback": "uzak sunucu",
           "loadAccountsFailed": "Sağlayıcı hesapları yüklenemedi.",
-          "accountScopePrefix": "Hesap kapsamı",
           "accountScopeRemoteServerUnnamed": "Uzak sunucu",
           "remoteEmptyClaudeAccounts": "{{value0}} üzerinde yönetilen Claude hesabı yok. Sistem varsayılan Claude girişini kullanır; hesapları o sunucuda ekleyin.",
           "remoteEmptyCodexAccounts": "{{value0}} üzerinde yönetilen Codex hesabı yok. Sistem varsayılan Codex girişini kullanır; hesapları o sunucuda ekleyin.",
@@ -10504,7 +10502,6 @@
               "9447604f08": "OpenCode Go API Anahtarı"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Bu masaüstünde yönetilen hesaplar değişmedi. Görüntülemek için Ayarlar'ın üst kısmındaki Ana makine menüsünden bu bilgisayarı seçin.",
           "apiKeyUpdateFailed": "MiniMax API anahtarı güncellenemedi.",
           "91a1b78e67": "Hesap Konumu",
           "699680a328": "Hesabı Kaldır",
@@ -14388,17 +14385,13 @@
                   "d5b3be8ecd": "Yeniden kontrol et",
                   "8cbc39f862": "Daha fazla bilgi",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI yüklü ancak kimliği doğrulanmamış. Bir terminalde bu komutu çalıştırın:",
                   "54a640af7a": "GitLab CLI'yi Yükle",
-                  "b56fd5676a": "Merge request'leri, sorunları ve pipeline'ları etkinleştirmek için GitLab CLI'yi yükleyin.",
                   "faddeb763d": "GitLab CLI durumu bu çalışma zamanında henüz kullanılamıyor.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge request'ler, sorunlar, yapılacaklar ve pipeline'lar",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI yüklü ancak kimliği doğrulanmamış. Bir terminalde bu komutu çalıştırın:",
                   "7755c28af5": "GitHub CLI'yi Yükle",
-                  "23cb5a0dee": "Pull request'leri, sorunları ve kontrolleri etkinleştirmek için GitHub CLI'yi yükleyin.",
                   "6f30fc4216": "GitHub CLI durumu bu çalışma zamanında henüz kullanılamıyor.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull request'ler, sorunlar ve kontroller",
@@ -15521,15 +15514,11 @@
               "authModeToken": "Erişim belirteci",
               "authModeBasic": "E-posta ve API belirteci",
               "disconnect": "Bitbucket bağlantısını kes",
-              "envManaged": "Ortam değişkenleri üzerinden yapılandırıldı. Bu kimlik bilgisini Orca'da yönetmek için ORCA_BITBUCKET_* değişkenlerinin ayarını kaldırın.",
               "storedAuthFailed": "Kaydedilen Bitbucket kimlik bilgisi kimlik doğrulaması yapamadı. Düzenleyin veya belirtecin hâlâ pull request erişimine sahip olduğunu kontrol edin.",
-              "storedCredential": "Bu makinede Orca'da kaydedildi. Ayarlandığında ORCA_BITBUCKET_* ortam değişkenleri önceliklidir.",
-              "notConfigured": "Bir Atlassian API belirteci veya erişim belirteciyle bir Bitbucket Cloud hesabı bağlayın. ORCA_BITBUCKET_* ortam değişkenleri de çalışır ve önceliklidir.",
               "disconnectFailed": "Kaydedilen Bitbucket kimlik bilgisi kaldırılamadı.",
               "statusLoadFailed": "Kaydedilen bir Bitbucket kimlik bilgisi kontrol edilemedi.",
               "replaceCredentials": "Kimlik bilgilerini yönet",
               "credentialName": "Bitbucket kimlik bilginiz",
-              "storedCredentialRemote": "Seçili sunucudaki Orca'da kaydedildi. Ayarlandığında o sunucudaki ORCA_BITBUCKET_* ortam değişkenleri önceliklidir.",
               "account_scope_prefix": "Hesap kapsamı",
               "scopeFollowsWorkspace": "Açık çalışma alanını çalıştıran ana makinede kontrol edilir. Burada kaydedilen kimlik bilgileri o ana makinede saklanır."
             }
@@ -15953,7 +15942,8 @@
           "submit": "Yeniden eşleştir",
           "success": "{{name}} ile yeniden eşleştirildi",
           "failed": "Yeniden eşleştirilemedi",
-          "descriptionShareComputer": "{{name}} artık bu bilgisayarı kabul etmiyor. {{name}} üzerinde Ayarlar → Uzak Orca Sunucuları → Bu bilgisayarı paylaş bölümünü açın, başka bir Orca için bağlantı oluşturun ve buraya yapıştırın."
+          "descriptionShareComputer": "{{name}} artık bu bilgisayarı kabul etmiyor. {{name}} üzerinde Ayarlar → Uzak Orca Sunucuları → Bu bilgisayarı paylaş bölümünü açın, başka bir Orca için bağlantı oluşturun ve buraya yapıştırın.",
+          "accessLinkHelp": "Ekranı olmayan bir sunucuda bağlantı almak için orada `orca pair` komutunu çalıştırın."
         },
         "usageCredentialHost": {
           "outdated": "Bu anahtarı oraya kaydetmek için {{host}} üzerindeki Orca'yı güncelleyin.",
@@ -17877,7 +17867,8 @@
                   "continueRebase": "Rebase’e devam et",
                   "titleContinueRebase": "Duraklatılmış rebase’e devam et",
                   "rebaseFromNamedBase": "{{baseRef}} üzerinden rebase et",
-                  "rebaseDirtyHint": "Rebase etmeyi deneyin; git önce yerel değişiklikleri commit'lemenizi veya stash etmenizi gerektirebilir"
+                  "rebaseDirtyHint": "Rebase etmeyi deneyin; git önce yerel değişiklikleri commit'lemenizi veya stash etmenizi gerektirebilir",
+                  "statusPullFirst": "Önce Pull yapın"
                 }
               },
               "primary": {
@@ -22641,7 +22632,9 @@
         "groupResuming_one": "Devam ettiriliyor · {{count}}",
         "groupResuming_other": "Devam ettiriliyor · {{count}}",
         "groupStopped_one": "Durdu · {{count}}",
-        "groupStopped_other": "Durdu · {{count}}"
+        "groupStopped_other": "Durdu · {{count}}",
+        "didntResumeOn_one": "{{machine}} üzerinde {{count}} ajan devam etmedi.",
+        "didntResumeOn_other": "{{machine}} üzerinde {{count}} ajan devam etmedi."
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",
@@ -22700,6 +22693,12 @@
         "statusErrorTitle": "Kuruluş erişimi doğrulanamıyor",
         "statusErrorDescription": "Orca, kuruluşunuzun oturum açma durumunu kontrol edemedi. Devam etmek için yeniden deneyin.",
         "retryStatusCheck": "Yeniden dene"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} artık bu bilgisayarı kabul etmiyor. Devam etmek için yeniden eşleştirin.",
+          "repaired": "{{name}} ile yeniden eşleştirildi."
+        }
       }
     },
     "i18n": {
@@ -24439,7 +24438,10 @@
         "hostUpdate": "Bu ana bilgisayar henüz metin eklerini açamıyor. O ana bilgisayarda Orca'yı güncelleyin ve tekrar deneyin.",
         "hostUnavailable": "Ekin ana bilgisayarı kullanılamıyor. Yeniden bağlanıp tekrar deneyin.",
         "connectionChanged": "Bağlantı değişti. Bu eki kapatıp yeniden açın.",
-        "readFailed": "Bu ek ana bilgisayarında okunamıyor. Yeniden bağlanıp tekrar deneyin. Dosya silinmiş veya değiştirilmiş olabilir."
+        "readFailed": "Bu ek ana bilgisayarında okunamıyor. Yeniden bağlanıp tekrar deneyin. Dosya silinmiş veya değiştirilmiş olabilir.",
+        "stagedExpired": "Bu dosya artık burada kullanılamıyor. Tekrar ekleyin.",
+        "stagedChanged": "Bu dosya yüklenirken değişti. Tekrar açın.",
+        "stagedReadFailed": "Orca bu dosyayı okuyamıyor. Taşınmış veya değiştirilmiş olabilir. Tekrar ekleyin."
       },
       "composerWorkspace": {
         "copyFailed": "Kopyalanamadı",
@@ -26274,7 +26276,8 @@
         "loadFailed": "Bu ana makinenin ayarları yüklenemedi.",
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
-        "thisComputer": "Bu bilgisayar"
+        "thisComputer": "Bu bilgisayar",
+        "aRemoteServer": "uzak bir sunucu"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} üzerindeki Git kullanıcı adı"
@@ -26344,6 +26347,14 @@
         "styleUnderline": "Altı çizili",
         "styleDim": "Soluk",
         "styleNone": "Yok"
+      },
+      "accounts": {
+        "hostBadgeShowing": "{{value0}} üzerindeki hesaplar gösteriliyor.",
+        "hostBadgeLocalUnchanged": "Bu bilgisayardaki hesaplar değişmeden kalır."
+      },
+      "integrations": {
+        "hostBadgeShowing": "{{value0}} üzerindeki entegrasyonlar gösteriliyor.",
+        "hostBadgeLocalUnchanged": "Bu bilgisayardaki oturumlar değişmeden kalır."
       }
     },
     "agentChildRow": {
@@ -26723,7 +26734,12 @@
         "updateHostToChange": "Jira erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "hostUnreachable": "{{host}} üzerinden Jira erişimi okunamadı. Yerine bu bilgisayardan hiçbir şey gösterilmiyor."
       },
-      "statusUnavailable": "Kullanılamıyor"
+      "statusUnavailable": "Kullanılamıyor",
+      "bitbucket": {
+        "updateHostToChange": "Bitbucket kimlik bilgilerini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+        "envSource": "Ortam değişkenleri"
+      },
+      "hostUnreachable": "{{host}} sunucusuna ulaşılamadı."
     },
     "mobile": {
       "web": {
@@ -27040,6 +27056,14 @@
       "title": "Pull request bağlantısı kaldırıldı",
       "description": "PR #{{number}} bu çalışma alanı için gizlendi. Kontrolleri ve inceleme ayrıntılarını geri getirmek için tekrar bağlayın.",
       "relink": "PR #{{number}} bağlantısını kur"
+    },
+    "diverged": {
+      "title": "Dal ayrıştı",
+      "body": "{{upstream}} commit'inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendinizinkini korumak için Force Push yapın.",
+      "afterRebase": "Rebase sonrasında {{upstream}} dalını güncellemek için Force Push yapın."
+    },
+    "pull": {
+      "pending": "Pull yapılıyor…"
     }
   },
   "sourceControl": {
@@ -27365,7 +27389,9 @@
         "fastForward": "Fast-forward engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin.",
         "pull": "Pull engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin."
       },
-      "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin."
+      "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin.",
+      "divergedTwinsPull": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendi sürümünüzü korumak için Force Push yapın.",
+      "divergedTwinsForcePush": "Rebase sonrası {{upstream}} dalını güncellemek için Force Push yapın."
     },
     "submodule": {
       "worktreeOnlyLabel": "Alt modül içinde stage'e ekle",
@@ -29049,7 +29075,14 @@
       "tab": "Temizlik",
       "workspacesSub": "Birleştirilmiş veya eski worktree'leri kaldır",
       "workspacesTitle": "Çalışma alanları"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} güncelleme gerektiriyor",
+    "serverNeedsUpdateBody": "Kaynaklarını görmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+    "ptysLocalOnly": "PTY'ler yalnızca {{host}} için gösterilir",
+    "cleanupLocalOnly": "Temizlik yalnızca {{host}} için gösterilir",
+    "showMachine": "Göster: {{host}}",
+    "killAllLocalSessionsMenu": "Tüm yerel oturumları sonlandır…",
+    "unknownValue": "Bilinmiyor"
   },
   "browserExtensions": {
     "permission": {
@@ -31529,7 +31562,8 @@
         "serverPr": "Sunucuda yürütülen işler için PR henüz gösterilmiyor",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
-        "watchingPr": "PR #{{number}} izleniyor"
+        "watchingPr": "PR #{{number}} izleniyor",
+        "fileOpenFailed": "{{file}} açılamadı"
       },
       "menu": {
         "waiting": "Bekleniyor…"

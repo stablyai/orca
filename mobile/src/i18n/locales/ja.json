@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
-      "googleVerificationHelp": "Google 確認のヘルプ"
+      "googleVerificationHelp": "Google 確認のヘルプ",
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -761,7 +762,9 @@
       "permissionsLabel": "権限、{{value}}",
       "settingsLocked": "このターンが完了すると、モデル設定を変更できます。",
       "workingAnnouncement": "Agent が作業中です。このターンが完了すると、モデル設定を変更できます。",
-      "title": "チャットオプション"
+      "title": "チャットオプション",
+      "agent": "Agent",
+      "agentLabel": "Agent、{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "既定",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "コマンドを実行しますか？",
       "approveActionTitle": "この操作を承認しますか？",
       "allowToolCallTitle": "このツール呼び出しを許可しますか？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
+      "currentAgent": "現在",
+      "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
+      "hostOutdated": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
+      "hostUnsupported": "{{host}} ではまだ Agent を切り替えられません",
+      "serverUnsupported": "このサーバーではまだ Agent を切り替えられません",
+      "hostUnreachable": "{{host}} に接続できません",
+      "loadFailed": "Agent を読み込めませんでした"
     }
   },
   "common": {
@@ -7188,7 +7202,8 @@
       "action": "新規ホームチャット",
       "hint": "新しく始まります",
       "title": "新規ホームチャットを開始しますか？",
-      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。"
+      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。",
+      "sheetLabel": "ホームチャット"
     },
     "sideChatsWith": "{{name}} とのサイドチャット",
     "newAgentChat": "新規 {{agent}} チャット",
@@ -8398,8 +8413,12 @@
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
-      "continueDescription": "{{name}} のホームチャットは {{agent}} で続行します。{{agent}} はオートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットのデフォルトにもなります。",
-      "staysSame": "変更されないもの: この会話、メモリー、スキル、ツール、項目。他のチャットや Slack スレッドは現在の Agent を維持します。"
+      "changesHeading": "変更される内容",
+      "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
+      "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
+      "staysSameHeading": "変わらない内容",
+      "keptItems": "ホームチャットの履歴、メモリ、スキル、ツール",
+      "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
     },
     "tools": {
       "add": "ツールを追加",

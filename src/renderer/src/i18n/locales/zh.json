@@ -3173,8 +3173,8 @@
               "cookiesSkipped": "已跳过 {{value0}} 个 Cookie",
               "partitionSkippedCounts": "无法读取网站分区的 Cookie：{{value0}}。同时跳过的相关 Cookie：{{value1}}。再次登录前，请在此配置文件中检查这些网站",
               "partitionSkipped": "由于无法读取站点分区，{{value0}} 个 Cookie 未被导入，请在 Orca 中重新登录这些站点",
-              "locationClientHosted": "已从此设备读取，并存储在此设备上的 {{value0}} 工作区中",
-              "locationRemoteHost": "已从 {{value0}} 上的浏览器读取并存储在该设备上",
+              "locationClientHosted": "已在此设备上为 {{value0}} 保存。",
+              "locationRemoteHost": "已在 {{value0}} 上读取并保存。",
               "googleCookiesSkippedLocal": "未导入 Google Cookie，请在 Orca 中使用此配置文件打开浏览器，然后登录 Google",
               "googleCookiesSkippedClientHosted": "未导入 Google Cookie，请在 {{value0}} 工作区中使用此配置文件打开浏览器标签页（该标签页会在此设备上打开），然后登录 Google",
               "googleCookiesSkippedRemoteWorkspace": "未导入 Google Cookie，请在 {{value0}} 工作区中使用此配置文件打开浏览器标签页，然后登录 Google"
@@ -4296,7 +4296,6 @@
         "setupFailedShort": "失败",
         "setupExitCode": "退出码 {{code}}",
         "localOnly": "仅限本机",
-        "needsGitRepo": "需要 Git 仓库",
         "editingPreset": "正在编辑预设",
         "unsavedChanges": "更改尚未保存",
         "unsavedPresetCreateHint": "预设有未保存的更改。请先在高级选项中保存或取消更改，再创建工作区。"
@@ -9376,7 +9375,6 @@
           "9fec52de4b": "如何复制 Cookie",
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
-          "accountScopePrefix": "账户范围",
           "accountScopeRemoteServerUnnamed": "远程服务器",
           "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账户，它使用其系统默认的 Claude 登录，请在该服务器上添加账户",
           "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账户，它使用其系统默认的 Codex 登录，请在该服务器上添加账户",
@@ -9424,7 +9422,6 @@
               "9447604f08": "OpenCode Go API 密钥"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "在此桌面上管理的账户保持不变，请在设置顶部的“主机”菜单中选择此计算机以查看它们",
           "apiKeyUpdateFailed": "MiniMax API 密钥更新失败",
           "91a1b78e67": "账户位置",
           "699680a328": "删除账户",
@@ -13332,17 +13329,13 @@
                   "d5b3be8ecd": "重新检查",
                   "8cbc39f862": "了解更多",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI 已安装但未通过身份验证，请在终端中运行此命令：",
                   "54a640af7a": "安装 GitLab CLI",
-                  "b56fd5676a": "安装 GitLab CLI 以启用合并请求、议题和流水线",
                   "faddeb763d": "此运行时暂不支持 GitLab CLI 状态",
                   "a47f71e357": "CLI",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "通过",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI 已安装但未通过身份验证，请在终端中运行此命令：",
                   "7755c28af5": "安装 GitHub CLI",
-                  "23cb5a0dee": "安装 GitHub CLI 以启用拉取请求、议题和检查",
                   "6f30fc4216": "此运行时暂不支持 GitHub CLI 状态",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "通过",
@@ -14518,15 +14511,11 @@
               "authModeToken": "访问令牌",
               "authModeBasic": "电子邮件和 API 令牌",
               "disconnect": "断开 Bitbucket 连接",
-              "envManaged": "通过环境变量配置，取消设置 ORCA_BITBUCKET_* 变量以在 Orca 中管理此凭证",
               "storedAuthFailed": "保存的 Bitbucket 凭据无法进行身份验证，编辑它，或检查令牌是否仍然具有拉取请求访问权限",
-              "storedCredential": "保存在本机上的 Orca 中，ORCA_BITBUCKET_* 环境变量在设置时优先",
-              "notConfigured": "将 Bitbucket Cloud 账户与 Atlassian API 令牌或访问令牌连接，ORCA_BITBUCKET_* 环境变量也起作用并且优先",
               "disconnectFailed": "无法删除保存的 Bitbucket 凭据",
               "statusLoadFailed": "无法检查是否保存了 Bitbucket 凭据",
               "replaceCredentials": "管理凭据",
               "credentialName": "你的 Bitbucket 凭证",
-              "storedCredentialRemote": "保存在所选服务器上的 Orca 中，该服务器上设置了 ORCA_BITBUCKET_* 环境变量时，环境变量优先",
               "account_scope_prefix": "账户范围",
               "scopeFollowsWorkspace": "在运行当前打开工作区的主机上检查。在这里保存的凭据会存储在该主机上"
             }
@@ -14903,7 +14892,8 @@
           "submit": "重新配对",
           "success": "已与 {{name}} 重新配对",
           "failed": "重新配对失败",
-          "descriptionShareComputer": "{{name}} 不再接受此电脑，请在 {{name}} 上打开 设置 → 远程 Orca 服务器 → 共享此电脑，为另一个 Orca 创建链接，然后粘贴到这里"
+          "descriptionShareComputer": "{{name}} 不再接受此电脑，请在 {{name}} 上打开 设置 → 远程 Orca 服务器 → 共享此电脑，为另一个 Orca 创建链接，然后粘贴到这里",
+          "accessLinkHelp": "在没有屏幕的服务器上，在那里运行 `orca pair` 以获取链接。"
         },
         "usageCredentialHost": {
           "outdated": "请更新 {{host}} 上的 Orca，才能将此密钥保存在那里",
@@ -16815,7 +16805,8 @@
                   "titleContinueRebase": "继续已暂停的变基",
                   "rebaseFromNamedBase": "从 {{baseRef}} 变基",
                   "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
-                  "statusStashFirst": "请先存入 stash"
+                  "statusStashFirst": "请先存入 stash",
+                  "statusPullFirst": "请先拉取"
                 }
               },
               "primary": {
@@ -21605,7 +21596,9 @@
         "resumedCount_one": "已恢复 {{count}} 个",
         "groupNeedsYou_one": "需要你 · {{count}}",
         "groupResuming_one": "正在恢复 · {{count}}",
-        "groupStopped_one": "已停止 · {{count}}"
+        "groupStopped_one": "已停止 · {{count}}",
+        "didntResumeOn_one": "{{machine}} 上有 {{count}} 个智能体未能恢复。",
+        "didntResumeOn_other": "{{machine}} 上有 {{count}} 个智能体未能恢复。"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",
@@ -21653,6 +21646,12 @@
         "statusErrorTitle": "无法验证组织访问权限",
         "statusErrorDescription": "Orca 无法检查你的组织登录状态。请重试以继续。",
         "retryStatusCheck": "重试"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} 不再接受此计算机。请重新配对以继续。",
+          "repaired": "已与 {{name}} 重新配对。"
+        }
       }
     },
     "i18n": {
@@ -23250,7 +23249,10 @@
         "hostUpdate": "此主机尚无法打开文本附件。请更新该主机上的 Orca，然后重试",
         "hostUnavailable": "附件所在主机不可用。请重新连接后重试",
         "connectionChanged": "连接已更改。请关闭并重新打开此附件",
-        "readFailed": "无法在主机上读取此附件。请重新连接后重试。文件可能已被删除或更改"
+        "readFailed": "无法在主机上读取此附件。请重新连接后重试。文件可能已被删除或更改",
+        "stagedExpired": "此文件在此处已不可用。请重新附加。",
+        "stagedChanged": "此文件在加载时已更改。请重新打开。",
+        "stagedReadFailed": "Orca 无法读取此文件。它可能已被移动或更改。请重新附加。"
       },
       "composerWorkspace": {
         "copyFailed": "复制失败",
@@ -25222,7 +25224,8 @@
         "loadFailed": "无法加载此主机的设置",
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置",
-        "thisComputer": "本机"
+        "thisComputer": "本机",
+        "aRemoteServer": "远程服务器"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} 上的 Git 用户名"
@@ -25292,6 +25295,14 @@
         "styleUnderline": "下划线",
         "styleDim": "变暗",
         "styleNone": "无"
+      },
+      "accounts": {
+        "hostBadgeShowing": "正在显示来自 {{value0}} 的账户。",
+        "hostBadgeLocalUnchanged": "此计算机上的账户保持不变。"
+      },
+      "integrations": {
+        "hostBadgeShowing": "正在显示来自 {{value0}} 的集成。",
+        "hostBadgeLocalUnchanged": "此计算机上的登录状态保持不变。"
       }
     },
     "agentChildRow": {
@@ -25676,7 +25687,12 @@
         "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。",
         "hostUnreachable": "无法从 {{host}} 读取 Jira 访问权限。此处不会改用本机信息替代。"
       },
-      "statusUnavailable": "不可用"
+      "statusUnavailable": "不可用",
+      "bitbucket": {
+        "updateHostToChange": "更新 {{host}} 上的 Orca 即可从此处更改其 Bitbucket 凭据。",
+        "envSource": "环境变量"
+      },
+      "hostUnreachable": "无法连接到 {{host}}。"
     },
     "mobile": {
       "web": {
@@ -26047,7 +26063,7 @@
         "importedCount_one": "已导入 {{countLabel}} 个 Cookie"
       },
       "sshPage": {
-        "stored": "已存储到 {{host}} 的浏览器",
+        "stored": "已为 {{host}} 保存。",
         "googleCookiesSkipped": "未导入 Google Cookie。请打开一个通过 {{host}} 浏览的页面，然后登录 Google"
       },
       "agentPrompt": {
@@ -27024,7 +27040,15 @@
     },
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的拉取请求",
-    "loadingReviewDetails": "正在加载评审详情…"
+    "loadingReviewDetails": "正在加载评审详情…",
+    "diverged": {
+      "title": "分支已分叉",
+      "body": "{{upstream}} 上有你的提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "afterRebase": "变基后请强制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -27349,7 +27373,9 @@
         "fastForward": "快进被阻止 — 请先移动、移除或添加未跟踪文件",
         "pull": "拉取被阻止 — 请先移动、移除或添加未跟踪文件"
       },
-      "authenticationFailed": "身份验证失败。请检查远程凭据"
+      "authenticationFailed": "身份验证失败。请检查远程凭据",
+      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "divergedTwinsForcePush": "变基后请强制推送以更新 {{upstream}}。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模块内暂存",
@@ -28986,7 +29012,14 @@
       "tab": "清理",
       "workspacesSub": "移除已合并或过时的工作树",
       "workspacesTitle": "工作区"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} 需要更新",
+    "serverNeedsUpdateBody": "更新 {{host}} 上的 Orca 以查看其资源。",
+    "ptysLocalOnly": "PTY 仅显示 {{host}}",
+    "cleanupLocalOnly": "清理仅显示 {{host}}",
+    "showMachine": "显示 {{host}}",
+    "killAllLocalSessionsMenu": "终止所有本地会话…",
+    "unknownValue": "未知"
   },
   "browserExtensions": {
     "permission": {
@@ -31831,7 +31864,8 @@
         "serverPr": "服务器上的工作暂不显示 PR",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "watchingPr": "正在关注 PR #{{number}}"
+        "watchingPr": "正在关注 PR #{{number}}",
+        "fileOpenFailed": "无法打开 {{file}}"
       },
       "menu": {
         "waiting": "等待中…"
