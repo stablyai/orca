@@ -23,7 +23,11 @@ export type AntigravityChatAuth = {
   /** The host's saved method; null until read, or when the read failed. */
   config: AntigravityChatAuthConfig | null
   error: string | null
+  /** Reads the saved method again, as after a failed read. */
+  retry: () => void
   pending: boolean
+  /** Resolves false when the host or the open form changed before the host answered, so the
+   *  caller does nothing more for a form that is gone. */
   save: (value: unknown) => Promise<boolean>
   /** The method whose form is open; it closes when another host is shown. */
   editing: Exclude<AntigravityChatAuthMethod, 'oauth-personal'> | null
@@ -55,14 +59,24 @@ export function useAntigravityChatAuth(
     key: string
     config: AntigravityChatAuthConfig | null
     error: string | null
+    failed?: boolean
   } | null>(null)
-  const [pending, setPending] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [saving, setSaving] = useState<string | null>(null)
   const [editing, setEditing] = useState<{
     key: string
     method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>
   } | null>(null)
   const reads = useRef(0)
-  const saving = useRef<Promise<boolean> | null>(null)
+  // The host and form a save started under; a later one makes its answer stale.
+  const session = useRef<{ key: string | null; form: number }>({ key: null, form: 0 })
+  useEffect(() => {
+    const held = session.current
+    held.key = key
+    return () => {
+      held.key = null
+    }
+  }, [key])
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
 
   useEffect(() => {
@@ -93,6 +107,7 @@ export function useAntigravityChatAuth(
           setRead({
             key: environmentId ?? '',
             config: null,
+            failed: true,
             error: translate(
               'accounts.antigravity.settingsLoadFailed',
               "Orca couldn't load your Antigravity sign-in settings. Try again."
@@ -104,7 +119,7 @@ export function useAntigravityChatAuth(
     return () => {
       current = false
     }
-  }, [supported, environmentId])
+  }, [supported, environmentId, attempt])
 
   const save = useCallback(
     (value: unknown): Promise<boolean> => {
@@ -123,19 +138,24 @@ export function useAntigravityChatAuth(
             : cause
         )
       }
-      if (saving.current) {
-        return saving.current
-      }
+      const started = { ...session.current }
+      const current = () =>
+        session.current.key === started.key && session.current.form === started.form
       reads.current++
-      setPending(true)
-      const result = callAntigravityChatAuthConfig(owner, config)
+      setSaving(key)
+      return callAntigravityChatAuthConfig(owner, config)
         .then((value) => {
           const next = resolveAntigravityChatAuthConfig(value)
-          reads.current++
-          setRead({ key, config: next, error: null })
-          return true
+          if (session.current.key === started.key) {
+            reads.current++
+            setRead({ key, config: next, error: null })
+          }
+          return current()
         })
         .catch(() => {
+          if (!current()) {
+            return false
+          }
           throw new Error(
             translate(
               'accounts.antigravity.settingsSaveFailed',
@@ -143,29 +163,30 @@ export function useAntigravityChatAuth(
             )
           )
         })
-        .finally(() => {
-          saving.current = null
-          setPending(false)
-        })
-      saving.current = result
-      return result
+        .finally(() => setSaving((held) => (held === key ? null : held)))
     },
     [owner, key]
   )
 
   const current = read?.key === key ? read : null
+  // A form opens only on the saved method, so it never saves over a project it hasn't read.
   return {
-    otherMethods: supported
-      ? keyAndAdc
-        ? ['oauth-business', 'gemini-api-key', 'agent-platform']
-        : ['oauth-business']
-      : [],
+    otherMethods:
+      supported && current && !current.failed
+        ? keyAndAdc
+          ? ['oauth-business', 'gemini-api-key', 'agent-platform']
+          : ['oauth-business']
+        : [],
     gateway: Boolean(detection?.gateway?.available),
     config: supported ? (current?.config ?? null) : null,
     error: supported ? (current?.error ?? null) : null,
-    pending,
+    retry: () => setAttempt((value) => value + 1),
+    pending: saving === key,
     save,
     editing: supported && editing?.key === key ? editing.method : null,
-    edit: (method) => setEditing(method ? { key, method } : null)
+    edit: (method) => {
+      session.current.form++
+      setEditing(method ? { key, method } : null)
+    }
   }
 }

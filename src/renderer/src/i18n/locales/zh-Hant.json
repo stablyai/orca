@@ -27962,6 +27962,7 @@
       "chatTitle": "Antigravity 聊天",
       "terminalTitle": "終端機中的 agy",
       "terminalDescription": "使用 agy 本身已儲存的帳戶。切換後會套用至新的 agy 工作階段。",
+      "addAccountHelp": "若要新增帳戶，請在 agy 中執行 /logout 並重新登入，然後在這裡儲存。",
       "description": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "descriptionWindows": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。切換會套用至主機預設的 agy 憑證。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "signInGoogle": "使用 Google 登入",

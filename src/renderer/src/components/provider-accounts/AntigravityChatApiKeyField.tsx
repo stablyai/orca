@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { callAntigravityChatApiKey } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -17,6 +17,7 @@ type Props = {
   /** Opens on the paste field even when a key is saved. */
   replacing: boolean
   onStatus: (status: AntigravityChatApiKeyStatus | null) => void
+  onPending: (pending: boolean) => void
   /** After a pasted key saves. */
   onSaved: () => void
 }
@@ -27,6 +28,7 @@ export function AntigravityChatApiKeyField({
   disabled,
   replacing: startReplacing,
   onStatus,
+  onPending,
   onSaved
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -51,12 +53,24 @@ export function AntigravityChatApiKeyField({
     }
   }, [environmentId])
   useEffect(() => onStatus(status), [status, onStatus])
+  useEffect(() => onPending(pending), [pending, onPending])
+  // A key that saves after this field closed belongs to no open form.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const run = (action: { kind: 'save'; apiKey: string } | { kind: 'clear' }): void => {
     setPending(true)
     setError(null)
     callAntigravityChatApiKey(owner, action)
       .then((next) => {
+        if (!mounted.current) {
+          return
+        }
         setStatus(next)
         setDraft('')
         setReplacing(false)

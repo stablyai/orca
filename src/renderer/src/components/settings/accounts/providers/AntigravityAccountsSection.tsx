@@ -346,7 +346,10 @@ export function AntigravityAccountsSection({
                 size="icon-xs"
                 aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
                 disabled={busy}
-                onClick={() => void run('List')}
+                onClick={() => {
+                  void run('List')
+                  chatAuth.retry()
+                }}
               >
                 {busy ? (
                   <Loader2 className="animate-spin text-muted-foreground" />
@@ -394,6 +397,7 @@ export function AntigravityAccountsSection({
             setRenameTarget((current) => (current?.id === account.id ? null : current))
         }}
         pause={chats ? pausedAccounts : undefined}
+        terminalOnly={Boolean(chatAuth.config && chatAuth.config.method !== 'oauth-personal')}
         {...(signInControls ? { signIn: signInControls } : {})}
       />
       {chats && showSetup ? (

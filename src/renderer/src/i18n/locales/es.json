@@ -27339,6 +27339,7 @@
       "chatTitle": "Chat de Antigravity",
       "terminalTitle": "agy en el terminal",
       "terminalDescription": "Usa las cuentas guardadas propias de agy. El cambio se aplica a las sesiones nuevas de agy.",
+      "addAccountHelp": "Para agregar una cuenta, ejecuta /logout en agy, vuelve a iniciar sesión y guárdala aquí.",
       "description": "Los chats y agy en el terminal comparten las cuentas de Google de agy. Los chats pueden iniciar sesión con una clave de API de Gemini o con gcloud en su lugar.",
       "descriptionWindows": "Los chats y agy en el terminal comparten las cuentas de Google de agy. El cambio se aplica a la credencial predeterminada de agy del host. Los chats pueden iniciar sesión con una clave de API de Gemini o con gcloud en su lugar.",
       "signInGoogle": "Iniciar sesión con Google",

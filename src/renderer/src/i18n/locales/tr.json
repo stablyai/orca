@@ -27962,6 +27962,7 @@
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "Terminalde agy",
       "terminalDescription": "agy’nin kendi kayıtlı hesaplarını kullanır. Hesap değişikliği yeni agy oturumları için geçerlidir.",
+      "addAccountHelp": "Hesap eklemek için agy içinde /logout komutunu çalıştırın, yeniden oturum açın ve buradaki Kaydet düğmesini kullanın.",
       "description": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "descriptionWindows": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Geçiş, ana makinenin varsayılan agy kimlik bilgisine uygulanır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "signInGoogle": "Google ile oturum aç",

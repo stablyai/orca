@@ -27752,6 +27752,7 @@
       "chatTitle": "Antigravity 채팅",
       "terminalTitle": "터미널의 agy",
       "terminalDescription": "agy가 저장한 자체 계정을 사용합니다. 전환하면 새 agy 세션에 적용됩니다.",
+      "addAccountHelp": "계정을 추가하려면 agy에서 /logout을 실행하고 다시 로그인한 뒤 여기에서 저장하세요.",
       "description": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "descriptionWindows": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 전환은 호스트의 기본 agy 자격 증명에 적용됩니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "signInGoogle": "Google로 로그인",

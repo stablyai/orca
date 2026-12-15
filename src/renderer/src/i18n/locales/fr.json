@@ -28259,6 +28259,7 @@
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "agy dans le terminal",
       "terminalDescription": "Utilise les comptes enregistrés propres à agy. Le changement s'applique aux nouvelles sessions agy.",
+      "addAccountHelp": "Pour ajouter un compte, exécutez /logout dans agy, reconnectez-vous, puis enregistrez-le ici.",
       "description": "Les chats et agy dans le terminal partagent les comptes Google d'agy. Les chats peuvent aussi se connecter avec une clé API Gemini ou gcloud.",
       "descriptionWindows": "Les chats et agy dans le terminal partagent les comptes Google d'agy. Le changement s'applique aux identifiants agy par défaut de l'hôte. Les chats peuvent aussi se connecter avec une clé API Gemini ou gcloud.",
       "signInGoogle": "Se connecter avec Google",

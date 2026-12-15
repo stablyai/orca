@@ -35,6 +35,8 @@ export function AntigravityChatAuthMethodForm({
   const [location, setLocation] = useState(saved?.gcpLocation ?? '')
   const [keyStatus, setKeyStatus] = useState<AntigravityChatApiKeyStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [keySaving, setKeySaving] = useState(false)
+  const busy = auth.pending || keySaving
   const draft = {
     method,
     ...(project.trim() ? { gcpProject: project.trim() } : {}),
@@ -49,14 +51,18 @@ export function AntigravityChatAuthMethodForm({
   const submit = (): void => {
     setError(null)
     auth.save(draft).then(
-      () => {
-        onSaved()
-        auth.edit(null)
+      (current) => {
+        if (current) {
+          onSaved()
+          auth.edit(null)
+        }
       },
       (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
     )
   }
   const apiKey = method === 'gemini-api-key'
+  // Saving the key already moves chats on an active key method to it; only a switch applies.
+  const keySaved = (): void => (saved ? auth.edit(null) : submit())
   // A pasted key saves with its own button; Save here only adopts a key the host already has.
   const showSave = apiKey
     ? keyStatus !== null &&
@@ -66,7 +72,13 @@ export function AntigravityChatAuthMethodForm({
     <div data-settings-row="" data-chat-auth-form={method} className="space-y-3 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium">{antigravityChatAuthMethodLabel(method, t)}</p>
-        <Button type="button" size="xs" variant="ghost" onClick={() => auth.edit(null)}>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => auth.edit(null)}
+        >
           {t('accounts.antigravity.chatCancel', 'Cancel')}
         </Button>
       </div>
@@ -76,7 +88,8 @@ export function AntigravityChatAuthMethodForm({
           disabled={auth.pending}
           replacing={Boolean(saved)}
           onStatus={setKeyStatus}
-          onSaved={submit}
+          onPending={setKeySaving}
+          onSaved={keySaved}
         />
       ) : (
         <AntigravityChatGcpFields
@@ -103,7 +116,7 @@ export function AntigravityChatAuthMethodForm({
       ) : null}
       {showSave ? (
         <div className="flex justify-end">
-          <Button type="button" size="sm" disabled={auth.pending || !complete} onClick={submit}>
+          <Button type="button" size="sm" disabled={busy || !complete} onClick={submit}>
             {t('accounts.antigravity.apiKeySave', 'Save')}
           </Button>
         </div>

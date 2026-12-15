@@ -28057,6 +28057,7 @@
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "agy in the terminal",
       "terminalDescription": "Uses agy's own saved accounts. Switching applies to new agy sessions.",
+      "addAccountHelp": "To add an account, run /logout in agy, sign in again, then Save it here.",
       "description": "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead.",
       "descriptionWindows": "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead.",
       "signInGoogle": "Sign in with Google",
@@ -28122,7 +28123,10 @@
       "addCheck": "Checking Antigravity sign-in availability…",
       "replaceKeyMenu": "Replace key…",
       "editSettingsMenu": "Edit settings…",
-      "useGoogleInstead": "Use Google account instead"
+      "useGoogleInstead": "Use Google account instead",
+      "chatsUseKey": "New chats use this key",
+      "chatsUseLogin": "New chats use this login",
+      "terminalUses": "agy in the terminal uses this account"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

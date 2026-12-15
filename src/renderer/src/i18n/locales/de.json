@@ -27959,6 +27959,7 @@
       "chatTitle": "Antigravity-Chat",
       "terminalTitle": "agy im Terminal",
       "terminalDescription": "Verwendet die eigenen gespeicherten Konten von agy. Ein Wechsel gilt für neue agy-Sitzungen.",
+      "addAccountHelp": "Um ein Konto hinzuzufügen, führe in agy /logout aus, melde dich erneut an und speichere es dann hier.",
       "description": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "descriptionWindows": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Ein Wechsel gilt für die standardmäßige agy-Anmeldung des Hosts. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "signInGoogle": "Mit Google anmelden",

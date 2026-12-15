@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, MoreHorizontal } from 'lucide-react'
+import { AlertCircle, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../ui/button'
 import {
@@ -49,11 +49,15 @@ export function AntigravityChatAuthMethodRow({
   }
   if (!config || config.method === 'oauth-personal') {
     return auth.error ? (
-      <div data-settings-row="" className="py-3">
+      <div data-settings-row="" className="flex items-center justify-between gap-3 py-3">
         <span role="alert" className="flex items-center gap-1.5 text-xs text-destructive">
           <AlertCircle className="size-3.5 shrink-0" />
           {auth.error}
         </span>
+        <Button size="xs" variant="ghost-muted" onClick={auth.retry}>
+          <RefreshCw />
+          {t('accounts.antigravity.retry', 'Retry')}
+        </Button>
       </div>
     ) : null
   }
@@ -61,16 +65,22 @@ export function AntigravityChatAuthMethodRow({
   const name = antigravityChatAuthMethodLabel(method, t) ?? method
   const billing = antigravityChatBillingSource(method, t)
   const detail =
-    method === 'oauth-business'
-      ? joinAccountDetails([config.gcpProject, config.gcpLocation])
-      : joinAccountDetails([config.gcpProject, billing?.detail])
+    method === 'gemini-api-key'
+      ? joinAccountDetails([
+          t('accounts.antigravity.chatsUseKey', 'New chats use this key'),
+          billing?.detail
+        ])
+      : joinAccountDetails([
+          t('accounts.antigravity.chatsUseLogin', 'New chats use this login'),
+          config.gcpProject,
+          method === 'oauth-business' ? config.gcpLocation : billing?.detail
+        ])
   const switchToGoogle = (): void => {
     setError(null)
-    auth
-      .save({ method: 'oauth-personal' })
-      .then(onSaved, (cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : String(cause))
-      )
+    auth.save({ method: 'oauth-personal' }).then(
+      (current) => current && onSaved(),
+      (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
+    )
   }
   const moreLabel = t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
     label: name
@@ -85,7 +95,7 @@ export function AntigravityChatAuthMethodRow({
             {error}
           </span>
         ) : (
-          detail || undefined
+          detail
         )
       }
       actions={
