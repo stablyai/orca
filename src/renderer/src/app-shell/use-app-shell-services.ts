@@ -22,6 +22,7 @@ import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-c
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
 import { useBrowserClientHostedDownloadNotices } from '../components/browser-pane/navigate/browser-client-hosted-download-notices'
+import { useBotFollowUpsChangeNotice } from '../components/bots/bot-follow-ups-change-notice'
 import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice'
 import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer'
 import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
@@ -63,6 +64,7 @@ export function useAppShellServices(): void {
   useTerminalAttentionDeprecationNotice(persistedUIReady)
   useBrowserClientHostedDownloadNotices()
   useCodexTerminalServerIsolationNotice()
+  useBotFollowUpsChangeNotice()
   useClaudeThemeSyncOffer()
   usePerfNotices()
 }

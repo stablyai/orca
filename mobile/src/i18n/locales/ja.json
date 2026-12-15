@@ -4231,6 +4231,7 @@
       "chat": "チャット",
       "cli": "CLI",
       "cliOnly": "CLI のみ",
+      "chatOnly": "チャットのみ",
       "saveChangesTo": "{{name}} の変更を保存しますか？",
       "saveChangesToNotes": "{{count}} 件のノートの変更を保存しますか？",
       "editsOnPhone": "編集内容はこのスマートフォンにしかありません。",
@@ -7347,7 +7348,8 @@
       "moreCount_one": "他 {{count}} 件",
       "membersHere_one": "{{names}} が参加しています。",
       "stoppedBeforeReply": "返信する前に停止しました",
-      "noReply": "返信なしで終了しました"
+      "noReply": "返信なしで終了しました",
+      "continuedInNextMessage": "次のメッセージで続行しました"
     },
     "templates": {
       "title": "ボットテンプレート",
