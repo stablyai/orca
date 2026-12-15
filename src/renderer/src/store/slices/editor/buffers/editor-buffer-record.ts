@@ -19,9 +19,18 @@ export type EditorBufferRecord = Pick<
   OpenFile,
   'isDirty' | 'lastKnownDiskSignature' | 'externalMutation' | 'pendingOwnerMigration'
 > & {
+  seedOrder: number
   diskOrder: number
   committedDiskOrder?: number
 }
+
+const orderOnlyParents = new WeakMap<EditorBufferRecords, EditorBufferRecords>()
+const markOrderOnly = (next: EditorBufferRecords, base: EditorBufferRecords): EditorBufferRecords =>
+  orderOnlyParents.set(next, base) && next
+export const isOrderOnlyEditorBufferWrite = (
+  base: EditorBufferRecords,
+  next: EditorBufferRecords
+): boolean => orderOnlyParents.get(next) === base
 
 export type EditorBufferRecords = Record<string, EditorBufferRecord>
 
@@ -45,25 +54,29 @@ export const EDITOR_BUFFER_FIELDS = [
 export function stripEditorBufferTransientFields(
   patch: Partial<EditorBufferRecord>
 ): Partial<Pick<OpenFile, (typeof EDITOR_BUFFER_FIELDS)[number]>> {
-  const { diskOrder: _diskOrder, committedDiskOrder: _committedDiskOrder, ...mirror } = patch
+  const { seedOrder: _s, diskOrder: _d, committedDiskOrder: _c, ...mirror } = patch
   return mirror
 }
 
 export function withFreshEditorDiskOrder(record: EditorBufferRecord): EditorBufferRecord {
+  const order = nextEditorDiskOrder()
   return {
     ...stripEditorBufferTransientFields(record),
     isDirty: record.isDirty,
-    diskOrder: nextEditorDiskOrder()
+    seedOrder: order,
+    diskOrder: order
   }
 }
 
 export function editorBufferRecordFromFile(file: OpenFile): EditorBufferRecord {
+  const order = nextEditorDiskOrder()
   return {
     isDirty: file.isDirty,
     lastKnownDiskSignature: file.lastKnownDiskSignature,
     externalMutation: file.externalMutation,
     pendingOwnerMigration: file.pendingOwnerMigration,
-    diskOrder: nextEditorDiskOrder()
+    seedOrder: order,
+    diskOrder: order
   }
 }
 
@@ -87,7 +100,10 @@ export function invalidateEditorBufferRecord(
     return null
   }
   return {
-    editorBuffers: { ...records, [recordId]: { ...record, diskOrder: ticket } },
+    editorBuffers: markOrderOnly(
+      { ...records, [recordId]: { ...record, diskOrder: ticket } },
+      records
+    ),
     diskOrder: ticket
   }
 }
@@ -98,10 +114,8 @@ export function invalidateEditorBufferRecordForFile(
   ticket = nextEditorDiskOrder()
 ): { editorBuffers: EditorBufferRecords } | undefined {
   const live = liveEditorBufferRecord(state, fileId)
-  const invalidated = live
-    ? invalidateEditorBufferRecord(state.editorBuffers, live.recordId, ticket)
-    : null
-  return invalidated ? { editorBuffers: invalidated.editorBuffers } : undefined
+  const next = live && invalidateEditorBufferRecord(state.editorBuffers, live.recordId, ticket)
+  return next ? { editorBuffers: next.editorBuffers } : undefined
 }
 
 /** The file's record; a missing one is seeded from the tab, never from defaults. */
@@ -133,9 +147,19 @@ export function writeEditorBuffer(
   viewIds.add(fileId)
   const mirrorPatch = stripEditorBufferTransientFields(patch)
   const mirrorKeys = EDITOR_BUFFER_FIELDS.filter((field) => Object.hasOwn(mirrorPatch, field))
-  const tabEntries = tabPatch
-    ? (Object.entries(tabPatch) as [keyof OpenFile, OpenFile[keyof OpenFile]][])
-    : []
+  const tabKeys = tabPatch ? (Object.keys(tabPatch) as (keyof OpenFile)[]) : []
+  const existing = Object.hasOwn(state.editorBuffers, recordId)
+    ? state.editorBuffers[recordId]
+    : undefined
+  if (
+    existing &&
+    tabKeys.length === 0 &&
+    !Object.hasOwn(patch, 'seedOrder') &&
+    !mirrorKeys.some((field) => !Object.is(existing[field], mirrorPatch[field]))
+  ) {
+    const next = { ...state.editorBuffers, [recordId]: { ...existing, ...patch } }
+    return { openFiles: state.openFiles, editorBuffers: markOrderOnly(next, state.editorBuffers) }
+  }
   let editorBuffers = state.editorBuffers
   let openFilesChanged = false
   const openFiles = state.openFiles.map((file) => {
@@ -150,7 +174,7 @@ export function writeEditorBuffer(
     }
     if (
       !mirrorKeys.some((field) => !Object.is(file[field], mirrorPatch[field])) &&
-      !(file.id === fileId && tabEntries.some(([key, value]) => !Object.is(file[key], value)))
+      !(file.id === fileId && tabKeys.some((key) => !Object.is(file[key], tabPatch![key])))
     ) {
       return file
     }
@@ -217,7 +241,12 @@ export function adoptMirroredEditorBuffers(
     }
     editorBuffers = editorBuffers === records ? { ...records } : editorBuffers
     editorBuffers[recordId] = current
-      ? { ...record, diskOrder: current.diskOrder, committedDiskOrder: current.committedDiskOrder }
+      ? {
+          ...record,
+          seedOrder: current.seedOrder,
+          diskOrder: current.diskOrder,
+          committedDiskOrder: current.committedDiskOrder
+        }
       : record
   }
   let mirrored = false

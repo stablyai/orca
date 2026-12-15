@@ -1,6 +1,10 @@
 import { editorSaveResourceKey } from './editor-buffer-identity'
 import type { StateCreator } from 'zustand'
-import { editorBufferMirrorMismatch, type EditorBufferState } from './editor-buffer-record'
+import {
+  editorBufferMirrorMismatch,
+  isOrderOnlyEditorBufferWrite,
+  type EditorBufferState
+} from './editor-buffer-record'
 import {
   editorBufferIdOfView,
   editorBufferViewIndexMismatch,
@@ -51,7 +55,8 @@ function canSkipEditorBufferReconcile<TState extends EditorBufferStoreState>(
   const kept = write.editorBufferKept ?? state.editorBufferKept
   if (
     openFiles !== state.openFiles ||
-    records !== state.editorBuffers ||
+    (records !== state.editorBuffers &&
+      !isOrderOnlyEditorBufferWrite(state.editorBuffers, records)) ||
     detachments !== state.editorBufferDetached ||
     kept !== state.editorBufferKept
   ) {
@@ -175,7 +180,11 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
     // Buffer mirrors only change draft/disk state; their file paths and owners still use the same index.
     carryEditorFileAliases(openFiles, changed.openFiles)
   }
-  const next = reconciledEditorBufferState(result, changed.openFiles ?? openFiles)
+  const baseOpenFiles = changed.openFiles ?? openFiles
+  const next = reconciledEditorBufferState(result, baseOpenFiles, state)
+  if (next.openFiles !== baseOpenFiles) {
+    changed.openFiles = next.openFiles
+  }
   if (!rejoin && isEditorBufferRejoinDue(next)) {
     scheduleRejoin()
   }

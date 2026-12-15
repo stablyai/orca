@@ -54,30 +54,27 @@ export function reloadTabContentFromDisk(
   const siblingIds = siblings.map((tab) => tab.id)
   useAppStore.setState((s) => {
     let next = s
-    const invalidated = new Set<string>()
+    const seen = new Set<string>()
     for (const tabId of siblingIds) {
-      if (!next.openFiles.some((candidate) => candidate.id === tabId)) {
+      const live = liveEditorBufferRecord(next, tabId)
+      if (!live || seen.has(live.recordId)) {
         continue
       }
-      const live = liveEditorBufferRecord(next, tabId)
-      const needsInvalidate = live !== null && !invalidated.has(live.recordId)
-      if (live) {
-        invalidated.add(live.recordId)
-      }
+      seen.add(live.recordId)
       next = {
         ...next,
         ...writeEditorBuffer(next, tabId, {
           isDirty: false,
           externalMutation: undefined,
-          ...(needsInvalidate ? { diskOrder: nextEditorDiskOrder() } : {})
+          diskOrder: nextEditorDiskOrder()
         })
       }
     }
-    const draftPatch = clearEditorDraftsOf(next, siblingIds)
+    const drafts = clearEditorDraftsOf(next, siblingIds)
     return {
       openFiles: next.openFiles,
       editorBuffers: next.editorBuffers,
-      ...(draftPatch !== next ? draftPatch : {})
+      ...(drafts !== next ? drafts : {})
     }
   })
   for (const tab of siblings) {

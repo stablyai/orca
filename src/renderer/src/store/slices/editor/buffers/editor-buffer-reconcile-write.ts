@@ -1,6 +1,8 @@
 import type { OpenFile } from '../types/open-file'
+import { openFileIndex } from '../tabs/workspace-editor-files'
 import {
   EDITOR_BUFFER_FIELDS,
+  invalidateEditorBufferRecord,
   stripEditorBufferTransientFields,
   type EditorBufferRecord,
   type EditorBufferRecords
@@ -86,12 +88,58 @@ export function showEditorBufferView(
   return record ? { ...file, ...stripEditorBufferTransientFields(record) } : file
 }
 
-/** The state after a reconcile, with `openFiles` as the caller wrote it. */
+/** The state after a reconcile, with `openFiles` as the caller wrote it and moved reload nonces aligned. */
 export function reconciledEditorBufferState(
   result: EditorBufferReconcileResult,
-  openFiles: OpenFile[]
+  openFiles: OpenFile[],
+  previous?: Pick<EditorBufferReconcileState, 'openFiles' | 'editorBufferIdOf'>
 ): EditorBufferReconcileState {
-  return { ...result, openFiles }
+  const next: EditorBufferReconcileState = { ...result, openFiles }
+  return previous
+    ? alignMovedReloadNonces(previous.openFiles, previous.editorBufferIdOf, next)
+    : next
+}
+
+/** Keeps a fresh fileContentReloadNonce aligned with a record rekeyed or attached in the same store write. */
+export function alignMovedReloadNonces(
+  previousOpenFiles: readonly OpenFile[],
+  previousIdOf: Readonly<Record<string, string>>,
+  next: EditorBufferReconcileState
+): EditorBufferReconcileState {
+  if (next.openFiles === previousOpenFiles) {
+    return next
+  }
+  const prevById = openFileIndex(previousOpenFiles)
+  let openFiles: OpenFile[] | undefined
+  let editorBuffers = next.editorBuffers
+  for (let i = 0; i < next.openFiles.length; i += 1) {
+    const file = next.openFiles[i]
+    const nonce = file.fileContentReloadNonce
+    const nextRecordId = next.editorBufferIdOf[file.id]
+    const record = nextRecordId ? editorBuffers[nextRecordId] : undefined
+    const prev = prevById.get(file.id)
+    if (
+      nonce === undefined ||
+      !record ||
+      !prev ||
+      prev.fileContentReloadNonce === nonce ||
+      nextRecordId === previousIdOf[file.id] ||
+      record.diskOrder === nonce
+    ) {
+      continue
+    }
+    if (record.diskOrder < nonce) {
+      editorBuffers =
+        invalidateEditorBufferRecord(editorBuffers, nextRecordId, nonce)?.editorBuffers ??
+        editorBuffers
+    } else {
+      openFiles ??= [...next.openFiles]
+      openFiles[i] = { ...file, fileContentReloadNonce: record.diskOrder }
+    }
+  }
+  return !openFiles && editorBuffers === next.editorBuffers
+    ? next
+    : { ...next, ...(openFiles ? { openFiles } : {}), editorBuffers }
 }
 
 export class IndexBuilder {

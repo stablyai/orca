@@ -37,6 +37,8 @@ export type EditorPanelContentLoadOptions = {
 
 type UseEditorPanelExternalContentEventsParams = {
   activeContentFileIdRef: MutableRefObject<string | null>
+  fileContentStoreRef?: MutableRefObject<{ state: FileContentPanelState } | null>
+  fileReadGenerationRef?: MutableRefObject<Record<string, number>>
   invalidateDiffContent: (fileIds: string[]) => void
   invalidateFileContent: (fileIds: string[], invalidationOrder?: number) => void
   isVisibleRef: MutableRefObject<boolean>
@@ -69,6 +71,8 @@ function getExternalEventGeneration(event: Event): number {
 
 export function useEditorPanelExternalContentEvents({
   activeContentFileIdRef,
+  fileContentStoreRef,
+  fileReadGenerationRef,
   invalidateDiffContent,
   invalidateFileContent,
   isVisibleRef,
@@ -152,49 +156,50 @@ export function useEditorPanelExternalContentEvents({
       if (!detail) {
         return
       }
-      const state = useAppStore.getState()
-      const liveRecord = state.editorBuffers[detail.recordId]
-      if (!liveRecord || detail.diskOrder < liveRecord.diskOrder) {
+      const liveRecord = useAppStore.getState().editorBuffers[detail.recordId]
+      if (!liveRecord || liveRecord.isDirty || detail.diskOrder < liveRecord.diskOrder) {
         return
       }
-      const viewIds = new Set(detail.viewIds)
+      const panelFiles = openFileIndex(openFilesRef.current)
       const hiddenIds: string[] = []
-      for (const file of openFilesRef.current) {
-        if (!viewIds.has(file.id) || (file.mode !== 'edit' && file.mode !== 'markdown-preview')) {
+      for (const viewId of detail.viewIds) {
+        const file = panelFiles.get(viewId)
+        if (!file || (file.mode !== 'edit' && file.mode !== 'markdown-preview')) {
           continue
         }
-        const live = state.openFiles.find((tab) => tab.id === file.id)
-        if (!live || isEditorModelDirty(state, live)) {
-          continue
-        }
-        if (!isVisibleRef.current || file.id !== activeContentFileIdRef.current) {
-          hiddenIds.push(file.id)
-        } else {
+        if (isVisibleRef.current && viewId === activeContentFileIdRef.current) {
           detail.collectLoad(
             loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
               force: true,
               externalEventGeneration: detail.eventGeneration
             })
           )
+        } else if (
+          !fileContentStoreRef?.current ||
+          Object.hasOwn(fileContentStoreRef.current.state.byId, viewId) ||
+          fileReadGenerationRef?.current[viewId] !== undefined
+        ) {
+          hiddenIds.push(viewId)
         }
       }
       if (hiddenIds.length > 0) {
         invalidateFileContent(hiddenIds, detail.diskOrder)
       }
     }
-    window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, handler as EventListener)
-    window.addEventListener(ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT, onTextReload as EventListener)
+    const listeners: [string, EventListener][] = [
+      [ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, handler as EventListener],
+      [ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT, onTextReload as EventListener]
+    ]
+    listeners.forEach(([name, fn]) => window.addEventListener(name, fn))
     return () => {
       reloads.dispose()
-      window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, handler as EventListener)
-      window.removeEventListener(
-        ORCA_EDITOR_EXTERNAL_TEXT_RELOAD_EVENT,
-        onTextReload as EventListener
-      )
+      listeners.forEach(([name, fn]) => window.removeEventListener(name, fn))
     }
   }, [
     activeContentFileIdRef,
     editorViewModeRef,
+    fileContentStoreRef,
+    fileReadGenerationRef,
     invalidateDiffContent,
     invalidateFileContent,
     isVisibleRef,
@@ -213,12 +218,8 @@ export function useEditorPanelExternalContentEvents({
       const recordViewIds = detail.recordViewIds ?? [detail.fileId]
       const sources = new Set<string | undefined>([detail.fileId, ...recordViewIds])
       const previewTabIds = openFilesRef.current
-        .filter(
-          (openFile) =>
-            openFile.mode === 'markdown-preview' &&
-            sources.has(openFile.markdownPreviewSourceFileId)
-        )
-        .map((openFile) => openFile.id)
+        .filter((f) => f.mode === 'markdown-preview' && sources.has(f.markdownPreviewSourceFileId))
+        .map((f) => f.id)
       const directIds = [
         ...(file && (file.mode === 'edit' || file.mode === 'markdown-preview') ? [file.id] : []),
         ...previewTabIds

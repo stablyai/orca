@@ -6,22 +6,23 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   adoptMirroredEditorBuffers,
+  invalidateEditorBufferRecord,
   invalidateEditorBufferRecordForFile,
+  isOrderOnlyEditorBufferWrite,
   liveEditorBufferRecord,
   nextEditorDiskOrder,
   updateEditorBuffer
 } from './editor-buffer-record'
-import { reconcileEditorBufferRecords } from './editor-buffer-reconcile'
+import * as reconcileMod from './editor-buffer-reconcile'
 import { showEditorBufferView } from './editor-buffer-reconcile-write'
 import { buildHydratedEditorSessionState } from '../hydration/hydrated-editor-session-state'
-import { applyOpenFileToState, type OpenFileApplyScratch } from '../opening/open-file-apply'
+import { applyOpenFileToState } from '../opening/open-file-apply'
 import {
   commitEditorDiskBaseline,
   settleEditorRecordAfterWrite
 } from '@/components/editor/save/queue/editor-save-rebaseline'
 import { reloadTabContentFromDisk } from '@/components/editor/external-changes/ExternalFileChangeBanner'
 import {
-  applyOrderedFileContent,
   applySavedEditorTextToState,
   markFileContentsStaleAtOrder,
   pruneClosedFileContentState
@@ -32,147 +33,148 @@ const wt1 = 'R::repo-1'
 const wt2 = 'R::repo-2'
 const filePath = `${root}/notes.md`
 const fileId = `${wt1}::${filePath}`
-
-function makeFile(overrides: Partial<OpenFile> = {}): OpenFile {
-  return {
-    id: fileId,
-    filePath,
-    relativePath: 'notes.md',
-    worktreeId: wt1,
-    mode: 'edit',
-    language: 'markdown',
-    isDirty: false,
-    ...overrides
-  }
+const baseFile = {
+  filePath,
+  relativePath: 'notes.md',
+  worktreeId: wt1,
+  mode: 'edit' as const,
+  language: 'markdown'
 }
+const makeFile = (o: Partial<OpenFile> = {}): OpenFile => ({
+  id: fileId,
+  isDirty: false,
+  ...baseFile,
+  ...o
+})
+const makeRec = (isDirty: boolean, diskOrder: number, seedOrder = 1) => ({
+  isDirty,
+  seedOrder,
+  diskOrder,
+  committedDiskOrder: diskOrder
+})
+const recOf = (id: string) => liveEditorBufferRecord(useAppStore.getState(), id)!.record
+const tabOf = (id: string) => useAppStore.getState().openFiles.find((f) => f.id === id)!
 
 describe('EditorBufferRecord diskOrder lifecycle, producers, and ordered panel state', () => {
   let initialState: ReturnType<typeof useAppStore.getState>
 
   beforeEach(() => {
     initialState = useAppStore.getState()
+    const repo = {
+      id: 'R',
+      path: root,
+      displayName: 'repo',
+      badgeColor: '#000',
+      addedAt: 0,
+      executionHostId: 'local' as const,
+      connectionId: null
+    }
+    const wts = [wt1, wt2].map((id) =>
+      makeWorktree({ id, repoId: 'R', path: root, hostId: 'local' })
+    )
     useAppStore.setState({
       activeWorktreeId: wt1,
       activeWorkspaceExecutionHostId: 'local',
-      repos: [
-        {
-          id: 'R',
-          path: root,
-          displayName: 'repo',
-          badgeColor: '#000',
-          addedAt: 0,
-          executionHostId: 'local',
-          connectionId: null
-        }
-      ],
-      worktreesByRepo: {
-        R: [
-          makeWorktree({ id: wt1, repoId: 'R', path: root, hostId: 'local' }),
-          makeWorktree({ id: wt2, repoId: 'R', path: root, hostId: 'local' })
-        ]
-      },
+      repos: [repo],
+      worktreesByRepo: { R: wts },
       openFiles: [makeFile()],
       editorDrafts: {}
     })
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     useAppStore.setState(initialState, true)
   })
 
-  it('strips order fields from mirrors, preserves openFiles on order-only writes, and reseeds on close/reopen, adopt, move, reattach and hydration', () => {
+  it('strips order fields from mirrors, skips reconcile on order-only writes, and reseeds on close/reopen, adopt, move and hydration', () => {
     const first = liveEditorBufferRecord(useAppStore.getState(), fileId)!
     expect(first.record.diskOrder).toBeGreaterThan(0)
-    expect(first.record.committedDiskOrder).toBeUndefined()
-    expect('diskOrder' in useAppStore.getState().openFiles[0]).toBe(false)
-
-    // Order-only update advances record without replacing openFiles.
-    const beforeFiles = useAppStore.getState().openFiles
-    const committedTicket = nextEditorDiskOrder()
-    const orderOnly = updateEditorBuffer(useAppStore.getState(), fileId, {
-      diskOrder: committedTicket,
-      committedDiskOrder: committedTicket
-    })
-    expect(orderOnly.openFiles).toBe(beforeFiles)
-    expect(orderOnly.editorBuffers[first.recordId]).toMatchObject({
-      diskOrder: committedTicket,
-      committedDiskOrder: committedTicket
-    })
+    expect([first.record.seedOrder, first.record.committedDiskOrder]).toEqual([
+      first.record.diskOrder,
+      undefined
+    ])
     expect(
-      'diskOrder' in showEditorBufferView(beforeFiles[0], orderOnly.editorBuffers[first.recordId])
+      'diskOrder' in useAppStore.getState().openFiles[0] ||
+        'seedOrder' in useAppStore.getState().openFiles[0]
     ).toBe(false)
 
-    // adoptMirroredEditorBuffers preserves diskOrder/committedDiskOrder for unchanged authority.
-    const mirrored = makeFile({ id: 'mirrored-1', mirroredFromRuntimeSession: true, isDirty: true })
+    const beforeFiles = useAppStore.getState().openFiles
+    const t1 = nextEditorDiskOrder()
+    const orderOnly = updateEditorBuffer(useAppStore.getState(), fileId, {
+      diskOrder: t1,
+      committedDiskOrder: t1
+    })
+    expect(orderOnly.openFiles).toBe(beforeFiles)
+    expect(
+      isOrderOnlyEditorBufferWrite(useAppStore.getState().editorBuffers, orderOnly.editorBuffers)
+    ).toBe(true)
+    const reconcileSpy = vi.spyOn(reconcileMod, 'reconcileEditorBufferRecords')
+    useAppStore.setState((s) => invalidateEditorBufferRecord(s.editorBuffers, first.recordId) ?? s)
+    expect(reconcileSpy).not.toHaveBeenCalled()
+    const view = showEditorBufferView(beforeFiles[0], orderOnly.editorBuffers[first.recordId])
+    expect('diskOrder' in view || 'seedOrder' in view).toBe(false)
+
     const adopted = adoptMirroredEditorBuffers(
-      { 'mirrored-1': { isDirty: false, diskOrder: 77, committedDiskOrder: 77 } },
-      [mirrored],
-      {
-        editorBufferIdOf: { 'mirrored-1': 'mirrored-1' },
-        editorBufferViews: { 'mirrored-1': ['mirrored-1'] }
-      }
+      { m1: makeRec(false, 77, 70) },
+      [makeFile({ id: 'm1', mirroredFromRuntimeSession: true, isDirty: true })],
+      { editorBufferIdOf: { m1: 'm1' }, editorBufferViews: { m1: ['m1'] } }
     )
-    expect(adopted.editorBuffers['mirrored-1']).toMatchObject({
+    expect(adopted.editorBuffers.m1).toMatchObject({
       isDirty: true,
+      seedOrder: 70,
       diskOrder: 77,
       committedDiskOrder: 77
     })
 
-    // Last close drops record; identical-ID reopen gets fresh diskOrder and unset committedDiskOrder.
     useAppStore.setState({ openFiles: [] })
     expect(liveEditorBufferRecord(useAppStore.getState(), fileId)).toBeNull()
     useAppStore.setState({ openFiles: [makeFile()] })
-    const reopened = liveEditorBufferRecord(useAppStore.getState(), fileId)!
-    expect(reopened.record.diskOrder).toBeGreaterThan(committedTicket)
-    expect(reopened.record.committedDiskOrder).toBeUndefined()
+    const reopened = recOf(fileId)
+    expect(reopened.diskOrder).toBeGreaterThan(t1)
+    expect([reopened.seedOrder, reopened.committedDiskOrder]).toEqual([
+      reopened.diskOrder,
+      undefined
+    ])
 
-    // Adopt and moved-target replacement seed fresh diskOrder and unset committedDiskOrder.
-    const adoptedRes = reconcileEditorBufferRecords(
+    const empty = { editorBufferDetached: {}, editorBufferKept: {} }
+    const adoptRes = reconcileMod.reconcileEditorBufferRecords(
       {
-        openFiles: [makeFile({ id: 'target' }), makeFile({ id: 'joining', isDirty: true })],
-        editorBuffers: {
-          shared: { isDirty: false, diskOrder: 900, committedDiskOrder: 900 },
-          joining: { isDirty: true, diskOrder: 5, committedDiskOrder: 5 }
-        },
-        editorDrafts: { joining: 'dirty' },
-        editorBufferIdOf: { target: 'shared', joining: 'joining' },
-        editorBufferViews: { shared: ['target'], joining: ['joining'] },
-        editorBufferDetached: {},
-        editorBufferKept: {}
+        ...empty,
+        openFiles: [makeFile({ id: 't' }), makeFile({ id: 'j', isDirty: true })],
+        editorBuffers: { shared: makeRec(false, 900), j: makeRec(true, 5, 2) },
+        editorDrafts: { j: 'dirty' },
+        editorBufferIdOf: { t: 'shared', j: 'j' },
+        editorBufferViews: { shared: ['t'], j: ['j'] }
       },
       () => 'shared'
     )
-    expect(adoptedRes.editorBuffers.shared.diskOrder).toBeGreaterThan(reopened.record.diskOrder)
-    expect(adoptedRes.editorBuffers.shared.committedDiskOrder).toBeUndefined()
-
-    const movedRes = reconcileEditorBufferRecords(
+    const movedRes = reconcileMod.reconcileEditorBufferRecords(
       {
-        openFiles: [makeFile({ id: 'target', isDirty: true }), makeFile({ id: 'moved' })],
-        editorBuffers: {
-          dest: { isDirty: true, diskOrder: 900, committedDiskOrder: 900 },
-          'moved:src': { isDirty: false, diskOrder: 4, committedDiskOrder: 4 }
-        },
-        editorDrafts: { target: 'unsaved' },
-        editorBufferIdOf: { target: 'dest', moved: 'moved:src' },
-        editorBufferViews: { dest: ['target'], 'moved:src': ['moved'] },
-        editorBufferDetached: {},
-        editorBufferKept: {}
+        ...empty,
+        openFiles: [makeFile({ id: 't', isDirty: true }), makeFile({ id: 'm' })],
+        editorBuffers: { dest: makeRec(true, 900), 'moved:src': makeRec(false, 4, 2) },
+        editorDrafts: { t: 'unsaved' },
+        editorBufferIdOf: { t: 'dest', m: 'moved:src' },
+        editorBufferViews: { dest: ['t'], 'moved:src': ['m'] }
       },
       () => 'dest'
     )
+    expect(adoptRes.editorBuffers.shared.diskOrder).toBeGreaterThan(reopened.diskOrder)
     expect(movedRes.editorBuffers.dest.diskOrder).toBeGreaterThan(
-      adoptedRes.editorBuffers.shared.diskOrder
+      adoptRes.editorBuffers.shared.diskOrder
     )
-    expect(movedRes.editorBuffers.dest.committedDiskOrder).toBeUndefined()
+    expect([
+      adoptRes.editorBuffers.shared.committedDiskOrder,
+      movedRes.editorBuffers.dest.committedDiskOrder
+    ]).toEqual([undefined, undefined])
 
-    // Scoped hydration retains kept views' records and mappings but drops replaced workspace keys even for reused IDs.
     const keptFile = makeFile({
-      id: 'kept-id',
+      id: 'kept',
       worktreeId: wt2,
       filePath: `${root}/kept.md`,
       relativePath: 'kept.md'
     })
-    const replacedFile = makeFile({ id: filePath, worktreeId: wt1 })
     const hydrated = buildHydratedEditorSessionState(
       {
         activeRepoId: 'R',
@@ -192,27 +194,23 @@ describe('EditorBufferRecord diskOrder lifecycle, producers, and ordered panel s
       {
         current: {
           ...useAppStore.getState(),
-          openFiles: [keptFile, replacedFile],
-          editorBufferIdOf: { 'kept-id': 'canonical:kept', [filePath]: filePath },
+          openFiles: [keptFile, makeFile({ id: filePath, worktreeId: wt1 })],
+          editorBufferIdOf: { kept: 'canonical:kept', [filePath]: filePath },
           editorBuffers: {
-            'canonical:kept': { isDirty: false, diskOrder: 42, committedDiskOrder: 42 },
-            [filePath]: { isDirty: false, diskOrder: 99999, committedDiskOrder: 99999 }
+            'canonical:kept': makeRec(false, 42, 40),
+            [filePath]: makeRec(false, 99999, 90)
           }
         },
         replaceWorkspaceKeys: new Set([wt1])
       }
     )
-    expect(hydrated.state.editorBufferIdOf['kept-id']).toBe('canonical:kept')
-    expect(hydrated.state.editorBuffers['canonical:kept']).toEqual({
-      isDirty: false,
-      diskOrder: 42,
-      committedDiskOrder: 42
-    })
+    expect(hydrated.state.editorBufferIdOf.kept).toBe('canonical:kept')
+    expect(hydrated.state.editorBuffers['canonical:kept']).toEqual(makeRec(false, 42, 40))
     expect(hydrated.state.editorBuffers[filePath].diskOrder).not.toBe(99999)
     expect(hydrated.state.editorBuffers[filePath].committedDiskOrder).toBeUndefined()
   })
 
-  it('commits tickets on save settlement (including linked preview), explicit rebaseline, explicit discard, and nonce refreshes', () => {
+  it('commits tickets on save settlement (including linked preview), rebaseline, discard, nonce refreshes and moved-record alignment', () => {
     const previewId = `${wt1}::preview::${filePath}`
     useAppStore.setState({ openFiles: [], editorDrafts: {} })
     useAppStore.setState({
@@ -226,112 +224,92 @@ describe('EditorBufferRecord diskOrder lifecycle, producers, and ordered panel s
           id: previewId,
           mode: 'markdown-preview',
           markdownPreviewSourceFileId: fileId,
-          terminalArtifactGrantId: 'grant-old'
+          terminalArtifactGrantId: 'g1'
         })
       ],
       editorDrafts: { [fileId]: 'v2' }
     })
 
-    // Save settlement commits one fresh ticket on edit record AND linked private preview record.
-    const beforeSaveOrder = liveEditorBufferRecord(useAppStore.getState(), fileId)!.record.diskOrder
-    const settled = settleEditorRecordAfterWrite(
-      useAppStore,
-      [fileId],
-      useAppStore.getState().openFiles[0],
-      'v2',
-      false
-    )
-    expect(settled.diskOrder).toBeGreaterThan(beforeSaveOrder)
-    const editRec = liveEditorBufferRecord(useAppStore.getState(), fileId)!.record
-    const previewRec = liveEditorBufferRecord(useAppStore.getState(), previewId)!.record
-    expect(editRec.diskOrder).toBe(settled.diskOrder)
-    expect(editRec.committedDiskOrder).toBe(settled.diskOrder)
-    expect(previewRec.diskOrder).toBe(settled.diskOrder)
-    expect(previewRec.committedDiskOrder).toBe(settled.diskOrder)
+    const beforeSave = recOf(fileId).diskOrder
+    const settled = settleEditorRecordAfterWrite(useAppStore, [fileId], tabOf(fileId), 'v2', false)
+    expect(settled.diskOrder).toBeGreaterThan(beforeSave)
+    expect([recOf(fileId).diskOrder, recOf(fileId).committedDiskOrder]).toEqual([
+      settled.diskOrder,
+      settled.diskOrder
+    ])
+    expect([recOf(previewId).diskOrder, recOf(previewId).committedDiskOrder]).toEqual([
+      settled.diskOrder,
+      settled.diskOrder
+    ])
 
-    // Explicit rebaseline commits both orders atomically.
     const rebased = commitEditorDiskBaseline(fileId, getDiskBaselineSignature('v3'))
-    const afterRebase = liveEditorBufferRecord(useAppStore.getState(), fileId)!.record
-    expect(afterRebase.diskOrder).toBe(rebased.diskOrder)
-    expect(afterRebase.committedDiskOrder).toBe(rebased.diskOrder)
+    expect([recOf(fileId).diskOrder, recOf(fileId).committedDiskOrder]).toEqual([
+      rebased.diskOrder,
+      rebased.diskOrder
+    ])
 
-    // Explicit discard invalidates diskOrder (leaving committedDiskOrder alone) before invoking reloadContent.
     useAppStore.getState().markFileDirty(fileId, true)
     useAppStore.getState().setEditorDraft(fileId, 'discard-me')
-    let orderDuringReloadCall = 0
-    let committedDuringReloadCall: number | undefined
+    let atReload: [number, number | undefined] = [0, undefined]
     const reloadContent = vi.fn(() => {
-      const rec = liveEditorBufferRecord(useAppStore.getState(), fileId)!.record
-      orderDuringReloadCall = rec.diskOrder
-      committedDuringReloadCall = rec.committedDiskOrder
+      atReload = [recOf(fileId).diskOrder, recOf(fileId).committedDiskOrder]
     })
-    reloadTabContentFromDisk(useAppStore.getState().openFiles[0], reloadContent)
+    reloadTabContentFromDisk(tabOf(fileId), reloadContent)
     expect(reloadContent).toHaveBeenCalledWith(expect.objectContaining({ id: fileId }), {
       alreadyInvalidated: true
     })
-    expect(orderDuringReloadCall).toBeGreaterThan(rebased.diskOrder)
-    expect(committedDuringReloadCall).toBe(rebased.diskOrder)
+    expect(atReload[0]).toBeGreaterThan(rebased.diskOrder)
+    expect(atReload[1]).toBe(rebased.diskOrder)
 
-    // Existing-tab refresh and preview grant refresh use one fresh ticket for both nonce and record.diskOrder.
-    const scratch: OpenFileApplyScratch = {
+    const scratch = () => ({
       editorItemFileId: '',
       editorItemTargetGroupId: undefined,
       editorItemIsPreview: false,
       refused: false
-    }
-    const s = useAppStore.getState()
-    const applied = applyOpenFileToState(
-      s,
-      { filePath, relativePath: 'notes.md', worktreeId: wt1, mode: 'edit', language: 'markdown' },
-      { forceContentReload: true },
-      scratch
+    })
+    useAppStore.setState(
+      applyOpenFileToState(
+        useAppStore.getState(),
+        baseFile,
+        { forceContentReload: true },
+        scratch()
+      )
     )
-    useAppStore.setState(applied)
-    const refreshedTab = useAppStore.getState().openFiles.find((f) => f.id === fileId)!
-    const refreshedRec = liveEditorBufferRecord(useAppStore.getState(), fileId)!.record
-    expect(refreshedTab.fileContentReloadNonce).toBe(refreshedRec.diskOrder)
-    expect(refreshedRec.diskOrder).toBeGreaterThan(orderDuringReloadCall)
+    expect(tabOf(fileId).fileContentReloadNonce).toBe(recOf(fileId).diskOrder)
+    expect(recOf(fileId).diskOrder).toBeGreaterThan(atReload[0])
+    // Rekeying record identity in the same refresh write keeps fileContentReloadNonce === liveRecord.diskOrder.
+    useAppStore.setState(
+      applyOpenFileToState(
+        useAppStore.getState(),
+        { ...baseFile, externalSshTargetId: 'ssh-1' },
+        { forceContentReload: true },
+        scratch()
+      )
+    )
+    expect(tabOf(fileId).fileContentReloadNonce).toBe(recOf(fileId).diskOrder)
 
-    useAppStore.getState().openMarkdownPreview(
-      {
-        filePath,
-        relativePath: 'notes.md',
-        worktreeId: wt1,
-        language: 'markdown',
-        terminalArtifactGrantId: 'grant-new'
-      },
-      { sourceFileId: fileId }
-    )
-    const refreshedPreview = useAppStore.getState().openFiles.find((f) => f.id === previewId)!
-    const refreshedPreviewRec = liveEditorBufferRecord(useAppStore.getState(), previewId)!.record
-    expect(refreshedPreview.fileContentReloadNonce).toBe(refreshedPreviewRec.diskOrder)
-    expect(refreshedPreviewRec.committedDiskOrder).toBe(settled.diskOrder)
+    useAppStore
+      .getState()
+      .openMarkdownPreview({ ...baseFile, terminalArtifactGrantId: 'g2' }, { sourceFileId: fileId })
+    expect(tabOf(previewId).fileContentReloadNonce).toBe(recOf(previewId).diskOrder)
+    expect(recOf(previewId).committedDiskOrder).toBe(settled.diskOrder)
   })
 
-  it('enforces monotonic pure panel state updates, stale marks, and paired index pruning', () => {
-    const s0 = { byId: {}, orderById: {} }
-    const s1 = applyOrderedFileContent(s0, fileId, { content: 'v2', isBinary: false }, 11)
-    expect(s1.byId[fileId]).toEqual({ content: 'v2', isBinary: false })
-    expect(s1.orderById[fileId]).toBe(11)
-    expect(applyOrderedFileContent(s1, fileId, { content: 'v1', isBinary: false }, 10)).toBe(s1)
-    expect(applyOrderedFileContent(s1, fileId, { content: 'v2', isBinary: false }, 11)).toBe(s1)
-    expect(
-      applyOrderedFileContent(
-        s1,
-        fileId,
-        { content: 'dirty', isBinary: false },
-        12,
-        'fill-missing-or-stale'
-      )
-    ).toBe(s1)
-    const sStale = markFileContentsStaleAtOrder(s1, [fileId, 'empty-id'], 14)
+  it('enforces monotonic stale/saved state updates and paired index pruning', () => {
+    const sStale = markFileContentsStaleAtOrder(
+      { byId: { [fileId]: { content: 'v2', isBinary: false } }, orderById: { [fileId]: 11 } },
+      [fileId, 'empty-id'],
+      14
+    )
+    const sStale2 = markFileContentsStaleAtOrder(sStale, [fileId], 16)
+    const sSaved = applySavedEditorTextToState(sStale2, [fileId], [], 'v3', 17)
     expect(sStale.byId[fileId]?.isStale).toBe(true)
     expect(sStale.byId['empty-id']).toBeUndefined()
-    const sSaved = applySavedEditorTextToState(sStale, [fileId], [], 'v3', 15)
-    expect(sSaved).toEqual({
-      byId: { [fileId]: { content: 'v3', isBinary: false } },
-      orderById: { [fileId]: 15 }
-    })
+    expect(sStale2.byId).toBe(sStale.byId)
+    expect(sStale2.orderById[fileId]).toBe(16)
+    expect(applySavedEditorTextToState(sStale2, [fileId], [], 'old', 15)).toBe(sStale2)
+    expect(sSaved.byId[fileId]?.content).toBe('v3')
+    expect(sSaved.orderById[fileId]).toBe(17)
     expect(pruneClosedFileContentState(sSaved, new Map())).toEqual({ byId: {}, orderById: {} })
     expect(invalidateEditorBufferRecordForFile(useAppStore.getState(), 'missing')).toBeUndefined()
   })

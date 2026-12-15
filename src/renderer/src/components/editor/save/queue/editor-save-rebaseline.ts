@@ -130,10 +130,10 @@ export function settleEditorRecordAfterWrite(
         }
       }
       if (original) {
-        for (const id of viewIds) {
-          settledSourceIds.add(id)
-        }
+        viewIds.forEach((id) => settledSourceIds.add(id))
       }
+      const orderPatch =
+        settleOrder !== undefined ? { diskOrder: settleOrder, committedDiskOrder: settleOrder } : {}
       next = {
         ...next,
         ...writeEditorBuffer(next, file.id, {
@@ -141,24 +141,20 @@ export function settleEditorRecordAfterWrite(
           lastKnownDiskSignature: signature,
           externalMutation:
             !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation,
-          ...(settleOrder !== undefined
-            ? { diskOrder: settleOrder, committedDiskOrder: settleOrder }
-            : {})
+          ...orderPatch
         }),
         editorDrafts
       }
     }
     if (!discarded && settledSourceIds.size > 0 && settleOrder !== undefined) {
       for (const file of next.openFiles) {
+        const recordId = editorBufferIdOfView(next, file.id)
         if (
           file.mode !== 'markdown-preview' ||
           !file.markdownPreviewSourceFileId ||
-          !settledSourceIds.has(file.markdownPreviewSourceFileId)
+          !settledSourceIds.has(file.markdownPreviewSourceFileId) ||
+          seen.has(recordId)
         ) {
-          continue
-        }
-        const recordId = editorBufferIdOfView(next, file.id)
-        if (seen.has(recordId)) {
           continue
         }
         seen.add(recordId)

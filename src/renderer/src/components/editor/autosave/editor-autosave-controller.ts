@@ -169,12 +169,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   // Store writes are frequent; scan only when autosave inputs change.
   let previousAutosaveInputs = getAutosaveSubscriberInputs(store.getState())
-  let previousOpenFiles = store.getState().openFiles
   const unsubscribe = store.subscribe(() => {
-    const current = store.getState()
-    watchTextAdmission.onStoreChange(previousOpenFiles)
-    previousOpenFiles = current.openFiles
-    const nextAutosaveInputs = getAutosaveSubscriberInputs(current)
+    const nextAutosaveInputs = getAutosaveSubscriberInputs(store.getState())
     if (autosaveSubscriberInputsEqual(previousAutosaveInputs, nextAutosaveInputs)) {
       return
     }

@@ -15,6 +15,7 @@ import {
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
 import type { FileContent, FileContentPanelState } from '../../loading/editor-panel-content-types'
+import { pruneClosedRecordEntries } from '../../loading/editor-panel-content-cache'
 import { getModelText, replaceModelText } from './monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
@@ -66,26 +67,16 @@ function savedEditorText(
   return loaded.isStale ? { ...loaded, content, isStale: undefined } : { ...loaded, content }
 }
 
-/** Pure ordered panel state update: older writes cannot undo newer ones and duplicate tickets are idempotent. */
-export function applyOrderedFileContent(
-  state: FileContentPanelState,
-  fileId: string,
-  content: FileContent,
-  order: number,
-  mode: 'replace' | 'fill-missing-or-stale' = 'replace'
-): FileContentPanelState {
-  const existing = state.byId[fileId]
-  if (
-    (mode === 'fill-missing-or-stale' && existing && existing.isStale !== true) ||
-    (state.orderById[fileId] !== undefined && state.orderById[fileId] >= order)
-  ) {
-    return state
+function withOrder(
+  base: Record<string, number>,
+  current: Record<string, number>,
+  id: string,
+  order: number | undefined
+): Record<string, number> {
+  if (order === undefined || current[id] === order) {
+    return current
   }
-  const fresh = content.isStale ? { ...content, isStale: undefined } : content
-  return {
-    byId: { ...state.byId, [fileId]: fresh },
-    orderById: { ...state.orderById, [fileId]: order }
-  }
+  return { ...(current === base ? base : current), [id]: order }
 }
 
 export function markFileContentsStaleAtOrder(
@@ -93,45 +84,30 @@ export function markFileContentsStaleAtOrder(
   fileIds: readonly string[],
   order?: number
 ): FileContentPanelState {
-  let byId = state.byId
-  let orderById = state.orderById
+  let { byId, orderById } = state
   for (const id of fileIds) {
     const existing = byId[id]
     if (!existing || (order !== undefined && (orderById[id] ?? 0) >= order)) {
       continue
     }
     if (existing.isStale !== true) {
-      byId = byId === state.byId ? { ...state.byId } : byId
-      byId[id] = { ...existing, isStale: true }
+      byId =
+        byId === state.byId
+          ? { ...state.byId, [id]: { ...existing, isStale: true } }
+          : { ...byId, [id]: { ...existing, isStale: true } }
     }
-    if (order !== undefined) {
-      orderById = orderById === state.orderById ? { ...state.orderById } : orderById
-      orderById[id] = order
-    }
+    orderById = withOrder(state.orderById, orderById, id, order)
   }
   return byId === state.byId && orderById === state.orderById ? state : { byId, orderById }
 }
 
 export function pruneClosedFileContentState(
   state: FileContentPanelState,
-  allowedKeys: ReadonlyMap<string, OpenFile>
+  allowed: ReadonlyMap<string, OpenFile>
 ): FileContentPanelState {
-  const keys = Object.keys(state.byId)
-  if (
-    keys.every((key) => allowedKeys.has(key)) &&
-    Object.keys(state.orderById).every((key) => allowedKeys.has(key))
-  ) {
-    return state
-  }
-  const byId: Record<string, FileContent> = {}
-  const orderById: Record<string, number> = {}
-  for (const key of keys) {
-    if (allowedKeys.has(key)) {
-      byId[key] = state.byId[key]
-      orderById[key] = state.orderById[key] ?? 0
-    }
-  }
-  return { byId, orderById }
+  const byId = pruneClosedRecordEntries(state.byId, allowed)
+  const orderById = pruneClosedRecordEntries(state.orderById, allowed)
+  return byId === state.byId && orderById === state.orderById ? state : { byId, orderById }
 }
 
 export function applySavedEditorTextToState(
@@ -141,37 +117,24 @@ export function applySavedEditorTextToState(
   content: string,
   order: number | undefined
 ): FileContentPanelState {
-  let byId = state.byId
-  let orderById = state.orderById
+  let { byId, orderById } = state
   const directSet = new Set(directFileIds)
-  const canApply = (id: string): boolean => order === undefined || (orderById[id] ?? 0) < order
-  for (const id of directSet) {
-    if (!canApply(id)) {
+  for (const id of new Set([...directFileIds, ...recordViewIds])) {
+    if (order !== undefined && (orderById[id] ?? 0) >= order) {
       continue
     }
-    byId = byId === state.byId ? { ...state.byId } : byId
-    byId[id] = { content, isBinary: false }
-    if (order !== undefined) {
-      orderById = orderById === state.orderById ? { ...state.orderById } : orderById
-      orderById[id] = order
-    }
-  }
-  for (const id of recordViewIds) {
-    if (directSet.has(id) || !canApply(id)) {
+    const existing = byId[id]
+    const nextEntry = directSet.has(id)
+      ? (savedEditorText(existing, content) ?? { content, isBinary: false })
+      : savedEditorText(existing, content)
+    if (!nextEntry) {
       continue
     }
-    const saved = savedEditorText(byId[id], content)
-    if (!saved) {
-      continue
-    }
-    if (saved !== byId[id]) {
+    if (nextEntry !== existing) {
       byId = byId === state.byId ? { ...state.byId } : byId
-      byId[id] = saved
+      byId[id] = nextEntry
     }
-    if (order !== undefined) {
-      orderById = orderById === state.orderById ? { ...state.orderById } : orderById
-      orderById[id] = order
-    }
+    orderById = withOrder(state.orderById, orderById, id, order)
   }
   return byId === state.byId && orderById === state.orderById ? state : { byId, orderById }
 }
@@ -185,22 +148,16 @@ export function applyStaleSiblingToState(
   if (order !== undefined && (state.orderById[fileId] ?? 0) >= order) {
     return state
   }
-  const nextById = updateStaleEditorText(state.byId, fileId, savedContent)
-  if (!(fileId in nextById)) {
+  const byId = updateStaleEditorText(state.byId, fileId, savedContent)
+  if (!(fileId in byId)) {
     if (!(fileId in state.byId) && !(fileId in state.orderById)) {
       return state
     }
-    const orderById = { ...state.orderById }
-    delete orderById[fileId]
-    return { byId: nextById, orderById }
+    const { [fileId]: _drop, ...orderById } = state.orderById
+    return { byId, orderById }
   }
-  if (nextById === state.byId && order === undefined) {
-    return state
-  }
-  return {
-    byId: nextById,
-    orderById: order !== undefined ? { ...state.orderById, [fileId]: order } : state.orderById
-  }
+  const orderById = withOrder(state.orderById, state.orderById, fileId, order)
+  return byId === state.byId && orderById === state.orderById ? state : { byId, orderById }
 }
 
 /** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */

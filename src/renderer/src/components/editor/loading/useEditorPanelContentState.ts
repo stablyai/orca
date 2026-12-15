@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type SetStateAction
 } from 'react'
@@ -59,15 +60,37 @@ export function useEditorPanelContentState({
   gitStatusEntries,
   editorViewMode
 }: UseEditorPanelContentStateParams): UseEditorPanelContentStateResult {
-  const [fileContentState, setFileContentState] = useState<FileContentPanelState>(() => {
-    const byId = seedCachedFileContents(openFiles)
-    const orderById: Record<string, number> = {}
-    for (const id of Object.keys(byId)) {
-      orderById[id] = 0
+  const fileContentStoreRef = useRef<{
+    state: FileContentPanelState
+    listeners: Set<() => void>
+  } | null>(null)
+  fileContentStoreRef.current ??= {
+    state: { byId: seedCachedFileContents(openFiles), orderById: {} },
+    listeners: new Set()
+  }
+  const subscribeFileContents = useCallback((listener: () => void) => {
+    fileContentStoreRef.current!.listeners.add(listener)
+    return () => {
+      fileContentStoreRef.current!.listeners.delete(listener)
     }
-    return { byId, orderById }
-  })
-  const fileContents = fileContentState.byId
+  }, [])
+  const getFileContents = useCallback(() => fileContentStoreRef.current!.state.byId, [])
+  const fileContents = useSyncExternalStore(subscribeFileContents, getFileContents, getFileContents)
+  const setFileContentState = useCallback<Dispatch<SetStateAction<FileContentPanelState>>>(
+    (update) => {
+      const store = fileContentStoreRef.current!
+      const prev = store.state
+      const next = typeof update === 'function' ? update(prev) : update
+      if (next === prev) {
+        return
+      }
+      store.state = next
+      if (next.byId !== prev.byId) {
+        store.listeners.forEach((listener) => listener())
+      }
+    },
+    []
+  )
   const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>(() =>
     seedCachedDiffContents(openFiles)
   )
@@ -105,18 +128,18 @@ export function useEditorPanelContentState({
   const setFileContents = useCallback<Dispatch<SetStateAction<Record<string, FileContent>>>>(
     (update) => {
       setFileContentState((prev) => {
-        const nextById = typeof update === 'function' ? update(prev.byId) : update
-        if (nextById === prev.byId) {
+        const byId = typeof update === 'function' ? update(prev.byId) : update
+        if (byId === prev.byId) {
           return prev
         }
-        const nextOrderById: Record<string, number> = {}
-        for (const id of Object.keys(nextById)) {
-          nextOrderById[id] = prev.orderById[id] ?? 0
-        }
-        return { byId: nextById, orderById: nextOrderById }
+        const entries = Object.entries(prev.orderById)
+        const orderById = entries.every(([id]) => Object.hasOwn(byId, id))
+          ? prev.orderById
+          : Object.fromEntries(entries.filter(([id]) => Object.hasOwn(byId, id)))
+        return { byId, orderById }
       })
     },
-    []
+    [setFileContentState]
   )
 
   const invalidateFileContent = useCallback(
@@ -130,7 +153,7 @@ export function useEditorPanelContentState({
         markFileContentsStaleAtOrder(prev, uniqueIds, invalidationOrder)
       )
     },
-    []
+    [setFileContentState]
   )
 
   const invalidateDiffContent = useCallback((fileIds: string[]): void => {
@@ -253,6 +276,8 @@ export function useEditorPanelContentState({
 
   useEditorPanelExternalContentEvents({
     activeContentFileIdRef,
+    fileContentStoreRef,
+    fileReadGenerationRef,
     invalidateDiffContent,
     invalidateFileContent,
     isVisibleRef,
