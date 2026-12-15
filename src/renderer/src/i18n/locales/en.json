@@ -30476,6 +30476,14 @@
       "missingOnServer": "The saved device is no longer on {{host}}. Choose another device.",
       "firstUseOnServer": "Choose your first device. Orca will remember successful selections on {{host}}."
     },
+    "clipboard": {
+      "label": "Copy from Android to this computer",
+      "description": "Text you copy on an Android device open in Orca goes to this computer's clipboard. Android shows its clipboard notice for each copy. Turning this on applies to devices opened afterwards.",
+      "searchDescription": "Put text copied on an Android device on this computer's clipboard.",
+      "keywordClipboard": "clipboard",
+      "keywordCopy": "copy",
+      "keywordAndroid": "android"
+    },
     "errors": {
       "disabled": "Mobile Emulator is disabled in Settings.",
       "notAvailable": "Mobile Emulator is not available.",
