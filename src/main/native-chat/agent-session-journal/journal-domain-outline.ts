@@ -21,6 +21,11 @@ export type JournalOutlineCache = {
   json: string
 }
 
+/** Bump whenever the outline's projection changes. Older builds serve a stamped outline as is. */
+const OUTLINE_CACHE_VERSION = 2
+
+type CachedOutline = AgentSessionConversationOutline & { cacheVersion?: number }
+
 /** Cold reads reconstruct compact facts; ordinary writes never regroup the chat. */
 export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: number) {
   const { db, prefix } = scope
@@ -37,7 +42,11 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     .get(...prefix, sequence, revision, budgetBytes)
   if (stored) {
     try {
-      return { outline: scope.decode<AgentSessionConversationOutline>(stored.outline_json) }
+      const { cacheVersion, ...outline } = scope.decode<CachedOutline>(stored.outline_json)
+      // An outline an earlier build cached is rebuilt, so a projection change reaches saved chats.
+      if (cacheVersion === OUTLINE_CACHE_VERSION) {
+        return { outline }
+      }
     } catch {
       // A damaged cache can be reconstructed from the current compact source.
     }
@@ -72,7 +81,10 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       sequence,
       revision,
       budgetBytes,
-      json: JSON.stringify(outline)
+      json: JSON.stringify({
+        ...outline,
+        cacheVersion: OUTLINE_CACHE_VERSION
+      } satisfies CachedOutline)
     } satisfies JournalOutlineCache
   }
 }
