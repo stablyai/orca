@@ -5,7 +5,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
 
-type InitialQueryActivity = {
+type QueryActivity = {
   isFetchedAfterMount: boolean
   isFetching: boolean
   isPending: boolean
@@ -25,44 +25,32 @@ export function useHostCatalogDiscovery(
   subscribed: boolean,
   relays: boolean,
   refreshing: boolean,
-  catalog: InitialQueryActivity,
-  servers: InitialQueryActivity
+  catalog: QueryActivity,
+  servers: QueryActivity
 ) {
   const { client, connState, hostId, hostCapabilities, hostStatusPending = false } = args
   const connected = connState === 'connected'
-  const announcesHosts = hostCapabilities.includes(
-    MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
-  )
-  const listedRelayHosts = useRelayHosts(
-    subscribed && relays && announcesHosts ? client : null,
-    hostCapabilities
-  )
-  const serversSettledAt = Math.max(servers.dataUpdatedAt, servers.errorUpdatedAt)
-  const [relayScope, setRelayScope] = useState(() => ({
-    hostId,
-    client,
-    connected,
-    relays,
-    baselineSettledAt: serversSettledAt
-  }))
+  const announces = hostCapabilities.includes(MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY)
+  const listed = useRelayHosts(subscribed && relays && announces ? client : null, hostCapabilities)
+  const settledAt = Math.max(servers.dataUpdatedAt, servers.errorUpdatedAt)
+  const [scope, setScope] = useState(() => ({ hostId, client, connected, relays, settledAt }))
   if (
-    relayScope.hostId !== hostId ||
-    relayScope.client !== client ||
-    relayScope.connected !== connected ||
-    relayScope.relays !== relays
+    scope.hostId !== hostId ||
+    scope.client !== client ||
+    scope.connected !== connected ||
+    scope.relays !== relays
   ) {
-    setRelayScope({ hostId, client, connected, relays, baselineSettledAt: serversSettledAt })
+    setScope({ hostId, client, connected, relays, settledAt })
   }
   // Older desktops omit push announcements; read the already-populated feed snapshot on workspace query completion.
   const relayHostsSnapshot: readonly MobileRelayHost[] | null =
-    relays && client ? (listedRelayHosts ?? relayHostsFeed(client).getSnapshot()) : null
+    relays && client ? (listed ?? relayHostsFeed(client).getSnapshot()) : null
   const serversSettled =
-    servers.isFetchedAfterMount &&
-    (relayScope.baselineSettledAt === 0 || serversSettledAt !== relayScope.baselineSettledAt)
+    servers.isFetchedAfterMount && (scope.settledAt === 0 || settledAt !== scope.settledAt)
   const active = connected && subscribed && !!hostId && client !== null
   const initialCatalogPending =
     active && !catalog.isFetchedAfterMount && (catalog.isFetching || catalog.isPending)
-  const serversInitialPending =
+  const serversPending =
     active &&
     relays &&
     !serversSettled &&
@@ -70,9 +58,7 @@ export function useHostCatalogDiscovery(
     (relayHostsSnapshot === null || relayHostsSnapshot.length > 0)
   const relayDiscoveryPending =
     active &&
-    (hostStatusPending ||
-      serversInitialPending ||
-      (relays && refreshing && relayHostsSnapshot === null))
+    (hostStatusPending || serversPending || (relays && refreshing && relayHostsSnapshot === null))
   const relayDiscoveryFailed =
     active && relays && !relayDiscoveryPending && relayHostsSnapshot === null && serversSettled
 

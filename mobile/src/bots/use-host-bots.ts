@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -26,6 +23,7 @@ import {
 } from './host-bot-first-reads'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
+const NO_SERVER_HOSTS: readonly MobileRelayHost[] = []
 const NO_OUTCOMES: ReadonlyMap<string, HostBotFirstReadOutcome> = new Map()
 const NO_KEYS: ReadonlySet<string> = new Set()
 
@@ -94,11 +92,12 @@ export function useHostBots(args: {
   const [groupsUnread, setGroupsUnread] = useState(false)
   const [groupsRetry, setGroupsRetry] = useState(0)
   const reads = useRef<BotListingReads | null>(null)
-  const effectiveServerHosts =
-    confirmedServerHosts !== undefined && confirmedServerHosts !== null
-      ? confirmedServerHosts
-      : serverHosts
-  const readyServers = effectiveServerHosts.filter((host) => host.relay === 'ready')
+  const hydrationServerHosts = confirmedServerHosts ?? serverHosts
+  // Launch live server bot reads only from confirmed relay hosts when discovery is active,
+  // avoiding doomed retries against stale persisted servers when relay discovery fails.
+  const targetServerHosts =
+    confirmedServerHosts === undefined ? serverHosts : (confirmedServerHosts ?? NO_SERVER_HOSTS)
+  const readyServers = targetServerHosts.filter((host) => host.relay === 'ready')
   const serversKey = readyServers
     .map((host) => `${host.hostId}\n${host.label}\n${host.installationId ?? ''}`)
     .join('\n')
@@ -170,34 +169,6 @@ export function useHostBots(args: {
     }
   }
 
-  const [handledRefreshGen, setHandledRefreshGen] = useState(refreshGeneration)
-  const [retryRequest, setRetryRequest] = useState<{
-    generation: number
-    hostIds: readonly ExecutionHostId[]
-  } | null>(null)
-  if (refreshGeneration !== handledRefreshGen) {
-    setHandledRefreshGen(refreshGeneration)
-    if (pairedHostId && connected && !paused) {
-      const failedTargets = allTargets.filter(
-        (target) =>
-          firstOutcomes.get(
-            firstReadOutcomeKey(pairedHostId, target.hostId, target.installationId)
-          ) === 'failed'
-      )
-      if (failedTargets.length > 0) {
-        const next = new Map(firstOutcomes)
-        for (const target of failedTargets) {
-          next.delete(firstReadOutcomeKey(pairedHostId, target.hostId, target.installationId))
-        }
-        setFirstOutcomes(next)
-        setRetryRequest({
-          generation: refreshGeneration,
-          hostIds: failedTargets.map((target) => target.hostId)
-        })
-      }
-    }
-  }
-
   const firstOutcomesRef = useRef(firstOutcomes)
   const activeOutcomeKeysRef = useRef(activeOutcomeKeys)
   useEffect(() => {
@@ -235,11 +206,27 @@ export function useHostBots(args: {
     reads.current?.read()
   }, [allTargets, rowsKey, changeKey])
 
+  const lastRefreshGeneration = useRef(refreshGeneration)
   useEffect(() => {
-    if (retryRequest) {
-      reads.current?.read(retryRequest.hostIds)
+    if (lastRefreshGeneration.current === refreshGeneration) {
+      return
     }
-  }, [retryRequest])
+    lastRefreshGeneration.current = refreshGeneration
+    if (!pairedHostId || !connected || paused) {
+      return
+    }
+    const retryHostIds = allTargets
+      .filter((target) => {
+        const outcome = firstOutcomesRef.current.get(
+          firstReadOutcomeKey(pairedHostId, target.hostId, target.installationId)
+        )
+        return outcome === 'failed' || outcome === 'retrying'
+      })
+      .map((target) => target.hostId)
+    if (retryHostIds.length > 0) {
+      reads.current?.retry(retryHostIds)
+    }
+  }, [refreshGeneration, pairedHostId, connected, paused, allTargets])
 
   const readPairedChange = useRef({
     change: pairedChangeKey,
@@ -276,7 +263,7 @@ export function useHostBots(args: {
 
   const hydratedServerIds = useKeptServerBotListings({
     pairedHostId,
-    serverHosts: effectiveServerHosts,
+    serverHosts: hydrationServerHosts,
     listings,
     setListings
   })

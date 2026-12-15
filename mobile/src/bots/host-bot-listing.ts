@@ -172,36 +172,29 @@ export function hostBotUnreachableLine(
 }
 
 export type ShownHostBotListingsOptions = {
-  /** Current connection's confirmed relay hosts snapshot; null until discovery confirms. */
   confirmedServerHosts?: readonly MobileRelayHost[] | null
-  /** Servers whose kept disk cache hydration has settled for the current paired host. */
   hydratedServerIds?: ReadonlySet<ExecutionHostId>
-  /** Hosts whose first live listing read failed and exhausted bounded retries. */
   failedHostIds?: ReadonlySet<ExecutionHostId>
-  /** Paired computer's display label, used when its first read fails with no stored listing. */
   localHostLabel?: string
 }
 
 function serverUnreachableReason(host: MobileRelayHost): HostBotUnreachableReason {
-  const desktopReach = serverHostDesktopReach(host)
-  if (desktopReach === 'stopped') {
+  const reach = serverHostDesktopReach(host)
+  if (reach === 'stopped') {
     return 'wsl-stopped'
   }
-  if (desktopReach === 'unavailable') {
+  if (reach === 'unavailable') {
     return 'wsl-unavailable'
   }
   if (host.health === 'blocked') {
     return 'blocked'
   }
-  if (
-    host.health === 'connecting' ||
+  return host.health === 'connecting' ||
     host.health === 'provisioning' ||
     host.health === 'waking' ||
     host.health === 'available'
-  ) {
-    return 'waiting'
-  }
-  return 'disconnected'
+    ? 'waiting'
+    : 'disconnected'
 }
 
 /** What the list shows of each host's last read: this computer first, then each server in the

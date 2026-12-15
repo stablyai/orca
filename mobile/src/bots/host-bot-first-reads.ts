@@ -15,22 +15,19 @@ import {
 } from './host-bot-listing-read'
 
 export type HostBotFirstReadOutcome = 'retrying' | 'failed' | 'answered'
-
 export type BotListingReads = {
   read: (hostIds?: readonly ExecutionHostId[], facts?: ListingFacts) => void
+  retry: (hostIds: readonly ExecutionHostId[]) => void
   readUnreadGroups: () => void
   stop: () => void
 }
-
 const NO_HOST_IDS: ReadonlySet<ExecutionHostId> = new Set()
 
-export function firstReadOutcomeKey(
+export const firstReadOutcomeKey = (
   pairedHostId: string,
   hostId: ExecutionHostId,
   installationId?: string
-): string {
-  return `${pairedHostId}\n${hostId}\n${installationId ?? ''}`
-}
+): string => `${pairedHostId}\n${hostId}\n${installationId ?? ''}`
 
 export function retainFirstReadOutcomes(
   previous: ReadonlyMap<string, HostBotFirstReadOutcome>,
@@ -39,16 +36,13 @@ export function retainFirstReadOutcomes(
   if (previous.size === 0) {
     return previous
   }
-  let changed = false
   const next = new Map<string, HostBotFirstReadOutcome>()
   for (const [key, outcome] of previous) {
     if (activeKeys.has(key)) {
       next.set(key, outcome)
-    } else {
-      changed = true
     }
   }
-  return changed ? next : previous
+  return next.size === previous.size ? previous : next
 }
 
 export function withFirstReadOutcome(
@@ -61,9 +55,7 @@ export function withFirstReadOutcome(
   if (current === 'answered' || current === outcome) {
     return previous
   }
-  const next = new Map(previous)
-  next.set(key, outcome)
-  return next
+  return new Map(previous).set(key, outcome)
 }
 
 export function summarizeFirstReadProgress(args: {
@@ -190,8 +182,21 @@ export function startBotListingReads(args: {
       }
     }
   }
+  const retry = (hostIds: readonly ExecutionHostId[]): void => {
+    for (const host of hosts) {
+      if (!hostIds.includes(host.hostId)) {
+        continue
+      }
+      const outcomeKey = firstReadOutcomeKey(pairedHostId, host.hostId, host.installationId)
+      if (!answeredKeys.has(outcomeKey) && !isAnswered(outcomeKey)) {
+        onOutcome(outcomeKey, 'retrying')
+      }
+      void readHost(host, ALL_FACTS)
+    }
+  }
   return {
     read,
+    retry,
     readUnreadGroups: () => read([...groupsUnread]),
     stop: () => {
       stopped = true

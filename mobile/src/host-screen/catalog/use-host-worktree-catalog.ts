@@ -139,6 +139,7 @@ export function useHostWorktreeCatalog(args: {
   )
   const [refreshing, setRefreshing] = useState(false)
   const discovery = useHostCatalogDiscovery(args, subscribed, relays, refreshing, catalog, servers)
+  const { relayHostsSnapshot } = discovery
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
@@ -239,7 +240,7 @@ export function useHostWorktreeCatalog(args: {
       setServerWorkspaces(NO_SERVER_WORKSPACES)
     }
     // An unchanged reply keeps its reference, but still confirms which slept rows woke.
-  }, [client, discovery, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
+  }, [client, relayHostsSnapshot, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
 
   const fetchWorktrees = useCallback(
     async (options: { allowDuringModal?: boolean } = {}) => {

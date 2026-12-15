@@ -1,5 +1,5 @@
 import { useRef, type RefObject } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type {
@@ -62,7 +62,13 @@ export function MobileBotsSectionHeader({
     reducedMotion ? (
       <Text style={styles.loadingLabel}>{t('bots.section.loadingShort', 'Loading…')}</Text>
     ) : (
-      <ActivityIndicator size="small" color={colors.textMuted} />
+      <View style={styles.spinnerSlot}>
+        <ActivityIndicator
+          size={Platform.OS === 'ios' ? 'small' : HEADER_ICON_SIZE}
+          color={colors.textMuted}
+          style={Platform.OS === 'ios' ? styles.iosSpinner : undefined}
+        />
+      </View>
     )
   ) : null
   const trailing =
@@ -72,7 +78,8 @@ export function MobileBotsSectionHeader({
         {mark}
       </>
     ) : undefined
-  // Outside the header's toggle, so VoiceOver reaches it as its own button.
+  // Outside the header's toggle, so VoiceOver reaches it as its own button. While loading with
+  // hidden controls, reserve their exact width so the spinner stays in one fixed horizontal slot.
   const action = onNew ? (
     <Pressable
       ref={addRef}
@@ -81,8 +88,14 @@ export function MobileBotsSectionHeader({
       accessibilityLabel={t('bots.new.title', 'New bot')}
       style={({ pressed }) => [styles.add, pressed && pressedStyle]}
     >
-      <Plus size={16} color={colors.textSecondary} />
+      <Plus size={HEADER_ICON_SIZE} color={colors.textSecondary} />
     </Pressable>
+  ) : loading ? (
+    <View
+      style={canCollapse ? styles.reservedAdd : styles.reservedControls}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    />
   ) : undefined
   const summaryLabel = t(
     'bots.section.summary',
@@ -218,12 +231,16 @@ export function MobileBotsPausedHeader({
 }
 
 const PAUSED_FACE = 18
+const HEADER_ICON_SIZE = 16
+const CHEVRON_SIZE = 15
 
 // Where a bot row's name starts: its padding, the 32 pt picture and its gap.
 const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
 const ADD_TARGET = 44
 const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
+const ADD_SLOT_WIDTH = ADD_TARGET - spacing.sm * 2
+const RESERVED_CONTROLS_WIDTH = ADD_SLOT_WIDTH + spacing.xsm + CHEVRON_SIZE
 
 const stylesSheet = themedStyleSheet((colors) => ({
   // Pulled in at the sides, so the drawn "+" sits 12 pt from the chevron.
@@ -235,6 +252,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  reservedAdd: { width: ADD_SLOT_WIDTH, height: HEADER_ICON_SIZE },
+  reservedControls: { width: RESERVED_CONTROLS_WIDTH, height: HEADER_ICON_SIZE },
+  spinnerSlot: {
+    width: HEADER_ICON_SIZE,
+    height: HEADER_ICON_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  iosSpinner: { transform: [{ scale: 0.8 }] },
   end: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
