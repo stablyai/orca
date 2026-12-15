@@ -108,9 +108,10 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
     return false
   }
   if (active) {
+    // Ahead of everything queued, restored saved messages included: it left before any of them.
     returnMobileNativeChatOfflineSend(scope, {
       id,
-      seq: -1,
+      seq: Number.NEGATIVE_INFINITY,
       text,
       skills,
       skillOrigin: null,
@@ -174,18 +175,22 @@ export function restoreMobileNativeChatOfflineSends(
   scope: string,
   saved: readonly MobileNativeChatSavedQueuedSend[]
 ): void {
-  write(scope, (current) =>
-    current.length > 0 || saved.length === 0
-      ? current
-      : saved.map((send) => ({
-          ...send,
-          images: restoredImages(send.images),
-          files: restoredFiles(send.files),
-          id: createUuidV4(),
-          seq: nextSeq++,
-          paused: 'closed'
-        }))
-  )
+  write(scope, (current) => {
+    if (saved.length === 0) {
+      return current
+    }
+    // Sent before anything queued while they loaded, so they go first.
+    const first = Math.min(nextSeq, ...current.map((send) => send.seq).filter(Number.isFinite))
+    const restored = saved.map((send, index) => ({
+      ...send,
+      images: restoredImages(send.images),
+      files: restoredFiles(send.files),
+      id: createUuidV4(),
+      seq: first - saved.length + index,
+      paused: 'closed' as const
+    }))
+    return [...current, ...restored].sort((a, b) => a.seq - b.seq)
+  })
 }
 
 /** A closed tab's queue goes with it, as its draft does. */
