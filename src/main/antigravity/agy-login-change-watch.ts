@@ -218,8 +218,8 @@ function rewatch(store: AgyLoginStore, home: string, watcher: DirectoryEntryWatc
   }
   watcher.close()
   watchers.delete(store.dir)
-  void attach(store, home)
-  changed(store)
+  const at = generation
+  void attach(store, home).then(() => at === generation && changed(store))
 }
 
 function watchFolder(store: AgyLoginStore, home: string, target: string): DirectoryEntryWatch {
@@ -251,8 +251,7 @@ function watchFolder(store: AgyLoginStore, home: string, target: string): Direct
       setTimeout(
         () => {
           if (at === generation && !watchers.has(dir) && attaching.get(dir) !== generation) {
-            void attach(store, home)
-            changed(store)
+            void attach(store, home).then(() => at === generation && changed(store))
           }
         },
         Math.min(REWATCH_MS * 2 ** (failures - 1), MAX_REWATCH_MS)
@@ -279,17 +278,15 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
   const at = generation
   const watchSignal = generationAbort.signal
   activeStores = stores
-  const setups = [
-    watching,
-    unifiedFlag.attachAgyUnifiedFlagWatch(home, () => stores.forEach(changed))
-  ]
+  const flagWatch = unifiedFlag.attachAgyUnifiedFlagWatch(home, () => stores.forEach(changed))
+  const setups = [watching, flagWatch]
   const newlyAttached = new Set<string>()
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
       newlyAttached.add(store.dir)
-      // Read once the watch is live, so a write in between is in the read or the watch.
+      // Read once both watches are live, so a write or flag move in between is in the read or a watch.
       setups.push(
-        attach(store, home)
+        Promise.all([attach(store, home), flagWatch])
           .then(() => readAgyLoginStoreSnapshot(store, { signal: watchSignal }))
           .then((contents) => {
             if (at === generation && !seen.has(store.dir)) {
