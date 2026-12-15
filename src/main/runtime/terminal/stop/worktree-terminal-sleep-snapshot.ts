@@ -1,5 +1,9 @@
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type {
+  HostScopedWorktreeKey,
+  HostWorktreeTarget
+} from '../../../../shared/worktree/host-qualified-identity'
 import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { PtyList } from '../records/runtime-terminal-state-records'
 import { hostSleepKey, listSleepWorkspaceId } from './worktree-terminal-sleep-key'
@@ -65,17 +69,41 @@ export abstract class OrcaRuntimeWithTerminalSleepSnapshot extends OrcaRuntimeWi
       release()
       throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
     }
-    if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
-      this.terminalSleepStateByHostWorktree.delete(key)
-      this.emitClientEvent({
-        type: 'worktreeTerminalSleepState',
-        worktreeId: sleepState.worktreeId,
-        generation: sleepState.generation,
-        phase: 'woken',
-        ptyIds: sleepState.ptyIds,
-        terminalHandles: sleepState.terminalHandles
-      })
+    this.wakeCommittedWorktreeTerminalSleep(key)
+    return release
+  }
+
+  /** A structured chat's shared lease wakes its host's committed sleep hold before the chat starts. */
+  async acquireWorktreeChatLease(
+    workspaceId: string,
+    hostId: ExecutionHostId
+  ): Promise<() => void> {
+    if (!workspaceId) {
+      return () => {}
+    }
+    const release = await this.acquireWorktreeTerminalMutation(workspaceId, 'shared')
+    try {
+      this.wakeCommittedWorktreeTerminalSleep(hostSleepKey(hostId, workspaceId))
+    } catch (error) {
+      release()
+      throw error
     }
     return release
+  }
+
+  private wakeCommittedWorktreeTerminalSleep(key: HostScopedWorktreeKey): void {
+    const sleepState = this.terminalSleepStateByHostWorktree.get(key)
+    if (sleepState?.phase !== 'sleeping' && sleepState?.phase !== 'partial') {
+      return
+    }
+    this.terminalSleepStateByHostWorktree.delete(key)
+    this.emitClientEvent({
+      type: 'worktreeTerminalSleepState',
+      worktreeId: sleepState.worktreeId,
+      generation: sleepState.generation,
+      phase: 'woken',
+      ptyIds: sleepState.ptyIds,
+      terminalHandles: sleepState.terminalHandles
+    })
   }
 }
