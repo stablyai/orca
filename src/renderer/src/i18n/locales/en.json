@@ -24001,6 +24001,10 @@
         "unreported": "Context usage is not available for this session."
       },
       "agentMessage": {
+        "automationsSender": "Automations",
+        "itemsSender": "Items",
+        "backgroundTasksSender": "Background tasks",
+        "sideChatSender": "Side chat",
         "unnamedSender": "an agent",
         "goToAgent": "Go to agent",
         "senderReplaced": "{{name}} is no longer running in its terminal; another agent is running there now. Open that terminal from the sidebar if you need it.",

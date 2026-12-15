@@ -23807,6 +23807,10 @@
         "unreported": "L'utilisation du contexte n'est pas disponible pour cette session."
       },
       "agentMessage": {
+        "automationsSender": "Automatisations",
+        "itemsSender": "Éléments",
+        "backgroundTasksSender": "Tâches en arrière-plan",
+        "sideChatSender": "Chat annexe",
         "unnamedSender": "un agent",
         "goToAgent": "Aller à l’agent",
         "senderReplaced": "{{name}} ne s’exécute plus dans son terminal ; un autre agent s’y exécute maintenant. Ouvrez ce terminal depuis la barre latérale si nécessaire.",

@@ -25251,6 +25251,10 @@
         "unreported": "O uso de contexto não está disponível para esta sessão."
       },
       "agentMessage": {
+        "automationsSender": "Automações",
+        "itemsSender": "Itens",
+        "backgroundTasksSender": "Tarefas em segundo plano",
+        "sideChatSender": "Chat paralelo",
         "unnamedSender": "um agente",
         "senderReplaced": "{{name}} não está mais em execução em seu terminal; outro agente está em execução nele agora. Abra esse terminal pela barra lateral se precisar dele.",
         "senderAmbiguous": "O Orca não consegue identificar em qual terminal {{name}} está em execução. Abra-o pela barra lateral.",

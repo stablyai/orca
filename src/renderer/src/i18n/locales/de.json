@@ -23981,6 +23981,10 @@
         "unreported": "Die Kontextnutzung ist für diese Sitzung nicht verfügbar."
       },
       "agentMessage": {
+        "automationsSender": "Automatisierungen",
+        "itemsSender": "Elemente",
+        "backgroundTasksSender": "Hintergrundaufgaben",
+        "sideChatSender": "Nebenchat",
         "unnamedSender": "einem Agenten",
         "goToAgent": "Zum Agenten wechseln",
         "senderReplaced": "{{name}} läuft nicht mehr in seinem Terminal; dort läuft jetzt ein anderer Agent. Öffne das Terminal bei Bedarf über die Seitenleiste.",

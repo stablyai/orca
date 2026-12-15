@@ -23981,6 +23981,10 @@
         "unreported": "Bu oturum için bağlam kullanımı bilgisi mevcut değil."
       },
       "agentMessage": {
+        "automationsSender": "Otomasyonlar",
+        "itemsSender": "Öğeler",
+        "backgroundTasksSender": "Arka plan görevleri",
+        "sideChatSender": "Yan sohbet",
         "unnamedSender": "bir ajan",
         "senderReplaced": "{{name}} artık kendi terminalinde çalışmıyor; orada şimdi başka bir ajan çalışıyor. Gerekirse terminali kenar çubuğundan açın.",
         "senderAmbiguous": "Orca, {{name}} adlı ajanın hangi terminalde çalıştığını belirleyemiyor. Terminali kenar çubuğundan açın.",

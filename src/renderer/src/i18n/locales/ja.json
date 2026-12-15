@@ -22914,6 +22914,10 @@
         "unreported": "このセッションではコンテキストの使用量を表示できません。"
       },
       "agentMessage": {
+        "automationsSender": "自動化",
+        "itemsSender": "アイテム",
+        "backgroundTasksSender": "バックグラウンドタスク",
+        "sideChatSender": "サイドチャット",
         "unnamedSender": "Agent",
         "goToAgent": "Agent に移動",
         "senderReplaced": "{{name}} はターミナルで実行されていません。現在は別の Agent が実行されています。必要に応じてサイドバーからターミナルを開いてください。",
