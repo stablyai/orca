@@ -168,7 +168,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       ref={listRef}
       className="flex flex-col gap-2"
       style={numberColumn}
-      onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
+      // The menus and dialogs inside bubble here through their portals; one that took this Escape prevented it.
+      onKeyDown={(event) =>
+        event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
+      }
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
