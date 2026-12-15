@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { journalDomainImportState } from './journal-domain-import-rows'
@@ -46,7 +47,7 @@ it('retires a journal v1.4.219 wrote, with or without its Stop pauses, upgraded 
     const older = await profile({ original })
     await older.launch().run()
     expect(older.errors).toEqual([])
-    expect(companions(older.filename)).toEqual([])
+    expect(existsSync(older.filename)).toBe(false)
     expect(journalDomainImportState(older.db, 'unopened').state).toBe('ready')
   }
 })
@@ -95,7 +96,7 @@ it('retires a journal with the queue sender column, counting it against what a k
   const small = await withSender('{"v":1,"kind":"agent"}')()
   await small.launch().run()
   expect(small.errors).toEqual([])
-  expect(companions(small.filename)).toEqual([])
+  expect(existsSync(small.filename)).toBe(false)
 
   // Deleted here, so its waiting card would be kept as the original's version, sender and all.
   const large = await withSender('x'.repeat(3 * 1024 * 1024))()
@@ -130,7 +131,7 @@ it('proves once more an inventory refusal saved before historical shapes were ac
     const earlier = await refusedAs({ reason })
     await earlier.launch().run()
     expect(earlier.errors).toEqual([])
-    expect(companions(earlier.filename)).toEqual([])
+    expect(existsSync(earlier.filename)).toBe(false)
   }
   // Saved under this inventory check, or for content: honoured without a proof.
   for (const refusal of [
@@ -202,7 +203,7 @@ it('saves progress and deletion of a journal with a historical shape under a lay
   cursors.length = 0
   await many.launch().run()
   expect(cursors[0]).toMatchObject({ table: 7, after: null, check: true })
-  expect(companions(many.filename)).toEqual([])
+  expect(existsSync(many.filename)).toBe(false)
 
   // A journal earlier builds accept keeps the layout they resume.
   const plain = await profile()

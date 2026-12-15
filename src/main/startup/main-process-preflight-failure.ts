@@ -4,11 +4,15 @@ import { formatProfileStateStartupFailure } from '../persistence/profile-state/s
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { mainProcessState as state } from './main-process-state'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { setJournalRetirementDesktop } from '../native-chat/agent-session-journal/journal-legacy-retirement-desktop'
 import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-profile-instance-lock'
 
 /** False when orcad holds the profile; unlike a second desktop, nothing else would say why. */
 export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolean {
   const profileLock = acquireDesktopProfileInstanceLock(userDataPath)
+  if (profileLock.state === 'acquired') {
+    setJournalRetirementDesktop(profileLock.lock, app.isPackaged, state.isServeMode)
+  }
   if (profileLock.state !== 'held') {
     return true
   }
