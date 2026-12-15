@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { readGitConfigSnapshot } from '../../../../shared/git/commands/git-config-snapshot-runner'
+import {
+  readGitConfigSnapshot,
+  type GitConfigSnapshot
+} from '../../../../shared/git/commands/git-config-snapshot-runner'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -25,7 +29,20 @@ import {
 } from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
 
-type SyncFetch = { startedAt: number; checked?: GitUpstreamStatus }
+// Compare effective routing across scopes without retaining credentials in the receipt.
+function configDigest(config: GitConfigSnapshot): string {
+  return createHash('sha256')
+    .update(JSON.stringify([...config]))
+    .digest('hex')
+}
+
+export async function syncFetchConfig(runGit: GitCommandRunner): Promise<string | undefined> {
+  return readGitConfigSnapshot(runGit)
+    .then(configDigest)
+    .catch(() => undefined)
+}
+
+type SyncFetch = { startedAt: number; config: string; checked?: GitUpstreamStatus }
 const syncFetches = new BoundedMap<string, SyncFetch>({ maxEntries: 64 })
 
 function syncKey(path: string, options: UpstreamGitExecOptions): string {
@@ -35,9 +52,10 @@ function syncKey(path: string, options: UpstreamGitExecOptions): string {
 export function recordSyncFetch(
   path: string,
   options: UpstreamGitExecOptions,
-  startedAt: number
+  startedAt: number,
+  config: string
 ): void {
-  syncFetches.set(syncKey(path, options), { startedAt })
+  syncFetches.set(syncKey(path, options), { startedAt, config })
 }
 
 export async function canReuseSyncComparison(
@@ -88,6 +106,7 @@ export async function canReuseSyncComparison(
       ])
     ])
     if (
+      fetch.config !== configDigest(config) ||
       config.has('extensions.worktreeconfig') ||
       [...config.keys()].some((key) => key === 'include.path' || key.startsWith('includeif.'))
     ) {

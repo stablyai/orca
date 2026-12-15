@@ -131,11 +131,12 @@ export class RuntimeGitSyncCommands {
 
   async fetchRuntimeGit(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
+    pushTarget?: GitPushTarget,
+    forSync?: boolean
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.fetchRemote(target.worktree.path, sync.pushTarget)
+    await sync.provider.fetchRemote(target.worktree.path, sync.pushTarget, forSync)
     return { ok: true }
   }
 

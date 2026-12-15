@@ -45,6 +45,7 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    forSync?: boolean
   }) => Promise<void>
   syncFork: (args: {
     worktreePath: string

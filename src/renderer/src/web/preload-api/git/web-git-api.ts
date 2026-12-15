@@ -153,8 +153,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(divergedProbeMode ? { divergedProbeMode } : {})
       })
     },
-    fetch: ({ worktreePath, pushTarget }) =>
-      callGitWriteRpc('git.fetch', worktreePath, { pushTarget }),
+    fetch: ({ worktreePath, pushTarget, forSync }) =>
+      callGitWriteRpc('git.fetch', worktreePath, { pushTarget, forSync }),
     syncFork: async ({ worktreePath, expectedUpstream }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(

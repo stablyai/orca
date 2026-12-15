@@ -164,7 +164,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       gitFastForward(worktreePath, pushTarget, interactive),
     rebaseFromBase: (worktreePath, baseRef) =>
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
-    fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
+    fetchRemote: (worktreePath, pushTarget, forSync) =>
+      gitFetch(worktreePath, pushTarget, interactive, forSync),
     syncForkDefaultBranch: (worktreePath, expectedUpstream, resolveForkParent) =>
       gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
         ...interactive,

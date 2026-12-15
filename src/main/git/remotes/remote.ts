@@ -40,6 +40,7 @@ import {
   invalidateGitUpstreamStatusReads,
   getUpstreamStatus,
   recordSyncFetch,
+  syncFetchConfig,
   canReuseSyncComparison
 } from '../source-control/upstream/upstream'
 import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstream-probe'
@@ -282,20 +283,27 @@ export async function gitFastForward(
 export async function gitFetch(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  forSync?: boolean
 ): Promise<void> {
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
   try {
     const startedAt = Date.now()
+    const config =
+      forSync && !pushTarget
+        ? await syncFetchConfig((args) =>
+            gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, lifetime.options))
+          )
+        : undefined
     await withRepoRefMaintenancePaused(
       'git-fetch',
       () => runGitFetch(worktreePath, pushTarget, lifetime.options, { prune: true }),
       lifetime.waitForWriters
     )
-    if (!pushTarget) {
-      recordSyncFetch(worktreePath, options, startedAt)
+    if (config) {
+      recordSyncFetch(worktreePath, options, startedAt, config)
     }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))

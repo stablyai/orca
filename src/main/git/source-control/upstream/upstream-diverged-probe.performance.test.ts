@@ -53,6 +53,8 @@ function settle(): void {
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-diverged-probe-memo-')))
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'test-config'))
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   work = join(root, 'work')
   git(root, ['init', '-q', '--bare', 'remote.git'])
   git(root, ['init', '-q', 'work'])
@@ -67,6 +69,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
@@ -79,7 +82,7 @@ describe('diverged upstream probe memo', () => {
     await commitFile('local.txt', 'local')
     settle()
     const spawned = recordGit()
-    await gitFetch(work)
+    await gitFetch(work, undefined, {}, true)
     const checked = await getUpstreamStatus(work)
     await gitPull(work, undefined, {}, true)
     expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
@@ -93,7 +96,7 @@ describe('diverged upstream probe memo', () => {
     await commitFile('feature.txt', 'fea ture')
     settle()
     const spawned = recordGit(true)
-    await gitFetch(work)
+    await gitFetch(work, undefined, {}, true)
     await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
     await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
     expect(walks(spawned)).toBe(2)
@@ -114,7 +117,7 @@ describe('diverged upstream probe memo', () => {
         kind === 'explicit' ? { remoteName: 'origin', branchName: 'feature' } : undefined
       const spawned = recordGit()
       settle()
-      await gitFetch(work, target)
+      await gitFetch(work, target, {}, true)
       await getUpstreamStatus(work, target)
       await expect(gitPull(work, target, {}, true)).rejects.toThrow()
       expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
@@ -124,25 +127,43 @@ describe('diverged upstream probe memo', () => {
     }
   )
 
-  it('falls back when a worktree override disappeared after fetching another remote', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    git(work, ['remote', 'add', 'other', join(root, 'remote.git')])
-    git(work, ['reset', '--hard', 'main'])
-    await commitFile('stale.txt', 'old tip')
-    git(work, ['update-ref', 'refs/remotes/origin/feature', 'HEAD'])
-    git(work, ['reset', '--hard', 'main'])
-    await commitFile('feature.txt', 'fea ture')
-    git(work, ['config', 'extensions.worktreeConfig', 'true'])
-    git(work, ['config', '--worktree', 'branch.feature.remote', 'other'])
-    settle()
-    const spawned = recordGit()
-    await gitFetch(work)
-    await rm(join(work, '.git', 'config.worktree'))
-    await getUpstreamStatus(work)
-    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
-    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
-    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
-  })
+  it.each(['worktree', 'global'])(
+    'falls back when the %s remote changes despite matching tips',
+    async (scope) => {
+      git(work, ['config', 'pull.rebase', 'true'])
+      git(root, ['init', '-q', '--bare', 'other.git'])
+      git(work, ['remote', 'add', 'other', join(root, 'other.git')])
+      git(work, ['reset', '--hard', 'main'])
+      await commitFile('stale.txt', 'old tip')
+      git(work, ['push', '-q', 'other', 'HEAD:refs/heads/feature'])
+      git(work, ['update-ref', 'refs/remotes/origin/feature', 'HEAD'])
+      git(work, ['reset', '--hard', 'main'])
+      await commitFile('feature.txt', 'fea ture')
+      if (scope === 'worktree') {
+        git(work, ['config', 'extensions.worktreeConfig', 'true'])
+      } else {
+        git(work, ['config', '--unset', 'branch.feature.remote'])
+      }
+      git(work, ['config', `--${scope}`, 'branch.feature.remote', 'other'])
+      settle()
+      const spawned = recordGit()
+      await gitFetch(work, undefined, {}, true)
+      expect(git(work, ['rev-parse', 'FETCH_HEAD'])).toBe(
+        git(work, ['rev-parse', 'origin/feature'])
+      )
+      if (scope === 'worktree') {
+        await rm(join(work, '.git', 'config.worktree'))
+      } else {
+        git(work, ['config', '--global', 'branch.feature.remote', 'origin'])
+      }
+      await getUpstreamStatus(work)
+      await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+      expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
+      expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(
+        git(work, ['rev-parse', 'origin/feature'])
+      )
+    }
+  )
 
   it('never rebases after a truncated cherry walk', async () => {
     git(work, ['config', 'pull.rebase', 'true'])
@@ -161,7 +182,7 @@ describe('diverged upstream probe memo', () => {
       return original(args, options)
     })
     const head = git(work, ['rev-parse', 'HEAD'])
-    await gitFetch(work)
+    await gitFetch(work, undefined, {}, true)
     await getUpstreamStatus(work)
     await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(head)
@@ -172,7 +193,7 @@ describe('diverged upstream probe memo', () => {
     git(work, ['remote', 'add', 'other', join(root, 'remote.git')])
     git(work, ['update-ref', 'refs/remotes/other/feature', 'main'])
     git(work, ['branch', '--set-upstream-to=other/feature', 'main'])
-    await gitFetch(work)
+    await gitFetch(work, undefined, {}, true)
     git(work, ['checkout', '-q', 'main'])
     await commitFile('feature.txt', 'fea ture')
     await getUpstreamStatus(work)

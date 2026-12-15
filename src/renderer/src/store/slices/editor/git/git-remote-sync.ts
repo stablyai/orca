@@ -37,7 +37,7 @@ export function createGitRemoteSync(
       let autostashConflict = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
-        await fetchRuntimeGit(context, pushTarget)
+        await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
