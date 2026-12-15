@@ -23,6 +23,7 @@ export type RestartCutTurnEndsDeps = {
   /** The launch continuation's chats the last run cut that this start did not continue. */
   cutByLastRun: ReadonlySet<string>
   startRetryResult?: (id: string) => Promise<boolean> | undefined
+  signal?: AbortSignal
   onDeferredEnd?: (end: TurnEnded) => void
   linksFor: (sessionId: string) => readonly LinkedConversation[]
   /** Opens the chat so its cut is read from its journal. */
@@ -111,7 +112,7 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
     const tell = deps.onDeferredEnd
     if (pending && tell) {
       void pending
-        .then((continued) => (continued ? undefined : endOne(id, tell)))
+        .then((continued) => (continued || deps.signal?.aborted ? undefined : endOne(id, tell)))
         .catch((error) => {
           console.warn('[connector] ending a deferred restart turn failed', error)
         })
@@ -157,6 +158,7 @@ export function endRestartCutTurns(
     }
     const ends = await restartCutTurnEnds({
       cutByLastRun,
+      signal,
       startRetryResult: host.restartResume.startRetryResult,
       onDeferredEnd: (event) => {
         if (!signal.aborted) {

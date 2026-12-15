@@ -13,8 +13,7 @@ import { createStructuredAgentSessionRestartOperationQueue } from './structured-
 import { createStructuredAgentSessionRestartOfferRecords } from './structured-agent-session-restart-offer-records'
 import {
   restartRowsFor,
-  type StructuredAgentSessionRestartAudience,
-  type StructuredAgentSessionResumeCandidate
+  type StructuredAgentSessionRestartAudience
 } from './structured-agent-session-restart-resume-set'
 import {
   resumeStructuredAgentSessionsFromRestart,
@@ -62,24 +61,22 @@ export function createStructuredAgentSessionRestartResume(
   const admission = new StructuredAgentSessionResumeAdmission()
   const enqueueRecoveryOperation = createStructuredAgentSessionRestartOperationQueue()
 
-  const witnesses = createStructuredAgentSessionRestartWitnesses({
-    sessions,
-    getRecord: deps.store.getConversation,
-    childWork: surfaces.readChildWork,
-    childWorkOpen: surfaces.childWorkOpen,
-    ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
-    teardownId: randomUUID(),
-    now: surfaces.now,
-    enqueue: enqueueRecoveryOperation,
-    open: surfaces.revealSession
-  })
-  const withdrawal = createStructuredAgentSessionRestartOfferWithdrawal({
-    sessions,
+  const recovery = {
     ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
     logger: deps.logger,
     now: surfaces.now,
     enqueue: enqueueRecoveryOperation
+  }
+  const witnesses = createStructuredAgentSessionRestartWitnesses({
+    ...recovery,
+    sessions,
+    getRecord: deps.store.getConversation,
+    childWork: surfaces.readChildWork,
+    childWorkOpen: surfaces.childWorkOpen,
+    teardownId: randomUUID(),
+    open: surfaces.revealSession
   })
+  const withdrawal = createStructuredAgentSessionRestartOfferWithdrawal({ ...recovery, sessions })
   const newerOrca = createNewerOrcaChats(() => deps.journalDatabase.readOnly)
   const isSessionClosed = (sessionId: string): boolean =>
     !deps.journalDatabase.readOnly && deps.store.isSessionExplicitlyClosed(sessionId)
@@ -93,32 +90,24 @@ export function createStructuredAgentSessionRestartResume(
     isSessionClosed
   })
   const failures = createStructuredAgentSessionRestartFailureLedger({
-    ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+    ...recovery,
     getRecord: deps.store.getConversation,
     retryable: async (marker) => (await derive([marker], 'may-be-held')).candidates.length === 1,
     deliveredSince: withdrawal.deliveredSince,
-    savedByNewerOrca: newerOrca.has,
-    logger: deps.logger,
-    now: surfaces.now,
-    enqueue: enqueueRecoveryOperation
+    savedByNewerOrca: newerOrca.has
   })
 
   const { readMarkers, readActionMarkers, revealMarkers, revealEvery, retireSuperseded } =
     createStructuredAgentSessionRestartOfferRecords({
-      ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+      ...recovery,
       readFailedMarkers: async () => (await failures.read()).map((failure) => failure.marker),
       hasSession: (sessionId) => sessions.has(sessionId),
       reveal: async (sessionId) => {
         newerOrca.note(sessionId, await surfaces.revealSession(sessionId).catch(() => null))
-      },
-      logger: deps.logger,
-      now: surfaces.now,
-      enqueue: enqueueRecoveryOperation
+      }
     })
 
-  const list = async (
-    audience?: StructuredAgentSessionRestartAudience
-  ): Promise<StructuredAgentSessionResumeCandidate[]> => {
+  const list: StructuredAgentSessionRestartResume['list'] = async (audience) => {
     const markers = await readMarkers()
     // Inspection alone must not withdraw the offer.
     const { candidates, superseded } = await derive(markers, 'may-be-held')
@@ -148,12 +137,13 @@ export function createStructuredAgentSessionRestartResume(
     continueOne: (marker: AgentSessionResumeMarker, continuationId: string) => Promise<void>,
     progress: ReturnType<typeof createRestartResumeProgress>,
     automatic = false,
-    recordedSince = Number.NEGATIVE_INFINITY
+    recordedSince = Number.NEGATIVE_INFINITY,
+    takenOver?: readonly string[]
   ) => {
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
     // Skip proven-closed chats before opening unloaded journals; leave markers intact on disk.
-    const markers = (await readActionMarkers(sessionIds)).filter(
+    const markers = (await readActionMarkers(sessionIds ?? takenOver)).filter(
       (marker) => !isSessionClosed(marker.sessionId)
     )
     await revealMarkers(markers)
@@ -224,8 +214,10 @@ export function createStructuredAgentSessionRestartResume(
 
   const retries = createRestartStartRetries(
     (id) => (isSessionClosed(id) ? null : deps.store.getRecord(id)),
-    (id, startRetry) =>
-      continueAfterRestart([id], 'trusted-local:restart-start-retry', undefined, { startRetry }),
+    (startRetry) =>
+      continueAfterRestart([...startRetry.keys()], 'trusted-local:restart-start-retry', undefined, {
+        startRetry
+      }),
     deps.logger,
     deps.launchAccountHome
   )
@@ -235,11 +227,15 @@ export function createStructuredAgentSessionRestartResume(
     audience,
     options
   ) => {
-    if (!options?.automatic && !options?.startRetry) {
-      retries.cancelFor(sessionIds, audience)
-    }
     const progress = createRestartResumeProgress(sessions, surfaces.publishStatus, options)
-    const batch = retries.batch(continuationHost, progress, options, surfaces.answerWaitMs)
+    const batch = retries.batch(
+      continuationHost,
+      progress,
+      options,
+      sessionIds,
+      audience,
+      surfaces.answerWaitMs
+    )
     const { continued } = batch
     try {
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
@@ -250,17 +246,22 @@ export function createStructuredAgentSessionRestartResume(
         batch.start,
         progress,
         options?.automatic === true,
-        options?.recordedSince
+        options?.recordedSince,
+        batch.takenOver
       )
       await batch.settleWithinDeadline()
       const resumed = action?.outcomes ?? []
       if (action) {
         // A withdrawn retry releases its reservation without spending the original failure.
-        await failures.settle(action.operationId, batch.cancelled() ? [] : resumed, {
-          candidates: action.candidates,
-          markers: action.markers,
-          ...continuationFailuresBySession(continued)
-        })
+        await failures.settle(
+          action.operationId,
+          resumed.filter(({ sessionId }) => !batch.cancelled.has(sessionId)),
+          {
+            candidates: action.candidates,
+            markers: action.markers,
+            ...continuationFailuresBySession(continued)
+          }
+        )
         batch.schedule()
       }
       continued.push(...unstartedRestartRefusals(resumed, continued))
@@ -268,11 +269,12 @@ export function createStructuredAgentSessionRestartResume(
         resumed,
         continued,
         ...(progress.skipped.length > 0 ? { skipped: progress.skipped } : {}),
-        ...(await remainingRestartRows(
-          () => list(audience),
-          () => listFailures(audience),
-          deps.logger
-        ))
+        ...(!options?.startRetry &&
+          (await remainingRestartRows(
+            () => list(audience),
+            () => listFailures(audience),
+            deps.logger
+          )))
       }
     } finally {
       await batch.finish()
@@ -309,7 +311,10 @@ export function createStructuredAgentSessionRestartResume(
     ),
     onDismissed: dismissals.onDismissed,
     continueAfterRestart,
-    onAgentStarted: withdrawal.onAgentStarted,
+    onAgentStarted: (id) => {
+      retries.started(id)
+      withdrawal.onAgentStarted(id)
+    },
     continueInterrupted: createInterruptedContinuation(continuationHost, readMarkers)
   }
 }

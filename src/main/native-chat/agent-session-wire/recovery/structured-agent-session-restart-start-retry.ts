@@ -1,5 +1,5 @@
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import type { StructuredAgentSessionRestartAudience } from './structured-agent-session-restart-resume-set'
+import type { StructuredAgentSessionRestartAudience as Audience } from './structured-agent-session-restart-resume-set'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { restartNoteWriter } from './structured-agent-session-continuation-verdict'
 import {
@@ -32,7 +32,7 @@ export type RestartStartRetry = {
   admitted?: boolean
   cancelled?: boolean
   fence?: number
-  timer?: ReturnType<typeof setTimeout>
+  withdraw?: () => void
 }
 
 function identityOf(record: AgentSessionRecord): string {
@@ -49,7 +49,7 @@ function identityOf(record: AgentSessionRecord): string {
 
 export function createRestartStartRetries(
   recordOf: (id: string) => AgentSessionRecord | null,
-  retry: (id: string, ticket: RestartStartRetry) => Promise<unknown>,
+  retry: (wave: ReadonlyMap<string, RestartStartRetry>) => Promise<unknown>,
   logger: StructuredAgentSessionLogger,
   launchAccountHome: StructuredAgentSessionHostDeps['launchAccountHome']
 ) {
@@ -62,7 +62,7 @@ export function createRestartStartRetries(
       return
     }
     ticket.cancelled = true
-    clearTimeout(ticket.timer)
+    ticket.withdraw?.()
     // Once admitted, let the delivery verdict decide whether a gone report is safe.
     if (ticket.admitted) {
       return
@@ -72,10 +72,7 @@ export function createRestartStartRetries(
   }
 
   function current(id: string, ticket: RestartStartRetry): boolean {
-    if (ticket.cancelled || pending.get(id) !== ticket) {
-      return false
-    }
-    const record = recordOf(id)
+    const record = !ticket.cancelled && pending.get(id) === ticket && recordOf(id)
     return (
       !!record &&
       identityOf(record) === ticket.identity &&
@@ -95,18 +92,20 @@ export function createRestartStartRetries(
     }
   }
   async function wanted(id: string, ticket: RestartStartRetry) {
-    return (
-      ticket.account !== undefined && ticket.account === (await account(id)) && current(id, ticket)
-    )
+    return ticket.account === (await account(id)) && current(id, ticket)
   }
 
   const retries = {
     cancel,
+    started(id: string) {
+      const ticket = pending.get(id)
+      if (ticket?.withdraw) {
+        ticket.result.resolve(true)
+        cancel(id)
+      }
+    },
     result: (id: string) => pending.get(id)?.result.promise,
-    cancelFor(
-      ids: readonly string[] | undefined,
-      audience?: StructuredAgentSessionRestartAudience
-    ) {
+    cancelFor(ids?: readonly string[], audience?: Audience) {
       for (const id of ids ?? pending.keys()) {
         const record = recordOf(id)
         if (!audience || (record && audience(record.provider))) {
@@ -116,16 +115,15 @@ export function createRestartStartRetries(
     },
     dispose() {
       disposed = true
-      for (const id of pending.keys()) {
-        cancel(id)
+      for (const ticket of pending.values()) {
+        ticket.withdraw?.()
+        ticket.result.resolve(true)
       }
+      pending.clear()
     },
-    async begin({
-      sessionId,
-      teardownId
-    }: AgentSessionResumeMarker): Promise<RestartStartRetry | undefined> {
-      const record = recordOf(sessionId)
-      if (disposed || !record) {
+    async begin({ sessionId, teardownId }: AgentSessionResumeMarker) {
+      const record = !disposed && recordOf(sessionId)
+      if (!record) {
         return undefined
       }
       cancel(sessionId)
@@ -149,32 +147,25 @@ export function createRestartStartRetries(
       ticket.deferred = ticket.account !== undefined && current(id, ticket)
       return ticket.deferred
     },
-    schedule(id: string, ticket: RestartStartRetry, note: () => Promise<void>) {
-      const delay = delays[ticket.attempt]
-      if (delay === undefined || !current(id, ticket)) {
-        return
-      }
-      const next = { ...ticket, deferred: false, attempt: ticket.attempt + 1 }
-      next.timer = setTimeout(async () => {
-        try {
-          if (await wanted(id, next)) {
-            await retry(id, next)
-          } else if (pending.get(id) === next && recordOf(id)) {
-            await note()
-          }
-        } catch {
-          logger.warn('retrying a restart continuation failed', {
-            scope: 'restart-start-retry',
-            sessionId: id
-          })
-        } finally {
-          if (pending.get(id) === next) {
-            cancel(id)
+    schedule(wave: Map<string, RestartStartRetry>, delay: number) {
+      const timer = setTimeout(() => {
+        for (const ticket of wave.values()) {
+          ticket.withdraw = undefined
+        }
+        void retry(wave).catch(() => {
+          logger.warn('retrying a restart batch failed', { scope: 'restart-start-retry' })
+        })
+      }, delay)
+      timer.unref?.()
+      for (const [id, ticket] of wave) {
+        ticket.withdraw = () => {
+          wave.delete(id)
+          if (!wave.size) {
+            clearTimeout(timer)
           }
         }
-      }, delay)
-      next.timer.unref?.()
-      pending.set(id, next)
+        pending.set(id, ticket)
+      }
     }
   }
   return {
@@ -183,10 +174,26 @@ export function createRestartStartRetries(
       continuationHost: StructuredAgentSessionContinuationHost,
       progress: ReturnType<typeof createRestartResumeProgress>,
       options: RestartContinuationOptions | undefined,
+      sessionIds: readonly string[] | undefined,
+      audience?: Audience,
       answerWaitMs?: number
     ) {
-      const tickets = new Map<string, RestartStartRetry>()
-      let cancelled = false
+      const tickets = new Map(options?.startRetry)
+      const cancelled = new Set<string>()
+      // A manual start inherits the reporting obligation, never the automatic retry budget.
+      if (!options?.automatic && !options?.startRetry) {
+        for (const id of sessionIds ?? pending.keys()) {
+          const ticket = pending.get(id)
+          const record = ticket && recordOf(id)
+          if (!ticket?.withdraw || !record || (audience && !audience(record.provider))) {
+            continue
+          }
+          ticket.withdraw()
+          ticket.withdraw = undefined
+          ticket.attempt = delays.length
+          tickets.set(id, ticket)
+        }
+      }
       const note = (id: string) =>
         restartNoteWriter(continuationHost)(
           id,
@@ -203,9 +210,9 @@ export function createRestartStartRetries(
         const ticket = tickets.get(outcome.sessionId)
         if (ticket) {
           ticket.admitted = false
-        }
-        if (outcome.outcome !== 'refused') {
-          tickets.get(outcome.sessionId)?.result.resolve(true)
+          if (outcome.outcome !== 'refused') {
+            ticket.result.resolve(true)
+          }
         }
         continued.push(outcome)
         progress.verdict(outcome)
@@ -213,11 +220,13 @@ export function createRestartStartRetries(
       const verdictTracker = createRestartVerdictTracker(recordOutcome, answerWaitMs)
       return {
         continued,
-        cancelled: () => cancelled,
+        cancelled,
+        takenOver: !options?.startRetry && tickets.size ? [...tickets.keys()] : undefined,
         settleWithinDeadline: verdictTracker.settleWithinDeadline,
         start: async (marker: AgentSessionResumeMarker, continuationId: string) => {
           const ticket =
-            options?.startRetry ?? (options?.automatic ? await retries.begin(marker) : undefined)
+            tickets.get(marker.sessionId) ??
+            (options?.automatic ? await retries.begin(marker) : undefined)
           if (ticket) {
             tickets.set(marker.sessionId, ticket)
           }
@@ -228,15 +237,20 @@ export function createRestartStartRetries(
                 if (!(await continuationHost.stillResumable(marker))) {
                   return false
                 }
-                const retry = options?.startRetry
-                cancelled =
-                  !!retry &&
-                  (retry.teardownId !== marker.teardownId ||
-                    !(await wanted(marker.sessionId, retry)))
-                if (retry && !cancelled) {
-                  retry.admitted = true
+                if (
+                  ticket &&
+                  (pending.get(marker.sessionId) !== ticket ||
+                    (options?.startRetry &&
+                      (ticket.teardownId !== marker.teardownId ||
+                        !(await wanted(marker.sessionId, ticket)))))
+                ) {
+                  cancelled.add(marker.sessionId)
+                  return false
                 }
-                return !cancelled
+                if (ticket) {
+                  ticket.admitted = true
+                }
+                return true
               },
               {
                 ...verdictTracker,
@@ -264,11 +278,16 @@ export function createRestartStartRetries(
         },
 
         schedule() {
-          for (const outcome of continued) {
-            const ticket = tickets.get(outcome.sessionId)
-            if (ticket && outcome.transientStart && ticket.deferred) {
-              retries.schedule(outcome.sessionId, ticket, () => note(outcome.sessionId))
+          const wave = new Map<string, RestartStartRetry>()
+          for (const { sessionId, transientStart } of continued) {
+            const ticket = tickets.get(sessionId)
+            if (ticket?.deferred && transientStart && current(sessionId, ticket)) {
+              wave.set(sessionId, { ...ticket, deferred: false, attempt: ticket.attempt + 1 })
             }
+          }
+          const first = wave.values().next().value
+          if (first) {
+            retries.schedule(wave, delays[first.attempt - 1])
           }
         },
         async finish() {
@@ -279,7 +298,10 @@ export function createRestartStartRetries(
             }
             ticket.admitted = false
             cancel(id)
-            if (ticket.deferred || cancelled) {
+            if (
+              ticket.deferred ||
+              (cancelled.has(id) && ticket.fence === recordOf(id)?.lease.runtimeFence)
+            ) {
               await note(id)
             }
           }

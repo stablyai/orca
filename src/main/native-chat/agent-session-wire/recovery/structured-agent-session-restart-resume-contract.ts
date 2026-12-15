@@ -25,7 +25,7 @@ export type StructuredAgentSessionRestartCut = {
 }
 
 export type RestartContinuationOptions = {
-  startRetry?: RestartStartRetry
+  startRetry?: ReadonlyMap<string, RestartStartRetry>
   automatic?: boolean
   /** The chats this action reserved, before any agent starts; called once, empty when it took none. */
   onReserved?: (rows: StructuredAgentSessionResumeCandidate[]) => void

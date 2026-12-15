@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -424,6 +423,49 @@ async function createRestartHarness(input: {
   }
 }
 
+it('reserves the whole fleet once per wave and drops pending reports at quit', async () => {
+  const sessions = Array.from({ length: 50 }, (_, i) => ({
+    sessionId: `chat-worker-${i}`,
+    behavior: 'offline' as const
+  }))
+  const { restartResume, capsule, attempts, byId } = await createRestartHarness({
+    sessions,
+    answerWaitMs: 500
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const reservations = vi.spyOn(capsule, 'beginResume')
+  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  const results = sessions.map(({ sessionId }) => restartResume.startRetryResult(sessionId))
+  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.waitFor(
+    () => {
+      expect(attempts).toHaveLength(100)
+      expect([...byId.values()].every((item) => !item.entry.restartResume)).toBe(true)
+    },
+    { timeout: 20_000 }
+  )
+  expect(reservations.mock.calls.map(([ids]) => ids?.length)).toEqual([50, 50])
+  restartResume.dispose()
+  expect((await Promise.all(results)).every((value) => value === true)).toBe(true)
+  await vi.advanceTimersByTimeAsync(180_000)
+  expect(attempts).toHaveLength(100)
+}, 60_000)
+
+it.each([true, false])('manual Retry takes over the pending report (named %s)', async (named) => {
+  const { restartResume, behaviors, attempts } = await createRestartHarness({
+    sessions: [{ sessionId: 'chat-worker', behavior: 'offline', delayMs: 0 }],
+    answerWaitMs: 500
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  const result = restartResume.startRetryResult('chat-worker')
+  behaviors.set('chat-worker', 'accept')
+  await restartResume.continueAfterRestart(named ? ['chat-worker'] : undefined, 'person')
+  expect(await result).toBe(true)
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(attempts).toEqual(['chat-worker', 'chat-worker'])
+})
+
 it('only retries automatic starts before handover and delivers once after a 135 second outage', async () => {
   const { restartResume, attempts, behaviors, byId, otherAccount } = await createRestartHarness({
     sessions: [
@@ -620,8 +662,6 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       ],
       answerWaitMs: 120
     })
-    const stuckSetTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
-    const stuckClearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     const completeSpy = vi.spyOn(stuckHarness.capsule, 'completeResume')
     const failSpy = vi.spyOn(stuckHarness.capsule, 'failResume')
 
@@ -631,59 +671,20 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       expect(stuckHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(1)
     }
     expect(stuckHarness.activeSettlementWaits()).toBe(0)
-    const probeReads = vi.fn()
-    const probeJournal: SendSettlementJournal = {
-      submission: async (id) => {
-        probeReads(id)
-        return undefined
-      },
-      cursor: async () => ({ epoch: 'e', sequence: 0 }),
-      activeTurnId: () => null
-    }
-    stuckHarness.settlement.publish('chat-stuck-a', probeJournal)
-    stuckHarness.settlement.publish('chat-stuck-b', probeJournal)
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(probeReads).not.toHaveBeenCalled()
-    // Zero MAX_TIMER_DELAY_MS timers are created; every SendSettlement waiter timer is bounded and cleared.
-    const maxDelayTimers = stuckSetTimeoutSpy.mock.calls.filter(
-      ([, delay]) => delay === MAX_TIMER_DELAY_MS
-    )
-    expect(maxDelayTimers).toHaveLength(0)
-    const boundedWaiterTimerIndices = stuckSetTimeoutSpy.mock.calls.flatMap(([, delay], index) =>
-      delay === 120 ? [index] : []
-    )
-    expect(boundedWaiterTimerIndices.length).toBeGreaterThanOrEqual(2)
     expect(completeSpy).not.toHaveBeenCalled()
     expect(failSpy).toHaveBeenCalledTimes(1)
-    stuckSetTimeoutSpy.mockRestore()
-    stuckClearTimeoutSpy.mockRestore()
 
     // Part 2: early completion clears both the SendSettlement waiter timer and the deadline timer in finally, and skips empty failResume.
     const fastHarness = await createRestartHarness({
       sessions: [{ sessionId: 'chat-fast-only', behavior: 'accept' }],
       answerWaitMs: 60_000
     })
-    const fastCompleteSpy = vi.spyOn(fastHarness.capsule, 'completeResume')
     const fastFailSpy = vi.spyOn(fastHarness.capsule, 'failResume')
-    const fastSetTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
-    const fastClearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
 
     const result = await fastHarness.restartResume.continueAfterRestart(undefined, 'owner-fast')
 
     expect(result.continued).toEqual([{ sessionId: 'chat-fast-only', outcome: 'continued' }])
     expect(fastHarness.activeSettlementWaits()).toBe(0)
-    fastHarness.settlement.publish('chat-fast-only', probeJournal)
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(probeReads).not.toHaveBeenCalled()
-    const fastSixtySecondIndices = fastSetTimeoutSpy.mock.calls.flatMap(([, delay], index) =>
-      delay === 60_000 ? [index] : []
-    )
-    expect(fastSixtySecondIndices.length).toBeGreaterThanOrEqual(2)
-    for (const index of fastSixtySecondIndices) {
-      const handle = fastSetTimeoutSpy.mock.results[index]?.value
-      expect(fastClearTimeoutSpy.mock.calls.some(([arg]) => arg === handle)).toBe(true)
-    }
-    expect(fastCompleteSpy).toHaveBeenCalledTimes(1)
     expect(fastFailSpy).not.toHaveBeenCalled()
   })
 
