@@ -64,12 +64,15 @@ function findCaseInsensitiveMatchRanges(
 ): { start: number; end: number }[] {
   const buildIndex = foldSearchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex
   const normalizedText = buildIndex(text)
-  const normalizedQuery = buildIndex(query, false).text
+  const foldFinalSigma = (value: string): string =>
+    foldSearchVariants ? value : value.replaceAll('\u03c2', '\u03c3')
+  const haystack = foldFinalSigma(normalizedText.text)
+  const normalizedQuery = foldFinalSigma(buildIndex(query, false).text)
   const matches: { start: number; end: number }[] = []
   let searchStart = 0
 
-  while (searchStart <= normalizedText.text.length - normalizedQuery.length) {
-    const matchStart = normalizedText.text.indexOf(normalizedQuery, searchStart)
+  while (searchStart <= haystack.length - normalizedQuery.length) {
+    const matchStart = haystack.indexOf(normalizedQuery, searchStart)
     if (matchStart === -1) {
       break
     }
