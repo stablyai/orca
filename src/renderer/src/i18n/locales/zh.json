@@ -24044,7 +24044,8 @@
         "notHeld": "无法重新发送"
       },
       "needsYou": {
-        "tag": "需要你"
+        "tag": "需要你",
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 条更新",

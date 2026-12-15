@@ -113,7 +113,7 @@ async function landHeldRead(): Promise<void> {
   await settle()
 }
 
-it('switches from plain Needs you (always-visible arrow) to status (hover-only arrow) once answered, with full-row click in both states', async () => {
+it('switches from plain Needs you (always-visible arrow) to muted Answered (hover-only arrow) once answered, never showing live item status', async () => {
   const uid = newItemUid()
   const openMock = vi.mocked(openBotItem)
   openMock.mockClear()
@@ -148,7 +148,8 @@ it('switches from plain Needs you (always-visible arrow) to status (hover-only a
   itemsNotice([uid])
   await settle()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
+  expect(queryByText('In progress')).toBeNull()
   expect(container.textContent).toContain('Ship it?')
   const resolvedRow = container.querySelector<HTMLButtonElement>('[data-bot-needs-you]')
   expect(resolvedRow?.tagName).toBe('BUTTON')
@@ -171,7 +172,7 @@ it('follows the ask, not the status: a partly answered ask still waits, an older
     { wrapper: TooltipProvider }
   )
   // The Items tab's list read names no waiting ask, so the row waits for the host's own read.
-  expect(queryByText('In progress')).toBeNull()
+  expect(queryByText('Answered')).toBeNull()
   await settle()
   expect(queryByText('Needs you')).not.toBeNull()
 
@@ -210,7 +211,8 @@ it('decides by the status for a row whose note names no ask', async () => {
   itemsNotice([uid])
   await settle()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
+  expect(queryByText('In progress')).toBeNull()
 })
 
 it('lands the newest read last: a notice during a read waits for it, then reads what came after', async () => {
@@ -236,7 +238,7 @@ it('lands the newest read last: a notice during a read waits for it, then reads 
   expect(readsOf(uid)).toEqual([{ newest: true }, { after: 'e11' }])
   await landHeldRead()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
   expect(readsOf(uid)).toHaveLength(2)
 })
 
@@ -249,7 +251,7 @@ it('paints an answered ask from the last read when its row mounts again', async 
     wrapper: TooltipProvider
   })
   await settle()
-  expect(shown.queryByText('In progress')).not.toBeNull()
+  expect(shown.queryByText('Answered')).not.toBeNull()
   shown.unmount()
 
   host.held = []
@@ -257,7 +259,7 @@ it('paints an answered ask from the last read when its row mounts again', async 
     wrapper: TooltipProvider
   })
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
   // It still reads again, for any change while no row showed it, and only what came after.
   expect(readsOf(uid)).toEqual([{ newest: true }, { after: 'e11' }])
 })

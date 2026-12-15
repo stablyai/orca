@@ -24147,7 +24147,8 @@
         "notHeld": "다시 보낼 수 없음"
       },
       "needsYou": {
-        "tag": "확인 필요"
+        "tag": "확인 필요",
+        "answered": "답변함"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",

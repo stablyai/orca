@@ -25202,7 +25202,8 @@
         "notHeld": "Konnte nicht erneut gesendet werden"
       },
       "needsYou": {
-        "tag": "Braucht dich"
+        "tag": "Braucht dich",
+        "answered": "Beantwortet"
       },
       "botFold": {
         "count": "{{count}} Updates",

@@ -25168,7 +25168,8 @@
         "preview": "Preview attachment"
       },
       "needsYou": {
-        "tag": "Needs you"
+        "tag": "Needs you",
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",
