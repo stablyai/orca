@@ -4,6 +4,10 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type {
+  ConnectorPromptCards,
+  PromptCardRetirement
+} from '../external-conversations/connector-prompt-cards'
 import { canActOnLocalConversation } from '../external-conversations/local-connector-admission'
 import type { TelegramConversationTarget, TelegramRoutedCallback } from './telegram-addressing'
 import {
@@ -24,6 +28,7 @@ import { sendReplyDocument } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export type PendingTelegramPrompt = {
+  token: string
   externalId: string
   promptId: string
   isApproval: boolean
@@ -72,7 +77,7 @@ export async function postTelegramPrompt(
   target: TelegramConversationTarget,
   externalId: string,
   prompt: ConnectorPrompt
-): Promise<{ token: string; entry: PendingTelegramPrompt } | null> {
+): Promise<PendingTelegramPrompt | null> {
   if (prompt.kind === 'unsupported' || prompt.options.length === 0) {
     return null
   }
@@ -103,15 +108,13 @@ export async function postTelegramPrompt(
   }
   return {
     token,
-    entry: {
-      externalId,
-      promptId: prompt.promptId,
-      isApproval,
-      chatId: target.chatId,
-      messageId: msg.message_id,
-      promptText: text,
-      options
-    }
+    externalId,
+    promptId: prompt.promptId,
+    isApproval,
+    chatId: target.chatId,
+    messageId: msg.message_id,
+    promptText: text,
+    options
   }
 }
 
@@ -121,9 +124,10 @@ export async function resolveTelegramCallback(params: {
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
   stopIndex: Map<string, string>
-  prompts: Map<string, PendingTelegramPrompt>
+  prompts: ConnectorPromptCards<PendingTelegramPrompt>
+  answering: Set<string>
 }): Promise<void> {
-  const { cb, client, seam, host, stopIndex, prompts } = params
+  const { cb, client, seam, host, stopIndex, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   const allowed = canActOnLocalConversation(
@@ -149,8 +153,8 @@ export async function resolveTelegramCallback(params: {
     await answer('Only the owner or invited people can answer this.', true)
     return
   }
-  const pending = prompts.get(cb.token)
-  if (!pending) {
+  const pending = prompts.find(cb.token)
+  if (!pending || answering.has(cb.token)) {
     await answer('This prompt has already been answered.')
     return
   }
@@ -159,16 +163,23 @@ export async function resolveTelegramCallback(params: {
     await answer('Invalid option.')
     return
   }
-  // Removed only while submitting (blocks a double tap); a failed ack or refusal puts it back.
-  prompts.delete(cb.token)
+  // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open.
+  answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const result = await answer()
     .then(() => seam?.answer(host(), key, pending.promptId, opt.id))
     .catch(() => undefined)
-  if (result?.outcome !== 'accepted') {
-    prompts.set(cb.token, pending)
+    .finally(() => answering.delete(cb.token))
+  if (result?.outcome === 'refused' && result.reason === 'prompt_not_pending') {
+    if (prompts.drop(pending)) {
+      await retireTelegramPrompts(client, [pending], { kind: 'closed' })
+    }
     return
   }
+  if (result?.outcome !== 'accepted') {
+    return
+  }
+  prompts.drop(pending)
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
   const text = `${escapeTelegramHtml(pending.promptText)}\n\n✓ ${escapeTelegramHtml(verb)} by ${escapeTelegramHtml(cb.senderName)}`
   await client
@@ -181,27 +192,26 @@ export async function resolveTelegramCallback(params: {
     .catch(() => undefined)
 }
 
-/** A prompt answered in Orca: its Telegram message loses its buttons and says so. */
-export async function retireTelegramPrompt(
+/** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
+export async function retireTelegramPrompts(
   client: TelegramBotApiClient,
-  prompts: Map<string, PendingTelegramPrompt>,
-  answered: { externalId: string; promptId: string; answeredWith?: string }
+  prompts: readonly PendingTelegramPrompt[],
+  why: PromptCardRetirement
 ): Promise<void> {
-  for (const [token, entry] of prompts) {
-    if (entry.externalId !== answered.externalId || entry.promptId !== answered.promptId) {
-      continue
-    }
-    prompts.delete(token)
-    const how = answered.answeredWith
-      ? `${entry.isApproval ? '' : 'Selected: '}${answered.answeredWith} in Orca`
-      : 'Answered in Orca'
+  for (const entry of prompts) {
+    const how =
+      why.kind === 'closed'
+        ? 'This prompt is no longer pending.'
+        : `✓ ${
+            why.answeredWith
+              ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
+              : 'Answered in Orca'
+          }`
     await client
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: `${escapeTelegramHtml(entry.promptText)}
-
-✓ ${escapeTelegramHtml(how)}`,
+        text: `${escapeTelegramHtml(entry.promptText)}\n\n${escapeTelegramHtml(how)}`,
         parseMode: 'HTML'
       })
       .catch(() => undefined)
