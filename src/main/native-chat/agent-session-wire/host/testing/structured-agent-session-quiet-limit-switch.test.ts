@@ -298,7 +298,7 @@ it('does not prematurely release a cut held mid-tick before rerun can switch it'
   }
 })
 
-it('resolves an in-flight committed switch to moved even if switching turns off mid-pass', async () => {
+it('keeps the failed turn when switching turns off before handover', async () => {
   const ctx = await setupQuietSwitchRig('claude')
   try {
     let switchEntered!: () => void
@@ -316,13 +316,16 @@ it('resolves an in-flight committed switch to moved even if switching turns off 
     await entered
     const verdictPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
 
-    // Turn switching off while adapter.switch is in flight; the committed move still wins.
     ctx.setAfter(Number.POSITIVE_INFINITY)
-    void ctx.rig.host.usageLimitContinue.tick()
+    const tick = ctx.rig.host.usageLimitContinue.tick()
     releaseSwitch()
 
-    expect(await verdictPromise).toBe('moved')
-    expect(ctx.completions).toEqual([])
+    await tick
+    expect(await verdictPromise).toBe('stays')
+    await eventually(() =>
+      expect(ctx.completions).toEqual([{ turnId: 'turn-commit-race', outcome: 'failure' }])
+    )
+    expect(ctx.rig.dispatch.mock.calls).toHaveLength(0)
   } finally {
     await ctx.rig.dispose()
   }

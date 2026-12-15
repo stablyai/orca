@@ -240,5 +240,13 @@ export function createAccountSwitchController(
       }
     }
   }
-  return { ...verdicts, begin }
+  const reconcileWaiting = async (id: string, cut: HostUsageLimitCut) => {
+    const record = store.getRecord(id)
+    const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
+    const journal = context.sessions.get(id)?.journal
+    if (adapter && journal && cut.turnEndedAt !== undefined && cut.turnEndedAt <= adapter.after()) {
+      await notes.dismissWaiting(id, cut, adapter.label, journal)
+    }
+  }
+  return { ...verdicts, begin, reconcileWaiting }
 }
