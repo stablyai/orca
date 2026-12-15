@@ -37,7 +37,37 @@ import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 
-function toastSignInClosedEarly(title: string, onRetry: () => void): void {
+type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
+type TrackerState<T> = { inFlight: boolean; rosters: Map<string, T> }
+
+function createProviderActionTracker<T>() {
+  const map = new WeakMap<ActionSetter, TrackerState<T>>()
+  return (setAction: ActionSetter, owner: RuntimeClientTarget, current: T) => {
+    const key = owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
+    const state = map.get(setAction) ?? { inFlight: false, rosters: new Map<string, T>() }
+    map.set(setAction, state)
+    state.rosters.set(key, current)
+    return {
+      write: (next: T) => state.rosters.set(key, next),
+      begin: (action: ProviderAccountAction): T | null => {
+        if (state.inFlight) {
+          return null
+        }
+        state.inFlight = true
+        setAction(action)
+        return state.rosters.get(key) ?? current
+      },
+      end: () => {
+        state.inFlight = false
+        setAction('idle')
+      }
+    }
+  }
+}
+
+const trackCodex = createProviderActionTracker<CodexRateLimitAccountsState>()
+const trackClaude = createProviderActionTracker<ClaudeRateLimitAccountsState>()
+const toastSignInClosedEarly = (title: string, onRetry: () => void): void => {
   toast.error(title, {
     duration: 10_000,
     classNames: INLINE_ACTION_CLASS_NAMES,
@@ -48,58 +78,53 @@ function toastSignInClosedEarly(title: string, onRetry: () => void): void {
   })
 }
 
-type CodexActionContext = {
-  settings: GlobalSettings
+type SharedActionContext = {
   /** Host whose roster the action writes. */
   accountOwner: RuntimeClientTarget
   accountRuntime: LocalAccountRuntime
   isRemoteAccountScope: boolean
-  codexAccounts: CodexRateLimitAccountsState
-  setCodexAccounts: Dispatch<SetStateAction<CodexRateLimitAccountsState>>
-  setCodexAccountsLoaded: Dispatch<SetStateAction<boolean>>
-  setCodexAction: Dispatch<SetStateAction<ProviderAccountAction>>
   fetchSettings: () => Promise<void>
   recordFeatureInteraction: (featureId: FeatureInteractionId) => void
   /** False once the pane shows a different account owner than this action targeted. */
   isCurrentAccountOwner: () => boolean
 }
 
+type CodexActionContext = SharedActionContext & {
+  settings: GlobalSettings
+  codexAccounts: CodexRateLimitAccountsState
+  setCodexAccounts: Dispatch<SetStateAction<CodexRateLimitAccountsState>>
+  setCodexAccountsLoaded: Dispatch<SetStateAction<boolean>>
+  setCodexAction: ActionSetter
+}
+
 export function createCodexAccountActionRunner(
   context: CodexActionContext
 ): CodexAccountActionRunner {
-  const {
-    accountOwner,
-    accountRuntime,
-    codexAccounts,
-    fetchSettings,
-    isCurrentAccountOwner,
-    isRemoteAccountScope,
-    recordFeatureInteraction,
-    setCodexAccounts,
-    setCodexAccountsLoaded,
-    setCodexAction
-  } = context
+  const { accountOwner, accountRuntime, isRemoteAccountScope } = context
+  const tracker = trackCodex(context.setCodexAction, accountOwner, context.codexAccounts)
   const syncCodexAccounts = async (next: CodexRateLimitAccountsState): Promise<void> => {
+    tracker.write(next)
     // Scope roster updates to the shown owner; action toasts/follow-ups still belong to the original operation.
-    if (isCurrentAccountOwner()) {
-      setCodexAccounts(next)
-      setCodexAccountsLoaded(true)
+    if (context.isCurrentAccountOwner()) {
+      context.setCodexAccounts(next)
+      context.setCodexAccountsLoaded(true)
     }
     // Remote account mutations do not change local GlobalSettings.
     if (!isRemoteAccountScope) {
-      await fetchSettings()
+      await context.fetchSettings()
     }
   }
 
   const applyCodexResult = async (
     action: ProviderAccountAction,
+    before: CodexRateLimitAccountsState,
     next: CodexRateLimitAccountsState,
     runtimes: readonly ProviderAccountRuntimeView[]
   ): Promise<void> => {
     await syncCodexAccounts(next)
-    recordFeatureInteraction('codex-account-switching')
+    context.recordFeatureInteraction('codex-account-switching')
     const changed = runtimes.flatMap((runtime) => {
-      const previousActiveAccountId = getProviderAccountActiveIdForView(codexAccounts, runtime)
+      const previousActiveAccountId = getProviderAccountActiveIdForView(before, runtime)
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, runtime)
       const shouldPromptRestart =
         action === 'adding' ||
@@ -120,7 +145,7 @@ export function createCodexAccountActionRunner(
     const newAccounts =
       action === 'adding'
         ? next.accounts.filter(
-            (account) => !codexAccounts.accounts.some((prior) => prior.id === account.id)
+            (account) => !before.accounts.some((prior) => prior.id === account.id)
           )
         : []
     // Require exactly one addition; unloaded prior rosters make all accounts look new, so retain the existing row fallback when ambiguous.
@@ -130,9 +155,7 @@ export function createCodexAccountActionRunner(
     const mixedPrevious = previousIds.length > 1
     void markLiveCodexSessionsForRestart({
       previousAccountLabel: Array.from(
-        new Set(
-          previousIds.map((id) => resolveCodexRestartPromptAccountLabel(codexAccounts.accounts, id))
-        )
+        new Set(previousIds.map((id) => resolveCodexRestartPromptAccountLabel(before.accounts, id)))
       ).join(', '),
       nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
       // Emails can repeat; use IDs to detect returning to the launch account.
@@ -152,14 +175,19 @@ export function createCodexAccountActionRunner(
     operation,
     actionRuntime = accountRuntime
   ): Promise<void> => {
-    setCodexAction(action)
+    const before = tracker.begin(action)
+    if (!before) {
+      return
+    }
     try {
-      await applyCodexResult(action, await operation(), toRuntimeList(actionRuntime))
+      await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
     } catch (failure) {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
         // The original failure still gets its toast if applying the partial result fails too.
-        await applyCodexResult(action, failure.applied, failure.appliedLanes).catch(() => {})
+        await applyCodexResult(action, before, failure.applied, failure.appliedLanes).catch(
+          () => {}
+        )
       }
       const error = failure instanceof PartialAccountUpdateError ? failure.cause : failure
       // Explicit cancellation and superseding logins are user actions, not failures.
@@ -183,51 +211,33 @@ export function createCodexAccountActionRunner(
               'auto.components.settings.AccountsPane.5bf8764953',
               'Codex account update failed.'
             ),
-        {
-          description: getCodexAccountErrorDescription(error)
-        }
+        { description: getCodexAccountErrorDescription(error) }
       )
     } finally {
-      setCodexAction('idle')
+      tracker.end()
     }
   }
   return run
 }
 
-type ClaudeActionContext = {
-  /** Host whose roster the action writes. */
-  accountOwner: RuntimeClientTarget
-  accountRuntime: LocalAccountRuntime
-  isRemoteAccountScope: boolean
+type ClaudeActionContext = SharedActionContext & {
   claudeAccounts: ClaudeRateLimitAccountsState
   setClaudeAccounts: Dispatch<SetStateAction<ClaudeRateLimitAccountsState>>
-  setClaudeAction: Dispatch<SetStateAction<ProviderAccountAction>>
-  fetchSettings: () => Promise<void>
-  recordFeatureInteraction: (featureId: FeatureInteractionId) => void
-  /** False once the pane shows a different account owner than this action targeted. */
-  isCurrentAccountOwner: () => boolean
+  setClaudeAction: ActionSetter
 }
 
 export function createClaudeAccountActionRunner(
   context: ClaudeActionContext
 ): ClaudeAccountActionRunner {
-  const {
-    accountOwner,
-    accountRuntime,
-    claudeAccounts,
-    fetchSettings,
-    isCurrentAccountOwner,
-    isRemoteAccountScope,
-    recordFeatureInteraction,
-    setClaudeAccounts,
-    setClaudeAction
-  } = context
+  const { accountOwner, accountRuntime, isRemoteAccountScope } = context
+  const tracker = trackClaude(context.setClaudeAction, accountOwner, context.claudeAccounts)
   const syncClaudeAccounts = async (next: ClaudeRateLimitAccountsState): Promise<void> => {
-    if (isCurrentAccountOwner()) {
-      setClaudeAccounts(next)
+    tracker.write(next)
+    if (context.isCurrentAccountOwner()) {
+      context.setClaudeAccounts(next)
     }
     if (!isRemoteAccountScope) {
-      await fetchSettings()
+      await context.fetchSettings()
     }
   }
 
@@ -236,12 +246,15 @@ export function createClaudeAccountActionRunner(
     operation,
     actionRuntime = accountRuntime
   ): Promise<void> => {
-    const previousActiveAccountId = getProviderAccountActiveIdForView(claudeAccounts, actionRuntime)
-    setClaudeAction(action)
+    const before = tracker.begin(action)
+    if (!before) {
+      return
+    }
+    const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
       const { runningSessions, ...next } = await operation()
       await syncClaudeAccounts(next)
-      recordFeatureInteraction('claude-account-switching')
+      context.recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
       const switched = previousActiveAccountId !== nextActiveAccountId
       const showUpdatedToast = (): void => {
@@ -253,7 +266,7 @@ export function createClaudeAccountActionRunner(
                   'accounts.claude.nextLaunch',
                   '{{value0}} → {{value1}}. The next Claude terminal you start uses it. Running Claude terminals keep their account.',
                   {
-                    value0: getClaudeAccountLabel(claudeAccounts, previousActiveAccountId),
+                    value0: getClaudeAccountLabel(before, previousActiveAccountId),
                     value1: getClaudeAccountLabel(next, nextActiveAccountId)
                   }
                 )
@@ -269,7 +282,7 @@ export function createClaudeAccountActionRunner(
         void handleRunningClaudeSessionsAfterSwitch({
           owner: accountOwner,
           target: actionRuntime,
-          before: { state: claudeAccounts, accountId: previousActiveAccountId },
+          before: { state: before, accountId: previousActiveAccountId },
           after: { state: next, accountId: nextActiveAccountId },
           ...(runningSessions ? { hostMove: runningSessions } : {})
         }).then((outcome) => {
@@ -295,12 +308,10 @@ export function createClaudeAccountActionRunner(
           'auto.components.settings.AccountsPane.2743cdc0af',
           'Claude account update failed.'
         ),
-        {
-          description: getClaudeAccountErrorDescription(error)
-        }
+        { description: getClaudeAccountErrorDescription(error) }
       )
     } finally {
-      setClaudeAction('idle')
+      tracker.end()
     }
   }
   return run
@@ -308,11 +319,7 @@ export function createClaudeAccountActionRunner(
 
 export function createAccountsPaneRunners(
   context: CodexActionContext & ClaudeActionContext & AccountRenameContext
-): {
-  runCodexAccountAction: CodexAccountActionRunner
-  runClaudeAccountAction: ClaudeAccountActionRunner
-  renameAccount: ReturnType<typeof createAccountRenameRunner>
-} {
+) {
   return {
     runCodexAccountAction: createCodexAccountActionRunner(context),
     runClaudeAccountAction: createClaudeAccountActionRunner(context),

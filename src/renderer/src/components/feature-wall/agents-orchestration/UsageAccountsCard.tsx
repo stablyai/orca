@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -113,6 +113,12 @@ export function UsageAccountsCard(props: {
   const [codexAccounts, setCodexAccounts] = useState<CodexRateLimitAccountsState>()
   const [claudeAction, setClaudeAction] = useState<ConnectAction>('idle')
   const [codexAction, setCodexAction] = useState<ConnectAction>('idle')
+  const inFlightRef = useRef({ claude: false, codex: false })
+  const onAccountStateChangeRef = useRef(onAccountStateChange)
+
+  useEffect(() => {
+    onAccountStateChangeRef.current = onAccountStateChange
+  }, [onAccountStateChange])
 
   // Fetch once per mount; inline sign-in flows refresh account state afterward.
   useEffect(() => {
@@ -158,10 +164,22 @@ export function UsageAccountsCard(props: {
     t
   )
 
+  const toastSignInClosedEarly = (title: string, onRetry: () => void): void => {
+    toast.error(title, {
+      duration: 10_000,
+      classNames: INLINE_ACTION_CLASS_NAMES,
+      action: {
+        label: t('auto.store.slices.runtime.status.tryAgain', 'Try again'),
+        onClick: onRetry
+      }
+    })
+  }
+
   const handleClaudeSignIn = async (): Promise<void> => {
-    if (claudeAction !== 'idle') {
+    if (inFlightRef.current.claude) {
       return
     }
+    inFlightRef.current.claude = true
     setClaudeAction('adding')
     try {
       const next = await window.api.claudeAccounts.add()
@@ -170,7 +188,7 @@ export function UsageAccountsCard(props: {
       }
       await fetchSettings()
       if (mountedRef.current) {
-        await onAccountStateChange?.()
+        await onAccountStateChangeRef.current?.()
         if (mountedRef.current) {
           toast.success(
             t(
@@ -183,12 +201,9 @@ export function UsageAccountsCard(props: {
     } catch (error) {
       if (mountedRef.current) {
         if (isClaudeSignInClosedEarly(error)) {
-          toast.error(getClaudeAccountErrorDescription(error), {
-            duration: 10_000,
-            classNames: INLINE_ACTION_CLASS_NAMES,
-            action: {
-              label: t('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-              onClick: () => mountedRef.current && void handleClaudeSignIn()
+          toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
+            if (mountedRef.current) {
+              void handleClaudeSignIn()
             }
           })
         } else {
@@ -202,6 +217,7 @@ export function UsageAccountsCard(props: {
         }
       }
     } finally {
+      inFlightRef.current.claude = false
       if (mountedRef.current) {
         setClaudeAction('idle')
       }
@@ -209,9 +225,10 @@ export function UsageAccountsCard(props: {
   }
 
   const handleCodexSignIn = async (): Promise<void> => {
-    if (codexAction !== 'idle') {
+    if (inFlightRef.current.codex) {
       return
     }
+    inFlightRef.current.codex = true
     setCodexAction('adding')
     try {
       const next = await window.api.codexAccounts.add()
@@ -220,7 +237,7 @@ export function UsageAccountsCard(props: {
       }
       await fetchSettings()
       if (mountedRef.current) {
-        await onAccountStateChange?.()
+        await onAccountStateChangeRef.current?.()
         if (mountedRef.current) {
           toast.success(
             t(
@@ -233,12 +250,9 @@ export function UsageAccountsCard(props: {
     } catch (error) {
       if (mountedRef.current) {
         if (isCodexSignInClosedEarly(error)) {
-          toast.error(getCodexAccountErrorDescription(error), {
-            duration: 10_000,
-            classNames: INLINE_ACTION_CLASS_NAMES,
-            action: {
-              label: t('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-              onClick: () => mountedRef.current && void handleCodexSignIn()
+          toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
+            if (mountedRef.current) {
+              void handleCodexSignIn()
             }
           })
         } else {
@@ -252,6 +266,7 @@ export function UsageAccountsCard(props: {
         }
       }
     } finally {
+      inFlightRef.current.codex = false
       if (mountedRef.current) {
         setCodexAction('idle')
       }

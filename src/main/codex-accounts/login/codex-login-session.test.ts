@@ -51,29 +51,24 @@ function createTempHome(): string {
 }
 
 function createValidCodexAuth(email: string): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
-  const payload = Buffer.from(
-    JSON.stringify({
-      email,
-      'https://api.openai.com/auth': {
-        chatgpt_account_id: 'acct-1',
-        workspace_account_id: 'acct-1'
-      }
-    })
-  ).toString('base64url')
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
+  const claims = {
+    email,
+    'https://api.openai.com/auth': { chatgpt_account_id: 'acct-1', workspace_account_id: 'acct-1' }
+  }
   return JSON.stringify({
     auth_mode: 'chatgpt',
     tokens: {
       access_token: 'access-1',
-      id_token: `${header}.${payload}.`,
+      id_token: `${b64({ alg: 'none', typ: 'JWT' })}.${b64(claims)}.`,
       refresh_token: 'refresh-1',
       account_id: 'acct-1'
     }
   })
 }
 
-function createFakeChild(): CodexLoginChild & EventEmitter {
-  return Object.assign(new EventEmitter(), {
+const createFakeChild = (): CodexLoginChild & EventEmitter =>
+  Object.assign(new EventEmitter(), {
     stdout: null,
     stderr: null,
     pid: 4242,
@@ -81,7 +76,6 @@ function createFakeChild(): CodexLoginChild & EventEmitter {
     signalCode: null,
     kill: vi.fn(() => true)
   })
-}
 
 function runWindowsCodexLogin(
   managedHomePath: string,
@@ -124,39 +118,34 @@ describe('runCodexLoginSession Windows interactive login', () => {
     roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
   })
 
-  it('rejects with the closed-early message and logs raw ENOENT when the console closes without credentials', async () => {
-    const home = createTempHome()
+  it('handles closed-early, valid-credentials, non-zero exit, and cancellation outcomes', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const { promise } = runWindowsCodexLogin(home, { relayExitCode: null, closeCode: 0 })
-
-    await expect(promise).rejects.toThrow(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
+    await expect(
+      runWindowsCodexLogin(createTempHome(), { relayExitCode: null, closeCode: 0 }).promise
+    ).rejects.toThrow(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
     expect(warn).toHaveBeenCalledWith(
       '[codex-accounts] Codex sign-in ended without valid credentials:',
       expect.objectContaining({ code: 'ENOENT' })
     )
-  })
-
-  it('succeeds when the console closes after valid credentials were written', async () => {
-    const home = createTempHome()
-
-    const { promise } = runWindowsCodexLogin(home, {
+    await expect(
+      runWindowsCodexLogin(createTempHome(), {
+        relayExitCode: null,
+        onSpawn: (child, homePath) => {
+          writeFileSync(join(homePath, 'auth.json'), createValidCodexAuth('alice@example.test'))
+          child.emit('close', 0)
+        }
+      }).promise
+    ).resolves.toBeUndefined()
+    await expect(
+      runWindowsCodexLogin(createTempHome(), { relayExitCode: 1, closeCode: 0 }).promise
+    ).rejects.toThrow('Codex login exited with code 1.')
+    const cancelled = runWindowsCodexLogin(createTempHome(), {
       relayExitCode: null,
-      onSpawn: (child, homePath) => {
-        writeFileSync(join(homePath, 'auth.json'), createValidCodexAuth('alice@example.test'))
-        child.emit('close', 0)
+      onSpawn: () => {
+        cancelled.cancel()
       }
     })
-
-    await expect(promise).resolves.toBeUndefined()
-  })
-
-  it('keeps a real non-zero exit as an error', async () => {
-    const home = createTempHome()
-
-    const { promise } = runWindowsCodexLogin(home, { relayExitCode: 1, closeCode: 0 })
-
-    await expect(promise).rejects.toThrow('Codex login exited with code 1.')
+    await expect(cancelled.promise).rejects.toThrow(CODEX_LOGIN_CANCELLED_MESSAGE)
   })
 
   it('clears the login timeout once the process closes so async verification cannot time out', async () => {
@@ -186,32 +175,19 @@ describe('runCodexLoginSession Windows interactive login', () => {
     }
   })
 
-  it('preserves explicit cancellation', async () => {
-    const home = createTempHome()
-    const { promise, cancel } = runWindowsCodexLogin(home, {
-      relayExitCode: null,
-      onSpawn: () => {
-        cancel()
-      }
-    })
-
-    await expect(promise).rejects.toThrow(CODEX_LOGIN_CANCELLED_MESSAGE)
-  })
-
   it('saves no account when closed early and succeeds when retried', async () => {
     const userDataDir = createTempHome()
     mkdirSync(join(userDataDir, 'codex-accounts'), { recursive: true })
     installFakeAppEnvironment({ getPath: () => userDataDir })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let settings: GlobalSettings = getDefaultSettings('/tmp')
-    const storeDouble = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration and selection call only getSettings/updateSettings on Store.
+    const store = {
       getSettings: () => settings,
       updateSettings: (patch: Partial<GlobalSettings>) => {
         settings = { ...settings, ...patch }
       }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration and selection call only getSettings/updateSettings on Store.
-    const store = storeDouble as unknown as Store
+    } as unknown as Store
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration calls only refreshForCodexAccountChange on RateLimitService.
     const rateLimits = {
       refreshForCodexAccountChange: vi.fn().mockResolvedValue(undefined)
@@ -223,12 +199,9 @@ describe('runCodexLoginSession Windows interactive login', () => {
     } as unknown as CodexRuntimeHomeService
     const managedHomePaths = new CodexManagedHomePath()
     const managedHomes = new CodexManagedHomeLifecycle(managedHomePaths)
-    const identity = new CodexAccountIdentity((path, accountId) =>
-      managedHomePaths.assert(path, accountId)
-    )
-    const configMirror = new CodexConfigMirror(store, (path, accountId) =>
-      managedHomePaths.assert(path, accountId)
-    )
+    const assertHome = managedHomePaths.assert.bind(managedHomePaths)
+    const identity = new CodexAccountIdentity(assertHome)
+    const configMirror = new CodexConfigMirror(store, assertHome)
     vi.spyOn(configMirror, 'readForManagedHome').mockResolvedValue(null)
     vi.spyOn(configMirror, 'safeSyncIntoManagedHome').mockResolvedValue(undefined)
     vi.spyOn(configMirror, 'safeSyncToManagedHomes').mockResolvedValue(undefined)
@@ -268,10 +241,9 @@ describe('runCodexLoginSession Windows interactive login', () => {
     await expect(
       registration.add(
         undefined,
-        (homePath) => runWindowsCodexLogin(homePath, { relayExitCode: null }).promise
+        (home) => runWindowsCodexLogin(home, { relayExitCode: null }).promise
       )
     ).rejects.toThrow(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
-
     expect(settings.codexManagedAccounts).toEqual([])
     expect(readdirSync(join(userDataDir, 'codex-accounts'))).toEqual([])
     expect(warn).toHaveBeenCalledWith(
@@ -279,11 +251,10 @@ describe('runCodexLoginSession Windows interactive login', () => {
       expect.objectContaining({ code: 'ENOENT' })
     )
 
-    // Trying again succeeds once the login writes valid credentials.
     const next = await registration.add(
       undefined,
-      (homePath) =>
-        runWindowsCodexLogin(homePath, {
+      (home) =>
+        runWindowsCodexLogin(home, {
           relayExitCode: null,
           onSpawn: (child, path) => {
             writeFileSync(join(path, 'auth.json'), createValidCodexAuth('retry@example.test'))
@@ -291,9 +262,7 @@ describe('runCodexLoginSession Windows interactive login', () => {
           }
         }).promise
     )
-
-    expect(next.accounts).toHaveLength(1)
-    expect(next.accounts[0]?.email).toBe('retry@example.test')
+    expect(next.accounts.map((account) => account.email)).toEqual(['retry@example.test'])
     expect(existsSync(join(settings.codexManagedAccounts[0]!.managedHomePath, 'auth.json'))).toBe(
       true
     )

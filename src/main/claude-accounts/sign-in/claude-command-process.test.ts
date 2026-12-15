@@ -113,7 +113,7 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
         onSpawn: (child) => {
           writeFileSync(
             join(configDir, '.claude.json'),
-            JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' } })
+            '{"oauthAccount":{"emailAddress":"a@e.test"}}'
           )
           child.emit('exit', 0)
         }
@@ -124,26 +124,18 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
   it('rejects reauthentication when the console closes without changing auth state or credentials', async () => {
     const configDir = createTempDir()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    writeFileSync(
-      join(configDir, '.claude.json'),
-      JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' }, numStartups: 1 })
-    )
-
+    const stateFile = join(configDir, '.claude.json')
+    writeFileSync(stateFile, '{"oauthAccount":{"emailAddress":"a@e.test"},"numStartups":1}')
     await expect(
       runWindowsLogin('C:\\Tools\\claude.exe', {
         configPath: configDir,
         relayExitCode: null,
         onSpawn: (child) => {
-          // Non-auth metadata churn alone does not prove sign-in completed.
-          writeFileSync(
-            join(configDir, '.claude.json'),
-            JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' }, numStartups: 2 })
-          )
+          writeFileSync(stateFile, '{"oauthAccount":{"emailAddress":"a@e.test"},"numStartups":2}')
           child.emit('exit', 0)
         }
       })
     ).rejects.toThrow(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
-
     expect(warn).toHaveBeenCalledWith(
       '[claude-accounts] Claude sign-in ended without valid credentials:',
       'unchanged-credentials'
@@ -152,12 +144,8 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
 
   it('succeeds on reauthentication when updated credentials are written before close', async () => {
     const configDir = createTempDir()
-    writeFileSync(
-      join(configDir, '.claude.json'),
-      JSON.stringify({ oauthAccount: { emailAddress: 'alice@example.test' } })
-    )
+    writeFileSync(join(configDir, '.claude.json'), '{"oauthAccount":{"emailAddress":"a@e.test"}}')
     writeFileSync(join(configDir, '.credentials.json'), '{"claudeAiOauth":{"accessToken":"old"}}')
-
     await expect(
       runWindowsLogin('C:\\Tools\\claude.exe', {
         configPath: configDir,
@@ -165,7 +153,7 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
         onSpawn: (child) => {
           writeFileSync(
             join(configDir, '.credentials.json'),
-            '{"claudeAiOauth":{"accessToken":"fresh"}}'
+            '{"claudeAiOauth":{"accessToken":"new"}}'
           )
           child.emit('exit', 0)
         }
@@ -184,17 +172,13 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
             configPath: configDir,
             relayExitCode: null,
             onSpawn: (child) => {
-              writeFileSync(
-                stateFile,
-                JSON.stringify({ oauthAccount: { emailAddress: 'locked@example.test' } })
-              )
+              writeFileSync(stateFile, '{"oauthAccount":{"emailAddress":"locked@example.test"}}')
               chmodSync(stateFile, 0o000)
               child.emit('exit', 0)
             }
           })
         ).resolves.toBe('')
         chmodSync(stateFile, 0o600)
-        // A transient read failure during exit verification must not poison finish()'s cache read.
         expect((await readClaudeFolderLoginAsync(stateFile))?.email).toBe('locked@example.test')
       } finally {
         if (existsSync(stateFile)) {
@@ -209,7 +193,7 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let settings: GlobalSettings = getDefaultSettings('/tmp')
     const removedIds: string[] = []
-    const folderFor = (accountId: string) => join(root, accountId, 'home')
+    const folderFor = (id: string) => join(root, id, 'home')
     const store = {
       getSettings: () => settings,
       updateSettings: (patch: Partial<GlobalSettings>) => {
@@ -228,24 +212,23 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
         copiedLoginIntoSystemDefault: () => false,
         coveredBySystemDefault: () => false
       },
-      prepareAccountFolder: async (accountId: string) => {
-        const dir = folderFor(accountId)
+      prepareAccountFolder: async (id: string) => {
+        const dir = folderFor(id)
         mkdirSync(dir, { recursive: true })
         return { configDir: dir, readPath: dir }
       },
-      removeAccountFolder: async (accountId: string) => {
-        removedIds.push(accountId)
-        rmSync(folderFor(accountId), { recursive: true, force: true })
+      removeAccountFolder: async (id: string) => {
+        removedIds.push(id)
+        rmSync(folderFor(id), { recursive: true, force: true })
       },
       syncForCurrentSelection: vi.fn(async () => {}),
       publishAll: vi.fn(async () => {})
     }
-    const selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth)
     const registration = new ClaudeAccountRegistration({
       store,
       rateLimits,
       runtimeAuth,
-      selection
+      selection: new ClaudeAccountSelection(store, rateLimits, runtimeAuth)
     })
 
     await expect(
@@ -256,7 +239,6 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
         })
       })
     ).rejects.toThrow(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
-
     expect(settings.claudeManagedAccounts).toEqual([])
     expect(removedIds).toHaveLength(1)
     expect(existsSync(folderFor(removedIds[0]!))).toBe(false)
@@ -265,7 +247,6 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       expect.objectContaining({ code: 'ENOENT' })
     )
 
-    // Restore host platform before finish() resolves POSIX state-file paths on Linux test runners.
     const next = await registration.signIn({ runtime: 'host' }, async (folder) => {
       await runWindowsLogin('C:\\Tools\\claude.exe', {
         configPath: folder.windowsPath,
@@ -273,15 +254,13 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
         onSpawn: (child) => {
           writeFileSync(
             join(folder.windowsPath, '.claude.json'),
-            JSON.stringify({ oauthAccount: { emailAddress: 'retry@example.test' } })
+            '{"oauthAccount":{"emailAddress":"retry@example.test"}}'
           )
           child.emit('exit', 0)
         }
       })
       Object.defineProperty(process, 'platform', platform)
     })
-
-    expect(next.accounts).toHaveLength(1)
-    expect(next.accounts[0]?.email).toBe('retry@example.test')
+    expect(next.accounts.map((account) => account.email)).toEqual(['retry@example.test'])
   })
 })
