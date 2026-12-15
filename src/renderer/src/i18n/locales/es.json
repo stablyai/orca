@@ -8383,9 +8383,6 @@
           "ca4d3c522e": "Issue de Linear",
           "jiraIssue": "Issue de Jira",
           "91dfc653e8": "Ticket de GitHub",
-          "bdd23b4e07": "Issues de GitHub",
-          "44713a5d04": "Issues de Linear",
-          "jiraIssues": "Issues de Jira",
           "host": "Host",
           "cc17bd443b": "Detallado",
           "0f9b959b31": "PR",
@@ -8400,8 +8397,6 @@
           "8d62c68b35": "Notas",
           "automation": "Automatización",
           "2d74665a56": "Puertos",
-          "65a9820bd1": "Estados de Agents",
-          "219ebf1961": "Nombre de rama",
           "folderPathIdentity": "Rama / ruta de carpeta",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Opciones de espacio de trabajo ({{count}} filtro activo)",
@@ -27868,8 +27863,21 @@
     },
     "cardProperties": {
       "agentModel": "Modelo del agente",
-      "projectBadge": "Insignia del proyecto",
       "projectName": "Nombre del proyecto"
+    },
+    "cardDisplay": {
+      "workspace": "Espacio de trabajo",
+      "links": "Enlaces",
+      "agents": "Agentes",
+      "more": "Más",
+      "trackers": "Rastreadores",
+      "details": "Detalles",
+      "issues": "Issues",
+      "projectIcon": "Icono del proyecto",
+      "branch": "Rama",
+      "status": "Estado",
+      "model": "Modelo",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "Ejecutar {{distro}} como host (recomendado)",
