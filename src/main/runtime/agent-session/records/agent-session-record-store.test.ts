@@ -165,44 +165,92 @@ describe('acquisition path', () => {
     ).rejects.toThrow('agent_session_ownership_unknown')
   })
 
-  it('keeps the launched account when the proof is for a reattached agent', async () => {
-    const store = await open()
-    const launchedUnder = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/first/home' }
-    const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/second/home' }
-    const acquire = async (
-      request: Partial<AgentSessionReserveRequest>,
-      proof: Partial<Parameters<typeof store.proveOwner>[0]>
-    ): Promise<AgentSessionRecord> => {
-      const { record } = await store.reserveOwner(reserveRequest(request))
-      const fence = record.lease.runtimeFence
-      const spawnToken = record.lease.reservedSpawnToken ?? 'spawn-a'
-      await store.commitProcessIdentity({
-        sessionId: record.sessionId,
-        fence,
-        process: processIdentity({ spawnToken }),
-        now: NOW
+  it.each(['relay', 'workload', 'daemon', 'none'])(
+    'checks the last proved account after a crash with run change %s',
+    async (change) => {
+      let store = await open()
+      const sessionId = reserveRequest().sessionId
+      const first = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/a' }
+      const selected = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/b' }
+      const original = {
+        kind: 'relayed' as const,
+        relayId: 'relay-a',
+        workload: 'lease-a',
+        daemon: { instance: 'd1', pid: 500, startedAtMs: 1000 }
+      }
+      const replacement = {
+        ...original,
+        ...(change === 'relay'
+          ? { relayId: 'relay-b' }
+          : change === 'workload'
+            ? { workload: 'lease-b' }
+            : change === 'daemon'
+              ? { daemon: { ...original.daemon, instance: 'd2' } }
+              : {})
+      }
+      const commit = async (placement: typeof original) => {
+        const lease = store.getRecord(sessionId)?.lease
+        const spawnToken = operationId()
+        const { record } = await store.reserveOwner(
+          reserveRequest({
+            expectedFence: lease?.runtimeFence ?? null,
+            probe: lease?.ownerProcess
+              ? { outcome: 'pid-absent' }
+              : { outcome: 'reservation-unused' },
+            spawnToken
+          })
+        )
+        const fence = record.lease.runtimeFence
+        await store.commitProcessIdentity({
+          sessionId,
+          fence,
+          process: processIdentity({ spawnToken }),
+          placement,
+          now: NOW
+        })
+        return fence
+      }
+      const prove = (fence: number, reattach: boolean) => {
+        const home = reattach ? selected : first
+        return store.proveOwner({
+          sessionId,
+          fence,
+          now: NOW,
+          ...(reattach ? { reattached: true as const } : { link: handleLink() }),
+          launchedAccountHome: home,
+          accountAcquisition: {
+            generation: `g${fence}`,
+            recipe: { route: 'managed', accountId: reattach ? 'b' : 'a', home: home.path }
+          }
+        })
+      }
+      await prove(await commit(original), false)
+      const kept = await prove(await commit(original), true)
+      expect(kept.launchedAccount).toEqual({ fence: 2, accountHome: first, accountId: 'a' })
+      expect(kept.acquiredAccount).toMatchObject({
+        fence: 2,
+        generation: 'g2',
+        recipe: { accountId: 'a', home: first.path }
       })
-      return store.proveOwner({
-        sessionId: record.sessionId,
-        fence,
-        now: NOW,
-        ...proof
+      const expectedFence = await commit(replacement)
+      expect(store.getRecord(sessionId)?.launchedAccount).toEqual(kept.launchedAccount)
+      await closeTestAgentSessionRecordStores()
+      store = await open()
+      await store.reconcileOnRestart({ probe: async () => INDETERMINATE, now: NOW + 1 })
+      await store.updateRecord(sessionId, {
+        kind: 'release-unproven',
+        args: { expectedFence, now: NOW + 1 }
       })
+      const recovered = await prove(await commit(replacement), true)
+      if (change === 'none') {
+        expect(recovered.launchedAccount?.accountHome).toEqual(first)
+        expect(recovered.acquiredAccount).toMatchObject({ recipe: { accountId: 'a' } })
+        return
+      }
+      expect(recovered.launchedAccount).toBeUndefined()
+      expect(recovered.acquiredAccount).toBeUndefined()
     }
-
-    const launched = await acquire({}, { link: handleLink(), launchedAccountHome: launchedUnder })
-    expect(launched.launchedAccount).toEqual({ fence: 1, accountHome: launchedUnder })
-    const reattached = await acquire(
-      {
-        expectedFence: 1,
-        probe: { outcome: 'pid-absent' },
-        spawnToken: 'spawn-b',
-        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-2' }
-      },
-      { launchedAccountHome: selectedNow, reattached: true }
-    )
-    expect(reattached.launchedAccount).toEqual({ fence: 2, accountHome: launchedUnder })
-  })
+  )
 
   it('accepts provider proof only for the reserved provider at the current fence', async () => {
     const store = await open()
@@ -552,5 +600,128 @@ describe('provider conversation title', () => {
     })
     await put(reopened, 'provider-session-1', 'Stale Title', 4_000, 'claude')
     expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toBeUndefined()
+  })
+})
+
+describe('workspace location rekey', () => {
+  it('atomically rekeys records, journal_chat_state, and indexes across reopen and isolates remote host twins', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    const localFolder: AgentSessionExecutionLocation = {
+      ...WSL,
+      workspaceId: 'folder:ws-1',
+      workspaceKind: 'folder'
+    }
+    const sshTwin: AgentSessionExecutionLocation = {
+      ...SSH,
+      workspaceId: 'folder:ws-1',
+      workspaceKind: 'folder'
+    }
+    const reserved = await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-local',
+        location: localFolder,
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/dev/.gemini' },
+        spawnToken: 'spawn-local',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-local' }
+      })
+    )
+    await store.commitProcessIdentity({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-local' }),
+      now: NOW
+    })
+    await store.proveOwner({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      link: handleLink({
+        mintedAtFence: reserved.record.lease.runtimeFence,
+        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
+      }),
+      now: NOW
+    })
+    await db.openSession(
+      {
+        sessionId: 'session-local',
+        workspaceId: localFolder.workspaceId,
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
+      },
+      NOW
+    )
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-ssh',
+        location: sshTwin,
+        spawnToken: 'spawn-ssh',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-ssh' }
+      })
+    )
+    await db.openSession(
+      {
+        sessionId: 'session-ssh',
+        workspaceId: sshTwin.workspaceId,
+        hostId: sshTwin.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      },
+      NOW
+    )
+
+    const migrated: AgentSessionExecutionLocation = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'repo-anchor::/projects/acme::workspace:ws-1',
+      workspaceKind: 'git-worktree'
+    }
+    const rekey = {
+      fromWorkspaceId: localFolder.workspaceId,
+      toWorkspaceId: migrated.workspaceId,
+      toWorkspaceKind: migrated.workspaceKind,
+      executionHostId: 'local' as const,
+      toWslDistro: null
+    }
+
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual(['session-local'])
+    expect(store.listWorkspaceSessions(migrated)).toEqual({
+      sessionIds: ['session-local'],
+      hasUnreadable: false
+    })
+    expect(store.listWorkspaceSessions(localFolder)).toEqual({
+      sessionIds: [],
+      hasUnreadable: false
+    })
+    expect(store.getRecord('session-ssh')?.location).toEqual(sshTwin)
+    // Repeated call hits the in-memory workspace index and returns empty immediately.
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual([])
+
+    const renewed = await store.renewLease({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      childProbe: MATCHED,
+      now: NOW + 5_000
+    })
+    expect(renewed.location).toEqual(migrated)
+
+    await closeTestAgentSessionDatabase(directory)
+    const chatStateRows = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare('SELECT session_id, workspace_id FROM journal_chat_state ORDER BY session_id')
+        .all()
+    )
+    expect(chatStateRows).toEqual([
+      { session_id: 'session-local', workspace_id: migrated.workspaceId },
+      { session_id: 'session-ssh', workspace_id: sshTwin.workspaceId }
+    ])
+
+    const reopened = await open()
+    expect(reopened.listWorkspaceSessions(migrated)).toEqual({
+      sessionIds: ['session-local'],
+      hasUnreadable: false
+    })
+    expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
 })

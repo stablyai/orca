@@ -82,23 +82,17 @@ export function configureElectronNetworkCompatibility(
   app.commandLine.appendSwitch('disable-http2')
 }
 
-export function disableUnsupportedChromiumFeatures(): void {
-  appendDisabledChromiumFeatures([...DISABLED_CHROMIUM_FEATURES])
-}
-
-// Hidden-page timers otherwise clamp to once/minute after five minutes, delaying agent notifications on every platform.
-export function optOutOfHiddenPageWakeUpThrottling(): void {
-  appendDisabledChromiumFeatures(['IntensiveWakeUpThrottling'])
-}
-
-function appendDisabledChromiumFeatures(features: string[]): void {
-  const existingFeatures = app.commandLine
-    .getSwitchValue('disable-features')
-    .split(',')
-    .map((feature) => feature.trim())
-    .filter(Boolean)
-  const disabledFeatures = Array.from(new Set([...features, ...existingFeatures])).join(',')
-  app.commandLine.appendSwitch('disable-features', disabledFeatures)
+export function configureDisabledChromiumFeatures(): void {
+  const existing = app.commandLine.getSwitchValue('disable-features')
+  let features: readonly string[] = DISABLED_CHROMIUM_FEATURES
+  if (existing) {
+    const extra = existing
+      .split(',')
+      .map((feature) => feature.trim())
+      .filter(Boolean)
+    features = [...new Set([...features, ...extra])]
+  }
+  app.commandLine.appendSwitch('disable-features', features.join(','))
 }
 
 function getProcessPathDelimiter(): string {

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
@@ -49,6 +50,9 @@ function formatGitLabApprovalSummary(
 
 export function GitLabDescriptionTab({ item, state, detailsEditing, reviewActions }: Props) {
   const t = useTranslate()
+  const titleFieldId = useId()
+  const bodyFieldId = useId()
+  const labelsFieldId = useId()
   const {
     bodyDraft,
     details,
@@ -152,6 +156,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
                 value={reviewerDraftId}
                 disabled={reviewerUpdating || reviewerOptionRows.length === 0}
                 onChange={(event) => setReviewerDraftId(event.target.value)}
+                aria-label={t('auto.components.GitLabItemDialog.05939e977d', 'Add reviewer')}
                 className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
                 <option value="">
@@ -209,10 +214,14 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
       ) : editingDetails ? (
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label
+              htmlFor={titleFieldId}
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
               {t('auto.components.GitLabItemDialog.89f3f19368', 'Title')}
             </label>
             <input
+              id={titleFieldId}
               value={titleDraft}
               onChange={(event) => setTitleDraft(event.target.value)}
               disabled={detailsSaving}
@@ -220,10 +229,14 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label
+              htmlFor={bodyFieldId}
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
               {t('auto.components.GitLabItemDialog.908d8d2a73', 'Description')}
             </label>
             <textarea
+              id={bodyFieldId}
               value={bodyDraft}
               onChange={(event) => setBodyDraft(event.target.value)}
               rows={8}
@@ -232,10 +245,14 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label
+              htmlFor={labelsFieldId}
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
               {t('auto.components.GitLabItemDialog.dde24ade55', 'Labels')}
             </label>
             <input
+              id={labelsFieldId}
               value={labelDraft}
               onChange={(event) => setLabelDraft(event.target.value)}
               disabled={detailsSaving}

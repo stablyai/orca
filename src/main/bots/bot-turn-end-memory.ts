@@ -10,16 +10,9 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotFirstRun } from './bot-turn-context-types'
 import type { BotTurnGiven as Given } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
-import {
-  besideTurn,
-  type BotChatJournal,
-  ownerOpened,
-  turnOpenedAt,
-  turnRows
-} from './bot-turn-rows'
+import { besideTurn, type BotChatJournal, turnOpenedAt, turnRows } from './bot-turn-rows'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
@@ -28,7 +21,6 @@ import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 export type BotTurnEndMemory = {
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>
-  firstRun: BotFirstRun
   chats: BotChatJournal
   record: Pick<
     BotMemoryRecord,
@@ -48,7 +40,7 @@ export type BotTurnEndMemory = {
 // the turn's edit rows.
 /** The turn end's work, for the chat's next read to wait on; null when the session isn't a bot's. */
 export function endBotTurnMemory(
-  { fs, firstRun, chats, record, given, update, readTopics }: BotTurnEndMemory,
+  { fs, chats, record, given, update, readTopics }: BotTurnEndMemory,
   sessionId: string,
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
@@ -69,10 +61,6 @@ export function endBotTurnMemory(
         const journal = await readItems(since)
         const { items } = journal
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
-        // That turn's own opener: rows written since, such as a next turn's, are not this end's.
-        if (ownerOpened(journal, turnId)) {
-          firstRun.ownerTurnEnded(entry.botId, sessionId)
-        }
         // The other conversations, read only when this end can take a fact into the shared
         // baseline: their outside turns may have written it.
         const own = { sessionId, scannedThrough: since, turn }

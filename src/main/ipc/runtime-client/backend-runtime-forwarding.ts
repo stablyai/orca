@@ -1,5 +1,7 @@
+import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
 import {
+  isCatalogBroadcast,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -8,6 +10,7 @@ import {
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeStreamEventParamsSchema,
   backendRuntimeUnavailableResponse,
+  type BackendRuntimeCallParams,
   type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -18,6 +21,7 @@ import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
+import { routeAgentStatusHostSend } from './backend-core-ipc-forwarding'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
@@ -31,6 +35,7 @@ export type BackendRuntimeControlClient = {
 
 export type BackendRuntimeForwarder = {
   register(): void
+  onCatalogConnectionChanged(connected: boolean): void
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
   noteAiVaultScanProgress(scanKey: string, active: boolean): void
   clearActiveAiVaultScanProgress(): void
@@ -55,23 +60,18 @@ export function createBackendRuntimeForwarder(
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
+  let catalogConnected: boolean | undefined
   const activeStreams = new Map<string, ActiveStream>()
   const activeAiVaultScanKeys = new Set<string>()
   let prRefreshSequenceOffset = 0
   let highestPrRefreshSequence = 0
   const noteAiVaultScanProgress = (scanKey: string, active: boolean): void => {
-    if (active) {
-      activeAiVaultScanKeys.add(scanKey)
-    } else {
-      activeAiVaultScanKeys.delete(scanKey)
-    }
+    activeAiVaultScanKeys[active ? 'add' : 'delete'](scanKey)
   }
   const broadcastToWindows = (channel: string, args: unknown[]): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
-        try {
-          window.webContents.send(channel, ...args)
-        } catch {}
+        sendToSenderWindow(window.webContents, channel, ...args)
       }
     }
   }
@@ -108,11 +108,7 @@ export function createBackendRuntimeForwarder(
         'runtime:call',
         async (
           event,
-          args: {
-            method: string
-            params?: unknown
-            orchestration?: { contractVersion: number; requestId: string }
-          }
+          args: Omit<BackendRuntimeCallParams, 'connectionId'>
         ): Promise<RuntimeRpcResponse<unknown>> => {
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
@@ -237,6 +233,13 @@ export function createBackendRuntimeForwarder(
           }
           return null
         }
+        if (isCatalogBroadcast(parsed.channel)) {
+          sendToAllFullWindows(parsed.channel, ...parsed.args)
+          return null
+        }
+        if (routeAgentStatusHostSend(parsed.channel, parsed.args)) {
+          return null
+        }
         if (parsed.channel === 'aiVault:scanProgress') {
           const update = parsed.args[0]
           if (
@@ -251,16 +254,15 @@ export function createBackendRuntimeForwarder(
         }
         if (parsed.senderId !== null) {
           const target = webContents.fromId(parsed.senderId)
-          if (target && !target.isDestroyed()) {
-            try {
-              target.send(parsed.channel, ...parsed.args)
-            } catch {
-              // Renderer may disappear between isDestroyed() and send().
-            }
+          if (target) {
+            sendToSenderWindow(target, parsed.channel, ...parsed.args)
           }
-          return null
+        } else if (
+          parsed.channel !== 'repos:clone-progress' &&
+          parsed.channel !== 'projectGroups:scanNestedProgress'
+        ) {
+          broadcastToWindows(parsed.channel, parsed.args)
         }
-        broadcastToWindows(parsed.channel, parsed.args)
         return null
       }
       if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
@@ -274,12 +276,17 @@ export function createBackendRuntimeForwarder(
       return null
     },
 
+    onCatalogConnectionChanged(connected) {
+      if (connected && catalogConnected === false) {
+        sendToAllFullWindows('repos:changed')
+      }
+      if (connected || catalogConnected !== undefined) {
+        catalogConnected = connected
+      }
+    },
     noteAiVaultScanProgress,
 
     clearActiveAiVaultScanProgress(): void {
-      if (activeAiVaultScanKeys.size === 0) {
-        return
-      }
       const keys = Array.from(activeAiVaultScanKeys)
       activeAiVaultScanKeys.clear()
       for (const scanKey of keys) {

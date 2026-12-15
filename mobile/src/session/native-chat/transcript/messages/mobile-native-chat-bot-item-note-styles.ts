@@ -1,6 +1,18 @@
+import {
+  chatMetaType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from './mobile-native-chat-message-styles'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
+
+export function chipLook(fontScale: number) {
+  return {
+    minHeight: 20 * fontScale,
+    type: chatMetaType(fontScale)
+  }
+}
 
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
   row: {
@@ -8,12 +20,13 @@ export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xs,
     gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
   },
+  ask: { gap: spacing.sm, paddingVertical: spacing.xs },
   line: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: spacing.sm
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
-  icon: { justifyContent: 'center' },
+  icon: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
   lineColumn: { flex: 1, minWidth: 0, gap: spacing.xs },
   // Multi-item horizontal lead: flexes beside the chips column so long leads wrap rather than squeeze chips.
   flow: {
@@ -36,7 +49,7 @@ export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
   stacked: { flex: 1, minWidth: 0 },
   lead: { flexShrink: 0 },
   chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
-  text: { color: colors.textMuted, flexShrink: 1 },
+  text: { color: colors.textSecondary, flexShrink: 1 },
   ownerName: { color: colors.textPrimary, fontWeight: '500' },
   more: { color: colors.textSecondary },
   chip: {

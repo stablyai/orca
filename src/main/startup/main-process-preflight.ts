@@ -8,15 +8,14 @@ import { runProfileStateRecoveryPreflight } from './profile-startup/profile-stat
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-launch/serve-mode-argv'
 import {
   configureDevUserDataPath,
+  configureDisabledChromiumFeatures,
   configureElectronNetworkCompatibility,
   configureOrcaUserDataPathEnv,
-  disableUnsupportedChromiumFeatures,
   enableMainProcessGpuFeatures,
   installDevParentDisconnectQuit,
   installDevParentSignalQuit,
   installDevParentWatchdog,
-  patchPackagedProcessPath,
-  optOutOfHiddenPageWakeUpThrottling
+  patchPackagedProcessPath
 } from './configure-process'
 import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
@@ -96,7 +95,6 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
-import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -202,7 +200,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
-  void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
   startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
   if (process.platform === 'win32') {
     void Promise.all([
@@ -316,9 +313,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     platform: process.platform,
     ...getMainProcessLifecycleIdentity()
   })
-  disableUnsupportedChromiumFeatures()
-  // Keep unconditional because GPU-fallback launches skip feature setup.
-  optOutOfHiddenPageWakeUpThrottling()
+  // GPU fallback launches need the same disabled features.
+  configureDisabledChromiumFeatures()
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()

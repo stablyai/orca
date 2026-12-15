@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-import { lstat, readFile, readdir, rm } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, rm, rmdir, utimes } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { lock } from '../../../src/shared/filesystem/file-lock.ts'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { getDevBundleProcessTable } from '../development/electron-bundle-cache/dev-electron-bundle-cache.mjs'
 import { worktreeActiveSince } from './worktree-recent-activity.mjs'
 import { CHECKOUT_FORMAT } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-checkout-publication.ts'
-import { withReleaseSourceFormatLease } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-source-retention.ts'
 
 const COMMIT = '(?:[\\da-f]{40}|[\\da-f]{64})'
 const LOCAL_ENTRY = new RegExp(`^(${COMMIT})-format-([1-9]\\d*)$`)
@@ -23,6 +21,102 @@ async function directory(path) {
     }
     throw error
   }
+}
+
+async function removeEmptyDirectory(targetPath) {
+  try {
+    await rmdir(targetPath)
+  } catch (error) {
+    if (
+      error.code !== 'ENOENT' &&
+      error.code !== 'ENOTEMPTY' &&
+      error.code !== 'EEXIST' &&
+      error.code !== 'EBUSY' &&
+      error.code !== 'EPERM'
+    ) {
+      throw error
+    }
+  }
+}
+
+const LOCK_HEARTBEAT_MS = 10_000
+
+async function hasExistingLockArtifact(targetPath) {
+  try {
+    await lstat(`${targetPath}.lock`)
+    return true
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Exclusive lock that never takes over existing/stale locks and releases with empty-only rmdir. */
+async function acquireCleanupLock(targetPath) {
+  const lockPath = `${targetPath}.lock`
+  try {
+    await mkdir(lockPath)
+  } catch (error) {
+    if (error.code === 'EEXIST' || (process.platform === 'win32' && error.code === 'EPERM')) {
+      throw Object.assign(new Error('Lock already held'), { code: 'ELOCKED' })
+    }
+    throw error
+  }
+  const owned = await lstat(lockPath, { bigint: true })
+  let compromised = null
+  const verify = async () => {
+    if (compromised) {
+      throw compromised
+    }
+    let current
+    try {
+      current = await lstat(lockPath, { bigint: true })
+    } catch (error) {
+      compromised = error
+      throw error
+    }
+    if (
+      !current.isDirectory() ||
+      current.isSymbolicLink() ||
+      current.dev !== owned.dev ||
+      current.ino !== owned.ino
+    ) {
+      compromised = new Error(`Lock ownership lost for ${lockPath}`)
+      throw compromised
+    }
+  }
+  const timer = setInterval(() => {
+    void verify()
+      .then(() => {
+        const now = new Date()
+        return utimes(lockPath, now, now)
+      })
+      .catch((error) => {
+        compromised ??= error
+      })
+  }, LOCK_HEARTBEAT_MS)
+  timer.unref?.()
+  const release = async () => {
+    clearInterval(timer)
+    try {
+      const current = await lstat(lockPath, { bigint: true })
+      if (
+        current.isDirectory() &&
+        !current.isSymbolicLink() &&
+        current.dev === owned.dev &&
+        current.ino === owned.ino
+      ) {
+        await removeEmptyDirectory(lockPath)
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+    }
+  }
+  return { verify, release }
 }
 
 async function descend(root, parts) {
@@ -94,15 +188,22 @@ export async function reclaimReleaseTestCaches({
   const processTable = testsStopped ? '' : getProcessTable()
   const result = { entries: 0, logicalBytes: 0, protected: 0 }
 
-  async function processEntry(path, commit, format, recheckParents, verifyLease = () => {}) {
+  async function processEntry(path, commit, format, recheckParents, verifyLease = async () => {}) {
     const info = await directory(path)
     if (!info || info.mtimeMs > cutoff || !(await matchingStamp(path, commit, format))) {
       return
     }
-    let release
+    if (!apply) {
+      if (await hasExistingLockArtifact(path)) {
+        result.protected += 1
+        report(`skip locked cache ${JSON.stringify(path)}`)
+        return
+      }
+    }
+    let entryLock = null
     try {
       if (apply) {
-        release = await lock(path, { realpath: false, stale: 60_000, retries: 0 })
+        entryLock = await acquireCleanupLock(path)
       }
     } catch (error) {
       if (error.code !== 'ELOCKED') {
@@ -115,7 +216,8 @@ export async function reclaimReleaseTestCaches({
     try {
       const bytes = await logicalBytes(path)
       if (apply) {
-        verifyLease()
+        await verifyLease()
+        await entryLock.verify()
         if (!(await recheckParents())) {
           return
         }
@@ -129,7 +231,8 @@ export async function reclaimReleaseTestCaches({
         ) {
           return
         }
-        verifyLease()
+        await verifyLease()
+        await entryLock.verify()
         await rm(path, { recursive: true, force: true })
       }
       result.entries += 1
@@ -138,7 +241,7 @@ export async function reclaimReleaseTestCaches({
         `${apply ? 'removed' : 'would remove'} ${JSON.stringify(path)} ${(bytes / 1024 ** 2).toFixed(1)} MiB logical`
       )
     } finally {
-      await release?.()
+      await entryLock?.release()
     }
   }
 
@@ -179,53 +282,101 @@ export async function reclaimReleaseTestCaches({
   const shared = await descend(commonDirectory, ['orca-cache', 'release-source'])
   if (shared) {
     for (const entry of await readdir(shared, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue
+      }
       const match = /^format-([1-9]\d*)$/.exec(entry.name)
-      if (!entry.isDirectory() || !match || Number(match[1]) > CHECKOUT_FORMAT) {
-        continue
-      }
-      if (!(await directory(join(shared, entry.name)))) {
-        continue
-      }
-      const format = Number(match[1])
-      const visit = async (formatRoot, verifyLease) => {
-        for (const seed of await readdir(formatRoot, { withFileTypes: true })) {
-          const key = SHARED_ENTRY.exec(seed.name)
-          if (!seed.isDirectory() || !key) {
+      if (match) {
+        const format = Number(match[1])
+        if (format > CHECKOUT_FORMAT || !(await directory(join(shared, entry.name)))) {
+          continue
+        }
+        const visit = async (formatRoot, verifyLease) => {
+          for (const seed of await readdir(formatRoot, { withFileTypes: true })) {
+            const key = SHARED_ENTRY.exec(seed.name)
+            if (!seed.isDirectory() || !key) {
+              continue
+            }
+            await processEntry(
+              join(formatRoot, seed.name),
+              key[1],
+              format,
+              async () =>
+                Boolean(
+                  await descend(commonDirectory, ['orca-cache', 'release-source', entry.name])
+                ),
+              verifyLease
+            )
+          }
+        }
+        const formatRootPath = join(shared, entry.name)
+        const maintenanceTarget = join(formatRootPath, 'maintenance')
+        if (!apply) {
+          if (await hasExistingLockArtifact(maintenanceTarget)) {
+            result.protected += 1
+            report(`skip locked shared format ${entry.name}`)
             continue
           }
-          await processEntry(
-            join(formatRoot, seed.name),
-            key[1],
-            format,
-            async () =>
-              Boolean(await descend(commonDirectory, ['orca-cache', 'release-source', entry.name])),
-            verifyLease
-          )
-        }
-      }
-      if (!apply) {
-        await visit(join(shared, entry.name), () => {})
-      } else {
-        try {
-          await withReleaseSourceFormatLease(shared, format, visit, {
-            realpath: false,
-            stale: 60_000,
-            update: 10_000,
-            retries: {
-              retries: 0,
-              factor: 1,
-              minTimeout: 250,
-              maxTimeout: 250,
-              randomize: false
+          await visit(formatRootPath, async () => {})
+        } else {
+          let formatLock = null
+          try {
+            formatLock = await acquireCleanupLock(maintenanceTarget)
+          } catch (error) {
+            if (error.code !== 'ELOCKED') {
+              throw error
             }
-          })
-        } catch (error) {
-          if (error.code !== 'ELOCKED') {
-            throw error
+            result.protected += 1
+            report(`skip locked shared format ${entry.name}`)
+            continue
           }
-          result.protected += 1
-          report(`skip locked shared format ${entry.name}`)
+          try {
+            await visit(formatRootPath, formatLock.verify)
+          } finally {
+            await formatLock.release()
+          }
+          if (testsStopped && format < CHECKOUT_FORMAT) {
+            await removeEmptyDirectory(formatRootPath)
+          }
         }
+        continue
+      }
+
+      const legacyCommit = SHARED_ENTRY.exec(entry.name)
+      if (!legacyCommit) {
+        continue
+      }
+      const legacyRoot = join(shared, entry.name)
+      if (!(await directory(legacyRoot))) {
+        continue
+      }
+      if (!testsStopped) {
+        result.protected += 1
+        report(
+          `skip legacy shared cache ${JSON.stringify(legacyRoot)} (rerun with --tests-stopped)`
+        )
+        continue
+      }
+      for (const child of await readdir(legacyRoot, { withFileTypes: true })) {
+        const childMatch = LOCAL_ENTRY.exec(child.name)
+        if (
+          !child.isDirectory() ||
+          !childMatch ||
+          childMatch[1] !== legacyCommit[1] ||
+          Number(childMatch[2]) >= CHECKOUT_FORMAT
+        ) {
+          continue
+        }
+        await processEntry(
+          join(legacyRoot, child.name),
+          childMatch[1],
+          Number(childMatch[2]),
+          async () =>
+            Boolean(await descend(commonDirectory, ['orca-cache', 'release-source', entry.name]))
+        )
+      }
+      if (apply) {
+        await removeEmptyDirectory(legacyRoot)
       }
     }
   }

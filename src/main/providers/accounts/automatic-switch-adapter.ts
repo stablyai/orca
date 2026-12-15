@@ -9,6 +9,8 @@ import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
+export type AutomaticSwitchOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+
 export type AutomaticAccountSwitchTerminalSubject = {
   kind: 'terminal'
   paneKey: string
@@ -25,8 +27,13 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
-  /** Set when hopping onward from a switched-to account that failed sign-in on continue. */
-  onward?: { accountId: string; signedOutAt: number }
+  /** Set when hopping onward from a switched-to account that failed on continue. */
+  onward?: {
+    accountId: string
+    signedOutAt: number
+    cause?: AutomaticSwitchOnwardCause
+    resetsAt?: number
+  }
 }
 
 export type HostAutomaticAccountSwitchRequest = {
@@ -40,20 +47,28 @@ export type HostAutomaticAccountSwitchRequest = {
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
   reason: AutomaticAccountSwitchSkipReason
-  /** Present when an onward hop stopped on this signed-out account. */
+  /** Present when an onward hop stopped on a signed-out account. */
   onwardFrom?: string
+  onwardCause?: AutomaticSwitchOnwardCause
   hop?: number
+  /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
+  profiles?: { from: string; to: string }
 }
 
 export type AutomaticAccountSwitchResult =
   | (AutomaticAccountSwitchCut & {
       movedFrom?: string
       movedTo?: string
+      onwardCause?: AutomaticSwitchOnwardCause
       hop?: number
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
-  | { reasons: readonly AutomaticAccountSwitchSkip[] }
+  | {
+      reasons: readonly AutomaticAccountSwitchSkip[]
+      /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
+      deferred?: readonly AutomaticAccountSwitchCut[]
+    }
 
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent
@@ -67,6 +82,7 @@ export type AutomaticSwitchTerminalPane = {
 export type AutomaticSwitchTerminalLimit = {
   resetsAt?: number
   group?: string
+  cause?: 'quota' | 'prediction-denied'
 }
 
 export type AutomaticSwitchTerminalAdapter = {
@@ -78,6 +94,7 @@ export type AutomaticSwitchTerminalAdapter = {
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
+  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
@@ -108,17 +125,24 @@ export type AutomaticSwitchAdapter = {
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
-    record: AgentSessionRecord,
+    record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
-  /** True while a signed-out continue's failing account is still selected and not re-authenticated. */
+  /** True while a failed continue's failing account is still selected and not recovered. */
   isSignedOutContinueBlocked?: (
     record: AgentSessionRecord,
     signedOutAt: number,
     failedAccountId: string | undefined,
-    cutId: string
+    cutId: string,
+    cause?: AutomaticSwitchOnwardCause
   ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
+  /** Advances a blocked Codex host selection once for a real resume launch. */
+  advanceBlockedSelectionForResume?(input: {
+    transcriptPath: string
+    activeHome: string
+    sourceHome: string
+  }): Promise<boolean>
   switch(
     request: HostAutomaticAccountSwitchRequest
   ): Promise<AutomaticAccountSwitchResult | undefined>

@@ -110,11 +110,15 @@ export function DiffSectionBody({
   }, [diffWordWrap])
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [language])
+    applyModelLanguage([models?.original, models?.modified], language, section.path)
+  }, [language, section.path])
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
-    applyModelLanguage([diffEditor.getModel()?.original, diffEditor.getModel()?.modified], language)
+    applyModelLanguage(
+      [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
+      language,
+      section.path
+    )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {

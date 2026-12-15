@@ -14,7 +14,8 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
+import { wslBridgeOffline } from './wsl-bridge-offline'
+import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
@@ -117,7 +118,7 @@ export function resolvedWslHostsGate(): WslHostsResolvedGate {
  */
 export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
   notePolicy(gate.policy, () => gate.movedProjects)
-  noteWslBridgeOffline(gate.bridgeOffline === true)
+  adoptWslBridgeOffline(gate.bridgeOffline === true)
   // Serve-only is all that a promoted fact decides, so one stands for both.
   promoted =
     gate.state === 'open'
@@ -150,6 +151,14 @@ export function wslHostsWindowArguments(): string[] {
  */
 export function wslHostsOptedIn(settings: WslHostsSetting | null | undefined): boolean {
   return isWslHostsSettingOn(settings) && wslHostsAcceptNewWork()
+}
+
+/** Turns the move orchestrator's automatic starts off; the user's own moves still run. */
+export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
+
+/** Whether the orchestrator may start a move on its own now (Stage 2 also needs its rollout). */
+export function wslMoveAutoStartsEnabled(settings: WslHostsSetting | null | undefined): boolean {
+  return process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(settings)
 }
 
 /** The internal gate itself, less a remote policy block: adding hosts and starting moves need it. */

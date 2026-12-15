@@ -41,6 +41,6 @@ export type MobileNativeChatMessageProps = {
   awaiting?: boolean
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
-  /** A group room draws one time line per turn; otherwise the time line always shows, so the row never shifts when copy appears. */
-  withoutMeta?: true
+  /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
+  withoutMeta?: boolean
 }

@@ -8,6 +8,7 @@ const RETRY_PILL_HEIGHT = 28
 
 export const stylesSheet = themedStyleSheet((colors) => ({
   hidden: { display: 'none' },
+  gestureRoot: { flex: 1 },
   root: {
     flex: 1,
     backgroundColor: colors.chatCanvas

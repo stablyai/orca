@@ -1,4 +1,4 @@
-import type { Language, Parser, Query } from '@vscode/tree-sitter-wasm'
+import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
 import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
 
 export type SymbolDefinitionSite = {
@@ -12,19 +12,31 @@ export type SymbolDefinitionSite = {
   endColumn: number
 }
 
+export const MAX_PARSE_BYTES = 512 * 1024
+const MAX_FIRST_LINE_CHARS = 4_000
+
 type TreeSitterModule = {
   Parser: typeof Parser
   Language: typeof Language
   Query: typeof Query
 }
 
-type LoadedGrammar = {
+export type LoadedGrammar = {
   language: Language
   query: Query
 }
 
 let runtimePromise: Promise<{ module: TreeSitterModule; parser: Parser }> | null = null
 const grammarPromises = new Map<TreeSitterGrammarId, Promise<LoadedGrammar | null>>()
+
+export function isOversizedOrMinifiedSource(sourceText: string): boolean {
+  if (sourceText.length > MAX_PARSE_BYTES) {
+    return true
+  }
+  const firstNewline = sourceText.indexOf('\n')
+  const firstLineLength = firstNewline === -1 ? sourceText.length : firstNewline
+  return firstLineLength > MAX_FIRST_LINE_CHARS
+}
 
 function isTreeSitterModule(value: unknown): value is TreeSitterModule {
   return (
@@ -40,14 +52,9 @@ function isTreeSitterModule(value: unknown): value is TreeSitterModule {
 }
 
 function isBrowserFetchableUrl(location: string): boolean {
-  return /^(?:https?:|file:|blob:|data:|\/)/i.test(location) && typeof window !== 'undefined'
+  return /^(?:https?:|file:|blob:|data:|\/)/i.test(location) && globalThis.location !== undefined
 }
 
-/**
- * Emscripten's built-in WASM loader rejects `file://` URLs in packaged Electron builds
- * (`isFileURI` skips `fetch` and falls back to Node `fs`). Pre-fetching raw bytes avoids that
- * path and works identically across `http://` dev, `file://` packaged Electron, and web.
- */
 async function fetchWasmBytesIfBrowser(location: string): Promise<Uint8Array | null> {
   if (!isBrowserFetchableUrl(location)) {
     return null
@@ -86,11 +93,11 @@ async function ensureRuntime(): Promise<{ module: TreeSitterModule; parser: Pars
         resolveCoreWasmLocation()
       ])
       const wasmBinary = await fetchWasmBytesIfBrowser(wasmLocation)
-      const baseInitOptions: { locateFile: () => string; wasmBinary?: Uint8Array } = {
+      const initOptions: { locateFile: () => string; wasmBinary?: Uint8Array } = {
         locateFile: () => wasmLocation,
         ...(wasmBinary ? { wasmBinary } : {})
       }
-      await module.Parser.init(baseInitOptions)
+      await module.Parser.init(initOptions)
       const parser = new module.Parser()
       return { module, parser }
     })().catch((error: unknown) => {
@@ -123,6 +130,74 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
   return pending
 }
 
+export async function loadParserAndGrammar(
+  grammarId: TreeSitterGrammarId
+): Promise<{ parser: Parser; grammar: LoadedGrammar } | null> {
+  try {
+    const [runtime, grammar] = await Promise.all([ensureRuntime(), loadGrammar(grammarId)])
+    if (!grammar) {
+      return null
+    }
+    return { parser: runtime.parser, grammar }
+  } catch {
+    return null
+  }
+}
+
+// Only the dedicated worker retains a tree, bounded by its idle lifetime.
+let reuseTree = false
+let lastParse: { grammar: LoadedGrammar; sourceText: string; tree: Tree } | undefined
+
+export function enableTreeReuse(): void {
+  reuseTree = true
+}
+
+export async function withParsedTree<T>(
+  grammarId: TreeSitterGrammarId,
+  sourceText: string,
+  fn: (tree: Tree, grammar: LoadedGrammar) => T,
+  fallback: T
+): Promise<T> {
+  if (!sourceText || isOversizedOrMinifiedSource(sourceText)) {
+    return fallback
+  }
+  const loaded = await loadParserAndGrammar(grammarId)
+  if (!loaded) {
+    return fallback
+  }
+  let tree: Tree | null = null
+  try {
+    if (lastParse?.grammar === loaded.grammar && lastParse.sourceText === sourceText) {
+      tree = lastParse.tree
+      return fn(tree, loaded.grammar)
+    }
+    lastParse?.tree.delete()
+    lastParse = undefined
+    loaded.parser.setLanguage(loaded.grammar.language)
+    const parseDeadline = performance.now() + 1000
+    tree = loaded.parser.parse(sourceText, null, {
+      progressCallback: () => performance.now() > parseDeadline
+    })
+    if (!tree) {
+      return fallback
+    }
+    if (reuseTree) {
+      lastParse = { grammar: loaded.grammar, sourceText, tree }
+    }
+    return fn(tree, loaded.grammar)
+  } catch {
+    lastParse = undefined
+    // Reset runtime if WASM traps/OOMs so subsequent smaller parses can recover cleanly.
+    runtimePromise = null
+    grammarPromises.clear()
+    return fallback
+  } finally {
+    if (tree !== lastParse?.tree) {
+      tree?.delete()
+    }
+  }
+}
+
 export async function findDefinitionsInText(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
@@ -131,100 +206,80 @@ export async function findDefinitionsInText(
   if (!symbolName || !sourceText.includes(symbolName)) {
     return []
   }
-  let parser: Parser
-  let grammar: LoadedGrammar | null
-  try {
-    const [runtime, loaded] = await Promise.all([ensureRuntime(), loadGrammar(grammarId)])
-    parser = runtime.parser
-    grammar = loaded
-  } catch {
-    return []
-  }
-  if (!grammar) {
-    return []
-  }
-  parser.setLanguage(grammar.language)
-  const tree = parser.parse(sourceText)
-  if (!tree) {
-    return []
-  }
-  try {
-    const captures = grammar.query.captures(tree.rootNode)
-    const seen = new Set<string>()
-    const matches: SymbolDefinitionSite[] = []
-    for (const capture of captures) {
-      if (capture.name !== 'name' || capture.node.text !== symbolName) {
-        continue
-      }
-      const line = capture.node.startPosition.row + 1
-      const column = capture.node.startPosition.column + 1
-      const endLine = capture.node.endPosition.row + 1
-      const endColumn = capture.node.endPosition.column + 1
-      const key = `${line}:${column}`
-      if (seen.has(key)) {
-        continue
-      }
-      seen.add(key)
-      matches.push({ line, column, endLine, endColumn })
-    }
-    return matches
-  } finally {
-    // Always release WASM heap memory immediately after extracting coordinates.
-    tree.delete()
-  }
+  return withParsedTree(
+    grammarId,
+    sourceText,
+    (tree, grammar) =>
+      collectSymbolCaptures(tree, grammar, symbolName)?.definitionNodes.map(nodeToSite) ?? [],
+    []
+  )
 }
 
-const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
+const QUERY_TIMEOUT_MS = 500
 
-/** Locates an `export default` declaration site in JS/TS source text for default-import jumps. */
-export async function findDefaultExportInText(
-  grammarId: TreeSitterGrammarId,
-  sourceText: string
-): Promise<SymbolDefinitionSite[]> {
-  if (!DEFAULT_EXPORT_LINE_PATTERN.test(sourceText)) {
-    return []
-  }
-  let parser: Parser
-  let grammar: LoadedGrammar | null
-  try {
-    const [runtime, loaded] = await Promise.all([ensureRuntime(), loadGrammar(grammarId)])
-    parser = runtime.parser
-    grammar = loaded
-  } catch {
-    return []
-  }
-  if (!grammar) {
-    return []
-  }
-  parser.setLanguage(grammar.language)
-  const tree = parser.parse(sourceText)
-  if (!tree) {
-    return []
-  }
-  try {
-    for (const child of tree.rootNode.namedChildren) {
-      if (!child || child.type !== 'export_statement') {
-        continue
+/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node.
+ * Returns null if the query times out or truncates, so callers fall back instead of treating partial captures as complete. */
+export function collectSymbolCaptures(
+  tree: Tree,
+  grammar: LoadedGrammar,
+  symbolName: string
+): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  const seenDefinitions = new Set<number>()
+  const seenImports = new Set<number>()
+  const definitionNodes: Node[] = []
+  const importNodes: Node[] = []
+  let timedOut = false
+  const queryDeadline = performance.now() + QUERY_TIMEOUT_MS
+  // Why: query.matches honors progressCallback in @vscode/tree-sitter-wasm 0.3.1, whereas timeoutMicros on captures truncates silently.
+  const matches = grammar.query.matches(tree.rootNode, {
+    progressCallback: () => {
+      if (performance.now() > queryDeadline) {
+        timedOut = true
+        return true
       }
-      const hasDefault = child.children.some((part) => part?.type === 'default')
-      if (!hasDefault) {
-        continue
-      }
-      const targetNode =
-        child.childForFieldName('declaration')?.childForFieldName('name') ??
-        child.childForFieldName('value') ??
-        child
-      return [
-        {
-          line: targetNode.startPosition.row + 1,
-          column: targetNode.startPosition.column + 1,
-          endLine: targetNode.endPosition.row + 1,
-          endColumn: targetNode.endPosition.column + 1
-        }
-      ]
+      return false
     }
-    return []
-  } finally {
-    tree.delete()
+  })
+  if (timedOut || grammar.query.didExceedMatchLimit()) {
+    return null
+  }
+  for (const match of matches) {
+    for (const { name, node } of match.captures) {
+      if (name === 'import' && !seenImports.has(node.startIndex)) {
+        seenImports.add(node.startIndex)
+        importNodes.push(node)
+      } else if (
+        name === 'name' &&
+        node.text === symbolName &&
+        !seenDefinitions.has(node.startIndex) &&
+        !(node.parent && isOverloadSignature(node.parent))
+      ) {
+        seenDefinitions.add(node.startIndex)
+        definitionNodes.push(node)
+      }
+    }
+  }
+  return { definitionNodes, importNodes }
+}
+
+/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+export function isOverloadSignature(decl: Node): boolean {
+  if (decl.type !== 'function_signature') {
+    return false
+  }
+  for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === 'ambient_declaration') {
+      return false
+    }
+  }
+  return true
+}
+
+export function nodeToSite(node: Node): SymbolDefinitionSite {
+  return {
+    line: node.startPosition.row + 1,
+    column: node.startPosition.column + 1,
+    endLine: node.endPosition.row + 1,
+    endColumn: node.endPosition.column + 1
   }
 }

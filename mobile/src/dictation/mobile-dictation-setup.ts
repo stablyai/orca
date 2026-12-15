@@ -267,6 +267,16 @@ export function cloudModelNeedsKey(t: Translate): string {
   return t('dictation.setup.cloudModelNeedsKey', 'Needs an OpenAI key')
 }
 
+export function dictationModelLabel(
+  model: Pick<MobileSpeechModel, 'id' | 'label'>,
+  t: Translate
+): string {
+  if (model.id === 'openai-compatible') {
+    return t('dictation.setup.openAiCompatibleLabel', 'OpenAI-compatible')
+  }
+  return model.label ?? model.id
+}
+
 export type DictationModelRowAction =
   | 'in-use'
   | 'use'

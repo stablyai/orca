@@ -1,3 +1,4 @@
+import type { IMessageCard } from '../connector-imessage-contract'
 // A bot's connectors as one list: each Slack workspace, Linear workspace and GitHub org it is in,
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
@@ -57,6 +58,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
     }
   | { kind: 'linear'; linear: BotLinear }
   | { kind: 'discord'; discord: BotDiscordServer }
+  | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
   | {
@@ -237,7 +239,8 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       },
       {
         service: app.region === 'feishu' ? 'Feishu' : 'Lark',
-        place: app.tenantName ?? app.botName ?? app.appId
+        place: app.tenantName ?? null,
+        hints: [app.botName, app.appId]
       }
     )
   }

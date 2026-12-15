@@ -38,8 +38,10 @@ import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
 import {
   initializeTerminalScopes,
-  setTerminalScopeHost
+  setTerminalScopeHost,
+  wrapProviderOwnerInTerminalScope
 } from './process-scopes/terminal-scopes-runtime'
+import { installProviderOwnerScope } from '../provider-process/provider-process-spawn'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -83,12 +85,15 @@ async function main(): Promise<void> {
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
+  // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
+  installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
   const runtimeDir = dirname(tokenPath)
-  const ownerFilePath = process.platform === 'linux' ? terminalHostOwnerFilePath(runtimeDir) : null
+  const ownerFilePath = terminalHostOwnerFilePath(runtimeDir)
   startDaemonScopeDeathWatch({ daemonScope, ownerFilePath, log })
   // Detached orca-terminal-host lives alongside daemon endpoints in its own scope so PTYs survive upgrades.
   const hostScopeController = createTerminalHostScopeController({
     daemonScope,
+    ownerId: process.platform === 'linux' ? null : launchNonce,
     ownerFilePath,
     setSliceHost: setTerminalScopeHost,
     log
@@ -137,6 +142,14 @@ async function main(): Promise<void> {
     // Mark the stop before teardown: losing the AppImage mount to scope shutdown can interrupt it with SIGBUS.
     daemon?.recordStopRequested()
     deathWatch?.stop()
+  }
+
+  const finishHostShutdown = (): void => {
+    // Keep the original deadline while the PTY host detaches, even after the server has closed.
+    void shutdownSharedRustPtyHostClient().finally(() => {
+      shutdownDeadline.cancel()
+      process.exit(0)
+    })
   }
 
   const shutdown = async (reason: string): Promise<void> => {
@@ -271,17 +284,14 @@ async function main(): Promise<void> {
           : {})
       }),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
+      finishHostShutdown()
     },
-    onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
-    },
-    onShutdownRequested: beginShutdown
+    onRpcShutdown: finishHostShutdown,
+    onShutdownRequested: beginShutdown,
+    onParkWithoutExit: () => shutdownDeadline.cancel()
   })
   deathWatch?.start()
 

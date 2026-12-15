@@ -1,17 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { dispatchRejectedByTransientStartFailure } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
 import { workspaceRecordGone } from '../../../workspaces/catalog/workspace-record-gone'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
-import { canResumeEvictedIdleChat, mailMayStartChat } from './restored-mail-admission'
+import { canResumeEvictedIdleChat, mailStartBlock } from './restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a21')
@@ -81,8 +83,7 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
   ).toBe(false)
 })
 
-/** A run whose coordinator chat rejects every start finally, as launchFolderMissing does. */
-function goneChatMailbox() {
+function goneChatMailbox({ rejectStart = false } = {}) {
   const db = new OrchestrationDb(':memory:')
   dbs.push(db)
   const run = db.createRun({
@@ -94,13 +95,16 @@ function goneChatMailbox() {
   const mailbox = `run:${run.id}`
   const send = (type?: 'escalation') =>
     db.insertMessage({ runId: run.id, from: 'w', to: mailbox, subject: 's', body: 'b', type })
-  const state = { sends: 0, gone: false, escalations: vi.fn() }
-  const rejected = {
+  const offered: string[] = []
+  const state = { sends: 0, gone: false, escalations: vi.fn(), offered }
+  const observation = {
     epoch: '',
-    state: { kind: 'rejected', cancelled: false, recovered: false },
+    state: rejectStart
+      ? { kind: 'rejected', cancelled: false, recovered: false, retryable: false }
+      : { kind: 'accepted' },
     body: null,
     withdrawal: 'unknown'
-  } as const
+  } satisfies JournalMailObservation
   // A new delivery over the same database is what a restart sees.
   const startDelivery = () =>
     new OrchestrationStructuredMailboxPointerDelivery({
@@ -117,14 +121,17 @@ function goneChatMailbox() {
       host: {
         send: async (input) => {
           state.sends += 1
+          for (const message of orchestrationMailNotice(input.body.from)?.messages ?? []) {
+            offered.push(message.messageId)
+          }
           input.admitted?.()
-          return { kind: 'sent', state: 'rejected' }
+          return { kind: 'sent', state: observation.state.kind }
         },
         chatGone: () => state.gone,
-        observe: async () => rejected.state,
-        observeMail: async () => rejected,
+        observe: async () => observation.state,
+        observeMail: async () => observation,
         wakeQueue: () => {},
-        withdraw: async () => rejected.state,
+        withdraw: async () => observation.state,
         currentFence: () => 1,
         watchJournal: () => () => {}
       }
@@ -154,15 +161,15 @@ it('mail for a chat whose workspace is gone is parked before any send, escalatio
   expect(await startDelivery().retryEscalation(db, db.getMessageById(mail[1]!.id)!, target)).toBe(
     false
   )
-  // The same mail, one card each, still goes to a chat that can run.
+  // The same mail still goes to a chat that can run.
   state.gone = false
   await pass()
-  expect(state.sends).toBe(2)
+  expect(state.offered).toEqual(mail.map((message) => message.id))
 })
 
 it('a send rejected for a removed workspace is not retried, nor sent again after a restart', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  const { db, send, state, startDelivery, pass } = goneChatMailbox()
+  const { db, send, state, startDelivery, pass } = goneChatMailbox({ rejectStart: true })
   const message = send()
   const first = startDelivery()
   await pass(first)
@@ -213,9 +220,9 @@ it('restart resumes an idle-evicted chat only while its workspace exists', () =>
     false
   )
   // Ordinary delivery (a restart's repoint of undelivered mail) must not start a removed workspace's chat.
-  expect(mailMayStartChat(chat(live), SESSION, 'structworker_w')).toBe(true)
-  expect(mailMayStartChat(chat(store([{ id: 'repo-1' }], {})), SESSION, 'structworker_w')).toBe(
-    false
+  expect(mailStartBlock(chat(live), SESSION, 'structworker_w')).toBeNull()
+  expect(mailStartBlock(chat(store([{ id: 'repo-1' }], {})), SESSION, 'structworker_w')).toBe(
+    'launchFolderMissing'
   )
-  expect(mailMayStartChat(chat(store([], {})), SESSION, undefined)).toBe(false)
+  expect(mailStartBlock(chat(store([], {})), SESSION)).toBe('launchFolderMissing')
 })

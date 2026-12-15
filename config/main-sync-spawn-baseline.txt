@@ -10,16 +10,10 @@
 1 src/main/claude-accounts/runtime-auth-service.ts
 1 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
-1 src/main/codex-accounts/service.ts
 1 src/main/daemon/endpoint/identity/daemon-process-identity-query.ts
-1 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
-2 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
-1 src/main/daemon/process-scopes/daemon-user-manager-lifetime.ts
 1 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/emulator/serve-sim-runtime-materializer.ts
 3 src/main/filesystem/atomic-file-publication.ts
-1 src/main/git/command-runner/git-exec-file-sync.ts
-1 src/main/git/repositories/discovery/repo-detection-command.ts
 1 src/main/ipc/worktrees/paths/worktree-logic.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 1 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts

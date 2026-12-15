@@ -27,10 +27,9 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
+import { isShellInFront } from '../input/terminal-command-paint-record'
 
 export type TerminalWaitPermissionInputs = ReturnType<
   OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission['getTerminalWaitPermissionInputs']
@@ -194,15 +193,6 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
   }
 
-  private isClaudeDialogHoldingPty(ptyId: string): boolean {
-    const join = this.readHookRowJoinForPty(ptyId)
-    return isClaudeDialogHoldingPane({
-      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
-      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
-    })
-  }
-
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
     return (
       this.hasOpenApprovalForPty(ptyId) ||
@@ -234,7 +224,9 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   ): Promise<void> {
     if (
       !this.isPtyAwaitingUserInput(ptyId) &&
-      (options?.deferred === true || this.isAntigravityMailGuardTarget(ptyId))
+      (options?.deferred === true ||
+        this.isAntigravityMailGuardTarget(ptyId) ||
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
     ) {
       await this.catchUpTrustedScreen(ptyId)
     }
@@ -299,7 +291,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
 
   protected getPtyAgent(ptyId: string): TerminalAgent | null {
     const pty = this.ptysById.get(ptyId)
-    return pty?.launchAgent ?? pty?.foregroundAgent ?? null
+    return (
+      pty?.launchAgent ??
+      pty?.foregroundAgent ??
+      (pty && !isShellInFront(pty) ? pty.launchCommandAgent : null) ??
+      null
+    )
   }
 
   protected isAgentPromptPermissionBlocked(

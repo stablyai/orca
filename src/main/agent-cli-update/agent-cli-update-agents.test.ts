@@ -3,9 +3,17 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] }
+const claude = agentCliUpdateDefinition('claude')
+const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
+const platform = process.platform
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+})
 
 describe('claude update plan', () => {
   it.each([
@@ -13,8 +21,8 @@ describe('claude update plan', () => {
       '/opt/homebrew/Caskroom/claude-code@latest/2.1.330/claude',
       { runnable: false, command: 'brew upgrade --cask claude-code@latest' }
     ],
-    // The stable cask lags the latest channel Orca compares against.
-    ['/opt/homebrew/Caskroom/claude-code/2.1.323/claude', SELF_UPDATE],
+    // `claude update` only reports whether a Homebrew install is current.
+    [STABLE_CASK, { runnable: false, command: 'brew upgrade --cask claude-code' }],
     // A mise shim on PATH resolves into mise's own keg.
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', SELF_UPDATE],
     [
@@ -22,31 +30,32 @@ describe('claude update plan', () => {
       { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
     ]
   ])('%s', (realPath, plan) => {
-    expect(agentCliUpdateDefinition('claude').plan('2.1.323', realPath)).toEqual(plan)
+    expect(claude.plan('2.1.323', realPath)).toEqual(plan)
   })
 })
 
 describe('claude release source', () => {
   it.each([
-    ['/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe', 'claude-npm'],
+    ['/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe', { kind: 'claude-npm' }],
     [
       'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe',
-      'claude-npm'
+      { kind: 'claude-npm' }
     ],
-    ['/Users/a/.local/share/claude/versions/2.1.339', 'claude'],
-    ['C:\\Users\\a\\.local\\bin\\claude.exe', 'claude']
-  ])('%s', (realPath, kind) => {
-    expect(agentCliUpdateDefinition('claude').latest('2.1.332', realPath)).toEqual({ kind })
+    ['/Users/a/.local/share/claude/versions/2.1.339', { kind: 'claude' }],
+    ['C:\\Users\\a\\.local\\bin\\claude.exe', { kind: 'claude' }],
+    // A cask install compares with the version its cask serves.
+    [STABLE_CASK, { kind: 'homebrew-cask', cask: 'claude-code' }],
+    [
+      '/opt/homebrew/Caskroom/claude-code@latest/2.1.332/claude',
+      { kind: 'homebrew-cask', cask: 'claude-code@latest' }
+    ]
+  ])('%s', (realPath, source) => {
+    expect(claude.latest('2.1.332', realPath)).toEqual(source)
   })
 })
 
 // A host plan whose command is a bare URL reaches clients as a page to open, not a terminal command.
 describe('manual updates clients read from host plans', () => {
-  const platform = process.platform
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  })
-
   function manual(agent: AgentCliUpdateAgent, installed: string, realPath: string) {
     const plan = agentCliUpdateDefinition(agent).plan(installed, realPath)
     if (plan.runnable) {
@@ -74,6 +83,17 @@ describe('manual updates clients read from host plans', () => {
     expect(manual('dsh', '0.2.2-rc.1', realPath)).toEqual(expected)
   })
 
+  it.each([
+    '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
+    '/Users/a/Applications/Codex.app/Contents/Resources/codex',
+    'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1209.5187.0_x64__2p2nqsd0c76g0\\app\\resources\\codex.exe'
+  ])(
+    'bundled desktop-app codex at %s uses a manual download page, not codex update',
+    (realPath) => {
+      expect(manual('codex', '0.177.4', realPath)).toEqual({ url: 'https://chatgpt.com/codex' })
+    }
+  )
+
   it('Kimi Code names its page where no install line is known', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     expect(manual('kimi', '1.9.0', 'C:\\kimi\\kimi.exe')).toEqual({
@@ -86,6 +106,72 @@ describe('manual updates clients read from host plans', () => {
     expect(manual('kimi', '1.9.0', '/Users/a/.local/bin/kimi')).toEqual({
       command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash'
     })
+  })
+})
+
+// Volta runs the package it installed, which neither the CLI's own update nor npm replaces.
+describe('Volta-owned installs', () => {
+  const VOLTA = 'C:\\Users\\a\\AppData\\Local\\Volta'
+  const volta = (pkg: string) => ({ runnable: false, command: `volta install ${pkg}@latest` })
+
+  it.each([
+    ['codex', '0.177.3', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.120.0', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.177.3', '/Users/a/.volta/bin/volta-shim', volta('@openai/codex')],
+    ['codex', '0.177.3', '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', volta('@openai/codex')],
+    ['opencode2', '2.4.2', `${VOLTA}\\bin\\opencode2.cmd`, volta('@opencode/cli')],
+    ['opencode', '2.4.2', `${VOLTA}\\bin\\opencode.cmd`, volta('@opencode/cli')],
+    ['opencode', '1.19.6', `${VOLTA}\\bin\\opencode.cmd`, volta('opencode-ai')],
+    // npm globals under a Volta Node are ordinary npm installs.
+    [
+      'codex',
+      '0.177.3',
+      `${VOLTA}\\tools\\image\\node\\22.23.4\\node_modules\\@openai\\codex\\bin\\codex.js`,
+      SELF_UPDATE
+    ],
+    [
+      'codex',
+      '0.177.3',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
+      SELF_UPDATE
+    ],
+    [
+      'opencode2',
+      '2.4.2',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@opencode\\cli\\bin\\opencode2.exe',
+      { runnable: true, args: ['upgrade'] }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, plan) => {
+    expect(agentCliUpdateDefinition(agent).plan(installed, realPath)).toEqual(plan)
+  })
+})
+
+describe('mimo-code update plan', () => {
+  const mimo = agentCliUpdateDefinition('mimo-code')
+
+  it.each([
+    [
+      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
+      { runnable: false, command: 'brew upgrade mimo-code' }
+    ],
+    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
+  ])('%s', (realPath, plan) => {
+    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
+  })
+})
+
+describe('hermes update plan', () => {
+  const hermes = agentCliUpdateDefinition('hermes')
+
+  it.each([
+    [
+      '/opt/homebrew/Cellar/hermes-agent/0.22.4_1/bin/hermes',
+      'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'
+    ],
+    ['/Users/a/.hermes/hermes-agent/venv/bin/hermes', 'hermes update']
+  ])('%s', (realPath, command) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    expect(hermes.plan('0.22.4', realPath)).toEqual({ runnable: false, command })
   })
 })
 
@@ -144,5 +230,33 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+describe('updater limits', () => {
+  it.each([
+    ['codex', '/Users/a/.local/bin/codex'],
+    ['antigravity', '/Users/a/.local/bin/agy']
+  ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
+    expect(agentCliUpdaterLimits(agent, realPath)).toEqual({
+      idleStop: false,
+      timeoutMs: SILENT_DOWNLOAD_UPDATER_MAX_MS
+    })
+  })
+
+  it('lets an npm install go silent within the usual limit', () => {
+    expect(
+      agentCliUpdaterLimits(
+        'claude',
+        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
+      )
+    ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
+  })
+
+  it('keeps the idle stop for a native claude install', () => {
+    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
+      idleStop: true,
+      timeoutMs: UPDATER_MAX_MS
+    })
   })
 })

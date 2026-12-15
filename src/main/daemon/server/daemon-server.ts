@@ -62,7 +62,7 @@ export class DaemonServer {
   private stopStreamBacklogProbe: () => void = () => {}
   private readonly terminalPolicy: HostTerminalPolicy
   private terminalPolicyNonce = ''
-  private readonly handover = new DaemonHandoverController()
+  private readonly handover: DaemonHandoverController
   private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
 
   constructor(options: DaemonServerOptions) {
@@ -77,6 +77,7 @@ export class DaemonServer {
       listSessions: () => this.host.listSessions(),
       ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired
     })
+    this.handover = new DaemonHandoverController(this.automaticWork.gate.stopHostTerminals)
     this.host = new TerminalHost({
       spawnSubprocess: options.spawnSubprocess,
       spawnGate: this.automaticWork.gate,
@@ -111,16 +112,19 @@ export class DaemonServer {
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
     this.terminalPolicyNonce = launchNonce ?? randomUUID()
     const token = randomUUID()
+    const acceptsWork = () =>
+      this.lifecycle.isAcceptingWork() &&
+      !this.endpoint.hasLostOwnership() &&
+      !this.handover.blocksWork
     this.providerWork = {
       providerSpawn: options.providerSpawn === true,
-      acceptsProviderWork: () =>
-        this.lifecycle.isAcceptingWork() && !this.endpoint.hasLostOwnership()
+      acceptsProviderWork: acceptsWork
     }
     const relays = createDaemonProviderRelays({
       ...options,
       protocolVersion,
       daemonInstance: launchNonce,
-      acceptsWork: this.providerWork.acceptsProviderWork,
+      acceptsWork,
       onLiveCountChanged: () => this.lifecycle.reevaluateIdleShutdown(),
       log: this.log
     })
@@ -198,7 +202,8 @@ export class DaemonServer {
       disposeResources: () => this.disposeResources(),
       onIdleShutdown: options.onIdleShutdown ?? (() => {}),
       onRpcShutdown: options.onRpcShutdown ?? (() => {}),
-      onShutdownRequested: options.onShutdownRequested ?? (() => {})
+      onShutdownRequested: options.onShutdownRequested ?? (() => {}),
+      onParkWithoutExit: options.onParkWithoutExit
     })
     this.admission = new DaemonTerminalAdmission({
       host: this.host,
@@ -210,7 +215,7 @@ export class DaemonServer {
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       log: this.log,
-      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.isExporting,
+      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.blocksWork,
       requestEndpointRetirement: () => this.endpoint.requestRetirementForLoss(),
       reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown(),
       hostTerminalUsage: () => this.automaticWork.gate.hostTerminalUsage()
@@ -259,8 +264,7 @@ export class DaemonServer {
     const noClients = this.connections.transportCount === 0 && this.connections.size === 0
     return (
       this.admission.inFlight === 0 &&
-      !this.handover.isExporting &&
-      !this.handover.hasInFlightImport &&
+      !this.handover.busy &&
       !this.host.hasLiveSessions() &&
       (this.endpoint.lost || noClients) &&
       this.relays.idle()
@@ -283,11 +287,7 @@ export class DaemonServer {
       connections: this.connections
     })
 
-  private async handleRequest(
-    socket: Socket,
-    clientId: string,
-    request: DaemonRequest
-  ): Promise<void> {
+  private handleRequest(socket: Socket, clientId: string, request: DaemonRequest): Promise<void> {
     return answerDaemonControlRequest(
       socket,
       request,

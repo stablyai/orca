@@ -16,6 +16,7 @@ vi.mock('@/runtime/files/reads/runtime-file-range-client', async (importOriginal
 vi.mock('sonner', () => ({ toast: { error: toastError, info: vi.fn(), success: vi.fn() } }))
 
 import { BinaryFileDefaultAppButton } from './BinaryFileDefaultAppButton'
+import { useAppStore } from '@/store'
 
 const openFilePath = vi.fn(async () => true)
 const originalApi = window.api
@@ -50,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useAppStore.setState({ wslHostStatuses: {} })
   setUserAgent(originalAgent)
   registerWindowsPathAccessEnvironments(() => [])
   Object.defineProperty(window, 'api', { value: originalApi, configurable: true, writable: true })
@@ -69,7 +71,33 @@ it('refuses before the share is touched when the stopped host cannot answer (E9)
   render(<BinaryFileDefaultAppButton source={source} />)
   fireEvent.click(screen.getByRole('button', { name: 'Open with default app' }))
   await waitFor(() =>
-    expect(toastError).toHaveBeenCalledWith("Orca couldn't check whether Ubuntu is running")
+    expect(toastError).toHaveBeenCalledWith("Failed to open 'report.pdf'.", {
+      description: "Orca couldn't check whether Ubuntu is running",
+      action: undefined
+    })
   )
+  expect(openFilePath).not.toHaveBeenCalled()
+})
+
+it('says a stopped distro is stopped and offers Start, which is the only thing that boots it', async () => {
+  useAppStore.setState({
+    wslHostStatuses: {
+      'wsl-ubuntu': {
+        environmentId: 'wsl-ubuntu',
+        distro: 'Ubuntu',
+        state: 'distro-stopped',
+        detail: null
+      }
+    }
+  })
+  render(<BinaryFileDefaultAppButton source={source} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Open with default app' }))
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith("Failed to open 'report.pdf'.", {
+      description: 'Ubuntu is stopped',
+      action: expect.objectContaining({ label: 'Start' })
+    })
+  )
+  expect(statRemoteRuntimeFile).not.toHaveBeenCalled()
   expect(openFilePath).not.toHaveBeenCalled()
 })

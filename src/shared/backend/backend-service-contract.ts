@@ -37,13 +37,26 @@ export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
     .object({
       type: z.literal('client'),
       incarnation: z.string().min(1).max(128),
-      document: z.object({ id: z.string().uuid(), role: BackendDocumentRoleSchema }).strip()
+      document: z
+        .object({
+          id: z.string().uuid(),
+          role: BackendDocumentRoleSchema,
+          webContentsId: z.number().int().positive(),
+          windowKey: z.string().min(1),
+          trust: z.enum(['full', 'companion'])
+        })
+        .strip()
     })
     .strip()
 )
 export type BackendDocumentAdmission = z.infer<typeof BackendDocumentAdmissionSchema>
 export type BackendDocumentBinding = z.infer<typeof BackendDocumentAdmissionSchema>['document'] & {
   incarnation: string
+}
+export type BackendDocumentRetirement = {
+  type: 'retire'
+  document: string
+  reason: 'replaced' | 'closed'
 }
 export type BackendPortDelivery = {
   token: string
@@ -101,6 +114,9 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       }),
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
+      agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
+      // Shared by all runtime children of one desktop process.
+      desktopLaunchId: z.string().uuid().optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z
         .object({

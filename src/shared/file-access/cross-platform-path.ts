@@ -69,7 +69,7 @@ export function normalizeRuntimePathSeparators(value: string): string {
 }
 
 /** Probe // before the dominant FS-event scan; includes is ~30x cheaper than unconditional replacement. */
-function collapseRuntimePathSlashes(value: string): string {
+export function collapseRuntimePathSlashes(value: string): string {
   return value.includes('//') ? value.replace(/\/+/g, '/') : value
 }
 
@@ -162,8 +162,8 @@ export function isPosixAbsolutePath(value: string): boolean {
   return value.startsWith('/') && !value.startsWith('//')
 }
 
-export function getRuntimePathBasename(value: string): string {
-  const backslashSeparates = !isPosixAbsolutePath(value)
+export function getRuntimePathBasename(value: string, pathFlavor?: 'posix' | 'windows'): string {
+  const backslashSeparates = pathFlavor ? pathFlavor === 'windows' : !isPosixAbsolutePath(value)
   let end = value.length
   while (end > 0) {
     const code = value.charCodeAt(end - 1)
@@ -226,7 +226,7 @@ export function relativePathInsideRoot(rootPath: string, candidatePath: string):
 }
 
 /** Skip whole root segments: NFC/case/UNC folding changes prefix lengths, so character slicing corrupts real suffixes. Scan without allocations during watcher storms. */
-function sliceCandidatePastRootSegments(root: string, candidate: string): string {
+export function sliceCandidatePastRootSegments(root: string, candidate: string): string {
   let remainingRootSegments = 0
   let inRootSegment = false
   for (let index = 0; index < root.length; index++) {
@@ -254,7 +254,7 @@ function sliceCandidatePastRootSegments(root: string, candidate: string): string
   return ''
 }
 
-function trimRuntimePathTrailingSlash(value: string): string {
+export function trimRuntimePathTrailingSlash(value: string): string {
   // Nothing to trim, and neither preserved-root case can match, unless the value ends in `/`.
   if (!value.endsWith('/')) {
     return value

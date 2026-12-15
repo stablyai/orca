@@ -49,6 +49,15 @@ class WorkspaceCleanupHold extends Error {
   }
 }
 
+function assertNoOrchestrationHold(snapshot: BotOrchestrationSnapshot, worktreeId: string): void {
+  if (snapshot.status === 'unverified') {
+    throw new WorkspaceCleanupHold('bot-storage-unverified')
+  }
+  if (snapshot.status === 'ok' && hasBotOrchestrationHold(snapshot.byWorktreeId.get(worktreeId))) {
+    throw new WorkspaceCleanupHold('bot-work-active')
+  }
+}
+
 function matchesConfiguredBaseBranch(baseRef: string | undefined, branchName: string): boolean {
   const trimmed = baseRef?.trim()
   if (!trimmed) {
@@ -124,15 +133,7 @@ export async function deleteCheckedWorkspace(args: {
         orchestrationSnapshot
       })
     const beforeItems = readOrchestration()
-    if (beforeItems.status === 'unverified') {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
-    }
-    if (
-      beforeItems.status === 'ok' &&
-      hasBotOrchestrationHold(beforeItems.byWorktreeId.get(worktreeId))
-    ) {
-      throw new WorkspaceCleanupHold('bot-work-active')
-    }
+    assertNoOrchestrationHold(beforeItems, worktreeId)
     const itemHost = runtime.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
@@ -155,12 +156,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
     const current = readOrchestration()
-    if (current.status === 'unverified') {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
-    }
-    if (current.status === 'ok' && hasBotOrchestrationHold(current.byWorktreeId.get(worktreeId))) {
-      throw new WorkspaceCleanupHold('bot-work-active')
-    }
+    assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
       runtime.botItems !== itemHost ||
@@ -196,12 +192,14 @@ export async function deleteCheckedWorkspace(args: {
       if (evaluation.action === 'keep') {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
+      // An open dispatch can keep an idle terminal alive without changing its process evidence.
+      assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
-    // Never forced: Git's own dirty-checkout refusal stays the last guard.
+    // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
     // Missing checkouts take stale-registration removal, which intentionally preserves local branches.
     const verifiedMergedBranch = workspace.input.git.missingCheckout
       ? undefined

@@ -69,10 +69,9 @@ function recordedPaneKeyOf(
   return pane && pane.tabId === tabId && paneKey ? paneKey : undefined
 }
 
-/** Require local, running, non-exiting inventory evidence; remote terminals are unverifiable here. */
-function isUnshown(
+/** Fast O(1) eligibility check before scanning all partitions for pane-bound PTY ids. */
+function isPlacementCandidate(
   pty: PlacementPty,
-  bound: ReadonlySet<string>,
   inventory: { exitingPtyIds?: ReadonlySet<string>; workspaceIds: ReadonlySet<string> }
 ): boolean {
   return (
@@ -81,7 +80,6 @@ function isUnshown(
     pty.connectionId === null &&
     !pty.runtimeSessionOwned &&
     pty.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
-    !bound.has(pty.ptyId) &&
     !inventory.exitingPtyIds?.has(pty.ptyId)
   )
 }
@@ -98,10 +96,21 @@ export async function placeUnshownLiveTerminals(
   })
   // An unanswered census proves nothing unshown.
   if (inventory) {
+    // Reuse bound-PTY snapshot only within a synchronous run; cleared before any await so it cannot go stale.
+    let bound: Set<string> | null = null
     // Snapshot records: inventory and concurrent spawns can change them across awaits.
     for (const pty of Array.from(ports.ptys())) {
       try {
-        await placeOne(ports, pty, inventory, placement)
+        if (!isPlacementCandidate(pty, inventory) || ports.isStillBinding(pty)) {
+          continue
+        }
+        bound ??= paneBoundPtyIds(ports)
+        if (bound.has(pty.ptyId)) {
+          continue
+        }
+        const recordedPaneKey = recordedPaneKeyOf(ports, pty)
+        bound = null
+        await applyPlacement(ports, pty, recordedPaneKey, placement)
       } catch (error) {
         placement.declined.push(pty.ptyId)
         failures.push(`${pty.ptyId}: ${reasonOf(error)}`)
@@ -114,17 +123,12 @@ export async function placeUnshownLiveTerminals(
   return placement
 }
 
-async function placeOne(
+async function applyPlacement(
   ports: LiveTerminalPlacementPorts,
   pty: PlacementPty,
-  inventory: Parameters<typeof isUnshown>[2],
+  recordedPaneKey: string | undefined,
   placement: LiveTerminalPlacement
 ): Promise<void> {
-  // Re-read per terminal: an earlier placement bound panes, and a spawn may have bound since.
-  if (!isUnshown(pty, paneBoundPtyIds(ports), inventory) || ports.isStillBinding(pty)) {
-    return
-  }
-  const recordedPaneKey = recordedPaneKeyOf(ports, pty)
   const reply = await ports.apply({
     type: 'createTerminalTab',
     workspace: pty.worktreeId,

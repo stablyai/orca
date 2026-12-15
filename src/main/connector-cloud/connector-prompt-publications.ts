@@ -22,23 +22,29 @@ export class ConnectorPromptPublications {
 
   bind(local: ConversationSnapshot | ConversationEvent, wire: ConnectorEvent): void {
     const starts: Start[] = []
-    const add = (publication: PromptPublication | undefined, prompt: ConnectorPrompt | null) => {
-      if (publication && prompt) {
-        starts.push(() => publication.start(prompt))
+    // Kept by the prompt's own id, which the wire's may digest.
+    const add = (
+      publication: PromptPublication | undefined,
+      promptId: string | undefined,
+      shown: ConnectorPrompt | null
+    ) => {
+      if (publication && promptId && shown) {
+        starts.push(() => publication.start({ ...shown, promptId }))
       }
     }
     if (local.kind === 'snapshot' && wire.kind === 'snapshot') {
-      const publications = new Map(
+      const entries = new Map(
         local.conversations.map((entry) => [
           key(entry.paneKey, cloudConversation(entry.conversation)),
-          promptPublicationFor(entry)
+          entry
         ])
       )
       for (const entry of wire.conversations) {
-        add(publications.get(key(entry.paneKey, entry.conversation)), entry.prompt)
+        const known = entries.get(key(entry.paneKey, entry.conversation))
+        add(known && promptPublicationFor(known), known?.prompt?.promptId, entry.prompt)
       }
     } else if (local.kind === 'prompt' && wire.kind === 'prompt' && !wire.answered) {
-      add(promptPublicationFor(local), wire.prompt)
+      add(promptPublicationFor(local), local.prompt.promptId, wire.prompt)
     }
     if (starts.length) {
       this.starts.set(wire, starts)

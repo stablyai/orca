@@ -3,12 +3,15 @@ import type { AtRestCommandScan } from '../../../native-chat/agent-session-wire/
 import type * as Source from './codex-at-rest-skills-probe'
 import type { AtRestCommandDemand } from '../../../native-chat/agent-session-wire/options/at-rest-command-demand'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
+import { CODEX_SKILLS_CHANGED_METHOD } from './codex-skill-list'
 import {
   isCodexSkillRootsUnsupported,
   setCodexSkillRoots
 } from '../launch/codex-structured-skill-roots'
 
 const MAX_PROBE_PROCESSES = 2
+/** Plugin sync lands after the first list; a watcher storm must not rescan for the whole grace. */
+const MAX_SKILLS_CHANGED_RESCANS = 3
 const FAILED_START_BACKOFF_MS = [10_000, 30_000, 90_000, 5 * 60_000] as const
 
 export type FolderRequest = {
@@ -16,6 +19,8 @@ export type FolderRequest = {
   isCurrent: () => boolean
   admitted: () => void
   answer: PromiseWithResolvers<AtRestCommandScan>
+  /** Asks the catalog to rescan once Codex reports its skills changed after this list. */
+  stale: () => void
   cancel: () => void
   done: boolean
 }
@@ -77,6 +82,27 @@ export async function setProbeRoots(
     }
     return error instanceof Error ? error : new Error(String(error))
   }
+}
+
+/** Codex finishes remote plugin sync after startup and then reports skills/changed; folders
+ *  this process already listed rescan (a few times at most) instead of keeping that list. */
+export function rescanOnSkillsChanged() {
+  const listed = new Set<FolderRequest>()
+  let rescans = 0
+  const onNotification = (method: string): void => {
+    if (
+      method !== CODEX_SKILLS_CHANGED_METHOD ||
+      listed.size === 0 ||
+      rescans >= MAX_SKILLS_CHANGED_RESCANS
+    ) {
+      return
+    }
+    rescans += 1
+    const outdated = [...listed]
+    listed.clear()
+    outdated.forEach((request) => request.stale())
+  }
+  return { listed, onNotification }
 }
 
 export function settle(request: FolderRequest, outcome: AtRestCommandScan | Error): void {

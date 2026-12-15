@@ -3,13 +3,14 @@ import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { BotsSettingsPane } from './BotsSettingsPane'
 
 function Pane(): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   if (!settings) {
     return null
   }
@@ -40,7 +41,10 @@ export const withWorkspaceCleanup = defineFixture({
   store: { settings: getDefaultSettings('/Users/test') },
   setup: () =>
     stubBots([], undefined, {
-      results: { 'workspaceCleanup.preview': { evaluatedAt: 0, rows: [] } }
+      results: {
+        'pairedServerAsks.servers': { servers: [] },
+        'workspaceCleanup.preview': { evaluatedAt: 0, rows: [] }
+      }
     }),
   interact: (frame) => {
     for (const group of frame.querySelectorAll<HTMLButtonElement>(

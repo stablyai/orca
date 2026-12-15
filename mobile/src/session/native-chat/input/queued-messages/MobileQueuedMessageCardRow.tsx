@@ -117,7 +117,7 @@ function QueuedMessageCardContents({
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
     card,
-    agentWorking && (steerInterrupts || !card.needsAttention),
+    agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
     steerInterrupts
   )
   const interrupts = sendNow === 'interrupt'
@@ -157,6 +157,10 @@ function QueuedMessageCardContents({
               </>
             ) : typist ? (
               <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
+            ) : card.automationRun ? (
+              <Text style={styles.metaText} numberOfLines={1}>
+                {t('session.queuedMessageCardRow.automation', 'Automation')}
+              </Text>
             ) : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}

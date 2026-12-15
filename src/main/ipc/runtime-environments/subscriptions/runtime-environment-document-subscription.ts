@@ -1,3 +1,4 @@
+import { receiptFeed } from '../../settings/receipt-feed'
 import {
   assertUniqueSubscriptionId,
   runtimeEnvironmentSubscriptionId,
@@ -161,6 +162,17 @@ export async function subscribeRuntimeEnvironmentForDocument(
                       )
                     }
                   : payload
+              const result =
+                payload.type === 'response' && payload.response.ok && payload.response.result
+              if (
+                sharedClientEvents &&
+                result &&
+                typeof result === 'object' &&
+                'type' in result &&
+                result.type === 'agentCliUpdateFinished'
+              ) {
+                receiptFeed.finished?.(environment.id)
+              }
               document.send('runtimeEnvironments:subscriptionEvent', {
                 subscriptionId,
                 ...windowPayload

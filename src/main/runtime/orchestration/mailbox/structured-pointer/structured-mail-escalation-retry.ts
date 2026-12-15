@@ -28,10 +28,10 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     const admission = getAdmission()
     const { deps } = admission
     const mailbox = message.to_handle
-    // A chat whose workspace was removed can never take it; parked, it waits for one that can.
     if (
       admission.authority.ended(mailbox) ||
       deps.host.mailHeld?.(target.sessionId) ||
+      admission.startRetry?.held(mailbox, target.sessionId) ||
       deps.host.chatGone?.(target.sessionId)
     ) {
       return false
@@ -62,8 +62,10 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
           [message],
           deps.senderSnapshotReader?.() ?? deps.senderSnapshot
         )
-        retry = step === 'park'
-        if (!retry && db.getStructuredMailSend(mailbox, message.id)) {
+        // A send rejected at once is in custody: its mailbox's watch, not this retry, follows it.
+        const sent = db.getStructuredMailSend(mailbox, message.id)
+        retry = step === 'park' && !sent
+        if (sent) {
           parking.park(mailbox, target.sessionId)
         }
       },

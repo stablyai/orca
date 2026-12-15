@@ -8,6 +8,12 @@ import { TerminalSpawnGate } from '../admission/terminal-spawn-gate'
 import { parseArgs } from './daemon-command-arguments'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { liveHandoverDeclineReason } from './daemon-live-handover'
+import { takeOrcadSupervisorChannel } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
+import {
+  ORCA_SERVE_CANDIDATE_TXN_ENV,
+  ORCA_SERVE_SUPERVISOR_IPC_ENV,
+  ORCAD_SUPERVISOR_IPC_VERSION
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 
 describe('daemon command arguments', () => {
   const baseOptions = {
@@ -109,7 +115,7 @@ describe('daemon command arguments', () => {
     ).toThrow(/together/)
   })
 
-  it('derives the Linux cross-protocol handover gate from host and daemon cgroups and declines same-protocol', async () => {
+  it('derives the Linux handover gate from host and daemon cgroups for both cross-protocol and same-protocol', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-handover-gate-'))
     try {
       const runtimeDir = join(dir, 'runtime')
@@ -119,7 +125,7 @@ describe('daemon command arguments', () => {
       mkdirSync(join(procRoot, '4242'), { recursive: true })
       mkdirSync(join(procRoot, '4141'), { recursive: true })
 
-      // Same-protocol is declined on Linux just like macOS.
+      // Missing host pid record -> declined for both same-protocol and cross-protocol.
       expect(
         await liveHandoverDeclineReason('same-protocol', {
           platform: 'linux',
@@ -127,9 +133,7 @@ describe('daemon command arguments', () => {
           daemonPidPath,
           procRoot
         })
-      ).toMatch(/same-protocol/)
-
-      // Missing host pid record -> declined.
+      ).toMatch(/process record/)
       expect(
         await liveHandoverDeclineReason('cross-protocol', {
           platform: 'linux',
@@ -164,11 +168,19 @@ describe('daemon command arguments', () => {
         })
       ).toMatch(/daemon scope/)
 
-      // Host in its own orca-terminal-host-* scope -> allowed.
+      // Host in its own orca-terminal-host-* scope -> allowed for both same-protocol and cross-protocol.
       writeFileSync(
         join(procRoot, '4242', 'cgroup'),
         '0::/user.slice/user-1000.slice/user@1000.service/orca-terminal-host-abc.scope\n'
       )
+      expect(
+        await liveHandoverDeclineReason('same-protocol', {
+          platform: 'linux',
+          runtimeDir,
+          daemonPidPath,
+          procRoot
+        })
+      ).toBeNull()
       expect(
         await liveHandoverDeclineReason('cross-protocol', {
           platform: 'linux',
@@ -214,16 +226,42 @@ describe('daemon command arguments', () => {
         })
       ).toBeNull()
 
-      expect(await liveHandoverDeclineReason('same-protocol', { platform: 'win32' })).toMatch(
-        /Windows/
-      )
-      expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'win32' })).toMatch(
-        /Windows/
-      )
-      expect(await liveHandoverDeclineReason('same-protocol', { platform: 'darwin' })).toMatch(
-        /same-protocol/
-      )
+      expect(await liveHandoverDeclineReason('same-protocol', { platform: 'win32' })).toBeNull()
+      expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'win32' })).toBeNull()
+      expect(await liveHandoverDeclineReason('same-protocol', { platform: 'darwin' })).toBeNull()
       expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'darwin' })).toBeNull()
+
+      // An uncommitted orcad update candidate must never migrate or retire the incumbent daemon.
+      takeOrcadSupervisorChannel({
+        env: {
+          [ORCA_SERVE_SUPERVISOR_IPC_ENV]: ORCAD_SUPERVISOR_IPC_VERSION,
+          [ORCA_SERVE_CANDIDATE_TXN_ENV]: 'txn-uncommitted'
+        },
+        connected: true,
+        send: () => true,
+        on: () => {},
+        off: () => {}
+      })
+      try {
+        expect(
+          await liveHandoverDeclineReason('same-protocol', {
+            platform: 'linux',
+            runtimeDir,
+            daemonPidPath,
+            procRoot
+          })
+        ).toMatch(/not committed/)
+        expect(
+          await liveHandoverDeclineReason('cross-protocol', {
+            platform: 'linux',
+            runtimeDir,
+            daemonPidPath,
+            procRoot
+          })
+        ).toMatch(/not committed/)
+      } finally {
+        takeOrcadSupervisorChannel({ env: {}, on: () => {}, off: () => {} })
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
