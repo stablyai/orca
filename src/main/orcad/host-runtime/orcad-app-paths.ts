@@ -4,6 +4,9 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import type { AppPathName } from '../../../shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+
+export { isBunCompiledExecutable }
 
 // Empty exported paths remain unset.
 function env(name: string): string | null {
@@ -32,13 +35,14 @@ function resolveAppDataPath(): string {
 
 /** Resolve bundle siblings beside the real entry script; cwd and symlink locations can be unrelated. */
 export function resolveOrcadInstallRoot(scriptPath = process.argv[1]): string {
-  if (!scriptPath) {
+  const target = isBunCompiledExecutable(scriptPath) ? process.execPath : scriptPath
+  if (!target) {
     throw new Error(
       'orcad_install_root_unavailable — process.argv[1] is unset, so this process has no ' +
         'bundle root to resolve sibling entry points against'
     )
   }
-  const absolute = resolve(scriptPath)
+  const absolute = resolve(target)
   let script = absolute
   try {
     script = realpathSync(absolute)

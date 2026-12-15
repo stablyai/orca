@@ -28,6 +28,7 @@ import {
   advanceLoadGeneration,
   ptyProcesses,
   ptyIncarnations,
+  ptyWslDistroById,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
@@ -182,7 +183,9 @@ export class LocalPtyProvider implements IPtyProvider {
       id,
       options?.steadyState !== true,
       options?.ignoreDetached === true,
-      steadyPollJudgesByJobMembership(options, foregroundProcess)
+      // This provider never proves a shell idle, so the pane re-checks anyway; keep the cheap job-only read.
+      options?.jobMembershipOnly === true ||
+        steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
@@ -220,6 +223,16 @@ export class LocalPtyProvider implements IPtyProvider {
 
   async listProcesses(opts?: { ptyIds?: readonly string[] }): Promise<PtyProcessInfo[]> {
     return listLocalPtyProcesses(opts?.ptyIds)
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    const incarnation = ptyIncarnations.get(id)
+    return (
+      ptyProcesses.has(id) &&
+      incarnation !== undefined &&
+      (expectedIncarnationId === undefined || expectedIncarnationId === incarnation) &&
+      Boolean(ptyWslDistroById.get(id)?.trim())
+    )
   }
 
   getDefaultShell(): Promise<string> {

@@ -8,14 +8,12 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
-import { readGitBlobAtOidPath, type BlobConversion } from '../diffs/git-blob-read'
+import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
-// No filter or textconv pass, and no attribute lookup to decide one.
-const RAW_BLOB: BlobConversion = { mode: 'checkout', hasDriver: Promise.resolve(false) }
 
 // Keyed by commit, so entries never go stale; HEAD moving produces a new key.
 const blameCache = new GitBlameResultCache()
@@ -114,8 +112,17 @@ async function runBlame(
 ): Promise<{ stdout: string } | 'too-large' | null> {
   try {
     const { stdout } = await gitExecFileAsync(
-      // Source-line coordinates: a textconv driver would renumber lines away from headText.
-      ['blame', '--root', '--incremental', '--no-textconv', oid, '--', fileName],
+      [
+        'blame',
+        '--encoding=UTF-8',
+        '--root',
+        '--incremental',
+        // Source-line coordinates: a textconv driver would renumber lines away from headText.
+        '--no-textconv',
+        oid,
+        '--',
+        fileName
+      ],
       {
         ...gitReadOptionsForWorktree(fileDir, options),
         ...(withoutGlobalConfig ? { env: withoutGlobalGitConfig() } : {})
@@ -146,7 +153,7 @@ async function readBlame(
   const readOptions = { ...options, admissionTier: options.admissionTier ?? 'background' }
   // The raw blob, in the same line coordinates as `blame --no-textconv`; filtered lines read as
   // edits rather than shifting attribution. `oid:path` is repo-root relative from any cwd.
-  const blobRead = readGitBlobAtOidPath(fileDir, oid, repoPath, readOptions, RAW_BLOB)
+  const blobRead = readGitBlobAtOidPath(fileDir, oid, repoPath, readOptions, { mode: 'raw' })
   const [blob, blameOutput] = await Promise.all([
     blobRead,
     runBlame(fileDir, fileName, oid, readOptions)

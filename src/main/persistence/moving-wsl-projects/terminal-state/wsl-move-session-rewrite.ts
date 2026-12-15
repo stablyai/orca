@@ -6,6 +6,7 @@
  */
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
 import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
@@ -30,6 +31,15 @@ type SessionGlobals = Pick<
   WorkspaceSessionState,
   'activeWorktreeId' | 'activeWorkspaceKey' | 'activeWorkspaceExecutionHostId'
 >
+
+/** The focus a move journals before its pause clears it. */
+export function wslMoveSessionFocus(session: SessionGlobals): WslMoveFocusBeforePause {
+  return {
+    activeWorktreeId: session.activeWorktreeId ?? null,
+    activeWorkspaceKey: session.activeWorkspaceKey ?? null,
+    activeWorkspaceExecutionHostId: session.activeWorkspaceExecutionHostId ?? null
+  }
+}
 
 /** The local partition's focus on the host when it points into the move; null when it does not. */
 export function wslMoveSessionGlobalsPatch(

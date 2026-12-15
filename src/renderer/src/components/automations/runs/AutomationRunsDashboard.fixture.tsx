@@ -1,0 +1,105 @@
+import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { RailPage } from '@/components/rail-page/RailPage'
+import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { RailPageNav } from '@/components/rail-page/RailPageToolbar'
+import { makeAutomation, makeAutomationListRow, makeRun } from '../automations-page-fixtures'
+import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
+import {
+  buildAutomationRunsDashboardEntries,
+  projectAutomationRunsDashboardRun
+} from './automation-runs-dashboard-model'
+import { AutomationRunsDashboard } from './AutomationRunsDashboard'
+
+const noop = (): void => {}
+const NOW = Date.UTC(2026, 10, 28, 12)
+const HOUR = 60 * 60 * 1000
+
+const rows = ['Nightly dependency audit', 'Triage new issues', 'Flaky test sweep'].map(
+  (name, index) => makeAutomationListRow({ automation: makeAutomation({ id: `a-${index}`, name }) })
+)
+
+const entriesOf = (count: number) =>
+  buildAutomationRunsDashboardEntries(
+    rows,
+    new Map(
+      rows.map((row, rowIndex) => [
+        row.key,
+        Array.from({ length: Math.ceil(count / rows.length) }, (_, index) => {
+          const at = NOW - (index * rows.length + rowIndex + 1) * HOUR
+          return projectAutomationRunsDashboardRun(
+            makeRun({
+              id: `${row.automation.id}-run-${index}`,
+              automationId: row.automation.id,
+              title: `${row.automation.name} #${index + 1}`,
+              status: index % 7 === 3 ? 'dispatch_failed' : 'completed',
+              scheduledFor: at,
+              startedAt: at,
+              dispatchedAt: at,
+              createdAt: at
+            })
+          )
+        })
+      ])
+    )
+  )
+
+// The Runs tab as AutomationsPageSurface composes it.
+function Page({ count, height }: { count: number; height: number }): React.JSX.Element {
+  return (
+    <div style={{ height }}>
+      <RailPage>
+        <RailPageHeader
+          title="Automations"
+          count={rows.length}
+          className={AUTOMATIONS_FLUSH_BAND_CLASS}
+          actions={<RailPageRefreshButton label="Refresh runs" busy={false} onRefresh={noop} />}
+        />
+        <AutomationRunsDashboard
+          tabs={
+            <RailPageNav
+              label="Automations"
+              items={[
+                { key: 'automations', label: 'Automations', current: false, onSelect: noop },
+                { key: 'runs', label: 'Runs', current: true, onSelect: noop }
+              ]}
+            />
+          }
+          notice={null}
+          rows={rows}
+          entries={entriesOf(count)}
+          failures={[]}
+          loading={false}
+          hasMore={false}
+          onLoadMore={noop}
+          now={NOW}
+          onOpenRun={noop}
+          worktreeForRun={() => null}
+        />
+      </RailPage>
+    </div>
+  )
+}
+
+const scrollRuns = async (frame: HTMLElement): Promise<void> => {
+  frame.querySelector('.rail-page-scroll-region')?.scrollBy(0, 120)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+}
+
+export const emptyWide = defineFixture({
+  width: 1100,
+  render: () => <Page count={0} height={560} />
+})
+export const manyWide = defineFixture({
+  width: 1100,
+  render: () => <Page count={30} height={560} />
+})
+export const manyWideScrolled = defineFixture({
+  width: 1100,
+  render: () => <Page count={30} height={560} />,
+  interact: scrollRuns
+})
+export const manyNarrowScrolled = defineFixture({
+  width: 420,
+  render: () => <Page count={30} height={480} />,
+  interact: scrollRuns
+})

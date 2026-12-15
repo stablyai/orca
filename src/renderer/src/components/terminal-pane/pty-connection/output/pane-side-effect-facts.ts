@@ -16,6 +16,7 @@ export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
     session.unregisterSideEffectFactConsumer?.()
     session.unregisterSideEffectFactConsumer = registerTerminalSideEffectFactConsumer({
       ptyId,
+      getOwnerAgentType: session.getAuthoritativePaneAgent,
       callbacks: {
         onTitleChange: session.onTitleChange,
         onBell: session.onBell,
@@ -23,6 +24,8 @@ export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
         onAgentBecameWorking: session.onAgentBecameWorking,
         onAgentExited: session.onAgentExited,
         onCommandFinished: session.handleCommandFinished,
+        onForegroundChanged: () => session.agentCompletionCoordinator.observeForegroundChange(),
+        onRuntimeInput: () => session.agentCompletionCoordinator.observeInputActivity(),
         onPrLink: (link) =>
           useAppStore
             .getState()

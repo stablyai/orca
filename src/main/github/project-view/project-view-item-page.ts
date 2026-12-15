@@ -66,7 +66,7 @@ export async function fetchItemsPageWithRaw(args: {
               content {
                 ${itemContentSelection(!args.unsupportedFields.has('parent'), !args.unsupportedFields.has('subIssuesSummary'))}
               }
-              ${fieldValuesSelection(!args.unsupportedFields.has('linkedPullRequests'))}
+              ${fieldValuesSelection(!args.unsupportedFields.has('linkedPullRequests'), !args.unsupportedFields.has('issueFields'))}
             }
           }
         }

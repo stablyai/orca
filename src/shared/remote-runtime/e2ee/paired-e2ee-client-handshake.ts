@@ -1,19 +1,30 @@
 import { encodeDeviceProofMessage } from '../pairing/device-key-proof'
-import type { MobileE2EETransport } from './mobile-e2ee-v2-contract'
+import type { TeammateViewAuth } from '../pairing/teammate-view-auth'
+import type { MobileE2EETransport, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
 
 export type PairedE2EEFraming = 'legacy' | 'v2'
 
-// Device-key/ticket credentials signed over the v2 transcript join this union.
-export type PairedE2EEAuthCredential = { kind: 'token'; deviceToken: string }
+// Device-key/ticket credentials signed over the v2 transcript join this union. An owner's paired
+// device acting in a teammate's workspace names it (teammate-view-auth.ts); only v2 carries that.
+export type PairedE2EETokenCredential = {
+  kind: 'token'
+  deviceToken: string
+  teammateView?: TeammateViewAuth
+}
+export type PairedE2EEAuthCredential = PairedE2EETokenCredential
 
-// Sign the v2 auth transcript proof asynchronously so non-extractable WebCrypto keys can participate.
+// Sign the v2 auth transcript proof asynchronously (WebCrypto) or synchronously (mobile TweetNaCl).
 export type PairedE2EEDeviceKeyCredential = {
   kind: 'device-key'
   deviceId: string
-  sign: (message: Uint8Array) => Promise<Uint8Array>
-}
+  /** A shared agent's teammate connection acting in another teammate's workspace (teammate-view-auth.ts). */
+  teammateView?: TeammateViewAuth
+} & (
+  | { sign: (message: Uint8Array) => Promise<Uint8Array> }
+  | { signProof: (transcriptHashB64: string) => string }
+)
 
 export type PairedE2EEReadyVerdict =
   | 'accepted'
@@ -55,6 +66,7 @@ export type PairedE2EEClientHandshake = {
   readonly channel: PairedE2EEChannel
   // Throws PairedE2EEDowngradeError for a legacy hello to a latched host.
   helloText: () => string
+  precomputeSharedSecret?: () => void
   acceptReadyText: (frame: string) => PairedE2EEReadyVerdict
   // This v2 connection’s transcript hash after ready; null for legacy framing.
   transcriptHashB64: () => string | null
@@ -62,7 +74,13 @@ export type PairedE2EEClientHandshake = {
     credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential,
     options?: { clientCapabilities?: readonly string[] }
   ) => Promise<string>
+  sealAuthSync?: (
+    credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential,
+    options?: { clientCapabilities?: readonly string[] }
+  ) => string | null
   classifyAuthReply: (plaintext: string) => PairedE2EEAuthReply
+  /** Optional host capability observer invoked when a status response arrives on this channel. */
+  observeStatusResult?: (result: unknown) => void
 }
 
 export type PairedE2EEClientHandshakeArgs = {
@@ -77,6 +95,7 @@ export type PairedE2EEClientHandshakeArgs = {
   serializeJson?: (value: unknown) => string
   // Runtime clients need capabilities on v2 token auth; hosts before this field answer bad_auth.
   v2TokenCapabilities?: boolean
+  ciphers?: readonly MobileE2EEV2Cipher[]
   clientKeyPair?: PairedE2EEKeyPair
   clientNonce?: Uint8Array
 }
@@ -125,7 +144,8 @@ function createLegacyHandshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEC
     },
     transcriptHashB64: () => null,
     sealAuth: async (credential, options) => {
-      if (credential.kind !== 'token') {
+      // A view the legacy auth can't name must never sign in as the plain device.
+      if (credential.kind !== 'token' || credential.teammateView) {
         throw new Error('device-key credentials need E2EE v2')
       }
       if (!mayUseLegacy()) {
@@ -173,47 +193,76 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     desktopPublicKeyB64: args.hostPublicKeyB64,
     transport: args.transport,
     relayHostId: args.relayHostId,
+    ciphers: args.ciphers,
     clientKeyPair: args.clientKeyPair,
     clientNonce: args.clientNonce
   })
+  const sealTokenAuth = (
+    credential: PairedE2EETokenCredential,
+    options?: { clientCapabilities?: readonly string[] }
+  ): string => {
+    const transcriptHashB64 = session.transcriptHashB64
+    const capabilities = args.v2TokenCapabilities ? options?.clientCapabilities : undefined
+    return session.sealText(
+      serializeJson({
+        ...pairedE2EEV2TokenAuth(transcriptHashB64, credential.deviceToken),
+        ...(capabilities && { clientCapabilities: capabilities }),
+        ...(credential.teammateView && { teammateView: credential.teammateView })
+      })
+    )
+  }
+  const sealDeviceKeyAuth = (
+    credential: PairedE2EEDeviceKeyCredential,
+    deviceProofB64: string,
+    options?: { clientCapabilities?: readonly string[] }
+  ): string =>
+    session.sealText(
+      serializeJson({
+        ...pairedE2EEV2DeviceKeyAuth(
+          session.transcriptHashB64,
+          credential.deviceId,
+          deviceProofB64
+        ),
+        ...(options?.clientCapabilities && { clientCapabilities: options.clientCapabilities }),
+        ...(credential.teammateView && { teammateView: credential.teammateView })
+      })
+    )
+  const sealSyncAuth = (
+    credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential,
+    options?: { clientCapabilities?: readonly string[] }
+  ): string | null =>
+    credential.kind === 'token'
+      ? sealTokenAuth(credential, options)
+      : 'signProof' in credential
+        ? sealDeviceKeyAuth(credential, credential.signProof(session.transcriptHashB64), options)
+        : null
   return {
     framing: 'v2',
     channel: session,
     helloText: () => JSON.stringify(session.hello),
+    precomputeSharedSecret: () => session.precomputeSharedSecret(),
     acceptReadyText: (frame) => {
       const ready = parseJsonOrUndefined(frame, parseJson)
-      if (ready === undefined) {
-        return 'invalid'
-      }
-      return session.acceptReady(ready) ? 'accepted' : 'unexpected'
+      return ready === undefined
+        ? 'invalid'
+        : session.acceptReady(ready)
+          ? 'accepted'
+          : 'unexpected'
     },
     transcriptHashB64: () => (session.isReady ? session.transcriptHashB64 : null),
+    sealAuthSync: sealSyncAuth,
     sealAuth: async (credential, options) => {
-      // Why read first: throws before the ready, so nothing is signed without a transcript.
-      const transcriptHashB64 = session.transcriptHashB64
-      if (credential.kind === 'token') {
-        // Why opt-in: mobile v2 token auth stays the exact key set every v2 host accepts.
-        const capabilities = args.v2TokenCapabilities ? options?.clientCapabilities : undefined
-        return session.sealText(
-          serializeJson({
-            ...pairedE2EEV2TokenAuth(transcriptHashB64, credential.deviceToken),
-            ...(capabilities ? { clientCapabilities: capabilities } : {})
-          })
-        )
+      const syncFrame = sealSyncAuth(credential, options)
+      if (syncFrame !== null) {
+        return syncFrame
       }
-      const signature = await credential.sign(
-        encodeDeviceProofMessage('auth', args.primitives.decodeBase64(transcriptHashB64))
+      if (credential.kind !== 'device-key' || !('sign' in credential)) {
+        throw new Error('Unsupported E2EE v2 credential')
+      }
+      const sig = await credential.sign(
+        encodeDeviceProofMessage('auth', args.primitives.decodeBase64(session.transcriptHashB64))
       )
-      return session.sealText(
-        serializeJson({
-          type: 'e2ee_auth',
-          v: 2,
-          transcriptHashB64,
-          deviceId: credential.deviceId,
-          deviceProofB64: args.primitives.encodeBase64(signature),
-          ...(options?.clientCapabilities ? { clientCapabilities: options.clientCapabilities } : {})
-        })
-      )
+      return sealDeviceKeyAuth(credential, args.primitives.encodeBase64(sig), options)
     },
     classifyAuthReply: (plaintext) => {
       const reply = parseJsonOrUndefined(plaintext, parseJson)
@@ -229,6 +278,20 @@ export function pairedE2EEV2TokenAuth(
   deviceToken: string
 ): { type: 'e2ee_auth'; v: 2; transcriptHashB64: string; deviceToken: string } {
   return { type: 'e2ee_auth', v: 2, transcriptHashB64, deviceToken }
+}
+
+export function pairedE2EEV2DeviceKeyAuth(
+  transcriptHashB64: string,
+  deviceId: string,
+  deviceProofB64: string
+): {
+  type: 'e2ee_auth'
+  v: 2
+  transcriptHashB64: string
+  deviceId: string
+  deviceProofB64: string
+} {
+  return { type: 'e2ee_auth', v: 2, transcriptHashB64, deviceId, deviceProofB64 }
 }
 
 export function classifyPairedE2EEV2AuthReply(
@@ -258,23 +321,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readStringField(value: unknown, field: string): string | null {
-  if (!isRecord(value)) {
-    return null
-  }
-  const fieldValue = value[field]
-  return typeof fieldValue === 'string' ? fieldValue : null
+  return isRecord(value) && typeof value[field] === 'string' ? value[field] : null
 }
 
 function rejectedReply(reply: unknown): PairedE2EEAuthReply {
-  const errorDeviceId = isRecord(reply) ? readStringField(reply.error, 'deviceId') : null
+  const error = isRecord(reply) ? reply.error : undefined
+  const errorDeviceId = readStringField(error, 'deviceId')
   return {
     kind: 'rejected',
     type: readStringField(reply, 'type'),
-    errorCode: readErrorCode(reply),
+    errorCode: readStringField(error, 'code'),
     ...(errorDeviceId ? { errorDeviceId } : {})
   }
-}
-
-function readErrorCode(value: unknown): string | null {
-  return isRecord(value) ? readStringField(value.error, 'code') : null
 }

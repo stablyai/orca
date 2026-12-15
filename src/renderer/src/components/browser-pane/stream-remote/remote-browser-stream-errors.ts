@@ -19,6 +19,9 @@ const REMOTE_BROWSER_STREAM_TARGET_GONE_CODES: ReadonlySet<string> = new Set([
   'capability_unsupported'
 ])
 
+// Why: host refused access; retrying cannot grant permission and masking it as unreachable hides the refusal.
+const REMOTE_BROWSER_STREAM_REFUSED_CODES: ReadonlySet<string> = new Set(['forbidden'])
+
 const REMOTE_BROWSER_PAGE_MISSING_CODES: ReadonlySet<string> = new Set([
   'browser_tab_not_found',
   'browser_no_tab'
@@ -54,6 +57,22 @@ export function isRemoteBrowserInputOpenedDialogError(error: unknown): boolean {
   return readErrorCode(error) === 'browser_dialog_opened'
 }
 
+function readErrorMessage(error: unknown): string | null {
+  if (error instanceof Error && error.message.length > 0) {
+    return error.message
+  }
+  if (
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message.length > 0
+  ) {
+    return error.message
+  }
+  return null
+}
+
 // Stop automatic retry only for proven permanent failures; unclassified failures retain bounded recovery.
 export function isPermanentRemoteBrowserStreamFailure(error: unknown): boolean {
   const code = readErrorCode(error)
@@ -61,7 +80,9 @@ export function isPermanentRemoteBrowserStreamFailure(error: unknown): boolean {
     return false
   }
   return (
-    code === REMOTE_BROWSER_STREAM_UNSUPPORTED || REMOTE_BROWSER_STREAM_TARGET_GONE_CODES.has(code)
+    code === REMOTE_BROWSER_STREAM_UNSUPPORTED ||
+    REMOTE_BROWSER_STREAM_TARGET_GONE_CODES.has(code) ||
+    REMOTE_BROWSER_STREAM_REFUSED_CODES.has(code)
   )
 }
 
@@ -88,7 +109,7 @@ export function resolveRemoteBrowserStreamFailure(
   }
   if (isPermanentRemoteBrowserStreamFailure(error)) {
     return {
-      message: error instanceof Error ? error.message : remoteBrowserStreamRestartFailedNotice(),
+      message: readErrorMessage(error) ?? remoteBrowserStreamRestartFailedNotice(),
       shouldRetry: false,
       logRawError: false
     }

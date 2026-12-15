@@ -2,25 +2,40 @@
 // linking, and checking who may write.
 import type SyncDatabase from '../sqlite/sync-database'
 import {
-  BOT_ITEM_LIMITS,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
-import { linkWords, type BotItemLinkInput } from './bot-items-input'
-import { eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
+import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
+import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
+import {
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  waitingAskOf,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
+import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
   /** The current write's first event, while one runs. */
   private action: number | null = null
+  /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
+  private pendingAsks: PendingWaitingAsk[] | null = null
+  private keeps: boolean | null = null
 
   constructor(
     protected readonly db: SyncDatabase,
-    /** A newer Orca changed this file: reads only. */
-    readonly readOnly: boolean
+    /** A newer Orca changed this file in a way this one can't follow: reads only. */
+    readonly readOnly: boolean,
+    protected readonly canMutateSchema: boolean = !readOnly
   ) {}
+
+  protected get columns() {
+    return itemColumns(this.canMutateSchema)
+  }
 
   dispose(): void {
     this.db.close()
@@ -28,58 +43,71 @@ export class BotItemsTables {
 
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
-      throw new BotItemError(
-        'items_read_only',
-        'Items were updated by a newer Orca; update Orca to change them.'
-      )
+      const failure = botFailure('itemsReadOnly')
+      throw new BotItemError('items_read_only', botFailureEnglish(failure), {
+        botFailure: failure
+      })
     }
+    const pending: PendingWaitingAsk[] = []
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
+    this.pendingAsks = pending
     try {
       const result = write()
       this.db.exec('COMMIT')
+      this.pendingAsks = null
+      keepWaitingAsksQuietly(this.db, pending)
       return result
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     } finally {
       this.action = null
+      this.pendingAsks = null
     }
   }
 
   get(uid: string): BotItemRecord | null {
-    const row = this.db.prepare('SELECT * FROM items WHERE uid = ?').get(uid)
+    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
     return row ? itemRecordOf(row) : null
+  }
+
+  getStatus(uid: string): BotItemStatus | null {
+    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
+    return row ? statusOf(row.status) : null
   }
 
   byNumber(number: number): BotItemRecord | null {
-    const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
+      .get(number)
     return row ? itemRecordOf(row) : null
   }
 
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
+  }
+
   links(uid: string): BotItemLinkRecord[] {
+    const sql = `SELECT ${this.columns.link} FROM item_links WHERE item_uid = ? ORDER BY added_event, ref`
     return this.db
-      .prepare('SELECT * FROM item_links WHERE item_uid = ? ORDER BY added_event, ref')
+      .prepare(sql)
       .all(uid)
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
   events(uid: string, afterId: number, limit: number): BotItemEventRecord[] {
-    return this.db
-      .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
-      .all(uid, afterId, limit)
-      .map(eventRecordOf)
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?`
+    return this.db.prepare(sql).all(uid, afterId, limit).map(eventRecordOf)
   }
 
   /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
-    return this.db
-      .prepare(
-        'SELECT * FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?'
-      )
-      .all(uid, beforeId, beforeId, limit)
-      .map(eventRecordOf)
-      .toReversed()
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`
+    return this.db.prepare(sql).all(uid, beforeId, beforeId, limit).map(eventRecordOf).toReversed()
   }
 
   protected appendEvent(
@@ -112,12 +140,35 @@ export class BotItemsTables {
     }
     this.db
       .prepare(
-        `UPDATE items SET version = version + 1, last_event_id = ?, last_activity_at = ?,
+        `UPDATE items SET version = version + 1, last_event_id = ?,
+           last_activity_at = CASE WHEN ? THEN ? ELSE last_activity_at END,
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
          WHERE uid = ?`
       )
-      .run(id, now, now, Number(actor.kind !== 'owner'), id, uid)
+      // Automated Orca events and snooze/unsnooze never reset the stale clock; unseen tracks any non-owner event.
+      .run(
+        id,
+        Number(actor.kind !== 'orca' && kind !== 'snoozed' && kind !== 'unsnoozed'),
+        now,
+        now,
+        Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER),
+        id,
+        uid
+      )
     return id
+  }
+
+  /** The item's ask waiting on the owner, which can differ from its question (a later Needs you comment
+   *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
+   *  changed it, else worked out from all its events. */
+  protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
+  }
+
+  /** This file keeps each item's waiting ask, and this build may write it. */
+  protected keepsWaitingAsks(): boolean {
+    this.keeps ??= !this.readOnly && hasKeptWaitingAsks(this.db)
+    return this.keeps
   }
 
   protected requireItem(uid: string): BotItemRecord {
@@ -142,22 +193,20 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text "..."\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
       )
     }
   }
 
   private canceledByOwner(uid: string): boolean {
-    const row = this.db
-      .prepare(
-        `SELECT * FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
-      )
-      .get(uid)
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
+    const row = this.db.prepare(sql).get(uid)
     return row !== undefined && eventRecordOf(row).actor.kind === 'owner'
   }
 
   /** Status, keeping the Needs you question only while it is Needs you and the close note only while
-   *  it is closed. A new question or a close brings a snoozed item back now. */
+   *  it is closed; any move ends a wait, which `writeWait` names again for Waiting. A new question or a
+   *  close brings a snoozed item back now. */
   protected writeStatus(
     uid: string,
     status: BotItemStatus,
@@ -172,7 +221,8 @@ export class BotItemsTables {
     }
     this.db
       .prepare(
-        'UPDATE items SET status = ?, question_event = ?, close_note = ?, closed_at = ? WHERE uid = ?'
+        `UPDATE items SET status = ?, question_event = ?, close_note = ?, closed_at = ?,
+           wait_event = NULL WHERE uid = ?`
       )
       .run(
         status,
@@ -181,6 +231,33 @@ export class BotItemsTables {
         closed ? now : null,
         uid
       )
+  }
+
+  /** A move to Waiting and its status event, whose note says what it waits on. */
+  protected moveToWait(
+    item: BotItemRecord,
+    note: string,
+    actor: BotItemActor,
+    mail: boolean,
+    now: number
+  ): number {
+    this.writeStatus(item.uid, 'waiting', null, actor, now)
+    const data = { from: item.status, to: 'waiting', note }
+    const eventId = this.appendEvent(item.uid, 'status', actor, data, mail, now)
+    this.db.prepare('UPDATE items SET wait_event = ? WHERE uid = ?').run(eventId, item.uid)
+    return eventId
+  }
+
+  /** What a Waiting item waits on, as its status event says; null for any other item. */
+  protected waitText(item: BotItemRecord): string | null {
+    if (item.status !== 'waiting' || item.waitEvent === null) {
+      return null
+    }
+    const row = this.db
+      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+      .get(item.waitEvent)
+    const note = row === undefined ? null : eventRecordOf(row).data.note
+    return typeof note === 'string' ? note : null
   }
 
   /** The owner's snooze, or null to bring the item back. */
@@ -201,26 +278,22 @@ export class BotItemsTables {
     }
   }
 
-  /** Adds the links not there yet, each once; up to 50 per item. */
+  /** Adds the links not there yet, each once, within the item's link bound. */
   protected insertLinks(uid: string, links: readonly BotItemLinkInput[], eventId: number): void {
     const held = new Set(this.links(uid).map(linkWords))
+    const fresh = new Map<string, BotItemLinkInput>()
     for (const link of links) {
-      if (held.has(linkWords(link))) {
-        continue
+      if (!held.has(linkWords(link))) {
+        fresh.set(linkWords(link), link)
       }
-      if (held.size >= BOT_ITEM_LIMITS.links) {
-        throw new BotItemError(
-          'invalid_argument',
-          `An item takes up to ${BOT_ITEM_LIMITS.links} links.`
-        )
-      }
-      held.add(linkWords(link))
-      this.db
-        .prepare(
-          `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
-           ON CONFLICT (item_uid, kind, ref) DO NOTHING`
-        )
-        .run(uid, link.kind, link.ref, eventId)
+    }
+    assertBotItemLinkRoom(held.size, fresh.size)
+    const insert = this.db.prepare(
+      `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
+       ON CONFLICT (item_uid, kind, ref) DO NOTHING`
+    )
+    for (const link of fresh.values()) {
+      insert.run(uid, link.kind, link.ref, eventId)
     }
   }
 }

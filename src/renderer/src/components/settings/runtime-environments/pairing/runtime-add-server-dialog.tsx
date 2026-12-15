@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -19,6 +19,7 @@ type RuntimeAddServerDialogProps = {
   onNameChange: (value: string) => void
   onAccessLinkChange: (value: string) => void
   onClose: () => void
+  onCloseAutoFocus: (event: Event) => void
   onSubmit: (allowLoopback: boolean) => void
 }
 
@@ -31,10 +32,11 @@ export function RuntimeAddServerDialog({
   onNameChange,
   onAccessLinkChange,
   onClose,
+  onCloseAutoFocus,
   onSubmit
 }: RuntimeAddServerDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const takenNames = useAppStore((state) => state.runtimeEnvironments)
+  const takenNames = useAppStoreKey('runtimeEnvironments')
   return (
     <Dialog
       open={open}
@@ -44,7 +46,7 @@ export function RuntimeAddServerDialog({
         }
       }}
     >
-      <DialogContent scrollable>
+      <DialogContent scrollable onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.settings.serverList.addTitle', 'Add server')}

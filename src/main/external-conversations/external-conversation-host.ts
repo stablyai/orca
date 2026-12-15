@@ -9,7 +9,7 @@ import type { SlackMirror } from './slack-mirror'
 // What the conversation seam reaches on the host it runs for, and the host's clock.
 import type { ConversationBots } from './external-conversation-bots'
 import type { AskerImages } from './connector-asker-images'
-import type { ConversationChatHost } from './external-conversation-chat'
+import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import type { ConversationEventsDeps } from './external-conversation-events'
 import type { ConversationWorkersHost } from './external-conversation-workers'
 
@@ -43,6 +43,8 @@ export type ExternalConversationSeamDeps = {
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   /** A conversation was linked to a chat, e.g. so a bot's Activity shows the thread. */
   onLinked?: () => void
+  /** Reads the native-chat host so admitted connector switches sync durably across restarts. */
+  chatHost?: () => ConversationChat | null
   /** A Slack channel's name through Orca Cloud, for a bot conversation's place. */
   nameChannel?: ConversationPlaceNamer
   /** The images a bot's request carries, fetched so its turn sees them; absent, the turn gets words. */
@@ -58,4 +60,7 @@ export type ExternalConversationSeamDeps = {
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted?: (sessionId: string) => void
   slackMirror?: () => SlackMirror | null
+  /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
+   *  among them) are told now. */
+  watched?: () => void
 }

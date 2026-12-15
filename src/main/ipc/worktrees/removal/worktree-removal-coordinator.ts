@@ -16,6 +16,7 @@ export function getWorktreeRemovalOptionsKey(
     | 'allowFailedArchiveHook'
     | 'approvedNestedWorktrees'
     | 'expectedCheckout'
+    | 'requireMissingCheckout'
   >
 ): string {
   const forceKey = args.force === true ? 'force' : 'normal'
@@ -25,11 +26,12 @@ export function getWorktreeRemovalOptionsKey(
   // Failed-hook waivers likewise require a separate attempt from strict removal.
   const archiveFailureKey =
     args.allowFailedArchiveHook === true ? 'allow-failed-archive' : 'require-archive'
+  const missingKey = args.requireMissingCheckout === true ? ':require-missing' : ''
   const checkoutKey =
     args.approvedNestedWorktrees || args.expectedCheckout
       ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout])}`
       : ''
-  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${checkoutKey}`
+  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${missingKey}${checkoutKey}`
 }
 
 export function getWorktreeRemovalInFlightKey(

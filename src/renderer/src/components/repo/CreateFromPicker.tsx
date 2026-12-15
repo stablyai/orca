@@ -104,9 +104,12 @@ export function CreateFromPicker({
     'auto.components.automations.CreateFromPicker.ef6d762538',
     'Project default'
   )
-  const selectedLabel =
-    (value ? branchRefLabel(value) : null) ||
-    (effectiveDefault ? `${branchRefLabel(effectiveDefault)} (default)` : projectDefaultLabel)
+  const defaultBranchLabel = effectiveDefault
+    ? t('auto.components.automations.CreateFromPicker.e53d306056', '{{value0}} (default)', {
+        value0: branchRefLabel(effectiveDefault)
+      })
+    : projectDefaultLabel
+  const selectedLabel = (value ? branchRefLabel(value) : null) || defaultBranchLabel
   const compactLabel = value
     ? branchRefLabel(value)
     : effectiveDefault
@@ -341,18 +344,7 @@ export function CreateFromPicker({
                       )}
                     />
                     <FilePathCursorTooltip path={effectiveDefault ?? projectDefaultLabel}>
-                      <span className="min-w-0 truncate">
-                        {effectiveDefault
-                          ? t(
-                              'auto.components.automations.CreateFromPicker.e53d306056',
-                              '{{value0}} (default)',
-                              { value0: branchRefLabel(effectiveDefault) }
-                            )
-                          : t(
-                              'auto.components.automations.CreateFromPicker.ef6d762538',
-                              'Project default'
-                            )}
-                      </span>
+                      <span className="min-w-0 truncate">{defaultBranchLabel}</span>
                     </FilePathCursorTooltip>
                   </CommandItem>
                 )}
