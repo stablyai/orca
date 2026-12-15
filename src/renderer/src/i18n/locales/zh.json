@@ -1564,7 +1564,9 @@
       },
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
-      "noLarkBots": "飞书 / Lark 上还没有 bots"
+      "noLarkBots": "飞书 / Lark 上还没有 bots",
+      "askAgentSwitch": "切换 bot 的智能体前询问",
+      "askAgentSwitchDescription": "在 bot 的主聊天中切换智能体前先确认，这也会更改该 bot 的默认智能体。"
     },
     "automaticUpdates": {
       "title": "更新方式",
@@ -9379,7 +9381,6 @@
           "9fec52de4b": "如何复制 Cookie",
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
-          "accountScopePrefix": "账户范围",
           "accountScopeRemoteServerUnnamed": "远程服务器",
           "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账户，它使用其系统默认的 Claude 登录，请在该服务器上添加账户",
           "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账户，它使用其系统默认的 Codex 登录，请在该服务器上添加账户",
@@ -9427,7 +9428,6 @@
               "9447604f08": "OpenCode Go API 密钥"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "在此桌面上管理的账户保持不变，请在设置顶部的“主机”菜单中选择此计算机以查看它们",
           "apiKeyUpdateFailed": "MiniMax API 密钥更新失败",
           "91a1b78e67": "账户位置",
           "699680a328": "删除账户",
@@ -18020,7 +18020,6 @@
             "eb88125c6f": "✓ 已验证 — 免费试用仍然有效",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ 更新",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/定价",
             "f39be6ca14": "/报名",
             "capturingPage": "（正在截取页面）",
@@ -18049,8 +18048,7 @@
             "22ae7b4d9d": "给团队的一句简短说明——在发布前汇总剩余工作",
             "5a55c00a81": "推出计划",
             "218503f9f3": "自动保存",
-            "cda56c5915": "笔记/launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "笔记/launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "设置"
@@ -21984,7 +21982,8 @@
         "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
         "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天将继续使用当前智能体。",
         "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
-        "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。"
+        "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
+        "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
       },
       "writeNotice": {
         "notDoneReadHistory": "无法加载此聊天的历史记录",
@@ -26246,9 +26245,12 @@
       "importing": "正在导入…",
       "submit": "导入",
       "result": {
-        "passwordsCount": "已添加 {{count}} 个密码",
-        "cookiesCount": "已导入 {{count}} 个 Cookie",
-        "historyCount": "已导入 {{count}} 个页面",
+        "passwordsCount_one": "已添加 {{count}} 个密码",
+        "passwordsCount_other": "已添加 {{count}} 个密码",
+        "cookiesCount_one": "已导入 {{count}} 个 Cookie",
+        "cookiesCount_other": "已导入 {{count}} 个 Cookie",
+        "historyCount_one": "已导入 {{count}} 个页面",
+        "historyCount_other": "已导入 {{count}} 个页面",
         "extensionsCount": "已安装 {{count}} 个",
         "extensionsAlready": "已安装过 {{count}} 个"
       },
@@ -27011,7 +27013,15 @@
     },
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的拉取请求",
-    "loadingReviewDetails": "正在加载评审详情…"
+    "loadingReviewDetails": "正在加载评审详情…",
+    "diverged": {
+      "title": "分支已分叉",
+      "body": "{{upstream}} 上有你的提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "afterRebase": "变基后请强制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -34494,6 +34504,21 @@
       "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
       "invalidOwner": "请输入电子邮件地址，或带 + 和国家/地区代码的电话号码。",
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "此主聊天将使用本机上的 {{agent}} 账户，在 {model} 上继续",
+      "changes": "变更内容",
+      "default": "成为该 bot 在自动化、新 Slack 话题、巡视、记忆维护和新支线聊天中的默认智能体",
+      "staysSame": "保持不变",
+      "kept": "当前对话、记忆、技能、工具和事项",
+      "others": "其他聊天和 Slack 话题仍保留各自的智能体",
+      "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
+      "title": "将 {{name}} 切换到 {{agent}}？",
+      "action": "切换到 {{agent}}"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "仅限此聊天",
+      "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
     }
   },
   "speechModelUpdate": {

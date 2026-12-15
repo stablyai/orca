@@ -2172,7 +2172,13 @@
         "clearDescription": "清除對話上下文",
         "mcpSkillConnecting": "連線中…就緒後將會顯示其技能。",
         "mcpSkillNeedsSignIn": "需要登入。請從 /mcp 登入以使用其技能。",
-        "mcpSkillSignInNotShared": "聊天無法檢查此伺服器的技能：其登入狀態由 Claude Code 保管。"
+        "mcpSkillSignInNotShared": "聊天無法檢查此伺服器的技能：其登入狀態由 Claude Code 保管。",
+        "commands": "命令",
+        "skills": "技能",
+        "agents": "代理程式",
+        "recent": "最近",
+        "bots": "機器人",
+        "files": "檔案"
       },
       "goal": {
         "sentAsGoal": "作為目標傳送"
@@ -4015,7 +4021,8 @@
       "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
       "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
       "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
-      "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。"
+      "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
+      "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
     },
     "fileReader": {
       "copyReviewNotes": "複製審查備註",
@@ -8467,7 +8474,9 @@
     },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "action": "切換到 {{agent}}"
+      "action": "切換到 {{agent}}",
+      "continueDescription": "{{name}} 的 Home Chat 將在 {{agent}} 上繼續。{{agent}} 也會成為自動化、新 Slack 討論串、四處檢視、記憶維護和新旁支聊天的預設代理程式。",
+      "staysSame": "保持不變：目前的對話、記憶、技能、工具和項目。其他聊天和 Slack 討論串會保留原本的代理程式。"
     },
     "tools": {
       "add": "新增工具",

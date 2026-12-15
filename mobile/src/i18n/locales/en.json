@@ -6615,6 +6615,7 @@
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {
       "action": "New Home Chat",
+      "sheetLabel": "Home chat",
       "hint": "starts fresh",
       "title": "Start a new Home Chat?",
       "description": "{{name}} keeps its soul and memory, but not this conversation."
@@ -7998,8 +7999,12 @@
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "continueDescription": "{{name}}’s Home Chat continues on {{agent}}. {{agent}} also becomes the default for automations, new Slack threads, Look around, Memory upkeep and new side chats.",
-      "staysSame": "Stays the same: this conversation, memory, skills, tools and items. Other chats and Slack threads keep their agent."
+      "changesHeading": "Changes",
+      "homeChatContinuesOn": "Home Chat continues on {{agent}}",
+      "newChatsUse": "New chats and automations use {{agent}}",
+      "staysSameHeading": "Stays the same",
+      "keptItems": "Home Chat history, memory, skills and tools",
+      "otherChatsKeep": "Other chats keep their agent"
     },
     "tools": {
       "add": "Add a tool",

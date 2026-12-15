@@ -3,7 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
-import { copyAiVaultClipboardText } from './ai-vault-session-clipboard'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -101,7 +101,7 @@ export function useAiVaultSessionLaunchActions({
         notifyAiVaultSessionPreparationFailure(error, session.agent)
         return
       }
-      await copyAiVaultClipboardText({
+      await copyClipboardText({
         text: command,
         successMessage: translate(
           'auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied',

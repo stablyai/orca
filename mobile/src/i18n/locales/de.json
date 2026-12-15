@@ -2185,7 +2185,13 @@
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",
-        "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code."
+        "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code.",
+        "commands": "Befehle",
+        "skills": "Skills",
+        "agents": "Agenten",
+        "recent": "Zuletzt verwendet",
+        "bots": "Bots",
+        "files": "Dateien"
       },
       "goal": {
         "sentAsGoal": "Als Ziel gesendet"
@@ -4019,7 +4025,8 @@
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
       "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
       "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
-      "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren."
+      "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
+      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
     },
     "fileReader": {
       "copyReviewNotes": "Review-Notizen kopieren",
@@ -8394,7 +8401,9 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "action": "Zu {{agent}} wechseln"
+      "action": "Zu {{agent}} wechseln",
+      "continueDescription": "Der Home-Chat von {{name}} wird mit {{agent}} fortgesetzt. {{agent}} wird außerdem zum Standard für Automatisierungen, neue Slack-Threads, Umsehen, Gedächtnispflege und neue Nebenchats.",
+      "staysSame": "Bleibt unverändert: diese Unterhaltung, Gedächtnis, Skills, Tools und Elemente. Andere Chats und Slack-Threads behalten ihren Agenten."
     },
     "tools": {
       "add": "Werkzeug hinzufügen",

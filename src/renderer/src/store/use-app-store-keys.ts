@@ -24,6 +24,24 @@ export const subscribeAppStoreKeys = (
     ? useAppStore.subscribeKeys(keys, listener)
     : useAppStore.subscribe(listener)
 
+/** Use a stable key list for selectors that already take a subset of AppState. */
+export function useAppStoreFields<K extends AppStoreKey, R>(
+  keys: readonly K[],
+  selector: (state: Pick<AppState, NoInfer<K>>) => R
+): R {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeAppStoreKeys(keys, listener),
+    [keys]
+  )
+  const getSnapshot = useCallback(() => selector(getAppStoreState()), [selector])
+  const getServerSnapshot = useCallback(() => selector(getInitialAppStoreState()), [selector])
+  return useSyncExternalStore(
+    keys.length > 0 ? subscribe : subscribeToNothing,
+    getSnapshot,
+    getServerSnapshot
+  )
+}
+
 function stabilizeResult<T>(
   cacheRef: { current: CachedResult<T> | null },
   next: T,

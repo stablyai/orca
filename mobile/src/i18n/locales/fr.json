@@ -2242,7 +2242,13 @@
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
         "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
         "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses compétences.",
-        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion."
+        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion.",
+        "commands": "Commandes",
+        "skills": "Skills",
+        "agents": "Agents",
+        "recent": "Récents",
+        "bots": "Bots",
+        "files": "Fichiers"
       },
       "goal": {
         "sentAsGoal": "Envoyé comme objectif"
@@ -4141,7 +4147,8 @@
       "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
       "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
       "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
-      "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat."
+      "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
+      "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
     },
     "fileReader": {
       "copyReviewNotes": "Copier les notes de revue",
@@ -8588,7 +8595,9 @@
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
-      "action": "Passer à {{agent}}"
+      "action": "Passer à {{agent}}",
+      "continueDescription": "Le Home Chat de {{name}} continue sur {{agent}}. {{agent}} devient aussi l’agent par défaut pour les automatisations, les nouveaux fils Slack, Tour d’horizon, Entretien de la mémoire et les nouveaux chats annexes.",
+      "staysSame": "Inchangé : cette conversation, la mémoire, les skills, les outils et les éléments. Les autres chats et fils Slack conservent leur agent."
     },
     "tools": {
       "add": "Ajouter un outil",

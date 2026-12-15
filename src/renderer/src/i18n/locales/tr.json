@@ -842,9 +842,12 @@
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
-        "passwordsCount": "{{count}} parola eklendi",
-        "cookiesCount": "{{count}} çerez içe aktarıldı",
-        "historyCount": "{{count}} sayfa içe aktarıldı",
+        "passwordsCount_one": "{{count}} parola eklendi",
+        "passwordsCount_other": "{{count}} parola eklendi",
+        "cookiesCount_one": "{{count}} çerez içe aktarıldı",
+        "cookiesCount_other": "{{count}} çerez içe aktarıldı",
+        "historyCount_one": "{{count}} sayfa içe aktarıldı",
+        "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
         "extensionsAlready": "{{count}} uzantı zaten yüklü"
       },
@@ -2555,7 +2558,9 @@
       },
       "noDiscordBots": "Discord'da henüz bot yok",
       "noTelegramBots": "Telegram'da henüz bot yok",
-      "noLarkBots": "Feishu / Lark üzerinde henüz bot yok"
+      "noLarkBots": "Feishu / Lark üzerinde henüz bot yok",
+      "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
+      "askAgentSwitchDescription": "Bir botun Ana sohbetinde ajanı değiştirmeden önce onay iste; bu işlem botun varsayılan ajanını da değiştirir."
     },
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
@@ -10445,7 +10450,6 @@
           "9fec52de4b": "Çerez nasıl kopyalanır",
           "remoteServerFallback": "uzak sunucu",
           "loadAccountsFailed": "Sağlayıcı hesapları yüklenemedi.",
-          "accountScopePrefix": "Hesap kapsamı",
           "accountScopeRemoteServerUnnamed": "Uzak sunucu",
           "remoteEmptyClaudeAccounts": "{{value0}} üzerinde yönetilen Claude hesabı yok. Sistem varsayılan Claude girişini kullanır; hesapları o sunucuda ekleyin.",
           "remoteEmptyCodexAccounts": "{{value0}} üzerinde yönetilen Codex hesabı yok. Sistem varsayılan Codex girişini kullanır; hesapları o sunucuda ekleyin.",
@@ -10489,7 +10493,6 @@
               "9447604f08": "OpenCode Go API Anahtarı"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Bu masaüstünde yönetilen hesaplar değişmedi. Görüntülemek için Ayarlar'ın üst kısmındaki Ana makine menüsünden bu bilgisayarı seçin.",
           "apiKeyUpdateFailed": "MiniMax API anahtarı güncellenemedi.",
           "91a1b78e67": "Hesap Konumu",
           "699680a328": "Hesabı Kaldır",
@@ -19064,7 +19067,6 @@
             "eb88125c6f": "✓ Doğrulandı, Ücretsiz dene hâlâ çalışıyor.",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ Güncellendi",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
             "f39be6ca14": "/signup",
             "capturingPage": "(sayfa yakalanıyor)",
@@ -19093,8 +19095,7 @@
             "22ae7b4d9d": "Ekip için hızlı bir not, gönderim öncesi kalanları bir araya topluyoruz.",
             "5a55c00a81": "Lansman planı",
             "218503f9f3": "otomatik kaydedildi",
-            "cda56c5915": "notes / launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "notes / launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "Kurulum"
@@ -23140,7 +23141,8 @@
         "agentSwitchNoAccount": "{{targetAgent}} ajanı burada oturum açmadığı için geçiş yapılamadı. {{targetAgent}} için oturum açın, ardından bu mesajı yeniden gönderin. Bu sohbet hâlâ {{agent}} ile devam ediyor.",
         "agentSwitchDropsApprovals": "{{targetAgent}} işlem yapmadan önce onay isteyemiyor; bu nedenle onay istenirken sohbet {{agent}} ile devam ediyor.",
         "agentSwitchFailed": "Ajan değiştirilemediği için bu sohbet {{agent}} ile devam ediyor.",
-        "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz."
+        "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
+        "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
       },
       "writeNotice": {
         "notDoneReadHistory": "Bu sohbetin geçmişi yüklenemedi.",
@@ -27027,6 +27029,14 @@
       "title": "Pull request bağlantısı kaldırıldı",
       "description": "PR #{{number}} bu çalışma alanı için gizlendi. Kontrolleri ve inceleme ayrıntılarını geri getirmek için tekrar bağlayın.",
       "relink": "PR #{{number}} bağlantısını kur"
+    },
+    "diverged": {
+      "title": "Dal ayrıştı",
+      "body": "{{upstream}} commit'inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendinizinkini korumak için Force Push yapın.",
+      "afterRebase": "Rebase sonrasında {{upstream}} dalını güncellemek için Force Push yapın."
+    },
+    "pull": {
+      "pending": "Pull yapılıyor…"
     }
   },
   "sourceControl": {
@@ -34148,7 +34158,10 @@
         "pendingTitle": "Yönetici onayı bekleniyor",
         "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
         "pendingStatus": "{{org}} içinde onay bekleniyor…",
-        "yourOrg": "Kuruluşunuz"
+        "yourOrg": "Kuruluşunuz",
+        "pendingMentionOnly": "Doğrudan mesajlar ve <code>@{{name}}</code> etiketlemeleri şu anda çalışıyor (gruptaki her devam mesajı için tekrar etiketleyin).",
+        "pendingOptionalAdmin": "İsteğe bağlı: bir kuruluş yöneticisi ileti dizisi takibini buradan onaylayabilir.",
+        "pendingEnableBody": "{{org}}, herhangi birinin {{name}} adlı bota mesaj gönderebilmesi için bir {{service}} yöneticisinin onu etkinleştirmesini gerektiriyor."
       },
       "service": {
         "feishu": "Feishu",
@@ -34231,7 +34244,12 @@
         "failedDetail": "{{service}} kayıtlı kimlik bilgilerini reddetti. Uygulama silinmiş veya App Secret değiştirilmiş olabilir.",
         "disconnectedRetrying": "Bağlantı kesildi, yeniden deneniyor",
         "credentialsUnreadableDetail": "{{host}} üzerindeki kayıtlı {{service}} kimlik bilgileri okunamadı. Başka bir Orca kopyası tarafından kaydedilmiş olabilir. Yeniden kurmak, buradaki tüm ajanlar için kayıtlı {{service}} uygulamalarının yerini alır.",
-        "hostStartFailedDetail": "{{host}} üzerinde {{service}} başlatılamadı. Dosya izinlerini kontrol edin veya Orca’yı yeniden başlatın."
+        "hostStartFailedDetail": "{{host}} üzerinde {{service}} başlatılamadı. Dosya izinlerini kontrol edin veya Orca’yı yeniden başlatın.",
+        "howToAskMentionOnly": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir grupta <code>@{{name}}</code> etiketini kullanın (her devam mesajı için tekrar etiketleyin).",
+        "adminLinkCopied": "Yönetici onay bağlantısı panoya kopyalandı",
+        "adminLinkCopyFailed": "Yönetici onay bağlantısı kopyalanamadı",
+        "appNotEnabled": "Uygulama etkinleştirilmedi",
+        "appNotEnabledDetail": "Doğrudan mesajların veya <code>@{{name}}</code> etiketlemelerinin çalışması için {{org}} içindeki bir kuruluş yöneticisinin {{name}} adlı botu etkinleştirmesi gerekir."
       }
     },
     "toolOauth": {
@@ -34346,6 +34364,21 @@
       "ownerPlaceholder": "+1 415 555 0123 veya maya@example.com",
       "invalidOwner": "Bir e-posta adresi veya + ve ülke koduyla bir telefon numarası girin.",
       "sameOwner": "Bu Mac’teki hesaplardan farklı bir adres kullanın."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "Bu Ana sohbet, bu bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
+      "changes": "Değişiklikler",
+      "default": "Otomasyonlar, yeni Slack ileti dizileri, Etrafa göz at, Bellek bakımı ve yeni yan sohbetler için botun varsayılanı olur",
+      "staysSame": "Aynı kalır",
+      "kept": "Bu konuşma, bellek, beceriler, araçlar ve öğeler",
+      "others": "Diğer sohbetler ve Slack ileti dizileri kendi ajanlarını korur",
+      "continuesOnRemote": "Bu Ana sohbet, ilgili bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
+      "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
+      "action": "{{agent}} ajanına geç"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "Yalnızca bu sohbet",
+      "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
     }
   },
   "plugins": {

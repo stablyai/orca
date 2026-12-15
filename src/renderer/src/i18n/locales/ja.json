@@ -1555,7 +1555,9 @@
       },
       "noDiscordBots": "Discord にボットはまだありません",
       "noTelegramBots": "Telegram にボットはまだありません",
-      "noLarkBots": "Feishu / Lark にボットはまだありません"
+      "noLarkBots": "Feishu / Lark にボットはまだありません",
+      "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
+      "askAgentSwitchDescription": "ボットのホームチャットで Agent を切り替える前に確認します。この操作ではボットのデフォルト Agent も変更されます。"
     },
     "sharedLinks": {
       "bots": "Bots",
@@ -9379,7 +9381,6 @@
           "9fec52de4b": "Cookie のコピー方法",
           "remoteServerFallback": "リモートサーバー",
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
-          "accountScopePrefix": "アカウントスコープ",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
           "remoteEmptyClaudeAccounts": "{{value0}} に管理対象の Claude アカウントはありません。システム既定の Claude ログインを使用します。アカウントの追加はそのサーバー上で行ってください。",
           "remoteEmptyCodexAccounts": "{{value0}} に管理対象の Codex アカウントはありません。システム既定の Codex ログインを使用します。アカウントの追加はそのサーバー上で行ってください。",
@@ -9427,7 +9428,6 @@
               "9447604f08": "OpenCode Go API キー"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "このデスクトップで管理されているアカウントは変更されていません。表示するには、設定の上部にあるホストメニューでこのコンピュータを選択してください。",
           "apiKeyUpdateFailed": "MiniMax API キーを更新できませんでした。",
           "91a1b78e67": "アカウントの場所",
           "699680a328": "アカウントの削除",
@@ -18020,7 +18020,6 @@
             "eb88125c6f": "✓ 検証済み – 無料お試し版はまだ機能します。",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ 更新されました",
-            "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
             "f39be6ca14": "/signup",
             "capturingPage": "（ページをキャプチャ中）",
@@ -18049,8 +18048,7 @@
             "22ae7b4d9d": "チームへの簡単なメモ — 出荷前に残っているものをまとめます。",
             "5a55c00a81": "起動プラン",
             "218503f9f3": "自動保存された",
-            "cda56c5915": "メモ / launch-plan.md",
-            "e16479c1c5": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
+            "cda56c5915": "メモ / launch-plan.md"
           },
           "FeatureWallBody": {
             "25ec5356d6": "設定"
@@ -22107,7 +22105,8 @@
         "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送信してください。このチャットでは引き続き {{agent}} を使用します。",
         "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認待ちの間はこのチャットで引き続き {{agent}} を使用します。",
         "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
-        "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。"
+        "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
+        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
       },
       "writeNotice": {
         "notDoneReadHistory": "このチャットの履歴を読み込めませんでした。",
@@ -26234,9 +26233,12 @@
       "importing": "インポート中…",
       "submit": "インポート",
       "result": {
-        "passwordsCount": "パスワードを {{count}} 件追加",
-        "cookiesCount": "Cookie を {{count}} 件インポート",
-        "historyCount": "ページを {{count}} 件インポート",
+        "passwordsCount_one": "パスワードを {{count}} 件追加",
+        "passwordsCount_other": "パスワードを {{count}} 件追加",
+        "cookiesCount_one": "Cookie を {{count}} 件インポート",
+        "cookiesCount_other": "Cookie を {{count}} 件インポート",
+        "historyCount_one": "ページを {{count}} 件インポート",
+        "historyCount_other": "ページを {{count}} 件インポート",
         "extensionsCount": "{{count}} 件インストール済み",
         "extensionsAlready": "{{count}} 件はすでにインストール済み"
       },
@@ -27011,7 +27013,15 @@
     },
     "commentsUnavailable": "コメントを読み込めませんでした。",
     "linkedReviewUnavailable": "リンクされた PR を読み込めませんでした。",
-    "loadingReviewDetails": "レビューの詳細を読み込み中…"
+    "loadingReviewDetails": "レビューの詳細を読み込み中…",
+    "diverged": {
+      "title": "ブランチが分岐しています",
+      "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
+      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
+    },
+    "pull": {
+      "pending": "プル中…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -34425,7 +34435,10 @@
         "pendingTitle": "管理者の承認待ち",
         "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
         "pendingStatus": "{{org}} で承認を待機中…",
-        "yourOrg": "所属組織"
+        "yourOrg": "所属組織",
+        "pendingMentionOnly": "ダイレクトメッセージと <code>@{{name}}</code> へのメンションは今すぐ利用できます（グループで続けてやり取りする際は毎回メンションしてください）。",
+        "pendingOptionalAdmin": "任意: 組織管理者はここでスレッドのフォローを承認できます。",
+        "pendingEnableBody": "誰かがメッセージを送信できるようにするには、{{org}} の {{service}} 管理者が {{name}} を有効にする必要があります。"
       },
       "service": {
         "feishu": "Feishu",
@@ -34508,7 +34521,12 @@
         "failedDetail": "保存された認証情報が {{service}} に拒否されました。アプリが削除されたか、App Secret が変更された可能性があります。",
         "disconnectedRetrying": "切断されました・再試行中",
         "credentialsUnreadableDetail": "{{host}} に保存された {{service}} の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み {{service}} アプリが置き換わります。",
-        "hostStartFailedDetail": "{{host}} で {{service}} を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。"
+        "hostStartFailedDetail": "{{host}} で {{service}} を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。",
+        "howToAskMentionOnly": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてください（続けてやり取りする際は毎回メンションが必要です）。",
+        "adminLinkCopied": "管理者の承認リンクをクリップボードにコピーしました",
+        "adminLinkCopyFailed": "管理者の承認リンクをコピーできませんでした",
+        "appNotEnabled": "アプリが有効になっていません",
+        "appNotEnabledDetail": "ダイレクトメッセージや <code>@{{name}}</code> へのメンションを使えるようにするには、{{org}} の組織管理者が {{name}} を有効にする必要があります。"
       }
     },
     "toolOauth": {
@@ -34623,6 +34641,21 @@
       "ownerPlaceholder": "+1 415 555 0123 または maya@example.com",
       "invalidOwner": "メールアドレス、または + と国番号を付けた電話番号を入力してください。",
       "sameOwner": "この Mac のアカウントとは別のアドレスを使用してください。"
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "このホームチャットは、このコンピューターの {{agent}} アカウントを使って {model} で続行します",
+      "changes": "変更点",
+      "default": "オートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットにおけるボットのデフォルトになります",
+      "staysSame": "変更されないもの",
+      "kept": "この会話、メモリー、スキル、ツール、項目",
+      "others": "他のチャットや Slack スレッドは現在の Agent を維持します",
+      "continuesOnRemote": "このホームチャットは、そのコンピューターの {{agent}} アカウントを使って {model} で続行します",
+      "title": "{{name}} を {{agent}} に切り替えますか？",
+      "action": "{{agent}} に切り替える"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "このチャットのみ",
+      "defaultStays": "{{name}} のデフォルトは {{agent}} のままです。変更するにはホームチャットで切り替えてください。"
     }
   },
   "speechModelUpdate": {
