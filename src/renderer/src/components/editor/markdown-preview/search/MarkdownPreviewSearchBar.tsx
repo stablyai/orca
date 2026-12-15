@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
 
@@ -31,6 +32,10 @@ export function MarkdownPreviewSearchBar({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
+            // IME Enter/Escape confirm or cancel composition; they must not navigate matches or dismiss search.
+            if (isImeOwnedKeyboardEvent(event)) {
+              return
+            }
             if (event.key === 'Enter' && event.shiftKey) {
               event.preventDefault()
               moveToMatch(-1)

@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
 import { BulkIconButton, PresetItem, StatusFilterItem } from './ActivityInboxToolbarParts'
 
@@ -322,7 +323,8 @@ export function ActivityInboxToolbar({
             aria-label={t('activityInbox.search', 'Search activity')}
             onChange={(event) => onSearchQueryChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') {
+              // IME Escape cancels a candidate; keep it from clearing and closing the search.
+              if (event.key === 'Escape' && !isImeOwnedKeyboardEvent(event)) {
                 event.preventDefault()
                 onSearchQueryChange('')
                 setSearchOpen(false)

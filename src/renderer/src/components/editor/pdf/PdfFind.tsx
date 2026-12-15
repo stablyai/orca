@@ -4,6 +4,7 @@ import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { EventBus } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 
 type PdfFindProps = {
@@ -100,7 +101,8 @@ export default function PdfFind({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       e.stopPropagation()
-      if (e.key === 'Escape') {
+      // IME Escape cancels a candidate; keep it from closing the find bar.
+      if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e)) {
         onClose()
       }
     },
@@ -110,7 +112,7 @@ export default function PdfFind({
   // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key !== 'Enter') {
+      if (e.key !== 'Enter' || isImeOwnedKeyboardEvent(e)) {
         return
       }
       if (e.shiftKey) {
