@@ -11,6 +11,7 @@ async function pressedSelection(output: string, col: number, row: number, cols =
     postToHost: () => {},
     viewportRect: () => ({ left: 0, top: 0, width: 100, height: 60 })
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page drives this same xterm Terminal through the narrow shape.
   scope.term = term as unknown as TerminalDocumentTerminal
   seedWordSelection(scope, col, row)
   return scope.sel
