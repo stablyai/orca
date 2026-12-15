@@ -12,6 +12,10 @@
         "reviewBody_other": "{{count}} Antigravity sessions weren't moved to {{next}}."
       }
     },
+    "automaticSwitchReason": {
+      "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
+      "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets."
+    },
     "claude": {
       "switchSessions": {
         "body_one": "{{count}} Claude session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
@@ -136,6 +140,8 @@
         "activitySubagentCount_other": "{{count}} subagents running"
       },
       "NativeChatResumeToast": {
+        "didntResumeOn_one": "{{count}} agent didn’t resume on {{machine}}.",
+        "didntResumeOn_other": "{{count}} agents didn’t resume on {{machine}}.",
         "failedSome_one": "Resume failed: {{count}}/{{total}}",
         "failedSome_other": "Resume failed: {{count}}/{{total}}",
         "groupNeedsYou_one": "Needs you · {{count}}",
@@ -2127,6 +2133,14 @@
       "selectedElements_other": "{{count}} elements selected"
     },
     "import": {
+      "result": {
+        "cookiesCount_one": "{{count}} cookie imported",
+        "cookiesCount_other": "{{count}} cookies imported",
+        "historyCount_one": "{{count}} page imported",
+        "historyCount_other": "{{count}} pages imported",
+        "passwordsCount_one": "{{count}} password added",
+        "passwordsCount_other": "{{count}} passwords added"
+      },
       "sites": {
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies",

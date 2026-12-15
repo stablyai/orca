@@ -7,11 +7,14 @@ import type { Agent as UndiciAgent } from 'undici'
 const ORCA_OS_CA_POLICY_SET_ENV = 'ORCA_OS_CA_POLICY_SET'
 const CA_POLICY_FLAG_RE =
   /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
-const UNDICI_GLOBAL_DISPATCHER_SYMBOL = Symbol.for('undici.globalDispatcher.1')
+const UNDICI_GLOBAL_DISPATCHER_SYMBOLS = [
+  Symbol.for('undici.globalDispatcher.2'),
+  Symbol.for('undici.globalDispatcher.1')
+] as const
 
 let initialized = false
 let enabled = false
-let startupGlobalDispatcher: unknown
+let startupGlobalDispatchers: readonly unknown[] = []
 let sysCerts: readonly string[] | null = null
 let sysFailed = false
 let mergedCa: readonly string[] | undefined
@@ -50,8 +53,13 @@ function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
   return new Set(a).size === s.size && a.every((c) => s.has(c))
 }
 
+function readGlobalDispatchers(): readonly unknown[] {
+  return UNDICI_GLOBAL_DISPATCHER_SYMBOLS.map((sym) => Reflect.get(globalThis, sym))
+}
+
 function hasCustomGlobalDispatcher(): boolean {
-  return Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL) !== startupGlobalDispatcher
+  const current = readGlobalDispatchers()
+  return current.some((value, index) => value !== startupGlobalDispatchers[index])
 }
 
 function resolveOsTrustCa(): readonly string[] | undefined {
@@ -93,7 +101,7 @@ export function enableOsTrustForOrcaRequests(): void {
   initialized = true
   if (!('bun' in process.versions)) {
     // Skip process-wide if any global fetch dispatcher is already installed before Orca starts.
-    if (Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL) !== undefined) {
+    if (readGlobalDispatchers().some((value) => value !== undefined)) {
       return
     }
     // Trigger Node's built-in lazy global dispatcher so later setGlobalDispatcher() calls are detectable by identity.
@@ -107,7 +115,7 @@ export function enableOsTrustForOrcaRequests(): void {
         return
       }
     }
-    startupGlobalDispatcher = Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL)
+    startupGlobalDispatchers = readGlobalDispatchers()
   }
   enabled = true
 }
@@ -123,6 +131,7 @@ function isHttpsUrl(input: string | URL): boolean {
 
 function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
   if (!dispatcherP || dispatcherCa !== ca) {
+    const previous = dispatcherP
     dispatcherCa = ca
     // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
     dispatcherP = import('undici/lib/dispatcher/agent.js')
@@ -132,6 +141,9 @@ function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
         dispatcherCa = null
         throw error
       })
+    if (previous) {
+      void previous.then((agent) => agent.close()).catch(() => undefined)
+    }
   }
   return dispatcherP
 }

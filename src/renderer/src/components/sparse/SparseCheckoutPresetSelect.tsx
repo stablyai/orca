@@ -3,7 +3,7 @@ import { ChevronsUpDown, LoaderCircle, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SparsePresetChooser } from './SparsePresetChooser'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   focusSparseNameIfOwned,
   focusSparseSearchIfOwned,
@@ -48,13 +48,13 @@ export default function SparseCheckoutPresetSelect({
   labelId
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStore((s) => s.repos.find((entry) => entry.id === repoId))
+  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
   const fetchSparsePresets = appStoreActions.fetchSparsePresets
   const saveSparsePreset = appStoreActions.saveSparsePreset
-  const presetsForRepo = useAppStore((s) => s.sparsePresetsByRepo[repoId])
-  const presetsLoadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
+  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', repoId)
+  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', repoId) ?? 'idle'
   const presetsLoading = presetsLoadStatus === 'loading'
-  const presetsLoadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId] ?? null)
+  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId) ?? null
 
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)

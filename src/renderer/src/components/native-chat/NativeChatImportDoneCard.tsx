@@ -1,7 +1,6 @@
 // What an import brought over (`orca bot import done`): each thing created, with a way to open it, what stayed
 // in the old app, and when to turn the paused automations on.
 import { Check } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -30,7 +29,6 @@ function opener(entry: Created, botId: string): (() => void) | null {
 
 export function NativeChatImportDoneCard({ done }: { done: BotImportDone }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   return (
     <NativeChatCardFrame
       avatar={

@@ -4,7 +4,7 @@ import {
   briefNativeChatActivity
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-brief-activity'
 import { useCallback, useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsCiResultLines } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withoutPullRequestEventRows } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -25,8 +25,13 @@ export function useNativeChatShownRows(
 } {
   const t = useTranslate()
   const brief =
-    useAppStore((state) => state.settings?.nativeChatAppearance?.briefActivity === true) && working
-  const showCiResultLines = useAppStore((state) => nativeChatShowsCiResultLines(state.settings))
+    useAppStoreKey(
+      'settings',
+      (settings) => settings?.nativeChatAppearance?.briefActivity === true
+    ) && working
+  const showCiResultLines = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsCiResultLines(settings)
+  )
   const { liveTurnKey, unresolvedRowIds } = turnRows
   const project = useCallback(
     (rows: Pick<NativeChatTurnRows, 'messages' | 'turnKeys'>) => {

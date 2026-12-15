@@ -4,6 +4,7 @@ import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-op
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import { beginRemoteMutationUpstreamRefresh } from '@/components/right-sidebar/source-control/sync/git-status-refresh-ordering'
+import { localizedDivergedTwinsNextStep } from '@/components/right-sidebar/source-control/review/source-control-primary-action'
 import { translate } from '@/i18n/i18n'
 import type { RebaseFromBaseResult } from '../../../../../../shared/git/status/git-status-types'
 import {
@@ -18,7 +19,10 @@ import {
   markSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import {
+  hasUpstreamPatchIdCollision,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../../../../shared/git/remotes/git-upstream-status'
 
 export function createGitRemoteSync(
   _set: EditorSet,
@@ -33,14 +37,16 @@ export function createGitRemoteSync(
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
         await fetchRuntimeGit(context, pushTarget)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        if (
-          shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) ||
-          upstreamStatusBeforePull.hasPatchIdCollision === true
-        ) {
+        const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
+        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
-          throw new SyncRequiresReviewError()
+          throw new SyncRequiresReviewError(
+            divergedTwins
+              ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull.upstreamName)
+              : undefined
+          )
         }
         await pullRuntimeGit(context, pushTarget)
         // Skip a no-op push after a pure fast-forward; only ahead count is read here.

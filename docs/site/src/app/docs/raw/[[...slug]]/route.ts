@@ -1,6 +1,8 @@
 import { source } from '@/lib/source'
 import { readCleanDocMarkdown } from '@/lib/docs-metadata'
 
+export const dynamicParams = false
+
 export function generateStaticParams() {
   return source.generateParams().map(({ slug }) => ({
     slug: slug ?? []
