@@ -17094,7 +17094,8 @@
                   "statusForcePushFirst": "Haz force push primero",
                   "statusSyncFirst": "Sincroniza primero",
                   "statusUnsupported": "No compatible",
-                  "statusStashFirst": "Haz stash primero"
+                  "statusStashFirst": "Haz stash primero",
+                  "statusPullFirst": "Haz Pull primero"
                 }
               },
               "primary": {
@@ -28612,7 +28613,9 @@
         "fastForward": "Fast-forward bloqueado — mueve, elimina o añade primero los archivos sin seguimiento.",
         "pull": "Pull bloqueado — mueve, elimina o añade primero los archivos sin seguimiento."
       },
-      "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto."
+      "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto.",
+      "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
+      "divergedTwinsForcePush": "Haz Force Push para actualizar {{upstream}} después del rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Agregar al stage dentro del submódulo",

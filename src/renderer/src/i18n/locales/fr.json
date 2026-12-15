@@ -17717,7 +17717,8 @@
                   "titleContinueRebase": "Continuer le rebase en pause",
                   "rebaseFromNamedBase": "Rebaser depuis {{baseRef}}",
                   "rebaseDirtyHint": "Tentez un rebase ; git peut exiger de committer ou de stasher les modifications locales d'abord",
-                  "statusStashFirst": "Remisez d'abord"
+                  "statusStashFirst": "Remisez d'abord",
+                  "statusPullFirst": "Pull d’abord"
                 }
               },
               "primary": {
@@ -27832,7 +27833,9 @@
         "fastForward": "Fast-forward bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis.",
         "pull": "Pull bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis."
       },
-      "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant."
+      "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant.",
+      "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
+      "divergedTwinsForcePush": "Faites un Force Push pour mettre à jour {{upstream}} après le rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Indexer dans le sous-module",

@@ -12,7 +12,7 @@ import {
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   isUnresolvedOwnerHostId,
@@ -91,15 +91,20 @@ export function selectUsageMachineLabel(
   if (hostId !== LOCAL_EXECUTION_HOST_ID) {
     return selectExecutionHostDisplayLabel(state, hostId)
   }
-  const override = state.settings
-    ? getHostSettingOverride(state.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  return selectLocalMachineLabel(state.settings, localHostname)
+}
+
+function selectLocalMachineLabel(settings: AppState['settings'], localHostname?: string): string {
+  const override = settings
+    ? getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
     : undefined
-  const configured = state.settings?.machineName?.trim()
+  const configured = settings?.machineName?.trim()
   const host = localHostname?.trim().replace(/\.local$/i, '')
   return override || configured || host || translateLocalExecutionHostLabel('Local')
 }
 
-export function useUsageMachine(): UsageMachineView {
+/** `withLabels` false skips the label selectors, for an always-mounted caller that needs only ids. */
+export function useUsageMachine(withLabels = true): UsageMachineView {
   const pickedHostId = useAppStoreFields(['usageMachine', 'runtimeEnvironments'], (s) => {
     const saved = s.usageMachine
     if (!saved || saved === LOCAL_EXECUTION_HOST_ID) {
@@ -128,20 +133,39 @@ export function useUsageMachine(): UsageMachineView {
   const needsHostname = useAppStoreKey(
     'settings',
     (settings) =>
+      withLabels &&
       (hasOtherMachines || pickedHostId !== null) &&
       !settings?.machineName?.trim() &&
       !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
   const localHostname = useLocalHostname(needsHostname)
   const followLabel = useAppStore((s) =>
-    followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
+    withLabels && followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
   )
   const shownLabel = useAppStore((s) =>
-    shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
+    withLabels && shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
   )
   return useMemo(
     () => ({ pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines }),
     [pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines]
+  )
+}
+
+export function useLocalMachineLabel(enabled: boolean): string {
+  const needsHostname = useAppStoreKeyWhen(
+    enabled,
+    'settings',
+    (settings) =>
+      !settings?.machineName?.trim() &&
+      !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel'),
+    false
+  )
+  const localHostname = useLocalHostname(needsHostname)
+  return useAppStoreKeyWhen(
+    enabled,
+    'settings',
+    (settings) => selectLocalMachineLabel(settings, localHostname),
+    ''
   )
 }
 
