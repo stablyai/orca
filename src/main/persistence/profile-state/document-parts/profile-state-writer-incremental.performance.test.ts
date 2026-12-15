@@ -628,6 +628,7 @@ describe('profile-state-writer incremental performance contract', () => {
 
   // PRs #44784 and #61132: existing SQLite part updates and legacy mirror removal, independent of #69511's Store barrier.
   it('keeps warm visit-only workspaceSession updates single-part and identical replays zero-write with zero legacy payload rewrites', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const dir = makeTempDir('orca-perf-warm-visit-')
     const { db } = openProfileStateDatabase(join(dir, 'profile-state.db'), 'perf-warm-visit')
     try {

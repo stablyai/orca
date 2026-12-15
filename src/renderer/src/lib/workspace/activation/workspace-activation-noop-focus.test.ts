@@ -181,6 +181,50 @@ describe('no-op reselect focus and visit suppression', () => {
     return { tab, worktreeId, activate }
   }
 
+  it('records a return through another split even when the header focuses the group first', () => {
+    const { worktreeId, tab } = seedWorkspace(false)
+    const other = makeTab({ id: 'other', groupId: 'split', worktreeId })
+    const state = useAppStore.getState()
+    useAppStore.setState({
+      unifiedTabsByWorktree: { [worktreeId]: [tab, other] },
+      groupsByWorktree: {
+        [worktreeId]: [
+          ...state.groupsByWorktree[worktreeId]!,
+          { id: other.groupId, worktreeId, activeTabId: other.id, tabOrder: [other.id] }
+        ]
+      }
+    })
+    state.activateTab(tab.id, { worktreeId, recordFocus: true })
+    state.focusGroup(worktreeId, other.groupId)
+    expect(state.getActiveTab(worktreeId)?.id).toBe(other.id)
+    vi.setSystemTime(120_000)
+    state.focusGroup(worktreeId, tab.groupId)
+    state.activateTab(tab.id)
+    expect(state.getActiveTab(worktreeId)?.lastFocusedAt).toBe(120_000)
+    vi.setSystemTime(130_000)
+    state.focusGroup(worktreeId, tab.groupId)
+    state.activateTab(tab.id)
+    expect(state.getActiveTab(worktreeId)?.lastFocusedAt).toBe(120_000)
+  })
+
+  it('keeps the recorded focus when a mirrored tab drops its false preview flag', () => {
+    const { worktreeId, tab } = seedWorkspace(true)
+    useAppStore.setState({
+      activeWorkspaceExecutionHostId: 'runtime:remote',
+      folderWorkspaces: [makeFolderWorkspace({ id: 'folder-1', executionHostId: 'runtime:remote' })]
+    })
+    const state = useAppStore.getState()
+    state.activateTab(tab.id, { worktreeId, preservePreview: true, recordFocus: true })
+    expect(state.getActiveTab(worktreeId)?.isPreview).toBe(false)
+    vi.setSystemTime(120_000)
+    state.activateTab(tab.id)
+    expect(state.getActiveTab(worktreeId)).not.toHaveProperty('isPreview')
+    expect(state.getActiveTab(worktreeId)?.lastFocusedAt).toBe(100_000)
+    vi.setSystemTime(130_000)
+    state.activateTab(tab.id)
+    expect(state.getActiveTab(worktreeId)?.lastFocusedAt).toBe(100_000)
+  })
+
   describe.each(['folder', 'worktree'])('%s', (kind) => {
     it('stamps an unstamped tab once and records a return through an empty workspace', () => {
       const { worktreeId, activate } = seedWorkspace(kind === 'folder')
