@@ -179,11 +179,12 @@ async function resolveEffectiveGitUpstreamForBranch(
 }
 
 export async function resolveEffectiveGitUpstream(
-  execGit: GitCommandRunner
+  execGit: GitCommandRunner,
+  branch?: Promise<string | null>
 ): Promise<EffectiveGitUpstream | null> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
-    getGitCurrentBranchName(runGit),
+    branch ?? getGitCurrentBranchName(runGit),
     getConfiguredUpstream(runGit)
   ])
   return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)

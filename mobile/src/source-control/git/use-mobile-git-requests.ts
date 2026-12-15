@@ -115,7 +115,7 @@ async function readUpstreamStatusForSync(
 
 export async function runMobileGitSyncSteps(sendGitRequest: SendGitRequest): Promise<void> {
   await sendGitRequest('git.fetch')
-  await sendGitRequest('git.pull')
+  await sendGitRequest('git.pull', { afterFetch: {} })
   const nextUpstream = await readUpstreamStatusForSync(sendGitRequest)
   if (nextUpstream.ahead > 0) {
     await sendGitRequest('git.push')

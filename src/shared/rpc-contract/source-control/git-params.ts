@@ -150,6 +150,9 @@ export const GitPush = lazyZodSchema(() =>
 
 export const GitTargetedRemote = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    afterFetch: z
+      .object({ headOid: z.string().optional(), upstreamOid: z.string().optional() })
+      .optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )

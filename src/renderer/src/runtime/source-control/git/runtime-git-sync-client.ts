@@ -141,7 +141,8 @@ export async function syncRuntimeGitForkDefaultBranch(
 
 export async function pullRuntimeGit(
   context: RuntimeGitContext,
-  pushTarget?: GitPushTarget
+  pushTarget?: GitPushTarget,
+  afterFetch?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
 ): Promise<GitPullResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -149,6 +150,7 @@ export async function pullRuntimeGit(
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
       ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
+      ...(afterFetch ? { afterFetch } : {}),
       ...(pushTarget ? { pushTarget } : {})
     })
   }
@@ -157,6 +159,7 @@ export async function pullRuntimeGit(
     'git.pull',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...(afterFetch ? { afterFetch } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
     { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }

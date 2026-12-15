@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
-import { gitFetch } from '../../remotes/remote'
+import { gitFetch, gitPull } from '../../remotes/remote'
 import { getUpstreamStatus } from './upstream'
 
 let root = ''
@@ -73,6 +73,19 @@ afterEach(async () => {
 })
 
 describe('diverged upstream probe memo', () => {
+  it('uses the fetched Sync comparison once for unchanged tips', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('local.txt', 'local')
+    const spawned = recordGit()
+    await gitFetch(work)
+    const checked = await getUpstreamStatus(work)
+    await gitPull(work, undefined, {}, checked)
+    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
+    expect(walks(spawned)).toBe(1)
+    expect(git(work, ['rev-parse', 'HEAD^'])).toBe(checked.upstreamOid)
+  })
+
   it('walks patch ids once per pair of tips and again when either tip moves', async () => {
     const pushedOid = git(work, ['rev-parse', 'HEAD'])
     // Rewording keeps the patch, so the branch is 1 ahead / 1 behind and patch-equivalent.
