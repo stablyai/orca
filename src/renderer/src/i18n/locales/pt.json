@@ -32423,6 +32423,7 @@
       "group": {
         "new": "Novos: {{count}}",
         "closed": "Fechados",
+        "showFewer": "Mostrar menos",
         "showMore": "Mostrar mais {{count}}",
         "stale": "Parados",
         "snoozed": "Adiados"
