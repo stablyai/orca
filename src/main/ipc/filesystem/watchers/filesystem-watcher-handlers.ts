@@ -71,12 +71,14 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
           if (!(await resolveSafeLocalDocumentPath(resolved))) {
             throw new Error(PATH_ACCESS_DENIED_MESSAGE)
           }
+          localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')
         } catch (error) {
           takePendingDocumentAuth(authKey, event.sender.id, authToken)
           throw error
         }
+      } else {
+        localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')
       }
-      localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')
       if (authKey !== null && authToken !== null) {
         const stillWanted = takePendingDocumentAuth(authKey, event.sender.id, authToken)
         if (

@@ -281,7 +281,7 @@ export function unsubscribeLocalWatcher(
 
   const root = watcherLifecycleState.watchedRoots.get(rootKey)
   if (!root) {
-    if (isDocumentWatcherKey(rootKey)) {
+    if (isDocumentWatcherKey(rootKey) && !inFlight?.listeners.size) {
       forgetLocalWatchPauseState(rootKey)
     }
     return undefined
