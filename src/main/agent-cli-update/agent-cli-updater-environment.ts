@@ -1,4 +1,5 @@
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { windowsPathSegmentKey } from '../startup/shell-environment/windows-shell-path-ownership'
@@ -25,4 +26,36 @@ export function agentCliUpdaterEnvironment(
     return entry !== '' && windowsPathSegmentKey(entry) !== system32Key
   })
   return { ...env, [key]: [system32, ...rest].join(';') }
+}
+
+const RESOLVE_UPDATER_PROGRAM_TIMEOUT_MS = 10_000
+
+/** Where the package manager that owns a CLI is installed, found as the CLI itself was. */
+export async function resolveUpdaterProgram(
+  command: string,
+  env: Record<string, string>,
+  timeoutMs: number = RESOLVE_UPDATER_PROGRAM_TIMEOUT_MS
+): Promise<string> {
+  const homePath = env.HOME ?? env.USERPROFILE
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Reject even if a mounted PATH directory hangs so the caller's finally releases the installer permit.
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Timed out locating ${command} on PATH`))
+    }, timeoutMs)
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([
+      resolveCliCommandAsync(command, {
+        pathEnv: env.PATH ?? env.Path ?? null,
+        ...(homePath ? { homePath } : {})
+      }),
+      deadline
+    ])
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+  }
 }

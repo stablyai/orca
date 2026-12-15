@@ -1,5 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const { resolveCliCommandAsync } = vi.hoisted(() => ({ resolveCliCommandAsync: vi.fn() }))
+
+vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
+  resolveCliCommandAsync
+}))
+
+import { agentCliUpdaterEnvironment, resolveUpdaterProgram } from './agent-cli-updater-environment'
+
+afterEach(() => {
+  vi.useRealTimers()
+  resolveCliCommandAsync.mockReset()
+})
 
 describe('agentCliUpdaterEnvironment', () => {
   it('puts System32 ahead of Git for Windows tools on Windows, once', () => {
@@ -30,5 +42,16 @@ describe('agentCliUpdaterEnvironment', () => {
   it('leaves other platforms alone', () => {
     const env = { PATH: '/usr/bin:/bin' }
     expect(agentCliUpdaterEnvironment('codex', env, 'linux')).toBe(env)
+  })
+})
+
+describe('resolveUpdaterProgram', () => {
+  it('rejects if PATH resolution hangs past its deadline', async () => {
+    vi.useFakeTimers()
+    resolveCliCommandAsync.mockReturnValue(new Promise(() => {}))
+    const pending = resolveUpdaterProgram('uv', { PATH: '/usr/bin' }, 500)
+    const caught = expect(pending).rejects.toThrow('Timed out locating uv on PATH')
+    await vi.advanceTimersByTimeAsync(500)
+    await caught
   })
 })
