@@ -107,7 +107,9 @@ export function MobileNativeChatUsageLimitCard({
   // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
   const waiting = !shownPassed
   const continueNow = actions !== null && resetPassed ? actions.continueNow : null
-  const auto = actions?.autoContinue && waiting ? actions : null
+  // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
+  const auto =
+    actions?.autoContinue && (waiting || actions.autoContinue === 'scheduled') ? actions : null
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
@@ -186,7 +188,7 @@ export function MobileNativeChatUsageLimitCard({
                 onValueChange={flip}
                 disabled={setAuto === null || auto.autoContinuePending !== null}
                 accessibilityLabel={
-                  shownAt === undefined
+                  shownAt === undefined || !waiting
                     ? t('chat.usageLimit.autoContinue', 'Auto-continue')
                     : t('chat.usageLimit.autoContinueAt', 'Auto-continue at {{time}}', {
                         time: nativeChatUsageLimitClock(shownAt, locale)
@@ -209,7 +211,7 @@ export function MobileNativeChatUsageLimitCard({
         </View>
       ) : null}
       {continueNow || (!waiting && switchAccount) ? (
-        <View style={[styles.pills, waiting && styles.pillsAfterRows]}>
+        <View style={[styles.pills, (auto || waiting) && styles.pillsAfterRows]}>
           {continueNow ? (
             <MobileNativeChatNoticePill
               label={t('common.continue', 'Continue')}
