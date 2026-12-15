@@ -1,4 +1,5 @@
-import { readdir } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
+import { opendir, readdir } from 'node:fs/promises'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
@@ -21,6 +22,7 @@ export type HostSessionLookupOptions = {
   strictErrors?: boolean
   assertCurrent?: () => void
   includeCompressed?: boolean
+  maxEntries?: number
 }
 
 export async function findHostSessionFile(
@@ -59,6 +61,7 @@ export async function findHostSessionFile(
   // An id names one file, so the walk stops at the first match through its own abort reason.
   const found = new AbortController()
   let hit: string | null = null
+  let remaining = options.maxEntries ?? Infinity
   try {
     // The walk handles missing roots; synchronous existence probes would block the main thread.
     await forEachSessionFile(
@@ -77,14 +80,29 @@ export async function findHostSessionFile(
           : undefined,
         signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
         readDirectory:
-          assertCurrent &&
-          (async (path) => {
-            assertCurrent()
-            const pending = readdir(path, { withFileTypes: true })
-            const entries = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
-            assertCurrent()
-            return entries
-          }),
+          assertCurrent || options.maxEntries !== undefined
+            ? async (path) => {
+                assertCurrent?.()
+                if (options.maxEntries !== undefined) {
+                  const entries: Dirent[] = []
+                  for await (const entry of await opendir(path)) {
+                    signal?.throwIfAborted()
+                    if (--remaining < 0) {
+                      throw new Error('The conversation history index is too large.')
+                    }
+                    entries.push(entry)
+                  }
+                  assertCurrent?.()
+                  return entries
+                }
+                const pending = readdir(path, { withFileTypes: true })
+                const entries = signal
+                  ? await waitForPromiseWithSignal(pending, signal)
+                  : await pending
+                assertCurrent?.()
+                return entries
+              }
+            : undefined,
         strictErrors
       },
       (path) => {

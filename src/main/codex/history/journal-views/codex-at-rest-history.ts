@@ -12,7 +12,6 @@ import type {
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import * as source from '../../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { selectCodexHistoryTurn } from '../../structured/threads/codex-structured-thread-history-pages'
-import * as twin from '../rollouts/codex-rollout-compressed-twin'
 import { createCodexHistoryImportPlan } from './codex-history-import-plan'
 import { readCodexHistoryJournalView } from './codex-history-journal-view'
 import { createCodexRolloutProofLookup } from './codex-at-rest-history-source'
@@ -21,6 +20,7 @@ import * as rolloutRead from './codex-at-rest-history-read'
 const OVER_CAPS = new Set(['history-workspace-too-large', 'too-large'])
 
 type Options = {
+  livePath?: (id: string) => string | undefined
   now?: () => number
   maxBytes?: number
   maxRecords?: number
@@ -32,7 +32,7 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
   const { now = Date.now, maxBytes = 8 * 1024 * 1024, maxRecords = 2000 } = options
   const timeoutMs = 10_000
   const cache = source.createAtRestHistorySourceCache({ now })
-  const { resolveProof, promoteTwin, nextTwinCheck } = createCodexRolloutProofLookup(cache, now)
+  const lookup = createCodexRolloutProofLookup(cache, now)
 
   const rollout = {
     async run(input: StructuredAgentSessionGoneRun, advance?: Advance): Promise<boolean> {
@@ -67,17 +67,17 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
       const threadId = head.nativeId
       const sessionsDir = join(home, 'sessions')
       const cursor = journal.cursor()
-      const identityKey = source.buildAtRestHistoryIdentityKey({
-        sessionId: record.sessionId,
-        runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}`,
-        provider: record.provider,
-        home,
-        head: threadId,
-        // A warm negative proof cannot certify that boundary items were imported.
-        incarnation:
-          committedAt === undefined ? record.currentFence : `idle:${record.currentFence}`,
-        epoch: cursor.epoch
-      })
+      const identity = (incarnation: number | string) =>
+        source.buildAtRestHistoryIdentityKey({
+          sessionId: record.sessionId,
+          runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}`,
+          provider: record.provider,
+          home,
+          head: threadId,
+          incarnation,
+          epoch: cursor.epoch
+        })
+      const identityKey = identity(advance ? `idle:${record.currentFence}` : record.currentFence)
       const deadline = Date.now() + timeoutMs
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(new Error('at-rest-deadline')), timeoutMs)
@@ -90,48 +90,23 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
       try {
         signal.throwIfAborted()
         assertCurrent?.()
-        const probed = await cache.probe({
-          sessionId: record.sessionId,
-          identityKey,
+        const proof = await lookup.probe({
+          sessionsDir,
+          threadId,
+          token,
+          ctx,
           boundary: boundaryOf(cursor),
-          ...ctx
+          committedAt,
+          maxBytes,
+          hint: advance
+            ? options.livePath?.(record.sessionId)
+            : cache.cachedPath(
+                record.sessionId,
+                identity(`idle:${record.ownerObservation.deathEvidence?.ownerFence}`)
+              )
         })
-        const promoted =
-          probed.kind === 'unchanged' ? await promoteTwin(sessionsDir, probed.proof, ctx) : null
-        if (
-          (probed.kind === 'unchanged' && !promoted) ||
-          probed.kind === 'cooldown' ||
-          probed.kind === 'unavailable'
-        ) {
-          return false
-        }
-        const proof =
-          promoted ??
-          (probed.kind === 'changed'
-            ? probed.proof
-            : await resolveProof(sessionsDir, threadId, token, ctx))
         if (!proof) {
           return false
-        }
-        nextTwinCheck.set(proof, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
-        const prevClean = probed.kind === 'unchanged' ? undefined : probed.previousCleanProof
-        const isTwinSwitch =
-          prevClean !== undefined &&
-          twin.rolloutTwinPath(prevClean.transcriptPath) === proof.transcriptPath
-        if (prevClean && !isTwinSwitch && source.isAtRestHistoryProofRegressed(prevClean, proof)) {
-          cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
-          return false
-        }
-        if (committedAt !== undefined) {
-          const stamp = { proof, boundary: boundaryOf(cursor), ...ctx }
-          if (proof.mtimeMs <= committedAt) {
-            cache.commitClean(token, stamp)
-            return false
-          }
-          if (prevClean && !isTwinSwitch && proof.size <= prevClean.size) {
-            cache.recordDeclined(token, stamp)
-            return false
-          }
         }
         const current = async (s: AbortSignal) => {
           const re = await cache.statAdmittedFile(proof.transcriptPath, s, assertCurrent)
@@ -195,7 +170,9 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
                   t.completedAt * 1000 > committedAt &&
                   selectCodexHistoryTurn(t, view)
               )
-              return []
+              if (!advanced) {
+                return []
+              }
             }
             if (!suffix.length) {
               return []
@@ -223,6 +200,9 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
                 await yieldTurn()
               }
               const plan = staging.finish()
+              if (advance) {
+                return plan ? [] : null
+              }
               return plan ? { ...plan, expectedCursor: view.physicalCursor } : []
             } catch (error) {
               declined ||= error instanceof Error && OVER_CAPS.has(error.message)
@@ -233,20 +213,28 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
           }
         })
         if (advanced && outcome === 'checked') {
-          if (probed.kind === 'unchanged') {
-            nextTwinCheck.delete(probed.proof)
+          if (!(await current(signal)) || !token.isAlive()) {
+            return false
           }
-          // An inherited prefix needs the full second proof. A single file only needs its stamp and twin.
-          if (!hasParent) {
-            advance?.onRevalidate?.(async (signal) => {
-              nextTwinCheck.delete(proof)
-              return (
-                (await current(signal)) &&
-                !(await promoteTwin(sessionsDir, proof, { signal, assertCurrent }))
-              )
-            })
-          }
-          return (await current(signal)) && token.isAlive()
+          // Reuse only the admitted path after retirement. A proof never certifies an import.
+          cache.recordDeclined(token, { proof, ...ctx })
+          advance?.onRevalidate?.(async (signal) => {
+            if (
+              !(await current(signal)) ||
+              (await lookup.promoteTwin(sessionsDir, proof, { signal, assertCurrent }, true))
+            ) {
+              return false
+            }
+            if (!hasParent) {
+              return true
+            }
+            const again = { ...input, signal }
+            return (
+              (await rollout.run(again, { ...again, committedAt: advance.committedAt })) &&
+              (await current(signal))
+            )
+          })
+          return true
         }
         if (outcome === 'committed' || outcome === 'checked') {
           const boundary = boundaryOf(journal.cursor())

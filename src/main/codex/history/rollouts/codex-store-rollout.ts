@@ -1,3 +1,4 @@
+import { findHostSessionFile } from '../../../native-chat/transcript-discovery/session-file-host-lookup'
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -41,8 +42,18 @@ export async function findCodexStoreRollout(
 export function findSingleHomeRollout(
   sessionsDir: string,
   threadId: string,
-  options: { strictErrors?: boolean; assertCurrent?: () => void; signal?: AbortSignal }
+  options: {
+    strictErrors?: boolean
+    assertCurrent?: () => void
+    signal?: AbortSignal
+    maxEntries?: number
+  } = {}
 ) {
+  const includeCompressed = !isLegacySharedCodexHome(dirname(sessionsDir))
+  if (options.maxEntries !== undefined) {
+    // One pass over a single local store, including both twins.
+    return findHostSessionFile('codex', sessionsDir, threadId, { ...options, includeCompressed })
+  }
   return resolveSessionFilePath(
     'codex',
     threadId,
@@ -50,7 +61,7 @@ export function findSingleHomeRollout(
       codexSessionsDirs: [sessionsDir],
       assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors,
-      includeCompressedCodex: !isLegacySharedCodexHome(dirname(sessionsDir))
+      includeCompressedCodex: includeCompressed
     },
     options.signal
   )

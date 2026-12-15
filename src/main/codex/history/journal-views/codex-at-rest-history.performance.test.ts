@@ -3,16 +3,24 @@
 // close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; cold .zst avoids cross-home sync fs (#37263, #39805, #43833).
 
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, unlink, utimes } from 'node:fs/promises'
+import { mkdir, rmdir, unlink, utimes } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { configureHostReadableTranscriptPathSources } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
 import { createCodexAtRestHistoryReconciler } from './codex-at-rest-history'
 import * as f from './__tests__/codex-at-rest-history-fixture'
 
-const ONE_STAT = { stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 }
-const ZERO_FS = { stat: 0, lstat: 0, readdir: 0, open: 0, readFile: 0 }
-const fsCalls = vi.hoisted(() => ({ stat: 0, lstat: 0, readdir: 0, open: 0, readFile: 0 }))
+const ONE_STAT = { stat: 1, lstat: 0, opendir: 0, readdir: 0, open: 0, readFile: 0 }
+const ZERO_FS = { stat: 0, lstat: 0, opendir: 0, readdir: 0, open: 0, readFile: 0 }
+const fsCalls = vi.hoisted(() => ({
+  stat: 0,
+  lstat: 0,
+  opendir: 0,
+  readdir: 0,
+  open: 0,
+  readFile: 0
+}))
+const directory = vi.hoisted(() => ({ size: 0, visited: 0 }))
 const fsHang = vi.hoisted(() => ({ stat: false, open: false }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const a = await importOriginal<typeof FsPromises>()
@@ -25,6 +33,17 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       fsHang.stat ? new Promise(() => {}) : a.stat(...x)
     ),
     lstat: c('lstat', a.lstat),
+    opendir: c('opendir', (...args: Parameters<typeof a.opendir>) => {
+      if (!directory.size) {
+        return a.opendir(...args)
+      }
+      return (async function* () {
+        for (let i = 0; i < directory.size; i++) {
+          directory.visited++
+          yield { name: `other-${i}.jsonl`, isDirectory: () => false, isFile: () => true }
+        }
+      })()
+    }),
     readdir: c('readdir', a.readdir),
     open: c('open', (...x: Parameters<typeof a.open>) =>
       fsHang.open ? new Promise(() => {}) : a.open(...x)
@@ -210,4 +229,94 @@ it('checks unchanged warm leases with one stat, refreshes local baselines and ne
   expect(await rec.proveAdvance(input)).toBe(true)
   rec.clear()
   expect(rec.cacheSize).toBe(0)
+})
+
+it('uses the admitted live path for proof and after retirement, and refuses an unavailable twin', async () => {
+  const chat = await f.setup({ rows: f.EXT })
+  const rec = createCodexAtRestHistoryReconciler({ livePath: () => chat.file })
+  await utimes(chat.file, new Date(f.NOW + 17000), new Date(f.NOW + 17000))
+  const onRevalidate = vi.fn<(verify: (signal: AbortSignal) => Promise<boolean>) => void>()
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000,
+    onRevalidate
+  }
+  reset()
+  expect(await rec.proveAdvance(input)).toBe(true)
+  const verify = onRevalidate.mock.calls[0]![0]
+  await mkdir(`${chat.file}.zst`)
+  await expect(verify(new AbortController().signal)).rejects.toThrow('transcript-not-regular-file')
+  await rmdir(`${chat.file}.zst`)
+  expect(await verify(new AbortController().signal)).toBe(true)
+  const record = {
+    ...chat.view,
+    ownerObservation: {
+      ...chat.view.ownerObservation,
+      deathEvidence: {
+        ownerFence: chat.view.currentFence,
+        kind: 'exit-observed' as const,
+        observedAt: f.NOW,
+        detail: 'idle'
+      }
+    }
+  }
+  await rec.reconcile({ ...input, record })
+  expect(fsCalls.readdir + fsCalls.opendir).toBe(0)
+  expect(await f.texts(chat.journal)).toContain('Ext reply')
+  rec.forget(chat.view.sessionId)
+  await unlink(chat.file)
+  reset()
+  expect(await rec.proveAdvance(input)).toBe(false)
+  expect(fsCalls.readdir + fsCalls.opendir).toBe(0)
+})
+
+it('rejects oversized plain growth before journal scans or payload reads and still promotes an eligible twin', async () => {
+  const chat = await f.setup()
+  const rec = createCodexAtRestHistoryReconciler({ maxBytes: Buffer.byteLength(f.toJsonl(f.EXT)) })
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000
+  }
+  const scan = vi.spyOn(chat.journal.reads, 'codexHistory')
+  for (const n of [1000, 10000]) {
+    await f.writeRows(chat.file, [...f.EXT, f.ev(18, { text: 'x'.repeat(n) })])
+    await utimes(chat.file, new Date(f.NOW + 19000), new Date(f.NOW + 19000))
+    reset()
+    expect(await rec.proveAdvance(input)).toBe(false)
+    expect(fsCalls.open + fsCalls.readFile).toBe(0)
+    expect(scan).not.toHaveBeenCalled()
+  }
+  await f.writeRows(`${chat.file}.zst`, f.EXT, { zst: true })
+  await utimes(`${chat.file}.zst`, new Date(f.NOW + 20000), new Date(f.NOW + 20000))
+  await f.writeRows(chat.file, [...f.EXT, f.ev(18, { text: 'x'.repeat(20000) })])
+  await utimes(chat.file, new Date(f.NOW + 19000), new Date(f.NOW + 19000))
+  expect(await rec.proveAdvance(input)).toBe(true)
+})
+
+it('bounds missing-path discovery across large homes and cools down exhausted searches', async () => {
+  const chat = await f.setup()
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000
+  }
+  try {
+    for (const size of [20000, 200000]) {
+      const rec = createCodexAtRestHistoryReconciler()
+      directory.size = size
+      directory.visited = 0
+      reset()
+      expect(await rec.proveAdvance(input)).toBe(false)
+      expect(await rec.proveAdvance(input)).toBe(false)
+      expect(directory.visited).toBe(4097)
+      expect(fsCalls).toEqual({ ...ZERO_FS, opendir: 1 })
+    }
+  } finally {
+    directory.size = 0
+  }
 })

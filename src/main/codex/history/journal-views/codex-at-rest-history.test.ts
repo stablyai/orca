@@ -330,3 +330,79 @@ it('proves growth across compressed and plain twins and repeats the proof after 
   await utimes(chat.file, time, time)
   expect(await rec.proveAdvance(input)).toBe(true)
 })
+
+it('keeps the lease if the completed suffix cannot fit in one journal transaction', async () => {
+  const rows = [
+    ...f.BASE,
+    ...Array.from({ length: 342 }, (_, i) =>
+      f.turn(`outside-${i}`, 10 + i * 10, 'prompt', 'reply')
+    ).flat()
+  ]
+  const chat = await f.setup({ rows })
+  await utimes(chat.file, new Date(f.NOW + 4000000), new Date(f.NOW + 4000000))
+  const rec = createCodexAtRestHistoryReconciler()
+  expect(
+    await rec.proveAdvance({
+      record: chat.view,
+      journal: chat.journal,
+      logger: chat.logger,
+      committedAt: f.NOW + 7000
+    })
+  ).toBe(false)
+  expect(await f.texts(chat.journal)).toEqual(INIT)
+})
+
+it('revokes inherited proof when even a valid child changes during idle confirmation', async () => {
+  const chat = await f.setup()
+  const start = f.BASE.length
+  const prefix = f.toJsonl(f.BASE).replaceAll(f.THREAD, f.PARENT)
+  await writeFile(chat.file.replace(f.THREAD, f.PARENT), prefix)
+  const history_base = {
+    thread_id: f.PARENT,
+    end_ordinal_exclusive: start,
+    end_byte_offset: Buffer.byteLength(prefix)
+  }
+  const rows = [
+    f.meta(f.THREAD, { forked_from_id: f.PARENT, history_base }),
+    ...f.turn('first', 10, 'one', 'first')
+  ]
+  await f.writeRows(chat.file, rows, { start })
+  await utimes(chat.file, new Date(f.NOW + 17000), new Date(f.NOW + 17000))
+  const rec = createCodexAtRestHistoryReconciler()
+  const onRevalidate = vi.fn<(verify: (signal: AbortSignal) => Promise<boolean>) => void>()
+  expect(
+    await rec.proveAdvance({
+      record: chat.view,
+      journal: chat.journal,
+      logger: chat.logger,
+      committedAt: f.NOW + 7000,
+      onRevalidate
+    })
+  ).toBe(true)
+  const verify = onRevalidate.mock.calls[0]![0]
+  expect(await verify(new AbortController().signal)).toBe(true)
+  await f.writeRows(chat.file, [...rows, ...f.turn('second', 20, 'two', 'second')], { start })
+  await utimes(chat.file, new Date(f.NOW + 27000), new Date(f.NOW + 27000))
+  expect(await verify(new AbortController().signal)).toBe(false)
+})
+
+it('selects the newer compressed rollout even when the cached plain rollout also grew', async () => {
+  const chat = await f.setup()
+  const input = {
+    record: chat.view,
+    journal: chat.journal,
+    logger: chat.logger,
+    committedAt: f.NOW + 7000
+  }
+  const rec = createCodexAtRestHistoryReconciler()
+  await utimes(chat.file, new Date(f.NOW), new Date(f.NOW))
+  expect(await rec.proveAdvance(input)).toBe(false)
+  await f.writeRows(chat.file, f.EXT)
+  await utimes(chat.file, new Date(f.NOW + 17000), new Date(f.NOW + 17000))
+  const compressed = rolloutTwinPath(chat.file)
+  await f.writeRows(compressed, [...f.EXT, ...f.turn('second', 20, 'two', 'second')], { zst: true })
+  await utimes(compressed, new Date(f.NOW + 27000), new Date(f.NOW + 27000))
+  const onRevalidate = vi.fn<(verify: (signal: AbortSignal) => Promise<boolean>) => void>()
+  expect(await rec.proveAdvance({ ...input, onRevalidate })).toBe(true)
+  expect(await onRevalidate.mock.calls[0]![0](new AbortController().signal)).toBe(true)
+})
