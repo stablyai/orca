@@ -8,57 +8,55 @@ const BARE_URL_BODY = /[^\s<>]*/y
 export type SearchCursor = [number, number]
 type ScannedBracket = [number, number, boolean]
 
-/** Matched `)` for a `(` index, ignoring backslash escapes; built on first lookup. */
+/** The `)` closing the `(` at an index, or null when nothing closes it. */
 export type ParenCloseLookup = (openParen: number) => number | null
 
+// markdown-it caps nesting at 32 as well; the cap keeps a run of unclosed openers from each rescanning the whole note.
+const MAX_DESTINATION_DEPTH = 32
+
+/** Closes a destination at its balanced `)`, skipping a `"title"` opened after a space, which may hold any paren. */
 export function createParenCloseLookup(text: string): ParenCloseLookup {
-  let pairs: Map<number, number> | null = null
-  const build = () => {
-    const built = new Map<number, number>()
-    const opens: number[] = []
-    const marked: boolean[] = []
-    const destinations: boolean[] = []
-    let quoteOpen = false
-    let prevCloseBracket = false
-    for (let i = 0; i < text.length; i++) {
+  let noQuoteFrom = text.length
+  const closingQuote = (from: number): number => {
+    if (from >= noQuoteFrom) {
+      return -1
+    }
+    for (let i = from; i < text.length; i++) {
       const code = text.charCodeAt(i)
       if (code === 92 /* \ */) {
         i += 1
-        prevCloseBracket = false
-      } else if (quoteOpen) {
-        if (code === 34 /* " */) {
-          quoteOpen = false
-        }
-        prevCloseBracket = false
       } else if (code === 34 /* " */) {
-        if (destinations[destinations.length - 1]) {
-          quoteOpen = true
-        }
-        prevCloseBracket = false
-      } else if (code === 40 /* ( */) {
-        const isLink = prevCloseBracket
-        opens.push(i)
-        marked.push(isLink)
-        // Titles may hold unbalanced parens, so quoted text inside a link destination never nests.
-        destinations.push(isLink || destinations[destinations.length - 1] === true)
-        prevCloseBracket = false
-      } else if (code === 41 /* ) */ && opens.length > 0) {
-        const open = opens.pop()!
-        const isLink = marked.pop()!
-        destinations.pop()
-        if (isLink) {
-          built.set(open, i)
-        }
-        prevCloseBracket = false
-      } else {
-        prevCloseBracket = code === 93 /* ] */
+        return i
       }
     }
-    return built
+    noQuoteFrom = from
+    return -1
   }
   return (openParen) => {
-    pairs ??= build()
-    return pairs.get(openParen) ?? null
+    let depth = 0
+    for (let i = openParen + 1; i < text.length; i++) {
+      const code = text.charCodeAt(i)
+      if (code === 92 /* \ */) {
+        i += 1
+      } else if (code === 40 /* ( */) {
+        depth += 1
+        if (depth > MAX_DESTINATION_DEPTH) {
+          return null
+        }
+      } else if (code === 41 /* ) */) {
+        if (depth === 0) {
+          return i
+        }
+        depth -= 1
+      } else if (code === 34 /* " */ && depth === 0 && isSpaceCode(text.charCodeAt(i - 1))) {
+        // An unclosed quote is just a character, as it was before titles were read.
+        const close = closingQuote(i + 1)
+        if (close !== -1) {
+          i = close
+        }
+      }
+    }
+    return null
   }
 }
 
