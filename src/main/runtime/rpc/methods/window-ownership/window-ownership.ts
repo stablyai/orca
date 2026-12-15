@@ -44,7 +44,11 @@ export const WINDOW_OWNERSHIP_METHODS = [
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
       const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
-      const opts = { cause, ...(params.select !== undefined ? { select: params.select } : {}) }
+      const opts = {
+        cause,
+        ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
+        ...(params.select !== undefined ? { select: params.select } : {})
+      }
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))

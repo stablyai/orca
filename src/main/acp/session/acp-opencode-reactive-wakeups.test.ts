@@ -346,6 +346,8 @@ describe('OpenCode reactive wakeups', () => {
     const agents: AcpScriptedAgent[] = []
     let host: StructuredAgentSessionHost | undefined
     let nowMs = 1_800_000_000_000
+    let idleStopMs: number | null = 30 * 60_000
+    let lastSweepAt = 0
     const completions: string[] = []
     const launch = async (providerHandle?: unknown) => ({
       spec,
@@ -394,7 +396,13 @@ describe('OpenCode reactive wakeups', () => {
     const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
     const rig = await createQueuedMessageTestRig({
       now: () => nowMs,
-      idleSweep: { intervalMs: 10, idleMs: () => 30 * 60_000 },
+      idleSweep: {
+        intervalMs: 10,
+        idleMs: () => idleStopMs,
+        onTick: (at) => {
+          lastSweepAt = at
+        }
+      },
       attach: {
         provider: 'opencode',
         agent: 'opencode',
@@ -432,11 +440,12 @@ describe('OpenCode reactive wakeups', () => {
     const sendUpdate = (update: Record<string, unknown>) =>
       agent().notify('session/update', { sessionId: SESSION, update })
     const promptFor = async (text: string, agentIndex: number) => {
-      expect(await rig.send(text).result).toMatchObject({ ok: true })
       const frames = () =>
         (agents[agentIndex]?.frames ?? []).filter((f) => f.method === 'session/prompt')
-      await vi.waitFor(() => expect(frames()).toHaveLength(1))
-      return frames()[0]!
+      const before = frames().length
+      expect(await rig.send(text).result).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(frames()).toHaveLength(before + 1))
+      return frames().at(-1)!
     }
 
     // 1. Passive available_commands_update must not reset lastActivityAt or block idle eviction.
@@ -510,5 +519,88 @@ describe('OpenCode reactive wakeups', () => {
 
     nowMs += 65 * 60_000
     await eventually(() => expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false))
+
+    // 4. Under Never idle-stop (idleMs = null) and when a wake-pinned shell has no child-work handle,
+    // stale holds still settle durably once elapsed while fresh holds stay live and the agent stays up.
+    const backgroundTasks = async () => {
+      const res = await host!.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      expect(res.ok).toBe(true)
+      return (res.ok ? res.page.items : []).flatMap((i) =>
+        i.body.kind === 'message' ? i.body.blocks.filter(isBackgroundTaskBlock) : []
+      )
+    }
+    idleStopMs = null
+    const p4 = await promptFor('Start background shell under Never.', 3)
+    sendUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_never_bg',
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'npm run dev', background: true }
+    })
+    sendUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_never_bg',
+      status: 'completed',
+      rawOutput: { metadata: { status: 'running', shellID: 'sh_never' } }
+    })
+    agent().reply(p4, { stopReason: 'end_turn' })
+    await eventually(() => expect(completions).toHaveLength(4))
+
+    nowMs += 5 * 60_000
+    await eventually(() => expect(lastSweepAt).toBeGreaterThanOrEqual(nowMs))
+    expect(await backgroundTasks()).toContainEqual(
+      expect.objectContaining({ taskId: 'sh_never', state: 'working' })
+    )
+    expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({
+      task: [],
+      'wake-task': [['sh_never']],
+      subagent: []
+    })
+
+    nowMs += 60 * 60_000
+    await eventually(async () => {
+      expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({ task: [], subagent: [] })
+      expect(await backgroundTasks()).toContainEqual(
+        expect.objectContaining({ taskId: 'sh_never', state: 'unverifiable' })
+      )
+    })
+    expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+
+    // Oversized shellID omits live child-work handles (childWorkOpen === false), yet still expires.
+    const oversizedShellId = `sh_${'x'.repeat(260)}`
+    const p5 = await promptFor('Start shell with oversized id.', 3)
+    sendUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_oversized_bg',
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'sleep 30', background: true }
+    })
+    sendUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_oversized_bg',
+      status: 'completed',
+      rawOutput: { metadata: { status: 'running', shellID: oversizedShellId } }
+    })
+    agent().reply(p5, { stopReason: 'end_turn' })
+    await eventually(() => expect(completions).toHaveLength(5))
+    expect(host.collaboratorsForTests().clientDelivery.childWorkOpen(HOST_TEST_SESSION)).toBe(false)
+    expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({
+      task: [],
+      'wake-task': [[oversizedShellId]],
+      subagent: []
+    })
+
+    nowMs += 65 * 60_000
+    await eventually(async () => {
+      expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({ task: [], subagent: [] })
+      expect(await backgroundTasks()).toContainEqual(
+        expect.objectContaining({ taskId: oversizedShellId, state: 'unverifiable' })
+      )
+    })
+    expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
   })
 })

@@ -236,7 +236,7 @@ export async function getPlatformManifestStatus(
     let manifest: Parameters<typeof getManifestAssetNames>[0]
     let assetNames: string[]
     try {
-      manifest = parse(manifestText)
+      manifest = parse(manifestText, { maxAliasCount: 0, logLevel: 'silent' })
       assetNames = getManifestAssetNames(manifest)
     } catch {
       return status('not-ready')

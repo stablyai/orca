@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -55,8 +56,8 @@ export function AddReposAction(): React.JSX.Element {
 export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | null {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const repos = useAppStore((s) => s.repos)
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const repos = useAppStoreKey('repos')
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   if (props.done) {
     return null
@@ -96,8 +97,8 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
 
 export function SetupScriptAction(): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
+  const repos = useAppStoreKey('repos')
+  const activeRepoId = useAppStoreKey('activeRepoId')
   const closeModal = appStoreActions.closeModal
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -224,7 +225,7 @@ export function SetupScriptAction(): React.JSX.Element {
 
 export function useSetupTargetWorktree(): Worktree | null {
   const allWorktrees = useAllWorktrees()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   return useMemo(
     () =>
       allWorktrees.find((worktree) => worktree.id === activeWorktreeId) ?? allWorktrees[0] ?? null,
