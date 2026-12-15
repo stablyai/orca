@@ -46,6 +46,7 @@ import { AGENT_CAPABILITY_SETUP_ROWS } from './agent-capability-setup-rows'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useSettledInstallButtonAction } from './use-settled-install-button-action'
 import { appStoreActions } from '@/store/actions'
+import { copyAgentCapabilitySetupCommand } from './copy-agent-capability-setup-command'
 
 type AgentCapabilitiesSetupActionProps = {
   onOrchestrationSkillInstalledChange: (installed: boolean) => void
@@ -161,9 +162,12 @@ function AgentCapabilitiesSetupForRuntime(
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
         const command = buildAgentFeatureSkillInstallCommand(result.skillNames)
-        await window.api.ui.writeClipboardText(
+        const copied = await copyAgentCapabilitySetupCommand(
           buildSkillCommandForRuntime(command, activeRuntime.agentRuntime)
         )
+        if (!copied) {
+          return
+        }
         setWslSetup({ command, runtime: activeRuntime, selection: featureSetup })
         return
       }
