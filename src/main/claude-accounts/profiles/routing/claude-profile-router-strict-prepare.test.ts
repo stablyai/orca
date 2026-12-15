@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -9,7 +9,12 @@ vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
   probeRecentClaudeCliVersion: async () => null
 }))
 import { ClaudeProfileRouter } from './claude-profile-router'
-import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
+import {
+  CLAUDE_BOUND_POINTER_REFUSED,
+  claudeBoundPointerPath,
+  claudeProfileMarkerPath,
+  describeClaudeProfile
+} from '../claude-profile-paths'
 
 let dataRoot = ''
 afterEach(() => rmSync(dataRoot, { recursive: true, force: true }))
@@ -20,7 +25,7 @@ function deferred() {
   return { promise, resolve }
 }
 
-function setUpRouter(refreshWaitMs = 0) {
+function setUpRouter(refreshWaitMs = 0, outcome: 'prepared' | 'refused' = 'prepared') {
   dataRoot = mkdtempSync(join(tmpdir(), 'claude-strict-prepare-'))
   const profile = describeClaudeProfile(dataRoot, 'a1', {
     executionHostId: 'local',
@@ -54,12 +59,19 @@ function setUpRouter(refreshWaitMs = 0) {
       if (n === 2) {
         writeFileSync(marker, '')
       }
-      return { outcome: 'prepared', surfaces: {}, warnings: [] }
+      return { outcome, surfaces: {}, warnings: [] }
     }) as never
   })
   // The strict prepare drops the marker before it waits on the first setup.
   const markerDropped = () => vi.waitFor(() => expect(existsSync(marker)).toBe(false))
-  return { router, order, firstStarted, release: firstGate.resolve, markerDropped }
+  return {
+    router,
+    order,
+    firstStarted,
+    release: firstGate.resolve,
+    markerDropped,
+    home: profile.home
+  }
 }
 
 it('a prepare during a strict prepare waits for it instead of joining the earlier setup', async () => {
@@ -86,3 +98,21 @@ it('a launch that trusted the marker just before a strict prepare waits for it',
   expect(order).toContain('setup2:end')
   expect(order.indexOf('launch:done')).toBeGreaterThan(order.indexOf('setup2:end'))
 })
+
+it.each(['prepared', 'refused'] as const)(
+  'an open bound terminal cannot launch claude while separation is pending (%s)',
+  async (outcome) => {
+    const { router, firstStarted, release, home } = setUpRouter(0, outcome)
+    const pointer = claudeBoundPointerPath(join(dataRoot, 'claude-profiles'), 'a1')
+    mkdirSync(join(dataRoot, 'claude-profiles', 'bound'), { recursive: true })
+    writeFileSync(pointer, home)
+    const strict = router.prepareAccount('a1', true).catch(() => 'failed')
+    await firstStarted.promise
+    expect(readFileSync(pointer, 'utf8')).toBe(CLAUDE_BOUND_POINTER_REFUSED)
+    release()
+    await strict
+    expect(readFileSync(pointer, 'utf8')).toBe(
+      outcome === 'prepared' ? home : CLAUDE_BOUND_POINTER_REFUSED
+    )
+  }
+)

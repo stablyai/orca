@@ -97,7 +97,7 @@ function durableAccountRepick(
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>,
   sessionId: string
 ): RetirementDeps['accountRepick'] {
-  const mark = deps.store.getRecord(sessionId)?.claudeAccountRepickAt
+  const mark = deps.store.getRecord(sessionId)?.claudeAccountRepick
   return {
     pending: () => typeof mark === 'number',
     settle: () => {
@@ -105,7 +105,7 @@ function durableAccountRepick(
         return
       }
       deps.store
-        .updateRecord(sessionId, { kind: 'claude-account-repick-settled', at: mark })
+        .updateRecord(sessionId, { kind: 'claude-account-repick-settled', pick: mark })
         .catch((error: unknown) =>
           deps.logger.warn('settling an account pick failed', {
             scope: 'outgrown-child',

@@ -141,10 +141,12 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The saved Claude account this chat runs on in place of its project's or group's; read
    *  through `sessionClaudeAccountBinding`, which drops a malformed one. Absent follows the project. */
   claudeAccount?: unknown
-  /** When the person last picked this chat's own account; kept until no agent runs on the old
-   *  one, so a send after a restart still replaces it. A pick's value marks it, never cleared by
-   *  a later pick's settle. */
-  claudeAccountRepickAt?: unknown
+  /** How many times the person picked this chat's own account; never reset, so each pick has
+   *  its own number. */
+  claudeAccountPicks?: unknown
+  /** The pick still owed: kept until no agent runs on the old account, so a send after a restart
+   *  still replaces it. Settling clears only the pick a pass observed. */
+  claudeAccountRepick?: unknown
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */

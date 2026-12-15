@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import {
   CLAUDE_BOUND_POINTER_REFUSED,
@@ -81,10 +81,20 @@ export function createStrictPrepareLock() {
         return guard(accountId, prepared)
       }
       const previous = runs.get(accountId)
+      // Open bound terminals refuse `claude` until this setup succeeds, then get the home back.
+      const bound = claudeBoundPointerPath(dirname(dirname(profile.home)), accountId)
       const run = (async () => {
         await previous?.catch(() => undefined)
+        const pointed = existsSync(bound)
+        if (pointed) {
+          writeFileAtomically(bound, CLAUDE_BOUND_POINTER_REFUSED, { mode: 0o600 })
+        }
         await invalidateProfileSetup(profile, setups)
-        return prepared()
+        const home = await prepared()
+        if (pointed) {
+          writeFileAtomically(bound, home, { mode: 0o600 })
+        }
+        return home
       })()
       runs.set(accountId, run)
       try {
