@@ -25,8 +25,16 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
 
 export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
-  const { hostId, worktreeId, client, connState, markdownDocsRef, setMarkdownDocs, setFileDocs } =
-    scope
+  const {
+    hostId,
+    worktreeId,
+    client,
+    connState,
+    markdownDocsRef,
+    setMarkdownDocs,
+    setFileDocs,
+    sessionTabsRef
+  } = scope
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
   const markdownReadSeqRef = useRef(new Map<string, number>())
   // Diffs built or loading under the old whitespace choice are dropped so the open tab reads them again.
@@ -47,6 +55,11 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
     })
   }, [diffShowWhitespace, setFileDocs])
   const fileReadSeqRef = useRef(new Map<string, number>())
+  useEffect(() => {
+    const fileReadSeqs = fileReadSeqRef.current
+    // Unmounting retires every read still in flight.
+    return () => fileReadSeqs.clear()
+  }, [])
   const readMarkdownTab = useCallback(
     async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
       if (!client) {
@@ -153,7 +166,10 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
           relativePath: tab.relativePath,
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace)
+          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          isCurrent: () =>
+            documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
+            sessionTabsRef.current.some((open) => open.id === tab.id)
         })
         publish(doc)
       } catch (err) {
@@ -166,7 +182,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         publish({ status: 'error', message: previewMessage })
       }
     },
-    [client, diffShowWhitespace, worktreeId]
+    [client, diffShowWhitespace, sessionTabsRef, worktreeId]
   )
   return {
     readMarkdownTab,

@@ -261,7 +261,8 @@ export class ClaudeAccountSelection {
     this.selectionApplied('moved')
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? { skipFetch: true } : undefined
     )
     return this.list()
   }
@@ -269,13 +270,12 @@ export class ClaudeAccountSelection {
   /** Usage failures must not undo account changes. */
   refreshUsage(
     outgoingAccountId: string | null | undefined,
-    target: ClaudeAccountSelectionTarget | undefined
+    target: ClaudeAccountSelectionTarget | undefined,
+    options?: { skipFetch?: boolean }
   ): void {
     void this.rateLimits
-      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target)
-      .catch((error: unknown) =>
-        console.warn('[claude-accounts] Usage unavailable after account change:', error)
-      )
+      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target, options)
+      .catch((error: unknown) => console.warn('[claude-accounts] Usage unavailable:', error))
   }
 
   findAccount(accountId: string): ClaudeManagedAccount | undefined {

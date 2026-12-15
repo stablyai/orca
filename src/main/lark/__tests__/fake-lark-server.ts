@@ -7,6 +7,8 @@ import {
   readFakeRecord,
   type FakeLarkAppConfig,
   type FakeLarkEndpointOverride,
+  type FakeLarkPushAck,
+  type FakeLarkResource,
   type FakeLarkWsClientConfig,
   type RecordedMessageOp
 } from './fake-lark-http'
@@ -15,26 +17,17 @@ import { decodePbbp2Frame, encodePbbp2Frame, type Pbbp2Frame } from '../lark-pbb
 export type {
   FakeLarkAppConfig,
   FakeLarkEndpointOverride,
+  FakeLarkPushAck,
   FakeLarkWsClientConfig,
   RecordedMessageOp
 } from './fake-lark-http'
-
-export type FakeLarkPushAck = {
-  ackCode: number
-  ackData: unknown
-  latencyMs: number
-  bizRt?: string
-  seqId: bigint
-  logId: bigint
-  payloadEncoding?: string
-  payloadType?: string
-}
 
 export class FakeLarkServer {
   private readonly server: Server
   private readonly wss: WebSocketServer
   private readonly apps = new Map<string, FakeLarkAppConfig>()
   private readonly tokens = new Map<string, string>()
+  private readonly resources = new Map<string, FakeLarkResource>()
   private readonly socketsByApp = new Map<string, WebSocket>()
   private readonly connectWaiters = new Map<string, (() => void)[]>()
   private readonly pendingAcks = new Map<
@@ -48,6 +41,7 @@ export class FakeLarkServer {
   readonly ops: RecordedMessageOp[] = []
   readonly reactions: { messageId: string; emojiType: string }[] = []
   readonly uploads: { fileName: string; fileKey: string }[] = []
+  readonly resourceRequests: { messageId: string; fileKey: string; type?: string }[] = []
   readonly connectCounts = new Map<string, number>()
   readonly pings: Pbbp2Frame[] = []
   readonly endpointOverrides: FakeLarkEndpointOverride[] = []
@@ -75,6 +69,8 @@ export class FakeLarkServer {
             ops: this.ops,
             reactions: this.reactions,
             uploads: this.uploads,
+            resources: this.resources,
+            resourceRequests: this.resourceRequests,
             nextMessageId: (prefix) => `${prefix}_${this.msgCounter++}`,
             wsClientConfig: this.wsClientConfig,
             endpointOverrides: this.endpointOverrides,
@@ -96,6 +92,10 @@ export class FakeLarkServer {
 
   registerApp(config: FakeLarkAppConfig): void {
     this.apps.set(config.appId, config)
+  }
+
+  addResource(messageId: string, fileKey: string, resource: FakeLarkResource): void {
+    this.resources.set(`${messageId}:${fileKey}`, resource)
   }
 
   async start(): Promise<string> {

@@ -1,10 +1,12 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { buildNoteCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
+import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
+import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -24,6 +26,29 @@ export type ActiveLarkTurnUi = LarkDeliveryTarget & {
   startedAt: number
 }
 
+export function resolveLarkDeliveryTarget(
+  stateStore: LarkStateStore,
+  getBotNameForApp: (appId: string) => string,
+  appId: string,
+  externalId: string
+): LarkDeliveryTarget | null {
+  const parsed = parseLarkConversationExternalId(externalId)
+  if (!parsed || parsed.appId !== appId) {
+    return null
+  }
+  const botName = getBotNameForApp(appId)
+  const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
+  return thread
+    ? {
+        appId,
+        botName,
+        chatId: thread.chatId,
+        replyToMessageId: thread.rootMessageId,
+        isGroup: true
+      }
+    : { appId, botName, chatId: parsed.containerId, isGroup: false }
+}
+
 export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
   return {
     userId: routed.event.senderOpenId,
@@ -31,12 +56,7 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
     role: routed.role,
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
-    context: routed.teammateContext.map((line) => ({
-      kind: 'no_access' as const,
-      userId: line.userId,
-      ...(line.name ? { name: line.name } : {}),
-      text: line.text
-    }))
+    context: routed.teammateContext.map((line) => localConnectorContextItem(line, null))
   }
 }
 
@@ -167,31 +187,57 @@ export async function openLarkGroupThread(
   return { threadId, statusMessageId }
 }
 
+/** Updates the turn's status card in place when possible, otherwise sends a new interactive card. */
+export async function deliverLarkCard(
+  client: LarkRestClient,
+  target: LarkDeliveryTarget,
+  card: LarkCard2,
+  options: {
+    replyInThreadDisabled?: Set<string>
+    uuid?: string
+    updateStatusCard?: (card: LarkCard2) => Promise<boolean>
+  } = {}
+): Promise<{ chatId?: string }> {
+  if (options.updateStatusCard && (await options.updateStatusCard(card))) {
+    return {}
+  }
+  const sent = await deliverLarkMessage(client, target, 'interactive', card, {
+    replyInThreadDisabled: options.replyInThreadDisabled,
+    uuid: options.uuid
+  })
+  return sent.chatId ? { chatId: sent.chatId } : {}
+}
+
 /** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   markdown: string,
   footerText: string,
-  options: { replyInThreadDisabled: Set<string>; uuid?: string }
+  options: {
+    replyInThreadDisabled: Set<string>
+    uuid?: string
+    updateStatusCard?: (card: LarkCard2) => Promise<boolean>
+  }
 ): Promise<{ chatId?: string }> {
   const delivery = prepareAnswerDelivery({ markdown, footerText })
   if (delivery.mode === 'card') {
-    return deliverLarkMessage(client, target, 'interactive', delivery.card, options)
+    return deliverLarkCard(client, target, delivery.card, options)
   }
-  const summary = await deliverLarkMessage(client, target, 'interactive', delivery.summaryCard, {
+  const uploaded = await client.uploadFile({
+    fileName: delivery.fileName,
+    fileType: 'stream',
+    bytes: delivery.fileBytes
+  })
+  if (!uploaded.fileKey) {
+    throw new Error('Lark file upload returned no file key')
+  }
+  const summary = await deliverLarkCard(client, target, delivery.summaryCard, {
     replyInThreadDisabled: options.replyInThreadDisabled,
-    uuid: options.uuid ? `${options.uuid}:card` : undefined
+    uuid: options.uuid ? `${options.uuid}:card` : undefined,
+    updateStatusCard: options.updateStatusCard
   })
   try {
-    const uploaded = await client.uploadFile({
-      fileName: delivery.fileName,
-      fileType: 'stream',
-      bytes: delivery.fileBytes
-    })
-    if (!uploaded.fileKey) {
-      throw new Error('Lark file upload returned no file key')
-    }
     await deliverLarkMessage(
       client,
       target,

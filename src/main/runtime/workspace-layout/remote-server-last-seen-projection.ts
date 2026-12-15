@@ -42,7 +42,7 @@ const NOTHING_CARRIED: CarriedSessionFields = {
   unplacedClosedTabs: {}
 }
 
-/** Remove live terminal handles and transient start state so offline copies stay strictly display-only (M3). */
+/** Remove server-local/transient pane bindings while keeping a live pane's terminalHandle for offline reattach. */
 export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
   let changed = false
   const tabs = layout.tabs.map((tab) => {
@@ -51,12 +51,15 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
     }
     let panesChanged = false
     const panes = tab.terminal.panes.map((pane) => {
+      const keepHandle = pane.status === undefined && Boolean(pane.terminalHandle)
       if (
         pane.ptyId === undefined &&
         pane.ptyGeneration === undefined &&
-        pane.terminalHandle === undefined &&
         pane.status === undefined &&
-        pane.statusReason === undefined
+        pane.statusReason === undefined &&
+        pane.resumeOutcome === undefined &&
+        pane.launchStatus === undefined &&
+        (pane.terminalHandle === undefined || keepHandle)
       ) {
         return pane
       }
@@ -64,12 +67,14 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
       const {
         ptyId: _ptyId,
         ptyGeneration: _ptyGeneration,
-        terminalHandle: _terminalHandle,
+        terminalHandle,
         status: _status,
         statusReason: _statusReason,
+        resumeOutcome: _resumeOutcome,
+        launchStatus: _launchStatus,
         ...rest
       } = pane
-      return rest
+      return keepHandle ? { ...rest, terminalHandle } : rest
     })
     if (!panesChanged) {
       return tab

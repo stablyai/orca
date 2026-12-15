@@ -13,32 +13,19 @@ import { LarkRestClient } from '../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../lark/lark-state-store'
 import type { RpcContext } from '../core'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { BotLarkPostOwner } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
 } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { BOT_LARK_METHODS } from './bots-lark'
+import { BOT_CHAT, installBotChatSessions } from './bots-lark-bot-chat.test-support'
 
 const APP_ID = 'cli_a1b2c3d4e5f60001'
 const APP_ID_QR = 'cli_a1b2c3d4e5f60002'
 const APP_SECRET = 'sec_never_leak_9999'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
-/** A chat in the bot's home: how `bots.lark.postOwner` recognises the caller's chat as a bot's. */
-const BOT_CHAT = 'sess-bot-scout-home'
-
-function installBotChatSessions(): void {
-  const store = {
-    getConversation: (sessionId: string) =>
-      sessionId === BOT_CHAT ? { location: { workspaceId: folderWorkspaceKey('ws-scout') } } : null
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession reads only deps.store.getConversation(id).location.workspaceId.
-  setStructuredAgentSessionHost({ deps: { store } } as unknown as StructuredAgentSessionHost)
-}
 
 async function callMethod<T>(name: string, params: unknown, ctx: RpcContext): Promise<T> {
   const method = BOT_LARK_METHODS.find((m) => m.name === name)
@@ -262,122 +249,6 @@ describe('BOT_LARK_METHODS', () => {
     } finally {
       observeActiveTeamSession('/orca', profile.id, undefined)
     }
-  })
-
-  it('posts to the paired owner only from a bot chat on this host, never from another chat or a paired device', async () => {
-    installBotChatSessions()
-    const post = vi
-      .spyOn(host, 'postToBotOwner')
-      .mockResolvedValue({ ok: true, appId: APP_ID, chatId: 'oc_dm_ada' })
-    expect(
-      await callMethod(
-        'bots.lark.postOwner',
-        { callerSessionId: BOT_CHAT, text: 'nightly check is green', to: '@owner', appId: APP_ID },
-        ctx
-      )
-    ).toEqual({ ok: true, appId: APP_ID, chatId: 'oc_dm_ada' })
-    expect(post).toHaveBeenCalledWith({
-      botId: 'bot-scout',
-      text: 'nightly check is green',
-      to: '@owner',
-      appId: APP_ID
-    })
-
-    // A chat outside a bot's home, and a paired device (whose session ids name chats on another host).
-    await expect(
-      callMethod('bots.lark.postOwner', { callerSessionId: 'sess-elsewhere', text: 'hello' }, ctx)
-    ).rejects.toThrow("Run this from a bot's chat.")
-    await expect(
-      callMethod(
-        'bots.lark.postOwner',
-        { callerSessionId: BOT_CHAT, text: 'hello' },
-        { ...ctx, pairedDeviceId: 'device-phone' }
-      )
-    ).rejects.toThrow("Run this from a bot's chat.")
-    expect(post).toHaveBeenCalledTimes(1)
-
-    // The caller chat and non-empty text are required; the destination and app are named only when given.
-    const method = BOT_LARK_METHODS.find((entry) => entry.name === 'bots.lark.postOwner')
-    expect(method?.share).toBe('not-shared')
-    expect(BotLarkPostOwner.safeParse({ text: 'hello' }).success).toBe(false)
-    expect(BotLarkPostOwner.safeParse({ callerSessionId: BOT_CHAT, text: '   ' }).success).toBe(
-      false
-    )
-    expect(BotLarkPostOwner.safeParse({ callerSessionId: BOT_CHAT, text: 'hello' }).success).toBe(
-      true
-    )
-  })
-
-  it('starts the Lark host on demand for a post, and refuses when it cannot start', async () => {
-    installBotChatSessions()
-    const posted: unknown[] = []
-    const readyHost = {
-      postToBotOwner: async (input: unknown) => {
-        posted.push(input)
-        return { ok: true, appId: APP_ID, chatId: 'oc_dm_ada' }
-      }
-    }
-    const withLifecycle = (ensureStarted: () => Promise<unknown>): RpcContext =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime ports.
-      ({
-        runtime: {
-          larkHost: null,
-          bots: { list: () => bots, assertEnabled: () => {} },
-          larkHostLifecycle: {
-            ensureStarted,
-            startIfConfigured: async () => null,
-            recoverWith: async () => ({ status: 'failed', reason: 'host_start_failed' }),
-            credentialFilePath: () => ''
-          }
-        }
-      }) as unknown as RpcContext
-
-    // Not up yet: the lifecycle starts it, and the post goes through the host it returned.
-    expect(
-      await callMethod(
-        'bots.lark.postOwner',
-        { callerSessionId: BOT_CHAT, text: 'nightly check is green' },
-        withLifecycle(async () => ({ status: 'ready', host: readyHost }))
-      )
-    ).toEqual({ ok: true, appId: APP_ID, chatId: 'oc_dm_ada' })
-    expect(posted).toHaveLength(1)
-
-    // A cached startup failure is retried, and reported rather than posted.
-    const attempts: string[] = []
-    const failed = await callMethod(
-      'bots.lark.postOwner',
-      { callerSessionId: BOT_CHAT, text: 'nightly check is green' },
-      withLifecycle(async () => {
-        attempts.push('start')
-        return { status: 'failed', reason: 'credentials_unreadable' }
-      })
-    )
-    expect(failed).toEqual({
-      ok: false,
-      refusal: 'connector_start_failed',
-      error: 'credentials_unreadable'
-    })
-    expect(attempts).toEqual(['start'])
-    expect(posted).toHaveLength(1)
-
-    // Nothing to start and no host: the connector is off, with no post.
-    const off = await callMethod(
-      'bots.lark.postOwner',
-      { callerSessionId: BOT_CHAT, text: 'nightly check is green' },
-      withLifecycle(async () => ({ status: 'off' }))
-    )
-    expect(off).toEqual({ ok: false, refusal: 'connector_off' })
-    expect(posted).toHaveLength(1)
-
-    // An explicitly blank recipient is bad input, never "the owner".
-    await expect(
-      callMethod(
-        'bots.lark.postOwner',
-        { callerSessionId: BOT_CHAT, text: 'nightly check is green', to: '' },
-        withLifecycle(async () => ({ status: 'ready', host: readyHost }))
-      )
-    ).rejects.toThrow('Name the owner to send to.')
-    expect(posted).toHaveLength(1)
   })
 
   it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {
@@ -687,15 +558,37 @@ describe('BOT_LARK_METHODS', () => {
     await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)
     expect((await store.getApp(APP_ID))?.groupMsgStatus).toBe('pending_admin')
 
+    // checkApproval persists appEnabled: false with downgrade-safe groupMsgStatus: 'pending_admin'.
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
-      status: 'connected',
-      groupMsgStatus: 'active',
+      status: 'pending_enable',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false,
       botOpenId: 'ou_bot_scout',
       botName: 'Scout'
     })
     expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
       ok: true,
-      value: { status: 'connected', groupMsgStatus: 'active' }
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_admin', appEnabled: false }
+    })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
+      status: 'connected',
+      groupMsgStatus: 'active',
+      appEnabled: true,
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+    })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      groupMsgStatus: 'active',
+      appEnabled: true
     })
 
     const diagRes = await callMethod<{ ok: boolean; value?: { json: string } }>(

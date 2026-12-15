@@ -1,5 +1,5 @@
-// Agent and model: the agents this bot's computer can run; switching asks first, as the desktop does,
-// because the Home Chat starts over on the new agent.
+// Agent and model: the agents this bot's computer can run; switching asks first
+// because it changes the bot's Home Chat and default agent for new work.
 import { useState, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react-native'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
@@ -155,17 +155,14 @@ export function MobileBotAgentPage(props: {
           })}
           message={[
             t(
-              'bots.agentSwitch.description',
-              '{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.',
+              'bots.agentSwitch.continueDescription',
+              '{{name}}’s Home Chat continues on {{agent}}. {{agent}} also becomes the default for automations, new Slack threads, Look around, Memory upkeep and new side chats.',
               { name: bot.name, agent }
             ),
             '',
-            t('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors'),
-            t('bots.agentSwitch.notKept', 'Not kept: the current conversation'),
             t(
-              'bots.agentSwitch.threads',
-              'Slack threads already running stay on {{agent}} until they finish',
-              { agent: botAgentLabel(bot.agent) }
+              'bots.agentSwitch.staysSame',
+              'Stays the same: this conversation, memory, skills, tools and items. Other chats and Slack threads keep their agent.'
             )
           ].join('\n')}
           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}

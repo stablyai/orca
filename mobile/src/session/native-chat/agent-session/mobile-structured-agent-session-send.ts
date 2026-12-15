@@ -2,9 +2,12 @@ import type { AgentSessionSendResult } from '../../../../../src/shared/agent-ses
 import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSkillRef } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
+  agentSessionSendControlFields,
   structuredAgentSessionSendBody,
-  type StructuredAgentSessionAttachment
+  type StructuredAgentSessionAttachment,
+  type StructuredAgentSessionTargetSelection
 } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentId } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
@@ -33,6 +36,10 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
   options?: Readonly<Record<string, string>>
+  /** Sent only when the host advertises `agent-session.switch-provider.v2`. */
+  optionsAgent?: StructuredAgentId
+  /** Sent only when the host advertises `agent-session.switch-provider.v2`. */
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** Sent only when the host advertises `agent-session.send-usage-limit-continuation.v1`. */
   usageLimitContinuationOfTurnItemId?: string
   deadline?: number
@@ -64,12 +71,14 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     expectedRuntimeFence: input.expectedRuntimeFence,
     fields: {
       body,
-      ...(input.delivery ? { delivery: input.delivery } : {}),
-      ...(input.options ? { options: input.options } : {}),
-      ...(input.selection !== undefined ? { selection: input.selection } : {}),
-      ...(input.usageLimitContinuationOfTurnItemId
-        ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
-        : {})
+      ...agentSessionSendControlFields({
+        delivery: input.delivery,
+        options: input.options,
+        selection: input.selection,
+        optionsAgent: input.optionsAgent,
+        targetSelection: input.targetSelection,
+        usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId
+      })
     },
     clientOperationId: input.clientMessageId,
     timeoutMs,

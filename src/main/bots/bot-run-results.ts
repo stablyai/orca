@@ -27,14 +27,15 @@ import {
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
 import { chatThatTookIt } from './bot-automation-sessions'
+import { botSessionAgent } from './bot-preamble'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
-import { quietBotResultText } from '../../shared/bot-quiet-result'
+import { isQuietBotResult, quietBotResultText } from '../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
+import { COPY } from './bot-run-result-copy'
 import * as resultNote from './bot-run-result-note'
-import { runSender } from './bot-run-result-sender'
 import {
   deliverFeishuResult,
   runtimeFeishuResult,
@@ -44,19 +45,9 @@ import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
-import {
-  botTurnStartFailureFlags,
-  watchBotTurnEnds,
-  type BotRunUnavailable,
-  type BotTurnEnd
-} from './bot-run-turn-watch'
+import { botTurnStartFailureFlags, watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import { orcaSignInServer } from './orca-sign-in-server'
-import {
-  hostNotSignedIn,
-  orcaCloudNeedsSignIn,
-  serverSignInSteps,
-  type OrcaSignInServer
-} from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
@@ -88,6 +79,8 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     ): Promise<ConnectorResult<{ notices?: string[] }>> | null
     /** Whom the run's conversation acts for, so its Slack post counts as them (bot-turn-for.ts). */
     turnForOf(sessionId: string): Promise<ConnectorTurnFor>
+    /** Live provider of the run's session; absent falls back to `bot.agent`. */
+    sessionProvider?: (sessionId: string) => string | undefined
   }
 
 export type BotRunResult = {
@@ -104,33 +97,6 @@ export type BotRunResult = {
   /** The run recorded an explicit Feishu result target when it started: the result path is then the
    *  only delivery for that turn, and its DM mirror leaves the turn alone. */
   feishuResultTarget?: true
-}
-
-const COPY = {
-  failed: (outcome: string) => `The bot's turn ended without finishing (${outcome}).`,
-  chatResult: (automation: string, message: string) => `Result of "${automation}":\n\n${message}`,
-  cloudOff: "Orca Cloud isn't connected, so the result wasn't posted.",
-  signedOut: (place: string, server: OrcaSignInServer, botName: string) => {
-    const steps = serverSignInSteps(server, botName, 'owner')
-    return steps
-      ? `Not posted to ${place}. ${hostNotSignedIn(server)}. ${steps}`
-      : `Not posted to ${place}: this computer isn't signed in to Orca Cloud.`
-  },
-  postFailed: "The result couldn't be posted.",
-  chatFailed: "The result couldn't be sent to the bot's Chat.",
-  notInThread:
-    "Orca Cloud didn't link this event to a thread, so the result stayed in this run's conversation.",
-  backgroundTimedOut:
-    'Background work did not finish within 30 minutes, so this run finished with its latest update.',
-  unavailable: {
-    removed:
-      "This run's message was removed from the Chat before it was sent, so no result was sent.",
-    edited: "This run's message was edited in the Chat before it was sent, so no result was sent.",
-    shared: ANSWERED_TOGETHER_NOTICE,
-    unattributed:
-      "Orca couldn't tell which reply in the Chat was this run's, so no result was sent.",
-    unread: "Orca couldn't read how this run's turn ended, so no result was sent."
-  } satisfies Record<BotRunUnavailable, string>
 }
 
 /** Delivers a finished run's result and says how the run ended. */
@@ -161,43 +127,72 @@ export async function deliverBotRunResult(
     )
     const error = COPY.failed(ended.outcome)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
+    const agent = botSessionAgent(bot.agent, deps.sessionProvider?.(result.sessionId))
     const why =
       ended.error ??
-      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
+      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
     return { status: 'dispatch_failed', error: why ?? error, ...botTurnStartFailureFlags(ended) }
   }
-  const message = quietBotResultText(ended.message.trim())
+  const raw = ended.message.trim()
+  const quiet = isQuietBotResult(raw)
+  const message = quiet ? '' : quietBotResultText(raw)
+  const outputSnapshot = message
+    ? { format: 'plain_text' as const, content: message, capturedAt: Date.now(), truncated: false }
+    : null
   const completed: BotRunCompletion = {
     status: 'completed',
-    outputSnapshot: message
-      ? { format: 'plain_text', content: message, capturedAt: Date.now(), truncated: false }
-      : null,
-    ...(ended.backgroundTimedOut ? { error: COPY.backgroundTimedOut } : {})
+    outputSnapshot
   }
-  const { resultsTo } = target
-  if (message && missedItsThread(automation, result.run, resultsTo)) {
-    return { ...completed, error: COPY.notInThread }
-  }
-  if (message && resultsTo === 'thread' && target.threadPost) {
-    const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
-    const posted = await deps.replyInThread(
-      target.threadPost,
-      `run-result:${result.run.id}`,
-      text,
-      await deps.turnForOf(result.sessionId)
+  const failNotDelivered = async (
+    error: string,
+    options?: { skipNote?: boolean }
+  ): Promise<BotRunCompletion> => {
+    notifyBotCouldNotFinish(
+      deps,
+      bot,
+      automation,
+      {
+        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+        body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
+      },
+      result.sessionId
     )
-    if (!posted?.ok) {
-      return { ...completed, error: posted ? COPY.postFailed : COPY.cloudOff }
+    if (!options?.skipNote) {
+      await resultNote.leave(deps, result, 'couldNotFinish', error)
     }
-    await noteNotices(deps, result, posted.value.notices)
+    return { status: 'dispatch_failed', outputSnapshot, error }
+  }
+  if (ended.backgroundTimedOut) {
+    return failNotDelivered(COPY.backgroundTimedOut)
+  }
+  if (quiet) {
     return completed
   }
-  if (
-    !message ||
-    resultsTo === 'none' ||
-    resultsTo === 'thread' ||
-    (resultsTo === 'chat' && target.runsIn === 'chat')
-  ) {
+  const { resultsTo } = target
+  if (missedItsThread(automation, result.run, resultsTo)) {
+    return failNotDelivered(COPY.notInThread)
+  }
+  // A run with nowhere to post or already running in the Chat needs no delivery.
+  if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
+    return completed
+  }
+  if (!message) {
+    return failNotDelivered(COPY.emptyResult)
+  }
+  if (resultsTo === 'thread') {
+    if (target.threadPost) {
+      const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+      const posted = await deps.replyInThread(
+        target.threadPost,
+        `run-result:${result.run.id}`,
+        text,
+        await deps.turnForOf(result.sessionId)
+      )
+      if (!posted?.ok) {
+        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+      }
+      await resultNote.noteNotices(deps.noteToRun, result, posted.value.notices)
+    }
     return completed
   }
   // A proactive DM to the bot's paired owner: the host proves the destination, or says why not.
@@ -216,7 +211,8 @@ export async function deliverBotRunResult(
     return error ? { ...completed, error } : completed
   }
   if (resultNote.takesNote(target)) {
-    return { ...completed, ...(await resultNote.leave(deps, result, 'finished', message)) }
+    const noted = await resultNote.leave(deps, result, 'finished', message)
+    return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
   }
   if (resultsTo === 'chat') {
     try {
@@ -224,12 +220,12 @@ export async function deliverBotRunResult(
         bot,
         deps.homeOf(bot, automation.bot),
         COPY.chatResult(automation.name, message),
-        runSender(result.sessionId, automation.name)
+        resultNote.runSender(result.sessionId, automation.name)
       )
       return completed
     } catch (error) {
       console.warn('[bots] could not send a run result to the Chat', error)
-      return { ...completed, error: COPY.chatFailed }
+      return failNotDelivered(COPY.chatFailed)
     }
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
@@ -248,7 +244,7 @@ export async function deliverBotRunResult(
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return { ...completed, error }
+    return failNotDelivered(error)
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
   const posted = await deps.postAsBot(
@@ -260,26 +256,10 @@ export async function deliverBotRunResult(
         : { postId, issue: place, text }
   )
   if (!posted?.ok) {
-    return { ...completed, error: posted ? COPY.postFailed : COPY.cloudOff }
+    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
   }
-  await noteNotices(deps, result, posted.value?.notices)
+  await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed
-}
-
-// Why the result can't wake an Orca bot it mentions, said in the run where it shows.
-async function noteNotices(
-  deps: BotRunDeliveryDependencies,
-  result: BotRunResult,
-  notices: readonly string[] | undefined
-): Promise<void> {
-  if (!notices?.length) {
-    return
-  }
-  await deps
-    .noteToRun(result.sessionId, `result-notices:${result.run.id}`, notices.join('\n'))
-    .catch((noteError: unknown) =>
-      console.warn('[bots] could not note a result’s notices in its run', noteError)
-    )
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
@@ -322,6 +302,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
           ...runtimeFeishuResult(runtime),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
+          sessionProvider: (id) =>
+            getStructuredAgentSessionHost()?.deps.store.getConversation(id)?.provider,
           ...runtimeBotOwnerNotice(runtime)
         },
         result

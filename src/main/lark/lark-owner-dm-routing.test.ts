@@ -478,7 +478,7 @@ describe('a run whose result is explicitly sent to Feishu', () => {
     expect(cards).toHaveLength(1)
     expect(cards[0]!.targetId).toBe(OWNER_DM_B)
 
-    // An ordinary A turn still answers in A: only the run's own end was kept out of the mirror.
+    // An ordinary unasked A turn still answers in A: only the run's own end was kept out of the mirror.
     fake.emit({
       kind: 'turn-ended',
       conversation: { source: 'lark', externalId: dmExternalId },
@@ -488,6 +488,7 @@ describe('a run whose result is explicitly sent to Feishu', () => {
       stopReason: 'success',
       at: 1_700_000_025_000,
       origin: 'local',
+      mirror: true,
       lastAssistantMessage: 'Owner message: here is the status.'
     })
     await vi.waitFor(() =>

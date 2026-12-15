@@ -1,73 +1,13 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { FakeLarkHttpState } from './fake-lark-http-types'
 
-export type FakeLarkAppConfig = {
-  appId: string
-  appSecret: string
-  botOpenId: string
-  botName: string
-  activateStatus?: number
-  groupMsgMissing?: boolean
-  replyInThreadUnsupported?: boolean
-  recalledMessageIds?: string[]
-  /** Chat ids the bot cannot post to, and the Lark code each answers (230034 invalid receive_id,
-   *  230002 bot not in the chat, 230001 generic parameter error, …). */
-  chatSendCodes?: Record<string, number>
-  reactionError?: { httpStatus: number; code: number; msg: string }
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
-}
+export type * from './fake-lark-http-types'
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
-const VALID_LARK_EMOJI_TYPES = new Set([
-  'OK',
-  'THUMBSUP',
-  'DONE',
-  'SMILE',
-  'THINKING',
-  'GLANCE',
-  'Typing',
-  'Get',
-  'OnIt',
-  'CheckMark',
-  'HEART'
-])
-
-export type RecordedMessageOp = {
-  kind: 'send' | 'reply' | 'patch' | 'delete'
-  messageId: string
-  targetId?: string
-  /** A send's receive_id_type (open_id addresses the p2p chat that id belongs to). */
-  receiveIdType?: string
-  msgType?: string
-  content?: string
-  replyInThread?: boolean
-  uuid?: string
-}
-
-export type FakeLarkWsClientConfig = {
-  PingInterval: number
-  ReconnectCount: number
-  ReconnectInterval: number
-  ReconnectNonce: number
-}
-
-export type FakeLarkEndpointOverride =
-  | { httpStatus: number; body?: unknown }
-  | { code: number; msg?: string }
-
-export type FakeLarkHttpState = {
-  baseUrl: string
-  port: number
-  apps: Map<string, FakeLarkAppConfig>
-  tokens: Map<string, string>
-  ops: RecordedMessageOp[]
-  reactions: { messageId: string; emojiType: string }[]
-  uploads: { fileName: string; fileKey: string }[]
-  nextMessageId: (prefix: string) => string
-  wsClientConfig: FakeLarkWsClientConfig
-  endpointOverrides: FakeLarkEndpointOverride[]
-  endpointCalls: { appId: string; locale?: string }[]
-}
+const VALID_LARK_EMOJI_TYPES = new Set(
+  'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
+)
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -177,6 +117,13 @@ export function handleFakeLarkHttp(
       })
       return
     }
+    const msgType = str(data.msg_type)
+    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
+    if (errIdx !== -1) {
+      const err = app.sendErrors!.splice(errIdx, 1)[0]!
+      sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+      return
+    }
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',
@@ -254,8 +201,31 @@ export function handleFakeLarkHttp(
     sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
     return
   }
+  const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/resources\/([^/]+)$/.exec(path)
+  if (resourceMatch && req.method === 'GET') {
+    const messageId = decodeURIComponent(resourceMatch[1]!)
+    const fileKey = decodeURIComponent(resourceMatch[2]!)
+    const type = new URL(req.url ?? '/', state.baseUrl).searchParams.get('type') ?? undefined
+    state.resourceRequests.push({ messageId, fileKey, type })
+    const resource = state.resources.get(`${messageId}:${fileKey}`)
+    if (!resource) {
+      return sendJson(res, 404, { code: 234008, msg: 'resource not found' })
+    }
+    res.writeHead(resource.status ?? 200, {
+      'Content-Type': resource.contentType ?? 'application/octet-stream',
+      ...resource.headers
+    })
+    return void res.end(resource.bytes)
+  }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (req.method === 'PATCH' && app.patchError) {
+      sendJson(res, app.patchError.httpStatus, {
+        code: app.patchError.code,
+        msg: app.patchError.msg
+      })
+      return
+    }
     const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
     state.ops.push({
       kind: req.method === 'PATCH' ? 'patch' : 'delete',

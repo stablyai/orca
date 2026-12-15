@@ -2249,7 +2249,7 @@
       "steer": {
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
-        "unread": "立即发送 · 等待读取"
+        "unread": "等待读取"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
@@ -2966,7 +2966,8 @@
       "computerRemoved": "此主机已从这部手机上移除",
       "couldNotLoad": "加载主机失败",
       "couldNotSave": "保存主机失败",
-      "save": "保存"
+      "save": "保存",
+      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失败",
@@ -3953,6 +3954,7 @@
       "notDeliveredSendAgain": "此消息未送达。请重新发送以继续",
       "notSignedIn": "{{agent}} 尚未登录",
       "previousExitUnverifiable": "无法停止之前的 {{agent}}",
+      "sessionReplacedForMcpServers": "此聊天保存的对话可能使用了过时的 MCP 服务器配置，因此聊天会在新对话中继续，并保留之前的消息。",
       "sessionRestoredWithHistory": "{{agent}} 无法重新打开先前的会话，因此此聊天将在包含先前消息的新对话中继续。",
       "providerExitedAnswer": "{{agent}} 已停止，因此你的回答未发送。发送消息以继续",
       "providerExitedRejection": "{{agent}} 在发送此消息前已停止",
@@ -8409,11 +8411,7 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "kept": "保留：灵魂、记忆、自动化、连接器",
-      "notKept": "不保留：当前对话",
-      "threads": "已在运行的 Slack 话题会继续使用 {{agent}}，直到完成",
-      "action": "切换到 {{agent}}",
-      "description": "{{name}} 的主聊天会在 {{agent}} 上重新开始。当前对话会保留在历史记录中"
+      "action": "切换到 {{agent}}"
     },
     "tools": {
       "add": "添加工具",
@@ -9553,7 +9551,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} 个空闲",
       "offlineTitle": "{{desktop}} 已离线",
       "offlineMessage": "重新连接后即可打开此智能体",
       "actions": "{{title}} 的操作",
@@ -9568,7 +9565,17 @@
       "pairComputer": "配对电脑后，即可在这里查看它的智能体",
       "noComputerTitle": "未连接电脑",
       "noComputerBody": "连接电脑后，智能体会显示在这里",
-      "loading": "正在加载智能体…"
+      "loading": "正在加载智能体…",
+      "showMore": "再显示 {{shown}} 条",
+      "remaining": "剩余 {{left}} 条",
+      "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
+      "showMoreWorkspaces_other": "再显示 {{count}} 个工作区",
+      "showMoreProjects_one": "再显示 {{count}} 个项目",
+      "showMoreProjects_other": "再显示 {{count}} 个项目",
+      "showMoreAgents_one": "再显示 {{count}} 个智能体",
+      "showMoreAgents_other": "再显示 {{count}} 个智能体",
+      "showMoreComputers_one": "再显示 {{count}} 台电脑",
+      "showMoreComputers_other": "再显示 {{count}} 台电脑"
     },
     "actions": {
       "offlineHint": "它所在的桌面已离线",
@@ -9609,7 +9616,11 @@
       "offlineSeenJustNow": "离线 · 刚刚在线",
       "seenAgo": "{{ago}}前在线",
       "seenJustNow": "刚刚在线",
-      "clear": "清除"
+      "clear": "清除",
+      "idle": "空闲",
+      "results": "结果",
+      "needYouCount_one": "{{count}} 个需要你",
+      "needYouCount_other": "{{count}} 个需要你"
     },
     "swipe": {
       "read": "已读",
