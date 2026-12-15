@@ -26,6 +26,7 @@ export type NativeChatLiveLine = {
 export function nativeChatLiveLine(input: {
   /** The running turn's tail is the activity line: nothing (a prompt the reader owes) replaces it. */
   draws: boolean
+  brief?: boolean
   thinking: boolean
   stopping?: boolean
   activityText?: string | null
@@ -49,7 +50,7 @@ export function nativeChatLiveLine(input: {
     ...(input.delivering ? { delivering: true } : {}),
     // Rows never say "Thinking", so the line discloses only while it is the one that does.
     reasoning:
-      input.thinking && !stopping && retry === null
+      input.thinking && !stopping && retry === null && !input.brief
         ? selectNativeChatLiveReasoning(input.messages, input.inLiveWorkingTurn)
         : null
   }

@@ -241,7 +241,9 @@
         "terminalControlledTooltip": "Coincide con la interfaz del terminal. Desactiva Usar la interfaz del terminal para cambiarlo.",
         "fontKeywordTypeface": "tipo de letra",
         "fontKeywordTypography": "tipografía",
-        "resetKeyword": "restablecer"
+        "resetKeyword": "restablecer",
+        "briefActivity": "Menos distracciones",
+        "briefActivityDescription": "Muestra una frase breve mientras el agente trabaja. Las preguntas y solicitudes de aprobación siguen visibles."
       },
       "editorTheme": {
         "light": "Tema claro del editor",
@@ -36043,6 +36045,20 @@
       "hostStopped": "{{host}} está detenido. Inícialo en {{machine}} para usar estos reenvíos.",
       "hostAsleep": "{{host}} está en reposo. Estos reenvíos volverán a funcionar cuando se reactive: abre una terminal en él para reactivarlo.",
       "hostNeedsUpdate": "{{host}} necesita una actualización en {{machine}} antes de que estos reenvíos funcionen."
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "Ejecutando un paso…",
+      "review": "Revisando los resultados…",
+      "plan": "Actualizando el plan…",
+      "reply": "Preparando una respuesta…",
+      "search": "Buscando en la web…",
+      "edit": "Editando archivos…",
+      "coordinate": "Consultando a otro agente…",
+      "think": "Pensando en la solicitud…",
+      "read": "Leyendo archivos…",
+      "find": "Buscando en los archivos…"
     }
   }
 }

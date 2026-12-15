@@ -1579,6 +1579,18 @@
       "runCommandTitle": "명령을 실행할까요?",
       "approveActionTitle": "이 작업을 승인할까요?",
       "allowToolCallTitle": "이 도구 호출을 허용할까요?"
+    },
+    "briefActivity": {
+      "step": "작업 단계를 진행하는 중…",
+      "review": "결과를 확인하는 중…",
+      "plan": "계획을 업데이트하는 중…",
+      "reply": "답변을 준비하는 중…",
+      "search": "웹을 검색하는 중…",
+      "edit": "파일을 편집하는 중…",
+      "coordinate": "다른 에이전트에게 확인하는 중…",
+      "think": "요청을 검토하는 중…",
+      "read": "파일을 읽는 중…",
+      "find": "파일을 검색하는 중…"
     }
   },
   "common": {
@@ -4853,7 +4865,10 @@
       "spacingCompact": "좁게",
       "spacingDefault": "기본",
       "spacingRelaxed": "넓게",
-      "reset": "텍스트 설정 초기화"
+      "layout": "레이아웃",
+      "resetAppearance": "채팅 모양 재설정",
+      "briefActivity": "방해 요소 줄이기",
+      "briefActivityDescription": "에이전트가 작업하는 동안 짧은 상태 메시지를 표시합니다. 질문과 승인 요청은 계속 표시됩니다."
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",

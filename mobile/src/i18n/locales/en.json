@@ -106,7 +106,10 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings"
+      "layout": "Layout",
+      "resetAppearance": "Reset chat appearance",
+      "briefActivity": "Fewer distractions",
+      "briefActivityDescription": "Show one short status while the agent works. Questions and approvals still appear."
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
@@ -5068,6 +5071,18 @@
       "runCommandTitle": "Run a command?",
       "approveActionTitle": "Approve this action?",
       "allowToolCallTitle": "Allow this tool call?"
+    },
+    "briefActivity": {
+      "step": "Working on a step…",
+      "review": "Reviewing the results…",
+      "plan": "Updating the plan…",
+      "reply": "Preparing a reply…",
+      "search": "Searching the web…",
+      "edit": "Editing files…",
+      "coordinate": "Checking with another agent…",
+      "think": "Thinking it through…",
+      "read": "Reading files…",
+      "find": "Searching files…"
     }
   },
   "sourceControl": {

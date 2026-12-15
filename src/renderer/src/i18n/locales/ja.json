@@ -241,7 +241,9 @@
         "terminalControlledTooltip": "ターミナルの外観に合わせています。変更するには「ターミナルの外観に合わせる」をオフにしてください。",
         "fontKeywordTypeface": "書体",
         "fontKeywordTypography": "タイポグラフィ",
-        "resetKeyword": "リセット"
+        "resetKeyword": "リセット",
+        "briefActivity": "作業表示を簡略化",
+        "briefActivityDescription": "Agentの作業中は短い状況説明を表示します。質問と承認リクエストは引き続き表示されます。"
       },
       "editorTheme": {
         "light": "エディターのライトテーマ",
@@ -35410,6 +35412,20 @@
       "hostStopped": "{{host}} は停止しています。これらの転送を使うには {{machine}} で起動してください。",
       "hostAsleep": "{{host}} はスリープ中です。スリープを解除すると、これらの転送は再び機能します。解除するには、そのホストでターミナルを開いてください。",
       "hostNeedsUpdate": "これらの転送を機能させるには、{{machine}} で {{host}} を更新する必要があります。"
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "作業を進めています…",
+      "review": "結果を確認しています…",
+      "plan": "計画を更新しています…",
+      "reply": "返信を準備しています…",
+      "search": "ウェブを検索しています…",
+      "edit": "ファイルを編集しています…",
+      "coordinate": "別のAgentに確認しています…",
+      "think": "依頼の内容を検討しています…",
+      "read": "ファイルを読んでいます…",
+      "find": "ファイルを検索しています…"
     }
   }
 }

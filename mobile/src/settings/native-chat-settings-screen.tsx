@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -53,6 +54,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
+
+  const briefLabel = t('settings.nativeChatText.briefActivity', 'Fewer distractions')
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
@@ -114,11 +117,32 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
           </StackedRow>
         </SettingsSection>
 
+        <SettingsSection
+          title={t('settings.nativeChatText.layout', 'Layout')}
+          footer={t(
+            'settings.nativeChatText.briefActivityDescription',
+            'Show one short status while the agent works. Questions and approvals still appear.'
+          )}
+        >
+          <ListRow
+            title={briefLabel}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={briefLabel}
+                value={settings.briefActivity === true}
+                onValueChange={(briefActivity) =>
+                  void updateNativeChatTextSettings({ briefActivity })
+                }
+              />
+            }
+          />
+        </SettingsSection>
+
         {stored ? (
           <SettingsSection>
             <ListRow
               key="reset"
-              title={t('settings.nativeChatText.reset', 'Reset text settings')}
+              title={t('settings.nativeChatText.resetAppearance', 'Reset chat appearance')}
               onPress={() => void resetNativeChatTextSettings()}
               testID="chat-text-reset"
             />

@@ -1583,6 +1583,18 @@
       "runCommandTitle": "Befehl ausführen?",
       "approveActionTitle": "Diese Aktion genehmigen?",
       "allowToolCallTitle": "Diesen Tool-Aufruf zulassen?"
+    },
+    "briefActivity": {
+      "step": "Arbeitsschritt läuft…",
+      "review": "Ergebnisse werden geprüft…",
+      "plan": "Plan wird aktualisiert…",
+      "reply": "Antwort wird vorbereitet…",
+      "search": "Web wird durchsucht…",
+      "edit": "Dateien werden bearbeitet…",
+      "coordinate": "Rücksprache mit einem anderen Agenten…",
+      "think": "Anfrage wird durchdacht…",
+      "read": "Dateien werden gelesen…",
+      "find": "Dateien werden durchsucht…"
     }
   },
   "common": {
@@ -4851,7 +4863,10 @@
       "spacingCompact": "Kompakt",
       "spacingDefault": "Standard",
       "spacingRelaxed": "Weit",
-      "reset": "Texteinstellungen zurücksetzen"
+      "layout": "Layout",
+      "resetAppearance": "Chat-Darstellung zurücksetzen",
+      "briefActivity": "Weniger Ablenkungen",
+      "briefActivityDescription": "Zeigt einen kurzen Status, während der Agent arbeitet. Fragen und Genehmigungsanfragen bleiben sichtbar."
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",

@@ -1629,6 +1629,18 @@
       "runCommandTitle": "¿Ejecutar un comando?",
       "approveActionTitle": "¿Aprobar esta acción?",
       "allowToolCallTitle": "¿Permitir esta llamada a herramienta?"
+    },
+    "briefActivity": {
+      "step": "Ejecutando un paso…",
+      "review": "Revisando los resultados…",
+      "plan": "Actualizando el plan…",
+      "reply": "Preparando una respuesta…",
+      "search": "Buscando en la web…",
+      "edit": "Editando archivos…",
+      "coordinate": "Consultando a otro agente…",
+      "think": "Pensando en la solicitud…",
+      "read": "Leyendo archivos…",
+      "find": "Buscando en los archivos…"
     }
   },
   "common": {
@@ -4982,7 +4994,10 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Predeterminado",
       "spacingRelaxed": "Amplio",
-      "reset": "Restablecer ajustes de texto"
+      "layout": "Diseño",
+      "resetAppearance": "Restablecer la apariencia del chat",
+      "briefActivity": "Menos distracciones",
+      "briefActivityDescription": "Muestra una frase breve mientras el agente trabaja. Las preguntas y solicitudes de aprobación siguen visibles."
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",

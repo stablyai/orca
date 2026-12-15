@@ -1579,6 +1579,18 @@
       "runCommandTitle": "运行命令？",
       "approveActionTitle": "批准此操作？",
       "allowToolCallTitle": "允许此工具调用？"
+    },
+    "briefActivity": {
+      "step": "正在执行步骤…",
+      "review": "正在检查结果…",
+      "plan": "正在更新计划…",
+      "reply": "正在准备回复…",
+      "search": "正在搜索网页…",
+      "edit": "正在编辑文件…",
+      "coordinate": "正在咨询其他智能体…",
+      "think": "正在思考请求…",
+      "read": "正在读取文件…",
+      "find": "正在搜索文件…"
     }
   },
   "common": {
@@ -4847,7 +4859,10 @@
       "spacingCompact": "紧凑",
       "spacingDefault": "默认",
       "spacingRelaxed": "宽松",
-      "reset": "重置文字设置"
+      "layout": "布局",
+      "resetAppearance": "重置聊天外观",
+      "briefActivity": "减少干扰",
+      "briefActivityDescription": "智能体工作时仅显示一行简短状态。问题和审批请求仍会显示。"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "无法加载通知投递设置。请重新打开此页面重试",

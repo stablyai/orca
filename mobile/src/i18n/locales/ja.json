@@ -1579,6 +1579,18 @@
       "runCommandTitle": "コマンドを実行しますか？",
       "approveActionTitle": "この操作を承認しますか？",
       "allowToolCallTitle": "このツール呼び出しを許可しますか？"
+    },
+    "briefActivity": {
+      "step": "作業を進めています…",
+      "review": "結果を確認しています…",
+      "plan": "計画を更新しています…",
+      "reply": "返信を準備しています…",
+      "search": "ウェブを検索しています…",
+      "edit": "ファイルを編集しています…",
+      "coordinate": "別のAgentに確認しています…",
+      "think": "依頼の内容を検討しています…",
+      "read": "ファイルを読んでいます…",
+      "find": "ファイルを検索しています…"
     }
   },
   "common": {
@@ -4847,7 +4859,10 @@
       "spacingCompact": "コンパクト",
       "spacingDefault": "デフォルト",
       "spacingRelaxed": "ゆったり",
-      "reset": "テキスト設定をリセット"
+      "layout": "レイアウト",
+      "resetAppearance": "チャットの外観をリセット",
+      "briefActivity": "作業表示を簡略化",
+      "briefActivityDescription": "Agentの作業中は短い状況説明を表示します。質問と承認リクエストは引き続き表示されます。"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",

@@ -1,3 +1,8 @@
+import {
+  briefNativeChatActivity,
+  briefNativeChatRows
+} from '../../../../shared/native-chat/transcript/row-content/native-chat-brief-activity'
+import { useAppStore } from '@/store'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
@@ -203,7 +208,22 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   })
   useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : scope.messages, replyBot)
   const subagentOpen = scope.agentId !== null
-  const scopeMessages = scope.messages
+  const brief = useAppStore((state) => state.settings?.nativeChatAppearance?.briefActivity === true)
+  const {
+    messages: scopeMessages,
+    activity,
+    update
+  } = useMemo(() => {
+    if (!brief || !working || subagentOpen) {
+      return { messages: scope.messages, activity: undefined, update: undefined }
+    }
+    return briefNativeChatRows(
+      { messages: scope.messages, turnKeys: scope.messages.map(() => turn.operationId) },
+      turn.operationId,
+      undefined,
+      projection.receipts
+    )
+  }, [brief, working, subagentOpen, scope.messages, turn.operationId, projection.receipts])
   const subagentHeads = scope.heads
   const expandedKeys = useMemo(
     () => (expanded ? new Set([turn.operationId]) : new Set<string>()),
@@ -322,7 +342,14 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           <NativeChatWorkingStatus
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
             {...status}
-            pendingLabel={pendingLabel}
+            pendingLabel={
+              pendingLabel ??
+              (brief && working && !subagentOpen
+                ? (update ??
+                  briefNativeChatActivity(activity, t) ??
+                  t('components.native-chat.status.working', 'Working…'))
+                : undefined)
+            }
             workedSeconds={
               membershipEnded || waiting || rejection || savedEnded ? 0 : status.workedSeconds
             }

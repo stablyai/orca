@@ -9,6 +9,7 @@ export type NativeChatAppearanceSettings = {
   codeFontSize?: number
   /** Body prose line-height multiplier, 1.2–2.2; absent = 1.5 (20px at 13px). */
   lineHeight?: number
+  briefActivity?: boolean
   /** Transcript and composer width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
   /** Chat contrast, 50–150; absent = 100. */
@@ -90,6 +91,7 @@ export const MAX_NATIVE_CHAT_LINE_HEIGHT = 2.2
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
 
 const APPEARANCE_SETTING_KEYS = new Set([
+  'briefActivity',
   'fontFamily',
   'fontSize',
   'codeFontSize',
@@ -154,6 +156,7 @@ export function normalizeNativeChatAppearanceSettings(
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
+    ...('briefActivity' in value && value.briefActivity === true ? { briefActivity: true } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
     ...(matchTerminalInterface ? { matchTerminalInterface } : {})
@@ -170,6 +173,7 @@ export function resolveNativeChatAppearanceSettings(
     fontSize: normalized?.fontSize ?? DEFAULT_NATIVE_CHAT_FONT_SIZE,
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+    briefActivity: normalized?.briefActivity === true,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false

@@ -23,6 +23,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
   NumberField,
   SettingsRow,
+  SettingsSwitchRow,
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
 import {
@@ -147,6 +148,18 @@ export function AppearanceChatSection({
               ariaLabel={entries.width.title}
             />
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.briefActivity.targetSectionId}
+        {...entries.briefActivity}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsSwitchRow
+          label={entries.briefActivity.title}
+          description={entries.briefActivity.description}
+          checked={appearance.briefActivity}
+          onChange={() => update({ briefActivity: !appearance.briefActivity })}
         />
       </SearchableSetting>
       <SearchableSetting
