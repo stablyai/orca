@@ -201,11 +201,12 @@ export class ClaudeProfileRouter {
     if (!profile) {
       return this.preparation()
     }
-    await this.strictPrepares.wait(profile.accountId)
-    await profileLifecycle.prepareClaudeProfileForLaunch(
-      profile,
-      (value) => this.setUp(value),
-      this.args.refreshWaitMs
+    await this.strictPrepares.guard(profile.accountId, () =>
+      profileLifecycle.prepareClaudeProfileForLaunch(
+        profile,
+        (value) => this.setUp(value),
+        this.args.refreshWaitMs
+      )
     )
     return this.preparation()
   }

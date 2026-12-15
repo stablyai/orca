@@ -382,6 +382,9 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     // A pick never cuts work on an agent already on the picked account.
     const onPicked = usageLimitedSession({ usageLimited: false, accountKey: 'acct-b' })
     expect(await retire(onPicked.session, { ...busy, accountRepicked: true })).toBe(false)
+    // A spent old account picks usage-limit first; the pick still replaces its busy agent.
+    const spent = usageLimitedSession({ accountKey: 'acct-a' })
+    expect(await retire(spent.session, { ...busy, accountRepicked: true })).toBe(true)
     // A write while retirement reads work must not hand the next prompt to the old agent.
     const moving = onOldAccount()
     expect(

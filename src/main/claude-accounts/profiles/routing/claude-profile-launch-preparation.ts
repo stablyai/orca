@@ -41,10 +41,20 @@ export async function invalidateProfileSetup(
  *  so none trusts a marker a strict prepare is about to drop. */
 export function createStrictPrepareLock() {
   const runs = new Map<string, Promise<unknown>>()
+  /** Runs a launch's own setup check after strict prepares. One that starts meanwhile may drop the
+   *  marker the check trusted, so the launch waits for it and fails with it. */
+  async function guard<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+    await runs.get(accountId)?.catch(() => undefined)
+    const result = await task()
+    for (let run = runs.get(accountId); run;) {
+      await run
+      const next = runs.get(accountId)
+      run = next === run ? undefined : next
+    }
+    return result
+  }
   return {
-    wait: async (accountId: string): Promise<void> => {
-      await runs.get(accountId)?.catch(() => undefined)
-    },
+    guard,
     /** strict first drops the earlier setup's marker; setup must end prepared either way. */
     async prepare(
       profile: ClaudeProfileDescriptor,
@@ -53,21 +63,22 @@ export function createStrictPrepareLock() {
       setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>
     ): Promise<string> {
       const { accountId } = profile
-      const previous = runs.get(accountId)
-      const run = (async () => {
-        await previous?.catch(() => undefined)
-        if (strict) {
-          await invalidateProfileSetup(profile, setups)
-        }
+      const prepared = async () => {
         const report = await setUp(profile).catch(() => null)
         if (report?.outcome !== 'prepared') {
           throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
         }
         return profile.home
-      })()
-      if (!strict) {
-        return run
       }
+      if (!strict) {
+        return guard(accountId, prepared)
+      }
+      const previous = runs.get(accountId)
+      const run = (async () => {
+        await previous?.catch(() => undefined)
+        await invalidateProfileSetup(profile, setups)
+        return prepared()
+      })()
       runs.set(accountId, run)
       try {
         return await run

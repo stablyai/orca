@@ -225,16 +225,18 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
                     ? 'cli-upgrade'
                     : null
-  if (
+  // The pick applies whatever reason came first, so a spent old account cannot keep the agent.
+  const repickApplies =
     repicked &&
-    reason !== 'account' &&
-    !(await launchedUnderOtherAccount(
-      session.child,
-      deps.launchAccountHome,
-      deps.launchAccountKey,
-      deps.launchAuthRetired
-    ))
-  ) {
+    (reason === 'account' ||
+      (reason !== null &&
+        (await launchedUnderOtherAccount(
+          session.child,
+          deps.launchAccountHome,
+          deps.launchAccountKey,
+          deps.launchAuthRetired
+        ))))
+  if (repicked && !repickApplies) {
     deps.accountRepick?.settle()
   }
   if (reason === null) {
@@ -259,7 +261,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
       ? deps.work.childWorkOpen()
       : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
   const owes = () =>
-    !(repicked && reason === 'account') &&
+    !repickApplies &&
     (structuredAgentSessionChildHasOpenWork(
       { ...deps.work, childWorkOpen: childWorkBlocks },
       work
@@ -271,7 +273,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  if (repicked && reason === 'account') {
+  if (repickApplies) {
     // The pick cuts owed work, so writes since the read do not keep the old agent.
     await stopOutgrown(sessionId, deps, () => session.child === child && !child.close)
     if (session.child !== child || child.close) {

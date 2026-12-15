@@ -4,8 +4,13 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 
 /** Rename keeps it atomic on one volume; another volume copies under a staging name first, so
- *  the target never appears half-written. */
+ *  the target never appears half-written. A target that exists is therefore complete: only the
+ *  source's removal failed, and a retry finishes that instead of copying a partial source. */
 async function moveEntry(source: string, target: string): Promise<void> {
+  if (await stat(target).catch(() => null)) {
+    await rm(source, { recursive: true, force: true })
+    return
+  }
   try {
     await rename(source, target)
   } catch (error) {
