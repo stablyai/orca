@@ -15,6 +15,8 @@ export type AgentModelRoute = {
   env?: Record<string, string>
   /** Other ids the server lists for this same model; the agent's own listing of them is hidden. */
   shadows?: string[]
+  /** The route source (server) it came from; a chat may switch among one source's models. */
+  source?: string
 }
 
 // Pi picks models as `provider/id`; the source id is the provider its wrapper config names.
@@ -53,6 +55,7 @@ type RouteFields = {
   served?: unknown
   env?: unknown
   shadows?: unknown
+  source?: unknown
 }
 type SourceFields = { [K in keyof AgentModelRouteSource]?: unknown }
 
@@ -100,6 +103,7 @@ export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
       const model = text(route?.model)
       const command = text(route?.command)
       const served = text(route?.served)
+      const routeSource = text(route?.source)
       return ROUTABLE_MODEL_ID.test(model) && command
         ? [
             {
@@ -108,7 +112,8 @@ export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
               command,
               ...(served ? { served } : {}),
               ...routeEnv(route?.env),
-              ...routeShadows(route?.shadows)
+              ...routeShadows(route?.shadows),
+              ...(routeSource ? { source: routeSource } : {})
             }
           ]
         : []
@@ -167,7 +172,8 @@ export function routesFromLiveModels(
             command: source.command.replaceAll('{agent}', agent).replaceAll('{model}', served),
             ...(model !== served ? { served } : {}),
             ...(source.env ? { env: { ...source.env } } : {}),
-            ...routeShadows(shadows)
+            ...routeShadows(shadows),
+            source: source.id
           })
         }
       }
@@ -213,7 +219,11 @@ export function withAgentModelRouteCommand<S extends RouteSettings>(
   }
 }
 
-/** A chat keeps the endpoint it started on: a pick may not cross into or out of a route. */
+function routeEndpoint(route: AgentModelRoute | undefined): string | undefined {
+  return route && (route.source ? `source:${route.source}` : `command:${route.command}`)
+}
+
+/** A chat keeps the endpoint it started on: a pick may not cross into or out of a route's server. */
 export function crossesAgentModelRoute(
   settings: RouteSettings | null | undefined,
   agent: string,
@@ -224,8 +234,8 @@ export function crossesAgentModelRoute(
     return false
   }
   return (
-    agentModelRoute(settings, agent, from)?.command !==
-    agentModelRoute(settings, agent, to)?.command
+    routeEndpoint(agentModelRoute(settings, agent, from)) !==
+    routeEndpoint(agentModelRoute(settings, agent, to))
   )
 }
 

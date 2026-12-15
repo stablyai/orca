@@ -30,14 +30,16 @@ describe('agent model routes', () => {
           model: 'rapid-mlx/qwen4-35b-a3b-4bit',
           label: 'Qwen4 35B A3B · Rapid-MLX',
           command: '/opt/local-agent pi qwen4-35b-a3b-4bit',
-          served: 'qwen4-35b-a3b-4bit'
+          served: 'qwen4-35b-a3b-4bit',
+          source: 'rapid-mlx'
         }
       ],
       claude: [
         {
           model: 'qwen4-35b-a3b-4bit',
           label: 'Qwen4 35B A3B · Rapid-MLX',
-          command: '/opt/local-agent claude qwen4-35b-a3b-4bit'
+          command: '/opt/local-agent claude qwen4-35b-a3b-4bit',
+          source: 'rapid-mlx'
         }
       ]
     })
@@ -65,11 +67,18 @@ describe('agent model routes', () => {
     expect(launchModelFromArgs('--verbose --model qwen4-35b-a3b-4bit')).toBe('qwen4-35b-a3b-4bit')
   })
 
-  it('refuses a chat moving between endpoints', () => {
+  it("refuses a chat moving between endpoints, not among one source's models", () => {
     expect(crossesAgentModelRoute(settings, 'claude', 'qwen4-35b-a3b-4bit', 'opus')).toBe(true)
     expect(crossesAgentModelRoute(settings, 'claude', 'opus', 'qwen4-35b-a3b-4bit')).toBe(true)
     expect(crossesAgentModelRoute(settings, 'claude', 'opus', 'sonnet')).toBe(false)
     expect(crossesAgentModelRoute(settings, 'claude', undefined, 'qwen4-35b-a3b-4bit')).toBe(false)
+    const twoModels = routesFromLiveModels([
+      { source, models: [{ id: 'qwen4-35b-a3b-4bit' }, { id: 'qwen4-35b-uncensored' }] }
+    ])
+    const saved = { agentModelRoutes: normalizeAgentModelRoutes(twoModels) }
+    expect(
+      crossesAgentModelRoute(saved, 'claude', 'qwen4-35b-a3b-4bit', 'qwen4-35b-uncensored')
+    ).toBe(false)
   })
 
   it('lists only models the server serves now', () => {
