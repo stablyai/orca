@@ -274,8 +274,9 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     return this.answered ? Promise.resolve([]) : this.reserved.promise
   }
 
+  /** `taken` for a paired client: empty only once that client followed the run, whoever else did. */
   takenBy(caller: string): Promise<StructuredAgentSessionResumeCandidate[]> {
-    return this.answeredCallers.has(caller) ? Promise.resolve([]) : this.taken
+    return this.answeredCallers.has(caller) ? Promise.resolve([]) : this.reserved.promise
   }
 
   /** A restoration retried after a failure settles waiters too late (they went on with nothing);

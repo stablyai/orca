@@ -78,28 +78,45 @@ export function createRemoteRestartOfferLifecycle({
     cancelWait?.()
     cancelWait = undefined
   }
+  function follow(): Promise<boolean> {
+    const key = readyKey
+    const asked: Promise<boolean> = readRestartHostLaunchTaken(target).then(async (taken) => {
+      const followed =
+        taken !== 'unsupported' &&
+        taken.length > 0 &&
+        (await followHostLaunch(
+          taken.map((row) => row.sessionId),
+          taken
+        ))
+      // A lost contact can cut the server's answer short, so it is not this start's answer.
+      if (!followed && readyKey !== key && following === asked) {
+        following = undefined
+      }
+      return followed
+    })
+    return asked
+  }
   async function discover() {
     const token = (attempt = {})
     let issued = currentAction()
     const current = () => attempt === token && currentAction() === issued
     // The server resumes its own agents first; wait for that, so only what it left is offered.
     if (!observed) {
-      following ??= readRestartHostLaunchTaken(target).then((taken) =>
-        taken !== 'unsupported' && taken.length > 0
-          ? followHostLaunch(
-              taken.map((row) => row.sessionId),
-              taken
-            )
-          : false
-      )
-      const followed = await following
-      if (attempt !== token) {
-        return
-      }
-      // The follow already published the server's answer and asked for the toast if one is due.
-      if (followed) {
-        observed = true
-        return
+      for (;;) {
+        const pending = (following ??= follow())
+        const followed = await pending
+        if (attempt !== token) {
+          return
+        }
+        // The follow already published the server's answer and asked for the toast if one is due.
+        if (followed) {
+          observed = true
+          return
+        }
+        // Kept unless contact was lost during it; then ask the server again now it is back.
+        if (following === pending) {
+          break
+        }
       }
       issued = currentAction()
     }

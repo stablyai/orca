@@ -93,7 +93,9 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       const launch = ctx.runtime.structuredAgentSessionLaunchContinuation
       const caller = structuredCallerFor(ctx).callerKey
       if (params.until === 'taken') {
-        const taken = await launch.takenBy(caller)
+        const taken = await (ctx.caller?.kind === 'paired-device'
+          ? launch.takenBy(caller)
+          : launch.taken)
         if (taken.length === 0) {
           return { sessions: [] }
         }

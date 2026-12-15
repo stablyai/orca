@@ -108,5 +108,6 @@ it('answers each paired client once without taking the run from the window or an
   expect(await once.takenBy('paired-device-b')).toEqual([row])
   expect(await once.taken).toEqual([row])
   once.markAnswered()
-  expect(await once.takenBy('paired-device-b')).toEqual([])
+  expect(await once.taken).toEqual([])
+  expect(await once.takenBy('paired-device-b')).toEqual([row])
 })
