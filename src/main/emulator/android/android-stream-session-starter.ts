@@ -59,9 +59,11 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
         onClose: () => scrcpyVideoRegistry.stop(serial),
         onClipboard: (text) => {
           // An agent driving a device nobody has open must not replace the person's clipboard.
-          if (hostClipboard?.enabled() && scrcpyVideoRegistry.isWatched(serial)) {
-            hostClipboard.write(text)
+          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatched(serial)) {
+            return false
           }
+          hostClipboard.write(text)
+          return true
         }
       }
     )

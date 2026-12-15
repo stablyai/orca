@@ -34,8 +34,8 @@ export type ScrcpyStreamCallbacks = {
   onFrame: (frame: ScrcpyVideoFrame) => void
   onError: (message: string) => void
   onClose: () => void
-  /** Text a person copied on the device; absent when nothing on this host takes it. */
-  onClipboard?: (text: string) => void
+  /** Text a person copied on the device; returns whether this host took it. */
+  onClipboard?: (text: string) => boolean
 }
 
 export type ScrcpyStreamOptions = {
@@ -224,11 +224,9 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
       }
     })
     // Reading also keeps unused device messages (UHID keyboard LED reports) from backing up.
-    socket.on('data', (chunk: Buffer) => {
-      for (const text of this.deviceClipboard.read(chunk)) {
-        this.callbacks.onClipboard?.(text)
-      }
-    })
+    socket.on('data', (chunk: Buffer) =>
+      this.deviceClipboard.read(chunk, (text) => this.callbacks.onClipboard?.(text) === true)
+    )
     this.controlSocket = socket
   }
 

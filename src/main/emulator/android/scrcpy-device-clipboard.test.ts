@@ -14,14 +14,20 @@ function clipboardMessage(text: string): Buffer {
 const ACK = Buffer.from('010000000000000007', 'hex')
 const UHID_OUTPUT = Buffer.from('02000100020102', 'hex')
 
+function delivered(clipboard: ScrcpyDeviceClipboard, chunk: Buffer, now: number, take = true) {
+  const texts: string[] = []
+  clipboard.read(chunk, (text) => texts.push(text) > 0 && take, now)
+  return texts
+}
+
 describe('ScrcpyDeviceClipboard', () => {
   it('reads copied text from messages split at any byte, between other message types', () => {
     const stream = Buffer.concat([ACK, clipboardMessage('привет 👋'), UHID_OUTPUT, ACK])
     for (let cut = 1; cut < stream.length; cut += 1) {
       const clipboard = new ScrcpyDeviceClipboard()
       const texts = [
-        ...clipboard.read(stream.subarray(0, cut), 0),
-        ...clipboard.read(stream.subarray(cut), 0)
+        ...delivered(clipboard, stream.subarray(0, cut), 0),
+        ...delivered(clipboard, stream.subarray(cut), 0)
       ]
       expect(texts, `cut at ${cut}`).toEqual(['привет 👋'])
     }
@@ -31,16 +37,22 @@ describe('ScrcpyDeviceClipboard', () => {
     const clipboard = new ScrcpyDeviceClipboard()
     clipboard.noteControlMessage(encodeSetClipboard('typed', true), 1000)
     const echoes = Buffer.concat([clipboardMessage('typed'), clipboardMessage('typed')])
-    expect(clipboard.read(echoes, 1060)).toEqual([])
+    expect(delivered(clipboard, echoes, 1060)).toEqual([])
     const copies = Buffer.concat([clipboardMessage('copied'), clipboardMessage('copied')])
-    expect(clipboard.read(copies, 1100)).toEqual(['copied'])
+    expect(delivered(clipboard, copies, 1100)).toEqual(['copied'])
     // Once the echo window has passed, the same text is a copy the person made.
-    expect(clipboard.read(clipboardMessage('typed'), 3001)).toEqual(['typed'])
+    expect(delivered(clipboard, clipboardMessage('typed'), 3001)).toEqual(['typed'])
+  })
+
+  it('offers text again after the host turned it down', () => {
+    const clipboard = new ScrcpyDeviceClipboard()
+    expect(delivered(clipboard, clipboardMessage('id-42'), 0, false)).toEqual(['id-42'])
+    expect(delivered(clipboard, clipboardMessage('id-42'), 500)).toEqual(['id-42'])
   })
 
   it('stops reading after a message it cannot frame', () => {
     const clipboard = new ScrcpyDeviceClipboard()
-    expect(clipboard.read(Buffer.from([9, 0, 0, 0, 1, 65]), 0)).toEqual([])
-    expect(clipboard.read(clipboardMessage('late'), 0)).toEqual([])
+    expect(delivered(clipboard, Buffer.from([9, 0, 0, 0, 1, 65]), 0)).toEqual([])
+    expect(delivered(clipboard, clipboardMessage('late'), 0)).toEqual([])
   })
 })

@@ -62,10 +62,13 @@ export class ScrcpyDeviceClipboard {
     }
   }
 
-  /** The texts copied in `chunk`. A stream it cannot frame ends reading for the session; input still works. */
-  read(chunk: Buffer, now = Date.now()): string[] {
+  /**
+   * Offers each text copied in `chunk` to `deliver`, which says whether the host took it. A stream
+   * it cannot frame ends reading for the session; input still works.
+   */
+  read(chunk: Buffer, deliver: (text: string) => boolean, now = Date.now()): void {
     if (this.desynced) {
-      return []
+      return
     }
     // The socket may reuse its chunk memory while a partial message waits here.
     this.pending.append(Buffer.from(chunk))
@@ -77,15 +80,15 @@ export class ScrcpyDeviceClipboard {
       this.pending.clear()
       // The message names a type or a size, never clipboard text.
       console.warn('[emulator] stopped reading scrcpy device messages:', error)
-      return []
+      return
     }
-    return texts.filter((text) => {
-      if (!text || this.recent.some((entry) => entry.text === text && entry.until > now)) {
-        return false
+    for (const text of texts) {
+      const reported = this.recent.some((entry) => entry.text === text && entry.until > now)
+      // Text the host turned down stays new, so a later copy of it is still delivered.
+      if (text && !reported && deliver(text)) {
+        this.remember(text, now)
       }
-      this.remember(text, now)
-      return true
-    })
+    }
   }
 
   private remember(text: string, now: number): void {
