@@ -1354,6 +1354,8 @@
       "noDiscordBots": "Discord에 아직 봇이 없습니다",
       "noTelegramBots": "Telegram에 아직 봇이 없습니다",
       "noLarkBots": "Feishu / Lark에 아직 봇이 없습니다",
+      "queueFollowUps": "봇이 작업하는 동안 후속 메시지를 대기열에 추가",
+      "queueFollowUpsDescription": "켜면 Orca에서 보낸 메시지는 봇의 작업이 끝날 때까지 기다립니다. 끄면 현재 작업에 추가됩니다. Slack 메시지에는 영향을 주지 않습니다.",
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
       "askAgentSwitchDescription": "봇의 홈 채팅에서 에이전트를 전환하기 전에 확인합니다. 이 작업은 봇의 기본 에이전트도 변경합니다."
     },
@@ -34630,6 +34632,11 @@
       "continuesOnRemote": "이 홈 채팅은 해당 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환"
+    },
+    "followUpsChangeNotice": {
+      "title": "이제 봇이 후속 메시지를 바로 받습니다",
+      "description": "봇이 작업하는 동안 Orca에서 보낸 메시지는 기다리지 않고 현재 작업에 추가됩니다. Slack은 그대로입니다. 설정 › 봇에서 변경할 수 있습니다.",
+      "keepQueueing": "계속 대기열에 추가"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",

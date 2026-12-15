@@ -1,3 +1,5 @@
+import { useHostBotsEntry } from '../bots/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
 import { useCallback, useEffect } from 'react'
 import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
@@ -67,7 +69,12 @@ export function useMobileSessionNativeChatDictation(
     connected: connState === 'connected'
   })
   const runtimeProbe = client ? readRuntimeStatusProbe(client) : null
+  const executionHost = useWorkspaceExecutionHost()
+  const entry = useHostBotsEntry(
+    scope.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  )
   const nativeChatController = useMobileNativeChatController({
+    botChat: entry?.bots.some((bot) => botHomeWorktreeId(bot) === worktreeId),
     itemLink,
     client,
     pairedHostClient,
@@ -103,7 +110,6 @@ export function useMobileSessionNativeChatDictation(
     surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
   })
 
-  const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
   // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
   const itemsInFront = useBotItemsPageInFront(

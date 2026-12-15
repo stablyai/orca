@@ -1,14 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useBotsEnabled, useHasBot } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store/index'
+import { useBotsEnabled, subscribeToBotCatalog } from '@/lib/bot-catalog'
+import { readBots, readKnownNoBot } from '@/lib/bot-catalog-snapshot'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
+const idle = () => () => {}
+const existingBots = () => (readBots().length > 0 ? true : readKnownNoBot() ? false : null)
+
 function showBotFollowUpsChangeNotice(): void {
-  // Why mark before showing: seen means shown, so a quit or reload never repeats it.
-  useAppStore.getState().markBotFollowUpsChangeNoticeSeen()
   toast.info(
     translate('bots.followUpsChangeNotice.title', 'Bots now take your follow-ups right away'),
     {
@@ -20,7 +22,7 @@ function showBotFollowUpsChangeNotice(): void {
       duration: Infinity,
       action: {
         label: translate('bots.followUpsChangeNotice.keepQueueing', 'Keep queueing'),
-        onClick: () => void useAppStore.getState().updateSettings({ botFollowUps: 'queue' })
+        onClick: () => void appStoreActions.updateSettings({ botFollowUps: 'queue' })
       }
     }
   )
@@ -35,13 +37,17 @@ export function useBotFollowUpsChangeNotice(): void {
     'settings',
     (settings) => settings !== null && settings.botFollowUps === undefined
   )
-  const due = !seen && unchosen
   const enabled = useBotsEnabled()
-  const hasBot = useHasBot(due && enabled)
+  const due = !seen && unchosen && enabled && !isPairedWebClientWindow()
+  const hasBot = useSyncExternalStore(due ? subscribeToBotCatalog : idle, existingBots)
 
   useEffect(() => {
-    // Why: a paired web client's bots follow the host's setting, not this window's.
-    if (due && hasBot === true && !isPairedWebClientWindow()) {
+    if (!due || hasBot === null) {
+      return
+    }
+    // A first bot created after the upgrade shouldn't trigger a change notice.
+    appStoreActions.markBotFollowUpsChangeNoticeSeen()
+    if (hasBot) {
       showBotFollowUpsChangeNotice()
     }
   }, [due, hasBot])

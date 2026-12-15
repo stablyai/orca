@@ -291,7 +291,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           ? t('components.agentChildRow.ended', 'Ended')
           : undefined
   const noReplyKind =
-    !settledLifecycle && !rejection && messages.length === 0
+    (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   const noReplyLabel =

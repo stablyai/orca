@@ -108,6 +108,7 @@ export async function sendBotGroupMessage(
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
         text: input.text,
+        ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
         turns,

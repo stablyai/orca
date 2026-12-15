@@ -46,7 +46,7 @@ type TurnTakeover = { operationId: string; at: number }
 /** The person posts steered into this turn, in row order, when a person's post opened it. Each
  *  answers from its own row on; the opener keeps the rows before the first. */
 export function turnTakeovers(
-  snapshot: GroupJournal,
+  snapshot: Pick<GroupJournal, 'submissions'>,
   turnItemId: string,
   rows: readonly AgentJournalRenderItem[],
   opener: string | null,
@@ -56,6 +56,8 @@ export function turnTakeovers(
     return []
   }
   const takeovers: TurnTakeover[] = []
+  const seen = new Set<string>()
+  let positions: Map<string, number> | undefined
   for (const submission of snapshot.submissions) {
     const operationId = botGroupSendOperation(submission)
     if (
@@ -67,12 +69,13 @@ export function turnTakeovers(
       continue
     }
     const promptKey = agentJournalSubmissionKey(submission.clientMessageId)
-    const at = rows.findIndex(
-      (row) =>
-        row.itemId === promptKey ||
-        (submission.providerItemId !== null && row.itemId === submission.providerItemId)
-    )
-    if (at !== -1 && !takeovers.some((taken) => taken.operationId === operationId)) {
+    positions ??= new Map(rows.map((row, index) => [row.itemId, index]))
+    // Codex may reuse the opener's provider id for a steer.
+    const at =
+      positions.get(promptKey) ??
+      (submission.providerItemId ? positions.get(submission.providerItemId) : undefined)
+    if (at !== undefined && !seen.has(operationId)) {
+      seen.add(operationId)
       takeovers.push({ operationId, at })
     }
   }
@@ -98,4 +101,69 @@ export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJou
       item.itemId === turnItemId ||
       (item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId)
   )
+}
+
+/** Index only turns that accepted steers. Match the first non-steer by turn or anchor in journal order. */
+export function indexTurnTakeovers(
+  snapshot: GroupJournal,
+  anchors: ReadonlyMap<string, string>,
+  takesOver?: BotGroupTakesOver
+) {
+  const steers = new Map<string, AgentJournalSubmission[]>()
+  if (takesOver) {
+    for (const submission of snapshot.submissions) {
+      const answer = submission.answeredInTurn
+      if (answer?.via === 'steer' && submission.dispatchState === 'accepted') {
+        const sends = steers.get(answer.turnItemId) ?? []
+        sends.push(submission)
+        steers.set(answer.turnItemId, sends)
+      }
+    }
+  }
+  const openers = new Map<string, string>()
+  if (steers.size) {
+    const byAnchor = new Map<string, string[]>()
+    for (const id of steers.keys()) {
+      const anchor = anchors.get(id)
+      if (anchor) {
+        const ids = byAnchor.get(anchor) ?? []
+        ids.push(id)
+        byAnchor.set(anchor, ids)
+      }
+    }
+    for (const send of snapshot.submissions) {
+      if (send.answeredInTurn?.via === 'steer') {
+        continue
+      }
+      const ids = [
+        send.answeredInTurn?.turnItemId,
+        ...(byAnchor.get(agentJournalSubmissionKey(send.clientMessageId)) ?? []),
+        ...(send.providerItemId ? (byAnchor.get(send.providerItemId) ?? []) : [])
+      ]
+      for (const id of ids) {
+        if (id && steers.has(id) && !openers.has(id)) {
+          openers.set(id, botGroupSendOperation(send))
+        }
+      }
+    }
+  }
+  const partitions = new Map<string, TurnTakeover[]>()
+  return (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
+    const sends = steers.get(turnId)
+    if (!sends) {
+      return []
+    }
+    let result = partitions.get(turnId)
+    if (!result) {
+      result = turnTakeovers(
+        { submissions: sends },
+        turnId,
+        rows,
+        openers.get(turnId) ?? null,
+        takesOver
+      )
+      partitions.set(turnId, result)
+    }
+    return result
+  }
 }

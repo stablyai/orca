@@ -1405,6 +1405,8 @@
       "noDiscordBots": "Aún no hay bots en Discord",
       "noTelegramBots": "Aún no hay bots en Telegram",
       "noLarkBots": "Aún no hay bots en Feishu / Lark",
+      "queueFollowUps": "Poner los mensajes en cola mientras el bot trabaja",
+      "queueFollowUpsDescription": "Los mensajes de Orca esperan a que el bot termine. Si desactivas esta opción, se incorporan a la tarea en curso. Slack no cambia.",
       "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
       "askAgentSwitchDescription": "Confirmar antes de cambiar el agente en el Home Chat de un bot, lo que también cambia el agente predeterminado del bot."
     },
@@ -35237,6 +35239,11 @@
       "continuesOnRemote": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de su equipo",
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "action": "Cambiar a {{agent}}"
+    },
+    "followUpsChangeNotice": {
+      "title": "Los bots ya reciben tus mensajes de seguimiento al instante",
+      "description": "Los mensajes que envíes en Orca mientras el bot trabaja se incorporan a la tarea en curso sin esperar. Slack no cambia. Puedes cambiarlo en Ajustes › Bots.",
+      "keepQueueing": "Seguir usando la cola"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",

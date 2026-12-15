@@ -91,6 +91,7 @@ it("gives a person's steered post the turn's reply from its own row on", () => {
   expect(botGroupCompletedText(items('steer'))).toBe('One room reply')
   expect(botGroupTurnOperation(snapshot, turnItemId, undefined, people)).toBe('steer')
   expect(botGroupTurnContinued(snapshot, turnItemId, people)).toEqual(['open'])
+  expect(botGroupLatestOperation(snapshot, turnItemId, people)).toBe('steer')
   // A turn no person's post opened (a mail wake's) keeps its reply with its opener.
   const onlySteer = (operationId: string) => operationId === 'steer'
   expect(indexBotGroupJournal(snapshot, undefined, onlySteer)('steer')).toEqual([turn])

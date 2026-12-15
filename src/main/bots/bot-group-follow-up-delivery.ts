@@ -45,34 +45,39 @@ export const groupTakesOver = (groups: Pick<BotGroupRuntime, 'store'>, groupId: 
 
 /** A person's post joins the member's running turn, rather than waiting behind it, when bot
  *  follow-ups don't queue, the agent takes input mid-turn, and that turn answers this room's person. */
-export async function steersPersonsPost(
+async function personTurnToJoin(
   groups: Pick<BotGroupRuntime, 'runtime' | 'store'>,
   host: StructuredAgentSessionHost,
   message: BotGroupMessage,
   turn: Pick<BotGroupTurn, 'sessionId'>,
   run: BotRunFields | undefined
-): Promise<boolean> {
-  if (run || !isBotGroupPersonPost(message) || queuesFollowUps(groups)) {
-    return false
+): Promise<string | undefined> {
+  if (
+    run ||
+    !isBotGroupPersonPost(message) ||
+    (message.followUps ? message.followUps === 'queue' : queuesFollowUps(groups))
+  ) {
+    return undefined
   }
   const provider = host.deps.store.getRecord(turn.sessionId)?.provider
   const steering =
     host.deps.adapter.steeringMode?.(turn.sessionId) ??
     (provider ? host.deps.agents.capabilities(provider)?.steering : undefined)
   if (steering !== 'inject') {
-    return false
+    return undefined
   }
   const reads = await host.journalReads(turn.sessionId)
   const running = await reads.runningRequest()
   if (running?.kind !== 'turn') {
-    return false
+    return undefined
   }
   const { snapshot } = await reads.operationWindow({
     itemIds: [running.id],
-    withoutToolOutput: true
+    throughAnchoredTurns: true,
+    turnShape: true
   })
   const opener = botGroupTurnOperation(snapshot, running.id)
-  return opener !== null && botGroupRoomTakesOver(groups, message)(opener)
+  return opener !== null && botGroupRoomTakesOver(groups, message)(opener) ? running.id : undefined
 }
 
 function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
@@ -84,7 +89,7 @@ function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
   }
 }
 
-/** Sends a room turn, joining the running turn when `steersPersonsPost` allows; a failed read
+/** Sends a room turn, joining the running turn when `personTurnToJoin` allows; a failed read
  *  queues it. A replay after a restart may read the room differently, so when the host already
  *  holds the operation under the other mode, it is sent again in that mode. */
 export async function sendGroupTurnInMode(
@@ -97,14 +102,21 @@ export async function sendGroupTurnInMode(
   }
 ): Promise<StructuredSessionTurnOutcome> {
   const { host, sessionId } = send
-  const steers = await steersPersonsPost(groups, host, message, { sessionId }, run).catch(
-    () => false
-  )
+  const steerIntoTurnItemId = await personTurnToJoin(
+    groups,
+    host,
+    message,
+    { sessionId },
+    run
+  ).catch(() => undefined)
   const sendAs = (delivery: StructuredSessionTurn['delivery']) =>
-    sendAgentTurn({ ...send, turn: { ...send.turn, delivery } })
-  const outcome = await sendAs(steers ? 'now' : 'queue')
+    sendAgentTurn({
+      ...send,
+      turn: { ...send.turn, delivery, ...(delivery === 'now' ? { steerIntoTurnItemId } : {}) }
+    })
+  const outcome = await sendAs(steerIntoTurnItemId ? 'now' : 'queue')
   return outcome.kind === 'refused' && isReusedOperationRefusal(outcome.refusal)
-    ? sendAs(steers ? 'queue' : 'now')
+    ? sendAs(steerIntoTurnItemId ? 'queue' : 'now')
     : outcome
 }
 

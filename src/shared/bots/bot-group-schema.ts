@@ -128,6 +128,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
       z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() })
     ]),
     text: z.string(),
+    /** Keep the sender's choice across remote delivery and pending-send recovery. */
+    followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),

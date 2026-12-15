@@ -6,6 +6,7 @@ import type {
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
   botGroupSendOperation,
+  indexTurnTakeovers,
   rowsOfTurn,
   takeoverStretch,
   turnTakeovers,
@@ -98,16 +99,7 @@ function buildBotGroupJournalIndex(
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }
   }
-  const takeoversOf = (turnId: string, rows: readonly AgentJournalRenderItem[]) =>
-    takesOver
-      ? turnTakeovers(
-          snapshot,
-          turnId,
-          rows,
-          botGroupTurnOpener(snapshot, turnId, turnAnchors),
-          takesOver
-        )
-      : []
+  const takeoversOf = indexTurnTakeovers(snapshot, turnAnchors, takesOver)
   const itemsForOperation = (
     operationId: string,
     workerDispatchIds: readonly string[] = []
@@ -132,9 +124,7 @@ function buildBotGroupJournalIndex(
     }
     const rows = byTurn.get(turnId) ?? []
     const takeovers = takeoversOf(turnId, rows)
-    return withWorkers(
-      takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : [...rows]
-    )
+    return withWorkers(takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : rows)
   }
   return {
     itemsForOperation,
@@ -201,6 +191,9 @@ export function botGroupTurnOperation(
   takesOver?: BotGroupTakesOver
 ): string | null {
   const opener = botGroupTurnOpener(snapshot, turnItemId, anchors)
+  if (!takesOver) {
+    return opener
+  }
   const takeovers = turnTakeovers(
     snapshot,
     turnItemId,
@@ -244,13 +237,19 @@ export const botGroupOrcaContinue = (
 /** The group operation of the newest turn through this one that a message opened: a turn the agent
  *  opened on its own, as a background task's end wakes it, or Orca's continue opened, continues
  *  the one before it. */
-export function botGroupLatestOperation(snapshot: GroupJournal, turnItemId: string): string | null {
+export function botGroupLatestOperation(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  takesOver?: BotGroupTakesOver
+): string | null {
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const turns = [...anchors.keys()]
   for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
     const submission = turnSubmission(snapshot, turns[at], anchors)
     if (submission && !botGroupOrcaContinue(submission)) {
-      return botGroupSendOperation(submission)
+      return takesOver
+        ? botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)
+        : botGroupSendOperation(submission)
     }
   }
   return null

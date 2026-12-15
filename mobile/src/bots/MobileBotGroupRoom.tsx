@@ -28,12 +28,12 @@ import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { groupNewThread, groupSend, groupStop } from './bot-group-operations'
+import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/use-mobile-native-chat-queue-follow-ups'
+import { groupNewThread, sendGroupPost, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads } from './use-closed-bot-group-threads'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
-import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
@@ -92,6 +92,7 @@ export function MobileBotGroupRoom({
   )
   // The original room, or one of the group's threads.
   const threads = useMobileBotGroupThreads(hostId, groupId, executionHost, initialThreadId)
+  const queueFollowUps = useMobileBotQueueFollowUps(pairedHostClient, visible && connected)
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
@@ -310,16 +311,14 @@ export function MobileBotGroupRoom({
               const sent = photos.images
               photos.clearSent(sent.map((image) => image.id))
               try {
-                const result = groupSend.interpret(
-                  await groupSend.request(client, {
-                    groupId,
-                    revision: group.revision,
-                    threadId: threads.threadId,
-                    messageId: randomV4Uuid(),
-                    text,
-                    ...(sent.length > 0 ? { images: sent.map((image) => image.path) } : {})
-                  })
-                )
+                const result = await sendGroupPost(client, {
+                  groupId,
+                  revision: group.revision,
+                  threadId: threads.threadId,
+                  text,
+                  queueFollowUps,
+                  images: sent.map((image) => image.path)
+                })
                 apply({ kind: 'sent', message: result.message })
                 setError(null)
                 return true
