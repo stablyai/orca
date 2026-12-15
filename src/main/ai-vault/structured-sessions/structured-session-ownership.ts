@@ -143,7 +143,7 @@ export function projectStructuredAiVaultSearchResponse(
       const filePath = hit.source.filePath
       const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
       if (!ownership) {
-        return filePath && isOrcaJournalSessionPath(filePath)
+        return filePath && isTopoJournalSessionPath(filePath)
           ? []
           : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
@@ -164,32 +164,10 @@ export function projectStructuredAiVaultSearchResponse(
   }
   return {
     ...response,
-<<<<<<< HEAD
-    hits: oneRowPerChat(
-      response.hits.flatMap((hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
-        if (deleted?.(hit)) {
-          return []
-        }
-        const filePath = hit.source.filePath
-        const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
-        if (!ownership) {
-          return filePath && isTopoJournalSessionPath(filePath)
-            ? []
-            : [{ row: redactForTransport(hit, transport), ownership, filePath }]
-        }
-        if (!opensChat(ownership.provider)) {
-          return []
-        }
-        const { resumeCommand: _resumeCommand, ...owned } = hit
-        const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
-        return [{ row, ownership, filePath }]
-      })
-=======
     hits: oneRowPerChat(rows).map((hit) =>
       hit.evidence === null && hit.structuredSession
         ? { ...hit, evidence: evidence.get(hit.structuredSession.sessionId) ?? null }
         : hit
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     )
   }
 }

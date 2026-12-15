@@ -26,7 +26,7 @@ export function wakeRelayedWslHost(host: RelayedWslHostView): Promise<boolean> {
       toast.error(
         translate(
           'hosts.relayedWsl.wakeFailed',
-          'Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.',
+          'Couldn’t wake {{distro}} on {{machine}}. Check it in Topo on {{machine}}.',
           { distro: host.distro, machine: host.pairedName }
         )
       )

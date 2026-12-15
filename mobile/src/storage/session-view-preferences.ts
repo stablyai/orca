@@ -6,14 +6,9 @@ import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/p
 
 export type MobileSessionView = 'terminal' | 'chat'
 
-<<<<<<< HEAD
 export const DEFAULT_SESSION_VIEW_KEY = 'topo:defaultSessionView'
 const NATIVE_CHAT_TABS_PREFIX = 'topo:nativeChatTabs:'
-=======
-export const DEFAULT_SESSION_VIEW_KEY = 'orca:defaultSessionView'
-const NATIVE_CHAT_TABS_PREFIX = 'orca:nativeChatTabs:'
 const MAX_SESSION_VIEW_OVERRIDES = 100
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 // Default to terminal; native chat is opt-in.
 export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'

@@ -25,11 +25,7 @@ if (!argv.includes('--archive') || !archiveArg) {
   fail('Usage: smoke-topod-server-artifact.mjs --archive <topo-server-*.tar.gz>')
 }
 const archive = resolve(archiveArg)
-<<<<<<< HEAD:config/scripts/topod-distribution/server-artifact/smoke-topod-server-artifact.mjs
-const work = mkdtempSync(join(tmpdir(), 'topo-server-smoke-'))
-=======
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'topo-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
 const serverProfile = join(work, 'server-profile')
@@ -49,13 +45,13 @@ try {
   assert(version.status === 0, `topo --version failed:\n${version.stderr}`)
   console.log(`installed ${version.stdout.trim()}`)
 
-  const serverTargetPath = join(install, 'orcad', '.server-target')
+  const serverTargetPath = join(install, 'topod', '.server-target')
   const serverTarget = existsSync(serverTargetPath)
     ? readFileSync(serverTargetPath, 'utf8').trim()
     : ''
   const expectsTerminalHost =
-    /^linux-.*-glibc$/.test(serverTarget) || existsSync(join(install, 'orcad', '.build-hash'))
-  const terminalHost = join(install, 'orcad', 'bin', 'orca-terminal-host')
+    /^linux-.*-glibc$/.test(serverTarget) || existsSync(join(install, 'topod', '.build-hash'))
+  const terminalHost = join(install, 'topod', 'bin', 'topo-terminal-host')
   if (expectsTerminalHost) {
     const hostVersion = spawnSync(terminalHost, ['--version'], {
       encoding: 'utf8',
@@ -63,8 +59,8 @@ try {
     })
     assert(
       hostVersion.status === 0 &&
-        /^orca-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
-      `orca-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
+        /^topo-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
+      `topo-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
     )
     console.log(`PASS ${hostVersion.stdout.trim()}`)
   }
@@ -103,7 +99,7 @@ try {
 
   const added = run(
     [
-      orca,
+      topo,
       '--pairing-code',
       pairingCode,
       'repo',
@@ -120,7 +116,7 @@ try {
   assert(added.status === 0, `repo add failed:\n${added.stderr}\n${added.stdout}`)
   const term = run(
     [
-      orca,
+      topo,
       '--pairing-code',
       pairingCode,
       'terminal',
@@ -137,8 +133,8 @@ try {
   assert(typeof handle === 'string' && handle.length > 0, `no terminal handle: ${term.stdout}`)
   if (expectsTerminalHost && process.platform === 'linux') {
     const hostPid = findRunningTerminalHostPid(terminalHost)
-    assert(hostPid !== null, `no running orca-terminal-host under ${install}`)
-    console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
+    assert(hostPid !== null, `no running topo-terminal-host under ${install}`)
+    console.log(`PASS smoke terminal ${handle} running on topo-terminal-host pid ${hostPid}`)
   }
 } finally {
   stopServersFrom(install)
@@ -163,19 +159,15 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
-    const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
-    delete env.ORCA_TERMINAL_HOST_BIN
-    delete env.ORCA_USE_RUST_PTY_HOST
+    const env = { ...process.env, TOPO_USER_DATA_PATH: profile, TOPO_BACKGROUND_LAUNCH: '1' }
+    delete env.TOPO_TERMINAL_HOST_BIN
+    delete env.TOPO_USE_RUST_PTY_HOST
     const result = spawnSync(program, args, {
       cwd: projectRoot,
       encoding: 'utf8',
       timeout,
       stdio: ['ignore', 'pipe', fd],
-<<<<<<< HEAD:config/scripts/topod-distribution/server-artifact/smoke-topod-server-artifact.mjs
-      env: { ...process.env, TOPO_USER_DATA_PATH: profile, TOPO_BACKGROUND_LAUNCH: '1' }
-=======
       env
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs
     })
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {

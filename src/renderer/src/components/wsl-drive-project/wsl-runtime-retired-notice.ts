@@ -15,7 +15,7 @@ import {
 import { wslRuntimeRetiredHint } from '../settings/general/project-runtime/wsl-runtime-retired-choices'
 import { translate } from '@/i18n/i18n'
 
-type HostEnvironment = Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>
+type HostEnvironment = Pick<PublicKnownRuntimeEnvironment, 'id' | 'topodDeployment'>
 
 /** The WSL host for `distro`, only while hosts take new work: main refuses the add otherwise. */
 export function wslRuntimeRetiredNoticeHost(
@@ -29,10 +29,10 @@ export function wslRuntimeRetiredNoticeHost(
   const host = environments.find(
     (environment) =>
       isWslHostRuntimeEnvironment(environment) &&
-      environment.orcadDeployment.distro.toLowerCase() === distro.toLowerCase()
+      environment.topodDeployment.distro.toLowerCase() === distro.toLowerCase()
   )
   return host && isWslHostRuntimeEnvironment(host)
-    ? { id: host.id, distro: host.orcadDeployment.distro }
+    ? { id: host.id, distro: host.topodDeployment.distro }
     : null
 }
 

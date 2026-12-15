@@ -6,12 +6,8 @@ import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desk
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
 import { encodeRepoIconPng } from './electron-repo-icon-png'
-<<<<<<< HEAD
-import { fetchWithElectronManualRedirects } from './electron-manual-redirect-fetch'
 import { deliverNativeNotification } from '../ipc/notifications/native-notification-delivery'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { electronBrowserTabFaviconFetch } from './electron-browser-tab-favicon-fetch'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
 import {

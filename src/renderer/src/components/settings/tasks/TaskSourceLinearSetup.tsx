@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
-<<<<<<< HEAD
-import { useAppStore } from '@/store/index'
 import { TOPO_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-=======
-import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow } from './TaskSourceStepRow'

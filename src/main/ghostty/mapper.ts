@@ -87,17 +87,13 @@ export const GHOSTTY_BARE_TRUE_KEYS: ReadonlySet<string> = new Set(
   Object.keys(GHOSTTY_BOOLEAN_FIELD_PARSERS)
 )
 
-<<<<<<< HEAD
-export function mapGhosttyToTopo(
-=======
 // A blank value resets these keys to Ghostty's default; their parsers map it to that default.
 const GHOSTTY_BLANK_RESETS_TO_DEFAULT: ReadonlySet<string> = new Set([
   'background-opacity',
   'unfocused-split-opacity'
 ])
 
-export function mapGhosttyToOrca(
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+export function mapGhosttyToTopo(
   parsed: Record<string, string | string[]>,
   isMacOS = process.platform === 'darwin'
 ): {

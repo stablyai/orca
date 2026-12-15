@@ -147,13 +147,10 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
-<<<<<<< HEAD
   /** Part of a host's reconnect burst whose one sound and Dock bounce another delivery already carried. */
   reconnectCoalesced?: boolean
-=======
   /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
   viewedPrompt?: true
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 }
 
 export type NotificationDispatchResult = {

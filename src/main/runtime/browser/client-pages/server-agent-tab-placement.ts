@@ -1,8 +1,5 @@
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-<<<<<<< HEAD
 import { TOPO_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
-=======
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
 import {
   folderWorkspaceKey,
@@ -12,7 +9,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botOwnerOf, type BotWorkspacePlaceStore } from '../../../bots/bot-workspace-place'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   assertClientOpenableUrl,
   canPlacePairedPage,

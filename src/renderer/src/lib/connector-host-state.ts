@@ -8,12 +8,8 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { followProviderReturn } from './browser-return-watch'
-<<<<<<< HEAD
-import { hostConnectorAccount, signedInTopoAccount } from './signed-in-topo-account'
-=======
 import { onBotsChanged } from './bots-changed-window-event'
-import { hostConnectorAccount, signedInOrcaAccount } from './signed-in-orca-account'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import { hostConnectorAccount, signedInTopoAccount } from './signed-in-topo-account'
 
 /** `unchanged`: the last wait ran out with nothing new from the provider. */
 export type ConnectorAwait = 'checking' | 'unchanged' | null

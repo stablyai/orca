@@ -132,13 +132,8 @@
         "shared": "다른 터미널 앱과 공유합니다. 남은 개수가 아닌 전체 용량입니다.",
         "disconnected": "이 호스트의 연결이 끊겼습니다. 터미널 한도를 확인하거나 변경하려면 다시 연결하세요.",
         "unsupported": "이 호스트의 터미널 서비스는 아직 한도 변경을 지원하지 않습니다.",
-<<<<<<< HEAD
         "environment": "이 Topo 인스턴스의 터미널 한도는 환경 변수로 설정되어 있습니다. 여기서 편집하려면 이 호스트에서 해당 설정을 제거하세요.",
         "savedUnreadable": "이 호스트에 저장된 터미널 제한을 읽지 못했습니다. {{value}}을(를) 사용합니다. 값을 입력하고 Enter 키를 눌러 교체하세요.",
-=======
-        "environment": "이 Orca 인스턴스의 터미널 한도는 환경 변수로 설정되어 있습니다. 여기서 편집하려면 이 호스트에서 해당 설정을 제거하세요.",
-        "savedUnreadable": "이 호스트에 저장된 터미널 한도를 읽지 못했습니다. {{value}}을(를) 사용합니다. 값을 입력하고 Enter 키를 눌러 교체하세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         "failed": "터미널 한도를 확인하지 못했습니다. 다시 시도하세요.",
         "retry": "다시 시도",
         "unit": "터미널",
@@ -263,14 +258,9 @@
         }
       },
       "tilingWindowMode": {
-<<<<<<< HEAD
         "title": "바둑판식 창 관리자 모드",
-        "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요."
-=======
-        "title": "타일링 창 관리자 모드",
         "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요.",
-        "restartDescription": "창 테두리 변경을 적용하려면 Orca를 다시 시작하세요."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        "restartDescription": "창 테두리 변경을 적용하려면 Topo를 다시 시작하세요."
       },
       "reduceVisualEffects": {
         "description": "대화상자와 메뉴 뒤의 흐림 효과를 끄고, 다시 시작한 뒤 창 반투명 효과도 끕니다. 원격 데스크톱이나 GPU가 없는 컴퓨터에서 도움이 됩니다.",
@@ -615,13 +605,8 @@
       "defaultSurfaceKeptChat_other": "{{agents}}은(는) 설정한 대로 채팅으로 열립니다.",
       "defaultSurfaceSetAllChat": "모두 채팅으로 설정",
       "defaultSurfaceSetAllTerminal": "모두 터미널로 설정",
-<<<<<<< HEAD
       "modelListFallback": "기본 제공 목록입니다. Topo가 이 호스트에서 모델 목록을 가져오지 못했습니다.",
       "chatUnavailableOnWindows": "{{value0}} Chat은 아직 Windows에서 사용할 수 없으므로 이 호스트에서는 {{value0}}이(가) 터미널에서 열립니다. macOS 또는 Linux 호스트의 채팅은 계속 사용할 수 있습니다.",
-=======
-      "modelListFallback": "기본 제공 목록입니다. Orca가 이 호스트에서 모델 목록을 가져오지 못했습니다.",
-      "chatUnavailableOnWindows": "{{value0}} 채팅은 아직 Windows에서 사용할 수 없으므로 이 호스트에서는 {{value0}}이(가) 터미널에서 열립니다. macOS 또는 Linux 호스트의 채팅은 계속 사용할 수 있습니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "undetectedCommandHint": "{{agent}} CLI가 PATH 외부에 설치되어 있다면 이 호스트의 실행 파일 전체 경로를 입력하세요.",
       "chatCommandTerminalOnly": "“명령” 설정은 {{agent}}을(를) CLI로 열 때만 적용됩니다. 채팅은 {{command}}(으)로 {{agent}}을(를) 실행합니다.",
       "agentActions": "{{agent}} 작업",
@@ -1112,20 +1097,13 @@
         "noAccount": "Topo 계정",
         "notSignedIn": "로그인되지 않음 · {{computers}}",
         "yourAccount": "내 계정 · {{computers}}",
-<<<<<<< HEAD
         "signedOut": "Topo에서 로그아웃됨",
         "signInChanged": "Topo 로그인이 변경됨",
         "updateNeeded": "여기서 봇을 관리하려면 {{host}}의 Topo를 업데이트하세요",
-        "offline": "{{host}}에 연결할 수 없음"
-=======
-        "signedOut": "Orca에서 로그아웃됨",
-        "signInChanged": "Orca 로그인이 변경됨",
-        "updateNeeded": "여기서 봇을 관리하려면 {{host}}의 Orca를 업데이트하세요",
         "offline": "{{host}}에 연결할 수 없음",
-        "relayedWslUpdateNeeded": "{{machine}}의 이 WSL 호스트에서 Orca를 업데이트하면 여기서 봇을 관리할 수 있습니다",
-        "relayedWslStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 시작하면 여기서 봇을 관리할 수 있습니다",
+        "relayedWslUpdateNeeded": "{{machine}}의 이 WSL 호스트에서 Topo를 업데이트하면 여기서 봇을 관리할 수 있습니다",
+        "relayedWslStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Topo에서 시작하면 여기서 봇을 관리할 수 있습니다",
         "relayedWslIdle": "이 WSL 호스트는 {{machine}}에서 절전 상태입니다. 깨우거나 작업 공간 중 하나를 열면 여기서 봇을 관리할 수 있습니다"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "connectorsOnHost": "사람들이 {{host}}의 봇에게 연락할 수 있는 곳입니다.",
       "enableOnHost": "{{host}}에서 봇 활성화",
@@ -1463,19 +1441,14 @@
       "cli": {
         "title": "명령줄",
         "otherTerminals": "다른 터미널의 {{command}}",
-<<<<<<< HEAD
         "skillTitle": "에이전트용 Topo 스킬",
-        "description": "Topo 자체 터미널에는 이미 있습니다."
-=======
-        "skillTitle": "에이전트용 Orca 스킬",
-        "description": "Orca 자체 터미널에는 이미 있습니다.",
+        "description": "Topo 자체 터미널에는 이미 있습니다.",
         "windowsUserPathRegistry": {
           "windowsOnly": "Windows 사용자 PATH 레지스트리는 Windows에서만 사용할 수 있습니다.",
-          "readKeyFailed": "Orca가 Windows 사용자 PATH 레지스트리 키를 읽지 못했습니다.",
+          "readKeyFailed": "Topo가 Windows 사용자 PATH 레지스트리 키를 읽지 못했습니다.",
           "unsupportedFormat": "Windows 사용자 PATH 레지스트리 값이 지원되지 않는 형식입니다.",
-          "readValueFailed": "Orca가 Windows 사용자 PATH 레지스트리 값을 읽지 못했습니다."
+          "readValueFailed": "Topo가 Windows 사용자 PATH 레지스트리 값을 읽지 못했습니다."
         }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "previewTabs": {
         "title": "미리보기 탭",
@@ -1556,13 +1529,8 @@
     "updateDelay": {
       "1b4d825e0e": "업데이트 지연",
       "teamManaged": "팀에서 설정함",
-<<<<<<< HEAD
       "description": "새 버전이 게시된 후 설정한 일수만큼 기다렸다가 Topo에서 업데이트를 제공합니다.",
       "none": "없음",
-=======
-      "description": "새 버전이 게시된 후 설정한 일수만큼 기다렸다가 Orca에서 업데이트를 제공합니다.",
-      "none": "지연 없음",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "skipDelayOnceHint": "지금 이 버전을 확인합니다. 지연 설정은 그대로 유지됩니다.",
       "keywordDelay": "지연",
       "keywordCooldown": "대기",
@@ -4640,11 +4608,7 @@
         "46e08bc5c8": "이 파일에는 저장되지 않은 변경사항이 있습니다.",
         "61ed600d29": "'{{value0}}'에 저장되지 않은 변경사항이 있습니다. 닫기 전에 저장하시겠습니까?",
         "5b2c1a9e44": "에이전트 CLI를 찾지 못했습니다. 하나를 설치하거나 설정에서 기본 에이전트를 선택하세요.",
-<<<<<<< HEAD
         "b7c1f0a934": "원격 호스트에 연결할 수 없으므로 Topo는 해당 호스트에서 작업이 아직 실행 중인지 알 수 없습니다. 그래도 창을 닫으시겠어요?",
-=======
-        "b7c1f0a934": "원격 호스트에 연결할 수 없어 Orca가 해당 호스트에서 작업이 아직 실행 중인지 확인할 수 없습니다. 그래도 창을 닫으시겠습니까?",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         "quitSnapshotSaveFailed": "종료 취소됨: 세션 스냅샷을 저장할 수 없습니다({{value0}}).",
         "reloadSnapshotSaveFailed": "다시 로드가 취소되었습니다: 세션 스냅샷을 저장할 수 없습니다({{value0}})."
       },
@@ -5421,13 +5385,8 @@
             "retrying": "다시 시도 중…",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
             "openNewTerminal": "새 터미널 열기",
-<<<<<<< HEAD
             "ownerUnknown": "Topo가 이 터미널의 소유자를 확인할 수 없습니다.",
             "42b283ecfc": "호스트가 저장된 세션을 확인할 수 없기 때문에 Topo가 이 터미널을 안전하게 다시 연결할 수 없습니다. 토포는 저장된 세션을 변경하지 않고 그대로 두었습니다. 지금 다시 연결을 시도하려면 재시도를 클릭하세요. 그래도 다시 연결할 수 없으면 새 터미널을 엽니다.",
-=======
-            "ownerUnknown": "Orca가 이 터미널의 소유자를 확인할 수 없습니다.",
-            "42b283ecfc": "호스트가 저장된 세션을 확인할 수 없어 Orca가 이 터미널을 안전하게 다시 연결할 수 없습니다. Orca는 저장된 세션을 변경하지 않고 그대로 두었습니다. 지금 다시 연결하려면 다시 시도를 클릭하세요. 그래도 다시 연결할 수 없으면 새 터미널을 여세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "e16012e31e": "이 세션을 소유한 터미널 데몬이 종료되었으므로 세션과 해당 스크롤백을 복구할 수 없습니다. 계속하려면 새 터미널을 여세요.",
             "sessionUnavailable": "Topo가 호스트에서 이 창의 터미널 세션에 다시 연결할 수 없습니다. 계속하려면 새 터미널을 여세요.",
             "sourceRestoring": "이 터미널을 다시 연결하는 중 - 출력이 다시 설정되고 있습니다. 세션이 아직 실행 중입니다.",
@@ -6329,7 +6288,7 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
-            "remoteOwnerNotConfigured": "구성되지 않음",
+            "remoteOwnerNotConfigured": "{{server}}에서 구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
             "claudeUnknownOnHost": "{{server}}에서 Claude 사용량을 가져올 수 없습니다. 그곳에서 로그인하지 않았거나 API 키 결제를 사용 중일 수 있습니다.",
@@ -7574,7 +7533,6 @@
           "removeBatchMixed_other": "Topo에서 <target>워크스페이스 {{count}}개</target>를 제거합니다. Git 워크트리는 git과 디스크에서도 제거됩니다. 폴더 워크스페이스는 Topo 항목만 제거됩니다.",
           "removeBatchGit_one": "워크트리 {{count}}개와 해당 브랜치를 삭제합니다 (병합되지 않은 브랜치는 유지됩니다).",
           "removeBatchGit_other": "워크트리 {{count}}개와 해당 브랜치를 삭제합니다(병합되지 않은 브랜치는 유지됩니다).",
-<<<<<<< HEAD
           "removeWithChildrenFolder_one": "이 워크스페이스와 하위 {{count}}개를 Topo에서 제거합니다. 디스크의 폴더는 유지됩니다.",
           "removeWithChildrenFolder_other": "이 워크스페이스와 하위 {{count}}개를 Topo에서 제거합니다. 디스크의 폴더는 유지됩니다.",
           "removeWithChildrenMixed_one": "이 작업 공간과 하위 {{count}}개를 Topo에서 제거합니다. Git 워크트리와 병합된 브랜치는 디스크에서 삭제되며 폴더 작업 공간은 디스크에 유지됩니다.",
@@ -7583,16 +7541,6 @@
           "removeWithChildrenGit_other": "이 작업 공간과 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
           "deleteSingleWorktreeAndBranch": "이 작업 공간을 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
           "removeSingleFolderFromTopo": "Topo에서 제거합니다. 디스크의 폴더는 유지됩니다."
-=======
-          "removeWithChildrenFolder_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "removeWithChildrenFolder_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "removeWithChildrenMixed_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리와 병합된 브랜치는 디스크에서 삭제되며 폴더 워크스페이스는 디스크에 유지됩니다.",
-          "removeWithChildrenMixed_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리와 병합된 브랜치는 디스크에서 삭제되며 폴더 워크스페이스는 디스크에 유지됩니다.",
-          "removeWithChildrenGit_one": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
-          "removeWithChildrenGit_other": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
-          "removeSingleFolderFromOrca": "Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "deleteSingleWorktreeAndBranch": "이 워크스페이스를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "불러온 경로 표시",
@@ -8630,17 +8578,10 @@
           "sshAlreadyExists": "해당 SSH 호스트는 이미 Topo에 있습니다.",
           "sshConfigPickerLoadFailed": "~/.ssh/config를 읽지 못했습니다.",
           "sshConfigPickerResolveFailed": "해당 SSH 구성 호스트를 확인하지 못했습니다.",
-<<<<<<< HEAD
           "sshConfigPickerRestartRequired": "Topo를 다시 시작하여 SSH 구성 선택기 업데이트 적용을 완료합니다.",
           "sshConfigPickerFilled": "{{value0}}에서 채워졌습니다. 리뷰하고 저장하세요.",
           "sshConfigPickerTitle": "~/.ssh/config에서 선택하세요.",
           "sshConfigPickerImportDescription": "양식을 채울 호스트를 선택하거나 모든 새 호스트를 Topo의 호스트 목록에 추가하세요.",
-=======
-          "sshConfigPickerRestartRequired": "Orca를 다시 시작하여 SSH 구성 선택기 업데이트 적용을 완료합니다.",
-          "sshConfigPickerFilled": "{{value0}}에서 채워졌습니다. 확인 후 저장하세요.",
-          "sshConfigPickerTitle": "~/.ssh/config에서 선택",
-          "sshConfigPickerImportDescription": "양식을 채울 호스트를 선택하거나 모든 새 호스트를 Orca의 호스트 목록에 추가하세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "sshConfigPickerFilter": "호스트 필터링…",
           "sshConfigPickerHostsLabel": "SSH 구성 호스트",
           "sshConfigPickerLoading": "~/.ssh/config를 읽는 중…",
@@ -8648,28 +8589,16 @@
           "sshConfigPickerNoMatch": "일치하는 호스트가 없습니다.",
           "sshConfigPickerEmptyHint": "거기에 호스트 항목을 추가하거나 돌아가서 세부 정보를 수동으로 입력하세요.",
           "sshConfigPickerNoMatchHint": "다른 필터를 사용하거나 돌아가서 수동으로 입력하세요.",
-<<<<<<< HEAD
           "sshConfigPickerMoreResults": "첫 번째 {{value0}} 일치 항목을 표시합니다. 더 많은 정보를 찾으려면 필터 범위를 좁혀보세요.",
           "sshConfigPickerPreviouslyRemoved": "Topo에서 삭제됨",
-=======
-          "sshConfigPickerMoreResults": "일치하는 항목 중 처음 {{value0}}개만 표시됩니다. 더 찾으려면 필터를 좁히세요.",
-          "sshConfigPickerInOrca": "Orca에 있음",
-          "sshConfigPickerPreviouslyRemoved": "Orca에서 삭제됨",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "sshConfigPickerBack": "뒤로",
           "fillFromSshConfig": "~/.ssh/config…에서 채우기",
           "sshConfigPickerAddingAll": "호스트 추가 중…",
           "sshConfigPickerAddAll": "모두 추가 ({{value0}})",
           "sshConfigPickerNoNewHosts": "추가할 새 호스트가 없습니다.",
-<<<<<<< HEAD
           "sshConfigPickerAddAllEmpty": "Topo에 모두 추가",
           "identityFileFromConfigHint": "의도적으로 비워 두기: Topo는 ~/.ssh/config가 {{value0}}을(를) 확인하는 모든 키를 사용합니다. 해당 키만 사용하려면 경로를 입력하세요.",
           "sshConfigPickerRetry": "다시 시도하세요",
-=======
-          "sshConfigPickerAddAllEmpty": "Orca에 모두 추가",
-          "identityFileFromConfigHint": "기본으로 비워 둠: Orca는 ~/.ssh/config에서 {{value0}}에 적용되는 모든 키를 사용합니다. 특정 키만 사용하려면 경로를 입력하세요.",
-          "sshConfigPickerRetry": "다시 시도",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "sshConfigPickerResolving": "읽는 중…",
           "pairingHelpShareComputer": "다른 컴퓨터의 설정 → 원격 Topo 서버 → 이 컴퓨터 공유에서 만드세요.",
           "sshImportSynced_one": "Topo에 호스트 {{count}}개를 추가했습니다.",
@@ -9495,13 +9424,8 @@
           "25350d670f": "custom"
         },
         "ComputerUsePane": {
-<<<<<<< HEAD
           "1735461723": "에이전트가 로컬 데스크톱 앱을 검사하고 작동할 수 있습니다.",
           "93255aaf18": "Topo Computer Use 스킬",
-=======
-          "1735461723": "에이전트가 로컬 데스크톱 앱을 검사하고 조작할 수 있습니다.",
-          "93255aaf18": "Orca Computer Use 스킬",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "45f8e22c2e": "열기",
           "d95d1cfab8": "새로고침",
           "0c29da5805": "준비됨",
@@ -9979,17 +9903,10 @@
           "b5a2ed83ff": "앱스토어",
           "e7a3ae8c4e": "모바일",
           "174f4a3c6d": "휴대폰에서 터미널과 에이전트를 제어하세요.",
-<<<<<<< HEAD
           "682293cadf": "왼쪽 사이드바 상단에 Topo Mobile 버튼을 표시합니다.",
           "d4f2b65f30": "사이드바에 Topo Mobile 바로가기를 표시합니다.",
           "installIntro": "다음 스토어에서 Topo Mobile 설치",
           "installOutro": "하고 아래에서 페어링하세요.",
-=======
-          "682293cadf": "왼쪽 사이드바 상단에 Orca Mobile 버튼을 표시합니다.",
-          "d4f2b65f30": "사이드바에 Orca Mobile 바로가기를 표시합니다.",
-          "installIntro": "Orca Mobile은",
-          "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "androidApkLabel": "Android APK",
           "49089c92b3": "Topo Mobile 버튼 표시"
         },
@@ -12274,11 +12191,7 @@
             "4ada6bfde9": "필터링",
             "fa60d8e4ab": "억제",
             "a4c3b29a3c": "집중된",
-<<<<<<< HEAD
             "7247b97a31": "Topo가 활성 워크트리에 집중할 때 알림을 보내지 마세요.",
-=======
-            "7247b97a31": "Orca에서 활성 워크트리를 보고 있을 때는 알림을 보내지 않습니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "a2ab73b325": "주목",
             "ae0487f8fd": "벨",
             "c638ae989d": "터미널",
@@ -13559,11 +13472,7 @@
           "regenerate": "다시 생성",
           "generate": "QR 코드 생성",
           "refresh": "네트워크 인터페이스 새로고침",
-<<<<<<< HEAD
           "overview": "QR 코드를 생성한 후 Topo Mobile의 Pair Desktop에서 스캔하세요.",
-=======
-          "overview": "QR 코드를 생성한 후 Orca Mobile의 ‘컴퓨터 페어링’에서 스캔하세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "step1Title": "연결 방식",
           "step2Title": "이 컴퓨터의 주소",
           "step2LocalDescription": "휴대폰이 Tailscale 또는 Wi‑Fi를 통해 이 주소에 접근할 수 있어야 합니다.",
@@ -13607,14 +13516,9 @@
           "offlineCount": "{{value0}}개 오프라인",
           "description": "이 클라이언트에서 페어링된 Topo 서버를 확인하고 업데이트합니다.",
           "serverCountOne": "페어링된 서버 1개",
-<<<<<<< HEAD
           "fdd271abf0": "원격 Topo 서버",
-          "newerCount": "이 앱보다 최신인 서버 {{value0}}대"
-=======
-          "fdd271abf0": "원격 Orca 서버",
           "newerCount": "이 앱보다 최신인 서버 {{value0}}대",
           "olderCount": "이 앱보다 오래된 서버 {{value0}}대"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "버전 확인 불가",
@@ -13656,18 +13560,11 @@
           "systemPackageHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Topo는 시스템 패키지나 다른 설치 프로그램으로 설치되어 그 방법으로 업데이트해야 합니다. 설치한 방법대로 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
           "disabledByHostPolicyHelp": "원격 업데이트가 꺼져 있습니다. 이 서버의 관리자가 Topo 업데이트를 비활성화했습니다.",
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
-<<<<<<< HEAD
           "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Topo를 업데이트하세요.",
           "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Topo 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Topo 업데이트”를 선택하세요.",
           "pinnedUpdateUnsupportedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Topo를 수동으로 한 번 업데이트하세요.",
-          "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Topo 업데이트를 비활성화했습니다."
-=======
-          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
-          "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Orca 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Orca 업데이트”를 선택하세요.",
-          "olderThanClient": "이 앱보다 오래된 버전",
-          "pinnedUpdateUnsupportedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 수동으로 한 번 업데이트하세요.",
-          "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Orca 업데이트를 비활성화했습니다."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Topo 업데이트를 비활성화했습니다.",
+          "olderThanClient": "이 앱보다 오래된 버전"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Topo 어디에서든 http(s) 링크를 내장 브라우저에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 항상 시스템 브라우저를 사용합니다.",
@@ -14061,43 +13958,6 @@
           "updateServer": "소스 기본값을 구성하려면 이 서버를 업데이트하세요.",
           "updateServerDefaults": "표시 기본값을 구성하려면 이 서버를 업데이트하세요."
         },
-<<<<<<< HEAD
-=======
-        "orcaAccount": {
-          "connected": "연결됨",
-          "reconnectRequired": "세션이 만료되었습니다. 클라우드 기능을 사용하려면 다시 로그인하세요.",
-          "unavailable": "이 빌드에서는 Orca 로그인을 사용할 수 없습니다.",
-          "signedOut": "로그인하여 아티팩트 및 Orca Relay를 비롯한 클라우드 기능으로 Orca를 확장하세요.",
-          "checking": "계정 상태 확인 중…",
-          "account": "Orca 계정",
-          "signOut": "로그아웃",
-          "signInAgain": "다시 로그인",
-          "signIn": "Orca 로그인",
-          "title": "Orca 계정",
-          "description": "작업을 즉시 공유하고 어디서나 Orca Mobile로 데스크톱에 연결하세요.",
-          "searchDescription": "아티팩트 및 Orca Relay에서 사용하는 계정에 로그인하거나 로그아웃합니다.",
-          "managed": "팀에서 일부 Orca 설정을 관리합니다.",
-          "deviceReportNamedViewers": "{{teams}}의 소유자와 관리자가 이 기기의 보고서를 볼 수 있습니다.",
-          "deviceReportViewers": "팀 소유자와 관리자가 이 기기의 보고서를 볼 수 있습니다.",
-          "reportingDetails": "기기 보고 세부 정보",
-          "reportingDisclosure": "기기 화면에는 Orca 버전, 출시 채널, 기기 이름, 플랫폼, 업데이트 상태, Orca가 설치하지 못한 필수 플러그인, 기기가 마지막으로 보고한 시각이 표시됩니다.",
-          "benefitsTitle": "계정에 포함된 기능",
-          "artifactsTitle": "아티팩트 공유",
-          "artifactsDescription": "HTML 및 Markdown 파일을 게시하고 Orca에서 모든 공유 링크를 관리합니다.",
-          "relayTitle": "Orca Relay",
-          "relayDescription": "셀룰러 또는 모든 Wi-Fi 네트워크를 통해 Orca Mobile을 이 데스크톱에 연결합니다.",
-          "skillsTitle": "스킬 공유",
-          "skillsDescription": "단일 스킬 또는 전체 세트를 공개 목록에 표시되지 않는 링크로 공유하고 사용하는 모든 기기에 설치하세요.",
-          "keywordAccount": "계정",
-          "keywordLogin": "로그인",
-          "keywordLogout": "로그아웃",
-          "keywordSignIn": "로그인",
-          "keywordSignOut": "로그아웃",
-          "keywordRelay": "릴레이",
-          "keywordCloud": "클라우드",
-          "mdmManaged": "조직 정책에 따라 이 기기에서 로그인해야 합니다."
-        },
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         "automations": {
           "title": "자동화",
           "description": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
@@ -14161,13 +14021,8 @@
           "permissionDenied": "마이크 접근이 차단되었습니다. 시스템 설정에서 이를 부여한 후 다시 시도하세요."
         },
         "TerminalTccAttributionNotice": {
-<<<<<<< HEAD
           "body": "터미널 데몬은 더 이상 존재하지 않는 Topo 설치에 의해 시작되었으므로 macOS는 해당 명령을 Topo에 귀속시킬 수 없습니다. 접근성 및 자동화 부여는 자동으로 무시됩니다(osascript는 오류 -25211로 실패함). 데몬을 다시 시작하면 이 문제가 해결됩니다. 실행 중인 터미널 세션이 닫힙니다.",
           "title": "macOS 권한 부여가 터미널에 도달하지 않습니다.",
-=======
-          "body": "터미널 데몬이 더 이상 존재하지 않는 Orca 설치에서 시작되어 macOS가 해당 명령을 Orca에 귀속시킬 수 없습니다. 접근성 및 자동화 권한이 알림 없이 무시됩니다(osascript 오류 -25211). 데몬을 다시 시작하면 이 문제가 해결되지만, 실행 중인 터미널 세션은 닫힙니다.",
-          "title": "macOS 권한 허용이 터미널에 적용되지 않습니다",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "63b8513f1e": "세션 관리 열기"
         },
         "artifacts": {
@@ -14219,13 +14074,8 @@
           "copyDescription": "링크가 있는 사람은 누구나 로그인하지 않고 전체 또는 선택한 스킬을 살펴보고 설치할 수 있습니다.",
           "manageTitle": "링크 관리 또는 무효화",
           "manageDescription": "링크를 무효화하면 이후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다.",
-<<<<<<< HEAD
           "linkTitle": "미등록 스킬 링크",
           "linkDescription": "공유 번들은 Topo에서 검색하거나 나열할 수 없습니다. 링크는 자격 증명이므로 신뢰하는 사람에게만 보내세요.",
-=======
-          "linkTitle": "공개 목록에 표시되지 않는 스킬 링크",
-          "linkDescription": "공유 번들은 Orca에서 검색하거나 나열할 수 없습니다. 링크는 자격 증명이므로 신뢰하는 사람에게만 보내세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "signInTitle": "스킬을 공유하려면 로그인하세요.",
           "signInWebDescription": "게시 및 링크 관리는 Topo 데스크톱 앱에서 사용할 수 있습니다.",
           "signInDescription": "Topo 계정을 사용하여 번들을 게시하고 해당 링크를 관리하세요. 수신자에게는 계정이 필요하지 않습니다.",
@@ -17209,15 +17059,9 @@
         "OnboardingFlow": {
           "1b5e182e9f": "Topo에 오신 것을 환영합니다",
           "adaa0aa627": "온보딩 단계 {{value0}}: {{value1}}로 이동",
-<<<<<<< HEAD
           "a249f81538": "Topo",
           "277ba45540": "Topo 온보딩",
           "97c42cda00": "GitHub CLI를 설치하여 다음을 수행합니다.",
-=======
-          "a249f81538": "Orca",
-          "277ba45540": "Orca 온보딩",
-          "97c42cda00": "GitHub CLI를 설치하면 다음 기능을 사용할 수 있습니다:",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           "ae3b00ca82": "GitHub 작업 설정",
           "ff92d15436": "에이전트 작업이 완료되거나 도움이 필요할 때 Topo가 알려 드립니다.",
           "b054332836": "알림 설정",
@@ -19212,17 +19056,10 @@
             "copyFailed": "크래시 보고서 세부 정보를 복사하지 못했습니다."
           },
           "CrashReportDialogSurface": {
-<<<<<<< HEAD
             "reportTitle": "충돌 보고",
             "uiErrorTitle": "Topo에서 복구 가능한 UI 오류가 발생했습니다",
             "closedTitle": "Topo가 예기치 않게 종료되었습니다",
             "reportDescription": "개인정보를 보호하는 충돌 보고서를 보냅니다. 가능한 경우 민감한 정보를 제거한 최근 진단 로그가 포함됩니다.",
-=======
-            "reportTitle": "크래시 신고",
-            "uiErrorTitle": "Orca에서 복구 가능한 UI 오류가 발생했습니다",
-            "closedTitle": "Orca가 예기치 않게 종료되었습니다",
-            "reportDescription": "개인정보를 보호하는 크래시 보고서를 보냅니다. 가능한 경우 민감한 정보를 제거한 최근 진단 로그가 포함됩니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "uiErrorDescription": "개인정보를 보호하는 진단 보고서를 보내 실패한 UI 영역을 파악하는 데 도움을 주세요.",
             "reportNotesPlaceholder": "선택 사항: 무슨 일이 있었나요?",
             "uiErrorNotesPlaceholder": "선택 사항: 이 UI 오류가 발생하기 전에 무엇을 하고 있었나요?",
@@ -21034,13 +20871,8 @@
         "6e3f1a9c5b": "Topo 릴레이",
         "4b7d2e8f1a": "Topo Mobile을 셀룰러 또는 모든 Wi-Fi를 통해 이 데스크톱에 연결하세요.",
         "9a4c6b2d7e": "스킬 공유",
-<<<<<<< HEAD
         "3d8e5f1b9c": "비공개 링크로 스킬을 공유하고 사용하는 모든 컴퓨터에 설치하세요.",
         "c5b3e8a17d": "Topo에 로그인"
-=======
-        "3d8e5f1b9c": "공개 목록에 표시되지 않는 링크로 스킬을 공유하고 사용하는 모든 컴퓨터에 설치하세요.",
-        "c5b3e8a17d": "Orca에 로그인"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "web": {
         "preloadApi": {
@@ -21226,11 +21058,7 @@
         "trust-repository": "프로젝트 신뢰",
         "let-agents-ask": "에이전트가 묻도록 하기",
         "setting-title": "에이전트 폴더 신뢰",
-<<<<<<< HEAD
         "setting-description": "이 저장소의 워크트리에서 Topo가 시작한 에이전트가 \"Do you trust this folder?\" 확인을 건너뛰고 프로젝트의 에이전트 설정과 훅을 바로 불러올지 정합니다.",
-=======
-        "setting-description": "이 프로젝트의 워크스페이스에서 Orca가 시작한 에이전트가 \"Do you trust this folder?\" 확인을 건너뛰고 프로젝트의 에이전트 설정과 훅을 바로 불러올지 정합니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         "setting-global-off": "에이전트 설정에서 폴더 신뢰가 꺼져 있으므로 에이전트가 항상 확인을 요청합니다.",
         "keyword-trust": "신뢰",
         "keyword-hooks": "훅"
@@ -21417,12 +21245,8 @@
         "continueRebaseNeedsNewerHost": "리베이스를 계속하려면 이 호스트에 최신 Topo가 필요합니다. 해당 호스트에서 Topo를 업데이트하세요."
       },
       "runtimeGitWorkingTreeClient": {
-<<<<<<< HEAD
-        "resolveConflictNeedsNewerHost": "충돌을 해결하려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. 해당 호스트의 Topo를 업데이트하세요."
-=======
-        "discardStagedNeedsNewerHost": "스테이징된 변경 사항을 안전하게 버리려면 이 호스트에 더 최신 버전의 Orca가 필요합니다. Orca를 업데이트하거나 언스테이징을 사용해 변경 사항을 검토한 후 버리세요.",
-        "resolveConflictNeedsNewerHost": "충돌을 해결하려면 이 호스트에 더 최신 버전의 Orca가 필요합니다. 해당 호스트의 Orca를 업데이트하세요."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        "resolveConflictNeedsNewerHost": "충돌을 해결하려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. 해당 호스트의 Topo를 업데이트하세요.",
+        "discardStagedNeedsNewerHost": "스테이징된 변경 사항을 안전하게 버리려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. Topo를 업데이트하거나 언스테이징을 사용해 변경 사항을 검토한 후 버리세요."
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Bitbucket 자격 증명을 원격 Topo 서버에 저장하려면 해당 서버를 업데이트하세요."
@@ -23202,17 +23026,10 @@
       },
       "openedPullRequests": {
         "one": "{{name}} 열림",
-<<<<<<< HEAD
         "hide": "열린 풀 리퀘스트 표시 안 함",
         "hidden": "Topo에서 더 이상 열린 풀 리퀘스트를 표시하지 않습니다",
         "many_one": "풀 리퀘스트 {{count}}개 열림",
         "many_other": "풀 리퀘스트 {{count}}개 열림"
-=======
-        "hide": "열린 PR 표시 안 함",
-        "hidden": "Orca에서 더 이상 열린 PR을 표시하지 않습니다",
-        "many_one": "PR {{count}}개 열림",
-        "many_other": "PR {{count}}개 열림"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "splitRight": "오른쪽으로 분할",
       "splitDown": "아래로 분할",
@@ -24771,13 +24588,8 @@
         "credentials": {
           "dialog": {
             "createToken": "만들기",
-<<<<<<< HEAD
             "environmentManagedLine": "TOPO_BITBUCKET_* 환경 변수로 설정되어 있습니다. 여기에 저장하려면 해제하세요.",
             "accessTokenNeeds": "풀 리퀘스트 읽기 권한이 필요합니다.",
-=======
-            "environmentManagedLine": "ORCA_BITBUCKET_* 환경 변수로 설정되어 있습니다. 여기에 저장하려면 해제하세요.",
-            "accessTokenNeeds": "PR 읽기 권한이 필요합니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "atlassianEmail": "Atlassian 이메일",
             "requiredScopes": "필요한 범위",
             "apiBaseUrl": "API 기본 URL",
@@ -26517,15 +26329,11 @@
     "moreMatchesAvailable": "더 많은 일치 항목을 사용할 수 있습니다. 검색 결과를 좁히려면 검색을 구체화하세요.",
     "recentValidationFailed": "최근 파일을 확인할 수 없습니다: {{error}}",
     "installRipgrepOnRemote": "gitignore 규칙을 반영한 파일 목록을 빠르게 표시하려면 원격 호스트에 <code>ripgrep</code>을 설치하세요:",
-<<<<<<< HEAD
-    "scanTooLarge": "Quick Open 스캔 범위가 너무 큽니다({{reason}})."
-=======
     "scanTooLarge": "Quick Open 스캔 범위가 너무 큽니다({{reason}}).",
     "goToFileOrSymbolPlaceholder": "파일로 이동 (또는 #기호)...",
     "workspaceSymbolsPrompt": "워크스페이스에서 기호를 검색하려면 # 뒤에 2자 이상 입력하세요.",
     "workspaceSymbolsLoading": "기호 검색 중...",
     "workspaceSymbolsEmpty": "일치하는 기호가 없습니다."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   },
   "checksPanel": {
     "commentsUnavailable": "댓글을 불러오지 못했습니다.",
@@ -27468,38 +27276,22 @@
     "sessionSaveFailure": {
       "title": "터미널 세션을 저장할 수 없습니다",
       "capacity": "이 터미널을 저장하는 기기가 전체 스토리지 또는 초과된 스토리지 할당량을 보고했습니다. 해당 기기의 여유 공간을 확보한 다음 다시 시도하세요.",
-<<<<<<< HEAD
       "unknown": "TOPO는 터미널 상태를 저장할 수 없습니다. 다시 시도하세요. 이 문제가 계속되면 원인을 파악할 수 있도록 지원팀과 TOPO 로그를 공유하세요."
     },
     "codexTerminalServerIsolationNotice": {
       "title": "TOPO는 이제 공유 서버 없이 CODEX를 실행합니다",
-=======
-      "unknown": "Orca가 터미널 상태를 저장할 수 없습니다. 다시 시도하세요. 이 문제가 계속되면 원인을 파악할 수 있도록 지원팀에 Orca 로그를 공유하세요."
-    },
-    "codexTerminalServerIsolationNotice": {
-      "title": "Orca가 이제 공유 서버 없이 Codex를 실행합니다",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "description": "이를 통해 에이전트 상태를 더욱 안정적으로 유지할 수 있습니다. 설정에서 다시 켤 수 있습니다.",
       "openSettings": "설정 열기 "
     },
     "codexSharedSettingsNotice": {
-<<<<<<< HEAD
       "title": "Topo의 Codex는 이제 ~/.codex를 사용합니다",
       "description": "Codex는 폴더를 신뢰하거나 명령을 승인하도록 다시 요청할 수 있습니다. TOPO에서만 추가한 MCP 서버를 다시 추가합니다.",
-=======
-      "title": "Orca의 Codex는 이제 ~/.codex를 사용합니다",
-      "description": "Codex가 폴더를 신뢰하거나 명령을 승인하도록 다시 요청할 수 있습니다. Orca에서만 추가한 MCP 서버는 다시 추가하세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "dismiss": "닫기"
     },
     "codexSharedServerBanner": {
       "title": "이 Codex는 다른 Codex 탭과 서버를 공유합니다",
       "body": "세션이 예기치 않게 종료될 수 있으며 에이전트 상태가 잘못되었을 수 있습니다.",
-<<<<<<< HEAD
       "openedBeforeUpdateBody": "이 터미널은 TOPO가 각 Codex에게 자체 서버를 제공하기 전에 열렸습니다.",
-=======
-      "openedBeforeUpdateBody": "이 터미널은 Orca가 각 Codex에 자체 서버를 제공하기 전에 열렸습니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "oldTerminalDialogTitle": "이 Codex가 서버를 공유하는 이유",
       "oldTerminalDialogRisk": "서버를 공유하는 Codex 세션은 함께 종료될 수 있으며 에이전트 상태가 잘못될 수 있습니다.",
       "oldTerminalDialogCause": "이전 터미널은 여전히 Codex 서버를 공유합니다. 새 터미널을 열어 별도의 서버에서 Codex를 실행합니다.",
@@ -28577,12 +28369,8 @@
       "botItemNext": "다음 항목",
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
-<<<<<<< HEAD
-      "editorNavigateForward": "앞으로 이동"
-=======
       "editorNavigateForward": "앞으로 이동",
       "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     },
     "group": {
       "global": "글로벌",
@@ -29158,11 +28946,7 @@
       "action": "복구",
       "running": "복구 중…",
       "startFirst": "WSL 호스트를 시작한 후 ‘복구’를 다시 선택하세요.",
-<<<<<<< HEAD
       "confirm": "복구하면 이동 전에 이 워크트리들의 링크가 Linux 경로를 가리키도록 바뀝니다. 프로젝트를 {{distro}} 호스트로 옮기기 전까지 Git for Windows과 이 컴퓨터의 Topo에서는 이 워크트리를 사용할 수 없습니다. 나중에 Git for Windows이 해당 기록을 정리하면서 삭제할 수 있습니다. 지금 삭제되는 것은 없습니다.",
-=======
-      "confirm": "복구하면 이동 전에 이 워크트리들의 링크가 Linux 경로를 가리키도록 바뀝니다. 프로젝트를 {{distro}} 호스트로 옮기기 전까지 Git for Windows와 이 컴퓨터의 Orca에서는 이 워크트리를 사용할 수 없습니다. 나중에 Git for Windows가 해당 기록을 정리하면서 삭제할 수 있습니다. 지금 삭제되는 것은 없습니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "confirmAction": "이동을 위해 복구",
       "gitTooOld": "{{distro}}의 Git을 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
       "windowsGitTooOld": "Git for Windows를 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
@@ -29304,13 +29088,8 @@
       "other": "이동할 수 없습니다.",
       "windowsGitWorktrees": "Git for Windows가 이 프로젝트의 일부 워크트리를 등록했으며 WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. ‘복구’를 선택하면 워크트리가 Linux 경로를 가리키도록 바뀝니다. 복구할 수 없는 워크트리의 이름이 표시됩니다.",
       "windowsGitDir": "Git 폴더가 Windows 경로로 연결되어 있어 WSL 호스트의 Git이 이 경로를 따라갈 수 없습니다. Git for Windows가 설정한 워크트리 또는 별도의 Git 폴더에 대한 링크입니다. 워크트리라면 WSL에서 원래 프로젝트로 이동한 뒤 해당 워크트리 폴더를 인수로 지정해 git worktree repair를 실행하세요. 별도의 Git 폴더라면 .git 파일 안의 경로를 Linux 경로로 바꾸세요. 그런 다음 다시 확인하세요.",
-<<<<<<< HEAD
       "gitUnreadable": "Topo가 제때 Git 정보를 읽어 확인할 수 없어 이 컴퓨터에 그대로 둡니다. 잠시 후 다시 확인하세요.",
       "mappedDriveUnverifiable": "Topo가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 File Explorer에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요."
-=======
-      "gitUnreadable": "Orca가 제때 Git 정보를 읽어 확인할 수 없어 이 컴퓨터에 그대로 둡니다. 잠시 후 다시 확인하세요.",
-      "mappedDriveUnverifiable": "Orca가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 파일 탐색기에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     },
     "reloadToast": {
       "title": "이동을 완료하려면 다시 로드하세요"
@@ -29383,15 +29162,9 @@
     },
     "offline": {
       "title": "오프라인: {{distro}}에서 Windows로 연 프로젝트",
-<<<<<<< HEAD
       "why": "Topo는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{distro}} 호스트로 옮기거나 Topo에서 제거하세요. 파일은 그대로 남아 있습니다.",
       "folderWhy": "Topo는 더 이상 Windows에서 WSL 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 작업 공간을 {{distro}} 호스트로 옮기거나 Topo에서 제거하세요. 파일은 그대로 남아 있습니다.",
       "wsl1": "{{distro}}는 WSL 1을 사용하므로 Topo 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 프로젝트를 해당 호스트로 옮기거나 Topo에서 제거하세요.",
-=======
-      "why": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
-      "folderWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 워크스페이스를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
-      "wsl1": "{{distro}}는 WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 프로젝트를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "copyCommand": "{{command}} 복사",
       "move": "{{distro}} 호스트로 이동…",
       "remove": "Topo에서 제거…",
@@ -29448,14 +29221,9 @@
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Topo가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
-<<<<<<< HEAD
       "botPaused": "{{bot}}이(가) 일시 중지되어 Topo가 이 실행을 건너뛰었습니다.",
       "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Topo가 이 실행을 건너뛰었습니다.",
-=======
-      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
-      "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
       "sessionBusy": "세션 사용 중",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
@@ -30983,13 +30751,8 @@
       "colorSlate": "슬레이트색",
       "colorGraphite": "흑연색",
       "colorInk": "잉크색",
-<<<<<<< HEAD
       "computer": "컴퓨터",
       "computerAccountHint": "Topo에 {{account}}(으)로 로그인한 상태에서 봇이 실행되는 위치입니다.",
-=======
-      "computer": "호스트",
-      "computerAccountHint": "Orca에 {{account}}(으)로 로그인한 상태에서 봇이 실행되는 위치입니다.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "useChatDefaults": "채팅 기본값 사용",
       "chatDefault": "채팅 기본값",
       "usingChatDefault": "채팅 기본값을 사용합니다. 백그라운드 실행에는 에이전트 설정이 적용됩니다.",
@@ -34295,76 +34058,6 @@
       "detail": "완료하려면 Topo를 다시 여세요.",
       "switchedTitle": "프로필 전환됨",
       "movedTitle": "프로젝트 이동됨"
-<<<<<<< HEAD
-=======
-    },
-    "auth": {
-      "errors": {
-        "differentAccount": "저장된 로그인 정보가 다른 Orca 계정에 속합니다. 다시 로그인하세요."
-      }
-    },
-    "session": {
-      "errors": {
-        "unsupportedFormat": "지원되지 않는 세션 형식입니다.",
-        "savedByHeadlessServer": "이 Orca 계정 로그인은 Orca 헤드리스 서버에서 저장되었습니다. 여기에서 다시 로그인하세요.",
-        "savedByDesktopApp": "이 Orca 계정 로그인은 Orca 앱에서 저장되었습니다. 이 서버에서 다시 로그인하세요.",
-        "osEncryptionUnavailable": "OS 기반 암호화를 사용할 수 없습니다.",
-        "invalidSavedSession": "저장된 세션이 유효하지 않습니다.",
-        "unsafeFormat": "안전하지 않은 세션 형식입니다.",
-        "readFailed": "저장된 Orca 계정 세션을 읽을 수 없습니다. 읽기에 실패했습니다.",
-        "decryptFailed": "저장된 Orca 계정 세션을 복호화할 수 없습니다."
-      }
-    }
-  },
-  "auth": {
-    "callback": {
-      "couldNotSignIn": "로그인할 수 없습니다",
-      "returnAndTryAgain": "Orca로 돌아가서 다시 시도하세요.",
-      "closeTabReturnOrca": "이 탭을 닫고 Orca로 돌아가셔도 됩니다.",
-      "nothingToFinish": "여기서 완료할 작업이 없습니다. Orca로 돌아가세요.",
-      "notForThisOrca": "이 로그인은 현재 Orca용이 아닙니다. Orca로 돌아가서 다시 시도하세요.",
-      "stoppedWaiting": "Orca가 이 로그인 대기를 중단했습니다. 다시 로그인하려면 Orca로 돌아가세요.",
-      "alreadyReturned": "이 로그인은 이미 완료되어 반환되었습니다. Orca로 돌아가세요.",
-      "htmlLang": "ko",
-      "closeTabReturnApp": "이 탭을 닫고 앱으로 돌아가셔도 됩니다.",
-      "orcaCancelled": "Orca 로그인이 취소되었습니다",
-      "orcaFailed": "Orca 로그인을 완료하지 못했습니다",
-      "tryAgainWithError": "Orca로 돌아가서 다시 시도하세요. ({{error}})",
-      "invalidOrcaResponse": "유효하지 않은 Orca 로그인 응답입니다.",
-      "orcaCancelledMessage": "Orca 로그인이 취소되었습니다.",
-      "orcaFailedTryAgain": "Orca 로그인에 실패했습니다. Orca로 돌아가서 다시 시도하세요.",
-      "checkInOrca": "로그인이 완료되었는지 확인하려면 Orca로 돌아가세요.",
-      "finishingInOrca": "Orca에서 완료 중"
-    }
-  },
-  "connectors": {
-    "callback": {
-      "signedInToSource": "{{source}}에 로그인됨"
-    }
-  },
-  "crashReporting": {
-    "errors": {
-      "diagnosticsTooLargeToCopy": "크래시 진단 데이터가 너무 커서 안전하게 복사할 수 없습니다.",
-      "submissionInProgress": "크래시 보고서 제출이 이미 진행 중입니다."
-    }
-  },
-  "web": {
-    "runtime": {
-      "pairServerFirst": "먼저 이 웹 클라이언트를 Orca 서버와 페어링하세요."
-    }
-  },
-  "pullRequestTab": {
-    "openAction": "PR 열기",
-    "title": "PR"
-  },
-  "relayedWsl": {
-    "errors": {
-      "computerDisconnected": "이 WSL 호스트가 실행 중인 컴퓨터의 연결이 끊어졌습니다.",
-      "computerNeedsUpdate": "여기에서 열려면 이 WSL 호스트가 실행 중인 컴퓨터의 Orca를 업데이트해야 합니다.",
-      "computerNotConnected": "이 WSL 호스트가 실행 중인 컴퓨터가 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.",
-      "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
-      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     }
   }
 }

@@ -260,14 +260,8 @@ async function readPluginGitCommitOnce<T>(
   }
 }
 
-<<<<<<< HEAD
-/** A server refusing a blob fetch by id or by size; Git's English wording, like Topo's other Git classifiers. */
-const BLOB_FETCH_REFUSAL =
-  /Server does not allow request for unadvertised object|upload-pack: not our ref|filter '[^']*' not supported|did not send all necessary objects/
-=======
-/** A server refusing a partial-clone filter; Git's English wording, like Orca's other Git classifiers. */
+/** A server refusing a partial-clone filter; Git's English wording, like Topo's other Git classifiers. */
 const FILTER_REFUSAL = /filter '[^']*' not supported|did not send all necessary objects/
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 /** A server refusing a blob fetch by id or by size: wants by blob id are refused like unadvertised refs. */
 const BLOB_FETCH_REFUSAL = new RegExp(

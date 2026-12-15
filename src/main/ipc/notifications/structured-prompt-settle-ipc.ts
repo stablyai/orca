@@ -1,11 +1,11 @@
 import { ipcMain } from 'electron'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import { isAttentionCursor } from '../../../shared/agent-session/view/agent-session-attention'
 import { isAgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 
 export function registerStructuredPromptSettleHandlers(
-  runtime: OrcaRuntimeService | undefined,
+  runtime: TopoRuntimeService | undefined,
   retireViewedPrompts: (paneKey: string) => void
 ): void {
   // A cleared remote prompt must also retire alerts forwarded to this desktop's phones.

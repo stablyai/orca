@@ -1048,14 +1048,14 @@ jobs:
           Copy-Item -Path (Join-Path $unpackedDir 'win-unpacked') -Destination 'dist\win-unpacked' -Recurse -Force
           Copy-Item -LiteralPath (Join-Path $unpackedDir 'inner-signing-list.txt') -Destination 'inner-signing-list.txt' -Force
 
-      # Pre-spend template verification: run both verifyPackagedOrcadTemplate and --reseal-signed
+      # Pre-spend template verification: run both verifyPackagedTopodTemplate and --reseal-signed
       # from source-tree on a disposable copy BEFORE Request 1 so any template/inventory mismatch
       # fails with zero SignPath quota spent.
-      - name: Pre-spend verify and dry-reseal orcad template using source-tree tooling
+      - name: Pre-spend verify and dry-reseal topod template using source-tree tooling
         shell: pwsh
         working-directory: source-tree
         env:
-          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          TOPO_REQUIRE_TOPOD_TEMPLATE: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $checkDir = Join-Path $env:RUNNER_TEMP 'pre-spend-reseal-check'
@@ -1069,12 +1069,12 @@ jobs:
 
             $env:PRE_SPEND_RESOURCES_DIR = Join-Path $tmpAppDir 'resources'
             node -e '
-              const { verifyPackagedOrcadTemplate } = require("./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs");
-              verifyPackagedOrcadTemplate(process.env.PRE_SPEND_RESOURCES_DIR);
+              const { verifyPackagedTopodTemplate } = require("./config/scripts/topod-distribution/template/verify-packaged-topod-template.cjs");
+              verifyPackagedTopodTemplate(process.env.PRE_SPEND_RESOURCES_DIR);
             '
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-            node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed $tmpAppDir $tmpListFile
+            node config/scripts/topod-distribution/template/packaged-topod-template.cjs --reseal-signed $tmpAppDir $tmpListFile
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Write-Host 'Pre-spend source-tree template verification and dry-reseal passed before Request 1.'
           } finally {
@@ -1361,23 +1361,18 @@ jobs:
             throw "Signed inner artifact did not round-trip cleanly ($($failures.Count) failures)."
           }
 
-<<<<<<< HEAD
       # Recompute template checksums over the signed bytes, then verify the template as release-cut does.
-      - name: Reseal the topod template over its signed binaries
-        run: node config/scripts/topod-distribution/template/packaged-topod-template.cjs --reseal-signed dist/win-unpacked inner-signing-list.txt
-=======
-      - name: Reseal the orcad template over its signed binaries (source-tree tooling)
+      - name: Reseal the topod template over its signed binaries (source-tree tooling)
         shell: pwsh
         working-directory: source-tree
         env:
-          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          TOPO_REQUIRE_TOPOD_TEMPLATE: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:GITHUB_WORKSPACE 'dist\win-unpacked'
           $listFile = Join-Path $env:GITHUB_WORKSPACE 'inner-signing-list.txt'
-          node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed $appDir $listFile
+          node config/scripts/topod-distribution/template/packaged-topod-template.cjs --reseal-signed $appDir $listFile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
       - name: Restore signed uninstaller for the installer rebuild
         shell: pwsh
@@ -1405,24 +1400,15 @@ jobs:
           }
           $signedDir = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\signed'
           New-Item -ItemType Directory -Force -Path $signedDir | Out-Null
-<<<<<<< HEAD
           Copy-Item -LiteralPath $signed.FullName -Destination (Join-Path $signedDir 'topo-uninstaller.exe') -Force
-          Write-Host ("{0,-14} uninstaller  <{1}>" -f $signature.Status, $signature.SignerCertificate.Subject)
-=======
-          Copy-Item -LiteralPath $signed.FullName -Destination (Join-Path $signedDir 'orca-uninstaller.exe') -Force
           Write-Host ("{0,-14} uninstaller  <{1}>" -f $signature.Status, $subject)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
       - name: Build NSIS installer from signed unpacked app (source-tree tooling)
         shell: pwsh
         working-directory: source-tree
         env:
-<<<<<<< HEAD
+          TOPO_REQUIRE_TOPOD_TEMPLATE: '1'
           TOPO_WIN_UNINSTALLER_SIGNED_PATH: ${{ runner.temp }}\uninstaller-signing\signed\topo-uninstaller.exe
-=======
-          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
-          ORCA_WIN_UNINSTALLER_SIGNED_PATH: ${{ runner.temp }}\uninstaller-signing\signed\orca-uninstaller.exe
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           # Always pass built_version so prepackaged rebuild matches the built ref even when version-override is blank;
           # keep explicit e2etest branding conditional on version-override.
           TOPO_LOCAL_BUILD_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
@@ -1462,19 +1448,14 @@ jobs:
 
           pnpm exec electron-builder --config $ebConfig --win --publish never --prepackaged "$env:GITHUB_WORKSPACE\dist\win-unpacked"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-<<<<<<< HEAD
-          if (-not (Test-Path 'dist/topo-windows-setup.exe')) {
-            throw 'electron-builder --prepackaged did not produce dist/topo-windows-setup.exe'
-=======
           $wsDist = Join-Path $env:GITHUB_WORKSPACE 'dist'
           New-Item -ItemType Directory -Force -Path $wsDist | Out-Null
-          foreach ($artifact in @('orca-windows-setup.exe', 'orca-windows-setup.exe.blockmap', 'latest.yml')) {
+          foreach ($artifact in @('topo-windows-setup.exe', 'topo-windows-setup.exe.blockmap', 'latest.yml')) {
             $src = Join-Path 'dist' $artifact
             if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
               throw "electron-builder --prepackaged (source-tree) did not produce $src"
             }
             Copy-Item -LiteralPath $src -Destination (Join-Path $wsDist $artifact) -Force
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           }
 
       - name: Verify rebuilt unsigned installer metadata and payload statically before second submission
@@ -1787,14 +1768,9 @@ jobs:
           if ($null -eq $signedInstaller) {
             throw 'Signed Windows installer was not returned by SignPath.'
           }
-<<<<<<< HEAD
           Copy-Item -Path $signedInstaller.FullName -Destination 'dist/topo-windows-setup.exe' -Force
-          node config/scripts/desktop-distribution/windows/generate-windows-blockmap.mjs 'dist/topo-windows-setup.exe' 'dist/topo-windows-setup.exe.blockmap'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-=======
-          Copy-Item -Path $signedInstaller.FullName -Destination 'dist/orca-windows-setup.exe' -Force
-          $wsExe = (Resolve-Path 'dist/orca-windows-setup.exe').Path
-          $wsBlockmap = Join-Path (Resolve-Path 'dist').Path 'orca-windows-setup.exe.blockmap'
+          $wsExe = (Resolve-Path 'dist/topo-windows-setup.exe').Path
+          $wsBlockmap = Join-Path (Resolve-Path 'dist').Path 'topo-windows-setup.exe.blockmap'
           Push-Location 'source-tree'
           try {
             node config/scripts/desktop-distribution/windows/generate-windows-blockmap.mjs $wsExe $wsBlockmap
@@ -1802,7 +1778,6 @@ jobs:
           } finally {
             Pop-Location
           }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
           $installer = Get-Item 'dist/topo-windows-setup.exe'
           $blockmap = Get-Item 'dist/topo-windows-setup.exe.blockmap'

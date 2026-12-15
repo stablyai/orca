@@ -28,8 +28,8 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
 const SHARED = 'shared-bot-share-1'
 const PAIRED = 'paired-1'
 const UPLOAD = '0b9f7a52-1c5e-4d0a-9a43-5f1f6f0c2d11'
-const STORE = `/o/orca/agent-session-attachments/${UPLOAD}`
-const STORED = `${STORE}/orca-paste-1765500000000-${UPLOAD}.png`
+const STORE = `/o/topo/agent-session-attachments/${UPLOAD}`
+const STORED = `${STORE}/topo-paste-1765500000000-${UPLOAD}.png`
 const readLocalFile = vi.fn()
 let sharing: Awaited<ReturnType<typeof offerTeamSharing>> | null = null
 let target: RuntimeClientTarget = { kind: 'environment', environmentId: SHARED }
@@ -156,7 +156,7 @@ it.each([
   ['with # ? and % in its name', `${STORE}/a #1? 100%.png`, `${STORE}/a #1? 100%.png`],
   [
     'on a Windows host',
-    `C:\\Users\\u\\orca\\agent-session-attachments\\${UPLOAD}\\a.png`,
+    `C:\\Users\\u\\topo\\agent-session-attachments\\${UPLOAD}\\a.png`,
     expect.stringMatching(new RegExp(`agent-session-attachments.${UPLOAD}.a\\.png$`))
   ]
 ])('reads a stored image %s from the host', async (_name, path, expected) => {

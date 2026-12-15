@@ -5,13 +5,8 @@ import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type { BotAgent } from '../../shared/bot-types'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
-<<<<<<< HEAD
-import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
-import type { TopoRuntimeService } from '../runtime/topo-runtime'
-=======
 import { fenceQuotedText, inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import type { TopoRuntimeService } from '../runtime/topo-runtime'
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { BOT_TOPO_CLI } from './bot-preamble'

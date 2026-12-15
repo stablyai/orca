@@ -1,17 +1,10 @@
 // Whom a bot chat's turns are for, from Topo's acting-for record: the one place that decides what of
 // the owner's a turn hears, and who it is told is asking.
-<<<<<<< HEAD
 import { isTopoSessionId } from '../../shared/agent-session/identity/topo-session-address'
-import { actsForOwner, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { inlineUntrusted } from '../../shared/quoted-text-fence'
-import { canonicalTopoSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-topo-session-id'
-=======
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import type { BotAgent } from '../../shared/bot-types'
 import { actsForOwner, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
-import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import { canonicalTopoSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-topo-session-id'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
@@ -63,11 +56,7 @@ export function botTurnAskerLine(
   const chatLine = audience.kind === 'teammates' ? teammatesLine(audience.people, agent) : null
   if (typist === 'owner') {
     return audience.kind === 'teammates'
-<<<<<<< HEAD
-      ? `[Topo: this message is from your owner, in ${quotedNames(audience.people)}'s chat.]`
-=======
-      ? `[Orca: this message is from your owner, in ${quotedNames(audience.people, agent)}'s chat.]`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      ? `[Topo: this message is from your owner, in ${quotedNames(audience.people, agent)}'s chat.]`
       : chatLine
   }
   const teammate = typist ? teammateOf(typist) : null
@@ -76,11 +65,7 @@ export function botTurnAskerLine(
     audience.people.length === 1 &&
     audience.people[0]!.accountId === teammate?.accountId
   return teammate && !chatIsTheirs
-<<<<<<< HEAD
-    ? `[Topo: this message is from ${quotedNames([teammate])}, a teammate your owner shared you with, not your owner.]`
-=======
-    ? `[Orca: this message is from ${quotedNames([teammate], agent)}, a teammate your owner shared you with, not your owner.]`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+    ? `[Topo: this message is from ${quotedNames([teammate], agent)}, a teammate your owner shared you with, not your owner.]`
     : chatLine
 }
 

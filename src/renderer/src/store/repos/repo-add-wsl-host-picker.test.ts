@@ -45,7 +45,7 @@ vi.mock('sonner', async (importOriginal) => {
 
 import { useAppStore } from '@/store'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../../shared/topo-profiles/constants'
 import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const WSL_ENV = 'wsl-env'
@@ -78,7 +78,7 @@ function useDefaultHost({
     runtimeEnvironments: [
       publicRuntimeEnvironment({
         id: WSL_ENV,
-        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
+        topodDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
       }),
       publicRuntimeEnvironment({ id: SERVER_ENV })
     ]

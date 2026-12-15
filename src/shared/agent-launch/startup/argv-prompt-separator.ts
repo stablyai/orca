@@ -27,16 +27,12 @@ function agentOptionTokens(
       return launch.tokens.slice(index + 1)
     }
   }
-<<<<<<< HEAD
-  // Why: a wrapper Topo can't see through (`npx @openai/codex`) still forwards the agentArgs.
-=======
   if (agent === 'claude') {
     // Why: a wrapper that is not literally claude (Happy) can append its own flags after the
     // forwarded args, and a `--` before them would turn those flags into the prompt.
     return null
   }
-  // Why: a wrapper Orca can't see through (`npx @openai/codex`) still forwards the agentArgs.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  // Why: a wrapper Topo can't see through (`npx @openai/codex`) still forwards the agentArgs.
   const parsed = tokenizeStartupCommand(agentArgs?.trim() ?? '', shell)
   return parsed.ok ? parsed.tokens : []
 }

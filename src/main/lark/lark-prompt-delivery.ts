@@ -64,7 +64,7 @@ export async function postLarkPromptCard(
         kind: prompt.kind,
         title,
         openMessageId: sent.messageId,
-        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'orca',
+        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'topo',
         options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
       }
     : null

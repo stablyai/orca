@@ -123,23 +123,15 @@ function removeImportedAutomationRunHistory(install: TopodMigrationBlobInstall):
   )
 }
 
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-installers.ts
-function installTerminalHistory(install: TopodMigrationBlobInstall): void {
-=======
 /** A failure keeps the blob for the next install; callers serialize these so two never race on one blob. */
-export async function installOrcadMigrationReceivedTerminalHistory(
-  install: OrcadMigrationBlobInstall
+export async function installTopodMigrationReceivedTerminalHistory(
+  install: TopodMigrationBlobInstall
 ): Promise<void> {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
   // Only a WSL host advertises terminal history, so no other destination should hold any.
   if (!servesWslMovedPaneHistory()) {
     return
   }
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-installers.ts
-  installTopodMigrationTerminalHistory({
-=======
-  await installOrcadMigrationTerminalHistory({
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
+  await installTopodMigrationTerminalHistory({
     migration: install.migration,
     root: install.root,
     historyRoot: install.terminalHistoryRoot,

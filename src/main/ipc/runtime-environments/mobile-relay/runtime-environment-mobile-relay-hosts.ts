@@ -122,15 +122,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           source: environment.source,
           topodDeployment: environment.topodDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
-<<<<<<< HEAD
-            ? { wslDistro: environment.topodDeployment.distro }
-=======
             ? {
-                wslDistro: environment.orcadDeployment.distro,
+                wslDistro: environment.topodDeployment.distro,
                 // Listed ready, as a phone's own call may wake it; clients follow it only awake.
                 ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
               }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,

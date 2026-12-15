@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, beforeEach, afterEach, expect, it, vi } from 'vitest'
 import * as durable from '../../shared/secure-storage/secure-file-async-write'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../shared/topo-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
 import { createAgentCliAutoUpdate } from './agent-cli-auto-update'
 import {

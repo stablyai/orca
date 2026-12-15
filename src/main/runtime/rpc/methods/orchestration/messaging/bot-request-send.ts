@@ -211,13 +211,8 @@ async function admitBotRequestMail(
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
-<<<<<<< HEAD
   // The whole payload is Topo's, so the receiving bot never reads the sender's own fields as these.
-  const passedId =
-=======
-  // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const questionLinked =
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
     record.purpose === 'handoff' &&

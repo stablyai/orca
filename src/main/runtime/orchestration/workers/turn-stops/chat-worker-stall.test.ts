@@ -17,7 +17,7 @@ import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { stopReportId } from './worker-turn-stop-report'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
-import { OrcaRuntimeService } from '../../../orca-runtime'
+import { TopoRuntimeService } from '../../../topo-runtime'
 import { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
 import {
   deliverQuestionAnswer,
@@ -610,7 +610,7 @@ it('sends one 2-hour silence follow-up per running root turn through real runtim
   })
   const runId = activeRunId!
   const dispatchId = openDispatch(db, runId)
-  const handle = formatOrcaSessionAddress(SESSION)
+  const handle = formatTopoSessionAddress(SESSION)
   const { journal } = rig.host.collaboratorsForTests().sessions.get(SESSION)!
   const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
   const append = (
@@ -683,7 +683,7 @@ it('sends one 2-hour silence follow-up per running root turn through real runtim
     type: 'escalation',
     priority: 'high',
     subject: 'Worker has shown no new activity for 2 hours',
-    body: `Worker ${handle} has shown no new activity for 2 hours. Check its latest output with orca orchestration worker-read --dispatch ${dispatchId} and decide whether to intervene. The worker is still running. This is the last reminder for this turn.`
+    body: `Worker ${handle} has shown no new activity for 2 hours. Check its latest output with topo orchestration worker-read --dispatch ${dispatchId} and decide whether to intervene. The worker is still running. This is the last reminder for this turn.`
   })
   expect(firstFollowup?.id).not.toBe(mail()[0]?.id)
   expect(notifySpy).toHaveBeenLastCalledWith(`run:${runId}`, 'escalation', expectedFollowupId)
@@ -733,7 +733,7 @@ it('starts a fresh 2-hour clock on restart before the follow-up and suppresses d
   const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
   const harness = createOrchestrationRpcHarness()
   const { db, runtime, activeRunId } = harness.setup()
-  const extraRuntimes: OrcaRuntimeService[] = []
+  const extraRuntimes: TopoRuntimeService[] = []
   onTestFinished(async () => {
     runtime.disposeChatWorkerModelWaits()
     for (const extra of extraRuntimes) {
@@ -754,7 +754,7 @@ it('starts a fresh 2-hour clock on restart before the follow-up and suppresses d
   )
   setStructuredAgentSessionHost(rig.host)
 
-  const seed = async (target: OrcaRuntimeService) => {
+  const seed = async (target: TopoRuntimeService) => {
     const turning = vi.spyOn(journal.reads, 'runningTurn')
     const visits = vi.spyOn(journal.reads, 'visitItems')
     target.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
@@ -775,7 +775,7 @@ it('starts a fresh 2-hour clock on restart before the follow-up and suppresses d
 
   // Restart just before 2 hours: clock starts fresh and fires once at 2 hours from reseed.
   runtime.disposeChatWorkerModelWaits()
-  const restartedBefore = new OrcaRuntimeService(null)
+  const restartedBefore = new TopoRuntimeService(null)
   extraRuntimes.push(restartedBefore)
   restartedBefore.setOrchestrationDb(db)
   await seed(restartedBefore)
@@ -789,7 +789,7 @@ it('starts a fresh 2-hour clock on restart before the follow-up and suppresses d
 
   // Restart after the follow-up: the persisted per-turn ID suppresses any second follow-up.
   restartedBefore.disposeChatWorkerModelWaits()
-  const restartedAfter = new OrcaRuntimeService(null)
+  const restartedAfter = new TopoRuntimeService(null)
   extraRuntimes.push(restartedAfter)
   restartedAfter.setOrchestrationDb(db)
   await seed(restartedAfter)
@@ -818,7 +818,7 @@ it('skips the 2-hour follow-up without a running root turn and pauses it during 
   const { message_id: questionId } = db.createQuestion({
     runId: run.id,
     dispatchId,
-    askerHandle: formatOrcaSessionAddress(SESSION),
+    askerHandle: formatTopoSessionAddress(SESSION),
     question: 'Proceed?'
   }).question
   const runtime = {

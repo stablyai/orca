@@ -939,7 +939,7 @@ describe('main window webview guest renderer arguments', () => {
       additionalArguments: ['--inherited-from-host']
     }
     host.mainWebContents.emit('will-attach-webview', event, webPreferences, {
-      src: `orca-preview://${grant.id}/docs/index.html`
+      src: `topo-preview://${grant.id}/docs/index.html`
     })
     revokeDocPreviewGrant(grant.id)
     host.dispose()

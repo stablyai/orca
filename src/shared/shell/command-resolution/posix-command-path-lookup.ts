@@ -24,11 +24,7 @@ export function buildPosixCommandPathLookupScript(
   // Builtins only: minimal distros ship no awk (#65477).
   const mountPrelude = options.skipWindowsMountDirs
     ? [
-<<<<<<< HEAD
-        '[ "${_topo_win_mounts+set}" = set ] || _topo_win_mounts=$(awk \'$3 == "drvfs" || $3 == "9p" || $3 == "virtiofs" { print $2 }\' /proc/mounts 2>/dev/null)'
-=======
-        `[ "\${_orca_win_mounts+set}" = set ] || { _orca_win_mounts=; while read -r _orca_mount_source _orca_mount_dir _orca_mount_type _orca_mount_rest; do case "$_orca_mount_type" in drvfs | 9p | virtiofs) _orca_win_mounts="$_orca_win_mounts $_orca_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        `[ "\${_topo_win_mounts+set}" = set ] || { _topo_win_mounts=; while read -r _topo_mount_source _topo_mount_dir _topo_mount_type _topo_mount_rest; do case "$_topo_mount_type" in drvfs | 9p | virtiofs) _topo_win_mounts="$_topo_win_mounts $_topo_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
       ]
     : []
   const skipMountComponent = options.skipWindowsMountDirs

@@ -173,11 +173,7 @@ export function BotItemActivityList({
       entry.kind === 'comment'
         ? COMMENT_HEIGHT
         : (entry.kind === 'worker' && entry.phase === 'started') ||
-<<<<<<< HEAD
-            (entry.kind === 'event' && entry.event.actor.kind === 'topo')
-=======
             (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           ? LINE_HEIGHT
           : EVENT_HEIGHT,
     // The ask the item opens on and the one being answered hold what the owner picked.
@@ -268,16 +264,12 @@ export function BotItemActivityList({
           <BotItemWaitCard
             bot={bot}
             item={item}
-<<<<<<< HEAD
             // Topo's own move has no face: the card keeps its Waiting glyph.
             event={
-              waitEntry?.kind === 'event' && waitEntry.event.actor.kind !== 'topo'
+              waitEntry?.kind === 'event' && showsBotItemSenderHeader(waitEntry.event.actor)
                 ? waitEntry.event
                 : undefined
             }
-=======
-            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             text={wait.text}
             at={wait.at}
           />

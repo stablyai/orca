@@ -29,15 +29,11 @@ import {
 import type { TopodManagedRefusal } from '../../../shared/remote-runtime/topod-lifecycle/topod-managed-runtime'
 import { resumeInterruptedTopodCandidate } from './topod-interrupted-candidate-resume'
 import { errorMessage } from '../../../shared/errors/error-message'
-<<<<<<< HEAD:src/main/managed-server/activation/topod-activation-recovery.ts
 import { isTopodLaunchFailure } from './topod-launch-failure'
-=======
-import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import {
-  clearOrcadActivationFailure,
-  lastOrcadActivationFailure
-} from './orcad-activation-failure-note'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/managed-server/activation/orcad-activation-recovery.ts
+  clearTopodActivationFailure,
+  lastTopodActivationFailure
+} from './topod-activation-failure-note'
 
 export type TopodActivationRecoveryResult =
   | { outcome: 'none' }
@@ -82,28 +78,21 @@ export async function recoverInterruptedTopodActivation(
       if (result.outcome !== 'recovered') {
         lock.retain()
       } else {
-        clearOrcadActivationFailure(options)
+        clearTopodActivationFailure(options)
       }
       return result
     })
   } catch (error) {
     if (error instanceof RemoteInstallLockBusyError) {
       // The fence may be the one this desktop's failed run left: its cause is the real error.
-      const lastFailure = lastOrcadActivationFailure(options)
+      const lastFailure = lastTopodActivationFailure(options)
       const failed = lastFailure
         ? `The last activation from this desktop failed: ${lastFailure} `
         : ''
       return {
         outcome: 'pending',
-<<<<<<< HEAD:src/main/managed-server/activation/topod-activation-recovery.ts
         code: 'topod_recovery_transaction_still_fresh',
-        reason:
-          'The activation fence is held by a run that may still be working. Retry after the ' +
-          'install lock recovery window.'
-=======
-        code: 'orcad_recovery_transaction_still_fresh',
         reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/managed-server/activation/orcad-activation-recovery.ts
       }
     }
     return {

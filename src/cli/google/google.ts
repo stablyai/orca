@@ -129,15 +129,9 @@ export async function runGoogleConnect(
   interrupts: AuthInterruptSource = processInterrupts,
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
-<<<<<<< HEAD
   prepare(ctx, 'topo google connect')
-  const account = getOptionalStringFlag(ctx.flags, 'account')
-  const services = readServices(getOptionalStringFlag(ctx.flags, 'services'))
-=======
-  prepare(ctx, 'orca google connect')
   const account = getPresentNonBlankStringFlag(ctx.flags, 'account')
   const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
     ...caller(),
     ...(account ? { account } : {}),

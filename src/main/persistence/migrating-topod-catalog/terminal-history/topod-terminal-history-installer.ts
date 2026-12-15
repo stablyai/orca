@@ -46,15 +46,9 @@ export function assertTopodMigrationTerminalHistoryValid(
   path: string,
   manifest: TopodMigrationManifest
 ): void {
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
-  const document = readDocument(path)
+  const document = decodeDocument(readFileSync(path))
   if (topodMigrationTerminalHistoryKey(document.paneKey) !== key) {
     throw new Error('topod_migration_terminal_history_key_mismatch')
-=======
-  const document = decodeDocument(readFileSync(path))
-  if (orcadMigrationTerminalHistoryKey(document.paneKey) !== key) {
-    throw new Error('orcad_migration_terminal_history_key_mismatch')
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
   }
   if (!isTerminalCheckpointFile(document.checkpoint)) {
     throw new Error('topod_migration_terminal_history_checkpoint_invalid')
@@ -80,30 +74,15 @@ export type TopodMigrationTerminalHistoryInstall = {
  * Idempotent: a session folder that already holds `meta.json` is the pane's own by now (restored,
  * or written since), so the blob is only deleted. A write failure keeps every blob for the retry.
  */
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
-export function installTopodMigrationTerminalHistory(
+export async function installTopodMigrationTerminalHistory(
   install: TopodMigrationTerminalHistoryInstall
-): void {
-  for (const key of listTopodMigrationReceivedBlobNames(
-    install.root,
-    install.migration,
-    'terminal-history'
-  )) {
-    const path = getTopodMigrationReceivedBlobPath(install.root, install.migration, {
-      blobKind: 'terminal-history',
-      key
-    })
-    let document: TopodMigrationTerminalHistoryDocument | null = null
-=======
-export async function installOrcadMigrationTerminalHistory(
-  install: OrcadMigrationTerminalHistoryInstall
 ): Promise<void> {
-  const blobs = listOrcadMigrationReceivedBlobNames(
+  const blobs = listTopodMigrationReceivedBlobNames(
     install.root,
     install.migration,
     'terminal-history'
   ).map((key) =>
-    getOrcadMigrationReceivedBlobPath(install.root, install.migration, {
+    getTopodMigrationReceivedBlobPath(install.root, install.migration, {
       blobKind: 'terminal-history',
       key
     })
@@ -112,8 +91,7 @@ export async function installOrcadMigrationTerminalHistory(
     return
   }
   for (const path of blobs) {
-    let document: OrcadMigrationTerminalHistoryDocument | null = null
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
+    let document: TopodMigrationTerminalHistoryDocument | null = null
     try {
       document = decodeDocument(await readFile(path))
     } catch (error) {
@@ -185,11 +163,7 @@ function pathExists(path: string): Promise<boolean> {
   )
 }
 
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
-function readDocument(path: string): TopodMigrationTerminalHistoryDocument {
-=======
-function decodeDocument(bytes: Uint8Array): OrcadMigrationTerminalHistoryDocument {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
+function decodeDocument(bytes: Uint8Array): TopodMigrationTerminalHistoryDocument {
   let text: string
   try {
     text = UTF8.decode(bytes)

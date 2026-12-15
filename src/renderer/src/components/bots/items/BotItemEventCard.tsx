@@ -378,11 +378,7 @@ export function BotItemEventCard({
   }
   const name =
     otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
-<<<<<<< HEAD
-  const topo = event.actor.kind === 'topo'
-=======
-  const orca = !showsBotItemSenderHeader(event.actor)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  const topo = !showsBotItemSenderHeader(event.actor)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,

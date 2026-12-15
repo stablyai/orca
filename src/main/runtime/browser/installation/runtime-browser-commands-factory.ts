@@ -107,10 +107,7 @@ export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability
   )
 }
 
-<<<<<<< HEAD
-/** Hosts without their own identity store (topod) serve the browser engine's. */
-=======
-/** Streamable engine tabs for a workspace when the host has an out-of-process browser engine (orcad sidecar). */
+/** Streamable engine tabs for a workspace when the host has an out-of-process browser engine (topod sidecar). */
 export function runtimeBrowserEngineSessionTabs(
   worktreeId: string
 ): readonly RuntimeMobileSessionBrowserTab[] {
@@ -172,8 +169,7 @@ export async function tryCloseRuntimeBrowserEngineTab(
   return true
 }
 
-/** Hosts without their own identity store (orcad) serve the browser engine's. */
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+/** Hosts without their own identity store (topod) serve the browser engine's. */
 export function runtimeBrowserEngineIdentity(): RuntimeBrowserIdentity | null {
   return runtimeBrowserCommandsFactoryIsAvailable() ? (currentOptions.identity?.() ?? null) : null
 }

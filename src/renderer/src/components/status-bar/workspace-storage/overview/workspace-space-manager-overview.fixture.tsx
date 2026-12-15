@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../../../../shared/topo-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorkspaceSpaceManagerOverview } from './workspace-space-manager-overview'
 

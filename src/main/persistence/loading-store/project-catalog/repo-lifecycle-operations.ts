@@ -80,12 +80,8 @@ type RepoLifecycleOperationsRuntime = Pick<
   | 'repoOrderOperations'
   | 'repoUpdateOperations'
   | 'state'
-<<<<<<< HEAD
   | 'topodTerminalRestoreHints'
-=======
-  | 'orcadTerminalRestoreHints'
   | 'settingsChangeListeners'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 >
 
 const repoLifecycleOperationsContext = Symbol('RepoLifecycleOperations')

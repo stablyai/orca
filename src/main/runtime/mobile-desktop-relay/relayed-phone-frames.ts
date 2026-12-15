@@ -6,7 +6,7 @@ import {
   compressedFramesDisabled
 } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/topod-runtime-capabilities'
 import { RUNTIME_COMMIT_MESSAGE_HOST_KEY_PREFIX } from '../../../shared/source-control/ai/generation/commit-message-host-key'
 import {
   pickCommitMessageGenerationSettings,

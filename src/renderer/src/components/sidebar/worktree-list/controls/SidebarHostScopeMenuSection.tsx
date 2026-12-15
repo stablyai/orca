@@ -52,20 +52,9 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
         : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.projectSshHost', 'Project SSH')
     return `${presenceLabel} · ${healthLabel}`
   }
-<<<<<<< HEAD
-  const relayed = relayedWslHostOf(host.id)
-  if (relayed?.needsUpdate) {
-    // The only fix is on the machine that runs it: say so instead of showing no projects.
-    return t(
-      'hosts.relayedWsl.needsUpdate',
-      'Update Topo on {{distro}} to open its projects here',
-      { distro: relayed.distro }
-    )
-=======
   const relayed = relayedWslHostMetadata(host, t)
   if (relayed !== null) {
     return relayed
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   }
   const presenceLabel =
     host.presence === 'active'

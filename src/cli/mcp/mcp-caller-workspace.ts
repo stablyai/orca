@@ -16,11 +16,7 @@ export async function mcpCallerWorkspace(
   if (given.outside) {
     return null
   }
-<<<<<<< HEAD
   const named = given.workspace?.trim() || process.env.TOPO_WORKSPACE_ID?.trim()
-=======
-  const named = given.workspace ?? process.env.ORCA_WORKSPACE_ID?.trim()
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   if (named) {
     return named
   }

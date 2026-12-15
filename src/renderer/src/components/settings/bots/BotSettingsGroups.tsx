@@ -280,23 +280,6 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
 
 function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
-<<<<<<< HEAD
-  const host = computer.name
-  if (computer.state === 'update-needed') {
-    return (
-      <SettingsGroup
-        icon={Server}
-        title={host}
-        detail={t(
-          'settings.bots.group.updateNeeded',
-          'Update Topo on {{host}} to manage its bots here',
-          {
-            host
-          }
-        )}
-      />
-    )
-=======
   const relayed = useSyncExternalStore(
     subscribeRelayedWslHosts,
     () => relayedWslHostOf(computer.hostId),
@@ -305,7 +288,6 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
   const { detail, wake } = useBotSettingsServerDetail(computer, t, relayed)
   if (detail === null) {
     return <LiveServerGroup computer={computer} />
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   }
   return (
     <SettingsGroup icon={Server} title={computer.name} detail={detail}>

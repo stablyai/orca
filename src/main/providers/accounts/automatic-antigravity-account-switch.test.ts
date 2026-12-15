@@ -4,10 +4,6 @@ import { runProcess } from '@topo/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-<<<<<<< HEAD
-import { getDefaultSettings } from '../../../shared/topo-profiles/constants'
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'

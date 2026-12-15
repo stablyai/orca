@@ -45,7 +45,10 @@ function posixReadinessWaitCommand(
     `topod_launch_here() { topod_recorded=$(cat ${pidMachine} 2>/dev/null) && [ -n "$topod_recorded" ] && [ "$topod_recorded" = "$(${TOPOD_LAUNCH_MACHINE_COMMAND} 2>/dev/null)" ]; };`,
     `topod_launch_exited() { topod_launch_here || return 1; pid=$(cat ${pidFile} 2>/dev/null); case "$pid" in "" | *[!0-9]*) return 1;; esac;`,
     `probe_error=$(LC_ALL=C kill -0 "$pid" 2>&1) || { case "$probe_error" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 0;; esac; return 1; };`,
-    'case "$(ps -o stat= -p "$pid" 2>/dev/null)" in Z*) return 0;; esac; return 1; };',
+    // A zombie has exited too. /proc first (minimal distros ship no ps, #65477); ps on macOS. State follows the last ") ".
+    'if topod_launch_stat=$(cat "/proc/$pid/stat" 2>/dev/null); then topod_launch_stat=${topod_launch_stat##*") "};',
+    'else topod_launch_stat=$(ps -o stat= -p "$pid" 2>/dev/null) || topod_launch_stat=; fi;',
+    'case "$topod_launch_stat" in Z*) return 0;; esac; return 1; };',
     // Probe fractional sleep once; POSIX hosts may support only integer seconds.
     'if sleep 0.05 2>/dev/null; then topod_readiness_wait_step=0.05; topod_readiness_full_every=5;',
     'else topod_readiness_wait_step=1; topod_readiness_full_every=1; fi;',

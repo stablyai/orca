@@ -213,14 +213,9 @@ function reconcilePass(
     })
   )
   const findStale = (states: ReadonlyMap<string, CodexHookTrustState>): string[] =>
-<<<<<<< HEAD
     findStaleTopoApprovals(states, events, sourcePaths, knownTopoHashes, plan)
-  const changed = plan.changedLabels.size > 0
-=======
-    findStaleOrcaApprovals(states, events, sourcePaths, knownOrcaHashes, plan)
   // A crash-blanked hooks.json was rebuilt from its .bak, so it differs from the disk even when nothing changed.
   const changed = plan.changedLabels.size > 0 || isCrashBlankedFileContent(previousRaw)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   if (
     !changed &&
     findMissingCodexHookApprovals(approvals, trustSnapshot).length === 0 &&

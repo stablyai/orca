@@ -61,7 +61,7 @@ describe('Run mail to a chat coordinator that was a structured worker', () => {
     const { dispatch, task } = h.db.createStartingWorkerDispatch({
       taskSpec: 'earlier work',
       taskRunId: await runCreate(SESSION_X),
-      creator: { kind: 'session', orcaSessionId: SESSION_X },
+      creator: { kind: 'session', topoSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
       runtimeEpoch: h.runtime.getRuntimeId()

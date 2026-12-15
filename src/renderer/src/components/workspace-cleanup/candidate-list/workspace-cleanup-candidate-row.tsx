@@ -85,119 +85,6 @@ export const CandidateRow = React.memo(function CandidateRow({
           deletionPhase && 'cursor-default opacity-70'
         )}
       >
-<<<<<<< HEAD
-        <div className="flex h-6 items-center">
-          {selectable ? (
-            <Checkbox
-              checked={selected}
-              aria-label={t(
-                'auto.components.workspace.cleanup.WorkspaceCleanupDialog.bbb1ab6a6f',
-                'Select {{value0}}',
-                { value0: candidateAccessibleName }
-              )}
-              onCheckedChange={() => onToggleSelected(identity)}
-            />
-          ) : deleting ? (
-            <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-          ) : !queueable ? (
-            <span
-              role="img"
-              aria-label={lockReason ?? undefined}
-              className="flex size-4 shrink-0 items-center justify-center"
-            >
-              <Lock className="size-3.5 text-muted-foreground/70" aria-hidden="true" />
-            </span>
-          ) : (
-            <div className="size-4 shrink-0" aria-hidden="true" />
-          )}
-        </div>
-
-        <div className="min-w-0">
-          <div className="flex h-6 min-w-0 items-center gap-2">
-            <span data-workspace-cleanup-row-name className="min-w-0 truncate text-sm font-medium">
-              {candidate.displayName}
-            </span>
-            <span
-              className="inline-flex min-w-0 max-w-64 shrink-[4] items-center gap-1 text-xs text-muted-foreground"
-              aria-label={t(
-                'components.workspace.cleanup.browse.projectNamed',
-                'Project: {{value0}}',
-                { value0: candidate.repoName }
-              )}
-            >
-              <RepoIconGlyph
-                repoIcon={repo?.repoIcon}
-                color={resolveRepoHeaderColor(repo?.badgeColor)}
-                className="size-3 shrink-0"
-                iconClassName="size-3"
-              />
-              <span className="truncate">
-                {!isLocalHost
-                  ? t('components.workspace.cleanup.row.projectOnHost', '{{project}} · {{host}}', {
-                      project: candidate.repoName,
-                      host: hostLabel
-                    })
-                  : candidate.repoName}
-              </span>
-            </span>
-          </div>
-
-          {deleting || notice || ignored ? (
-            // One fixed-height line that never wraps: a long notice truncates (full text in its
-            // title) so late or live data cannot grow the row past two lines.
-            <div className="mt-0.5 flex h-5 min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden text-xs">
-              {deleting ? (
-                <span className="truncate text-muted-foreground">
-                  {deletionPhase === 'queued'
-                    ? t(
-                        'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.e1135728e3',
-                        'Queued for deletion'
-                      )
-                    : t(
-                        'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.b5d2b33e47',
-                        'Deleting…'
-                      )}
-                </span>
-              ) : notice ? (
-                <span
-                  title={notice.text}
-                  className={cn(
-                    'min-w-0 truncate',
-                    notice.tone === 'warning' ? 'text-status-warning-text' : 'text-muted-foreground'
-                  )}
-                >
-                  {notice.text}
-                </span>
-              ) : null}
-              {canForget && group === 'cannot-delete' ? (
-                <Button variant="link" size="inline" onClick={() => onForgetLocally(candidate)}>
-                  <span className="text-xs">
-                    {t(
-                      'auto.components.sidebar.ForgetSshWorkspaceDialog.forget',
-                      'Remove from Topo'
-                    )}
-                  </span>
-                </Button>
-              ) : null}
-              {ignored && !deleting ? (
-                <span className="shrink-0 text-muted-foreground">
-                  {t(
-                    'auto.components.workspace.cleanup.WorkspaceCleanupDialog.e8b3741ff7',
-                    'Ignored'
-                  )}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {failure ? (
-            <div className="mt-1 flex min-h-5 items-center gap-1.5 text-xs text-destructive">
-              <span>{failure.message}</span>
-              {failure.canDeleteAnyway && onDeleteAnyway ? (
-                <WorkspaceCleanupRetryButton candidate={candidate} onConfirm={onDeleteAnyway} />
-              ) : null}
-            </div>
-=======
         {deletionPhase ? (
           <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
         ) : (
@@ -242,7 +129,6 @@ export const CandidateRow = React.memo(function CandidateRow({
           <span>{failure.message}</span>
           {failure.canDeleteAnyway ? (
             <WorkspaceCleanupRetryButton candidate={candidate} onConfirm={onDeleteAnyway} />
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           ) : null}
         </div>
       ) : null}

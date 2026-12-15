@@ -1854,25 +1854,14 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
-<<<<<<< HEAD
-          x64_required=(
+          x64_core_required=(
             topo-windows-setup.exe
             topo-windows-setup.exe.blockmap
             latest.yml
           )
-          arm64_required=(
+          arm64_core_required=(
             topo-windows-setup-arm64.exe
             topo-windows-setup-arm64.exe.blockmap
-=======
-          x64_core_required=(
-            orca-windows-setup.exe
-            orca-windows-setup.exe.blockmap
-            latest.yml
-          )
-          arm64_core_required=(
-            orca-windows-setup-arm64.exe
-            orca-windows-setup-arm64.exe.blockmap
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             latest-arm64.yml
           )
           releases_json="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
@@ -1940,16 +1929,11 @@ jobs:
               echo "Draft $TAG has stale latest.yml version '${x64_manifest_version:-<missing>}' (expected $expected_version); treating x64 assets as missing."
               missing_x64+=("latest.yml(stale:${x64_manifest_version:-missing})")
             elif [ -z "$x64_manifest_size" ] || [ "$x64_manifest_size" != "$x64_exe_size" ]; then
-<<<<<<< HEAD
               echo "Draft $TAG has mismatched latest.yml size '${x64_manifest_size:-<missing>}' vs topo-windows-setup.exe '${x64_exe_size:-<missing>}'; treating x64 assets as missing."
               missing_x64+=("topo-windows-setup.exe(size-mismatch)")
-=======
-              echo "Draft $TAG has mismatched latest.yml size '${x64_manifest_size:-<missing>}' vs orca-windows-setup.exe '${x64_exe_size:-<missing>}'; treating x64 assets as missing."
-              missing_x64+=("orca-windows-setup.exe(size-mismatch)")
             elif ! grep -Fxq "stable.yml" <<<"$release_assets" || ! draft_manifests_match "latest.yml" "stable.yml"; then
               echo "Draft $TAG has valid x64 core triple but missing/mismatched stable.yml; repairing bridge manifest without re-signing."
               repair_x64_bridge="true"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             fi
           fi
 
@@ -1978,16 +1962,11 @@ jobs:
                 echo "Draft $TAG has stale latest-arm64.yml version '${arm64_manifest_version:-<missing>}' (expected $expected_version); treating ARM64 assets as missing so opt-in signing replaces them."
                 missing_arm64+=("latest-arm64.yml(stale:${arm64_manifest_version:-missing})")
               elif [ -z "$arm64_manifest_size" ] || [ "$arm64_manifest_size" != "$arm64_exe_size" ]; then
-<<<<<<< HEAD
                 echo "Draft $TAG has mismatched latest-arm64.yml size '${arm64_manifest_size:-<missing>}' vs topo-windows-setup-arm64.exe '${arm64_exe_size:-<missing>}'; treating ARM64 assets as missing so opt-in signing replaces them."
                 missing_arm64+=("topo-windows-setup-arm64.exe(size-mismatch)")
-=======
-                echo "Draft $TAG has mismatched latest-arm64.yml size '${arm64_manifest_size:-<missing>}' vs orca-windows-setup-arm64.exe '${arm64_exe_size:-<missing>}'; treating ARM64 assets as missing so opt-in signing replaces them."
-                missing_arm64+=("orca-windows-setup-arm64.exe(size-mismatch)")
               elif ! grep -Fxq "stable-arm64.yml" <<<"$release_assets" || ! draft_manifests_match "latest-arm64.yml" "stable-arm64.yml"; then
                 echo "Draft $TAG has valid fresh ARM64 core triple but missing/mismatched stable-arm64.yml; repairing bridge manifest without re-signing."
                 repair_arm64_bridge="true"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
               fi
             fi
             if [ "${#missing_arm64[@]}" -gt 0 ]; then
@@ -2146,11 +2125,7 @@ jobs:
           if ($signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*') {
             throw "Unexpected Windows signer for carried-forward ${installerPath}: $($signature.SignerCertificate.Subject)"
           }
-<<<<<<< HEAD
-          Get-Item 'carried-arm64/topo-windows-setup-arm64.exe', 'carried-arm64/topo-windows-setup-arm64.exe.blockmap', 'carried-arm64/latest-arm64.yml'
-=======
-          Get-Item 'carried-arm64/orca-windows-setup-arm64.exe', 'carried-arm64/orca-windows-setup-arm64.exe.blockmap', 'carried-arm64/latest-arm64.yml', 'carried-arm64/stable-arm64.yml'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          Get-Item 'carried-arm64/topo-windows-setup-arm64.exe', 'carried-arm64/topo-windows-setup-arm64.exe.blockmap', 'carried-arm64/latest-arm64.yml', 'carried-arm64/stable-arm64.yml'
           $signature.SignerCertificate | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint
           $manifestLine = (Get-Content -LiteralPath 'carried-arm64/latest-arm64.yml' | Where-Object { $_ -match '^version:\s*' } | Select-Object -First 1)
           $carriedVersion = if ($manifestLine) { ($manifestLine -replace '^version:\s*', '').Trim().Trim("'").Trim('"') } else { 'unknown' }
@@ -3089,17 +3064,10 @@ jobs:
         run: |
           $targets = @()
           if ($env:SIGN_X64 -eq 'true') {
-<<<<<<< HEAD
-            $targets += @{ Arch = 'x64'; Installer = 'topo-windows-setup.exe'; Manifest = 'latest.yml' }
+            $targets += @{ Arch = 'x64'; Installer = 'topo-windows-setup.exe'; Manifest = 'latest.yml'; BridgeManifest = 'stable.yml' }
           }
           if ($env:SIGN_ARM64 -eq 'true') {
-            $targets += @{ Arch = 'arm64'; Installer = 'topo-windows-setup-arm64.exe'; Manifest = 'latest-arm64.yml' }
-=======
-            $targets += @{ Arch = 'x64'; Installer = 'orca-windows-setup.exe'; Manifest = 'latest.yml'; BridgeManifest = 'stable.yml' }
-          }
-          if ($env:SIGN_ARM64 -eq 'true') {
-            $targets += @{ Arch = 'arm64'; Installer = 'orca-windows-setup-arm64.exe'; Manifest = 'latest-arm64.yml'; BridgeManifest = 'stable-arm64.yml' }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+            $targets += @{ Arch = 'arm64'; Installer = 'topo-windows-setup-arm64.exe'; Manifest = 'latest-arm64.yml'; BridgeManifest = 'stable-arm64.yml' }
           }
 
           foreach ($t in $targets) {
@@ -3355,11 +3323,7 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-<<<<<<< HEAD
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/topo-windows-setup.exe" "dist/topo-windows-setup.exe.blockmap" "dist/latest.yml" --clobber --repo "${{ github.repository }}"
-=======
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup.exe" "dist/orca-windows-setup.exe.blockmap" "dist/latest.yml" "dist/stable.yml" --clobber --repo "${{ github.repository }}"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/topo-windows-setup.exe" "dist/topo-windows-setup.exe.blockmap" "dist/latest.yml" "dist/stable.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -3370,11 +3334,7 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-<<<<<<< HEAD
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/topo-windows-setup-arm64.exe" "dist/topo-windows-setup-arm64.exe.blockmap" "dist/latest-arm64.yml" --clobber --repo "${{ github.repository }}"
-=======
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup-arm64.exe" "dist/orca-windows-setup-arm64.exe.blockmap" "dist/latest-arm64.yml" "dist/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/topo-windows-setup-arm64.exe" "dist/topo-windows-setup-arm64.exe.blockmap" "dist/latest-arm64.yml" "dist/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -3385,11 +3345,7 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-<<<<<<< HEAD
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "carried-arm64/topo-windows-setup-arm64.exe" "carried-arm64/topo-windows-setup-arm64.exe.blockmap" "carried-arm64/latest-arm64.yml" --clobber --repo "${{ github.repository }}"
-=======
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "carried-arm64/orca-windows-setup-arm64.exe" "carried-arm64/orca-windows-setup-arm64.exe.blockmap" "carried-arm64/latest-arm64.yml" "carried-arm64/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "carried-arm64/topo-windows-setup-arm64.exe" "carried-arm64/topo-windows-setup-arm64.exe.blockmap" "carried-arm64/latest-arm64.yml" "carried-arm64/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -12,7 +12,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
  */
 export async function claimMovedPaneHistorySession(
   resolveLaunchScope: (selector: string) => Promise<{ connectionId: string | null }>,
-  store: Pick<RuntimeStore, 'whenOrcadMigrationTerminalHistoryInstalled'> | null | undefined,
+  store: Pick<RuntimeStore, 'whenTopodMigrationTerminalHistoryInstalled'> | null | undefined,
   { worktreeId, tabId, leafId }: RestoredPane
 ): Promise<string | undefined> {
   // Only a WSL host installs moved panes' history; other hosts skip the scope and meta.json reads.
@@ -26,7 +26,7 @@ export async function claimMovedPaneHistorySession(
       return undefined
     }
     // Why: the move installs this history off the event loop; a first start must not outrun it.
-    await store?.whenOrcadMigrationTerminalHistoryInstalled?.()
+    await store?.whenTopodMigrationTerminalHistoryInstalled?.()
     const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
     const probe = await new HistoryReader(getDaemonHistoryDir()).probeRestorableHistoryAsync(
       sessionId

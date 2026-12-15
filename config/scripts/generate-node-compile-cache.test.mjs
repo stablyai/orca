@@ -106,14 +106,9 @@ describe('generate-node-compile-cache', () => {
     ).toBeNull()
   })
 
-<<<<<<< HEAD
+  it('removes a stale cache when the target cannot be run on the build host', async () => {
     const root = makeTempDir('topo-cache-darwin-')
     const resourcesDir = join(root, 'Topo.app', 'Contents', 'Resources')
-=======
-  it('removes a stale cache when the target cannot be run on the build host', async () => {
-    const root = makeTempDir('orca-cache-darwin-')
-    const resourcesDir = join(root, 'Orca.app', 'Contents', 'Resources')
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     const staleTag = join(resourcesDir, 'node-compile-cache', 'v24.23.0-arm64-540de6a9')
     mkdirSync(staleTag, { recursive: true })
     writeFileSync(join(staleTag, 'deadbeef'), 'stale')
@@ -122,13 +117,8 @@ describe('generate-node-compile-cache', () => {
       appOutDir: root,
       resourcesDir,
       platform: 'darwin',
-<<<<<<< HEAD
-      arch: 'arm64',
-      productFilename: 'Topo'
-=======
       arch: 'universal',
-      productFilename: 'Orca'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      productFilename: 'Topo'
     })
 
     expect(result).toEqual({ skipped: true })

@@ -4,13 +4,8 @@ import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
-<<<<<<< HEAD
-import { TOPO_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
-import { toast } from 'sonner'
-=======
 import { useSettingsKeyboardNavigation } from '../navigation/use-settings-keyboard-navigation'
-import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import { TOPO_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
 import { useAppStore } from '../../../store/index'
 import { resolveAppearanceAccordionDeepLink } from '../appearance/appearance-usage-percentage-search'
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'

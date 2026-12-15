@@ -43,15 +43,8 @@ export type ManagedRuntimeInstallationDeps = {
 type Run = { id: string; controller: AbortController; committed: boolean } & AutomaticRunFlags
 
 let releasesRevision = 0
-<<<<<<< HEAD
 /** Rises whenever an install or removal settles, so answers that read Topo's copies retire. */
-export function managedRuntimeReleasesRevision(): number {
-  return releasesRevision
-}
-=======
-/** Rises whenever an install or removal settles, so answers that read Orca's copies retire. */
 export const managedRuntimeReleasesRevision = (): number => releasesRevision
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 type ReleaseChangeListener = (agent: string, releaseChanged: boolean) => void
 const releaseChangeListeners = new Set<ReleaseChangeListener>()

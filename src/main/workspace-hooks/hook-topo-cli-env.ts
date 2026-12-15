@@ -1,6 +1,6 @@
 import {
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  ORCA_SCRUB_SAFE_PANE_ENV
+  TOPO_SCRUB_SAFE_LAUNCH_ENV,
+  TOPO_SCRUB_SAFE_PANE_ENV
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
@@ -10,26 +10,17 @@ import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-p
 
 // A hook isn't a pane: a Topo started from a Topo terminal must not lend that pane's identity.
 const INHERITED_PANE_IDENTITY_KEYS = [
-<<<<<<< HEAD:src/main/workspace-hooks/hook-topo-cli-env.ts
   'TOPO_TERMINAL_HANDLE',
   'TOPO_PANE_KEY',
+  TOPO_SCRUB_SAFE_PANE_ENV,
   'TOPO_TAB_ID',
   'TOPO_AGENT_LAUNCH_TOKEN',
+  TOPO_SCRUB_SAFE_LAUNCH_ENV,
   'TOPO_WORKSPACE_ID',
   'TOPO_WORKTREE_ID'
-=======
-  'ORCA_TERMINAL_HANDLE',
-  'ORCA_PANE_KEY',
-  ORCA_SCRUB_SAFE_PANE_ENV,
-  'ORCA_TAB_ID',
-  'ORCA_AGENT_LAUNCH_TOKEN',
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  'ORCA_WORKSPACE_ID',
-  'ORCA_WORKTREE_ID'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/workspace-hooks/hook-orca-cli-env.ts
 ] as const
 
-/** Give an in-process hook this app's `orca` CLI, as terminals get it. */
+/** Give an in-process hook this app's `topo` CLI, as terminals get it. */
 export function applyHostHookTopoCliEnv(env: Record<string, string | undefined>): void {
   for (const key of INHERITED_PANE_IDENTITY_KEYS) {
     delete env[key]

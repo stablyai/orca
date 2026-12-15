@@ -190,19 +190,12 @@ export async function probeRemoteServerTagReadiness(
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
   const assetNames = isLinuxHeadlessServerTarget(target)
-<<<<<<< HEAD
     ? [TOPO_SERVER_SHA256SUMS_ASSET]
     : target.hostPlatform === 'win32'
       ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
       : target.hostPlatform
         ? getUpdateManifestNamesForPlatform(target.hostPlatform)
         : []
-=======
-    ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform
-      ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-      : []
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }

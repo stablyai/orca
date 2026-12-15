@@ -135,14 +135,9 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-<<<<<<< HEAD
   const viewerAccountId = useAppStore((state) => state.topoProfileAuthStatus?.cloud?.userId)
-  const name = botItemActorName(event, item, t, bot, viewerAccountId)
-=======
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'

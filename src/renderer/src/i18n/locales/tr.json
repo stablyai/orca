@@ -2011,19 +2011,14 @@
       "cli": {
         "otherTerminals": "Diğer terminallerde {{command}}",
         "title": "Komut satırı",
-<<<<<<< HEAD
         "description": "Topo'nın kendi terminallerinde zaten kullanılabilir.",
-        "skillTitle": "Ajanlar için Topo becerisi"
-=======
-        "description": "Orca'nın kendi terminallerinde zaten kullanılabilir.",
-        "skillTitle": "Ajanlar için Orca becerisi",
+        "skillTitle": "Ajanlar için Topo becerisi",
         "windowsUserPathRegistry": {
           "windowsOnly": "Windows kullanıcı PATH kayıt defteri yalnızca Windows üzerinde kullanılabilir.",
-          "readKeyFailed": "Orca, Windows kullanıcı PATH kayıt defteri anahtarını okuyamadı.",
+          "readKeyFailed": "Topo, Windows kullanıcı PATH kayıt defteri anahtarını okuyamadı.",
           "unsupportedFormat": "Windows kullanıcı PATH kayıt defteri değeri desteklenmeyen bir biçime sahip.",
-          "readValueFailed": "Orca, Windows kullanıcı PATH kayıt defteri değerini okuyamadı."
+          "readValueFailed": "Topo, Windows kullanıcı PATH kayıt defteri değerini okuyamadı."
         }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "about": {
         "title": "Topo Güncellemeleri",
@@ -2345,20 +2340,13 @@
         "noAccount": "Topo hesabı",
         "notSignedIn": "Oturum açılmadı · {{computers}}",
         "yourAccount": "hesabınız · {{computers}}",
-<<<<<<< HEAD
         "signedOut": "Topo oturumu kapatıldı",
         "signInChanged": "Topo oturumu değişti",
         "updateNeeded": "Botları buradan yönetmek için {{host}} üzerindeki Topo’yı güncelleyin",
-        "offline": "{{host}} adresine ulaşılamıyor"
-=======
-        "signedOut": "Orca oturumu kapatıldı",
-        "signInChanged": "Orca oturumu değişti",
-        "updateNeeded": "Botları buradan yönetmek için {{host}} üzerindeki Orca’yı güncelleyin",
         "offline": "{{host}} adresine ulaşılamıyor",
-        "relayedWslUpdateNeeded": "Botlarını buradan yönetmek için {{machine}} üzerindeki bu WSL ana bilgisayarında Orca’yı güncelleyin",
-        "relayedWslStopped": "Bu WSL ana bilgisayarı durduruldu. Botlarını buradan yönetmek için {{machine}} üzerindeki Orca’da başlatın",
+        "relayedWslUpdateNeeded": "Botlarını buradan yönetmek için {{machine}} üzerindeki bu WSL ana bilgisayarında Topo’yı güncelleyin",
+        "relayedWslStopped": "Bu WSL ana bilgisayarı durduruldu. Botlarını buradan yönetmek için {{machine}} üzerindeki Topo’da başlatın",
         "relayedWslIdle": "Bu WSL ana bilgisayarı {{machine}} üzerinde uykuda. Botlarını buradan yönetmek için uyandırın veya çalışma alanlarından birini açın"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "connectorsOnHost": "İnsanların {{host}} üzerindeki botlara ulaşabileceği yerler.",
       "enableOnHost": "{{host}} üzerindeki botları etkinleştir",
@@ -7212,13 +7200,8 @@
             "bf2e739f18": "Oturum açma kullanılamıyor",
             "f8b8dbed85": "Kullanım bilgisi yok",
             "remoteOwnerUnreachable": "Kullanım bilgisi alınamıyor — {{server}} sunucusuna ulaşılamıyor",
-<<<<<<< HEAD
             "remoteOwnerNoUsage": "Kullanım bilgisi alınamıyor — {{server}} kullanım bilgisi bildirmiyor. O ana makinedeki Topo'yı güncelleyin.",
             "remoteOwnerNotConfigured": "{{server}} üzerinde yapılandırılmadı",
-=======
-            "remoteOwnerNoUsage": "Kullanım bilgisi alınamıyor — {{server}} kullanım bilgisi bildirmiyor. O ana makinedeki Orca'yı güncelleyin.",
-            "remoteOwnerNotConfigured": "Yapılandırılmadı",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
@@ -8468,16 +8451,8 @@
         },
         "AddRepoStartSteps": {
           "87596c1446": "Eklemenin diğer yolları",
-<<<<<<< HEAD
           "acf895cb42": "Topo'ya başlamak için bir proje ekleyin.",
-          "d13757911c": "Proje ekle",
-          "d301db1c9a": "Repolar taranıyor. Durdurmak için tıklayın.",
-          "69ea7f8dc4": "Taramayı durdur",
-          "9906cae183": "Taramayı durdur"
-=======
-          "acf895cb42": "Orca'ya başlamak için bir proje ekleyin.",
           "d13757911c": "Proje ekle"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Geri"
@@ -14480,14 +14455,9 @@
           "offlineCount": "{{value0}} çevrimdışı",
           "description": "Bu istemciden eşleştirilmiş Topo sunucularını kontrol edin ve güncelleyin.",
           "serverCountOne": "1 eşleştirilmiş sunucu",
-<<<<<<< HEAD
           "fdd271abf0": "Uzak Topo Sunucuları",
-          "newerCount": "{{value0}} tanesi bu uygulamadan daha yeni"
-=======
-          "fdd271abf0": "Uzak Orca Sunucuları",
           "newerCount": "{{value0}} tanesi bu uygulamadan daha yeni",
           "olderCount": "{{value0}} tanesi bu uygulamadan daha eski"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Sürüm kullanılamıyor",
@@ -14529,18 +14499,11 @@
           "systemPackageHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Topo, onu güncellemesi gereken bir sistem paketi veya başka bir yükleyiciyle kuruldu. Kurulduğu şekilde güncelleyin, örneğin .deb veya .rpm için apt ya da dnf ile.",
           "disabledByHostPolicyHelp": "Uzaktan güncellemeler kapalı. Bu sunucunun yöneticisi Topo güncellemelerini kapattı.",
           "devBuildHelp": "Uzaktan güncellemeler kapalı: Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
-<<<<<<< HEAD
           "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Topo'yı güncelleyin.",
           "managedOverSshRowMenuHelp": "Bu masaüstü istemcisi sunucuyu SSH üzerinden günceller. “Uzak Topo Sunucuları” bölümünde sunucunun ⋯ menüsünden “Bu ana makinedeki Topo'yı güncelle” seçeneğini seçin.",
           "pinnedUpdateUnsupportedHelp": "Uzak güncellemeler kapalı: Bu sunucu ekibinizin güncelleme politikasını uygulayamayacak kadar eski. Otomatik güncellemeleri etkinleştirmek için Topo'yı sunucuda bir kez elle güncelleyin.",
-          "updatesDisabledByPolicyHelp": "Uzak güncellemeler kapalı: Ekibiniz Topo güncellemelerini devre dışı bıraktı."
-=======
-          "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Orca'yı güncelleyin.",
-          "managedOverSshRowMenuHelp": "Bu masaüstü istemcisi sunucuyu SSH üzerinden günceller. “Uzak Orca Sunucuları” bölümünde sunucunun ⋯ menüsünden “Bu ana makinedeki Orca'yı güncelle” seçeneğini seçin.",
-          "olderThanClient": "Bu uygulamadan daha eski",
-          "pinnedUpdateUnsupportedHelp": "Uzak güncellemeler kapalı: Bu sunucu ekibinizin güncelleme politikasını uygulayamayacak kadar eski. Otomatik güncellemeleri etkinleştirmek için Orca'yı sunucuda bir kez elle güncelleyin.",
-          "updatesDisabledByPolicyHelp": "Uzak güncellemeler kapalı: Ekibiniz Orca güncellemelerini devre dışı bıraktı."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          "updatesDisabledByPolicyHelp": "Uzak güncellemeler kapalı: Ekibiniz Topo güncellemelerini devre dışı bıraktı.",
+          "olderThanClient": "Bu uygulamadan daha eski"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Topo'nın her yerindeki http(s) bağlantılarını yerleşik tarayıcıda açın. Oturum açma sayfaları ve {{shortcut}} her zaman sistem tarayıcınızı kullanır.",
@@ -22210,12 +22173,8 @@
         "continueRebaseNeedsNewerHost": "Rebase’e devam etmek için bu ana bilgisayarda daha yeni bir Topo gerekir. O ana bilgisayarda Topo’yı güncelleyin."
       },
       "runtimeGitWorkingTreeClient": {
-<<<<<<< HEAD
-        "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Topo sürümü gerekir. Bu ana makinedeki Topo’yı güncelleyin."
-=======
-        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Orca sürümü gerekir. Orca’yı güncelleyin veya Unstage seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
-        "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Orca sürümü gerekir. Bu ana makinedeki Orca’yı güncelleyin."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Topo sürümü gerekir. Bu ana makinedeki Topo’yı güncelleyin.",
+        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Topo sürümü gerekir. Topo’yı güncelleyin veya Unstage seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın."
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Bitbucket kimlik bilgilerini uzak Topo sunucusuna kaydetmek için sunucuyu güncelleyin."
@@ -29130,14 +29089,9 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Topo bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
-<<<<<<< HEAD
       "runCancelled": "Topo bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Topo bu çalıştırmayı atladı.",
-=======
       "sessionBusy": "Oturum meşgul",
-      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
-      "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "blocked": {
         "trustWorkspace": "Ajan bu klasöre güvendiğinizi onaylamanızı bekliyor.",
@@ -34103,76 +34057,6 @@
       "detail": "Tamamlamak için Topo'yı yeniden açın.",
       "switchedTitle": "Profil değiştirildi",
       "movedTitle": "Proje taşındı"
-<<<<<<< HEAD
-=======
-    },
-    "auth": {
-      "errors": {
-        "differentAccount": "Kayıtlı oturum farklı bir Orca hesabına ait. Yeniden oturum açın."
-      }
-    },
-    "session": {
-      "errors": {
-        "unsupportedFormat": "Desteklenmeyen oturum biçimi.",
-        "savedByHeadlessServer": "Bu Orca hesabı oturumu, Orca’nın başsız sunucusu tarafından kaydedildi. Burada yeniden oturum açın.",
-        "savedByDesktopApp": "Bu Orca hesabı oturumu, Orca uygulaması tarafından kaydedildi. Bu sunucuda yeniden oturum açın.",
-        "osEncryptionUnavailable": "İşletim sistemi destekli şifreleme kullanılamıyor.",
-        "invalidSavedSession": "Geçersiz kayıtlı oturum.",
-        "unsafeFormat": "Güvenli olmayan oturum biçimi.",
-        "readFailed": "Kayıtlı Orca hesabı oturumu okunamıyor: okuma başarısız oldu.",
-        "decryptFailed": "Kayıtlı Orca hesabı oturumunun şifresi çözülemedi."
-      }
-    }
-  },
-  "auth": {
-    "callback": {
-      "couldNotSignIn": "Oturum açılamadı",
-      "returnAndTryAgain": "Orca’ya dönüp yeniden deneyin.",
-      "closeTabReturnOrca": "Bu sekmeyi kapatıp Orca’ya dönebilirsiniz.",
-      "nothingToFinish": "Burada tamamlanacak bir işlem yok. Orca’ya dönün.",
-      "notForThisOrca": "Bu oturum açma işlemi bu Orca örneği için değil. Orca’ya dönüp yeniden deneyin.",
-      "stoppedWaiting": "Orca bu oturum açma işlemini beklemeyi durdurdu. Yeniden oturum açmak için Orca’ya dönün.",
-      "alreadyReturned": "Bu oturum açma işlemi zaten tamamlanıp geri döndü. Orca’ya dönün.",
-      "htmlLang": "tr",
-      "closeTabReturnApp": "Bu sekmeyi kapatıp uygulamaya dönebilirsiniz.",
-      "orcaCancelled": "Orca oturum açma işlemi iptal edildi",
-      "orcaFailed": "Orca oturum açma işlemini tamamlayamadı",
-      "tryAgainWithError": "Orca’ya dönüp yeniden deneyin. ({{error}})",
-      "invalidOrcaResponse": "Geçersiz Orca oturum açma yanıtı.",
-      "orcaCancelledMessage": "Orca oturum açma işlemi iptal edildi.",
-      "orcaFailedTryAgain": "Orca oturum açma işlemi başarısız oldu. Orca’ya dönüp yeniden deneyin.",
-      "checkInOrca": "Oturum açma işleminin tamamlanıp tamamlanmadığını kontrol etmek için Orca’ya dönün.",
-      "finishingInOrca": "Orca’da tamamlanıyor"
-    }
-  },
-  "connectors": {
-    "callback": {
-      "signedInToSource": "{{source}} ile oturum açıldı"
-    }
-  },
-  "crashReporting": {
-    "errors": {
-      "diagnosticsTooLargeToCopy": "Çökme tanılama verileri güvenli bir şekilde kopyalamak için fazla büyük.",
-      "submissionInProgress": "Çökme raporu gönderimi zaten devam ediyor."
-    }
-  },
-  "web": {
-    "runtime": {
-      "pairServerFirst": "Önce bu web istemcisini bir Orca sunucusuyla eşleştirin."
-    }
-  },
-  "pullRequestTab": {
-    "openAction": "Pull request’i aç",
-    "title": "Pull Request"
-  },
-  "relayedWsl": {
-    "errors": {
-      "computerDisconnected": "Bu WSL ana makinesinin çalıştığı bilgisayarın bağlantısı kesildi.",
-      "computerNeedsUpdate": "Bu WSL ana makinesini buradan açabilmek için çalıştığı bilgisayarda Orca’nın güncellenmesi gerekiyor.",
-      "computerNotConnected": "Bu WSL ana makinesinin çalıştığı bilgisayar bağlı değil. Yeniden bağlanıp tekrar deneyin.",
-      "updateFromHostComputer": "Bu WSL ana makinesini, çalıştığı bilgisayardaki Orca üzerinden güncelleyin.",
-      "machineCantReach": "{{machine}} şu anda bu WSL ana makinesine ulaşamıyor. Durdurulduysa {{machine}} üzerindeki Orca’da başlatıp yeniden deneyin."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     }
   }
 }

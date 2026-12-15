@@ -1,17 +1,13 @@
 import { useEffect } from 'react'
 import type { EmulatorPaneSession, SimulatorDeviceRow } from './emulator-pane-types'
 
-<<<<<<< HEAD
-export const EMULATOR_LOCAL_SHUTDOWN_EVENT = 'topo:emulator-shutdown'
-=======
 /** The pane's own Shut down, or main's word that a CLI shutdown or kill ended the session. */
-export const EMULATOR_SESSION_ENDED_EVENT = 'orca:emulator-session-ended'
+export const EMULATOR_SESSION_ENDED_EVENT = 'topo:emulator-session-ended'
 
 function readEventDetailField(ev: Event, key: string): unknown {
   const detail: unknown = ev instanceof CustomEvent ? ev.detail : undefined
   return typeof detail === 'object' && detail !== null ? Reflect.get(detail, key) : undefined
 }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 type UseEmulatorPaneSessionEventsArgs = {
   worktreeId: string

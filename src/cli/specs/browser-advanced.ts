@@ -60,14 +60,9 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['viewport'],
     summary: 'Set browser viewport size; it holds across loads and pane resizes until --reset',
     usage:
-<<<<<<< HEAD
-      'topo viewport --width <w> --height <h> [--scale <n>] [--mobile] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'width', 'height', 'scale', 'mobile', 'worktree']
-=======
-      'orca viewport (--width <w> --height <h> [--scale <n>] [--mobile] | --reset) [--worktree <selector>] [--json]',
+      'topo viewport (--width <w> --height <h> [--scale <n>] [--mobile] | --reset) [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'width', 'height', 'scale', 'mobile', 'reset', 'worktree'],
     booleanFlags: ['reset']
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   },
   {
     path: ['geolocation'],

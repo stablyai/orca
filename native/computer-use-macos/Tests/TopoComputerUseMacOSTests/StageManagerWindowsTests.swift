@@ -1,5 +1,5 @@
 import CoreGraphics
-@testable import OrcaComputerUseMacOSCore
+@testable import TopoComputerUseMacOSCore
 import XCTest
 
 final class StageManagerWindowsTests: XCTestCase {

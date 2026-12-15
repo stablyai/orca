@@ -136,13 +136,9 @@ function chatsLine(entry: BotRosterEntry): string | null {
   if (chats.count === 0) {
     return '  Chats: none yet'
   }
-<<<<<<< HEAD
-  const list = entry.self ? 'topo bot chats' : `topo bot chats --bot ${JSON.stringify(entry.name)}`
-=======
   const list = entry.self
-    ? 'orca bot chats'
-    : `orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(entry.name)}`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+    ? 'topo bot chats'
+    : `topo bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(entry.name)}`
   const others = chats.count - (chats.home ? 1 : 0)
   const current = chats.current
   const where = entry.self

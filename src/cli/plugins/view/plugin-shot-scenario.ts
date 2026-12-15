@@ -65,11 +65,7 @@ async function readManifest(dir: string): Promise<PluginManifest> {
   const parsed = parsePluginManifest(raw)
   if (!parsed.ok) {
     throw refuse('plugin_invalid', `${dir}: ${parsed.error}`, [
-<<<<<<< HEAD
-      `\`topo plugin validate ${dir}\` lists every problem.`
-=======
-      `\`orca plugin validate ${quoteCliCommandArgument(dir)}\` lists every problem.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      `\`topo plugin validate ${quoteCliCommandArgument(dir)}\` lists every problem.`
     ])
   }
   return parsed.manifest

@@ -71,15 +71,10 @@ export function describeRelayHostListing(
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
-<<<<<<< HEAD
         ...(getManagedTopodSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
-        ...(identity.wslDistro ? { wsl: relayedWslHostOf(identity.wslDistro, answer) } : {})
-=======
-        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
         ...(identity.wslDistro
           ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
           : {})
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       }
     ]
   })

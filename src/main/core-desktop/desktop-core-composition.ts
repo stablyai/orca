@@ -1,23 +1,7 @@
 import { join } from 'node:path'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
-<<<<<<< HEAD
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
 import { startBrowserAutomation } from './desktop-core-browser-automation-startup'
-=======
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import {
-  DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER
-} from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
-import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -56,54 +40,12 @@ import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
-<<<<<<< HEAD
-export type DesktopCorePaths = {
-  userData: string
-  home: string
-  isPackaged: boolean
-}
-
-/** What the composing process supplies: native effects and facts the core cannot own. */
-export type DesktopCoreNative = {
-  isQuitting(): boolean
-  isNativeUpdateInstallUnderWay(): boolean
-  isServeMode(): boolean
-  servedTopoProfileId(): string | undefined
-  openExternal(url: string): Promise<void>
-  /** Power, presence, awake, telemetry and hang observers, started right after removal records load. */
-  startObservers(): void
-  getWorkingAgentCount(): number
-  startUsageBackend(history: UsageWorktreeHistory): {
-    claudeUsage: AutomationUsageClient
-    codexUsage: AutomationUsageClient
-  }
-  desktopHost: RuntimeDesktopHostPorts
-  createAgentBrowserBridge(
-    onTabsChanged: (worktreeId?: string) => void
-  ): Promise<AgentBrowserBridge>
-  configureBrowserAutomation(executeRpc: BrowserClientPageAutomationRpc): void
-  afterFirstWindowShown(task: () => void, fallbackMs: number): void
-  /** Speech warmup, theme sync and theme source, at their place after core's deferred maintenance. */
-  startThemeAndSpeech(fallbackMs: number): void
-  /** Child-process crash sampling, registered before the duplicate-pane repair await. */
-  startCrashObservers(): void
-}
-
-export type DesktopCoreComposition = {
-  store: Store
-  paths: DesktopCorePaths
-  native: DesktopCoreNative
-  /** Runs at process quit; the composing process decides when that is. */
-  registerCleanup: (cleanup: () => void) => void
-}
-=======
 import type {
   DesktopCoreComposition,
   DesktopCoreNative,
   DesktopCorePaths
 } from './desktop-core-composition-types'
 export type { DesktopCoreComposition, DesktopCoreNative, DesktopCorePaths }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreComposition): void {
   const { native, paths } = deps

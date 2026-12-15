@@ -57,22 +57,22 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
   it.each([
     ['with awk and ps', ''],
     ['without awk or ps', 'awk() { return 127; }; ps() { return 127; };']
-  ])("names another account's managed orcad %s", (_label, shadow) => {
-    const proc = mkdtempSync(join(tmpdir(), 'orca-wsl-proc-'))
+  ])("names another account's managed topod %s", (_label, shadow) => {
+    const proc = mkdtempSync(join(tmpdir(), 'topo-wsl-proc-'))
     dirs.push(proc)
     const me = String(process.getuid?.())
-    const orcad = (home: string): string[] => [
+    const topod = (home: string): string[] => [
       'node',
-      `${home}/.orca-remote/1.4.274/orcad.js`,
+      `${home}/.topo-remote/1.4.274/topod.js`,
       '--json',
       '--bind',
       '127.0.0.1'
     ]
     const processes: [string, string, string[]][] = [
-      // This account's own orcad is never a peer, and an argv without the entry never matches.
-      ['200', me, orcad('/home/me')],
+      // This account's own topod is never a peer, and an argv without the entry never matches.
+      ['200', me, topod('/home/me')],
       ['300', '1002', ['node', '/srv/app.js', '--json']],
-      ['400', '0', orcad('/root')]
+      ['400', '0', topod('/root')]
     ]
     const ps = processes.map(([, uid, argv]) => `${uid} ${argv.join(' ')}`)
     mkdirSync(join(proc, 'self'))

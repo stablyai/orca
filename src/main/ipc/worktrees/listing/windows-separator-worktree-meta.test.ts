@@ -30,13 +30,9 @@ const listed = [row('C:/Users/dev/repo', true), row('C:/Users/dev/task')]
 
 describe('worktree metadata saved under a backslash drive path', () => {
   beforeEach(() => {
-<<<<<<< HEAD
-    testState.dir = mkdtempSync(join(tmpdir(), 'topo-separator-meta-'))
-=======
     // Windows startup GC drops missing checkouts idle 30 days, so keep the small seeded times recent.
     vi.setSystemTime(1_000)
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-meta-'))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+    testState.dir = mkdtempSync(join(tmpdir(), 'topo-separator-meta-'))
   })
   afterEach(async () => {
     vi.useRealTimers()

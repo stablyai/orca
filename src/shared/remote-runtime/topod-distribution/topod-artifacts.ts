@@ -14,8 +14,11 @@ export const TOPOD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/topo.exe'
 /** native/provider-exec: POSIX provider CLIs launch through it; there is no fallback launcher. */
 export const TOPOD_PROVIDER_EXEC_FILENAME = 'bin/topo-provider-exec'
 /** Its path in a POSIX prebuild slot, compiled by the slot's own toolchain at its libc floor. */
-<<<<<<< HEAD:src/shared/remote-runtime/topod-distribution/topod-artifacts.ts
 export const TOPOD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/topo-provider-exec'
+export const TOPOD_TERMINAL_HOST_FILENAME = 'bin/topo-terminal-host'
+export const TOPOD_TERMINAL_HOST_SLOT_FILE = 'terminal-host/topo-terminal-host'
+export const topodTargetShipsTerminalHost = (target: string): boolean =>
+  target.startsWith('linux-') && target.endsWith('-glibc')
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export function isTopodExecutableArtifact(filename: string): boolean {
@@ -26,25 +29,9 @@ export function isTopodExecutableArtifact(filename: string): boolean {
 
 export const topodBunRuntimeFilename = (target: string): string =>
   isWindowsTarget(target) ? TOPOD_WINDOWS_BUN_RUNTIME_FILENAME : TOPOD_BUN_RUNTIME_FILENAME
-=======
-export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
-export const ORCAD_TERMINAL_HOST_FILENAME = 'bin/orca-terminal-host'
-export const ORCAD_TERMINAL_HOST_SLOT_FILE = 'terminal-host/orca-terminal-host'
-export const orcadTargetShipsTerminalHost = (target: string): boolean =>
-  target.startsWith('linux-') && target.endsWith('-glibc')
-
-/** Files every install path must mark executable; SFTP and plain copies drop the mode. */
-export const isOrcadExecutableArtifact = (filename: string): boolean =>
-  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
-    filename
-  )
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
 
 const isWindowsTarget = (target: string): boolean =>
   target === 'win32' || target.startsWith('win32-')
-
-export const orcadBunRuntimeFilename = (target: string): string =>
-  isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
 
 /** A Node slot's server target (e.g. linux-x64-musl); `.build-target` would mark it as Bun. */
 export const TOPOD_SERVER_TARGET_FILENAME = '.server-target'
@@ -59,7 +46,6 @@ export const TOPOD_NODE_RUNTIME_POSIX_EXECUTABLE = 'bin/node'
 // Upstream's own name and layout: renaming node.exe is the masquerading pattern EDR scores.
 export const TOPOD_NODE_RUNTIME_WINDOWS_EXECUTABLE = 'node.exe'
 
-<<<<<<< HEAD:src/shared/remote-runtime/topod-distribution/topod-artifacts.ts
 export function topodNodeRuntimeExecutable(target: string): string {
   return isWindowsTarget(target)
     ? TOPOD_NODE_RUNTIME_WINDOWS_EXECUTABLE
@@ -75,23 +61,6 @@ export function topodNodeRuntimeRelativePath(target: string, executableSha256: s
     ...topodNodeRuntimeExecutable(target).split('/')
   ]
 }
-=======
-export const orcadNodeRuntimeExecutable = (target: string): string =>
-  isWindowsTarget(target)
-    ? ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE
-    : ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE
-
-/** Slot-relative path segments of the runtime a slot's marker names. */
-export const orcadNodeRuntimeRelativePath = (
-  target: string,
-  executableSha256: string
-): string[] => [
-  '..',
-  ORCAD_RUNTIMES_DIRNAME,
-  `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${executableSha256}`,
-  ...orcadNodeRuntimeExecutable(target).split('/')
-]
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
 
 /** N-API level the slot addons are built for; equals SLOT_NAPI_VERSION in the prebuild script. */
 export const TOPOD_ADDON_NAPI_VERSION = 8
@@ -137,14 +106,9 @@ export function topodNodePtySlotFiles(target: string): string[] {
     : ['journal-file-lock', 'pty.node']
 }
 
-<<<<<<< HEAD:src/shared/remote-runtime/topod-distribution/topod-artifacts.ts
 export function topodNodePtyNativeArtifacts(target: string): string[] {
   return topodNodePtySlotFiles(target).map((file) => `${TOPOD_NODE_PTY_DIR}/build/Release/${file}`)
 }
-=======
-export const orcadNodePtyNativeArtifacts = (target: string): string[] =>
-  orcadNodePtySlotFiles(target).map((file) => `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
 
 export const TOPOD_PARCEL_WATCHER_ENTRY = 'node_modules/@parcel/watcher/index.js'
 export const TOPOD_PARCEL_WATCHER_NATIVE = 'node_modules/@parcel/watcher/watcher.node'
@@ -362,7 +326,6 @@ const PACKAGED_COMMON_ALLOWED_PREFIXES = [
 ] as const
 
 /** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
-<<<<<<< HEAD:src/shared/remote-runtime/topod-distribution/topod-artifacts.ts
 export function isSafeTopodPackagedCommonPath(value: unknown): value is string {
   if (
     typeof value !== 'string' ||
@@ -371,10 +334,6 @@ export function isSafeTopodPackagedCommonPath(value: unknown): value is string {
     value.includes('\0') ||
     value.includes(':')
   ) {
-=======
-export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || /[\\\0:]/.test(value)) {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
     return false
   }
   return (
@@ -391,7 +350,6 @@ export function topodArtifactFilenames(
   target: string,
   mobileWebAssets: readonly string[]
 ): string[] {
-<<<<<<< HEAD:src/shared/remote-runtime/topod-distribution/topod-artifacts.ts
   const filenames = TOPOD_ARTIFACTS.filter((artifact) => !artifact.optional).map(
     (artifact) => artifact.filename
   )
@@ -405,6 +363,9 @@ export function topodArtifactFilenames(
     )
   } else {
     filenames.push(TOPOD_PROVIDER_EXEC_FILENAME)
+    if (topodTargetShipsTerminalHost(target)) {
+      filenames.push(TOPOD_TERMINAL_HOST_FILENAME)
+    }
   }
   filenames.push(...mobileWebAssets)
   return filenames
@@ -420,50 +381,12 @@ export function topodTemplateCommonFilenames(mobileWebAssets: readonly string[])
         artifact.filename !== TOPOD_NODE_RUNTIME_MARKER_FILENAME &&
         artifact.filename !== TOPOD_PARCEL_WATCHER_NATIVE
     ).map((artifact) => artifact.filename),
-=======
-  const platformFiles = isWindowsTarget(target)
-    ? [
-        ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
-        ORCAD_WINDOWS_SECURITY_FILENAME,
-        ORCAD_WINDOWS_REGISTRY_FILENAME,
-        ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
-      ]
-    : [
-        ORCAD_PROVIDER_EXEC_FILENAME,
-        ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : [])
-      ]
-  return [
-    ...ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map((a) => a.filename),
-    ...orcadNodePtyNativeArtifacts(target),
-    orcadRipgrepArtifact(target),
-    ...platformFiles,
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
     ...mobileWebAssets
   ]
 }
 
-const TARGET_ONLY_ARTIFACTS = new Set([
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_PARCEL_WATCHER_NATIVE
-])
-
-/** Files shared by every template target; the rest live under `targets/<target>/`. */
-export const orcadTemplateCommonFilenames = (mobileWebAssets: readonly string[]): string[] => [
-  ...ORCAD_ARTIFACTS.filter((a) => !a.optional && !TARGET_ONLY_ARTIFACTS.has(a.filename)).map(
-    (a) => a.filename
-  ),
-  ...mobileWebAssets
-]
-
 /** Files stored under the template's `targets/<target>/`, at their slot-relative paths. */
-<<<<<<< HEAD:src/shared/remote-runtime/topod-distribution/topod-artifacts.ts
 export function topodTemplateTargetFilenames(target: string): string[] {
   const common = new Set(topodTemplateCommonFilenames([]))
   return topodArtifactFilenames(target, []).filter((filename) => !common.has(filename))
-=======
-export const orcadTemplateTargetFilenames = (target: string): string[] => {
-  const common = new Set(orcadTemplateCommonFilenames([]))
-  return orcadArtifactFilenames(target, []).filter((filename) => !common.has(filename))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
 }

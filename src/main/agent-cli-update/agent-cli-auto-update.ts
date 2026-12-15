@@ -10,7 +10,7 @@ import {
   getActivePolicyRefreshState,
   getActiveTeamCapabilities,
   isActiveManagedAuthBlocked
-} from '../orca-profiles/cloud-auth/active-team-capabilities'
+} from '../topo-profiles/cloud-auth/active-team-capabilities'
 import { managesUpdates } from '../updater/releases/updater-release-policy'
 import { hostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import {

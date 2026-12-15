@@ -9,10 +9,10 @@ const toastInfo = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast: { info: toastInfo } }))
 
 const repo = { path: 'C:\\code\\app', displayName: 'app' }
-type Environment = Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>
+type Environment = Pick<PublicKnownRuntimeEnvironment, 'id' | 'topodDeployment'>
 const ubuntuHost: Environment = {
   id: 'env-ubuntu',
-  orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2 }
+  topodDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2 }
 }
 
 function deps() {

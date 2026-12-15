@@ -15,7 +15,7 @@ import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-servi
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { RuntimeAutomationController } from '../../../integrations/automations/runtime-automation-controller'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TopoRuntimeService } from '../../../topo-runtime'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { RpcDispatcher } from '../../dispatcher'
 import { AUTOMATION_METHODS } from './automations'
@@ -143,7 +143,7 @@ describe('group room seat automation caller authorization', () => {
       ...fields
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises AUTOMATION_METHODS with a real BotGroupStore backed by OrchestrationDb.
-    const runtime = runtimeFields as unknown as OrcaRuntimeService
+    const runtime = runtimeFields as unknown as TopoRuntimeService
     runtimeBotGroups(runtime).store.put({
       id: 'group-1',
       name: 'Ops Room',

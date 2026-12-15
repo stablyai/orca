@@ -291,39 +291,6 @@ async function updateAgentCli(
   return { ok: false, output: [output, reads].filter(Boolean).join('\n\n'), command }
 }
 
-<<<<<<< HEAD
-// In this host's UI language, as its notifications are; a headless host sends the English.
-function versionReadNote(
-  agent: AgentCliUpdateAgent,
-  location: string,
-  version: string | null,
-  latest: string | null
-): string {
-  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-  const product = AGENT_CLI_PRODUCT_NAMES[agent]
-  if (!version) {
-    return translate(
-      'agentCliUpdate.unreadAfterUpdate',
-      'Topo could not read the version of {{location}} after the update.',
-      { location }
-    )
-  }
-  if (!latest) {
-    return translate(
-      'agentCliUpdate.readsVersion',
-      'Topo reads {{agent}} {{version}} from {{location}}.',
-      { agent: product, version, location }
-    )
-  }
-  return translate(
-    'agentCliUpdate.readsBehindLatest',
-    'Topo reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.',
-    { agent: product, version, location, latest }
-  )
-}
-
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 /** Joins an update of `agent` already running on this host. */
 export function runAgentCliUpdate(
   agent: AgentCliUpdateAgent,

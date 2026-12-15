@@ -51,15 +51,9 @@ function boundedValue(value: string | undefined): string | undefined {
 export function readOrchestrationCompatibilityEvidence(
   env: Readonly<Record<string, string | undefined>>
 ): OrchestrationCompatibilityEvidence | undefined {
-<<<<<<< HEAD
   const terminalHandle = boundedValue(env.TOPO_TERMINAL_HANDLE)
-  const paneKey = boundedValue(env.TOPO_PANE_KEY)
-  const launchToken = boundedValue(env.TOPO_AGENT_LAUNCH_TOKEN)
-=======
-  const terminalHandle = boundedValue(env.ORCA_TERMINAL_HANDLE)
   const paneKey = boundedValue(readCallerPaneKey(env))
-  const launchToken = boundedValue(env.ORCA_AGENT_LAUNCH_TOKEN)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  const launchToken = boundedValue(env.TOPO_AGENT_LAUNCH_TOKEN)
   const host = readHostStamp(env)
   if (!terminalHandle && !paneKey && !launchToken && !host) {
     return undefined

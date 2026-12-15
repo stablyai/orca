@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../../../../shared/topo-profiles/constants'
 import type { Project } from '../../../../../../shared/project/project-types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { AgentRuntimeSetting } from '../../agents/runtime/AgentRuntimeSetting'

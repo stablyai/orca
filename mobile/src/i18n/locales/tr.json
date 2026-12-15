@@ -6211,16 +6211,10 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Topo bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
-<<<<<<< HEAD
       "runCancelled": "Topo bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Topo bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Topo bunu atladı.",
-=======
       "sessionBusy": "Oturum meşgul",
-      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
-      "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
-      "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
       "chatDidNotTakeRun": "Ajanın sohbeti bu çalıştırmayı {{seconds}} sn içinde almadı.",
@@ -6348,7 +6342,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
-            "remoteOwnerNotConfigured": "Yapılandırılmadı",
+            "remoteOwnerNotConfigured": "{{server}} üzerinde yapılandırılmadı",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
             "f8b8dbed85": "Kullanım bilgisi yok",

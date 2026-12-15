@@ -50,7 +50,7 @@ import { openDetectedFilePath } from './terminal-file-open-routing'
 
 const WSL_HOST = {
   id: 'wsl-g16',
-  orcadDeployment: {
+  topodDeployment: {
     kind: 'wsl' as const,
     distro: 'orca-qa-g16',
     localPort: 7000,

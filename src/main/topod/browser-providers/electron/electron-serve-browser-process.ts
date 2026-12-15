@@ -5,23 +5,12 @@ import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/command
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-<<<<<<< HEAD:src/main/topod/browser-providers/electron/electron-serve-browser-process.ts
-import { readRuntimeMetadata } from '../../../runtime/rpc/server/runtime-metadata'
-import { spawnProcess } from '@topo/process-host'
-import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
-import { electronIsolatedProfileSwitches } from '../../../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
-import { headlessServeOzonePlatformSwitches } from '../../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
-import { sendTopodSidecarRequest } from '../topod-sidecar-runtime-client'
-=======
 import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { spawnProcess } from '@orca/process-host'
+import type { spawnProcess } from '@topo/process-host'
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
+import { sendTopodSidecarRequest } from '../topod-sidecar-runtime-client'
 import { browserWaitRequestTimeoutMs } from '../../../../shared/browser/automation/browser-wait-timeout'
 import { launchElectronSidecarRuntime } from './electron-sidecar-launch'
 import {
@@ -92,56 +81,8 @@ export class ElectronServeBrowserProcess {
       },
       signal
     })
-<<<<<<< HEAD:src/main/topod/browser-providers/electron/electron-serve-browser-process.ts
-    this.child = child
-    let spawnError: unknown = null
-    // Bundle swaps can race restart; report ENOENT as start failure without crashing topod.
-    child.on('error', (error) => {
-      spawnError = error
-    })
-    for (const stream of [child.stdout, child.stderr]) {
-      stream?.on('error', () => undefined)
-      stream?.resume()
-    }
-    const deadline = Date.now() + START_TIMEOUT_MS
-    let lastError: unknown = null
-    while (Date.now() < deadline) {
-      signal?.throwIfAborted()
-      const metadata = readRuntimeMetadata(userDataPath)
-      if (metadata) {
-        try {
-          const status = RuntimeStatusResult.parse(
-            await this.request(metadata, 'status.get', undefined, 5_000)
-          )
-          signal?.throwIfAborted()
-          if (status.capabilities?.includes('browser.headless.v1')) {
-            this.sidecarCapabilities = status.capabilities
-            this.metadata = metadata
-            return
-          }
-          lastError = new Error('Installed Electron app omitted browser.headless.v1.')
-        } catch (error) {
-          lastError = error
-        }
-      }
-      if (spawnError) {
-        lastError = spawnError
-        break
-      }
-      if (child.exitCode !== null || child.signalCode !== null) {
-        break
-      }
-      await delay(100, undefined, { signal })
-    }
-    throw new Error(
-      `Installed Electron browser provider did not become ready: ${
-        lastError instanceof Error ? lastError.message : 'no runtime metadata'
-      }`
-    )
-=======
     this.sidecarCapabilities = launched.capabilities
     this.metadata = launched.metadata
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
   }
 
   createCommands(host: RuntimeBrowserCommandHost): RuntimeBrowserCommands {
@@ -219,15 +160,6 @@ export class ElectronServeBrowserProcess {
     method: string,
     args: unknown[]
   ): Promise<unknown> {
-<<<<<<< HEAD:src/main/topod/browser-providers/electron/electron-serve-browser-process.ts
-    if (method === 'browserScreencast') {
-      throw new BrowserError(
-        'browser_screencast_unavailable',
-        'The topod Electron provider does not proxy screencast.'
-      )
-    }
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
     const metadata = this.metadata
     if (!metadata) {
       throw new BrowserError(

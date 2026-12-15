@@ -25,10 +25,6 @@ type BuildSourceControlAgentDeliveryPlanArgs = {
   worktreeId?: string | null
   repoId?: string | null
   launchPlatform?: NodeJS.Platform
-<<<<<<< HEAD
-  /** SSH uses the plain topo shim; validate the command that host will run. */
-  isRemote?: boolean
-=======
 }
 
 /** Null when the execution host's facts are withheld: the launch path reports that and can still route to native chat. */
@@ -63,7 +59,6 @@ function resolveSourceControlLaunchHost(
   return 'unavailable' in launch
     ? null
     : { platform: launch.host.platform, isRemote: launch.isRemote, shell: launch.shell }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 }
 
 export function buildSourceControlAgentDeliveryPlan({

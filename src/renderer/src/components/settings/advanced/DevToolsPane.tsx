@@ -10,12 +10,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-<<<<<<< HEAD
 import { TopoSignInButton, TopoSignInWaitNotice } from '../../topo-profiles/TopoSignInProgress'
-=======
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 const LONG_WORKSPACE_NAME = 'feature/dev-toast-layout-with-a-long-workspace-name'
 const DEV_TOAST_DESCRIPTION =
@@ -144,15 +140,9 @@ function showDeleteFailureToast(): void {
 // Preview Cloud auth under dev environment flags while packaged account switchers remain hidden.
 function TopoCloudDevSubsection(): React.JSX.Element {
   const t = useTranslate()
-<<<<<<< HEAD
   const authStatus = useAppStore((s) => s.topoProfileAuthStatus)
-  const signOut = useAppStore((s) => s.signOutCurrentTopoProfile)
-  const refresh = useAppStore((s) => s.fetchTopoProfileAuthStatus)
-=======
-  const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
-  const signOut = appStoreActions.signOutCurrentOrcaProfile
-  const refresh = appStoreActions.fetchOrcaProfileAuthStatus
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  const signOut = appStoreActions.signOutCurrentTopoProfile
+  const refresh = appStoreActions.fetchTopoProfileAuthStatus
   const configured = authStatus?.configured === true
   const connected = authStatus?.state === 'connected'
   useTopoProfileAuthStatusRefresh()

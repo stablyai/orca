@@ -150,20 +150,6 @@ function refsDirectoryForMainProcess(commonDir: string, wslDistro: string | unde
   return (isWindowsAbsolutePathLike(commonDir) ? win32 : posix).join(commonDir, 'refs')
 }
 
-<<<<<<< HEAD
-/** Read user opt-outs; Topo's per-command maintenance suppression never appears in persisted config. */
-export function isGitAutoMaintenanceDisabled(configOutput: string): boolean {
-  return configOutput
-    .split('\n')
-    .some(
-      (line) =>
-        /^\s*maintenance\.auto\s+(?:false|no|off|0)?\s*$/i.test(line) ||
-        /^\s*gc\.auto\s+[+-]?0+(?:[kmg])?\s*$/i.test(line)
-    )
-}
-
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 /** Choose path syntax after WSL-to-UNC conversion; choosing before it would derive . instead. */
 function gitCommonDirForMainProcess(commonDir: string, wslDistro: string | undefined): string {
   const refs = refsDirectoryForMainProcess(commonDir, wslDistro)

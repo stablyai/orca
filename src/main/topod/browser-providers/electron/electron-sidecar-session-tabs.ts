@@ -14,7 +14,7 @@ import {
   proxyElectronSidecarScreencast,
   type SidecarScreencastStreamOptions
 } from './electron-sidecar-screencast-proxy'
-import { resolveTargetClientPage } from '../orcad-client-page-profiles'
+import { resolveTargetClientPage } from '../topod-client-page-profiles'
 import type {
   ElectronSidecarPage,
   ElectronSidecarPageMetaPatch,

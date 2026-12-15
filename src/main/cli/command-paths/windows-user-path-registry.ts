@@ -97,14 +97,10 @@ export class WindowsUserPathRegistryReader {
       if (!key || typeof key !== 'object') {
         return {
           state: 'unknown',
-<<<<<<< HEAD
-          detail: 'Topo could not read the Windows user PATH registry key.'
-=======
           detail: translateMain(
             'settings.general.cli.windowsUserPathRegistry.readKeyFailed',
-            'Orca could not read the Windows user PATH registry key.'
+            'Topo could not read the Windows user PATH registry key.'
           )
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         }
       }
 
@@ -134,14 +130,10 @@ export class WindowsUserPathRegistryReader {
     } catch {
       return {
         state: 'unknown',
-<<<<<<< HEAD
-        detail: 'Topo could not read the Windows user PATH registry value.'
-=======
         detail: translateMain(
           'settings.general.cli.windowsUserPathRegistry.readValueFailed',
-          'Orca could not read the Windows user PATH registry value.'
+          'Topo could not read the Windows user PATH registry value.'
         )
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       }
     }
   }

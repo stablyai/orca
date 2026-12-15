@@ -165,11 +165,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
     const senderPaneKey =
       !hasNote || callerTerminalHandle === undefined || readInjectedAgentSessionId()
         ? undefined
-<<<<<<< HEAD
-        : process.env.TOPO_PANE_KEY || undefined
-=======
         : readCallerPaneKey(process.env)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,

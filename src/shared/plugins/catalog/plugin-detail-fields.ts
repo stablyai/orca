@@ -57,13 +57,9 @@ export const pluginCatalogReleaseDetailFields = {
     .catch(undefined)
     .meta(
       pluginFieldDoc(
-<<<<<<< HEAD
-        "Source repository page, https only. Topo links it when it is a github.com or gitlab.com repository of the plugin's publisher.",
-=======
-        "Source repository page, https only. Orca links it, and its README at the release `commit` and `source.path`, when it is a github.com or gitlab.com repository of the plugin's publisher, so it must contain that commit.",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        "Source repository page, https only. Topo links it, and its README at the release `commit` and `source.path`, when it is a github.com or gitlab.com repository of the plugin's publisher, so it must contain that commit.",
         NEXT,
-        ['https://github.com/acme/orca-gleam-syntax']
+        ['https://github.com/acme/topo-gleam-syntax']
       )
     ),
   sourceUnavailable: z

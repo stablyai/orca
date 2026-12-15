@@ -81,21 +81,12 @@ export function ManagedSignInGate({
   contained?: boolean
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
-<<<<<<< HEAD:src/renderer/src/components/topo-profiles/ManagedSignInGate.tsx
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
   const authStatusError = useAppStore((state) => state.topoProfileAuthStatusError)
-  const fetchAuthStatus = useAppStore((state) => state.fetchTopoProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentTopoProfileAuth)
-  const selectOrg = useAppStore((state) => state.selectTopoProfileOrg)
-  const signOut = useAppStore((state) => state.signOutCurrentTopoProfile)
-=======
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const authStatusError = useAppStore((state) => state.orcaProfileAuthStatusError)
-  const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
-  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
-  const selectOrg = appStoreActions.selectOrcaProfileOrg
-  const signOut = appStoreActions.signOutCurrentOrcaProfile
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/orca-profiles/ManagedSignInGate.tsx
+  const fetchAuthStatus = appStoreActions.fetchTopoProfileAuthStatus
+  const refreshAuth = appStoreActions.refreshCurrentTopoProfileAuth
+  const selectOrg = appStoreActions.selectTopoProfileOrg
+  const signOut = appStoreActions.signOutCurrentTopoProfile
   const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)

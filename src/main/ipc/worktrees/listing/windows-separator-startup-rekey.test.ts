@@ -37,13 +37,9 @@ const tabs = (id: string, count: number) =>
   Array.from({ length: count }, (_, i) => terminalTab(`tab-${i}`, id, null, null))
 
 beforeEach(() => {
-<<<<<<< HEAD
-  testState.dir = mkdtempSync(join(tmpdir(), 'topo-separator-startup-'))
-=======
   // Windows startup GC drops missing checkouts idle 30 days, so keep the small seeded times recent.
   vi.setSystemTime(1_000)
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-startup-'))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  testState.dir = mkdtempSync(join(tmpdir(), 'topo-separator-startup-'))
 })
 afterEach(async () => {
   vi.useRealTimers()

@@ -52,7 +52,7 @@ async function recordAutoFallbackNotice(
   }
   try {
     await session.journal.appendItem(
-      { provider: 'orca', clientMessageId: `auto-permission-fallback:${key}` },
+      { provider: 'topo', clientMessageId: `auto-permission-fallback:${key}` },
       {
         kind: 'status',
         text: autoFallbackNoticeText(agent, reason),
@@ -130,9 +130,6 @@ function firstStartInAuto(
   )
 }
 
-<<<<<<< HEAD
-/** Refused Auto that Topo chose for a first start becomes Ask, which the next attempt launches. */
-=======
 /** Whether a chat's first start in Auto may fall back to Ask if the agent omits Auto. */
 export function canFirstStartAutoFallBack(
   deps: Pick<StructuredAgentSessionHostDeps, 'store'>,
@@ -207,7 +204,6 @@ export async function recordHandshakeAutoFallback(
 }
 
 /** Refused Auto on a chat's first start becomes Ask, which the next attempt launches. */
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 export async function fallBackFromRefusedAuto(
   context: Pick<StructuredAgentSessionAttachContext, 'deps' | 'now' | 'publishStatus' | 'sessions'>,
   sessionId: string,

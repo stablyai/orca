@@ -4,13 +4,8 @@ import {
   syncRuntimeBrowserTabsForWorktree
 } from '../../session-lifecycle/projection/server-popup-browser-tabs'
 import { toWireTabList, windowOwns } from '../person/person-workspace-target'
-<<<<<<< HEAD
-import type { TopoRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
+import type { TopoRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
 import { TopoRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
-=======
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
-import { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionSnapshotTab

@@ -78,7 +78,7 @@ export function parsePreparationCheckoutIdentity(raw: string): PreparationChecko
   return { dev: BigInt(match[1]), ino, birthtimeNs: BigInt(match[3]) }
 }
 
-/** Resolve the sibling `.orca-prep.json` marker path for a checkout directly under `.orca-preparing/`. */
+/** Resolve the sibling `.topo-prep.json` marker path for a checkout directly under `.topo-preparing/`. */
 export function resolvePreparationOwnershipMarkerPath(
   worktreePath: string,
   options: GitMetadataPathOptions = {}

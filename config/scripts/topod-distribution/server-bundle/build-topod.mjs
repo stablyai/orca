@@ -38,7 +38,6 @@ import { stageTopodWindowsSecurity } from './topod-windows-security.mjs'
 import { stageTopodWindowsRegistry } from './topod-windows-registry.mjs'
 import { stageTopodMobileWebBundle } from './topod-mobile-web-bundle.mjs'
 import {
-<<<<<<< HEAD:config/scripts/topod-distribution/server-bundle/build-topod.mjs
   TOPOD_EMOJI_SHORTCODE_DATASET,
   TOPOD_CLI_ENTRY_FILENAME,
   TOPOD_CLI_PACKAGE_FILENAME,
@@ -52,48 +51,23 @@ import {
   TOPOD_PARCEL_WATCHER_NATIVE,
   TOPOD_PROVIDER_EXEC_FILENAME,
   TOPOD_PROVIDER_EXEC_SLOT_FILE,
+  TOPOD_TERMINAL_HOST_FILENAME,
+  TOPOD_TERMINAL_HOST_SLOT_FILE,
   TOPOD_SERVER_TARGET_FILENAME,
   TOPOD_VERSION_FILENAME,
   topodNodePtySlotFiles,
   topodRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
 import { computeTopodFullVersion } from './topod-artifact-version.mjs'
-=======
-  ORCAD_EMOJI_SHORTCODE_DATASET,
-  ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
-  ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
-  ORCAD_LAUNCHER_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
-  ORCAD_NODE_PTY_DIR,
-  ORCAD_NODE_PTY_JS_ARTIFACTS,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_PARCEL_WATCHER_ENTRY,
-  ORCAD_PARCEL_WATCHER_NATIVE,
-  ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_FILENAME,
-  ORCAD_TERMINAL_HOST_SLOT_FILE,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_VERSION_FILENAME,
-  orcadNodePtySlotFiles,
-  orcadRipgrepArtifact
-} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
-import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/server-bundle/build-orcad.mjs
 import {
   NODE_RUNTIME_ASSETS,
   NODE_RUNTIME_PIN
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
-<<<<<<< HEAD:config/scripts/topod-distribution/server-bundle/build-topod.mjs
-import { findSlotProblems, readManifest } from '../prebuilds/topod-prebuild-slot-contents.mjs'
-=======
 import {
   findSlotProblems,
   readManifest,
   slotNeedsTerminalHost
-} from '../prebuilds/orcad-prebuild-slot-contents.mjs'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/server-bundle/build-orcad.mjs
+} from '../prebuilds/topod-prebuild-slot-contents.mjs'
 import {
   agentBrowserDependencyBinaryPath,
   topodAgentBrowserNativeName
@@ -181,21 +155,13 @@ function stagePrebuildSlot(target) {
     throw new Error(`[build-topod] node-pty prebuild for ${target}: ${problems.join('; ')}`)
   }
   const slotFiles = Object.keys(readManifest(PREBUILDS_DIR).slots[target].files).sort()
-<<<<<<< HEAD:config/scripts/topod-distribution/server-bundle/build-topod.mjs
   const expected = topodNodePtySlotFiles(target).sort()
   const providerExec = targetIsWindows ? [] : [TOPOD_PROVIDER_EXEC_SLOT_FILE]
-  if (slotFiles.join('\0') !== [...expected, ...providerExec].sort().join('\0')) {
-    throw new Error(
-      `[build-topod] ${target} prebuild ships ${slotFiles.join(', ')}; topod-artifacts.ts expects ${[...expected, ...providerExec].join(', ')}`
-=======
-  const expected = orcadNodePtySlotFiles(target).sort()
-  const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
-  const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
+  const terminalHost = slotNeedsTerminalHost(target) ? [TOPOD_TERMINAL_HOST_SLOT_FILE] : []
   const expectedAll = [...expected, ...providerExec, ...terminalHost].sort()
   if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
-      `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/server-bundle/build-orcad.mjs
+      `[build-topod] ${target} prebuild ships ${slotFiles.join(', ')}; topod-artifacts.ts expects ${expectedAll.join(', ')}`
     )
   }
   const sourceDir = dirname(createRequire(import.meta.url).resolve('node-pty/package.json'))
@@ -220,7 +186,7 @@ function stagePrebuildSlot(target) {
     chmodSync(destination, 0o755)
   }
   for (const file of terminalHost) {
-    const destination = join(OUT_DIR, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+    const destination = join(OUT_DIR, ...TOPOD_TERMINAL_HOST_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)

@@ -1,12 +1,7 @@
 #!/usr/bin/env node
 
-<<<<<<< HEAD
-// Carry forward the most recent published Windows ARM64 release triple
-// (topo-windows-setup-arm64.exe, .blockmap, latest-arm64.yml) when Windows ARM64 is off.
-=======
 // Carry forward the most recent published Windows ARM64 release assets
-// (orca-windows-setup-arm64.exe, .blockmap, latest-arm64.yml, stable-arm64.yml) when Windows ARM64 is off.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+// (topo-windows-setup-arm64.exe, .blockmap, latest-arm64.yml, stable-arm64.yml) when Windows ARM64 is off.
 // Uses only Node built-ins so jobs without pnpm install can execute it directly.
 
 import { createHash } from 'node:crypto'

@@ -27,16 +27,12 @@ export type NativeChatLinkActions = {
   closeLinkActions: (dismissed?: LinkActionRequest) => void
 }
 
-<<<<<<< HEAD
-/** Match terminal destination popovers: files open in Topo/default app, HTTP(S) links in a browser. */
-=======
 export type NativeChatWebLinkSource = Pick<NativeChatFileLinkContext, 'worktreeId' | 'sourceTabId'>
 
 /** Where a web link opens from, when it should not open from the transcript's own context. */
 export type NativeChatWebLinkSourceResolver = (state: AppState) => NativeChatWebLinkSource | null
 
-/** Match terminal destination popovers: files open in Orca/default app, HTTP(S) links in a browser. */
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+/** Match terminal destination popovers: files open in Topo/default app, HTTP(S) links in a browser. */
 export function useNativeChatLinkActions(
   context: NativeChatFileLinkContext | null,
   rootRef: RefObject<HTMLElement | null>,

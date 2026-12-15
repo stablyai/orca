@@ -3,14 +3,9 @@ import type { Dirent } from 'node:fs'
 import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-<<<<<<< HEAD
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { TOPO_APP_ID } from '../../shared/remote-runtime/topod-distribution/local-build-compatibility'
-=======
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { crc32 } from 'node:zlib'
-import { ORCA_APP_ID } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import { TOPO_APP_ID } from '../../shared/remote-runtime/topod-distribution/local-build-compatibility'
 import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 
@@ -234,18 +229,14 @@ export function runMainCompileCacheGenerationPreflight(
   if (env[MAIN_COMPILE_CACHE_GENERATE_ENV] !== '1' || !isPackaged) {
     return false
   }
-<<<<<<< HEAD
-  env.TOPO_BACKGROUND_LAUNCH = '1'
-=======
   // Only the entry shim can authorize a macOS generation launch from the staging marker.
   if (
     (options.platform ?? process.platform) === 'darwin' &&
-    Reflect.get(globalThis, Symbol.for('orca.mainCompileCacheBuild')) !== true
+    Reflect.get(globalThis, Symbol.for('topo.mainCompileCacheBuild')) !== true
   ) {
     return false
   }
-  env.ORCA_BACKGROUND_LAUNCH = '1'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  env.TOPO_BACKGROUND_LAUNCH = '1'
   const hideDock = options.hideDock ?? (() => app.dock?.hide())
   try {
     hideDock()

@@ -18,11 +18,8 @@ import { MANAGE_SESSIONS_SECTION_ID } from '../session-management/open-terminal-
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-<<<<<<< HEAD
 import { topoDocsUrl } from '../../../../../../shared/topo-project-links'
-=======
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 export function TerminalWindowsAdministratorSection(): React.JSX.Element {
   const t = useTranslate()

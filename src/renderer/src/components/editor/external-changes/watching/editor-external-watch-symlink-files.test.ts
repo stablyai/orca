@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
-  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  TOPO_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
 } from '../../../../runtime/files/watching/worktree-file-change-event'
 import type * as DiskVerification from './editor-external-watch-disk-verification'
@@ -93,7 +93,7 @@ it('reloads the link.md tab for an update the watch reports under target.md', as
   const onFileChange = (event: CustomEvent<WorktreeFileChangeEventDetail>): void => {
     dispatched.push(event.detail.payload)
   }
-  window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
+  window.addEventListener(TOPO_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
   const targetUpdate = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
 
   const withoutLinks = buildEditorExternalWatchEventHandler(() => target)
@@ -105,7 +105,7 @@ it('reloads the link.md tab for an update the watch reports under target.md', as
   handleFsChanged(targetUpdate)
   expect(reloadedPaths()).toEqual(['link.md'])
   expect(dispatched[1]).toBe(targetUpdate)
-  window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
+  window.removeEventListener(TOPO_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
   dispose()
 })
 

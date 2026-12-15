@@ -1,10 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-<<<<<<< HEAD
-import { TopoRuntimeService } from '../../topo-runtime'
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { terminalDisplayWidth } from '../../../../shared/terminal/display-width/terminal-display-width'
@@ -25,46 +21,12 @@ async function replay(name: string): Promise<HeadlessEmulator> {
 }
 
 /** A live Pi pane: it paints `pi-1-8-composer-draft.txt` once a paste lands. */
-<<<<<<< HEAD
-async function startPiPane(options: PiPaneOptions) {
-  const runtime = new TopoRuntimeService()
-  const writes: string[] = []
-  let now = 10_000
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { launchAgent?: string; incarnationId?: string | null }>
-    handles: Map<string, unknown>
-    headlessTerminals: Map<string, { writeChain: Promise<void> }>
-  }
-  const feed = (chunk: string): void => {
-    runtime.onPtyData('pty-pi', chunk, ++now)
-  }
-  runtime.setPtyController({
-    write: (_ptyId: string, data: string) => {
-      writes.push(data)
-      if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-        feed(captureText('pi-1-8-composer-draft.txt'))
-      } else if (data === '\r') {
-        const screen = options.onEnter(writes.filter((chunk) => chunk === '\r').length)
-        if (screen !== undefined) {
-          feed(screen)
-        }
-      }
-      return true
-    },
-    kill: () => true,
-    getForegroundProcess: async () => 'pi',
-    getSize: () => ({ cols: 100, rows: 30 })
-=======
 async function startPiPane(onEnter: (enters: number) => string | undefined) {
   const pane = await startHeldPromptPane({
     agent: 'pi',
     idleScreen: captureText('pi-1-8-composer-submitted.txt'),
     afterPaste: captureText('pi-1-8-composer-draft.txt'),
     onEnter
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   })
   return {
     ...pane,

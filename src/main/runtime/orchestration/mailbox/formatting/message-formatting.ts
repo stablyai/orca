@@ -28,12 +28,18 @@ const RecordedBotRequest = lazyZodSchema(() =>
     fromBotName: z.string().nullish(),
     fromPairedComputer: z.string().optional(),
     fromPairedServer: z.string().optional(),
-    fromComputer: z.string().nullish()
+    fromComputer: z.string().nullish(),
+    purpose: z.string().optional(),
+    /** The request from another chat this one answers, when it is itself a handoff passing one on. */
+    answersRequest: z.string().optional()
   })
 )
 
-function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
-  const row = peerMail?.getBotRequest(msg.id)
+function readBotRequestRecordById(
+  id: string,
+  peerMail: MessageFormattingOptions['peerMail']
+): ReturnType<typeof RecordedBotRequest.safeParse>['data'] | null {
+  const row = peerMail?.getBotRequest(id)
   if (!row) {
     return null
   }
@@ -43,6 +49,24 @@ function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOption
   } catch {
     return null
   }
+}
+
+function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
+  return readBotRequestRecordById(msg.id, peerMail)
+}
+
+/** The id a reply to this bot-request mail should target: the still-open question it answers, when
+ *  this is a handoff passing one on; otherwise its own id. */
+function replyTargetId(
+  msg: MessageRow,
+  peerMail: MessageFormattingOptions['peerMail'],
+  record: ReturnType<typeof readBotRequestRecord>
+): string {
+  if (msg.type !== 'handoff' || !record?.answersRequest) {
+    return msg.id
+  }
+  const original = readBotRequestRecordById(record.answersRequest, peerMail)
+  return original?.purpose === 'question' ? record.answersRequest : msg.id
 }
 
 function pairedSenderOf(
@@ -183,11 +207,7 @@ export function formatMessageBannerWithContent(
         ? ''
         : ` --from ${msg.to_handle}`
     lines.push(
-<<<<<<< HEAD
-      `[Reply: ${options.cliCommand ?? 'topo'} orchestration reply --id ${replyId}${explicitFrom} --body '...']`
-=======
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      `[Reply: ${options.cliCommand ?? 'topo'} orchestration reply --id ${replyTargetId(msg, options.peerMail, botRequest)}${explicitFrom} --body '...']`
     )
   }
   if (authority === 'current' && options.reportItem) {

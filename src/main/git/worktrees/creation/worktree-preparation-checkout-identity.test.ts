@@ -128,7 +128,7 @@ describe('prepared checkout identity guard when .git is missing', () => {
     const { root, repo } = await setupRepo()
     const prepared = join(
       root,
-      '.orca-preparing',
+      '.topo-preparing',
       `${process.pid}-33333333-3333-4333-8333-333333333333`
     )
     const reason = createWorktreePreparationLockReason('session-replaced')
@@ -160,7 +160,7 @@ describe('prepared checkout identity guard when .git is missing', () => {
     const { root, repo } = await setupRepo()
     const prepared = join(
       root,
-      '.orca-preparing',
+      '.topo-preparing',
       `${process.pid}-44444444-4444-4444-8444-444444444444`
     )
     const reason = createWorktreePreparationLockReason('session-legacy-no-identity')
@@ -211,16 +211,16 @@ describe('prepared checkout identity guard when .git is missing', () => {
     ).not.toContain(prepared)
   })
 
-  it('reclaims orphaned dead-pid .orca-preparing checkouts backed by a durable ownership marker while preserving unowned, foreign-machine, repaired, and nested-worktree directories', async () => {
+  it('reclaims orphaned dead-pid .topo-preparing checkouts backed by a durable ownership marker while preserving unowned, foreign-machine, repaired, and nested-worktree directories', async () => {
     const { root, repo } = await setupRepo()
     const deadPid = 999_999
-    const prepRoot = join(root, '.orca-preparing')
+    const prepRoot = join(root, '.topo-preparing')
     const machine = profileStateAccessMachineIdentity()
     expect(machine).toBeTruthy()
     const deadReason = (id: string, host = machine) =>
       `${WORKTREE_CREATE_PREPARATION_LOCK_PREFIX}${deadPid}:${id}${host ? `:machine=${host}` : ''}`
 
-    // 1. Real Orca preparation whose git admin registration is subsequently lost (must be reclaimed + marker removed last).
+    // 1. Real Topo preparation whose git admin registration is subsequently lost (must be reclaimed + marker removed last).
     const orphanId = `${deadPid}-66666666-6666-4666-8666-666666666666`
     const orphaned = join(prepRoot, orphanId)
     await prepareWorktreeCreateCheckout(repo, orphaned, 'HEAD', deadReason('orphan-owned'), {})
@@ -229,10 +229,10 @@ describe('prepared checkout identity guard when .git is missing', () => {
       encoding: 'utf8'
     }).trim()
     await rm(orphanedAdmin, { recursive: true, force: true })
-    const orphanMarker = join(prepRoot, `${orphanId}.orca-prep.json`)
+    const orphanMarker = join(prepRoot, `${orphanId}.topo-prep.json`)
     expect((await lstat(orphanMarker)).isFile()).toBe(true)
 
-    // 2. Unowned checkout with a copied/dangling .git file and NO Orca marker must be preserved.
+    // 2. Unowned checkout with a copied/dangling .git file and NO Topo marker must be preserved.
     const unowned = join(prepRoot, `${deadPid}-77777777-7777-4777-8777-777777777777`)
     execFileSync('git', ['worktree', 'add', '--detach', unowned], { cwd: repo })
     const unownedAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
@@ -297,7 +297,7 @@ describe('prepared checkout identity guard when .git is missing', () => {
 
     // Exercise concurrent coalescing across an omitted root plus two distinct workspace roots.
     const secondRoot = join(root, 'second-workspace-root')
-    const secondPrepRoot = join(secondRoot, '.orca-preparing')
+    const secondPrepRoot = join(secondRoot, '.topo-preparing')
     await mkdir(secondPrepRoot, { recursive: true })
     const secondOrphanId = `${deadPid}-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`
     const secondOrphan = join(secondPrepRoot, secondOrphanId)
@@ -311,7 +311,7 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // Preexisting unrelated file at marker path must survive discard even when lockReason includes machine identity.
     const collidingId = `${process.pid}-cccccccc-cccc-4ccc-8ccc-cccccccccccc`
     const collidingPrep = join(prepRoot, collidingId)
-    const collidingMarker = join(prepRoot, `${collidingId}.orca-prep.json`)
+    const collidingMarker = join(prepRoot, `${collidingId}.topo-prep.json`)
     await writeFile(collidingMarker, 'unrelated user file\n')
     const collidingReason = createWorktreePreparationLockReason('session-collision', machine)
     await addLockedWorktreePreparation(repo, collidingPrep, 'HEAD', collidingReason, {})
@@ -339,7 +339,7 @@ describe('prepared checkout identity guard when .git is missing', () => {
       prepRoot,
       `${interruptedId}.reclaiming-${deadPid}-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee`
     )
-    const interruptedMarker = join(prepRoot, `${interruptedId}.orca-prep.json`)
+    const interruptedMarker = join(prepRoot, `${interruptedId}.topo-prep.json`)
     await rename(interruptedOrig, interruptedQuarantine)
 
     // Live-PID quarantine must retain BOTH the quarantine tree and its ownership marker.
@@ -361,10 +361,10 @@ describe('prepared checkout identity guard when .git is missing', () => {
       prepRoot,
       `${liveQuarantineId}.reclaiming-${process.pid}-12121212-1212-4121-8121-121212121212`
     )
-    const liveQuarantineMarker = join(prepRoot, `${liveQuarantineId}.orca-prep.json`)
+    const liveQuarantineMarker = join(prepRoot, `${liveQuarantineId}.topo-prep.json`)
     await rename(liveQuarantineOrig, liveQuarantineDir)
 
-    // Interrupted dead-PID quarantine containing a locked live Orca preparation descendant must be preserved.
+    // Interrupted dead-PID quarantine containing a locked live Topo preparation descendant must be preserved.
     const nestedPrepQuarantineId = `${deadPid}-13131313-1313-4131-8131-131313131313`
     const nestedPrepOrig = join(prepRoot, nestedPrepQuarantineId)
     await prepareWorktreeCreateCheckout(
@@ -383,7 +383,7 @@ describe('prepared checkout identity guard when .git is missing', () => {
       prepRoot,
       `${nestedPrepQuarantineId}.reclaiming-${deadPid}-14141414-1414-4141-8141-141414141414`
     )
-    const nestedPrepMarker = join(prepRoot, `${nestedPrepQuarantineId}.orca-prep.json`)
+    const nestedPrepMarker = join(prepRoot, `${nestedPrepQuarantineId}.topo-prep.json`)
     await rename(nestedPrepOrig, nestedPrepQuarantine)
     const nestedLivePrep = join(nestedPrepQuarantine, 'nested-live-prep')
     await addLockedWorktreePreparation(

@@ -25,16 +25,7 @@ const RuntimeResponse = lazyZodSchema(() =>
   ])
 )
 
-<<<<<<< HEAD:src/main/topod/browser-providers/topod-sidecar-runtime-client.ts
-export async function sendTopodSidecarRequest(
-  metadata: RuntimeMetadata,
-  method: string,
-  params: unknown,
-  timeoutMs = 90_000
-): Promise<unknown> {
-=======
 async function resolveTrustedSidecarEndpoint(metadata: RuntimeMetadata): Promise<string> {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-sidecar-runtime-client.ts
   const transport = findTransport(metadata, 'unix', 'named-pipe')
   if (!transport) {
     throw new BrowserError(
@@ -52,7 +43,7 @@ async function resolveTrustedSidecarEndpoint(metadata: RuntimeMetadata): Promise
   return transport.endpoint
 }
 
-export async function sendOrcadSidecarRequest(
+export async function sendTopodSidecarRequest(
   metadata: RuntimeMetadata,
   method: string,
   params: unknown,
@@ -169,13 +160,13 @@ const SidecarBinaryFrame = lazyZodSchema(() =>
   z.object({ ok: z.literal(true), binary: z.string() })
 )
 
-export type OrcadSidecarStreamHandle = {
+export type TopodSidecarStreamHandle = {
   close: () => void
   done: Promise<void>
   sendAck: (sidecarSubscriptionId: string, seq: number) => boolean
 }
 
-export async function openOrcadSidecarStream(
+export async function openTopodSidecarStream(
   metadata: RuntimeMetadata,
   method: string,
   params: unknown,
@@ -184,7 +175,7 @@ export async function openOrcadSidecarStream(
     onBinary: (bytes: Uint8Array) => void
     onError: (error: Error) => void
   }
-): Promise<OrcadSidecarStreamHandle> {
+): Promise<TopodSidecarStreamHandle> {
   const socket = createConnection(await resolveTrustedSidecarEndpoint(metadata))
   const requestId = randomUUID()
   const ackPrefix = `${requestId}:ack:`

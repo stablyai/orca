@@ -14,7 +14,7 @@ export type SourceControlLaunchCheckResult = { ok: true } | { ok: false; error: 
 /** Where the agent runs, as the launch resolves it. */
 export type SourceControlLaunchHost = {
   platform: NodeJS.Platform
-  // SSH installs the CLI shim as orca; never apply the local Linux orca-ide rename to remote launches.
+  // SSH installs the CLI shim as topo; never apply the local Linux topo-ide rename to remote launches.
   isRemote: boolean
   /** The execution host's startup shell; undefined means that platform's default. */
   shell: AgentStartupShell | undefined
@@ -27,15 +27,8 @@ export function checkSourceControlAgentActionLaunch(args: {
   disabledAgents?: TuiAgent[]
   cmdOverrides?: Partial<Record<TuiAgent, string>>
   agentArgs?: string | null
-<<<<<<< HEAD
-  platform?: NodeJS.Platform
-  terminalWindowsShell?: string | null
-  // SSH installs the CLI shim as topo; never apply the local Linux topo-ide rename to remote launches.
-  isRemote?: boolean
-=======
   /** Null while the host's facts are withheld: its quoting is unknown, and the launch reports that host. */
   launchHost: SourceControlLaunchHost | null
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 }): SourceControlLaunchCheckResult {
   const agent = args.agent
   if (!agent) {

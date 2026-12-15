@@ -5,9 +5,9 @@ import type { BotItem, BotItemActor, BotItemEvent } from './bot-items'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
-/** Orca's own system entries never show an avatar or "Orca" sender header. */
+/** Topo's own system entries never show an avatar or "Topo" sender header. */
 export function showsBotItemSenderHeader(actor: Pick<BotItemActor, 'kind'>): boolean {
-  return actor.kind !== 'orca'
+  return actor.kind !== 'topo'
 }
 
 /** `viewer`: the bot as this computer has it; a teammate's copy says who is looking (`shareViewer`).

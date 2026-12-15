@@ -16,12 +16,9 @@ import {
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
-<<<<<<< HEAD
 import { useClaudeArtifactCatalog } from './use-claude-artifact-catalog'
 import { useClaudeArtifactDeletion } from './use-claude-artifact-deletion'
-=======
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 /** Why after a frame: the pressed control (pill ×, Clear, Delete, a deleted row) unmounts on commit and
  * drops focus to body. Only then does focus move: to the Filters button, or to the page itself once the
@@ -43,19 +40,11 @@ function focusIfDropped(
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
-<<<<<<< HEAD
-  const closePage = useAppStore((state) => state.closeArtifactsPage)
-  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentTopoProfileAuth)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-=======
   const closePage = appStoreActions.closeArtifactsPage
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
+  const refreshAuth = appStoreActions.refreshCurrentTopoProfileAuth
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   // Claim publishing is blocked only after settings load; sharing requires explicit capability opt-in.
   const publishingBlockedByTeam = useTopoTeamFeatureBlocked(
     TOPO_CLOUD_TEAM_POLICY_FLAGS.artifactSharing

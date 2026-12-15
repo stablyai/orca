@@ -15,12 +15,8 @@ import {
   type ArtifactRequestSource,
   type PreparedArtifactRequest
 } from './artifact-publish-flow'
-<<<<<<< HEAD
 import { TopoSignInButton, TopoSignInWaitNotice } from '../topo-profiles/TopoSignInProgress'
-=======
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 type PublishedLinkLookup = {
   key: string
@@ -73,15 +69,9 @@ export function ArtifactPublishButton({
   const lookupSequence = useRef(0)
   const popoverContentRef = useRef<HTMLDivElement>(null)
   const dismissedByExternalFocusRef = useRef(false)
-<<<<<<< HEAD
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-=======
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const settings = useAppStore((state) => state.settings)
   const signedIn = authStatus?.state === 'connected'
   const teamBlocked = useTopoTeamFeatureBlocked(TOPO_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)

@@ -13,26 +13,10 @@ import {
   resolveClientPageToClose,
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
-<<<<<<< HEAD:src/main/topod/browser-providers/topod-client-page-commands.ts
-import {
-  canPlacePairedPage,
-  createBrowserClientPage,
-  createBrowserPageOnPairedHost,
-  DEFAULT_BROWSER_PROFILE_ID,
-  hasPairedPageHost
-} from '../../runtime/browser/client-pages/browser-client-page-opening'
-import {
-  openBrowserUrlOnClient,
-  opensOnPairedDesktop,
-  pairedDesktopTabMismatch
-} from '../../runtime/browser/client-pages/server-agent-tab-placement'
-import { hiddenEngineTabRefusal } from './topod-hidden-engine-refusal'
-=======
 import { canPlacePairedPage } from '../../runtime/browser/client-pages/browser-client-page-opening'
 import { openBrowserUrlOnClient } from '../../runtime/browser/client-pages/server-agent-tab-placement'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-client-page-commands.ts
 import { cloneBrowserClientPage } from '../../runtime/browser/client-pages/browser-client-page-clone'
-import { createOrcadClientTab } from './orcad-client-page-create'
+import { createTopodClientTab } from './topod-client-page-create'
 import {
   topodBrowserProfileId,
   topodProfileLabel,
@@ -101,7 +85,7 @@ export function topodClientPageCommand(
   }
   if (name === 'browserTabCreate') {
     return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) =>
-      createOrcadClientTab(
+      createTopodClientTab(
         host,
         args,
         forward,
@@ -217,65 +201,6 @@ export function topodClientPageCommand(
   return undefined
 }
 
-<<<<<<< HEAD:src/main/topod/browser-providers/topod-client-page-commands.ts
-function createTab(
-  host: RuntimeBrowserCommandHost,
-  [params, caller]: Parameters<RuntimeBrowserCommands['browserTabCreate']>,
-  forward: Forward,
-  engineAvailable: () => boolean
-): unknown {
-  if (params?.placement?.kind === 'client') {
-    const placement = params.placement
-    return (async () => {
-      const worktree = params.worktree
-        ? await host.resolveBrowserWorkspace(params.worktree)
-        : undefined
-      return createBrowserClientPage(
-        host,
-        { ...params, placement },
-        { worktree, browserProfileId: topodBrowserProfileId(params.profileId), caller }
-      )
-    })()
-  }
-  const hasEngine = engineAvailable()
-  const createOnEngine = async (): Promise<unknown> => {
-    const created = await forward([params, caller])
-    if (
-      hasEngine &&
-      browserTabCreateClientPageStartsActive(params?.activate) &&
-      host.getRuntimeBrowserPageRegistry().pagesOf().length > 0
-    ) {
-      await yieldClientPageSelection(host, params?.worktree)
-    }
-    return created
-  }
-  // Engine tabs reach no client: this host's own agents get one only by asking (--headless).
-  const refuseEngine =
-    hasEngine && !(params?.placement || caller?.pairedDeviceId || caller?.opensPageLink)
-  const engineOr = (mismatch: string | null): (() => Promise<unknown>) =>
-    refuseEngine ? () => Promise.reject(hiddenEngineTabRefusal(mismatch)) : createOnEngine
-  // The engine keeps profiles topod cannot describe to a desktop.
-  if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    return engineOr(`Browser profile ${params.profileId} exists only in this host's own browser.`)()
-  }
-  const mismatch = pairedDesktopTabMismatch(params)
-  // An older desktop can't be asked, but one already hosting here can still take the tab.
-  const asked = opensOnPairedDesktop(host, params, caller, hasEngine)
-  if (asked || (refuseEngine && mismatch === null && hasPairedPageHost(host))) {
-    const fallback = engineOr(null)
-    return createBrowserPageOnPairedHost(
-      host,
-      params ?? {},
-      topodBrowserProfileId(params?.profileId),
-      hasEngine && asked ? async () => requireCreatedPage(await fallback()) : undefined,
-      caller?.signal
-    )
-  }
-  return engineOr(mismatch)()
-}
-
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-client-page-commands.ts
 function requireCreatedPage(value: unknown): { browserPageId: string } {
   return requireTabResult(value, isTabSwitchResult)
 }

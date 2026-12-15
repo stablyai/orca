@@ -45,13 +45,8 @@ export function ArtifactsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-<<<<<<< HEAD
-  const openArtifactsPage = useAppStore((state) => state.openArtifactsPage)
-  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
-=======
   const openArtifactsPage = appStoreActions.openArtifactsPage
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
   const localTeamBlocked = useTopoTeamFeatureBlocked(TOPO_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)

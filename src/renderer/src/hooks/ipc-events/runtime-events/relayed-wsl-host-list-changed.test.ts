@@ -69,7 +69,7 @@ const machine = {
 const localWsl = {
   ...machine,
   id: 'local-wsl',
-  orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' }
+  topodDeployment: { kind: 'wsl', distro: 'Ubuntu' }
 } as AppState['runtimeEnvironments'][number]
 
 let machineListing: RelayedWslHostView[]

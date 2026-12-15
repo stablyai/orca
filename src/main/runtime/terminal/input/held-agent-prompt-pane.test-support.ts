@@ -1,4 +1,4 @@
-import { OrcaRuntimeService } from '../../orca-runtime'
+import { TopoRuntimeService } from '../../topo-runtime'
 import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
@@ -14,7 +14,7 @@ type HeldPromptPaneOptions = {
 
 /** A live agent pane whose PTY answers the send's paste and bare Enters with scripted screens. */
 export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
-  const runtime = new OrcaRuntimeService()
+  const runtime = new TopoRuntimeService()
   const ptyId = `pty-${options.agent}`
   const writes: string[] = []
   let now = 10_000

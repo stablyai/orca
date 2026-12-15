@@ -11,7 +11,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { writeDurableSecureJsonFile } from '../../shared/secure-storage/secure-file-async-write'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import { getProfileUserDataPath } from '../topo-profiles/profile-storage-paths'
 
 const MAX_INSTALLS = 64
 const FAILURE_COOLDOWN_MS = 24 * 60 * 60_000

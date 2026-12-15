@@ -63,12 +63,7 @@ export function claudeHomebrewCask(realPath: string): string | null {
 const packageManagerPlan = (command: string | null): AgentCliUpdatePlan | null =>
   command ? { runnable: false, command } : null
 
-<<<<<<< HEAD
-// The `claude-code` cask follows Claude's stable channel rather than the one Topo compares
-// against, so it keeps `claude update`, which names the brew command or the `@latest` cask.
-=======
 // `claude update` only names the brew or winget command for these installs.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdatePlan {
   const cask = claudeHomebrewCask(realPath)
   const command = /Microsoft[/\\]WinGet[/\\]Packages[/\\]Anthropic\.ClaudeCode_/i.test(realPath)

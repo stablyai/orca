@@ -3,11 +3,7 @@ import type {
   PackRepackMaintenanceOutcome
 } from './repo-pack-index-maintenance-policy'
 
-<<<<<<< HEAD
-/** Compensate for Topo's killable fetches disabling Git auto-maintenance: pack loose refs and refresh MIDX.
-=======
-/** Compensate for Orca's killable fetches disabling Git auto-maintenance: pack loose refs, refresh MIDX, and geometrically consolidate packs when idle.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+/** Compensate for Topo's killable fetches disabling Git auto-maintenance: pack loose refs, refresh MIDX, and geometrically consolidate packs when idle.
  * Execution hosts own Git/filesystem access and supply host-scoped target identities. */
 
 /** Conservative threshold for unsolicited maintenance; well above Git 2.47’s files-backend heuristic

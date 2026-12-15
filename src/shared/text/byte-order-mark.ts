@@ -1,15 +1,11 @@
 // Editors on Windows often save a BOM, which JSON and config parsers otherwise report as an error.
-<<<<<<< HEAD
-// A charCode check, not a regex literal: bundlers emit that as a raw BOM, which the topod bundle rejects.
-=======
-// Char codes, not literals: bundlers emit those as a raw BOM, which the orcad bundle rejects.
+// Char codes, not literals: bundlers emit those as a raw BOM, which the topod bundle rejects.
 export const BYTE_ORDER_MARK = String.fromCharCode(0xfeff)
 
 export function hasByteOrderMark(content: string): boolean {
   return content.charCodeAt(0) === 0xfeff
 }
 
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 export function withoutByteOrderMark(content: string): string {
   return hasByteOrderMark(content) ? content.slice(1) : content
 }

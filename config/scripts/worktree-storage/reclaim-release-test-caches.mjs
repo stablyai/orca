@@ -303,7 +303,7 @@ export async function reclaimReleaseTestCaches({
               format,
               async () =>
                 Boolean(
-                  await descend(commonDirectory, ['orca-cache', 'release-source', entry.name])
+                  await descend(commonDirectory, ['topo-cache', 'release-source', entry.name])
                 ),
               verifyLease
             )
@@ -317,32 +317,6 @@ export async function reclaimReleaseTestCaches({
             report(`skip locked shared format ${entry.name}`)
             continue
           }
-<<<<<<< HEAD
-          await processEntry(
-            join(formatRoot, seed.name),
-            key[1],
-            format,
-            async () =>
-              Boolean(await descend(commonDirectory, ['topo-cache', 'release-source', entry.name])),
-            verifyLease
-          )
-        }
-      }
-      if (!apply) {
-        await visit(join(shared, entry.name), () => {})
-      } else {
-        try {
-          await withReleaseSourceFormatLease(shared, format, visit, {
-            realpath: false,
-            stale: 60_000,
-            update: 10_000,
-            retries: {
-              retries: 0,
-              factor: 1,
-              minTimeout: 250,
-              maxTimeout: 250,
-              randomize: false
-=======
           await visit(formatRootPath, async () => {})
         } else {
           let formatLock = null
@@ -351,7 +325,6 @@ export async function reclaimReleaseTestCaches({
           } catch (error) {
             if (error.code !== 'ELOCKED') {
               throw error
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             }
             result.protected += 1
             report(`skip locked shared format ${entry.name}`)
@@ -399,7 +372,7 @@ export async function reclaimReleaseTestCaches({
           childMatch[1],
           Number(childMatch[2]),
           async () =>
-            Boolean(await descend(commonDirectory, ['orca-cache', 'release-source', entry.name]))
+            Boolean(await descend(commonDirectory, ['topo-cache', 'release-source', entry.name]))
         )
       }
       if (apply) {

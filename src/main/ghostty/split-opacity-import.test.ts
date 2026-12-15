@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { mapGhosttyToOrca } from './mapper'
+import { mapGhosttyToTopo } from './mapper'
 import { parseGhosttyConfig } from './parser'
 
 it('imports Ghostty split opacity without hiding an inactive pane', () => {
@@ -11,13 +11,13 @@ it('imports Ghostty split opacity without hiding an inactive pane', () => {
     ['', 0.7],
     ['" "', 0.7]
   ] as const) {
-    expect(mapGhosttyToOrca(parseGhosttyConfig(`unfocused-split-opacity = ${input}`))).toEqual({
+    expect(mapGhosttyToTopo(parseGhosttyConfig(`unfocused-split-opacity = ${input}`))).toEqual({
       diff: { terminalInactivePaneOpacity: opacity },
       unsupportedKeys: []
     })
   }
 
-  expect(mapGhosttyToOrca(parseGhosttyConfig('unfocused-split-opacity = invalid'))).toEqual({
+  expect(mapGhosttyToTopo(parseGhosttyConfig('unfocused-split-opacity = invalid'))).toEqual({
     diff: {},
     unsupportedKeys: ['unfocused-split-opacity']
   })

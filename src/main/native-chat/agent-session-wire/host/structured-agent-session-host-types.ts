@@ -304,15 +304,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
-<<<<<<< HEAD
-  /** Topo chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
-  autoFallsBackToAsk?: (sessionId: string) => boolean
-  /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
-  autoVersionFallback?: (agent: string, installed: string, minimum: string) => boolean
-=======
   /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */
   autoVersionFallback?: (agent: string, installed: string, min: string, id: string) => boolean
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */

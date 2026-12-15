@@ -189,17 +189,10 @@ export const electronViteConfig: UserConfig = {
       minify: MAIN_MINIFY,
       // Hidden maps omit sourceMappingURL because packaging strips them; release CI uploads maps for crash decoding.
       sourcemap: 'hidden',
-<<<<<<< HEAD
-      // PR fixtures discard maps; official releases must always retain them.
-      ...(process.env.TOPO_CI_MAIN_SOURCEMAPS === '0' &&
-      topoBuildIdentity !== 'stable' &&
-      topoBuildIdentity !== 'rc'
-=======
       // Local builds and PR fixtures skip hidden maps unless opted in; official releases always retain them.
-      ...(orcaBuildIdentity !== 'stable' &&
-      orcaBuildIdentity !== 'rc' &&
-      process.env.ORCA_MAIN_SOURCEMAPS !== '1'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      ...(topoBuildIdentity !== 'stable' &&
+      topoBuildIdentity !== 'rc' &&
+      process.env.TOPO_CI_MAIN_SOURCEMAPS !== '1'
         ? { sourcemap: false }
         : {}),
       // Forked daemon-entry.js must be unpacked; its Node resolver cannot reach app.asar, and startup-critical JS must survive partial Windows resource copies.

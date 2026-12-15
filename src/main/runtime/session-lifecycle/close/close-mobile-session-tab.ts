@@ -1,9 +1,5 @@
-<<<<<<< HEAD
-import { TopoRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
-=======
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
-import { OrcaRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import { TopoRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
 import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'

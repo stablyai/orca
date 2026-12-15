@@ -116,24 +116,13 @@ export abstract class TopoRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
     const clientPagesTakeAnyProfile =
       !runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile()
-<<<<<<< HEAD
-    const supportsGoogleCookieClear = runtimeBrowserCommandsFactorySupportsEngineCapability(
-      BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
-    )
-    const supportsProfileCookieClear = runtimeBrowserCommandsFactorySupportsEngineCapability(
-      BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
-    )
-    const disableSharedControl = process.env.TOPO_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
-    const disablePairedParking = process.env.TOPO_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
-=======
     const engineHas = runtimeBrowserCommandsFactorySupportsEngineCapability
     const supportsGoogleCookieClear = engineHas(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
     const supportsProfileCookieClear = engineHas(BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY)
     const supportsEngineScreencast = engineHas(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY)
     const localStreamSidecar = canBrowse && isBrowserEngineSidecarLaunch()
-    const disableSharedControl = process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
-    const disablePairedParking = process.env.ORCA_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+    const disableSharedControl = process.env.TOPO_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
+    const disablePairedParking = process.env.TOPO_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
     const disableAuthSessionTabs =
       process.env.TOPO_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY === '1'
     const durablePromptDelivery = supportsDurableTerminalPromptDelivery()
@@ -224,47 +213,21 @@ export abstract class TopoRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
-<<<<<<< HEAD
-      capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
-      if (hasOffscreen || hasHeadlessCommands) {
-        capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
-      }
-      // Only initialized identity stores can serve this process-wide, pre-ready mode; topod serves its engine's.
-      if (hasBrowserIdentity) {
-        capabilities.push(BROWSER_IDENTITY_RUNTIME_CAPABILITY)
-      }
-      // Only the daemon inside a distro can receive that distro's projects.
-      if (localWslSource) {
-        capabilities.push(TOPOD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY)
-      }
-      // Advertise only installed blob kinds; senders refuse unsupported kinds instead of silently losing staged data.
-      capabilities.push(...advertisedTopodMigrationDestinationCapabilities())
-      if (canBrowse) {
-        capabilities.push(...PAGE_HOSTING_RUNTIME_CAPABILITIES)
-      }
-      // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
-      if (hasOffscreen) {
-        capabilities.push(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY)
-      }
-      capabilities.push(
-        ...(hasTopoAccount ? topoAccountRuntimeCapabilities() : []),
-=======
       capabilities.push(
         ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
-        // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
+        // Only initialized identity stores can serve this process-wide, pre-ready mode; topod serves its engine's.
         ...(hasBrowserIdentity ? [BROWSER_IDENTITY_RUNTIME_CAPABILITY] : []),
         // Only the daemon inside a distro can receive that distro's projects.
-        ...(localWslSource ? [ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY] : []),
+        ...(localWslSource ? [TOPOD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY] : []),
         // Advertise only installed blob kinds; senders refuse unsupported kinds instead of silently losing staged data.
-        ...advertisedOrcadMigrationDestinationCapabilities(),
+        ...advertisedTopodMigrationDestinationCapabilities(),
         ...(canBrowse ? PAGE_HOSTING_RUNTIME_CAPABILITIES : []),
         // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
         ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),
-        ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        ...(hasTopoAccount ? topoAccountRuntimeCapabilities() : []),
         ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
         ...(hasManagedServer
           ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]

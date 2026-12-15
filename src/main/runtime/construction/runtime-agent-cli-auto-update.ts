@@ -1,5 +1,5 @@
 import type { createAgentCliAutoUpdate } from '../../agent-cli-update/agent-cli-auto-update'
-import type { OrcaRuntimeService } from '../orca-runtime'
+import type { TopoRuntimeService } from '../topo-runtime'
 import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { structuredAgentIdle } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionHostRefusal } from '../agent-session/installation/structured-agent-session-host-refusal'
@@ -10,8 +10,8 @@ type Service = {
   get: () => Promise<Runner>
   changed?: (state: AgentCliAutoUpdateState) => void
 }
-const services = new WeakMap<OrcaRuntimeService, Service>()
-export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
+const services = new WeakMap<TopoRuntimeService, Service>()
+export function agentCliAutoUpdate(this: TopoRuntimeService): Service {
   const existing = services.get(this)
   if (existing) {
     return existing

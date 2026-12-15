@@ -128,11 +128,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     const chat = await botChatForOpen(runtime, bot, chatId)
     if (!chat) {
       throw new InvalidArgumentError(
-<<<<<<< HEAD
-        `${bot.name} has no chat ${chatId}. \`topo bot chats --bot ${bot.name} --all\` lists them.`
-=======
-        `${bot.name} has no chat ${chatId}. \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)} --all\` lists them.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        `${bot.name} has no chat ${chatId}. \`topo bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)} --all\` lists them.`
       )
     }
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.

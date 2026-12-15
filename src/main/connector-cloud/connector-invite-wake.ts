@@ -6,14 +6,9 @@ import {
   CONNECTOR_WAKE_CLOSE_CODE,
   ConnectorWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
-<<<<<<< HEAD
+import { mainSessionFetch } from '../network/main-session-fetch'
 import type { TopoCloudWakeToken } from '../topo-profiles/cloud-session/profile-cloud-session-exchange'
 import { TopoCloudRequestError } from '../topo-profiles/cloud-auth/profile-cloud-client'
-=======
-import { mainSessionFetch } from '../network/main-session-fetch'
-import type { OrcaCloudWakeToken } from '../orca-profiles/cloud-session/profile-cloud-session-exchange'
-import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   requestConnector,
   SIGNED_OUT,

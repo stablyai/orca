@@ -144,14 +144,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   omp: {
     detectCmd: 'omp',
     promptInjectionMode: 'argv',
-<<<<<<< HEAD
-    draftPromptEnvVar: 'TOPO_OMP_PREFILL',
-=======
     argvPromptSeparator: '--',
-    draftPromptEnvVar: 'ORCA_OMP_PREFILL',
+    draftPromptEnvVar: 'TOPO_OMP_PREFILL',
     // Why: while OMP starts it takes a pasted prompt but not the Enter written with it, so the prompt stays in its editor.
     submitRetryBudgetMs: 20_000,
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     // OMP embeds Pi’s CSI-u reader; preserve newline encoding after live Kitty state resets.
     windowsShiftEnterEncoding: 'csi-u'
   },

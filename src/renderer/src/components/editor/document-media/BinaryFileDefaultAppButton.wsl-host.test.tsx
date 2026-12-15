@@ -40,7 +40,7 @@ beforeEach(() => {
   openFilePath.mockClear()
   statRemoteRuntimeFile.mockReset()
   toastError.mockReset()
-  setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Orca')
+  setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Topo')
   registerWindowsPathAccessEnvironments(() => [WSL_HOST])
   Object.defineProperty(window, 'api', {
     value: { ...originalApi, shell: { ...originalApi?.shell, openFilePath } },
@@ -71,14 +71,10 @@ it('refuses before the share is touched when the stopped host cannot answer (E9)
   render(<BinaryFileDefaultAppButton source={source} />)
   fireEvent.click(screen.getByRole('button', { name: 'Open with default app' }))
   await waitFor(() =>
-<<<<<<< HEAD
-    expect(toastError).toHaveBeenCalledWith("Topo couldn't check whether Ubuntu is running")
-=======
     expect(toastError).toHaveBeenCalledWith("Failed to open 'report.pdf'.", {
-      description: "Orca couldn't check whether Ubuntu is running",
+      description: "Topo couldn't check whether Ubuntu is running",
       action: undefined
     })
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   )
   expect(openFilePath).not.toHaveBeenCalled()
 })

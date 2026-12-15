@@ -141,7 +141,7 @@ export function fileLinkHandlers(
             : showActions
               ? openLinkHint
               : getTerminalFileOpenHint(false)
-          : getTerminalOrcaFileOpenHint(showActions)
+          : getTerminalTopoFileOpenHint(showActions)
       linkTooltip.textContent = `${mappedPath} (${hint})`
       linkTooltip.style.display = ''
     },
@@ -205,52 +205,6 @@ export function createFilePathLinkProvider(
             link: {
               range,
               text: parsed.displayText,
-<<<<<<< HEAD
-              activate: (event) => {
-                if (
-                  handleTerminalFileLink(
-                    mappedPath,
-                    target.line,
-                    target.column,
-                    event,
-                    {
-                      worktreeId,
-                      worktreePath,
-                      runtimeEnvironmentId,
-                      wslDistro: deps.wslDistro,
-                      terminalHandle,
-                      sourceTabId: deps.sourceTabId,
-                      onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
-                    },
-                    deps.getLinkActionContext?.(paneId)
-                  )
-                ) {
-                  pane.terminal.clearSelection?.()
-                }
-              },
-              hover: () => {
-                // Only local paths can use the Shift+modifier OS escape hatch.
-                const canOpenWithSystemDefault =
-                  shouldOpenTerminalFileWithSystemDefault(fileContext)
-                const showActions = deps.getLinkActionContext
-                  ? deps.getLinkActionContext(paneId) !== null
-                  : true
-                const hint = target.isKnownWorktreeRoot
-                  ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
-                  : canOpenWithSystemDefault
-                    ? isHtmlFilePath(mappedPath)
-                      ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
-                      : showActions
-                        ? openLinkHint
-                        : getTerminalFileOpenHint(false)
-                    : getTerminalTopoFileOpenHint(showActions)
-                linkTooltip.textContent = `${mappedPath} (${hint})`
-                linkTooltip.style.display = ''
-              },
-              leave: () => {
-                linkTooltip.style.display = 'none'
-              }
-=======
               ...fileLinkHandlers(
                 pane,
                 deps,
@@ -259,7 +213,6 @@ export function createFilePathLinkProvider(
                 terminalHandle,
                 openLinkHint
               )
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             }
           }
         })

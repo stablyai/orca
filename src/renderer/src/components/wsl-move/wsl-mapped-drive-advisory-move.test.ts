@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../../shared/topo-profiles/constants'
 
 const openWslMoveDialogFor = vi.hoisted(() => vi.fn())
 vi.mock('./wsl-move-entry', () => ({ openWslMoveDialogFor }))
@@ -10,7 +10,7 @@ import { classifiedDriveShare, moveToWslHostAction } from './wsl-mapped-drive-ad
 const G16_HOST = {
   id: 'env-g16',
   name: 'orca-qa-g16',
-  orcadDeployment: {
+  topodDeployment: {
     kind: 'wsl' as const,
     distro: 'orca-qa-g16',
     localPort: 7000,
@@ -27,7 +27,7 @@ beforeEach(() => {
     settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: true },
     wslHostsAcceptNewWork: true,
     wslHostServerFiles: 'present',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move reads only name and orcadDeployment
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move reads only name and topodDeployment
     runtimeEnvironments: [G16_HOST] as never
   })
 })

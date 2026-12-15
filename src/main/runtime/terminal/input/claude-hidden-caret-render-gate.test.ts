@@ -29,13 +29,8 @@ const CHIP_FRAME = readFixture('claude-2-1-346-long-paste-chip.txt')
 const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive'
 const chipFrame = (lines: number): string => CHIP_FRAME.replace('#1]', `#1 +${lines} lines]`)
 
-<<<<<<< HEAD
-async function sendToClaudePane(pasteFrames: string[]) {
-  const runtime = new TopoRuntimeService()
-=======
 async function sendToClaudePane(pasteFrames: string[], empty = EMPTY, prompt = PROMPT) {
-  const runtime = new OrcaRuntimeService()
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  const runtime = new TopoRuntimeService()
   const writes: { data: string; at: number }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
   const internals = runtime as unknown as {

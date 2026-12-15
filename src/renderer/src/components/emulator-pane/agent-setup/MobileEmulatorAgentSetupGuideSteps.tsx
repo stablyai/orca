@@ -1,9 +1,4 @@
-<<<<<<< HEAD
-import { useAppStore } from '@/store/index'
 import { TOPO_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-=======
-import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import type { useMobileEmulatorAgentSetupState } from './use-mobile-emulator-agent-setup-state'
 import { useTranslate } from '@/i18n/use-translate'

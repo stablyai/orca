@@ -59,11 +59,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
-<<<<<<< HEAD
-      explicitTerminal || terminal === undefined ? undefined : process.env.TOPO_PANE_KEY
-=======
       flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     const callerLabel = orchestrationCallerLabel(terminal)
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
     let result: Awaited<ReturnType<typeof client.call<CheckResult>>>

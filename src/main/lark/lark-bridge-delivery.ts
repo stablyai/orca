@@ -146,51 +146,6 @@ export async function openLarkGroupThread(
   return { threadId, statusMessageId }
 }
 
-<<<<<<< HEAD
-export async function postLarkPromptCard(
-  client: LarkRestClient,
-  turn: ActiveLarkTurnUi,
-  externalId: string,
-  prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>
-): Promise<LarkPendingPrompt | null> {
-  if (prompt.kind === 'unsupported') {
-    return null
-  }
-  const title =
-    prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
-  const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
-  const card = buildPromptCard({
-    promptId: prompt.promptId,
-    kind: prompt.kind,
-    title,
-    body,
-    options: prompt.options.map((opt) => ({
-      id: opt.id,
-      label: opt.label,
-      style:
-        opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
-    })),
-    footerText: turn.botName
-  })
-  const sent = await deliverLarkMessage(client, turn, 'interactive', card, {
-    replyInThreadDisabled
-  }).catch(() => null)
-  return sent?.messageId
-    ? {
-        appId: turn.appId,
-        externalId,
-        promptId: prompt.promptId,
-        kind: prompt.kind,
-        title,
-        openMessageId: sent.messageId,
-        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'topo'
-      }
-    : null
-}
-
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 /** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
 export async function deliverLarkAnswer(
   client: LarkRestClient,

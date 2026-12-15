@@ -653,7 +653,6 @@ jobs:
         if: inputs.build_template && inputs.standalone_bun
         run: |
           set -euo pipefail
-<<<<<<< HEAD
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             export PATH="$HOME/.cargo/bin:$PATH"
@@ -661,10 +660,6 @@ jobs:
           rustup target add "$(uname -m)-unknown-linux-musl" || true
           node config/scripts/native-build/build-topo-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-topo-sidecar.mjs --glibc-floor=server
-=======
-          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
-          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           arch="$(node -p "process.arch")"
           target="linux-${arch}-glibc"
           mkdir -p "out/topod-rust-bins/$target"

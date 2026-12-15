@@ -116,7 +116,7 @@ describe('argv prompt separator (#48072)', () => {
     ['openclaude', "openclaude '--' '- [ ] fix the failing tests'"],
     ['command-code', "command-code --trust '--' '- [ ] fix the failing tests'"],
     ['cursor', "cursor-agent '--' '- [ ] fix the failing tests'"],
-    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"]
+    ['omp', "omp --config \"$TOPO_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"]
   ])('separates a dash-leading %s prompt', (agent, launchTail) => {
     const launch = buildAgentStartupPlan({
       agent,

@@ -5,9 +5,9 @@ import {
 } from '../../../shared/updater/agent-cli-update-mode'
 import { readDesktopCoreOwner } from '../../../shared/backend/desktop-core-owner-switch'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 
-export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeService): void {
+export function registerAgentCliAutoUpdate(store: Store, runtime: TopoRuntimeService): void {
   let state: AgentCliAutoUpdateState = { agent: 'claude', status: 'idle' }
   const service = runtime.agentCliAutoUpdate()
   service.changed = (next) => {

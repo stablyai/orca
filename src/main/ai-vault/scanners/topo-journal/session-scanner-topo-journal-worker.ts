@@ -15,20 +15,12 @@ import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-
 import { asRecord } from '../../parsing/session-record-fields'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
 import type {
-<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/session-scanner-topo-journal-worker.ts
+  TopoJournalCaptureResume,
   TopoJournalCaptureValue,
   TopoJournalDiscoveryRow,
   TopoJournalSqliteRequest,
   TopoJournalSqliteResponse
 } from './topo-journal-sqlite-protocol'
-=======
-  OrcaJournalCaptureResume,
-  OrcaJournalCaptureValue,
-  OrcaJournalDiscoveryRow,
-  OrcaJournalSqliteRequest,
-  OrcaJournalSqliteResponse
-} from './orca-journal-sqlite-protocol'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker.ts
 
 const DISCOVER_TIMEOUT_MS = 30_000
 const PARSE_TIMEOUT_MS = 15_000
@@ -144,7 +136,7 @@ export class TopoJournalSqliteWorkerClient {
     topoSessionId: string
     platform: NodeJS.Platform
     folderWorkspacePathsById?: Readonly<Record<string, string>>
-    resume?: OrcaJournalCaptureResume
+    resume?: TopoJournalCaptureResume
     signal?: AbortSignal
   }): Promise<TopoJournalCaptureValue> {
     const response = await this.dispatch(
@@ -165,7 +157,7 @@ export class TopoJournalSqliteWorkerClient {
     if (response.kind !== 'topoJournalCapture') {
       throw new Error('Unexpected Topo journal capture response.')
     }
-    return parseOrcaJournalCaptureValue(response.value)
+    return parseTopoJournalCaptureValue(response.value)
   }
 
   dispose(): void {
@@ -263,13 +255,13 @@ export async function captureTopoJournalSessionViaWorker(args: {
   topoSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
-  resume?: OrcaJournalCaptureResume
+  resume?: TopoJournalCaptureResume
   signal?: AbortSignal
 }): Promise<TopoJournalCaptureValue> {
   return (await getTopoJournalSqliteClient()).capture(args)
 }
 
-function parseOrcaJournalCaptureValue(value: unknown): OrcaJournalCaptureValue {
+function parseTopoJournalCaptureValue(value: unknown): TopoJournalCaptureValue {
   const { session, messages } = parseOpenCodeSqliteCaptureValue(value)
   const record = asRecord(value)
   return {

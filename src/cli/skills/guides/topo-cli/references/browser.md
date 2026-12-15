@@ -20,7 +20,6 @@ Choosing what to look at, cheapest first:
 Common commands:
 
 ```text
-<<<<<<< HEAD:src/cli/skills/guides/topo-cli/references/browser.md
 TOPO goto --page <browserPageId> --url <url> --json
 TOPO back --page <browserPageId> --json
 TOPO reload --page <browserPageId> --json
@@ -53,6 +52,7 @@ TOPO dialog accept --page <browserPageId> [--text <answer>] --json
 TOPO dialog dismiss --page <browserPageId> --json
 TOPO set device --page <browserPageId> --name "iPhone 15" --json
 TOPO viewport --page <browserPageId> --width 390 --height 844 --scale 3 --mobile --json
+TOPO viewport --page <browserPageId> --reset --json
 TOPO tab list --json
 TOPO tab create --url <url> --json
 TOPO tab create --url <url> --split right --json
@@ -64,52 +64,6 @@ TOPO console --page <browserPageId> --limit 50 --json
 TOPO network --page <browserPageId> --limit 50 --json
 TOPO exec --page <browserPageId> --command "read" --json
 TOPO exec --page <browserPageId> --command "get text @e3" --json
-=======
-ORCA goto --page <browserPageId> --url <url> --json
-ORCA back --page <browserPageId> --json
-ORCA reload --page <browserPageId> --json
-ORCA snapshot --page <browserPageId> --interactive
-ORCA snapshot --page <browserPageId> --interactive --delta
-ORCA snapshot --page <browserPageId> --selector main --depth 4
-ORCA screenshot --page <browserPageId>
-ORCA screenshot --page <browserPageId> --annotate
-ORCA full-screenshot --page <browserPageId>
-ORCA pdf --page <browserPageId> --json
-ORCA click --page <browserPageId> --element <ref> --json
-ORCA click --page <browserPageId> --selector '<css|xpath=...>' --json
-ORCA mouse click --page <browserPageId> --x <n> --y <n> --json
-ORCA fill --page <browserPageId> --element <ref> --value <text> --json
-<secret reader> | ORCA fill --page <browserPageId> --element <ref> --value-stdin --json
-ORCA type --page <browserPageId> --input <text> --json
-ORCA select --page <browserPageId> --element <ref> --value <value> --json
-ORCA check --page <browserPageId> --element <ref> --json
-ORCA scroll --page <browserPageId> --direction down --amount 1000 --json
-ORCA hover --page <browserPageId> --element <ref> --json
-ORCA focus --page <browserPageId> --element <ref> --json
-ORCA keypress --page <browserPageId> --key Enter --json
-ORCA upload --page <browserPageId> --element <ref> --files <paths> --json
-ORCA wait --page <browserPageId> --text <text> --json
-ORCA wait --page <browserPageId> --url <substring> --json
-ORCA wait --page <browserPageId> --selector <css> --json
-ORCA wait --page <browserPageId> --load load --json
-ORCA eval --page <browserPageId> --expression <js> --json
-ORCA dialog accept --page <browserPageId> [--text <answer>] --json
-ORCA dialog dismiss --page <browserPageId> --json
-ORCA set device --page <browserPageId> --name "iPhone 15" --json
-ORCA viewport --page <browserPageId> --width 390 --height 844 --scale 3 --mobile --json
-ORCA viewport --page <browserPageId> --reset --json
-ORCA tab list --json
-ORCA tab create --url <url> --json
-ORCA tab create --url <url> --split right --json
-ORCA tab switch --index <n> --json
-ORCA tab close --index <n> --json
-ORCA cookie get --page <browserPageId> --json
-ORCA capture start --page <browserPageId> --json
-ORCA console --page <browserPageId> --limit 50 --json
-ORCA network --page <browserPageId> --limit 50 --json
-ORCA exec --page <browserPageId> --command "read" --json
-ORCA exec --page <browserPageId> --command "get text @e3" --json
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/cli/skills/guides/orca-cli/references/browser.md
 ```
 
 Browser rules:
@@ -128,15 +82,9 @@ Browser rules:
 - Browser commands default to the worktree you are in: your cwd's worktree, else your Topo terminal's. Outside both (a shell or IDE Topo did not open, with a cwd outside any worktree), and on every `--environment` command, always pass `--page <browserPageId>` or `--worktree <selector>` (not `all`); find pages with `TOPO tab list --json`. Without either, a local command acts on the tab the user is looking at, and an `--environment` command is refused. `--page` reaches the page in any worktree unless you also pass `--worktree <selector>`. Use `--worktree all` only intentionally.
 - `tab list` shows every tab in the tab bar. After a restart, tabs the user has not opened report `loaded: false`; `tab switch` or any `--page` command loads one in the background without changing the user's visible tab.
 - `tab create` and `tab switch` leave the user's visible tab alone. Add `--focus` only when the user asked to see the page: it becomes the visible tab of its worktree, also from an SSH host, and never switches the user's worktree.
-<<<<<<< HEAD:src/cli/skills/guides/topo-cli/references/browser.md
 - `tab create --split <right|left|down|up>` opens the page in a new pane beside the calling terminal instead of as another tab; focus stays in the terminal. When a browser pane is already open beside it, the page opens as that pane's visible tab instead of adding another pane. On a host with no Topo window, such as a server, the page opens as a plain tab instead.
 - Use typed tab commands (`TOPO tab list/create/close/switch`), not `TOPO exec --command "tab ..."`, so Topo keeps UI state synchronized.
-- Use `TOPO set device` or `TOPO viewport --mobile`, not `TOPO exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. Each page load (reload, `goto`, link click) resets it, so run it again after navigating.
-=======
-- `tab create --split <right|left|down|up>` opens the page in a new pane beside the calling terminal instead of as another tab; focus stays in the terminal. When a browser pane is already open beside it, the page opens as that pane's visible tab instead of adding another pane. On a host with no Orca window, such as a server, the page opens as a plain tab instead.
-- Use typed tab commands (`ORCA tab list/create/close/switch`), not `ORCA exec --command "tab ..."`, so Orca keeps UI state synchronized.
-- Use `ORCA set device` or `ORCA viewport --mobile`, not `ORCA exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. `viewport --mobile` uses Orca's mobile user agent, as the toolbar's sizes do; `set device` keeps the device's own. The size holds across page loads and pane resizes until `ORCA viewport --reset` or the user picks a size in the toolbar. On a page streamed from a remote Orca, the viewer's pane still sets the size while it watches.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/cli/skills/guides/orca-cli/references/browser.md
+- Use `TOPO set device` or `TOPO viewport --mobile`, not `TOPO exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. `viewport --mobile` uses Topo's mobile user agent, as the toolbar's sizes do; `set device` keeps the device's own. The size holds across page loads and pane resizes until `TOPO viewport --reset` or the user picks a size in the toolbar. On a page streamed from a remote Topo, the viewer's pane still sets the size while it watches.
 - Prefer `wait --text`, `--url`, `--selector`, or `--load` after async page changes instead of bare timeouts. Avoid `--load networkidle` except on pages known to go quiet: polling, websockets and streaming keep it from ever resolving.
 - Anything not listed above goes through `TOPO exec --page <browserPageId> --command "<agent-browser command>"`, which takes agent-browser's own command syntax (for example `"get text @e3"` or `"is visible @e3"`) and prints JSON. It has no `help` command.
 - `upload` takes the file input itself or the button that opens a file picker, in any frame, including cross-origin iframes; Topo catches the picker and sets the files on its input. Use `TOPO upload`, not `TOPO exec --command "upload ..."`. On server-hosted pages pass the file input's ref.

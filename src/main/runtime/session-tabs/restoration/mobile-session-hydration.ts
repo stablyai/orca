@@ -3,15 +3,9 @@ import {
   normalizeMobileSessionTabSelection,
   restoreLegacyMobileSessionNavigation
 } from '../layout/mobile-session-tab-selection'
-<<<<<<< HEAD
-import type { TopoRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BuildHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { TopoRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
+import type { TopoRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BrowserTabs } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
+import type { TopoRuntimeWithStoredMobileSnapshotHasStalePreservedTab as Preservation } from './mobile-session-publication-preservation'
 import type { TopoRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
-=======
-import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BrowserTabs } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as Preservation } from './mobile-session-publication-preservation'
-import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { RuntimeSessionTabsInventoryPublication } from '../inventory/session-tabs-inventory-publication'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'

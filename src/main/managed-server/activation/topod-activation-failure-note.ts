@@ -2,12 +2,12 @@
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
-import type { OrcadRemoteExecTarget } from '../install/orcad-remote-runtime-control'
-import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
+import type { TopodRemoteExecTarget } from '../install/topod-remote-runtime-control'
+import { topodActivationTransactionRoot } from './topod-activation-transaction'
 
 const MAX_REASON_LENGTH = 240
 
-type NoteTarget = OrcadRemoteExecTarget & { remoteHome: string }
+type NoteTarget = TopodRemoteExecTarget & { remoteHome: string }
 
 const failures = new Map<string, string>()
 
@@ -16,34 +16,34 @@ function noteKey(options: NoteTarget): string | null {
   try {
     const target = options.conn.getTarget()
     const kind = 'kind' in target ? target.kind : 'ssh'
-    return `${kind}:${target.id}\0${orcadActivationTransactionRoot(options.host, options.remoteHome)}`
+    return `${kind}:${target.id}\0${topodActivationTransactionRoot(options.host, options.remoteHome)}`
   } catch {
     return null
   }
 }
 
 /** The message's first line, with tokens and keys redacted: never a stack or an environment. */
-export function shortOrcadActivationFailureReason(error: unknown): string {
+export function shortTopodActivationFailureReason(error: unknown): string {
   const firstLine = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
   return ellipsizeCodeUnits(redactSecretLike(firstLine), MAX_REASON_LENGTH)
 }
 
-export function noteOrcadActivationFailure(options: NoteTarget, error: unknown): void {
+export function noteTopodActivationFailure(options: NoteTarget, error: unknown): void {
   const key = noteKey(options)
-  const reason = shortOrcadActivationFailureReason(error)
+  const reason = shortTopodActivationFailureReason(error)
   if (key !== null && reason) {
     failures.set(key, reason)
   }
 }
 
-export function clearOrcadActivationFailure(options: NoteTarget): void {
+export function clearTopodActivationFailure(options: NoteTarget): void {
   const key = noteKey(options)
   if (key !== null) {
     failures.delete(key)
   }
 }
 
-export function lastOrcadActivationFailure(options: NoteTarget): string | null {
+export function lastTopodActivationFailure(options: NoteTarget): string | null {
   const key = noteKey(options)
   return key === null ? null : (failures.get(key) ?? null)
 }

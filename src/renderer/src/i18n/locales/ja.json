@@ -766,19 +766,14 @@
       "cli": {
         "title": "コマンドライン",
         "otherTerminals": "他のターミナルでの {{command}}",
-<<<<<<< HEAD
         "skillTitle": "Agent 用の Topo スキル",
-        "description": "Topo 自身のターミナルではすでに使用できます。"
-=======
-        "skillTitle": "Agent 用の Orca スキル",
-        "description": "Orca 自身のターミナルではすでに使用できます。",
+        "description": "Topo 自身のターミナルではすでに使用できます。",
         "windowsUserPathRegistry": {
           "windowsOnly": "Windows ユーザー PATH レジストリは Windows でのみ利用できます。",
-          "readKeyFailed": "Orca は Windows ユーザー PATH レジストリキーを読み取れませんでした。",
+          "readKeyFailed": "Topo は Windows ユーザー PATH レジストリキーを読み取れませんでした。",
           "unsupportedFormat": "Windows ユーザー PATH レジストリの値はサポートされていない形式です。",
-          "readValueFailed": "Orca は Windows ユーザー PATH レジストリの値を読み取れませんでした。"
+          "readValueFailed": "Topo は Windows ユーザー PATH レジストリの値を読み取れませんでした。"
         }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "previewTabs": {
         "title": "プレビュータブ",
@@ -1298,20 +1293,13 @@
         "noAccount": "Topo アカウント",
         "notSignedIn": "未サインイン · {{computers}}",
         "yourAccount": "あなたのアカウント · {{computers}}",
-<<<<<<< HEAD
         "signedOut": "Topo からサインアウトしました",
         "signInChanged": "Topo のサインインが変わりました",
         "updateNeeded": "{{host}} の Topo を更新すると、ここでそのボットを管理できます",
-        "offline": "{{host}} に接続できません"
-=======
-        "signedOut": "Orca からサインアウトしました",
-        "signInChanged": "Orca のサインインが変わりました",
-        "updateNeeded": "{{host}} の Orca を更新すると、ここでそのボットを管理できます",
         "offline": "{{host}} に接続できません",
-        "relayedWslUpdateNeeded": "{{machine}} 上のこの WSL ホストの Orca を更新すると、ここでそのボットを管理できます",
-        "relayedWslStopped": "この WSL ホストは停止しています。{{machine}} の Orca で起動すると、ここでそのボットを管理できます",
+        "relayedWslUpdateNeeded": "{{machine}} 上のこの WSL ホストの Topo を更新すると、ここでそのボットを管理できます",
+        "relayedWslStopped": "この WSL ホストは停止しています。{{machine}} の Topo で起動すると、ここでそのボットを管理できます",
         "relayedWslIdle": "この WSL ホストは {{machine}} でスリープ中です。起動するか、ワークスペースのいずれかを開くと、ここでそのボットを管理できます"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "connectorsOnHost": "{{host}} のボットに連絡できる場所です。",
       "enableOnHost": "{{host}} でボットを有効にする",
@@ -6300,7 +6288,7 @@
                 "message": "Codex の使用状況は、次に Codex を実行したときに更新されます。"
               }
             },
-            "remoteOwnerNotConfigured": "未設定",
+            "remoteOwnerNotConfigured": "{{server}} で未設定",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "claudeNoUsageFromHost": "{{server}} から使用状況なし",
             "claudeUnknownOnHost": "{{server}} から Claude の使用状況を取得できません。そこでサインインしていないか、API キー課金を使用している可能性があります。",
@@ -12013,13 +12001,8 @@
             "defaultBranch": "デフォルトブランチ",
             "repositoryDefault": "リポジトリ既定",
             "branchUpstream": "ブランチ upstream",
-<<<<<<< HEAD
             "diffBase": "デフベース",
             "jiraIssueKeyCasingDescription": "Topo が新規の Jira 連携ワークスペースに提案するワークスペース名とブランチ名で、Jira Issue キーを大文字と小文字のどちらで表記するかを指定します。たとえば proj-123-fix-login ではなく PROJ-123-fix-login のようになります。既存のワークスペースと入力した名前は変更されません。",
-=======
-            "diffBase": "差分ベース",
-            "jiraIssueKeyCasingDescription": "Orca が新規の Jira 連携ワークスペースに提案するワークスペース名とブランチ名で、Jira Issue キーを大文字と小文字のどちらで表記するかを指定します。たとえば proj-123-fix-login ではなく PROJ-123-fix-login のようになります。既存のワークスペースと入力した名前は変更されません。",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "jira": "Jira",
             "issueKey": "Issue キー",
             "uppercase": "大文字",
@@ -13533,14 +13516,9 @@
           "offlineCount": "オフライン {{value0}} 台",
           "description": "ペアリング済みの Topo サーバーを、このクライアントから確認・更新します。",
           "serverCountOne": "ペアリング済みサーバー 1 台",
-<<<<<<< HEAD
           "fdd271abf0": "リモート Topo サーバー",
-          "newerCount": "このアプリより新しいサーバー {{value0}} 台"
-=======
-          "fdd271abf0": "リモート Orca サーバー",
           "newerCount": "このアプリより新しいサーバー {{value0}} 台",
           "olderCount": "このアプリより古いサーバー {{value0}} 台"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",
@@ -13582,18 +13560,11 @@
           "systemPackageHelp": "リモート更新はオフです：このサーバーの Topo はシステムパッケージまたは別のインストーラーでインストールされており、そちらで更新する必要があります。インストールしたときと同じ方法で更新してください（.deb や .rpm なら apt や dnf など）。",
           "disabledByHostPolicyHelp": "リモート更新は無効です。このサーバーの管理者が Topo の更新を無効にしました。",
           "devBuildHelp": "リモート更新はオフです：このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
-<<<<<<< HEAD
           "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Topo を更新してください。",
           "managedOverSshRowMenuHelp": "このデスクトップクライアントは SSH 経由でこのサーバーを更新します。「リモート Topo サーバー」で、サーバーの ⋯ メニューから「このホストの Topo を更新」を選択してください。",
           "pinnedUpdateUnsupportedHelp": "リモート更新はオフです：このサーバーは古いため、チームの更新ポリシーを適用できません。自動更新を有効にするには、サーバー上で Topo を一度手動で更新してください。",
-          "updatesDisabledByPolicyHelp": "リモート更新はオフです：チームにより Topo の更新が無効化されています。"
-=======
-          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。",
-          "managedOverSshRowMenuHelp": "このデスクトップクライアントは SSH 経由でこのサーバーを更新します。「リモート Orca サーバー」で、サーバーの ⋯ メニューから「このホストの Orca を更新」を選択してください。",
-          "olderThanClient": "このアプリより古い",
-          "pinnedUpdateUnsupportedHelp": "リモート更新はオフです：このサーバーは古いため、チームの更新ポリシーを適用できません。自動更新を有効にするには、サーバー上で Orca を一度手動で更新してください。",
-          "updatesDisabledByPolicyHelp": "リモート更新はオフです：チームにより Orca の更新が無効化されています。"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          "updatesDisabledByPolicyHelp": "リモート更新はオフです：チームにより Topo の更新が無効化されています。",
+          "olderThanClient": "このアプリより古い"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Topo 内のあらゆる場所の http(s) リンクを組み込みブラウザで開きます。サインインページと {{shortcut}} は常にシステムブラウザを使用します。",
@@ -21274,12 +21245,8 @@
         "continueRebaseNeedsNewerHost": "リベースを続行するには、このホストの Topo を更新する必要があります。そのホストで Topo を更新してください。"
       },
       "runtimeGitWorkingTreeClient": {
-<<<<<<< HEAD
-        "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Topo が必要です。このホストの Topo を更新してください。"
-=======
-        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストに最新バージョンの Orca が必要です。Orca を更新するか、「アンステージ」を使用して変更を確認してから破棄してください。",
-        "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Orca が必要です。このホストの Orca を更新してください。"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Topo が必要です。このホストの Topo を更新してください。",
+        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストに最新バージョンの Topo が必要です。Topo を更新するか、「アンステージ」を使用して変更を確認してから破棄してください。"
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "リモート Topo サーバーに Bitbucket の認証情報を保存するには、そのサーバーを更新してください。"
@@ -29250,12 +29217,8 @@
         "signIn": "Agent はサインインを待っています。",
         "prompt": "Agent は応答が必要なプロンプトで停止しました。"
       },
-<<<<<<< HEAD
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Topo はこの実行をスキップしました。",
-=======
-      "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "sessionBusy": "セッションが使用中",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
@@ -34082,76 +34045,6 @@
       "detail": "完了するには Topo を開き直してください。",
       "switchedTitle": "プロファイルを切り替えました",
       "movedTitle": "プロジェクトを移動しました"
-<<<<<<< HEAD
-=======
-    },
-    "auth": {
-      "errors": {
-        "differentAccount": "保存されているサインイン情報は別の Orca アカウントのものです。再度サインインしてください。"
-      }
-    },
-    "session": {
-      "errors": {
-        "unsupportedFormat": "サポートされていないセッション形式です。",
-        "savedByHeadlessServer": "この Orca アカウントのサインインは Orca ヘッドレスサーバーによって保存されました。ここで再度サインインしてください。",
-        "savedByDesktopApp": "この Orca アカウントのサインインは Orca アプリによって保存されました。このサーバーで再度サインインしてください。",
-        "osEncryptionUnavailable": "OS による暗号化が利用できません。",
-        "invalidSavedSession": "保存されたセッションが無効です。",
-        "unsafeFormat": "安全でないセッション形式です。",
-        "readFailed": "保存された Orca アカウントセッションを読み取れませんでした（読み取り失敗）。",
-        "decryptFailed": "保存された Orca アカウントセッションを復号できませんでした。"
-      }
-    }
-  },
-  "auth": {
-    "callback": {
-      "couldNotSignIn": "サインインできませんでした",
-      "returnAndTryAgain": "Orca に戻って再試行してください。",
-      "closeTabReturnOrca": "このタブを閉じて Orca に戻ってください。",
-      "nothingToFinish": "ここで完了する操作はありません。Orca に戻ってください。",
-      "notForThisOrca": "このサインインはこの Orca 用ではありません。Orca に戻って再試行してください。",
-      "stoppedWaiting": "Orca はこのサインインの待機を終了しました。Orca に戻って再度サインインしてください。",
-      "alreadyReturned": "このサインインはすでに処理済みです。Orca に戻ってください。",
-      "htmlLang": "ja",
-      "closeTabReturnApp": "このタブを閉じてアプリに戻ってください。",
-      "orcaCancelled": "Orca サインインがキャンセルされました",
-      "orcaFailed": "Orca のサインインを完了できませんでした",
-      "tryAgainWithError": "Orca に戻って再試行してください。（{{error}}）",
-      "invalidOrcaResponse": "Orca サインインの応答が無効です。",
-      "orcaCancelledMessage": "Orca サインインがキャンセルされました。",
-      "orcaFailedTryAgain": "Orca サインインに失敗しました。Orca に戻って再試行してください。",
-      "checkInOrca": "サインインが完了したか確認するため、Orca に戻ってください。",
-      "finishingInOrca": "Orca で完了処理中"
-    }
-  },
-  "connectors": {
-    "callback": {
-      "signedInToSource": "{{source}} にサインインしました"
-    }
-  },
-  "crashReporting": {
-    "errors": {
-      "diagnosticsTooLargeToCopy": "クラッシュ診断データが大きすぎるため安全にコピーできません。",
-      "submissionInProgress": "クラッシュレポートの送信がすでに進行中です。"
-    }
-  },
-  "web": {
-    "runtime": {
-      "pairServerFirst": "まずこの Web クライアントを Orca サーバーとペアリングしてください。"
-    }
-  },
-  "pullRequestTab": {
-    "openAction": "PR を開く",
-    "title": "PR"
-  },
-  "relayedWsl": {
-    "errors": {
-      "computerDisconnected": "この WSL ホストを実行しているコンピュータとの接続が切れています。",
-      "computerNeedsUpdate": "ここから開くには、この WSL ホストを実行しているコンピュータの Orca を更新する必要があります。",
-      "computerNotConnected": "この WSL ホストを実行しているコンピュータに接続されていません。再接続してから再試行してください。",
-      "updateFromHostComputer": "この WSL ホストは、実行元のコンピュータ上の Orca から更新してください。",
-      "machineCantReach": "{{machine}} は現在この WSL ホストに接続できません。停止している場合は {{machine}} 上の Orca で起動してから再試行してください。"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     }
   }
 }

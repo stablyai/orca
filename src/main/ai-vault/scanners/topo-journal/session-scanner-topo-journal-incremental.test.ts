@@ -4,15 +4,15 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../ai-vault-search/worker/session-search-worker.test-fixture'
 
-vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
-  (await import('./session-scanner-orca-journal-worker.test-fixture')).realOrcaJournalWorker(
+vi.mock('./session-scanner-topo-journal-worker', async (importOriginal) =>
+  (await import('./session-scanner-topo-journal-worker.test-fixture')).realTopoJournalWorker(
     await importOriginal()
   )
 )
-import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
+import { disposeRealTopoJournalWorker } from './session-scanner-topo-journal-worker.test-fixture'
 
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { buildTopoJournalSessionPath } from '../../../../shared/ai-vault/session-display/topo-journal-session-path'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import { ensureJournalTextTailTable } from '../../../native-chat/agent-session-journal/database/journal-text-tail-schema'
@@ -187,13 +187,13 @@ const runPass = (store: IndexStore, roots: ReturnType<typeof isolatedScanRoots>,
     listings: new SessionSearchDirectoryListings()
   })
 
-describe('Orca journal incremental search indexing', () => {
+describe('Topo journal incremental search indexing', () => {
   let root = ''
 
   beforeEach(async () => {
     resetSessionParseCacheForTests()
     resetTranscriptConsumersForTests()
-    root = await mkdtemp(join(tmpdir(), 'orca-journal-incremental-'))
+    root = await mkdtemp(join(tmpdir(), 'topo-journal-incremental-'))
   })
 
   afterEach(async () => {
@@ -202,13 +202,13 @@ describe('Orca journal incremental search indexing', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  afterAll(disposeRealOrcaJournalWorker)
+  afterAll(disposeRealTopoJournalWorker)
 
   it('appends new turns in place without replacing existing rows, including across parse-cache resets', async () => {
     const roots = isolatedScanRoots(root)
     const sessionId = 'bot-long-chat-1'
     seedChat({
-      dbPath: roots.orcaJournalDbPath,
+      dbPath: roots.topoJournalDbPath,
       sessionId,
       workspacePath: join(root, 'ws-append'),
       lastSequence: 10,
@@ -221,7 +221,7 @@ describe('Orca journal incremental search indexing', () => {
       }))
     })
 
-    const journalPath = buildOrcaJournalSessionPath(roots.orcaJournalDbPath, sessionId)
+    const journalPath = buildTopoJournalSessionPath(roots.topoJournalDbPath, sessionId)
     const indexDbPath = join(root, 'search-append.sqlite')
     const store = new SessionSearchStore(indexDbPath)
     registerSessionSearchIndexConsumer(store)
@@ -235,7 +235,7 @@ describe('Orca journal incremental search indexing', () => {
       expect(initial.byteOffset).toBe(10)
       expect(initial.prefixHash).toBeTruthy()
 
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         insertMessage(db, sessionId, {
           itemId: 'm-11',
           sequence: 11,
@@ -264,7 +264,7 @@ describe('Orca journal incremental search indexing', () => {
 
       // Simulate restart by dropping the in-memory parse cache.
       resetSessionParseCacheForTests()
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         insertMessage(db, sessionId, {
           itemId: 'm-13',
           sequence: 13,
@@ -294,7 +294,7 @@ describe('Orca journal incremental search indexing', () => {
     const roots = isolatedScanRoots(root)
     const sessionId = 'bot-untitled-chat'
     seedChat({
-      dbPath: roots.orcaJournalDbPath,
+      dbPath: roots.topoJournalDbPath,
       sessionId,
       workspacePath: join(root, 'ws-untitled'),
       lastSequence: 3,
@@ -312,7 +312,7 @@ describe('Orca journal incremental search indexing', () => {
       ]
     })
 
-    const journalPath = buildOrcaJournalSessionPath(roots.orcaJournalDbPath, sessionId)
+    const journalPath = buildTopoJournalSessionPath(roots.topoJournalDbPath, sessionId)
     const indexDbPath = join(root, 'search-untitled.sqlite')
     const store = new SessionSearchStore(indexDbPath)
     registerSessionSearchIndexConsumer(store)
@@ -320,7 +320,7 @@ describe('Orca journal incremental search indexing', () => {
       await runPass(store, roots, true)
       expect(indexMetrics(indexDbPath, journalPath).sessionTitle).toBe('fix the flaky upload')
 
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         insertMessage(db, sessionId, { itemId: 'n-4', sequence: 4, role: 'user', text: 'thanks' })
         db.prepare(
           'UPDATE journal_chat_state SET last_sequence = 4, last_activity_at = 1775000200000 WHERE session_id = ?'
@@ -340,7 +340,7 @@ describe('Orca journal incremental search indexing', () => {
     const roots = isolatedScanRoots(root)
     const sessionId = 'bot-fold-chat'
     seedChat({
-      dbPath: roots.orcaJournalDbPath,
+      dbPath: roots.topoJournalDbPath,
       sessionId,
       workspacePath: join(root, 'ws-fold'),
       lastSequence: 5,
@@ -359,13 +359,13 @@ describe('Orca journal incremental search indexing', () => {
       ]
     })
 
-    const journalPath = buildOrcaJournalSessionPath(roots.orcaJournalDbPath, sessionId)
+    const journalPath = buildTopoJournalSessionPath(roots.topoJournalDbPath, sessionId)
     const indexDbPath = join(root, 'search-fold.sqlite')
     const store = new SessionSearchStore(indexDbPath)
     registerSessionSearchIndexConsumer(store)
     try {
       await runPass(store, roots, true)
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         db.prepare(
           `UPDATE journal_items SET payload_json = ?, revision = 5
            WHERE session_id = ? AND epoch = 'epoch-1' AND item_id = 'f-2'`
@@ -410,7 +410,7 @@ describe('Orca journal incremental search indexing', () => {
     const roots = isolatedScanRoots(root)
     const sessionId = 'bot-fallback-chat'
     seedChat({
-      dbPath: roots.orcaJournalDbPath,
+      dbPath: roots.topoJournalDbPath,
       sessionId,
       workspacePath: join(root, 'ws-fallback'),
       lastSequence: 2,
@@ -421,7 +421,7 @@ describe('Orca journal incremental search indexing', () => {
       ]
     })
 
-    const journalPath = buildOrcaJournalSessionPath(roots.orcaJournalDbPath, sessionId)
+    const journalPath = buildTopoJournalSessionPath(roots.topoJournalDbPath, sessionId)
     const indexDbPath = join(root, 'search-fallback.sqlite')
     const store = new SessionSearchStore(indexDbPath)
     registerSessionSearchIndexConsumer(store)
@@ -431,7 +431,7 @@ describe('Orca journal incremental search indexing', () => {
       expect(v1.sessionRowId).toBe(1)
 
       // 1) In-place edit (revision 1 -> 2).
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         db.prepare(
           `UPDATE journal_items SET payload_json = ?, revision = 2
            WHERE session_id = ? AND epoch = 'epoch-1' AND item_id = 'fb-2'`
@@ -460,7 +460,7 @@ describe('Orca journal incremental search indexing', () => {
       expect(searchQuery(indexDbPath, 'cobaltword')).toEqual([`native-${sessionId}`])
 
       // 2) Delete an earlier message (rewind/tombstone).
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         db.prepare(
           "DELETE FROM journal_items WHERE session_id = ? AND epoch = 'epoch-1' AND item_id = 'fb-2'"
         ).run(sessionId)
@@ -475,7 +475,7 @@ describe('Orca journal incremental search indexing', () => {
       expect(searchQuery(indexDbPath, 'zephyrword')).toEqual([`native-${sessionId}`])
 
       // 3) Insert a /clear divider + post-clear message.
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         db.prepare(
           `INSERT INTO journal_items(
              session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
@@ -499,7 +499,7 @@ describe('Orca journal incremental search indexing', () => {
       expect(searchQuery(indexDbPath, 'quartzword')).toEqual([`native-${sessionId}`])
 
       // 4) Epoch change (epoch-1 -> epoch-2).
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         insertMessage(db, sessionId, {
           itemId: 'fb-e2',
           sequence: 7,
@@ -525,7 +525,7 @@ describe('Orca journal incremental search indexing', () => {
     const roots = isolatedScanRoots(root)
     const sessionId = 'bot-upgrade-chat'
     seedChat({
-      dbPath: roots.orcaJournalDbPath,
+      dbPath: roots.topoJournalDbPath,
       sessionId,
       workspacePath: join(root, 'ws-upgrade'),
       lastSequence: 2,
@@ -536,7 +536,7 @@ describe('Orca journal incremental search indexing', () => {
       ]
     })
 
-    const journalPath = buildOrcaJournalSessionPath(roots.orcaJournalDbPath, sessionId)
+    const journalPath = buildTopoJournalSessionPath(roots.topoJournalDbPath, sessionId)
     const indexDbPath = join(root, 'search-upgrade.sqlite')
     const store = new SessionSearchStore(indexDbPath)
     registerSessionSearchIndexConsumer(store)
@@ -546,7 +546,7 @@ describe('Orca journal incremental search indexing', () => {
         .prepare('UPDATE files SET prefix_hash = NULL WHERE path = ?')
         .run(journalPath)
 
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         insertMessage(db, sessionId, { itemId: 'u-3', sequence: 3, role: 'user', text: 'upthird' })
         db.prepare(
           'UPDATE journal_chat_state SET last_sequence = 3, last_activity_at = 1775000200000 WHERE session_id = ?'
@@ -557,7 +557,7 @@ describe('Orca journal incremental search indexing', () => {
       expect(upgraded.sessionRowId).toBe(2)
       expect(upgraded.prefixHash).toBeTruthy()
 
-      withDb(roots.orcaJournalDbPath, (db) => {
+      withDb(roots.topoJournalDbPath, (db) => {
         insertMessage(db, sessionId, {
           itemId: 'u-4',
           sequence: 4,
@@ -592,13 +592,13 @@ const STORES: [string, (path: string) => Promise<IndexStore>][] = [
   ]
 ]
 
-describe.each(STORES)('Orca journal search index writes (%s)', (_name, openStore) => {
+describe.each(STORES)('Topo journal search index writes (%s)', (_name, openStore) => {
   let root = ''
 
   beforeEach(async () => {
     resetSessionParseCacheForTests()
     resetTranscriptConsumersForTests()
-    root = await mkdtemp(join(tmpdir(), 'orca-journal-writes-'))
+    root = await mkdtemp(join(tmpdir(), 'topo-journal-writes-'))
   })
 
   afterEach(async () => {
@@ -607,7 +607,7 @@ describe.each(STORES)('Orca journal search index writes (%s)', (_name, openStore
     await rm(root, { recursive: true, force: true })
   })
 
-  afterAll(disposeRealOrcaJournalWorker)
+  afterAll(disposeRealTopoJournalWorker)
 
   it('inserts only the appended messages and deletes none', async () => {
     const roots = isolatedScanRoots(root)
@@ -619,7 +619,7 @@ describe.each(STORES)('Orca journal search index writes (%s)', (_name, openStore
       text: `writecount${sequence}`
     })
     seedChat({
-      dbPath: roots.orcaJournalDbPath,
+      dbPath: roots.topoJournalDbPath,
       sessionId,
       workspacePath: join(root, 'ws-write-count'),
       lastSequence: 20,
@@ -664,7 +664,7 @@ describe.each(STORES)('Orca journal search index writes (%s)', (_name, openStore
       expect(writes()).toEqual({ inserted: 20, deleted: 0, live: 20 })
 
       for (let sequence = 21; sequence <= 25; sequence++) {
-        withDb(roots.orcaJournalDbPath, (db) => {
+        withDb(roots.topoJournalDbPath, (db) => {
           insertMessage(db, sessionId, message(sequence))
           db.prepare(
             'UPDATE journal_chat_state SET last_sequence = ?, last_activity_at = ? WHERE session_id = ?'

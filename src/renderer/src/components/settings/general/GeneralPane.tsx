@@ -39,12 +39,9 @@ import { GeneralSearchResults } from './GeneralSearchResults'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-<<<<<<< HEAD
 import { FanSmartModeSetting } from './FanSmartModeSetting'
 import { getGeneralFanSearchEntries } from './general-fan-search'
-=======
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {

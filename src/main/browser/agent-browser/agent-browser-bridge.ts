@@ -90,29 +90,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
       if (!wc) {
         throw new BrowserError('browser_tab_not_found', 'Tab is no longer available')
       }
-<<<<<<< HEAD
-      const dbg = wc.debugger
-      if (!dbg.isAttached()) {
-        throw new BrowserError('browser_error', 'Debugger not attached')
-      }
-
-      // agent-browser lacks a mobile viewport flag; apply Topo's emulation through CDP.
-      await sendGuestCdpCommand(wc, 'Emulation.setDeviceMetricsOverride', {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
-      })
-      await sendGuestCdpCommand(
-        wc,
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(mobile)
-      )
-=======
       const override = { width, height, deviceScaleFactor: scale, mobile }
       // The preset path: metrics, touch and the matching user agent, queued with the pane's own writes.
       await applyAgentViewport(this.browserManager, wc, target, override, { hold })
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       // Metrics-only resize can leave the compositor at its old size and crop remote screencasts.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
       return override

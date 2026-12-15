@@ -46,6 +46,8 @@ function viewedPromptDelivery(suppressWhenFocused: boolean) {
     isNotificationSupported: () => true,
     dispatchMobileNotification,
     readAuthorizationStatus: async () => 'authorized',
+    readLastDeliveryOutcome: () => null,
+    requestDockAttention: () => {},
     recordDeliveryOutcome: () => {},
     deliverNative,
     platform: 'linux',

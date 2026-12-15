@@ -21,9 +21,10 @@ export function getRequiredReleaseAssetNames(tag) {
     'latest-linux.yml',
     'latest-linux-arm64.yml',
     'latest-mac.yml',
-<<<<<<< HEAD
-    'latest.yml',
-    'latest-arm64.yml',
+    WINDOWS_X64_MANIFEST_ASSET,
+    WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
+    WINDOWS_ARM64_MANIFEST_ASSET,
+    WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
     'topo-linux.AppImage',
     'topo-linux-arm64.AppImage',
     `topo-ide_${version}_amd64.deb`,
@@ -42,30 +43,6 @@ export function getRequiredReleaseAssetNames(tag) {
     'topo-macos-x64.dmg.blockmap',
     'topo-macos-arm64.dmg',
     'topo-macos-arm64.dmg.blockmap'
-=======
-    WINDOWS_X64_MANIFEST_ASSET,
-    WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
-    WINDOWS_ARM64_MANIFEST_ASSET,
-    WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
-    'orca-linux.AppImage',
-    'orca-linux-arm64.AppImage',
-    `orca-ide_${version}_amd64.deb`,
-    `orca-ide_${version}_arm64.deb`,
-    `orca-ide-${version}.x86_64.rpm`,
-    `orca-ide-${version}.aarch64.rpm`,
-    'orca-windows-setup.exe',
-    'orca-windows-setup.exe.blockmap',
-    'orca-windows-setup-arm64.exe',
-    'orca-windows-setup-arm64.exe.blockmap',
-    `Orca-${version}-mac.zip`,
-    `Orca-${version}-mac.zip.blockmap`,
-    `Orca-${version}-arm64-mac.zip`,
-    `Orca-${version}-arm64-mac.zip.blockmap`,
-    'orca-macos-x64.dmg',
-    'orca-macos-x64.dmg.blockmap',
-    'orca-macos-arm64.dmg',
-    'orca-macos-arm64.dmg.blockmap'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   ]
 }
 

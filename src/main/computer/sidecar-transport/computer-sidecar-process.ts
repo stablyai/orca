@@ -5,12 +5,7 @@ import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
-<<<<<<< HEAD
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildTopoInternalChildArgs } from '../../../shared/runtime/topod-internal-child'
-=======
-import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'

@@ -74,9 +74,9 @@ export function useWorktreeCardSecondaryDetails({
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
   const botsEnabled = useAppStoreKeys2(
     'settings',
-    'orcaProfileAuthStatus',
-    (currentSettings, orcaProfileAuthStatus) =>
-      selectBotsEnabled({ settings: currentSettings, orcaProfileAuthStatus })
+    'topoProfileAuthStatus',
+    (currentSettings, topoProfileAuthStatus) =>
+      selectBotsEnabled({ settings: currentSettings, topoProfileAuthStatus })
   )
   const metaBot = useWorktreeBot(
     worktree,

@@ -274,25 +274,14 @@
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
 5 src/main/persistence/atomic-snapshot-writer.ts
 5 src/main/persistence/loading-store/user-data-path.ts
-<<<<<<< HEAD
 4 src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-installers.ts
 3 src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-staging.ts
 17 src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-staged-file.ts
 9 src/main/persistence/migrating-topod-catalog/cutover-journals/migration-journal-directory.ts
 1 src/main/persistence/migrating-topod-catalog/terminal-history/topod-scrollback-snapshot-transfer.ts
 11 src/main/persistence/migrating-topod-catalog/terminal-history/topod-shell-history-installer.ts
-7 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
+1 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
 1 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-restore-hint-store.ts
-=======
-4 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
-3 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
-17 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-staged-file.ts
-9 src/main/persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory.ts
-1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
-11 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
-1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
-1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store.ts
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
 2 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts # one read per load (retried on a wake only while unreadable) and one rename setting an unparseable file aside (#49980)
 6 src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback.ts

@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../shared/topo-profiles/constants'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { credential } from '../../antigravity/native-account-test-fixtures'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'

@@ -1,23 +1,13 @@
 /** Resolve structured-owned mail to a session turn, covering Run, session, Dispatch and worker-handle addresses. */
 
 import {
-<<<<<<< HEAD
   formatTopoSessionAddress,
   isTopoSessionId,
   parseTopoSessionAddress
 } from '../../../../../shared/agent-session/identity/topo-session-address'
 import { TOPO_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/topo-session-address-prefix'
-
-import type { TopoSessionId } from '../../../../../shared/agent-session/identity/topo-session-address'
-=======
-  formatOrcaSessionAddress,
-  isOrcaSessionId,
-  parseOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorTopoSessionId } from '../../db/runs/run-coordinator-topo-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
@@ -33,25 +23,6 @@ import {
 import { chatAssigneeSessionId } from '../../workers/lifecycle/chat-assignee'
 import { structuredWorkerCustody } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 
-<<<<<<< HEAD
-/** A handle-less coordinator uses its generation-current session id; structured workers resolve by handle. */
-export function handleLessCoordinatorSessionId(
-  run: Pick<
-    RunRow,
-    | 'coordinator_handle'
-    | 'coordinator_topo_session_id'
-    | 'coordinator_topo_session_id_generation'
-    | 'consumer_generation'
-  >
-): TopoSessionId | null {
-  if (run.coordinator_handle !== null) {
-    return null
-  }
-  return currentRunCoordinatorTopoSessionId(run)
-}
-
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 /** Who holds a mailbox: the chat session its mail reaches; someone else (a terminal, a released worker,
  *  another host, an ended conversation); or a fact needed to decide that cannot be read now. */
 export type StructuredMailboxCustody = StructuredPointerTarget | 'elsewhere' | 'unverifiable'
@@ -139,7 +110,7 @@ export function structuredMailboxCustody(
       }
     }
     // No coordinator handle, or orchestration released it: the chat coordinates as its current session.
-    const sessionId = currentRunCoordinatorOrcaSessionId(run)
+    const sessionId = currentRunCoordinatorTopoSessionId(run)
     return sessionId ? structuredSessionMailCustody(sessionId, db) : 'elsewhere'
   }
   if (mailboxHandle.startsWith(TOPO_SESSION_ADDRESS_PREFIX)) {

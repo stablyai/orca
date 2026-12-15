@@ -41,12 +41,7 @@ import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-trans
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
 import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
 
-<<<<<<< HEAD
-const CHAT = testTopoSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `topo_session_id:${CHAT}`
-=======
-const ADDRESS = `orca_session_id:${CHAT}`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
 let directory: string | undefined
@@ -64,18 +59,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-<<<<<<< HEAD
-async function start() {
-  directory = mkdtempSync(join(tmpdir(), 'topo-agent-send-'))
-  const current = await createQueuedMessageTestRig({ sessionId: CHAT })
-=======
 async function start(agent: 'codex' | 'claude' = 'codex') {
-  directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
+  directory = mkdtempSync(join(tmpdir(), 'topo-agent-send-'))
   const current = await createQueuedMessageTestRig({
     sessionId: CHAT,
     ...(agent === 'claude' ? { agent } : {})
   })
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))

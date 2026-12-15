@@ -25,7 +25,6 @@ export const HERMES_EVENTS = [
   'on_session_reset'
 ] as const
 
-<<<<<<< HEAD
 // Hermes' shared gateway binds only these client env names to a session; KEY/TOKEN names never travel.
 export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
   TOPO_SCRUB_SAFE_PANE_ENV,
@@ -37,11 +36,9 @@ export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
   'TOPO_AGENT_HOOK_VERSION'
 ]
 
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 // Hermes emits ~500 bytes of bash save/restore per registered session env name, which overflows
 // Windows Git Bash's ~8 KiB -c limit when all 14 TOPO_* names are registered (#51914).
-// Pass only the token and CLI launcher here; `orca` reads the rest from the session file.
+// Pass only the token and CLI launcher here; `topo` reads the rest from the session file.
 export const HERMES_SESSION_ENV_NAMES: readonly string[] = [
   TOPO_AGENT_SESSION_TOOL_TOKEN_ENV,
   'TOPO_CLI_COMMAND'

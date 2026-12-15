@@ -21,7 +21,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import type { BotRowLineChat } from '../../../../../../shared/bots/bot-row-line'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../../../../shared/topo-profiles/constants'
 import type { NotificationDispatchRequest } from '../../../../../../shared/notifications/notification-settings-types'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import {

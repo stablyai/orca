@@ -45,11 +45,7 @@ export function startTopodBrowserProvider(options: TopodBrowserProviderOptions):
             return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
           return (
-<<<<<<< HEAD:src/main/topod/browser-providers/topod-browser-startup.ts
-            topodClientPageCommand(host, property, forward, engineAvailable) ??
-=======
-            orcadClientPageCommand(host, property, forward, engineAvailable, engineCanStream) ??
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-browser-startup.ts
+            topodClientPageCommand(host, property, forward, engineAvailable, engineCanStream) ??
             ((...args: unknown[]) => forward(args))
           )
         }

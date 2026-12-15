@@ -13,10 +13,10 @@ import {
   pairedDesktopTabMismatch
 } from '../../runtime/browser/client-pages/server-agent-tab-placement'
 import { yieldClientPageSelection } from '../../runtime/browser/client-pages/browser-client-page-queries'
-import { hiddenEngineTabRefusal } from './orcad-hidden-engine-refusal'
-import { orcadBrowserProfileId } from './orcad-client-page-profiles'
+import { hiddenEngineTabRefusal } from './topod-hidden-engine-refusal'
+import { topodBrowserProfileId } from './topod-client-page-profiles'
 
-export async function createOrcadClientTab(
+export async function createTopodClientTab(
   host: RuntimeBrowserCommandHost,
   [params, caller]: Parameters<RuntimeBrowserCommands['browserTabCreate']>,
   forward: (args: unknown[], name?: string) => unknown,
@@ -32,7 +32,7 @@ export async function createOrcadClientTab(
     return createBrowserClientPage(
       host,
       { ...params, placement },
-      { worktree, browserProfileId: orcadBrowserProfileId(params.profileId), caller }
+      { worktree, browserProfileId: topodBrowserProfileId(params.profileId), caller }
     )
   }
   const hasEngine = engineAvailable()
@@ -62,7 +62,7 @@ export async function createOrcadClientTab(
   if (hasEngine && !params?.worktree && isAgentDefaultCreate) {
     throw hiddenEngineTabRefusal(mismatch)
   }
-  // The engine keeps profiles orcad cannot describe to a desktop; streamable engines open them directly.
+  // The engine keeps profiles topod cannot describe to a desktop; streamable engines open them directly.
   if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
     return engineOr(`Browser profile ${params.profileId} exists only in this host's own browser.`)()
   }
@@ -84,7 +84,7 @@ export async function createOrcadClientTab(
     return createBrowserPageOnPairedHost(
       host,
       params ?? {},
-      orcadBrowserProfileId(params?.profileId),
+      topodBrowserProfileId(params?.profileId),
       hasEngine && (asked || streamableEngine)
         ? async () => requireCreatedPage(await fallback())
         : undefined,

@@ -24,10 +24,10 @@ async function seedStampedCheckout(dir, commit, format, ageDays) {
 }
 
 it('reclaims legacy pre-format release-source entries and removes empty superseded format directories when tests are stopped', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-'))
+  const root = await mkdtemp(join(tmpdir(), 'topo-release-reclaim-'))
   roots.push(root)
   const commonDirectory = join(root, 'common')
-  const shared = join(commonDirectory, 'orca-cache', 'release-source')
+  const shared = join(commonDirectory, 'topo-cache', 'release-source')
 
   const legacyFormat = Math.max(1, CHECKOUT_FORMAT - 2)
   const legacyDir = join(shared, OLD_COMMIT, `${OLD_COMMIT}-format-${legacyFormat}`)
@@ -86,10 +86,10 @@ it('reclaims legacy pre-format release-source entries and removes empty supersed
 })
 
 it('preserves legacy entries with missing, wrong-commit, or wrong-format stamps and unexpected non-empty lock siblings', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-invalid-'))
+  const root = await mkdtemp(join(tmpdir(), 'topo-release-reclaim-invalid-'))
   roots.push(root)
   const commonDirectory = join(root, 'common')
-  const shared = join(commonDirectory, 'orca-cache', 'release-source')
+  const shared = join(commonDirectory, 'topo-cache', 'release-source')
   const legacyFormat = Math.max(1, CHECKOUT_FORMAT - 2)
   const oldMtime = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000)
 

@@ -18,7 +18,7 @@ import type { WslHostUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-conn
 import { readyWslHostForAdd } from './wsl-host-ready-for-add'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
-type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
+type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'topodDeployment'>[]
 
 /**
  * Where a one-click add browses. `default-host`: the default host is this server. `runtime-default`:
@@ -71,8 +71,8 @@ export function oneClickAddHost(
   // Why: a distro path added on this computer is a `\\wsl.localhost` bridge project.
   const host = environments.find(
     (environment) =>
-      environment.orcadDeployment?.kind === 'wsl' &&
-      sameWslDistroName(environment.orcadDeployment.distro, distro)
+      environment.topodDeployment?.kind === 'wsl' &&
+      sameWslDistroName(environment.topodDeployment.distro, distro)
   )
   const status = host ? wslHost.statuses[host.id] : undefined
   if (!host || status?.state === 'failed' || status?.removalPending) {

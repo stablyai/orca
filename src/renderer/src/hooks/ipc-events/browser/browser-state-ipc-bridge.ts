@@ -1,9 +1,5 @@
-<<<<<<< HEAD
 import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-=======
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata

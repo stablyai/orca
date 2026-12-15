@@ -135,11 +135,7 @@ async function chatForItem(
   if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
-<<<<<<< HEAD
-      `Item ${record.number} is not ${bot.name}'s, so pick one that \`topo bot item list --bot "${bot.name}"\` lists.`
-=======
-      `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      `Item ${record.number} is not ${bot.name}'s, so pick one that \`topo bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
   }
   return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
@@ -179,11 +175,7 @@ export async function botChatAddress(
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
-<<<<<<< HEAD
-      message: `${bot.name} has no chat ${chat}, so pick one that \`topo bot chats --bot "${bot.name}"\` lists.`
-=======
-      message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      message: `${bot.name} has no chat ${chat}, so pick one that \`topo bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     })
   }
   return formatTopoSessionAddress(sessionId)

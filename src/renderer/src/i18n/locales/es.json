@@ -1147,20 +1147,13 @@
         "noAccount": "Cuenta de Topo",
         "notSignedIn": "Sin iniciar sesión · {{computers}}",
         "yourAccount": "tu cuenta · {{computers}}",
-<<<<<<< HEAD
         "signedOut": "Sesión cerrada en Topo",
         "signInChanged": "El inicio de sesión de Topo cambió",
         "updateNeeded": "Actualiza Topo en {{host}} para administrar sus bots aquí",
-        "offline": "No se puede conectar con {{host}}"
-=======
-        "signedOut": "Sesión cerrada en Orca",
-        "signInChanged": "El inicio de sesión de Orca cambió",
-        "updateNeeded": "Actualiza Orca en {{host}} para administrar sus bots aquí",
         "offline": "No se puede conectar con {{host}}",
-        "relayedWslUpdateNeeded": "Actualiza Orca en este host WSL de {{machine}} para gestionar sus bots aquí",
-        "relayedWslStopped": "Este host WSL está detenido. Inícialo en Orca en {{machine}} para gestionar sus bots aquí",
+        "relayedWslUpdateNeeded": "Actualiza Topo en este host WSL de {{machine}} para gestionar sus bots aquí",
+        "relayedWslStopped": "Este host WSL está detenido. Inícialo en Topo en {{machine}} para gestionar sus bots aquí",
         "relayedWslIdle": "Este host WSL está en reposo en {{machine}}. Actívalo, o abre uno de sus espacios de trabajo, para gestionar sus bots aquí"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "connectorsOnHost": "Dónde pueden contactar las personas con los bots de {{host}}.",
       "enableOnHost": "Activar bots en {{host}}",
@@ -1480,19 +1473,14 @@
       "cli": {
         "title": "Línea de comandos",
         "otherTerminals": "{{command}} en otros terminales",
-<<<<<<< HEAD
         "skillTitle": "Skill de Topo para agentes",
-        "description": "Los terminales propios de Topo ya la tienen."
-=======
-        "skillTitle": "Skill de Orca para agentes",
-        "description": "Los terminales propios de Orca ya la tienen.",
+        "description": "Los terminales propios de Topo ya la tienen.",
         "windowsUserPathRegistry": {
           "windowsOnly": "El registro PATH de usuario de Windows solo está disponible en Windows.",
-          "readKeyFailed": "Orca no pudo leer la clave del registro PATH de usuario de Windows.",
+          "readKeyFailed": "Topo no pudo leer la clave del registro PATH de usuario de Windows.",
           "unsupportedFormat": "El valor del registro PATH de usuario de Windows tiene un formato no compatible.",
-          "readValueFailed": "Orca no pudo leer el valor del registro PATH de usuario de Windows."
+          "readValueFailed": "Topo no pudo leer el valor del registro PATH de usuario de Windows."
         }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "previewTabs": {
         "title": "Pestañas de vista previa",
@@ -1820,7 +1808,6 @@
         "add": "Agregar un servidor para esta carpeta",
         "files": "De los archivos de esta carpeta"
       },
-<<<<<<< HEAD
       "send": {
         "actions": "Acciones de {{name}}",
         "alsoOn": "También en",
@@ -1849,13 +1836,12 @@
         "unreachable": "No se puede conectar",
         "update": "Actualizar",
         "updated": "{{name}} se actualizó en {{host}}"
-=======
+      },
       "search": {
         "mcp": "mcp",
         "protocol": "protocolo de contexto de modelo",
         "tools": "herramientas",
         "servers": "servidores"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       }
     },
     "pairedServerAccess": {
@@ -6595,7 +6581,7 @@
                 "message": "El uso de Codex se actualizará la próxima vez que ejecutes Codex."
               }
             },
-            "remoteOwnerNotConfigured": "No configurado",
+            "remoteOwnerNotConfigured": "No configurado en {{server}}",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
             "claudeUnknownOnHost": "El uso de Claude no está disponible desde {{server}}. Puede que no haya una sesión iniciada allí o que use facturación por clave de API.",
@@ -6884,7 +6870,6 @@
             "partlyPriced": "Estimado según precios de lista de la API. Algunos modelos no tienen precio, por lo que el costo real es mayor.",
             "listPrices": "Estimado según precios de lista de la API"
           },
-<<<<<<< HEAD
           "FanControlStatusSegment": {
             "max": "Máxima velocidad",
             "auto": "Automático",
@@ -6952,14 +6937,13 @@
             "pointValue": "{{temp}}, {{percent}} % de velocidad",
             "activePoint": "Punto {{n}}: {{temp}} → {{percent}} % de velocidad",
             "hint": "Por debajo del primer punto decide macOS. Arrastra los puntos o usa las flechas."
-=======
+          },
           "UsageOptionsMenu": {
             "title": "Opciones de uso",
             "machine": "Máquina",
             "currentWorkspace": "Espacio de trabajo actual",
             "unreachable": "No se puede conectar",
             "show": "Mostrar"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           }
         }
       },
@@ -7917,16 +7901,8 @@
         },
         "AddRepoStartSteps": {
           "87596c1446": "Otras formas de agregar",
-<<<<<<< HEAD
           "acf895cb42": "Agrega un proyecto para comenzar con Topo.",
-          "d13757911c": "Agregar un proyecto",
-          "d301db1c9a": "Escaneando repositorios. Haz clic para detener.",
-          "69ea7f8dc4": "Detener escaneo",
-          "9906cae183": "Detener escaneo"
-=======
-          "acf895cb42": "Agrega un proyecto para comenzar con Orca.",
           "d13757911c": "Agregar un proyecto"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Atrás"
@@ -14008,14 +13984,9 @@
           "offlineCount": "{{value0}} sin conexión",
           "description": "Verifique y actualice los servidores Topo emparejados desde este cliente.",
           "serverCountOne": "1 servidor emparejado",
-<<<<<<< HEAD
           "fdd271abf0": "Servidores Topo remotos",
-          "newerCount": "{{value0}} con una versión más reciente que esta aplicación"
-=======
-          "fdd271abf0": "Servidores Orca remotos",
           "newerCount": "{{value0}} con una versión más reciente que esta aplicación",
           "olderCount": "{{value0}} con una versión más antigua que esta aplicación"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
@@ -14057,18 +14028,11 @@
           "systemPackageHelp": "Las actualizaciones remotas están desactivadas: Topo se instaló en este servidor con un paquete del sistema u otro instalador que debe actualizarlo. Actualízalo de la misma forma en que se instaló, por ejemplo con apt o dnf para un .deb o .rpm.",
           "disabledByHostPolicyHelp": "Las actualizaciones remotas están desactivadas. El administrador de este servidor ha desactivado las actualizaciones de Topo.",
           "devBuildHelp": "Las actualizaciones remotas están desactivadas: este servidor ejecuta una compilación de desarrollo. Actualízala desde su copia del código fuente.",
-<<<<<<< HEAD
           "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Topo en el servidor.",
           "managedOverSshRowMenuHelp": "Este cliente de escritorio actualiza el servidor por SSH. En «Servidores remotos de Topo», elige «Actualizar Topo en este host» en el menú ⋯ del servidor.",
+          "olderThanClient": "Anterior a esta app",
           "pinnedUpdateUnsupportedHelp": "Las actualizaciones remotas están desactivadas: este servidor es demasiado antiguo para aplicar la política de actualizaciones de tu equipo. Actualiza Topo en el servidor manualmente una vez para habilitar las actualizaciones automáticas.",
           "updatesDisabledByPolicyHelp": "Las actualizaciones remotas están desactivadas: tu equipo desactivó las actualizaciones de Topo."
-=======
-          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Orca en el servidor.",
-          "managedOverSshRowMenuHelp": "Este cliente de escritorio actualiza el servidor por SSH. En «Servidores remotos de Orca», elige «Actualizar Orca en este host» en el menú ⋯ del servidor.",
-          "olderThanClient": "Anterior a esta app",
-          "pinnedUpdateUnsupportedHelp": "Las actualizaciones remotas están desactivadas: este servidor es demasiado antiguo para aplicar la política de actualizaciones de tu equipo. Actualiza Orca en el servidor manualmente una vez para habilitar las actualizaciones automáticas.",
-          "updatesDisabledByPolicyHelp": "Las actualizaciones remotas están desactivadas: tu equipo desactivó las actualizaciones de Orca."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "BrowserLinkRoutingSetting": {
           "description": "Abre los enlaces http(s) de cualquier parte de Topo en su navegador integrado. Las páginas de inicio de sesión y {{shortcut}} siempre usan el navegador del sistema.",
@@ -21939,12 +21903,8 @@
         "continueRebaseNeedsNewerHost": "Continuar un rebase requiere un Topo más reciente en este host. Actualiza Topo en ese host."
       },
       "runtimeGitWorkingTreeClient": {
-<<<<<<< HEAD
+        "discardStagedNeedsNewerHost": "Para descartar de forma segura los cambios preparados se necesita una versión más reciente de Topo en este host. Actualiza Topo o usa Quitar del stage y revisa los cambios antes de descartarlos.",
         "resolveConflictNeedsNewerHost": "Para resolver conflictos se necesita una versión más reciente de Topo en este host. Actualiza Topo en ese host."
-=======
-        "discardStagedNeedsNewerHost": "Para descartar de forma segura los cambios preparados se necesita una versión más reciente de Orca en este host. Actualiza Orca o usa Quitar del stage y revisa los cambios antes de descartarlos.",
-        "resolveConflictNeedsNewerHost": "Para resolver conflictos se necesita una versión más reciente de Orca en este host. Actualiza Orca en ese host."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Actualiza el servidor remoto de Topo para guardar allí las credenciales de Bitbucket."
@@ -30381,12 +30341,8 @@
         "signIn": "El agente está esperando a que inicies sesión.",
         "prompt": "El agente se detuvo en un aviso que necesita tu respuesta."
       },
-<<<<<<< HEAD
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Topo omitió esta.",
-=======
-      "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "sessionBusy": "Sesión ocupada",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
@@ -35322,7 +35278,6 @@
     "popOut": "Abrir en ventana",
     "close": "Cerrar escritorio remoto"
   },
-<<<<<<< HEAD
   "releaseNotes": {
     "eyebrow": "Novedades",
     "eyebrowWithDate": "Novedades · {{date}}",
@@ -35348,26 +35303,27 @@
     "gotIt": "Entendido",
     "origin": {
       "topo": "Topo"
-=======
+    }
+  },
   "auth": {
     "callback": {
       "couldNotSignIn": "No se pudo iniciar sesión",
-      "returnAndTryAgain": "Vuelve a Orca e inténtalo de nuevo.",
-      "closeTabReturnOrca": "Puedes cerrar esta pestaña y volver a Orca.",
-      "nothingToFinish": "No hay nada que finalizar aquí. Vuelve a Orca.",
-      "notForThisOrca": "Este inicio de sesión no es para esta instancia de Orca. Vuelve a Orca e inténtalo de nuevo.",
-      "stoppedWaiting": "Orca dejó de esperar este inicio de sesión. Vuelve a Orca para iniciar sesión de nuevo.",
-      "alreadyReturned": "Este inicio de sesión ya se recibió. Vuelve a Orca.",
+      "returnAndTryAgain": "Vuelve a Topo e inténtalo de nuevo.",
+      "closeTabReturnOrca": "Puedes cerrar esta pestaña y volver a Topo.",
+      "nothingToFinish": "No hay nada que finalizar aquí. Vuelve a Topo.",
+      "notForThisOrca": "Este inicio de sesión no es para esta instancia de Topo. Vuelve a Topo e inténtalo de nuevo.",
+      "stoppedWaiting": "Topo dejó de esperar este inicio de sesión. Vuelve a Topo para iniciar sesión de nuevo.",
+      "alreadyReturned": "Este inicio de sesión ya se recibió. Vuelve a Topo.",
       "htmlLang": "es",
       "closeTabReturnApp": "Puedes cerrar esta pestaña y volver a la aplicación.",
-      "orcaCancelled": "Se canceló el inicio de sesión en Orca",
-      "orcaFailed": "Orca no pudo completar el inicio de sesión",
-      "tryAgainWithError": "Vuelve a Orca e inténtalo de nuevo. ({{error}})",
-      "invalidOrcaResponse": "Respuesta de inicio de sesión de Orca no válida.",
-      "orcaCancelledMessage": "Se canceló el inicio de sesión en Orca.",
-      "orcaFailedTryAgain": "Error al iniciar sesión en Orca. Vuelve a Orca e inténtalo de nuevo.",
-      "checkInOrca": "Vuelve a Orca para comprobar si se completó el inicio de sesión.",
-      "finishingInOrca": "Finalizando en Orca"
+      "orcaCancelled": "Se canceló el inicio de sesión en Topo",
+      "orcaFailed": "Topo no pudo completar el inicio de sesión",
+      "tryAgainWithError": "Vuelve a Topo e inténtalo de nuevo. ({{error}})",
+      "invalidOrcaResponse": "Respuesta de inicio de sesión de Topo no válida.",
+      "orcaCancelledMessage": "Se canceló el inicio de sesión en Topo.",
+      "orcaFailedTryAgain": "Error al iniciar sesión en Topo. Vuelve a Topo e inténtalo de nuevo.",
+      "checkInOrca": "Vuelve a Topo para comprobar si se completó el inicio de sesión.",
+      "finishingInOrca": "Finalizando en Topo"
     }
   },
   "connectors": {
@@ -35383,7 +35339,7 @@
   },
   "web": {
     "runtime": {
-      "pairServerFirst": "Empareja primero este cliente web con un servidor de Orca."
+      "pairServerFirst": "Empareja primero este cliente web con un servidor de Topo."
     }
   },
   "pullRequestTab": {
@@ -35393,11 +35349,10 @@
   "relayedWsl": {
     "errors": {
       "computerDisconnected": "El equipo en el que se ejecuta este host WSL está desconectado.",
-      "computerNeedsUpdate": "El equipo en el que se ejecuta este host WSL necesita una actualización de Orca para abrirlo desde aquí.",
+      "computerNeedsUpdate": "El equipo en el que se ejecuta este host WSL necesita una actualización de Topo para abrirlo desde aquí.",
       "computerNotConnected": "El equipo en el que se ejecuta este host WSL no está conectado. Vuelve a conectarte a él e inténtalo de nuevo.",
-      "updateFromHostComputer": "Actualiza este host WSL desde Orca en el equipo donde se ejecuta.",
-      "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      "updateFromHostComputer": "Actualiza este host WSL desde Topo en el equipo donde se ejecuta.",
+      "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Topo en {{machine}} e inténtalo de nuevo."
     }
   }
 }

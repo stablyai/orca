@@ -95,11 +95,7 @@ export function googleBotAsk(
 function serverLine(state: GoogleBotConnectState, botName: string): string {
   switch (state.host) {
     case 'connected':
-<<<<<<< HEAD
-      return `No card was shown. Your owner turns Google on for you with \`topo google bot ${botName} --on\` in a terminal on this server.`
-=======
-      return `No card was shown. Your owner turns Google on for you with \`orca google bot ${quotePosixDoubleQuotedUnlessPlain(botName)} --on\` in a terminal on this server.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      return `No card was shown. Your owner turns Google on for you with \`topo google bot ${quotePosixDoubleQuotedUnlessPlain(botName)} --on\` in a terminal on this server.`
     case 'signed-out':
     case 'reconnect':
       return "No card was shown. A Google app is configured on this server, but its account needs signing in (or reconnecting) here; turning Google on for you alone won't fix it."

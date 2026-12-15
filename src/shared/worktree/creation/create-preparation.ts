@@ -1,11 +1,6 @@
-<<<<<<< HEAD
 export const WORKTREE_CREATE_PREPARATION_DIRECTORY = '.topo-preparing'
+export const WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX = '.topo-prep.json'
 export const WORKTREE_CREATE_PREPARATION_LOCK_PREFIX = 'topo-create-preparation:v1:'
-=======
-export const WORKTREE_CREATE_PREPARATION_DIRECTORY = '.orca-preparing'
-export const WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX = '.orca-prep.json'
-export const WORKTREE_CREATE_PREPARATION_LOCK_PREFIX = 'orca-create-preparation:v1:'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 const WORKTREE_CREATE_PREPARATION_ID_PATTERN =
   /^([1-9]\d*)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

@@ -1,22 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { readWorkerDock } from '../../../../orchestration/dock/worker-dock-read'
-<<<<<<< HEAD
-import { isTopoSessionId } from '../../../../../../shared/agent-session/identity/topo-session-address'
-
-const CREATOR_SESSION = '11111111-1111-4111-8111-111111111111'
-const CREATOR_PARTY = `topo_session_id:${CREATOR_SESSION}`
-=======
 import {
-  formatOrcaSessionAddress,
-  isOrcaSessionId
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
+  formatTopoSessionAddress,
+  isTopoSessionId
+} from '../../../../../../shared/agent-session/identity/topo-session-address'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
 const CREATOR_SESSION = '11111111-1111-4111-8111-111111111111'
 const WORKER_SESSION = '22222222-2222-4222-8222-222222222222'
-const CREATOR_PARTY = `orca_session_id:${CREATOR_SESSION}`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+const CREATOR_PARTY = `topo_session_id:${CREATOR_SESSION}`
 const WORKER_HANDLE = 'term_worker'
 const WORKER_PANE = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const OTHER_WORKER_HANDLE = 'term_other'
@@ -752,10 +745,10 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         'surviving PTY progress'
       )
 
-      if (!isOrcaSessionId(WORKER_SESSION)) {
+      if (!isTopoSessionId(WORKER_SESSION)) {
         throw new Error('Expected valid worker session UUID')
       }
-      const sessionAddress = formatOrcaSessionAddress(WORKER_SESSION)
+      const sessionAddress = formatTopoSessionAddress(WORKER_SESSION)
       const sessionTask = state.db.createTask({ spec: 'Session worker task' })
       const sessionDispatch = state.db.createDispatchContext({
         taskId: sessionTask.id,
@@ -772,7 +765,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
             address: sessionAddress,
             terminalHandle: null,
             paneKey: null,
-            orcaSessionId: WORKER_SESSION,
+            topoSessionId: WORKER_SESSION,
             sessionId: WORKER_SESSION,
             workspaceId: 'repo_1::/tmp/wt'
           }
@@ -790,7 +783,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         peerRun: {
           conversationId: 'peer_conv_1',
           runId: 'home_run_1',
-          label: 'Home Orca'
+          label: 'Home Topo'
         }
       })
       const parsedPeer = method.params?.parse({ run: peerRun.run_id, note: 'peer note' })

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@topo/process-host'
 import { electronIsolatedProfileSwitches } from '../../../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
 import { BROWSER_SIDECAR_OWNER_ENV } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
@@ -22,7 +22,7 @@ export type LaunchedElectronSidecar = {
   capabilities: readonly string[]
 }
 
-/** Spawns the installed Orca Electron binary in headless `--serve` mode and waits for `browser.headless.v1`. */
+/** Spawns the installed Topo Electron binary in headless `--serve` mode and waits for `browser.headless.v1`. */
 export async function launchElectronSidecarRuntime(options: {
   executablePath: string
   profile: ElectronSidecarProfile
@@ -57,7 +57,7 @@ export async function launchElectronSidecarRuntime(options: {
   })
   onSpawn(child)
   let spawnError: unknown = null
-  // Bundle swaps can race restart; report ENOENT as start failure without crashing orcad.
+  // Bundle swaps can race restart; report ENOENT as start failure without crashing topod.
   child.on('error', (error) => {
     spawnError = error
   })

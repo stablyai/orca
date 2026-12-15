@@ -23,12 +23,9 @@ import {
 } from './runtime-pairing-link-state'
 import { useRuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useRuntimePairingUrlCopy } from './use-runtime-pairing-url-copy'
-<<<<<<< HEAD
 import { useRuntimeAccessGrantMode } from './use-runtime-access-grant-mode'
 import type { RuntimeAccessMode } from '../../../../../../shared/remote-runtime/pairing/runtime-access-mode'
-=======
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 type RuntimePairingUrlGeneratorProps = {
   framed?: boolean

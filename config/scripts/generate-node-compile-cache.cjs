@@ -16,12 +16,8 @@ const { join } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 
 const COMPILE_CACHE_DIRNAME = 'node-compile-cache'
-<<<<<<< HEAD
 const GENERATE_COMPILE_CACHE_ENV = 'TOPO_GENERATE_COMPILE_CACHE'
-=======
-const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 const GENERATION_MARKER = '.generating'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 const READY_MARKER = '.ready'
 const MANIFEST_FILE = 'manifest.json'
 const GENERATION_TIMEOUT_MS = 120_000
@@ -53,10 +49,7 @@ const SCRUBBED_ENV_KEYS = new Set([
   'XDG_STATE_HOME'
 ])
 
-<<<<<<< HEAD
 // Skip darwin while Electron ships Node 24 without readOnly:true (0o555 dirs inside user-owned Topo.app break updates/uninstall).
-=======
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 function resolveGenerationCommandPrefix(
   platform,
   arch,

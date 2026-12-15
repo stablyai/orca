@@ -8,20 +8,14 @@ import {
   findSlotProblems,
   isCompatSlot,
   readManifest,
-<<<<<<< HEAD:config/scripts/topod-distribution/prebuilds/topod-prebuild-smoke.mjs
-  slotNeedsProviderExec
-} from './topod-prebuild-slot-contents.mjs'
-import { TOPOD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
-=======
   slotNeedsProviderExec,
   slotNeedsTerminalHost
-} from './orcad-prebuild-slot-contents.mjs'
+} from './topod-prebuild-slot-contents.mjs'
 import {
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_FILENAME,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
-} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/prebuilds/orcad-prebuild-smoke.mjs
+  TOPOD_PROVIDER_EXEC_SLOT_FILE,
+  TOPOD_TERMINAL_HOST_FILENAME,
+  TOPOD_TERMINAL_HOST_SLOT_FILE
+} from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
 import { runProcessSync } from '@topo/process-host'
 
@@ -58,14 +52,10 @@ export async function runTopodPrebuildSmoke({ slot, prebuildsDir }) {
     throw new Error(`[topod-prebuilds] cannot smoke ${slot}: ${problems.join('; ')}`)
   }
   const node = await ensurePinnedNodeExecutable({ target: slot })
-  const stageDir = join(prebuildsDir, '..', 'orcad-prebuild-smoke', slot)
+  const stageDir = join(prebuildsDir, '..', 'topod-prebuild-smoke', slot)
   const nodePtyDir = stageSmokeNodePty({
     slotDir: join(prebuildsDir, slot),
-<<<<<<< HEAD:config/scripts/topod-distribution/prebuilds/topod-prebuild-smoke.mjs
-    stageDir: join(prebuildsDir, '..', 'topod-prebuild-smoke', slot)
-=======
     stageDir
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/prebuilds/orcad-prebuild-smoke.mjs
   })
   const result = runProcessSync({
     program: node,
@@ -89,7 +79,7 @@ export async function runTopodPrebuildSmoke({ slot, prebuildsDir }) {
   }
   if (slotNeedsTerminalHost(slot)) {
     smokeTerminalHost(
-      join(prebuildsDir, slot, ...ORCAD_TERMINAL_HOST_SLOT_FILE.split('/')),
+      join(prebuildsDir, slot, ...TOPOD_TERMINAL_HOST_SLOT_FILE.split('/')),
       stageDir
     )
   }
@@ -102,7 +92,7 @@ function smokeTerminalHost(source, stageDir) {
   const {
     verifyPackagedRustTerminalHostBoots
   } = require('../../desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
-  const staged = join(stageDir, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+  const staged = join(stageDir, ...TOPOD_TERMINAL_HOST_FILENAME.split('/'))
   mkdirSync(dirname(staged), { recursive: true })
   cpSync(source, staged)
   chmodSync(staged, 0o755)

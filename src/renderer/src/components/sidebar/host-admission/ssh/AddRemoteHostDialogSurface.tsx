@@ -21,12 +21,9 @@ import {
   saveNewSshHostFromForm
 } from './add-remote-host-ssh-actions'
 import { runWithFinally } from '@/lib/run-with-finally'
-<<<<<<< HEAD
 import { useDeviceApprovalWait } from '../../../runtime-access/use-device-approval-wait'
 import { DeviceApprovalWaitingNotice } from '../../../runtime-access/DeviceApprovalWaitingNotice'
-=======
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl'
 

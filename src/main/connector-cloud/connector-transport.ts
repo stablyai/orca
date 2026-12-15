@@ -2,12 +2,8 @@ import type { z } from 'zod'
 import { CONNECT_ACCOUNT_CHANGED } from '../../shared/connectors/connector-cloud-contract'
 import { RemoteRuntimeClientError } from '../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRequestGuard } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-<<<<<<< HEAD
-import { getActiveTopoSessionAccount } from '../topo-profiles/cloud-auth/active-team-capabilities'
-=======
 import { mainSessionFetch } from '../network/main-session-fetch'
-import { getActiveOrcaSessionAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import { getActiveTopoSessionAccount } from '../topo-profiles/cloud-auth/active-team-capabilities'
 import {
   requestConnector,
   UNREADABLE_ANSWER,

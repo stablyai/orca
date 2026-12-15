@@ -234,7 +234,7 @@ export function RuntimeEnvironmentsPane({
     rechecking: isLoading,
     onChanged: () => {
       reloadAll()
-      setUpdateCheckOwed(true)
+      requestRemoteServerUpdatesRecheck()
     }
   }
 
@@ -261,7 +261,6 @@ export function RuntimeEnvironmentsPane({
       {/* Default-host deep links land on the list, where each row's menu changes the default. */}
       <div data-settings-section="default-runtime" className="scroll-mt-8 space-y-2">
         <RuntimeServerListHeader />
-<<<<<<< HEAD
         {environments.length > 0 ? (
           <div className="flex justify-end px-4">
             <ServersViewToggle mode={viewMode} onModeChange={setViewMode} />
@@ -275,43 +274,6 @@ export function RuntimeEnvironmentsPane({
         ) : (
           <RuntimeServerList {...serverListProps} />
         )}
-=======
-        <RuntimeServerList
-          environments={environments}
-          detailsByEnvironmentId={detailsByEnvironmentId}
-          activeRuntimeEnvironmentId={settings.activeRuntimeEnvironmentId}
-          remoteServerUpdates={remoteServerUpdates}
-          remoteServerUpdatesRunning={remoteServerUpdatesRunning}
-          connectingId={connectingId}
-          switchingValue={switchingValue}
-          disconnectingId={disconnectingId}
-          removingId={removingId}
-          isBusy={isBusy}
-          managedCatalog={managedCatalog}
-          onConnect={(environment) => void connectEnvironment(environment)}
-          onDisconnect={(environment) => void disconnectEnvironment(environment)}
-          onRemove={(environment) => {
-            setRemoveError(null)
-            setPendingRemove(environment)
-          }}
-          onMakeDefault={(environment, trigger) => requestSwitch(environment.id, trigger)}
-          onMakeLocalDefault={
-            allowLocalRuntime ? (trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger) : undefined
-          }
-          onCheckForUpdates={(options, trigger) =>
-            openRemoteServerUpdateDialog(
-              () => (trigger?.isConnected ? trigger : addButtonRef.current),
-              options
-            )
-          }
-          onRecheck={() => void loadEnvironments()}
-          rechecking={isLoading}
-          onChanged={() => {
-            reloadAll()
-            requestRemoteServerUpdatesRecheck()
-          }}
-        />
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         <RuntimeDefaultHostFallback
           allowLocalRuntime={allowLocalRuntime}
           activeValue={activeValue}

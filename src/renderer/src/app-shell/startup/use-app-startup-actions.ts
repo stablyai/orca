@@ -9,7 +9,7 @@ const STARTUP_ACTIONS: StartupActions = {
   fetchAllWorktrees: appStoreActions.fetchAllWorktrees,
   fetchWorktrees: appStoreActions.fetchWorktrees,
   fetchWorktreeLineage: appStoreActions.fetchWorktreeLineage,
-  fetchOrcaProfiles: appStoreActions.fetchOrcaProfiles,
+  fetchTopoProfiles: appStoreActions.fetchTopoProfiles,
   fetchSettings: appStoreActions.fetchSettings,
   awaitOwnerWorktreeVisibilityDefaultsHydration:
     appStoreActions.awaitOwnerWorktreeVisibilityDefaultsHydration,

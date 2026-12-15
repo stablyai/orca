@@ -40,13 +40,8 @@ export default function MobilePage(): React.JSX.Element {
   const [pairingQrError, setPairingQrError] = useState(false)
   const [relayMintFailure, setRelayMintFailure] = useState<MobileRelayMintFailure | null>(null)
   const [pairLoading, setPairLoading] = useState(false)
-<<<<<<< HEAD
   const signedIn = useAppStore((state) => canUseMobileRelay(state.topoProfileAuthStatus))
-  const refreshAuthStatus = useAppStore((state) => state.fetchTopoProfileAuthStatus)
-=======
-  const signedIn = useAppStore((state) => state.orcaProfileAuthStatus?.state === 'connected')
-  const refreshAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  const refreshAuthStatus = appStoreActions.fetchTopoProfileAuthStatus
   const [connectionMode, setConnectionMode] = useMobilePairingConnectionMode()
   const [networkInterfaces, setNetworkInterfaces] = useState<PairingNetworkInterface[]>([])
   const pairingAddressChangeRef = useRef<(change: MobilePairingAddressChange) => void>(() => {})

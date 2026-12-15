@@ -1,5 +1,5 @@
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { splitOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { splitTopoJournalSessionPath } from '../../../../shared/ai-vault/session-display/topo-journal-session-path'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -8,11 +8,11 @@ import type { SessionFileCandidate } from '../../session-scanner-types'
 import { TranscriptMessageChannel } from '../../transcripts/session-transcript-channel'
 import { transcriptResumableCursor } from '../../transcripts/session-transcript-consumers'
 import type { TranscriptReadStats } from '../../transcripts/session-transcript-reader'
-import { parseOrcaJournalSession } from './session-scanner-orca-journal-parser'
-import { captureOrcaJournalSessionViaWorker } from './session-scanner-orca-journal-worker'
+import { parseTopoJournalSession } from './session-scanner-topo-journal-parser'
+import { captureTopoJournalSessionViaWorker } from './session-scanner-topo-journal-worker'
 
 /** Stream only new journal messages when the consumer's stored prefix hash still matches. */
-export async function readOrcaJournalTranscript(args: {
+export async function readTopoJournalTranscript(args: {
   candidate: SessionFileCandidate
   platform: NodeJS.Platform
   allowResume: boolean
@@ -21,13 +21,13 @@ export async function readOrcaJournalTranscript(args: {
   indexing?: boolean
   sessionForConsumers?: (session: AiVaultSession | null) => Promise<AiVaultSession | null>
 }): Promise<AiVaultSession | null> {
-  const orcaJournal = splitOrcaJournalSessionPath(args.candidate.file.path)
-  if (!orcaJournal) {
+  const topoJournal = splitTopoJournalSessionPath(args.candidate.file.path)
+  if (!topoJournal) {
     return null
   }
   throwIfAiVaultScanCancelled(args.signal)
   const source = {
-    ...orcaJournal,
+    ...topoJournal,
     platform: args.platform,
     folderWorkspacePathsById: args.candidate.folderWorkspacePathsById,
     signal: args.signal
@@ -47,14 +47,14 @@ export async function readOrcaJournalTranscript(args: {
       if (args.stats) {
         args.stats.fullParses++
       }
-      const session = await parseOrcaJournalSession(source)
+      const session = await parseTopoJournalSession(source)
       if (args.sessionForConsumers) {
         await waitForAiVaultScan(args.sessionForConsumers(session), args.signal)
         throwIfAiVaultScanCancelled(args.signal)
       }
       return session
     }
-    const captured = await captureOrcaJournalSessionViaWorker({
+    const captured = await captureTopoJournalSessionViaWorker({
       ...source,
       ...(resume
         ? { resume: { afterSequence: resume.byteOffset, prefixHash: resume.prefixHash } }

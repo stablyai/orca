@@ -690,11 +690,7 @@ describe.skipIf(process.platform === 'win32')('local Topo staging', () => {
       const { source, slot, options } = await stagedSources()
       const conn = createLocalTopodHostTransport()
       for (const artifact of [
-<<<<<<< HEAD:src/main/managed-server/install/topod-local-install.test.ts
-        ...TOPOD_INSTALL_MODEL.requiredArtifacts(host),
-=======
-        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/managed-server/install/orcad-local-install.test.ts
+        ...TOPOD_INSTALL_MODEL.requiredArtifacts(host, target),
         '.install-complete'
       ]) {
         const path = join(slot, artifact)
@@ -722,22 +718,22 @@ describe.skipIf(process.platform === 'win32')('local Topo staging', () => {
   )
 
   it.skipIf(process.platform !== 'linux')(
-    'requires bin/orca-terminal-host in Linux glibc completeness probes and omits it on musl/compat',
+    'requires bin/topo-terminal-host in Linux glibc completeness probes and omits it on musl/compat',
     async () => {
       const { slot } = await stagedSources()
-      const conn = createLocalOrcadHostTransport()
+      const conn = createLocalTopodHostTransport()
       const glibcTarget = 'linux-x64-glibc' as const
-      const glibcArtifacts = ORCAD_INSTALL_MODEL.requiredArtifacts(host, glibcTarget)
-      expect(glibcArtifacts).toContain('bin/orca-terminal-host')
-      expect(ORCAD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-musl')).not.toContain(
-        'bin/orca-terminal-host'
+      const glibcArtifacts = TOPOD_INSTALL_MODEL.requiredArtifacts(host, glibcTarget)
+      expect(glibcArtifacts).toContain('bin/topo-terminal-host')
+      expect(TOPOD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-musl')).not.toContain(
+        'bin/topo-terminal-host'
       )
-      expect(ORCAD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-glibc217')).not.toContain(
-        'bin/orca-terminal-host'
+      expect(TOPOD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-glibc217')).not.toContain(
+        'bin/topo-terminal-host'
       )
 
       for (const artifact of [...glibcArtifacts, '.install-complete']) {
-        if (artifact === 'bin/orca-terminal-host') {
+        if (artifact === 'bin/topo-terminal-host') {
           continue
         }
         const path = join(slot, artifact)
@@ -745,12 +741,12 @@ describe.skipIf(process.platform === 'win32')('local Topo staging', () => {
         await writeFile(path, '')
       }
       await seedRecordedRuntime(remoteNodeRuntimeDir(host, slot, glibcTarget), conn)
-      expect(await cachedOrcadSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(false)
+      expect(await cachedTopodSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(false)
 
-      const terminalHostPath = join(slot, 'bin/orca-terminal-host')
+      const terminalHostPath = join(slot, 'bin/topo-terminal-host')
       await mkdir(join(terminalHostPath, '..'), { recursive: true })
       await writeFile(terminalHostPath, '')
-      expect(await cachedOrcadSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(true)
+      expect(await cachedTopodSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(true)
     }
   )
 

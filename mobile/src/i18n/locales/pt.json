@@ -2452,12 +2452,8 @@
     "setup": {
       "alreadyActive": "O ditado já está em uso no computador ou em outro celular. Atualize o Topo no computador para ditar em vários dispositivos ao mesmo tempo.",
       "cloudModelNeedsKey": "Requer uma chave da OpenAI",
-<<<<<<< HEAD
       "inUseNeedsUpdate": "O ditado já está em uso em outro dispositivo. Para ditar nos dois, atualize o Topo ({{update}}).",
-=======
       "openAiCompatibleLabel": "Compatível com OpenAI",
-      "inUseNeedsUpdate": "O ditado já está em uso em outro dispositivo. Para ditar nos dois, atualize o Orca ({{update}}).",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "deleteFailed": "Falha ao excluir o modelo",
       "desktopUpdateRequired": "Atualize o app Topo no desktop pareado para usar as configurações de voz do celular.",
       "downloadFailed": "Falha ao iniciar o download",
@@ -6378,14 +6374,9 @@
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Topo ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
       "botFolderMissing": "A pasta do bot não está mais disponível.",
-<<<<<<< HEAD
       "botPaused": "{{bot}} está pausado, então o Topo pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Topo pulou esta.",
-=======
-      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
-      "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
       "sessionBusy": "Sessão ocupada",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
@@ -6513,7 +6504,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sem dados de uso de {{server}}",
-            "remoteOwnerNotConfigured": "Não configurado",
+            "remoteOwnerNotConfigured": "Não configurado em {{server}}",
             "claudeUnknownOnHost": "O uso do Claude não está disponível em {{server}}. Talvez não haja uma sessão iniciada lá ou a cobrança seja por chave de API.",
             "remoteOwnerSignInSavedHere": "O login dele está salvo apenas neste computador.",
             "f8b8dbed85": "Uso indisponível",

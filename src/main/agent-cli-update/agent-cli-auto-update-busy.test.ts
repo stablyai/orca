@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest'
 import { StructuredAgentSessionLaunchContinuationOnce } from '../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
-import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { TopoRuntimeService } from '../runtime/topo-runtime'
 import {
   setStructuredAgentSessionHost,
   structuredAgentIdle
@@ -47,7 +47,7 @@ it('defers during recovery and distinguishes starts and children from saved reco
   }
 })
 it('ignores plain shells but counts local team launches', async () => {
-  const runtime = new OrcaRuntimeService()
+  const runtime = new TopoRuntimeService()
   runtime.registerPty('shell', 'repo::/wt', null, {
     tabId: 'tab_shell',
     leafId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',

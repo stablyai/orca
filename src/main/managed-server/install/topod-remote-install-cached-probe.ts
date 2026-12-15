@@ -27,13 +27,8 @@ export function cachedTopodSlotProbeCommand(
     recordedRemoteNodeRuntimeProbeCommand(host, runtimeDir, target),
     `printf '\\n%s\\n' ${SECTION_END}`,
     probeRemoteInstallCompleteCommand(host, remoteDir, [
-<<<<<<< HEAD:src/main/managed-server/install/topod-remote-install-cached-probe.ts
-      ...TOPOD_INSTALL_MODEL.requiredArtifacts(host),
+      ...TOPOD_INSTALL_MODEL.requiredArtifacts(host, target),
       TOPOD_INSTALL_MODEL.installCompleteFilename
-=======
-      ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
-      ORCAD_INSTALL_MODEL.installCompleteFilename
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/managed-server/install/orcad-remote-install-cached-probe.ts
     ])
   ].join('; ')
 }

@@ -6,28 +6,19 @@ import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
 import { getHistoryRoot } from '../../../pty/history/terminal-history-paths'
 import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
 import {
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-install-persistence.ts
   findTopodMigrationImportReceipt,
   isTopodMigrationCommitDurable
 } from '../catalog-commit/topod-catalog-receipt-ledger'
-import { installTopodMigrationReceivedBlobs } from './topod-migration-blob-installers'
+import {
+  installTopodMigrationReceivedBlobs,
+  installTopodMigrationReceivedTerminalHistory,
+  type TopodMigrationBlobInstall
+} from './topod-migration-blob-installers'
 import { listTopodMigrationReceivedBlobNames } from './topod-migration-blob-staging'
-import type { TopodMigrationRequestIdentity } from './topod-migration-staged-file'
-=======
-  findOrcadMigrationImportReceipt,
-  isOrcadMigrationCommitDurable
-} from '../catalog-commit/orcad-catalog-receipt-ledger'
 import {
-  installOrcadMigrationReceivedBlobs,
-  installOrcadMigrationReceivedTerminalHistory,
-  type OrcadMigrationBlobInstall
-} from './orcad-migration-blob-installers'
-import { listOrcadMigrationReceivedBlobNames } from './orcad-migration-blob-staging'
-import {
-  orcadMigrationStagingKey,
-  type OrcadMigrationRequestIdentity
-} from './orcad-migration-staged-file'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
+  topodMigrationStagingKey,
+  type TopodMigrationRequestIdentity
+} from './topod-migration-staged-file'
 
 type TopodMigrationBlobInstallRuntime = Pick<
   StoreRuntimeState,
@@ -47,30 +38,20 @@ type InstallOptions = ClockOptions & {
   worktreeHasLiveShells?: (worktreeId: string) => boolean
 }
 
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-install-persistence.ts
 const topodMigrationBlobInstallContext = Symbol('TopodMigrationBlobInstallPersistence')
 type TopodMigrationBlobInstallContext = {
   runtime: TopodMigrationBlobInstallRuntime
-=======
-const orcadMigrationBlobInstallContext = Symbol('OrcadMigrationBlobInstallPersistence')
-type OrcadMigrationBlobInstallContext = {
-  runtime: OrcadMigrationBlobInstallRuntime
   /** One terminal-history install at a time, so two never race on a blob; it never rejects. */
   terminalHistoryInstalls: Promise<void>
   /** Migrations queued but not started: a repeated trigger (state polls) adds no second install. */
   queuedTerminalHistory: Set<string>
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
 }
 
 export class TopodMigrationBlobInstallPersistence {
   readonly [topodMigrationBlobInstallContext]: TopodMigrationBlobInstallContext
 
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-install-persistence.ts
   constructor(runtime: TopodMigrationBlobInstallRuntime) {
-    this[topodMigrationBlobInstallContext] = { runtime }
-=======
-  constructor(runtime: OrcadMigrationBlobInstallRuntime) {
-    this[orcadMigrationBlobInstallContext] = {
+    this[topodMigrationBlobInstallContext] = {
       runtime,
       terminalHistoryInstalls: Promise.resolve(),
       queuedTerminalHistory: new Set()
@@ -78,9 +59,8 @@ export class TopodMigrationBlobInstallPersistence {
   }
 
   /** Settles once every terminal-history install queued so far has finished or failed. */
-  whenOrcadMigrationTerminalHistoryInstalled(): Promise<void> {
-    return this[orcadMigrationBlobInstallContext].terminalHistoryInstalls
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
+  whenTopodMigrationTerminalHistoryInstalled(): Promise<void> {
+    return this[topodMigrationBlobInstallContext].terminalHistoryInstalls
   }
 
   /** Wait for durable commit or a restart could lose both the catalog and its consumed blobs. */
@@ -95,22 +75,13 @@ export class TopodMigrationBlobInstallPersistence {
     if (receipt?.manifestSha256 !== manifest.manifestSha256) {
       return
     }
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-install-persistence.ts
-    installCommitted(this[topodMigrationBlobInstallContext].runtime, manifest, options)
+    installCommitted(this[topodMigrationBlobInstallContext], manifest, options)
   }
 
   /** Recover interrupted installs; disk-loaded receipts already prove durability. */
   installPendingTopodMigrationReceivedBlobs(options: InstallOptions = {}): void {
-    const { runtime } = this[topodMigrationBlobInstallContext]
-=======
-    installCommitted(this[orcadMigrationBlobInstallContext], manifest, options)
-  }
-
-  /** Recover interrupted installs; disk-loaded receipts already prove durability. */
-  installPendingOrcadMigrationReceivedBlobs(options: InstallOptions = {}): void {
-    const context = this[orcadMigrationBlobInstallContext]
+    const context = this[topodMigrationBlobInstallContext]
     const { runtime } = context
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
     for (const receipt of [
       ...(runtime.state.topodMigrationImportReceipts ?? []),
       ...(runtime.state.topodMigrationEvictedReceipts ?? [])
@@ -174,33 +145,23 @@ export class TopodMigrationBlobInstallPersistence {
 }
 
 function installCommitted(
-<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-install-persistence.ts
-  runtime: TopodMigrationBlobInstallRuntime,
+  context: TopodMigrationBlobInstallContext,
   migration: TopodMigrationRequestIdentity,
   options: InstallOptions
 ): void {
-  if (!isTopodMigrationCommitDurable(runtime, migration)) {
-    return
-  }
-  installTopodMigrationReceivedBlobs({
-=======
-  context: OrcadMigrationBlobInstallContext,
-  migration: OrcadMigrationRequestIdentity,
-  options: InstallOptions
-): void {
-  if (!isOrcadMigrationCommitDurable(context.runtime, migration)) {
+  if (!isTopodMigrationCommitDurable(context.runtime, migration)) {
     return
   }
   const install = blobInstall(context.runtime, migration, options)
   queueTerminalHistoryInstall(context, install)
-  installOrcadMigrationReceivedBlobs(install)
+  installTopodMigrationReceivedBlobs(install)
 }
 
 function queueTerminalHistoryInstall(
-  context: OrcadMigrationBlobInstallContext,
-  install: OrcadMigrationBlobInstall
+  context: TopodMigrationBlobInstallContext,
+  install: TopodMigrationBlobInstall
 ): void {
-  const key = orcadMigrationStagingKey(install.migration)
+  const key = topodMigrationStagingKey(install.migration)
   if (context.queuedTerminalHistory.has(key)) {
     return
   }
@@ -208,10 +169,10 @@ function queueTerminalHistoryInstall(
   context.terminalHistoryInstalls = context.terminalHistoryInstalls.then(async () => {
     context.queuedTerminalHistory.delete(key)
     try {
-      await installOrcadMigrationReceivedTerminalHistory(install)
+      await installTopodMigrationReceivedTerminalHistory(install)
     } catch (error) {
       console.error(
-        `[orcad-migration] installing terminal history for ${install.migration.migrationId} failed:`,
+        `[topod-migration] installing terminal history for ${install.migration.migrationId} failed:`,
         error
       )
     }
@@ -219,12 +180,11 @@ function queueTerminalHistoryInstall(
 }
 
 function blobInstall(
-  runtime: OrcadMigrationBlobInstallRuntime,
-  migration: OrcadMigrationRequestIdentity,
+  runtime: TopodMigrationBlobInstallRuntime,
+  migration: TopodMigrationRequestIdentity,
   options: InstallOptions
-): OrcadMigrationBlobInstall {
+): TopodMigrationBlobInstall {
   return {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
     migration,
     root: runtime.topodMigrationBlobRoot,
     terminalRestoreHints: runtime.topodTerminalRestoreHints,

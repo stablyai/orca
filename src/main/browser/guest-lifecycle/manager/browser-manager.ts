@@ -18,16 +18,10 @@ export class BrowserManager extends BrowserManagerEventForwarding {
   ): boolean {
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     const open: OpenLinkInTab | null = renderer
-<<<<<<< HEAD
       ? // The renderer owns Topo's tab model; forward the validated URL for materialization.
-        (url, activateTab) =>
-          renderer.send('browser:open-link-in-topo-tab', {
-=======
-      ? // The renderer owns Orca's tab model; forward the validated URL for materialization.
         (url, activateTab) => {
           this.pageInputCredit.consume(browserTabId)
-          renderer.send('browser:open-link-in-orca-tab', {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          renderer.send('browser:open-link-in-topo-tab', {
             browserPageId: browserTabId,
             url,
             // An agent's link must not move the desktop user's view.

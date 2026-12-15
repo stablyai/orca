@@ -14,18 +14,11 @@ import { publishSettingsChanges } from './client/settings/runtime-settings-chang
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-<<<<<<< HEAD:src/main/runtime/topo-runtime.ts
+import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/topo-runtime-sidebar-temporal'
 import { TopoRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
 import { TOPO_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-=======
-import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
-import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/runtime/orca-runtime.ts
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
   AgentLaunchTabPublished,
@@ -225,11 +218,8 @@ class TopoRuntimeService extends TopoRuntimeWithClosedTabReopen {
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
-<<<<<<< HEAD:src/main/runtime/topo-runtime.ts
     setBrainLaunchAccess(() => this.brain())
-=======
     followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/runtime/orca-runtime.ts
   }
 
   private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(

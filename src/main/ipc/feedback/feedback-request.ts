@@ -1,9 +1,6 @@
 import { appendFeedbackImagesToFormData } from './feedback-image-attachments'
-<<<<<<< HEAD
 import { DEFAULT_TOPO_CLOUD_ORIGIN } from '../../../shared/network/topo-cloud-build-urls'
-=======
 import { mainSessionFetch } from '../../network/main-session-fetch'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type {
   FeedbackImageAttachment,
   FeedbackRequestFailure

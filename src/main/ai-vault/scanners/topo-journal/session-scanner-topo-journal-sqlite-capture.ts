@@ -14,44 +14,44 @@ import { readOpenCodeDatabase } from '../opencode/sqlite/session-scanner-opencod
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import { transcriptMessagesFromDecodedMessage } from '../../transcripts/session-transcript-message-content'
 import type {
-  OrcaJournalCaptureResume,
-  OrcaJournalCaptureValue
-} from './orca-journal-sqlite-protocol'
+  TopoJournalCaptureResume,
+  TopoJournalCaptureValue
+} from './topo-journal-sqlite-protocol'
 import {
-  createOrcaJournalPrefixHasher,
-  updateOrcaJournalPrefixHash,
-  verifyOrcaJournalPrefixHash,
-  type OrcaJournalPrefixScope
-} from './session-scanner-orca-journal-prefix-hash'
+  createTopoJournalPrefixHasher,
+  updateTopoJournalPrefixHash,
+  verifyTopoJournalPrefixHash,
+  type TopoJournalPrefixScope
+} from './session-scanner-topo-journal-prefix-hash'
 import {
   buildRowDecoder,
   buildTailSeqColumn,
   createJournalAccumulator,
   populatePreviewMetadata,
-  readOrcaJournalVisibleMessages,
+  readTopoJournalVisibleMessages,
   VISIBLE_MESSAGE_WHERE,
-  type OrcaJournalReadArgs
-} from './session-scanner-orca-journal-sqlite-read'
+  type TopoJournalReadArgs
+} from './session-scanner-topo-journal-sqlite-read'
 
-type OrcaJournalCaptureArgs = Omit<OrcaJournalReadArgs, 'fullFirstUserPrompt'> & {
-  resume?: OrcaJournalCaptureResume
+type TopoJournalCaptureArgs = Omit<TopoJournalReadArgs, 'fullFirstUserPrompt'> & {
+  resume?: TopoJournalCaptureResume
 }
 
-type OrcaJournalCaptureOutcome = {
+type TopoJournalCaptureOutcome = {
   session: AiVaultSession | null
   mode: 'append' | 'replace'
   committedSequence: number
   prefixHash?: string
 }
 
-type CaptureContext = OrcaJournalPrefixScope & {
-  args: OrcaJournalCaptureArgs
+type CaptureContext = TopoJournalPrefixScope & {
+  args: TopoJournalCaptureArgs
   sink: TranscriptMessageSink
   projection: string
   decodeRow: ReturnType<typeof buildRowDecoder>
 }
 
-const EMPTY_OUTCOME: OrcaJournalCaptureOutcome = {
+const EMPTY_OUTCOME: TopoJournalCaptureOutcome = {
   session: null,
   mode: 'replace',
   committedSequence: 0
@@ -71,7 +71,7 @@ function streamVisibleMessages(
        ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT ?`
     )
     .all(
-      ctx.args.orcaSessionId,
+      ctx.args.topoSessionId,
       ctx.header.epoch,
       ...ctx.floorParams,
       ...(afterSequence === null ? [] : [afterSequence]),
@@ -79,12 +79,12 @@ function streamVisibleMessages(
     )
   if (rows.length > OPENCODE_CAPTURE_RECORD_LIMIT) {
     throw new Error(
-      `Orca journal capture exceeded ${OPENCODE_CAPTURE_RECORD_LIMIT} messages; no partial read was published.`
+      `Topo journal capture exceeded ${OPENCODE_CAPTURE_RECORD_LIMIT} messages; no partial read was published.`
     )
   }
   for (const raw of rows) {
     const record = asRecord(raw)
-    updateOrcaJournalPrefixHash(hasher, record)
+    updateTopoJournalPrefixHash(hasher, record)
     const decoded = ctx.decodeRow(record)
     for (const message of decoded ? transcriptMessagesFromDecodedMessage(decoded) : []) {
       ctx.sink.push(message)
@@ -99,7 +99,7 @@ function visibleSession(ctx: CaptureContext): AiVaultSession | null {
   accumulator.messageCount = ctx.messageCount
   populatePreviewMetadata({
     db: ctx.db,
-    orcaSessionId: args.orcaSessionId,
+    topoSessionId: args.topoSessionId,
     visible: ctx,
     projection: ctx.projection,
     fullFirstUserPrompt: false,
@@ -110,13 +110,13 @@ function visibleSession(ctx: CaptureContext): AiVaultSession | null {
   return finalized && { ...finalized, resumeCommand: '' }
 }
 
-function captureOrcaJournalSessionInSnapshot(
+function captureTopoJournalSessionInSnapshot(
   db: SyncDatabase,
-  args: OrcaJournalCaptureArgs,
+  args: TopoJournalCaptureArgs,
   sink: TranscriptMessageSink
-): OrcaJournalCaptureOutcome {
-  const visible = readOrcaJournalVisibleMessages(db, {
-    orcaSessionId: args.orcaSessionId,
+): TopoJournalCaptureOutcome {
+  const visible = readTopoJournalVisibleMessages(db, {
+    topoSessionId: args.topoSessionId,
     folderWorkspacePathsById: args.folderWorkspacePathsById
   })
   if (!visible) {
@@ -132,13 +132,13 @@ function captureOrcaJournalSessionInSnapshot(
     sink,
     tailSeqColumn,
     projection: `item_id, sequence, sequence_index, ordinal, revision, payload_json${tailSeqColumn}`,
-    decodeRow: buildRowDecoder(db, hasTailTable, args.orcaSessionId, header.epoch)
+    decodeRow: buildRowDecoder(db, hasTailTable, args.topoSessionId, header.epoch)
   }
   const resume = args.resume
   // The hash covers epoch and /clear floor, so a fork or new /clear mismatches and replaces every visible message.
-  const verifiedPrefix = resume ? verifyOrcaJournalPrefixHash({ ...ctx, resume }) : null
+  const verifiedPrefix = resume ? verifyTopoJournalPrefixHash({ ...ctx, resume }) : null
   const afterSequence = verifiedPrefix && resume ? resume.afterSequence : null
-  const hasher = verifiedPrefix ?? createOrcaJournalPrefixHasher(header.epoch, contextFloor)
+  const hasher = verifiedPrefix ?? createTopoJournalPrefixHasher(header.epoch, contextFloor)
   streamVisibleMessages(ctx, hasher, afterSequence)
   const session = visibleSession(ctx)
   if (!session) {
@@ -152,20 +152,20 @@ function captureOrcaJournalSessionInSnapshot(
   }
 }
 
-export function captureOrcaJournalSqliteSession(
-  args: OrcaJournalCaptureArgs
-): OrcaJournalCaptureValue {
+export function captureTopoJournalSqliteSession(
+  args: TopoJournalCaptureArgs
+): TopoJournalCaptureValue {
   if (!existsSync(args.dbPath)) {
     return { ...EMPTY_OUTCOME, messages: [] }
   }
-  const { result, messages } = captureWithTextBudget('Orca journal', (sink) =>
+  const { result, messages } = captureWithTextBudget('Topo journal', (sink) =>
     readOpenCodeDatabase({
       dbPath: args.dbPath,
       read: (db) =>
         timedSqliteStatement(args.onSnapshot, () => {
           db.exec('BEGIN')
           try {
-            return captureOrcaJournalSessionInSnapshot(db, args, sink)
+            return captureTopoJournalSessionInSnapshot(db, args, sink)
           } finally {
             db.exec('ROLLBACK')
           }

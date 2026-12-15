@@ -4,12 +4,8 @@ import {
   pullRequestsOpenedBy
 } from './native-chat-opened-pull-requests'
 
-<<<<<<< HEAD
 const PR_URL = 'https://github.com/brandonhsz/Topoductor/pull/42'
-=======
-const PR_URL = 'https://github.com/stablyai/orca/pull/42'
-const EXISTING_PR_URL = 'https://github.com/stablyai/orca/pull/12'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+const EXISTING_PR_URL = 'https://github.com/brandonhsz/Topoductor/pull/12'
 const OPENED_PR = [
   {
     provider: 'github',

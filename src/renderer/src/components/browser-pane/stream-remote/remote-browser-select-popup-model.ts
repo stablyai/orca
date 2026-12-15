@@ -7,14 +7,10 @@ import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 const MAX_SELECT_POPUP_OPTIONS = 2_000
 const MAX_SELECT_POPUP_LABEL_LENGTH = 500
 // The read leaves the opened <select> here so the choice acts on that element, not on whatever has focus.
-<<<<<<< HEAD
 const OPENED_SELECT_KEY = `Symbol.for('topo.remote-browser-opened-select')`
-=======
-const OPENED_SELECT_KEY = `Symbol.for('orca.remote-browser-opened-select')`
 // Page-side copy of sliceAtCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
 const CLIP_SELECT_LABEL = `
   const clipLabel = (label) => label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH} - (label.length > ${MAX_SELECT_POPUP_LABEL_LENGTH} && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) >= 0xd800 && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) <= 0xdbff ? 1 : 0));`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 // Walks to the focused element through shadow roots and same-origin frames, adding each frame's
 // content offset so the rect is in top-level viewport CSS pixels.

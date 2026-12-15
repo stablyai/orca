@@ -50,13 +50,8 @@ function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): bool
   return options.inputKind === 'launch' && options.composerReady === true
 }
 
-<<<<<<< HEAD
 export abstract class TopoRuntimeWithResubmitHeldAgentPrompt extends TopoRuntimeWithTitlelessPaneAgentIdentity {
-  /** The extra Enters a send waits for; OpenCode's paste retry runs on after the send instead. */
-=======
-export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
   /** The extra Enters a send waits for; OpenCode's and OMP's retries run on after the send instead. */
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   protected resubmitHeldAgentPromptForSend(
     ptyId: string,
     generation: number,

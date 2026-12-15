@@ -34,16 +34,7 @@ import {
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
-<<<<<<< HEAD
-type CreateSupportOptions = Pick<
-  Parameters<typeof structuredAgentCreateSupportAt>[0],
-  'requireInstalledChatProgram' | 'requireChatToolIdentity'
->
-
 export abstract class TopoRuntimeWithGetStructuredAgentSessionCreateSupport extends TopoRuntimeWithStructuredResumeFolderCheck {
-=======
-export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   protected abstract restoreStructuredAgentSessionTabsOnce(
     ...args: Parameters<
       RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']

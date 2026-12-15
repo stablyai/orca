@@ -39,37 +39,21 @@ export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
   requiredArtifacts: (host) => relayArtifactFilenames(isWindowsRemoteHost(host))
 }
 
-<<<<<<< HEAD
 export const TOPOD_INSTALL_MODEL: RemoteInstallModel = {
   id: 'topod',
   dirPrefix: 'topod',
   nativeDepsPackageName: 'topo-topod',
   versionFilename: TOPOD_VERSION_FILENAME,
   installCompleteFilename: TOPOD_INSTALL_COMPLETE_FILENAME,
-  // libc does not change slot filenames; require the manifest for hashed page assets.
-  requiredArtifacts: (host) => topodArtifactFilenames(`${host.os}-${host.arch}`, [])
+  // Pass the full target when known so non-compat Linux glibc slots require bin/topo-terminal-host.
+  requiredArtifacts: (host, target) =>
+    topodArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const TOPOD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...TOPOD_INSTALL_MODEL,
-  requiredArtifacts: (host) => topodStandaloneArtifactFilenames(`${host.os}-${host.arch}`, [])
-=======
-export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
-  id: 'orcad',
-  dirPrefix: 'orcad',
-  nativeDepsPackageName: 'orca-orcad',
-  versionFilename: ORCAD_VERSION_FILENAME,
-  installCompleteFilename: ORCAD_INSTALL_COMPLETE_FILENAME,
-  // Pass the full target when known so non-compat Linux glibc slots require bin/orca-terminal-host.
   requiredArtifacts: (host, target) =>
-    orcadArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
-}
-
-export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
-  ...ORCAD_INSTALL_MODEL,
-  requiredArtifacts: (host, target) =>
-    orcadStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+    topodStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [

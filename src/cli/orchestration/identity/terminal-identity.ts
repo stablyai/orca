@@ -108,13 +108,8 @@ async function resolveOrchestrationPaneTerminalHandle(
   client: RuntimeClient,
   options: { optional?: boolean } = {}
 ): Promise<string | undefined> {
-<<<<<<< HEAD
-  const paneKey = process.env.TOPO_PANE_KEY
-  if (!paneKey || paneKey.length === 0) {
-=======
   const paneKey = readCallerPaneKey(process.env)
   if (!paneKey) {
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     return undefined
   }
   try {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import { filterLinearIssuesBySearchQuery } from './task-page-linear-in-orca-issues'
+import { filterLinearIssuesBySearchQuery } from './task-page-linear-in-topo-issues'
 
 const makeIssue = (
   identifier: string,

@@ -77,11 +77,7 @@ export async function requestWorktreeRemoval(
     if (dispatched && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
       throw new RuntimeClientError(
         'worktree_removal_in_progress',
-<<<<<<< HEAD
-        `Stopped waiting, but Topo may still be deleting the checkout. Check \`topo worktree show --worktree ${request.worktree}\` before retrying.`
-=======
-        `Stopped waiting, but Orca may still be deleting the checkout. Check \`orca worktree show --worktree ${quoteCliCommandArgument(request.worktree)}\` before retrying.`
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        `Stopped waiting, but Topo may still be deleting the checkout. Check \`topo worktree show --worktree ${quoteCliCommandArgument(request.worktree)}\` before retrying.`
       )
     }
     throw error

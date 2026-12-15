@@ -10,7 +10,7 @@ import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-ho
 type WslHostsGateState = {
   settings: GlobalSettings | null
   /** Optional: some list builders run before the environments load. */
-  runtimeEnvironments?: readonly Pick<PublicKnownRuntimeEnvironment, 'orcadDeployment'>[]
+  runtimeEnvironments?: readonly Pick<PublicKnownRuntimeEnvironment, 'topodDeployment'>[]
 }
 
 export type WslHostUnavailableReason = 'turned-off' | 'server-files-missing'

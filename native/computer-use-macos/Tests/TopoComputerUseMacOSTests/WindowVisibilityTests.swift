@@ -1,4 +1,4 @@
-@testable import OrcaComputerUseMacOSCore
+@testable import TopoComputerUseMacOSCore
 import XCTest
 
 final class WindowVisibilityTests: XCTestCase {

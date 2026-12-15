@@ -206,38 +206,21 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': 6630c95a9c461d14d10a553e27c27b37db0d404478e4a11e979852941093d297
   '@tiptap/extension-list@3.31.3': 834347e955932a6792987a65836fbb8dff7b5c03ab8e75f64916ca6e28cb2fe1
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
-<<<<<<< HEAD
-  '@vscode/windows-process-tree@0.8.0': c1f3fb4c54bb276ac933badfd6061e56cde9ee3d2c6e7abe03a9b8ccf0a50e5a
-  '@xterm/addon-image@0.10.0-beta.335': 047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532
-  '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
-  '@xterm/addon-search@0.17.0-beta.334': eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0
-  '@xterm/addon-serialize@0.15.0-beta.334': 35423ad2cdcd0a043720b0df65ce24d922d7de93831c90599b5c6d010fd20e56
-  '@xterm/addon-webgl@0.20.0-beta.333': 0839031044fdb7a2e6bee3bd5a59c2615410e501973936f2dee35df272432d78
-  '@xterm/headless@6.1.0-beta.338': 0f569fff566851a0313922dbdd5f021b9a222740a1d11851e53e5b3a51e48ac0
-  '@xterm/xterm@6.1.0-beta.340': 9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d
-=======
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
-  '@vscode/windows-process-tree@0.8.0': cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6
+  '@vscode/windows-process-tree@0.8.0': c1f3fb4c54bb276ac933badfd6061e56cde9ee3d2c6e7abe03a9b8ccf0a50e5a
   '@xterm/addon-image@0.10.0-beta.335': 0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
-  '@xterm/addon-serialize@0.15.0-beta.334': 7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c
-  '@xterm/addon-webgl@0.20.0-beta.333': b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063
-  '@xterm/headless@6.1.0-beta.338': a8f3621e470984c1423cf9f03deb0d17e6d3c8b02d5047127854cd768443a984
+  '@xterm/addon-serialize@0.15.0-beta.334': 35423ad2cdcd0a043720b0df65ce24d922d7de93831c90599b5c6d010fd20e56
+  '@xterm/addon-webgl@0.20.0-beta.333': 0839031044fdb7a2e6bee3bd5a59c2615410e501973936f2dee35df272432d78
+  '@xterm/headless@6.1.0-beta.338': 0f569fff566851a0313922dbdd5f021b9a222740a1d11851e53e5b3a51e48ac0
   '@xterm/xterm@6.1.0-beta.340': e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   app-builder-lib@26.15.3: 9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52
   electron-updater@6.8.12: 01367e449ede7b730c96517b4b3c99a7e091152e214910a46e37a87e735852dd
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
-<<<<<<< HEAD
   lint-staged@16.4.0: e04229d7fddfdf8aea1da446d113b0a11dcee4ba489b4929e178881511de4606
-  monaco-editor@0.55.1: 0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd
+  monaco-editor@0.55.1: 30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44
   node-pty@1.1.0: 9a961750627a790c57812ce9fac1c39288b46508cae2550c046d560f98d6b21c
-=======
-  lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
-  monaco-editor@0.55.1: 3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc
-  node-pty@1.1.0: a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
   picomatch@4.0.4: 76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8
   picomatch@4.0.7: 7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c
@@ -328,11 +311,7 @@ importers:
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@monaco-editor/react':
         specifier: ^4.7.0
-<<<<<<< HEAD
-        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
-=======
-        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
@@ -461,11 +440,7 @@ importers:
         version: 0.17.0-beta.334(patch_hash=e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-serialize':
         specifier: 0.15.0-beta.334
-<<<<<<< HEAD
-        version: 0.15.0-beta.334(patch_hash=35423ad2cdcd0a043720b0df65ce24d922d7de93831c90599b5c6d010fd20e56)(@xterm/xterm@6.1.0-beta.340(patch_hash=9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d))
-=======
-        version: 0.15.0-beta.334(patch_hash=7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        version: 0.15.0-beta.334(patch_hash=35423ad2cdcd0a043720b0df65ce24d922d7de93831c90599b5c6d010fd20e56)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-unicode11':
         specifier: 0.10.0-beta.334
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
@@ -474,26 +449,16 @@ importers:
         version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-<<<<<<< HEAD
-        version: 0.20.0-beta.333(patch_hash=0839031044fdb7a2e6bee3bd5a59c2615410e501973936f2dee35df272432d78)(@xterm/xterm@6.1.0-beta.340(patch_hash=9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d))
+        version: 0.20.0-beta.333(patch_hash=0839031044fdb7a2e6bee3bd5a59c2615410e501973936f2dee35df272432d78)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
         version: 6.1.0-beta.338(patch_hash=0f569fff566851a0313922dbdd5f021b9a222740a1d11851e53e5b3a51e48ac0)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
-        version: 6.1.0-beta.340(patch_hash=9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d)
+        version: 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
       '@xyflow/react':
         specifier: 12.12.1
         version: 12.12.1(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
-=======
-        version: 0.20.0-beta.333(patch_hash=b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
-      '@xterm/headless':
-        specifier: 6.1.0-beta.338
-        version: 6.1.0-beta.338(patch_hash=a8f3621e470984c1423cf9f03deb0d17e6d3c8b02d5047127854cd768443a984)
-      '@xterm/xterm':
-        specifier: 6.1.0-beta.340
-        version: 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       agent-browser:
         specifier: 0.43.0
         version: 0.43.0
@@ -586,17 +551,10 @@ importers:
         version: 3.0.2
       monaco-editor:
         specifier: ^0.55.1
-<<<<<<< HEAD
-        version: 0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd)
+        version: 0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44)
       monaco-vim:
         specifier: ^0.4.4
-        version: 0.4.4(monaco-editor@0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd))
-=======
-        version: 0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc)
-      monaco-vim:
-        specifier: ^0.4.4
-        version: 0.4.4(monaco-editor@0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        version: 0.4.4(monaco-editor@0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44))
       node-gyp:
         specifier: 12.4.0
         version: 12.4.0
@@ -9028,17 +8986,10 @@ snapshots:
     dependencies:
       state-local: 1.0.7
 
-<<<<<<< HEAD
-  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
+  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@monaco-editor/loader': 1.7.0
-      monaco-editor: 0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd)
-=======
-  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
-    dependencies:
-      '@monaco-editor/loader': 1.7.0
-      monaco-editor: 0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      monaco-editor: 0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44)
       react: 19.2.9
       react-dom: 19.2.9(@types/react@19.2.18)(react@19.2.9)
     optionalDependencies:
@@ -11239,11 +11190,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-<<<<<<< HEAD
-  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=35423ad2cdcd0a043720b0df65ce24d922d7de93831c90599b5c6d010fd20e56)(@xterm/xterm@6.1.0-beta.340(patch_hash=9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d))':
-=======
-  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=35423ad2cdcd0a043720b0df65ce24d922d7de93831c90599b5c6d010fd20e56)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
@@ -11255,19 +11202,11 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-<<<<<<< HEAD
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=0839031044fdb7a2e6bee3bd5a59c2615410e501973936f2dee35df272432d78)(@xterm/xterm@6.1.0-beta.340(patch_hash=9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d))':
-=======
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=0839031044fdb7a2e6bee3bd5a59c2615410e501973936f2dee35df272432d78)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-<<<<<<< HEAD
   '@xterm/headless@6.1.0-beta.338(patch_hash=0f569fff566851a0313922dbdd5f021b9a222740a1d11851e53e5b3a51e48ac0)': {}
-=======
-  '@xterm/headless@6.1.0-beta.338(patch_hash=a8f3621e470984c1423cf9f03deb0d17e6d3c8b02d5047127854cd768443a984)': {}
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
   '@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)': {}
 
@@ -13596,24 +13535,14 @@ snapshots:
     dependencies:
       minimist: 1.2.8
 
-<<<<<<< HEAD
-  monaco-editor@0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd):
-=======
-  monaco-editor@0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc):
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+  monaco-editor@0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44):
     dependencies:
       dompurify: 3.5.1
       marked: 14.0.0
 
-<<<<<<< HEAD
-  monaco-vim@0.4.4(monaco-editor@0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd)):
+  monaco-vim@0.4.4(monaco-editor@0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44)):
     dependencies:
-      monaco-editor: 0.55.1(patch_hash=0d6e07474b92e097be60b0ebb97e594847d2a9494d47621f4e69397cc93e11bd)
-=======
-  monaco-vim@0.4.4(monaco-editor@0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc)):
-    dependencies:
-      monaco-editor: 0.55.1(patch_hash=3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      monaco-editor: 0.55.1(patch_hash=30701a6244c067e975a01322bcbf5e38e0866c72cfae3076cada013fd0c2ee44)
 
   ms@2.1.3: {}
 

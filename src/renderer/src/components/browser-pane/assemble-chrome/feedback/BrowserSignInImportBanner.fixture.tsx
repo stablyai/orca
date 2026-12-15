@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../../../../shared/topo-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from '../toolbar/browser-chrome-toolbar'

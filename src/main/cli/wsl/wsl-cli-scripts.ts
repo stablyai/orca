@@ -19,18 +19,18 @@ export function wslInteropRecoveryScript(procRoot = '/proc', runRoot = '/run/WSL
 # interop can't reach Windows without it; use the socket of this process's own WSL session, the
 # first ancestor that has one (another session's would carry its identity and end with it).
 if [ -z "\${WSL_INTEROP:-}" ]; then
-  ORCA_INTEROP_PID=$$
-  while [ -n "$ORCA_INTEROP_PID" ] && [ "$ORCA_INTEROP_PID" -gt 1 ] 2>/dev/null; do
-    if [ -S "${runRoot}/\${ORCA_INTEROP_PID}_interop" ]; then
-      export WSL_INTEROP="${runRoot}/\${ORCA_INTEROP_PID}_interop"
+  TOPO_INTEROP_PID=$$
+  while [ -n "$TOPO_INTEROP_PID" ] && [ "$TOPO_INTEROP_PID" -gt 1 ] 2>/dev/null; do
+    if [ -S "${runRoot}/\${TOPO_INTEROP_PID}_interop" ]; then
+      export WSL_INTEROP="${runRoot}/\${TOPO_INTEROP_PID}_interop"
       break
     fi
     # Builtins: minimal distros ship no awk (#65477).
-    ORCA_INTEROP_PARENT=
-    { while read -r ORCA_STATUS_KEY ORCA_STATUS_VALUE; do
-      if [ "$ORCA_STATUS_KEY" = PPid: ]; then ORCA_INTEROP_PARENT=$ORCA_STATUS_VALUE; break; fi
-    done < "${procRoot}/$ORCA_INTEROP_PID/status"; } 2>/dev/null || true
-    ORCA_INTEROP_PID=$ORCA_INTEROP_PARENT
+    TOPO_INTEROP_PARENT=
+    { while read -r TOPO_STATUS_KEY TOPO_STATUS_VALUE; do
+      if [ "$TOPO_STATUS_KEY" = PPid: ]; then TOPO_INTEROP_PARENT=$TOPO_STATUS_VALUE; break; fi
+    done < "${procRoot}/$TOPO_INTEROP_PID/status"; } 2>/dev/null || true
+    TOPO_INTEROP_PID=$TOPO_INTEROP_PARENT
   done
 fi`
 }
@@ -73,29 +73,10 @@ function buildLauncher(
   return `#!/usr/bin/env bash
 set -euo pipefail
 ${MANAGED_MARKER}
-<<<<<<< HEAD
 # TOPO_WIN_LAUNCHER_B64=${encodedTarget}
 TOPO_WIN_LAUNCHER=${quotePosixShellDoubleQuotedApostrophe(windowsLauncherPath)}
 TOPO_BRIDGE_PS1=${bridgePathExpression}
-# Why: an agent that starts its MCP servers with a trimmed environment drops WSL_INTEROP, and
-# interop can't reach Windows without it; use the socket of this process's own WSL session, the
-# first ancestor that has one (another session's would carry its identity and end with it).
-if [ -z "\${WSL_INTEROP:-}" ]; then
-  TOPO_INTEROP_PID=$$
-  while [ -n "$TOPO_INTEROP_PID" ] && [ "$TOPO_INTEROP_PID" -gt 1 ] 2>/dev/null; do
-    if [ -S "/run/WSL/\${TOPO_INTEROP_PID}_interop" ]; then
-      export WSL_INTEROP="/run/WSL/\${TOPO_INTEROP_PID}_interop"
-      break
-    fi
-    TOPO_INTEROP_PID=$(awk '/^PPid:/ { print $2 }' "/proc/$TOPO_INTEROP_PID/status" 2>/dev/null || true)
-  done
-fi
-=======
-# ORCA_WIN_LAUNCHER_B64=${encodedTarget}
-ORCA_WIN_LAUNCHER=${quotePosixShellDoubleQuotedApostrophe(windowsLauncherPath)}
-ORCA_BRIDGE_PS1=${bridgePathExpression}
 ${WSL_INTEROP_RECOVERY}
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 ${resolvePowerShell}
 # Why: a shell can outlive a deleted worktree; keep explicit CLI selectors and
 # help usable, and repair cwd before any WSL interop tool tries to resolve it.

@@ -10,20 +10,16 @@ import type { BotHomeFollowChanges } from './bot-controller-store'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-<<<<<<< HEAD
-import type { TopoRuntimeService } from '../runtime/topo-runtime'
-=======
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+import type { TopoRuntimeService } from '../runtime/topo-runtime'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { requireStructuredHost } from './bot-structured-host'
 
 type HomePermissionRuntime = Pick<
-  OrcaRuntimeService,
+  TopoRuntimeService,
   'bots' | 'ensureStructuredAgentSessionHost' | 'requireStore'
 >
 
@@ -41,15 +37,8 @@ function botById(
 
 /** A Home chat keeps the mode it started with; the owner's pick on the bot's page replaces it, as
  *  picking it in that chat would. Serialized per bot and re-read inside, so the latest pick wins. */
-<<<<<<< HEAD
-export function syncBotHomePermission(
-  runtime: Pick<TopoRuntimeService, 'bots' | 'ensureStructuredAgentSessionHost' | 'requireStore'>,
-  botId: string
-): Promise<void> {
-=======
-export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string) {
+export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string): Promise<void> {
   syncRequests.set(botId, (syncRequests.get(botId) ?? 0) + 1)
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
     const bot = botById(runtime.bots, botId)
     if (!bot) {
@@ -96,7 +85,7 @@ async function applyBotHomePermission(
       if (record?.provider !== bot.agent || entry === 'picked') {
         continue
       }
-      // On a mode Orca didn't give it: picked in that chat, so it keeps it.
+      // On a mode Topo didn't give it: picked in that chat, so it keeps it.
       if (entry !== undefined && record.permissionMode !== entry) {
         changes.entries[sessionId] = 'picked'
         continue

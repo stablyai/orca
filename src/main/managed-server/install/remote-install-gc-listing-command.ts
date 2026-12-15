@@ -16,11 +16,7 @@ export function listRemoteInstallBaseDirsCommand(
 ): string {
   const namePattern = remoteInstallListingRegexSource(model)
   if (!isWindowsRemoteHost(host)) {
-<<<<<<< HEAD
-    const statusPrefix = '__TOPO_RELAY_GC_FIND_STATUS__'
-=======
     // No awk: minimal distros ship none (#65477). A failed find lists nothing, so GC keeps everything.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     return [
       `base=${quotePosixShell(baseDir)}; [ -d "$base" ] || exit 0;`,
       `found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name '${model.dirPrefix}-*' -print) || exit 1;`,

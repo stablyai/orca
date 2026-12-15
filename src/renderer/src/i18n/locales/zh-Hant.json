@@ -1983,20 +1983,13 @@
         "noAccount": "Topo 帳戶",
         "notSignedIn": "未登入 · {{computers}}",
         "yourAccount": "你的帳戶 · {{computers}}",
-<<<<<<< HEAD
         "signedOut": "已登出 Topo",
         "signInChanged": "Topo 登入已變更",
         "updateNeeded": "請更新 {{host}} 上的 Topo，才能在此管理它的機器人",
-        "offline": "無法連線至 {{host}}"
-=======
-        "signedOut": "已登出 Orca",
-        "signInChanged": "Orca 登入已變更",
-        "updateNeeded": "請更新 {{host}} 上的 Orca，才能在此管理它的機器人",
         "offline": "無法連線至 {{host}}",
-        "relayedWslUpdateNeeded": "請更新 {{machine}} 上此 WSL 主機中的 Orca，以便在此管理它的機器人",
-        "relayedWslStopped": "此 WSL 主機已停止。請在 {{machine}} 上的 Orca 中啟動它，以便在此管理它的機器人",
+        "relayedWslUpdateNeeded": "請更新 {{machine}} 上此 WSL 主機中的 Topo，以便在此管理它的機器人",
+        "relayedWslStopped": "此 WSL 主機已停止。請在 {{machine}} 上的 Topo 中啟動它，以便在此管理它的機器人",
         "relayedWslIdle": "此 WSL 主機在 {{machine}} 上處於休眠狀態。喚醒它，或開啟它的任一工作區，即可在此管理其 bots"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "connectorsOnHost": "大家可以透過哪些方式聯絡 {{host}} 上的機器人。",
       "enableOnHost": "在 {{host}} 上啟用機器人",
@@ -2699,19 +2692,14 @@
       "cli": {
         "title": "命令列",
         "otherTerminals": "在其他終端機中使用 {{command}}",
-<<<<<<< HEAD
         "skillTitle": "給代理程式用的 Topo 技能",
-        "description": "Topo 內建的終端機已經可以使用。"
-=======
-        "skillTitle": "給代理程式用的 Orca 技能",
-        "description": "Orca 內建的終端機已經可以使用。",
+        "description": "Topo 內建的終端機已經可以使用。",
         "windowsUserPathRegistry": {
           "windowsOnly": "Windows 使用者 PATH 登錄僅適用於 Windows。",
-          "readKeyFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄機碼。",
+          "readKeyFailed": "Topo 無法讀取 Windows 使用者 PATH 登錄機碼。",
           "unsupportedFormat": "Windows 使用者 PATH 登錄值的格式不受支援。",
-          "readValueFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄值。"
+          "readValueFailed": "Topo 無法讀取 Windows 使用者 PATH 登錄值。"
         }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "previewTabs": {
         "title": "預覽分頁",
@@ -7434,13 +7422,8 @@
             "bf2e739f18": "登入不可用",
             "f8b8dbed85": "用量不可用",
             "remoteOwnerUnreachable": "無法取得用量：無法連線至 {{server}}",
-<<<<<<< HEAD
             "remoteOwnerNoUsage": "無法取得用量：{{server}} 未回報用量。請更新該主機上的 Topo。",
             "remoteOwnerNotConfigured": "{{server}} 上尚未設定",
-=======
-            "remoteOwnerNoUsage": "無法取得用量：{{server}} 未回報用量。請更新該主機上的 Orca。",
-            "remoteOwnerNotConfigured": "未設定",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "claudeNoUsageFromHost": "沒有來自 {{server}} 的用量資料",
             "claudeUnknownOnHost": "無法從 {{server}} 取得 Claude 用量。可能尚未在該主機登入，或使用 API 金鑰計費。",
             "remoteOwnerSignInSavedHere": "登入資訊僅儲存在這台電腦上。",
@@ -8690,16 +8673,8 @@
         },
         "AddRepoStartSteps": {
           "87596c1446": "其他新增方式",
-<<<<<<< HEAD
           "acf895cb42": "新增一個專案以開始使用 Topo。",
-          "d13757911c": "新增專案",
-          "d301db1c9a": "掃描存放庫。按一下停止。",
-          "69ea7f8dc4": "停止掃描",
-          "9906cae183": "停止掃描"
-=======
-          "acf895cb42": "新增一個專案以開始使用 Orca。",
           "d13757911c": "新增專案"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "返回"
@@ -14732,14 +14707,9 @@
           "offlineCount": "{{value0}} 台離線",
           "description": "從此用戶端檢查和更新已配對的 Topo 伺服器。",
           "serverCountOne": "1 台已配對的伺服器",
-<<<<<<< HEAD
           "fdd271abf0": "遠端 Topo 伺服器",
-          "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新"
-=======
-          "fdd271abf0": "遠端 Orca 伺服器",
           "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新",
           "olderCount": "{{value0}} 台伺服器的版本比此應用程式更舊"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",
@@ -14781,18 +14751,11 @@
           "systemPackageHelp": "遠端更新已關閉：此伺服器上的 Topo 是透過系統套件或其他安裝程式安裝的，必須由它來更新。請用安裝時的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
           "disabledByHostPolicyHelp": "遠端更新已關閉。此伺服器的管理員已關閉 Topo 更新。",
           "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
-<<<<<<< HEAD
           "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Topo。",
           "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Topo 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Topo」。",
           "pinnedUpdateUnsupportedHelp": "遠端更新已關閉：此伺服器版本過舊，無法強制執行你團隊的更新原則。請在伺服器上手動更新 Topo 一次，以啟用自動更新。",
-          "updatesDisabledByPolicyHelp": "遠端更新已關閉：你的團隊已停用 Topo 更新。"
-=======
-          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
-          "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Orca」。",
-          "olderThanClient": "版本比此應用程式舊",
-          "pinnedUpdateUnsupportedHelp": "遠端更新已關閉：此伺服器版本過舊，無法強制執行你團隊的更新原則。請在伺服器上手動更新 Orca 一次，以啟用自動更新。",
-          "updatesDisabledByPolicyHelp": "遠端更新已關閉：你的團隊已停用 Orca 更新。"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+          "updatesDisabledByPolicyHelp": "遠端更新已關閉：你的團隊已停用 Topo 更新。",
+          "olderThanClient": "版本比此應用程式舊"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Topo 內建瀏覽器中開啟 Topo 各處的 http(s) 連結。登入頁面和 {{shortcut}} 始終使用系統瀏覽器。",
@@ -22564,12 +22527,8 @@
         "continueRebaseNeedsNewerHost": "繼續重定基底需要此主機上較新版本的 Topo。請在該主機上更新 Topo。"
       },
       "runtimeGitWorkingTreeClient": {
-<<<<<<< HEAD
-        "resolveConflictNeedsNewerHost": "解決衝突需要此主機上有較新版本的 Topo。請更新該主機上的 Topo。"
-=======
-        "discardStagedNeedsNewerHost": "安全捨棄已暫存的變更需要此主機上有較新版本的 Orca。請更新 Orca，或使用「取消暫存」並在捨棄前檢視變更。",
-        "resolveConflictNeedsNewerHost": "解決衝突需要此主機上有較新版本的 Orca。請更新該主機上的 Orca。"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+        "resolveConflictNeedsNewerHost": "解決衝突需要此主機上有較新版本的 Topo。請更新該主機上的 Topo。",
+        "discardStagedNeedsNewerHost": "安全捨棄已暫存的變更需要此主機上有較新版本的 Topo。請更新 Topo，或使用「取消暫存」並在捨棄前檢視變更。"
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "請更新遠端 Topo 伺服器，才能在該伺服器上儲存 Bitbucket 憑證。"
@@ -29586,14 +29545,9 @@
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Topo 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
       "botFolderMissing": "機器人的資料夾已無法使用。",
-<<<<<<< HEAD
       "botPaused": "{{bot}} 已暫停，因此 Topo 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Topo 略過了這次執行。",
-=======
-      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
-      "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "sessionBusy": "工作階段忙碌中",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",

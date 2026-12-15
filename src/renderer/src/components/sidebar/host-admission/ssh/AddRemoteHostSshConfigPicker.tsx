@@ -188,16 +188,9 @@ export function AddRemoteHostSshConfigPicker({
                         'Reading…'
                       )}
                     </span>
-<<<<<<< HEAD
                   ) : host.alreadyInTopo ? (
-                    <Badge
-                      variant="outline"
-                      className="mt-0.5 shrink-0 border-emerald-500/40 text-[10.5px] text-emerald-400"
-                    >
-=======
-                  ) : host.alreadyInOrca ? (
                     <Badge variant="success" className="mt-0.5 shrink-0">
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInTopo',
                         'In Topo'

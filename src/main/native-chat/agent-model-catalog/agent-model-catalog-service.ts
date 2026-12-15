@@ -40,18 +40,13 @@ export function createAgentModelCatalogService(
   const unbindRefresh = onAgentsRefreshedOnHost((userInitiated) =>
     deps.store.refreshInputs(userInitiated)
   )
-<<<<<<< HEAD
-  // A listing that failed because the agent was missing must rerun once Topo installs it.
-  const unbindReleases = onManagedRuntimeReleasesChanged(() => deps.store.refreshInputs(false))
-=======
-  // Retire bound scopes when Orca's installed copy changes, and clear missing-CLI failures on any settle.
+  // Retire bound scopes when Topo's installed copy changes, and clear missing-CLI failures on any settle.
   const unbindReleases = onManagedRuntimeReleasesChanged((agent, releaseChanged) => {
     if (releaseChanged) {
       deps.store.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
     }
     deps.store.refreshInputs(false)
   })
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const tasks = new Set<Promise<unknown>>()
   const lifetime = new AbortController()
   const admission = new AgentModelCatalogAdmission()

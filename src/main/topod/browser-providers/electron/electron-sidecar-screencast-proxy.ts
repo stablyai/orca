@@ -10,9 +10,9 @@ import { mintBrowserScreencastSubscriptionId } from '../../../runtime/browser/sc
 import { SCREENCAST_PENDING_FRAME_RETRY_MS } from '../../../runtime/browser/screencast/browser-screencast-subscriber-frame-delivery'
 import type { RpcBinarySender } from '../../../runtime/rpc/transports/rpc-binary-sender'
 import {
-  openOrcadSidecarStream,
-  type OrcadSidecarStreamHandle
-} from '../orcad-sidecar-runtime-client'
+  openTopodSidecarStream,
+  type TopodSidecarStreamHandle
+} from '../topod-sidecar-runtime-client'
 import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry
@@ -45,7 +45,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Proxies browser.screencast from orcad to the installed Electron sidecar over a dedicated local stream socket. */
+/** Proxies browser.screencast from topod to the installed Electron sidecar over a dedicated local stream socket. */
 export async function proxyElectronSidecarScreencast(input: {
   metadata: RuntimeMetadata
   targetPage: ElectronSidecarPage
@@ -57,7 +57,7 @@ export async function proxyElectronSidecarScreencast(input: {
 }): Promise<BrowserScreencastStartResult> {
   const { metadata, targetPage, tabs, params, stream, onReadyTab } = input
 
-  // Strip fields owned by orcad (driverEvents) or needing unproxied sidecar RPCs/WS binary control.
+  // Strip fields owned by topod (driverEvents) or needing unproxied sidecar RPCs/WS binary control.
   const {
     worktree: _worktree,
     binaryControl: _binaryControl,
@@ -81,7 +81,7 @@ export async function proxyElectronSidecarScreencast(input: {
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   const bufferedEvents: BrowserScreencastResult[] = []
   let releaseFrameCredit: (() => void) | null = null
-  let handle: OrcadSidecarStreamHandle | null = null
+  let handle: TopodSidecarStreamHandle | null = null
   let resolveReady!: (ready: BrowserScreencastStartResult['ready']) => void
   let rejectReady!: (error: Error) => void
   const readyPromise = new Promise<BrowserScreencastStartResult['ready']>((resolve, reject) => {
@@ -158,7 +158,7 @@ export async function proxyElectronSidecarScreencast(input: {
     handle?.sendAck(sidecarSubId, seq)
   }
 
-  handle = await openOrcadSidecarStream(
+  handle = await openTopodSidecarStream(
     metadata,
     'browser.screencast',
     { ...rest, page: targetPage.sidecarPageId },

@@ -53,12 +53,7 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
-<<<<<<< HEAD
-const agyManifestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 // Other entries may change shape; only the agents Topo reads must parse.
-=======
-// Other entries may change shape; only the agents Orca reads must parse.
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 const acpRegistrySchema = lazyZodSchema(() =>
   z.object({
     agents: z.array(z.object({ id: z.string(), version: z.unknown() }))
@@ -168,16 +163,6 @@ async function agyLatest(platform: string): Promise<string> {
   return versionFieldSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
 }
 
-<<<<<<< HEAD
-async function refreshClaudeLatest(): Promise<string | null> {
-  // Shares Topo's own Claude lookup, which follows the user's update channel.
-  await CLAUDE_MANAGED_RUNTIME.refreshPin?.(AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)).catch(
-    (error: unknown) => {
-      console.warn('[agent-cli-update] Claude release lookup failed:', error)
-    }
-  )
-  return CLAUDE_MANAGED_RUNTIME.pin()?.version ?? null
-=======
 // The managed pin owns the hourly TTL. Back off failed CLI checks without delaying manual installs.
 const refreshClaude = createAgentCliCachedLookup('Claude release', async () => {
   if (!CLAUDE_MANAGED_RUNTIME.refreshPin) {
@@ -194,7 +179,6 @@ async function refreshClaudeLatest(): Promise<AgentCliLookupResult<string>> {
     value: (pin ? pin.value : CLAUDE_MANAGED_RUNTIME.pin())?.version ?? null,
     fresh: refresh.fresh && refresh.value === true && pin?.fresh === true
   }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 }
 
 export async function latestAgentCliRelease(source: AgentCliReleaseSource): Promise<string | null> {

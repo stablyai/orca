@@ -1866,19 +1866,14 @@
       "cli": {
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
-<<<<<<< HEAD
         "skillTitle": "Topo skill for agents",
-        "description": "Topo’s own terminals already have it."
-=======
-        "skillTitle": "Orca skill for agents",
-        "description": "Orca’s own terminals already have it.",
+        "description": "Topo’s own terminals already have it.",
         "windowsUserPathRegistry": {
           "windowsOnly": "The Windows user PATH registry is only available on Windows.",
-          "readKeyFailed": "Orca could not read the Windows user PATH registry key.",
+          "readKeyFailed": "Topo could not read the Windows user PATH registry key.",
           "unsupportedFormat": "The Windows user PATH registry value has an unsupported format.",
-          "readValueFailed": "Orca could not read the Windows user PATH registry value."
+          "readValueFailed": "Topo could not read the Windows user PATH registry value."
         }
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "previewTabs": {
         "title": "Preview tabs",
@@ -2285,20 +2280,13 @@
         "noAccount": "Topo account",
         "notSignedIn": "Not signed in · {{computers}}",
         "yourAccount": "your account · {{computers}}",
-<<<<<<< HEAD
         "signedOut": "Signed out of Topo",
         "signInChanged": "Topo sign-in changed",
         "updateNeeded": "Update Topo on {{host}} to manage its bots here",
-        "offline": "Can’t reach {{host}}"
-=======
-        "signedOut": "Signed out of Orca",
-        "signInChanged": "Orca sign-in changed",
-        "updateNeeded": "Update Orca on {{host}} to manage its bots here",
         "offline": "Can’t reach {{host}}",
-        "relayedWslUpdateNeeded": "Update Orca in this WSL host on {{machine}} to manage its bots here",
-        "relayedWslStopped": "This WSL host is stopped. Start it in Orca on {{machine}} to manage its bots here",
+        "relayedWslUpdateNeeded": "Update Topo in this WSL host on {{machine}} to manage its bots here",
+        "relayedWslStopped": "This WSL host is stopped. Start it in Topo on {{machine}} to manage its bots here",
         "relayedWslIdle": "This WSL host is asleep on {{machine}}. Wake it, or open one of its workspaces, to manage its bots here"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "connectorsOnHost": "Where people can reach the bots on {{host}}.",
       "enableOnHost": "Enable bots on {{host}}",
@@ -2891,7 +2879,6 @@
         "add": "Add a server for this folder",
         "files": "From this folder’s files"
       },
-<<<<<<< HEAD
       "send": {
         "actions": "{{name}} actions",
         "alsoOn": "Also on",
@@ -2920,13 +2907,12 @@
         "unreachable": "Can’t reach it",
         "update": "Update",
         "updated": "{{name}} updated on {{host}}"
-=======
+      },
       "search": {
         "mcp": "mcp",
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       }
     },
     "pairedServerAccess": {
@@ -7763,13 +7749,8 @@
             "bf2e739f18": "Sign-in unavailable",
             "f8b8dbed85": "Usage unavailable",
             "remoteOwnerUnreachable": "Usage unavailable — cannot reach {{server}}",
-<<<<<<< HEAD
             "remoteOwnerNoUsage": "Usage unavailable — {{server}} does not report usage. Update Topo on that host.",
             "remoteOwnerNotConfigured": "Not configured on {{server}}",
-=======
-            "remoteOwnerNoUsage": "Usage unavailable — {{server}} does not report usage. Update Orca on that host.",
-            "remoteOwnerNotConfigured": "Not configured",
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             "claudeNoUsageFromHost": "No usage from {{server}}",
             "claudeUnknownOnHost": "Claude usage isn't available from {{server}}. It may not be signed in there, or it may use API-key billing.",
             "remoteOwnerSignInSavedHere": "Its sign-in is saved on this computer only.",
@@ -8073,7 +8054,6 @@
             "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
             "listPrices": "Estimated at API list prices"
           },
-<<<<<<< HEAD
           "FanControlStatusSegment": {
             "max": "Max speed",
             "auto": "Automatic",
@@ -8140,14 +8120,13 @@
             "pointValue": "{{temp}}, {{percent}}% speed",
             "activePoint": "Point {{n}}: {{temp}} → {{percent}}% speed",
             "hint": "Below the first point macOS decides. Drag points or use the arrow keys."
-=======
+          },
           "UsageOptionsMenu": {
             "title": "Usage options",
             "machine": "Machine",
             "currentWorkspace": "Current workspace",
             "unreachable": "Can’t reach",
             "show": "Show"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
           }
         }
       },
@@ -9088,16 +9067,8 @@
         },
         "AddRepoStartSteps": {
           "87596c1446": "Other ways to add",
-<<<<<<< HEAD
           "acf895cb42": "Add a project to get started with Topo.",
-          "d13757911c": "Add a project",
-          "d301db1c9a": "Scanning repositories. Click to stop.",
-          "69ea7f8dc4": "Stop scanning",
-          "9906cae183": "Stop scan"
-=======
-          "acf895cb42": "Add a project to get started with Orca.",
           "d13757911c": "Add a project"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Back"
@@ -15183,14 +15154,9 @@
           "offlineCount": "{{value0}} offline",
           "description": "Check and update paired Topo servers from this client.",
           "serverCountOne": "1 paired server",
-<<<<<<< HEAD
           "fdd271abf0": "Remote Topo servers",
-          "newerCount": "{{value0}} newer than this app"
-=======
-          "fdd271abf0": "Remote Orca servers",
           "newerCount": "{{value0}} newer than this app",
           "olderCount": "{{value0}} older than this app"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
@@ -15234,14 +15200,9 @@
           "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Topo updates.",
           "disabledByHostPolicyHelp": "Remote updates are off: this server’s administrator turned off Topo updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
-<<<<<<< HEAD
           "legacyHelp": "Remote updates are unavailable for this server. Update Topo on the server host.",
-          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Topo Servers, choose Update Topo on this host in its ⋯ menu."
-=======
-          "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
-          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.",
+          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Topo Servers, choose Update Topo on this host in its ⋯ menu.",
           "olderThanClient": "Older than this app"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Topo in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -23169,12 +23130,8 @@
         "continueRebaseNeedsNewerHost": "Continuing a rebase needs a newer Topo on this host. Update Topo on that host."
       },
       "runtimeGitWorkingTreeClient": {
-<<<<<<< HEAD
+        "discardStagedNeedsNewerHost": "Safe staged discard needs a newer Topo on this host. Update Topo, or use Unstage and review the changes before discarding.",
         "resolveConflictNeedsNewerHost": "Resolving conflicts needs a newer Topo on this host. Update Topo on that host."
-=======
-        "discardStagedNeedsNewerHost": "Safe staged discard needs a newer Orca on this host. Update Orca, or use Unstage and review the changes before discarding.",
-        "resolveConflictNeedsNewerHost": "Resolving conflicts needs a newer Orca on this host. Update Orca on that host."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Update the remote Topo server to save Bitbucket credentials there."
@@ -34950,14 +34907,10 @@
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…",
-<<<<<<< HEAD
-        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Topo knows you own the app."
-=======
-        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
-        "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Topo knows you own the app.",
+        "updateStorageNote": "Stored on {{host}}. Never sent to Topo Cloud.",
         "saveAndReconnect": "Save & reconnect",
         "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again."
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
@@ -35669,16 +35622,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}",
-<<<<<<< HEAD
-      "needsUpdate": "Update Topo on {{distro}} to open its projects here"
-=======
-      "needsUpdate": "Update Orca on {{distro}} to open its projects here",
+      "needsUpdate": "Update Topo on {{distro}} to open its projects here",
       "asleep": "Asleep on {{machine}}",
       "asleepShort": "Asleep",
       "wake": "Wake",
-      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.",
-      "stopped": "Stopped. Start it in Orca on {{machine}}"
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Topo on {{machine}}.",
+      "stopped": "Stopped. Start it in Topo on {{machine}}"
     }
   },
   "shell": {

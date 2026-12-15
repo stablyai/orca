@@ -38,16 +38,12 @@ export function createDevServeConfig(
         build: {
           ...config.main?.build,
           minify: false,
-<<<<<<< HEAD
-          sourcemap: env.TOPO_DEV_MAIN_SOURCEMAPS === '0' ? false : config.main?.build?.sourcemap
-=======
           sourcemap:
-            env.ORCA_DEV_MAIN_SOURCEMAPS === '1'
+            env.TOPO_DEV_MAIN_SOURCEMAPS === '1'
               ? 'hidden'
-              : env.ORCA_DEV_MAIN_SOURCEMAPS === '0'
+              : env.TOPO_DEV_MAIN_SOURCEMAPS === '0'
                 ? false
                 : config.main?.build?.sourcemap
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
         }
       }
     },

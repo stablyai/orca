@@ -873,11 +873,7 @@ module.exports = {
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
     signtoolOptions: {
       sign: signWindowsUninstallerViaSignPath,
-<<<<<<< HEAD
-      ...(isWinUnsigned ? {} : { publisherName: 'SignPath Foundation' })
-=======
-      ...(isWinDevChannel ? {} : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
+      ...(isWinUnsigned ? {} : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
     },
     ...(isWinUnsigned ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [

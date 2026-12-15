@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 export type DesktopScriptPlatform = 'linux' | 'windows'
 
-export const DESKTOP_SCRIPT_PROVIDER_PATH_ENV = 'ORCA_COMPUTER_DESKTOP_SCRIPT_PROVIDER_PATH'
+export const DESKTOP_SCRIPT_PROVIDER_PATH_ENV = 'TOPO_COMPUTER_DESKTOP_SCRIPT_PROVIDER_PATH'
 
 export function desktopScriptPlatform(
   platform: NodeJS.Platform = process.platform

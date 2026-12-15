@@ -1,11 +1,6 @@
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
-<<<<<<< HEAD
 import { ArrowUpRight, ChevronLeft, ChevronRight, Monitor } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
-=======
-import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { useAppStore } from '@/store'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { Button } from '@/components/ui/button'

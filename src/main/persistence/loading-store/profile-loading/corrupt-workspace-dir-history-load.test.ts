@@ -8,8 +8,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
+import { getDefaultPersistedState } from '../../../../shared/topo-profiles/constants'
+import { buildKnownTopoWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -57,11 +57,11 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     const settings = (await createStore()).getSettings()
 
     expect(settings.workspaceDirHistory).toEqual([validLayout])
-    expect(buildKnownOrcaWorkspaceLayouts(settings, { path: 'D:/repos/app' })).toContainEqual(
+    expect(buildKnownTopoWorkspaceLayouts(settings, { path: 'D:/repos/app' })).toContainEqual(
       validLayout
     )
     expect(() =>
-      buildKnownOrcaWorkspaceLayouts(settings, { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' })
+      buildKnownTopoWorkspaceLayouts(settings, { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' })
     ).not.toThrow()
   })
 

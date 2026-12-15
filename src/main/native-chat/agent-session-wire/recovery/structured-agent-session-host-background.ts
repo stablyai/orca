@@ -27,12 +27,8 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-<<<<<<< HEAD
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-topo-note'
-=======
-import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import { takeDeferredSwitchCuts } from './structured-agent-session-switch-eligibility'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   createAccountSwitchVerdicts,
   eligibleAccountSwitchCut

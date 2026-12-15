@@ -140,11 +140,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
           ? undefined
-<<<<<<< HEAD
-          : process.env.TOPO_PANE_KEY || undefined,
-=======
           : readCallerPaneKey(process.env),
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
       ...(delivery ? { delivery } : {}),

@@ -39,7 +39,7 @@ import {
   requestWholeTranscriptRead,
   type TranscriptReadStats
 } from '../transcripts/session-transcript-reader'
-import { readOrcaJournalTranscript } from '../scanners/orca-journal/session-scanner-orca-journal-reader'
+import { readTopoJournalTranscript } from '../scanners/topo-journal/session-scanner-topo-journal-reader'
 
 export type SessionParseStats = TranscriptReadStats & {
   reused: number
@@ -210,8 +210,8 @@ async function parseCachedInLane(
   }
 
   let skippedRecords: SkippedTranscriptRecord[] = []
-  const session = isOrcaJournalSessionPath(file.path)
-    ? await readOrcaJournalTranscript({
+  const session = isTopoJournalSessionPath(file.path)
+    ? await readTopoJournalTranscript({
         candidate,
         platform,
         allowResume: requireRead !== 'whole',

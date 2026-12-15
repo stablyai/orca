@@ -3,11 +3,11 @@ export type TopoWorkspaceLayout = {
   nestWorkspaces: boolean
 }
 
-export function normalizeWorkspaceDirHistory(value: unknown): OrcaWorkspaceLayout[] {
-  return Array.isArray(value) ? value.filter(isOrcaWorkspaceLayout) : []
+export function normalizeWorkspaceDirHistory(value: unknown): TopoWorkspaceLayout[] {
+  return Array.isArray(value) ? value.filter(isTopoWorkspaceLayout) : []
 }
 
-function isOrcaWorkspaceLayout(value: unknown): value is OrcaWorkspaceLayout {
+function isTopoWorkspaceLayout(value: unknown): value is TopoWorkspaceLayout {
   return (
     typeof value === 'object' &&
     value !== null &&

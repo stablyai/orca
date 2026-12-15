@@ -10,12 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-<<<<<<< HEAD:src/renderer/src/components/bots/topo-cloud-sign-in.tsx
 import { useTopoCloudSignedOut } from './topo-cloud-signed-out'
-=======
-import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 import { appStoreActions } from '@/store/actions'
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/bots/orca-cloud-sign-in.tsx
 
 /** Runs `work` with `busy` set true until it settles, however it ends. */
 async function whileBusy(setBusy: (busy: boolean) => void, work: () => Promise<unknown>) {
@@ -32,13 +28,8 @@ function useSignInThen(
   onSignedIn?: () => unknown,
   onSignInStart?: (attempt: Promise<void>) => void
 ): { start: () => void; busy: boolean } {
-<<<<<<< HEAD:src/renderer/src/components/bots/topo-cloud-sign-in.tsx
-  const connect = useAppStore((state) => state.connectCurrentTopoProfile)
+  const connect = appStoreActions.connectCurrentTopoProfile
   const signingIn = useAppStore((state) => Boolean(state.topoProfileSignInProgress))
-=======
-  const connect = appStoreActions.connectCurrentOrcaProfile
-  const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
->>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/bots/orca-cloud-sign-in.tsx
   const [pending, setPending] = useState(false)
   const start = (): void => {
     const attempt = whileBusy(setPending, async () => {
