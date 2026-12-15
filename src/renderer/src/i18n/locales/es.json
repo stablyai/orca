@@ -28634,6 +28634,7 @@
         "pull": "Pull bloqueado — mueve, elimina o añade primero los archivos sin seguimiento."
       },
       "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto.",
+      "pullFastForwardOnly": "Tu git pull está configurado solo para fast-forward. Ejecuta git pull --no-ff en una terminal para combinar.",
       "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
       "divergedTwinsForcePush": "Haz Force Push para actualizar {{upstream}} después del rebase."
     },

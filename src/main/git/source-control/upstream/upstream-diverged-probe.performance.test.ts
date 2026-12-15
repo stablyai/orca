@@ -270,4 +270,25 @@ describe('diverged upstream probe memo', () => {
       'rev-parse'
     ])
   })
+
+  it('shares the single git config snapshot on twin reads without adding an extra config spawn', async () => {
+    const other = join(root, 'other')
+    git(root, ['clone', '-q', join(root, 'remote.git'), 'other'])
+    git(other, ['config', 'user.name', 'Other'])
+    git(other, ['config', 'user.email', 'other@example.invalid'])
+    git(other, ['checkout', '-q', 'feature'])
+    await writeFile(join(other, 'twin.txt'), 'name = "A B"\n')
+    git(other, ['add', 'twin.txt'])
+    git(other, ['commit', '-qm', 'remote twin'])
+    git(other, ['push', '-q', 'origin', 'feature'])
+    git(work, ['fetch', '-q', 'origin'])
+    await commitFile('twin.txt', 'name = "AB"\n')
+    git(work, ['config', 'merge.ff', 'only'])
+    settle()
+    const spawned = recordGit()
+
+    const status = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(status).toMatchObject({ hasPatchIdCollision: true, pullFastForwardOnly: true })
+    expect(spawned.filter((args) => args[0] === 'config')).toEqual([['config', '--list', '-z']])
+  })
 })

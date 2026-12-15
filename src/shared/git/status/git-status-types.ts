@@ -151,6 +151,8 @@ export type GitUpstreamStatus = {
   hasPatchIdCollision?: boolean
   // Set only with a collision: plain `git push` lands on this upstream (pushRemote/pushDefault resolved).
   pushesToUpstream?: boolean
+  // Set only with a collision: pull.ff=only (or merge.ff=only when pull.ff is unset).
+  pullFastForwardOnly?: boolean
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string

@@ -1,4 +1,4 @@
-import type { DivergedUpstreamProbe } from './git-upstream-status'
+import { type DivergedUpstreamProbe, isPullFastForwardOnly } from './git-upstream-status'
 import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
@@ -264,11 +264,13 @@ export async function getGitUpstreamStatusForUpstreamName(
     counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
       ? await probeDivergedUpstream(upstreamName)
       : undefined
-  // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands.
+  // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands or if Pull is ff-only.
   const pushesToUpstream =
     diverged?.hasPatchIdCollision === true && currentBranchName
       ? await pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
       : false
+  const pullFastForwardOnly =
+    diverged?.hasPatchIdCollision === true ? await isPullFastForwardOnly(runGit) : undefined
 
   return {
     hasUpstream: true,
@@ -282,6 +284,7 @@ export async function getGitUpstreamStatusForUpstreamName(
             : {}),
           ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
           ...(pushesToUpstream ? { pushesToUpstream: true } : {}),
+          ...(pullFastForwardOnly !== undefined ? { pullFastForwardOnly } : {}),
           ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }

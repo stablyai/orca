@@ -18,6 +18,7 @@ const NORMALIZED_SUBMODULE_PUSH_FAILURE_PATTERN =
   /(?:^|:\s)((?:Submodule '([^'\n]+)'|A submodule) (?:(has remote changes)\. Pull inside the submodule, then try again\.|could not be pushed\. Resolve the submodule push error, then try again\.))(?:$|\s)/i
 const DIVERGENT_PULL_RECONCILIATION_PATTERN =
   /Need to specify how to reconcile divergent branches|divergent branches and need to specify how to reconcile them/i
+const FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN = /Not possible to fast-forward/i
 // Why: these args already pin a reconcile strategy; the merge fallback must not override an explicit choice like --ff-only.
 const RECONCILIATION_PULL_ARG_PATTERN =
   /^(--rebase|--no-rebase|--ff-only|--ff|--no-ff|--merge|-r)(=|$)/
@@ -250,10 +251,12 @@ export function isExecKilledError(error: unknown): boolean {
   return killed === true || (typeof signal === 'string' && signal.length > 0)
 }
 
-export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
+export type GitRemoteOperation = 'push' | 'pull' | 'fast-forward' | 'fetch' | 'upstream'
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
+export const GIT_PULL_FAST_FORWARD_ONLY_MESSAGE =
+  'Your git pull is set to fast-forward only. Run git pull --no-ff in a terminal to merge.'
 
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {
@@ -304,6 +307,10 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
       'or host, then try again: git config pull.rebase false (merge), ' +
       'git config pull.rebase true (rebase), or git config pull.ff only (fast-forward only).'
     )
+  }
+
+  if (operation === 'pull' && FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN.test(raw)) {
+    return GIT_PULL_FAST_FORWARD_ONLY_MESSAGE
   }
 
   if (

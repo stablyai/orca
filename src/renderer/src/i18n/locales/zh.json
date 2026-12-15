@@ -27366,6 +27366,7 @@
         "pull": "拉取被阻止 — 请先移动、移除或添加未跟踪文件"
       },
       "authenticationFailed": "身份验证失败。请检查远程凭据",
+      "pullFastForwardOnly": "你的 git pull 已设为仅允许 fast-forward。请在终端运行 git pull --no-ff 以合并。",
       "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
       "divergedTwinsForcePush": "变基后请强制推送以更新 {{upstream}}。"
     },

@@ -88,6 +88,21 @@ function toExactUpstreamStatusOptions(options: GitRuntimeOptions): UpstreamGitEx
   }
 }
 
+async function isPullFfOnlyConfigured(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['config', '--get', 'pull.ff'],
+      gitOptionsForWorktree(worktreePath, options)
+    )
+    return stdout.trim() === 'only'
+  } catch {
+    return false
+  }
+}
+
 async function isPullRebaseConfigured(
   worktreePath: string,
   options: GitRuntimeOptions
@@ -185,6 +200,7 @@ async function runGitFetch(
 async function gitPullWithArgs(
   worktreePath: string,
   pullArgs: string[],
+  mode: 'pull' | 'fast-forward',
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
@@ -219,30 +235,61 @@ async function gitPullWithArgs(
 
   try {
     let effectivePullArgs = pullArgs
-    if (
-      !pullArgsSpecifyReconciliation(pullArgs) &&
-      (await isPullRebaseConfigured(worktreePath, options))
-    ) {
-      const upstreamOptions = toExactUpstreamStatusOptions(options)
-      const initialStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
-      if (shouldMergePullForCollision(initialStatus)) {
-        // Rebase skips commits sharing a whitespace-insensitive patch-id with upstream; merge keeps both via conflict flow.
-        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
-      } else if (shouldRefreshTrackingRefBeforePull(initialStatus, pushTarget !== undefined)) {
-        await runGitFetch(worktreePath, pushTarget, options, { prune: false })
-        const refreshedStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
-        if (shouldMergePullForCollision(refreshedStatus)) {
+    if (mode === 'pull' && !pullArgsSpecifyReconciliation(pullArgs)) {
+      if (await isPullFfOnlyConfigured(worktreePath, options)) {
+        // Explicit --no-rebase --ff-only prevents Git <2.34 from rebasing while keeping pull.ff=only intact on 2.34+.
+        if (await isPullRebaseConfigured(worktreePath, options)) {
+          effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, '--ff-only', ...pullArgs]
+        }
+      } else if (await isPullRebaseConfigured(worktreePath, options)) {
+        const upstreamOptions = toExactUpstreamStatusOptions(options)
+        const initialStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
+        if (shouldMergePullForCollision(initialStatus)) {
+          // Rebase skips commits sharing a whitespace-insensitive patch-id with upstream; merge keeps both via conflict flow.
           effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+        } else if (shouldRefreshTrackingRefBeforePull(initialStatus, pushTarget !== undefined)) {
+          await runGitFetch(worktreePath, pushTarget, options, { prune: false })
+          const refreshedStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
+          if (shouldMergePullForCollision(refreshedStatus)) {
+            effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+          }
         }
       }
     }
     await runPullWithDivergenceFallback(effectivePullArgs, runPull)
   } catch (error) {
-    throw new Error(normalizeGitErrorMessage(error, 'pull'))
+    throw new Error(
+      normalizeGitErrorMessage(error, mode === 'fast-forward' ? 'fast-forward' : 'pull')
+    )
   } finally {
     // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }
+}
+
+async function runLockedGitPull(
+  worktreePath: string,
+  mode: 'pull' | 'fast-forward',
+  pushTarget: GitPushTarget | undefined,
+  options: GitRuntimeOptions
+): Promise<void> {
+  const pullArgs = mode === 'fast-forward' ? ['--ff-only'] : []
+  postponeRepoRefMaintenance()
+  const lifetime = trackGitOperationWriters(options)
+  await withRepoRefMaintenancePaused(
+    mode === 'fast-forward' ? 'git-fast-forward' : 'git-pull',
+    () =>
+      runWithGitWorktreeOperationLock(
+        worktreePath,
+        options.signal,
+        () =>
+          runWithGitReadCacheInvalidation(() =>
+            gitPullWithArgs(worktreePath, pullArgs, mode, pushTarget, lifetime.options)
+          ),
+        lifetime.waitForWriters
+      ),
+    lifetime.waitForWriters
+  )
 }
 
 export async function gitPull(
@@ -251,22 +298,7 @@ export async function gitPull(
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
-  postponeRepoRefMaintenance()
-  const lifetime = trackGitOperationWriters(options)
-  await withRepoRefMaintenancePaused(
-    'git-pull',
-    () =>
-      runWithGitWorktreeOperationLock(
-        worktreePath,
-        options.signal,
-        () =>
-          runWithGitReadCacheInvalidation(() =>
-            gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options)
-          ),
-        lifetime.waitForWriters
-      ),
-    lifetime.waitForWriters
-  )
+  await runLockedGitPull(worktreePath, 'pull', pushTarget, options)
 }
 
 export async function gitFastForward(
@@ -274,22 +306,7 @@ export async function gitFastForward(
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
-  postponeRepoRefMaintenance()
-  const lifetime = trackGitOperationWriters(options)
-  await withRepoRefMaintenancePaused(
-    'git-fast-forward',
-    () =>
-      runWithGitWorktreeOperationLock(
-        worktreePath,
-        options.signal,
-        () =>
-          runWithGitReadCacheInvalidation(() =>
-            gitPullWithArgs(worktreePath, ['--ff-only'], pushTarget, lifetime.options)
-          ),
-        lifetime.waitForWriters
-      ),
-    lifetime.waitForWriters
-  )
+  await runLockedGitPull(worktreePath, 'fast-forward', pushTarget, options)
 }
 
 export async function gitFetch(

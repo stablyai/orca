@@ -27382,6 +27382,7 @@
         "pull": "Pull engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin."
       },
       "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin.",
+      "pullFastForwardOnly": "git pull ayarınız yalnızca fast-forward olarak yapılandırılmış. Birleştirmek için terminalde git pull --no-ff komutunu çalıştırın.",
       "divergedTwinsPull": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendi sürümünüzü korumak için Force Push yapın.",
       "divergedTwinsForcePush": "Rebase sonrası {{upstream}} dalını güncellemek için Force Push yapın."
     },

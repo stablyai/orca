@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  GIT_PULL_FAST_FORWARD_ONLY_MESSAGE,
   formatSubmodulePushFailureDetail,
   isNoUpstreamError,
   normalizeGitErrorMessage,
@@ -59,6 +60,17 @@ describe('normalizeGitErrorMessage', () => {
       )
     }
   )
+
+  it('returns actionable guidance for pull fast-forward-only refusals while keeping fast-forward verbatim', () => {
+    const error = new Error(
+      "Command failed: git pull\nhint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n"
+    )
+
+    expect(normalizeGitErrorMessage(error, 'pull')).toBe(GIT_PULL_FAST_FORWARD_ONLY_MESSAGE)
+    expect(normalizeGitErrorMessage(error, 'fast-forward')).toBe(
+      'fatal: Not possible to fast-forward, aborting.'
+    )
+  })
 
   it.each([
     'https://user:sec\x1b[1 qret@example.com/repo.git',

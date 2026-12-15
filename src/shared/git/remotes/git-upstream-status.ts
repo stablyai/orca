@@ -37,7 +37,10 @@ export function preserveVerifiedDivergenceFields(
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
     ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
-    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
+    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {}),
+    ...(next.pullFastForwardOnly === undefined && prev.pullFastForwardOnly !== undefined
+      ? { pullFastForwardOnly: prev.pullFastForwardOnly }
+      : {})
   }
 }
 
@@ -65,4 +68,23 @@ export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefine
 // Create PR auto-prepare can fast-forward only behind-only branches with no local unique commits; share eligibility with intent resolution.
 export function isBehindOnlyUpstream(status: GitUpstreamStatus | undefined): boolean {
   return status?.hasUpstream === true && status.ahead === 0 && status.behind > 0
+}
+
+/** True when Git refuses divergent merges on pull (pull.ff=only, or merge.ff=only with pull.ff unset). */
+export async function isPullFastForwardOnly(
+  runGit: (args: string[]) => Promise<{ stdout: string }>
+): Promise<boolean> {
+  // Check pull.ff key presence first: even empty pull.ff="" overrides merge.ff=only.
+  try {
+    const { stdout } = await runGit(['config', '--get', 'pull.ff'])
+    return stdout.trim() === 'only'
+  } catch {
+    // Unset pull.ff falls back to merge.ff.
+  }
+  try {
+    const { stdout } = await runGit(['config', '--get', 'merge.ff'])
+    return stdout.trim() === 'only'
+  } catch {
+    return false
+  }
 }

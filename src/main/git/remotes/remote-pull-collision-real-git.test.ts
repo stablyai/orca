@@ -3,6 +3,8 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GIT_PULL_FAST_FORWARD_ONLY_MESSAGE } from '../../../shared/git/remotes/git-remote-error'
+import { preserveVerifiedDivergenceFields } from '../../../shared/git/remotes/git-upstream-status'
 import * as gitExec from '../command-runner/git-exec-file'
 import {
   getUpstreamStatus,
@@ -238,5 +240,133 @@ describe('gitPull patch-id collision safety against real git', () => {
     const refused = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
     expect(refused.hasPatchIdCollision).toBe(true)
     expect(refused.pushesToUpstream).toBeUndefined()
+  })
+
+  it('honors pull.ff=only across pull.rebase modes without losing local twins or breaking behind-only pulls', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+
+    git(work, ['config', 'pull.ff', 'only'])
+
+    // Unset pull.rebase, pull.rebase=false, pull.rebase=true, and branch.<name>.rebase=true.
+    const cases: { setup: () => void; expectRebaseGuardArgs: boolean }[] = [
+      { setup: () => {}, expectRebaseGuardArgs: false },
+      {
+        setup: () => void git(work, ['config', 'pull.rebase', 'false']),
+        expectRebaseGuardArgs: false
+      },
+      {
+        setup: () => void git(work, ['config', 'pull.rebase', 'true']),
+        expectRebaseGuardArgs: true
+      },
+      {
+        setup: () => {
+          git(work, ['config', 'pull.rebase', 'false'])
+          git(work, ['config', 'branch.topic.rebase', 'true'])
+        },
+        expectRebaseGuardArgs: true
+      }
+    ]
+    for (const { setup, expectRebaseGuardArgs } of cases) {
+      setup()
+      const original = gitExec.gitExecFileAsync
+      const commands: string[][] = []
+      const spy = vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
+        commands.push([...args])
+        return original(args, options)
+      })
+
+      await expect(gitPull(work)).rejects.toThrow(GIT_PULL_FAST_FORWARD_ONLY_MESSAGE)
+      expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+      expect(() => git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toThrow()
+      expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
+      const pullCmd = commands.find((args) => args[0] === 'pull')
+      expect(pullCmd).toBeDefined()
+      if (expectRebaseGuardArgs) {
+        expect(pullCmd).toEqual(expect.arrayContaining(['--no-rebase', '--ff-only']))
+      }
+      spy.mockRestore()
+    }
+
+    // Explicit gitFastForward keeps Git's own diagnostic line instead of the pull refusal copy.
+    await expect(gitFastForward(work)).rejects.toThrow(
+      'fatal: Not possible to fast-forward, aborting.'
+    )
+
+    // Behind-only pull still fast-forwards cleanly under pull.ff=only + pull.rebase=true.
+    git(work, ['reset', '--hard', 'HEAD~1'])
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
+  })
+
+  it('keeps --no-rebase on twins when pull.ff is unset with merge.ff=only + pull.rebase=true so local twin is not dropped', async () => {
+    git(work, ['config', 'merge.ff', 'only'])
+    git(work, ['config', 'pull.rebase', 'true'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+
+    await expect(gitPull(work)).rejects.toThrow(GIT_PULL_FAST_FORWARD_ONLY_MESSAGE)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+    expect(() => git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toThrow()
+  })
+
+  it('reports pullFastForwardOnly on twin collisions (with shared config snapshot) and respects pull.ff overriding merge.ff', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    git(work, ['fetch', '-q', 'origin'])
+
+    git(work, ['config', 'merge.ff', 'only'])
+    const withMergeFf = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(withMergeFf).toMatchObject({ hasPatchIdCollision: true, pullFastForwardOnly: true })
+
+    // Explicit pushTarget also reports pullFastForwardOnly via a single config snapshot.
+    const withTarget = await getUpstreamStatus(
+      work,
+      { remoteName: 'origin', branchName: 'topic' },
+      { divergedProbeMode: 'exact' }
+    )
+    expect(withTarget).toMatchObject({ hasPatchIdCollision: true, pullFastForwardOnly: true })
+
+    // Even empty pull.ff="" or pull.ff=true overrides merge.ff=only.
+    git(work, ['config', 'pull.ff', ''])
+    invalidateGitUpstreamStatusReads()
+    expect(
+      (await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })).pullFastForwardOnly
+    ).toBe(false)
+
+    git(work, ['config', 'pull.ff', 'true'])
+    invalidateGitUpstreamStatusReads()
+    expect(
+      (await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })).pullFastForwardOnly
+    ).toBe(false)
+
+    // preserveVerifiedDivergenceFields keeps prev.pullFastForwardOnly when omitted, and clears it on fresh false.
+    const preserved = preserveVerifiedDivergenceFields(withMergeFf, {
+      hasUpstream: true,
+      upstreamName: withMergeFf.upstreamName,
+      ahead: withMergeFf.ahead,
+      behind: withMergeFf.behind,
+      headOid: withMergeFf.headOid,
+      upstreamOid: withMergeFf.upstreamOid
+    })
+    expect(preserved.pullFastForwardOnly).toBe(true)
+    const cleared = preserveVerifiedDivergenceFields(withMergeFf, {
+      hasUpstream: true,
+      upstreamName: withMergeFf.upstreamName,
+      ahead: withMergeFf.ahead,
+      behind: withMergeFf.behind,
+      headOid: withMergeFf.headOid,
+      upstreamOid: withMergeFf.upstreamOid,
+      pullFastForwardOnly: false
+    })
+    expect(cleared.pullFastForwardOnly).toBe(false)
   })
 })
