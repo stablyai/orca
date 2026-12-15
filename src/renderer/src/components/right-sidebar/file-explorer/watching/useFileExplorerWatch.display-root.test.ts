@@ -630,25 +630,46 @@ it('preserves a creation after overflow in the same payload without a cache erro
   await expectFreshDisplayRoot(hook)
 })
 
-it('defers a hidden descendant on overflow and revalidates it when its ancestor opens', async () => {
-  const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [ANCESTOR, DISPLAY_ROOT], {
-    loadEffects: true
-  })
+it.each(['listed', 'failed'])(
+  'defers a hidden %s descendant on overflow and revalidates it when its ancestor opens',
+  async (initialRead) => {
+    const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [ANCESTOR, DISPLAY_ROOT], {
+      loadEffects: true
+    })
+    await answer(takeRead(ROOT), ['p'])
+    await answer(takeRead(ANCESTOR), ['c'])
+    const previous = takeRead(DISPLAY_ROOT)
+    await (initialRead === 'failed'
+      ? act(async () => previous.reject(new Error('temporarily unavailable')))
+      : answer(previous, ['old.ts']))
+    act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+    reads.started.length = 0
+    act(() => {
+      deliver([OVERFLOW])
+      vi.advanceTimersByTime(0)
+    })
+    await answer(takeRead(ROOT), ['p'])
+    expect(reads.started).toEqual([ROOT])
+    act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+    await answer(takeRead(ANCESTOR), ['c'])
+    await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
+      'fresh.ts'
+    ])
+  }
+)
+
+it('leaves listings inside an excluded sparse root dormant on return to the repository root', async () => {
+  const scope = '/r/p/node_modules'
+  const child = `${scope}/c`
+  const { hook } = mountWatchedWorkspace(ROOT, [child], { displayRootPath: scope })
   await answer(takeRead(ROOT), ['p'])
-  await answer(takeRead(ANCESTOR), ['c'])
-  await answer(takeRead(DISPLAY_ROOT), ['old.ts'])
-  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
-  reads.started.length = 0
+  expect(hook.result.current.effectiveExpanded.has(child)).toBe(true)
+  hook.rerender({})
   act(() => {
     deliver([OVERFLOW])
     vi.advanceTimersByTime(0)
   })
   await answer(takeRead(ROOT), ['p'])
-  expect(reads.started).toEqual([ROOT])
-  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
-  await answer(takeRead(ANCESTOR), ['c'])
-  await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
-  expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
-    'fresh.ts'
-  ])
+  expect(reads.started).toEqual([ROOT, ROOT])
 })

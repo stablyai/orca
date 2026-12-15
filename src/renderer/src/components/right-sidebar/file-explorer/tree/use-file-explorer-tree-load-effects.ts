@@ -201,10 +201,12 @@ export function useFileExplorerTreeLoadEffects({
         continue
       }
       // Collapsed caches are unverified after watcher overflow; only root/expanded dirs were refreshed.
-      if (dirCache[dirPath]?.error) {
+      const stale = isDirStale(dirPath)
+      // A deferred error gets one fresh read on expansion. Starting that read clears the mark.
+      if (dirCache[dirPath]?.error && !stale) {
         continue
       }
-      const decision = decideExpandedDirLoad(dirCache[dirPath], isDirStale(dirPath))
+      const decision = decideExpandedDirLoad(dirCache[dirPath], stale)
       if (decision === 'skip') {
         continue
       }
