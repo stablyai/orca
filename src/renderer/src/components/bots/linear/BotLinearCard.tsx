@@ -34,7 +34,7 @@ export function useLinearCard(
   const view = useBotLinear(bot.hostId)
   const hostName = useBotHostLabel(bot.hostId)
   const face = linearCardFace(linear, view, hostName)
-  const people = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
+  const people = useLinearWhoCanAsk(bot.hostId, { ...linear, urlKey: face.urlKey }, face.linked)
   return { view, face, people }
 }
 
@@ -59,7 +59,7 @@ export function BotLinearCard({
   const showAddressInTitle =
     onList &&
     face.status &&
-    linear.urlKey &&
+    face.urlKey &&
     botLinearWorkspaces(bot).some(
       (entry) =>
         entry.workspaceId !== linear.workspaceId &&
@@ -78,7 +78,7 @@ export function BotLinearCard({
       description: t(
         'bots.linear.connection.removeNote',
         'People in {{workspace}} can no longer hand it issues, and its Linear people are cleared. Orca stays installed there.',
-        { workspace: linearWorkspaceLabel(linear.workspaceName, linear.urlKey) }
+        { workspace: linearWorkspaceLabel(linear.workspaceName, face.urlKey) }
       ),
       confirmLabel: t('bots.linear.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'
@@ -101,7 +101,7 @@ export function BotLinearCard({
       connector={{ id: 'linear', Icon: LinearIcon }}
       name={
         showAddressInTitle
-          ? { service: 'Linear', name: linearWorkspaceLabel(linear.workspaceName, linear.urlKey) }
+          ? { service: 'Linear', name: linearWorkspaceLabel(linear.workspaceName, face.urlKey) }
           : (title ?? 'Linear')
       }
       description={face.description}
