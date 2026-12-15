@@ -125,3 +125,45 @@ it("a root's new turn handles its failure that never reached Orca", async () => 
     plugin.clearStatusRetry()
   }
 })
+
+it('a resumed success cannot publish the previous failed snapshot as its own Idle', async () => {
+  const source = getOpenCodePluginSource()
+    .replace(/^export const /gm, 'const ')
+    .replace(/^export default /gm, 'const pluginExport = ')
+    .replaceAll('import.meta.url', '"file:///plugin/index.js"')
+  const run = new Function(
+    'process',
+    `${source}
+    const posted = [];
+    function hookEndpointKey() { return "endpoint"; }
+    async function post(name, properties) { posted.push({ name, ...properties }); return true; }
+    return (async () => {
+      let listener, running = true;
+      const dispose = await setupOpenCode2Tui({
+        ui: { router: { current: () => ({ type: "session", sessionID: "s" }) } },
+        data: {
+          listen(fn) { listener = fn; },
+          session: {
+            root: id => id,
+            status: () => running ? "running" : "idle",
+            get: () => ({ outcome: "failed", time: { idle: 100 } })
+          }
+        }
+      });
+      try {
+        const emit = (type, created) => listener({ details: { type, created, data: { sessionID: "s" } } });
+        emit("session.execution.started", 200);
+        running = false;
+        emit("session.execution.succeeded", 300);
+        await lifecycleQueue;
+        return posted;
+      } finally { await dispose(); }
+    })();
+  `
+  )
+  const posts: unknown = await run({ env: { ORCA_PANE_KEY: 'pane' }, argv: [] })
+  expect(posts).toEqual([
+    { name: 'SessionBusy', sessionID: 's', root_state: 'working' },
+    { name: 'SessionIdle', sessionID: 's', root_state: 'done' }
+  ])
+})

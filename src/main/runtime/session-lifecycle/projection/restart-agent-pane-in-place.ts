@@ -5,16 +5,17 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
-import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
+import type {
+  AgentPaneRestartRefusal,
+  AgentPaneRestartResult,
+  AgentPaneRestartSession
+} from './restart-agent-pane-types'
 import { managedDataPaneRestartEnv } from '../../../../shared/agent-launch/environment/managed-data-account-resume'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
@@ -33,15 +34,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: {
-      agent: TuiAgent
-      providerSession: AgentProviderSessionMetadata | null
-      followupPrompt?: string
-      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-      alreadyAtRest?: boolean
-      useSelectedAccount?: true
-      claudeResumeFolder?: ClaudeResumeFolder
-    },
+    session: AgentPaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -70,25 +63,26 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     let dispatched = false
     try {
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
-      const { providerSession } = session
-      const resume = await this.resolveTerminalWorkspaceLaunchScope(
-        `id:${physicalWorkspaceOf(pty.worktreeId)}`
-      )
+      const { providerSession, agent, followupPrompt } = session
+      const carried = providerSession && agent === 'opencode2' ? followupPrompt : undefined
+      const workspaceId = physicalWorkspaceOf(pty.worktreeId)
+      const resume = await this.resolveTerminalWorkspaceLaunchScope(`id:${workspaceId}`)
         .then((workspace) =>
           providerSession
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
+                openCodeResumePrompt: carried,
                 providerSession,
                 launchConfig: pty.launchConfig ?? undefined
               })
-            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
+            : this.resolveMobileSessionTerminalCommand(workspace, { agent })
         )
         .catch(() => null)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
       const ownPaneKey = makePaneKey(tabId, pane.leafId)
-      const resumed = providerSession ? { agent: session.agent, providerSession } : null
+      const resumed = providerSession ? { agent, providerSession } : null
       // Held from before the live-pane check, so no other resume can start this conversation
       // while it runs or in the gap after the stop. A fresh start has no conversation to hold.
       const claim = resumed
@@ -199,20 +193,21 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
           return refuse('create_failed')
         }
-        const prompt = stopResult.keptOldAccount ? undefined : session.followupPrompt
+        const prompt = stopResult.keptOldAccount || carried ? undefined : followupPrompt
         const followup = prompt ? Promise.withResolvers<boolean>() : undefined
+        const launchedAt = Date.now()
         const created = await this.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
           wasActive,
           undefined,
           {
             command: resume.command,
-            env: managedDataPaneRestartEnv(session.agent, session.useSelectedAccount, resume.env),
+            env: managedDataPaneRestartEnv(agent, session.useSelectedAccount, resume.env),
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
                 startupFollowup: {
-                  agent: session.agent,
+                  agent,
                   prompt,
                   beforePaste: session.followupBeforePaste,
                   onSettled: followup.resolve
@@ -233,12 +228,18 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             onPtyCreated: claim.bind
           }
         )
-        if (created.tab.status === 'ready' && created.tab.ptyId) {
+        const sessionId = providerSession?.id
+        const next = created.tab.ptyId
+        if (created.tab.status === 'ready' && next) {
+          const followupAccepted =
+            carried && sessionId && dispatched
+              ? this.waitForOpenCodeResume(ownPaneKey, next, sessionId, carried, launchedAt)
+              : followup?.promise
           return {
             ok: true,
-            ptyId: created.tab.ptyId,
+            ptyId: next,
             ...(stopResult.keptOldAccount && { keptOldAccount: true }),
-            ...(followup && { followupAccepted: followup.promise })
+            ...(followupAccepted && { followupAccepted })
           }
         }
         claim.settleFailure(dispatched)

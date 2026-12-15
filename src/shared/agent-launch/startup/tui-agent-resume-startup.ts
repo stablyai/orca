@@ -40,6 +40,7 @@ export function buildAgentResumeStartupPlan(args: {
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
   agentCommand?: string | null
+  openCodeResumePrompt?: string
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
@@ -139,6 +140,10 @@ export function buildAgentResumeStartupPlan(args: {
     args.agent === 'codex' && args.resumeInLaunchCwd
       ? [effectiveResumeArgv[0], '-c', 'tui.resume_cwd=current', ...effectiveResumeArgv.slice(1)]
       : effectiveResumeArgv
+  // OpenCode 2 submits --prompt once the resumed session, agent and model are ready.
+  if (args.agent === 'opencode2' && args.openCodeResumePrompt) {
+    argv.push('--prompt', args.openCodeResumePrompt)
+  }
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
     agentArgs: recorded.agentArgs,

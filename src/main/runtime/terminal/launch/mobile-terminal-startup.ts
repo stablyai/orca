@@ -72,7 +72,10 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
   protected resolveMobileSessionResumeCommand(
     workspace: TerminalWorkspaceLaunchScope,
-    record: ResumableAgentSessionSource & { claudeResumeFolder?: ClaudeResumeFolder }
+    record: ResumableAgentSessionSource & {
+      claudeResumeFolder?: ClaudeResumeFolder
+      openCodeResumePrompt?: string
+    }
   ): MobileTerminalResumeCommand | null {
     const providerSession = normalizeAgentProviderSession(record.providerSession)
     if (!this.store || !providerSession || !isResumableTuiAgent(record.agent)) {
@@ -121,7 +124,10 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
         })
       })
     })
-    const startupPlan = buildAgentResumeStartupPlan(resumeInputs)
+    const startupPlan = buildAgentResumeStartupPlan({
+      ...resumeInputs,
+      openCodeResumePrompt: record.openCodeResumePrompt
+    })
     if (!startupPlan) {
       return null
     }

@@ -87,8 +87,9 @@ async function setupOpenCode2Tui(ctx) {
       const ending = (memory.endings || []).find(([id]) => id === level.root);
       const idleAt = session?.time?.idle;
       const sameTurn = Number.isFinite(idleAt) && ending?.[2] === idleAt;
-      // Current session data repairs turns missed while the plugin was unloaded.
-      const errorName = !rootRunning && (session?.outcome === "failed"
+      // The resumed execution can succeed while the session snapshot still names the previous failure.
+      const succeeded = ending?.[1] === "" && ending[2] >= idleAt;
+      const errorName = !rootRunning && !succeeded && (session?.outcome === "failed"
         ? (sameTurn && ending[1]) || "UnknownError"
         : session?.outcome === "interrupted" && sameTurn ? ending[1] : "");
       const [, , , resetsAt, status] = sameTurn ? ending : [];
@@ -240,7 +241,7 @@ async function setupOpenCode2Tui(ctx) {
             const endedAt = event.created ?? data.get?.(root)?.time?.idle;
             // Typed limits carry a relative wait; the turn's end dates it.
             const resetsAt = failure?.retryAfterMs > 0 ? (Number.isFinite(endedAt) ? endedAt : Date.now()) + failure.retryAfterMs : undefined;
-            if (errorName) draft.endings = [...draft.endings, [root, errorName, endedAt, resetsAt, failure?.status]].slice(-TUI_EARLY_ROOTS_MAX);
+            if (errorName || event.type === "session.execution.succeeded") draft.endings = [...draft.endings, [root, errorName, endedAt, resetsAt, failure?.status]].slice(-TUI_EARLY_ROOTS_MAX);
           });
         }
       }
