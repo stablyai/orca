@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import { buildAgentStartupPlan } from './tui-agent-startup'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
-import { codexProfileNameFromFileName } from './codex-profile'
+import { codexCommandArgs, codexProfileNameFromFileName } from './codex-profile'
+import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 const launch = (profile: string) =>
   buildAgentStartupPlan({
@@ -73,6 +74,11 @@ it('refuses a command override or arguments that name another profile or end Cod
   expect(plan('codex -p local --profile=other')).toBeNull()
   // After `--` Codex reads a prompt, so an appended profile would not select one.
   expect(plan('codex --')).toBeNull()
+  // The agent args follow the head, so the head's `--` makes their profile a prompt.
+  expect(plan('codex --', '--profile local')).toBeNull()
+  // The shell drops a profile appended after a comment.
+  expect(plan('codex # note')).toBeNull()
+  expect(plan('codex -c x=a#b')!.launchCommand).toMatch(/'--profile' 'local'/)
   // A compound line could hand an already named profile to another program.
   expect(plan('codex --search && echo', '--profile local')).toBeNull()
   expect(plan('codex --profile local ; codex')).toBeNull()
@@ -86,4 +92,14 @@ it('refuses a command override or arguments that name another profile or end Cod
   expect(plan('wrapper -p local codex')).toBeNull()
   // One flag that names the profile is kept as it is.
   expect(plan('codex -plocal')!.launchCommand).not.toMatch(/'--profile'/)
+})
+
+it('keeps a profile name that a command separator is joined to', () => {
+  const profiles = (line: string) => {
+    const tokens = tokenizeStartupCommand(line, 'posix')
+    return tokens.ok ? codexCommandArgs(tokens).map((codex) => codex.args) : null
+  }
+  expect(profiles('codex --profile work; echo done')).toEqual([['--profile', 'work']])
+  expect(profiles('codex --profile=work; echo done')).toEqual([['--profile=work']])
+  expect(profiles('codex --profile work ; echo done')).toEqual([['--profile', 'work']])
 })
