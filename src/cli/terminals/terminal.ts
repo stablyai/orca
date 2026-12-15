@@ -223,7 +223,8 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal switch': terminalFocusHandler,
   'terminal close': terminalCloseHandler,
   'terminal split': async ({ flags, client, cwd, json }) => {
-    const directionFlag = getOptionalStringFlag(flags, 'direction')
+    // A blank --direction (an unset variable) must fail like a missing value, not silently pick horizontal.
+    const directionFlag = getPresentStringFlag(flags, 'direction')
     if (
       directionFlag !== undefined &&
       directionFlag !== 'horizontal' &&
