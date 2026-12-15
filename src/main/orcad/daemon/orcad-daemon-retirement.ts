@@ -23,7 +23,9 @@ export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   const provider = getDaemonProvider()
   const work = provider ? await listOrcadDaemonWork(provider) : null
   try {
-    return work?.isCurrent() ? work.terminalCount + work.liveRelays : null
+    return work?.kind === 'counted' && work.isCurrent()
+      ? work.terminalCount + work.liveRelays
+      : null
   } finally {
     work?.release()
   }
@@ -39,7 +41,7 @@ async function requestManagedIdleRetirement(
   const provider = getDaemonProvider()
   const work = provider ? await listOrcadDaemonWork(provider, Date.now() + timeoutMs, signal) : null
   try {
-    if (!work?.isCurrent() || !ownsAttempt()) {
+    if (!work || work.kind !== 'counted' || !work.isCurrent() || !ownsAttempt()) {
       return { state: 'unverifiable' }
     }
     const liveSessions = work.terminalCount + work.liveRelays

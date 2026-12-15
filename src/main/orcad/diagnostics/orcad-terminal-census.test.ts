@@ -1,6 +1,6 @@
 import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile, mkdtemp, rm, unlink, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { ProviderRelay } from '../../daemon/provider-relay/provider-relay'
@@ -8,6 +8,7 @@ import { providerRelayChannel } from '../../provider-relay/provider-relay-channe
 import { registerReattachableProviderRelayAgent } from '../../provider-relay/provider-relay-launch-inventory'
 import {
   retainProviderRelay,
+  settleProviderRelay,
   trackManagedProviderRelayOwnership
 } from '../../provider-relay/provider-relay-ownership'
 import { spawnSettlingUnanswered } from '../../provider-relay/provider-relay-unanswered-spawn'
@@ -15,7 +16,7 @@ import { installProviderRelayRoute } from '../../provider-relay/provider-relay-r
 import { providerRelayRunLiveness } from '../../provider-relay/provider-relay-run-liveness'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { collectOrcadTerminalCensus } from './orcad-terminal-census'
+import { collectOrcadTerminalCensus, listOrcadDaemonWork } from './orcad-terminal-census'
 import { createRelayCensusDaemon } from '../daemon/orcad-relay-census.test-fixture'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { discoverNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
@@ -24,6 +25,9 @@ import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-route
 import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
 import {
   disconnectDaemon,
+  installDaemonProvider,
+  readDaemonProviderLifecycle,
+  shutdownDaemon,
   listLiveDaemonPtyIds,
   replaceDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
@@ -38,6 +42,29 @@ import {
   WslMoveProjectFencedError
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
+
+import { fork } from 'node:child_process'
+import { once } from 'node:events'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import {
+  DaemonSpawner,
+  getDaemonPidPath,
+  type DaemonLauncher
+} from '../../daemon/launch/daemon-spawner'
+import {
+  holdDaemonAdoptionLease,
+  releaseDaemonAdoptionLease,
+  takeDaemonAdoptionLeaseRelease
+} from '../../daemon/launch/daemon-endpoint-adoption'
+import { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
+import * as paths from '../../daemon/launch/daemon-launch-paths'
+import * as inspection from '../../daemon/endpoint/identity/daemon-process-inspection'
+import * as endpoint from '../../daemon/endpoint/publication/daemon-endpoint-probe'
+import { collectTerminalDaemonHealth } from './orcad-health'
+import { readTerminalDaemonLiveness } from '../../daemon/health/daemon-liveness-report'
+import { readDaemonBridgeSessions } from '../../agent-hooks/wsl-relay/wsl-bridge-daemon-sessions'
+import { createOrcadIdleTerminalPorts } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 
 const cleanups: (() => Promise<void>)[] = []
 async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
@@ -520,4 +547,246 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       loadWslMoveFence(fixture.dir)
     }
   })
+})
+
+async function idleHost() {
+  const runtimeDir = await mkdtemp(join(tmpdir(), 'orca-exit-'))
+  const release = trackManagedProviderRelayOwnership()
+  cleanups.unshift(
+    async () => release(),
+    () => rm(runtimeDir, { recursive: true, force: true })
+  )
+  vi.spyOn(paths, 'getDaemonRuntimeDirPath').mockReturnValue(runtimeDir)
+  const pidPath = getDaemonPidPath(runtimeDir)
+  const launcher: DaemonLauncher = async (socketPath, tokenPath, _, nonce) => {
+    const child = fork(
+      fileURLToPath(new URL('../daemon/orcad-census-child.test-fixture.ts', import.meta.url)),
+      [socketPath, tokenPath, pidPath, nonce!],
+      { execArgv: ['--import', 'tsx'] }
+    )
+    const done = once(child, 'exit')
+    const shutdown = async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL')
+      }
+      await done
+    }
+    cleanups.unshift(shutdown)
+    await Promise.race([
+      once(child, 'message'),
+      done.then(() => {
+        throw new Error('Census child failed to start')
+      })
+    ])
+    return holdDaemonAdoptionLease({ shutdown }, { socketPath, tokenPath, pidPath })
+  }
+  const spawner = new DaemonSpawner({ runtimeDir, launcher })
+  const info = await spawner.ensureRunning()
+  const adapter = new DaemonPtyAdapter({
+    ...info,
+    pidPath,
+    runtimeDir,
+    respawn: async () => {
+      spawner.resetHandle()
+      await spawner.ensureRunning()
+      return takeDaemonAdoptionLeaseRelease(spawner.getHandle())
+    }
+  })
+  await adapter.establishLifecycleLease()
+  const handle = spawner.getHandle()!
+  releaseDaemonAdoptionLease(handle)
+  installDaemonProvider(spawner, adapter)
+  const client = adapter.getProviderRelayClient()!
+  const identity = adapter.getDaemonIdentity()!
+  const disconnected = new Promise<void>((resolve) => client.onDisconnected(resolve))
+  return {
+    adapter,
+    spawner,
+    client,
+    identity,
+    pidPath,
+    ...info,
+    successor: () => new DaemonSpawner({ runtimeDir, launcher }),
+    kill: async () => {
+      const connected = client.isConnected()
+      await handle.shutdown()
+      if (connected) {
+        await disconnected
+      }
+    }
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', () => {
+  it.each(['stale', 'unlinked'])(
+    'excludes only a verified exit with a %s PID record and recovers on demand',
+    async (record) => {
+      const { adapter, identity, pidPath, kill } = await idleHost()
+      await kill()
+      if (record === 'unlinked') {
+        await unlink(pidPath)
+      }
+      if (record === 'stale') {
+        expect(await collectTerminalDaemonHealth()).toMatchObject({ state: 'absent' })
+      }
+      const census = await collectOrcadTerminalCensus(0)
+      expect(census).not.toHaveProperty('liveRelays')
+      expect(census).toEqual({
+        liveSessions: null,
+        startedSinceActivation: null,
+        daemonProtocolVersion: null,
+        inProcessSessions: 0
+      })
+      expect(
+        planOrcadUpdate({
+          census: { ...census, answered: true },
+          candidateDaemonProtocol: {
+            protocolVersion: PROTOCOL_VERSION,
+            previousProtocolVersions: []
+          },
+          record: { ...emptyOrcadActivationRecord(), active: 'old' },
+          candidateVersion: 'new',
+          hostDaemonProtocols: [],
+          force: true
+        })
+      ).toMatchObject({ action: 'proceed', preservesLiveDaemon: false })
+      expect(await readDaemonProviderLifecycle()).toMatchObject({
+        kind: 'exited',
+        pid: identity.pid
+      })
+      expect(await listOrcadDaemonWork(adapter)).toMatchObject({ kind: 'absent' })
+      expect(await retireOrcadDaemonIfIdle()).toMatchObject({ retirement: 'unverifiable' })
+      expect(await collectTerminalDaemonHealth()).toMatchObject({
+        state: 'absent',
+        selfTest: { verdict: 'no-daemon' }
+      })
+      expect(await readTerminalDaemonLiveness()).toMatchObject({
+        verdict: 'exited',
+        pid: identity.pid
+      })
+      expect(await readDaemonBridgeSessions('Ubuntu')).toBe('none')
+      const idle = await createOrcadIdleTerminalPorts()
+      expect(await idle.listTerminals()).toEqual([])
+      expect(await idle.hasDaemon()).toBe(false)
+      expect(await listLiveDaemonPtyIds()).toBeNull()
+      const duringSpawn = collectOrcadTerminalCensus(0)
+      const spawning = adapter.spawn({
+        cols: 80,
+        rows: 24,
+        cwd: tmpdir(),
+        shellOverride: '/bin/sh'
+      })
+      const terminal = await spawning
+      try {
+        expect(await duringSpawn).toMatchObject({ liveRelays: null })
+        const successor = adapter.getDaemonIdentity()!
+        expect(successor.launchNonce).not.toBe(identity.launchNonce)
+        expect(await listLiveDaemonPtyIds()).toEqual([terminal.id])
+        expect(await collectOrcadTerminalCensus(0)).toMatchObject({
+          liveSessions: 1,
+          liveRelays: 0
+        })
+        expect(await readTerminalDaemonLiveness()).toMatchObject({
+          verdict: 'live',
+          pid: successor.pid
+        })
+        expect(await collectTerminalDaemonHealth()).toMatchObject({ pid: successor.pid })
+        expect(await idle.hasDaemon()).toBe(true)
+      } finally {
+        await adapter.shutdown(terminal.id, { immediate: true })
+      }
+    },
+    30000
+  )
+
+  it('discards cancelled and outdated exit reads across a successor hello', async () => {
+    const { kill, adapter, successor, spawner } = await idleHost()
+    await kill()
+    const stop = new AbortController()
+    const cancelled = collectOrcadTerminalCensus(0, stop.signal)
+    stop.abort(new Error('cancelled proof'))
+    await expect(cancelled).rejects.toThrow('cancelled proof')
+    const before = await collectOrcadTerminalCensus(0)
+    expect(before).not.toHaveProperty('liveRelays')
+    const prior = await listOrcadDaemonWork(adapter)
+    const owner = spawner.getHandle()
+    const next = successor()
+    await next.ensureRunning()
+    const delayed = Promise.withResolvers<'refused'>()
+    vi.spyOn(endpoint, 'probeSocketConnect').mockReturnValueOnce(delayed.promise)
+    const old = collectOrcadTerminalCensus(0)
+    expect(await collectTerminalDaemonHealth()).toMatchObject({ state: 'degraded', pid: null })
+    expect(prior?.isCurrent()).toBe(false)
+    expect(await collectOrcadTerminalCensus(0)).toMatchObject({ liveSessions: 0, liveRelays: 0 })
+    releaseDaemonAdoptionLease(next.getHandle())
+    delayed.resolve('refused')
+    expect(await old).toMatchObject({ liveRelays: null })
+    expect(adapter.getDaemonIdentity()?.pid).toBe(next.getHandle()?.authenticatedIdentity?.pid)
+    expect(spawner.getHandle()).toBe(owner)
+    expect(await collectOrcadTerminalCensus(0)).toMatchObject({ liveSessions: 0, liveRelays: 0 })
+  }, 30000)
+
+  it('withholds absence while the process, endpoint, ownership or replacement is uncertain', async () => {
+    const { adapter, identity, client, spawner, pidPath, socketPath, kill } = await idleHost()
+    const unknown = async () =>
+      expect(await collectOrcadTerminalCensus(0)).toMatchObject({
+        liveRelays: null,
+        liveSessions: null
+      })
+    // Keep the original process alive after the adapter loses its last connection.
+    const witness = new DaemonClient(client)
+    await witness.ensureConnected()
+    cleanups.unshift(async () => witness.disconnect())
+    await rename(socketPath, `${socketPath}.lost`)
+    client.disconnect()
+    await unknown()
+    expect(await readDaemonBridgeSessions('Ubuntu')).toBe('unverifiable')
+    const handle = spawner.getHandle()
+    expect(await listLiveDaemonPtyIds()).toBeNull()
+    const idle = await createOrcadIdleTerminalPorts()
+    await expect(idle.listTerminals()).rejects.toThrow()
+    expect(spawner.getHandle()).toBe(handle)
+    await kill()
+    const text = await readFile(pidPath, 'utf8')
+    await writeFile(pidPath, '{')
+    await unknown()
+    await unlink(pidPath)
+    await mkdir(pidPath)
+    await unknown()
+    await rm(pidPath, { recursive: true })
+    await writeFile(pidPath, JSON.stringify({ ...identity, launchNonce: 'other' }))
+    await unknown()
+    await writeFile(pidPath, text)
+    vi.spyOn(endpoint, 'probeSocketConnect').mockResolvedValueOnce('unknown')
+    await unknown()
+    vi.spyOn(inspection, 'inspectProcessSignal')
+      .mockReturnValueOnce('unavailable')
+      .mockReturnValueOnce('occupied')
+    await unknown()
+    await unknown()
+    const newer = await daemon(PROTOCOL_VERSION + 1)
+    await newer.start()
+    await discoverNewerProtocolHolds(newer.dir)
+    await unknown()
+    await discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint')
+    const absence = await listOrcadDaemonWork(adapter)
+    expect(absence?.kind).toBe('absent')
+    retainProviderRelay(identity.launchNonce, 'unsettled')
+    expect(absence?.isCurrent()).toBe(false)
+    await unknown()
+    settleProviderRelay(identity.launchNonce, 'unsettled')
+    const verified = await listOrcadDaemonWork(adapter)
+    expect(verified?.kind).toBe('absent')
+    const late = collectOrcadTerminalCensus(0)
+    spawner.resetHandle()
+    expect(await late).toMatchObject({ liveRelays: null })
+    expect(verified?.isCurrent()).toBe(false)
+    await unknown()
+    await spawner.ensureRunning()
+    expect(await collectOrcadTerminalCensus(0)).toMatchObject({ liveSessions: 0, liveRelays: 0 })
+    releaseDaemonAdoptionLease(spawner.getHandle())
+    expect(adapter.getDaemonIdentity()?.launchNonce).not.toBe(identity.launchNonce)
+    await shutdownDaemon()
+    expect(await readDaemonProviderLifecycle()).toMatchObject({ kind: 'never-installed' })
+  }, 30000)
 })

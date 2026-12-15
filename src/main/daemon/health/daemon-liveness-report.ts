@@ -8,6 +8,7 @@ import {
 import type { ParsedDaemonPid } from '../endpoint/identity/daemon-pid-file-parse'
 import {
   getDaemonEndpointFacts,
+  readDaemonProviderLifecycle,
   readDaemonPidRecord
 } from '../providers/lifecycle/daemon-provider-state'
 import {
@@ -24,6 +25,7 @@ export type TerminalDaemonLivenessReport = {
 }
 
 export type DaemonLivenessDependencies = {
+  readLifecycle?: typeof readDaemonProviderLifecycle
   endpoint: () => { socketPath: string; tokenPath: string } | null
   checkHealth: (socketPath: string, tokenPath: string) => Promise<DaemonHealthCheck>
   readRecord: () => ParsedDaemonPid | null
@@ -41,7 +43,25 @@ const LIVE_DETAIL: Record<DaemonHealthCheck['verdict'], string> = {
 export async function readTerminalDaemonLiveness(
   deps: DaemonLivenessDependencies = defaultDependencies
 ): Promise<TerminalDaemonLivenessReport> {
-  const endpoint = deps.endpoint()
+  const view = await deps.readLifecycle?.()
+  const unknown: TerminalDaemonLivenessReport = {
+    verdict: 'unverifiable',
+    pid: null,
+    detail: 'the terminal daemon could not be verified',
+    processCeiling: null
+  }
+  if (view?.kind === 'uncertainty' || (view && !view.isCurrent())) {
+    return unknown
+  }
+  if (view?.kind === 'exited') {
+    return {
+      verdict: 'exited',
+      pid: view.pid,
+      detail: `pid ${view.pid} is gone; Orca starts a new daemon with the next terminal`,
+      processCeiling: null
+    }
+  }
+  const endpoint = view?.kind === 'never-installed' ? null : deps.endpoint()
   if (!endpoint) {
     return {
       verdict: 'unverifiable',
@@ -51,6 +71,9 @@ export async function readTerminalDaemonLiveness(
     }
   }
   const health = await deps.checkHealth(endpoint.socketPath, endpoint.tokenPath)
+  if (view && !view.isCurrent()) {
+    return unknown
+  }
   const record = deps.readRecord()
   const pid = record?.pid ?? null
   if (health.verdict !== 'unreachable') {
@@ -70,6 +93,9 @@ export async function readTerminalDaemonLiveness(
     }
   }
   const processState = await deps.inspectPid(record)
+  if (view && !view.isCurrent()) {
+    return unknown
+  }
   return processState === 'exited'
     ? {
         verdict: 'exited',
@@ -105,6 +131,7 @@ export async function inspectDaemonRecordProcess(
 }
 
 const defaultDependencies: DaemonLivenessDependencies = {
+  readLifecycle: readDaemonProviderLifecycle,
   endpoint: getDaemonEndpointFacts,
   checkHealth: checkDaemonHealthWithCoverage,
   readRecord: readDaemonPidRecord,

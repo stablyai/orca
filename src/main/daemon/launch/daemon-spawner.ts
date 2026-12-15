@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
@@ -41,6 +42,7 @@ export type DaemonProcessHandle = {
   /** Fresh terminals stay off this daemon until a new incarnation replaces it. */
   quarantine?: 'host-image-severed'
   adopted?: true
+  authenticatedIdentity?: DaemonEndpointIdentity
   releaseAdoptionLease?: () => void
   shutdown(): Promise<void>
 }

@@ -35,15 +35,16 @@ export async function holdDaemonAdoptionLease(
 ): Promise<DaemonProcessHandle> {
   const { socketPath, tokenPath, pidPath, connectedClient, expectedIdentity } = options
   const client = connectedClient ?? new DaemonClient({ socketPath, tokenPath })
+  let authenticatedIdentity: DaemonEndpointIdentity | null = null
   try {
     await client.ensureConnected()
+    authenticatedIdentity = readDaemonEndpointIdentity(client)
     if (expectedIdentity) {
-      const actualIdentity = readDaemonEndpointIdentity(client)
       if (
-        !actualIdentity ||
-        actualIdentity.pid !== expectedIdentity.pid ||
-        actualIdentity.startedAtMs !== expectedIdentity.startedAtMs ||
-        actualIdentity.launchNonce !== expectedIdentity.launchNonce
+        !authenticatedIdentity ||
+        authenticatedIdentity.pid !== expectedIdentity.pid ||
+        authenticatedIdentity.startedAtMs !== expectedIdentity.startedAtMs ||
+        authenticatedIdentity.launchNonce !== expectedIdentity.launchNonce
       ) {
         throw new DaemonEndpointOwnershipError('Daemon endpoint ownership changed during startup')
       }
@@ -52,6 +53,9 @@ export async function holdDaemonAdoptionLease(
   } catch (error) {
     client.disconnect()
     throw error
+  }
+  if (authenticatedIdentity) {
+    handle.authenticatedIdentity = { ...authenticatedIdentity }
   }
   handle.releaseAdoptionLease = () => client.disconnect()
   return handle

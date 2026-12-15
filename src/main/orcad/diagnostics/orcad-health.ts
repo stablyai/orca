@@ -8,6 +8,7 @@ import { ptySpawnHealthPlatformCoverage } from '../../daemon/health/daemon-healt
 import {
   daemonOwnsFreshPersistentPtys,
   getDaemonEndpointFacts,
+  readDaemonProviderLifecycle,
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { OrcadProfileStateAuthoritySelection } from '../profile-state/orcad-profile-state-telemetry'
@@ -59,10 +60,10 @@ export function computeOrcadBuildHash(entryPath = process.argv[1]): string {
 
 /** Probe through the socket: responsive RPC alone cannot prove the daemon can create terminals. */
 async function runTerminalDaemonSelfTest(
+  facts: ReturnType<typeof getDaemonEndpointFacts>,
   now: () => number = () => Date.now()
 ): Promise<PtySelfTest> {
   const startedAt = now()
-  const facts = getDaemonEndpointFacts()
   if (!facts) {
     return {
       ok: false,
@@ -80,18 +81,20 @@ async function runTerminalDaemonSelfTest(
 }
 
 export async function collectTerminalDaemonHealth(): Promise<TerminalDaemonHealth> {
-  const facts = getDaemonEndpointFacts()
-  const selfTest = await runTerminalDaemonSelfTest()
-  if (!facts) {
+  const view = await readDaemonProviderLifecycle()
+  const facts = view.kind === 'installed' ? getDaemonEndpointFacts() : null
+  const selfTest = await runTerminalDaemonSelfTest(facts)
+  if (!facts || view.kind === 'uncertainty' || !view.isCurrent()) {
+    const absent = (view.kind === 'never-installed' || view.kind === 'exited') && view.isCurrent()
     return {
-      state: 'absent',
+      state: absent ? 'absent' : 'degraded',
       ownsFreshSessions: false,
       pid: null,
       buildVersion: null,
       entryPath: null,
       protocolVersion: null,
       cgroupUnit: null,
-      selfTest
+      selfTest: absent ? selfTest : { ...selfTest, ok: false, verdict: 'unreachable' }
     }
   }
   const record = readDaemonPidRecord()

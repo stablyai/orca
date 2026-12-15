@@ -1,3 +1,5 @@
+import { observeDaemonProvider, type DaemonExitState } from './daemon-provider-presence'
+import { tracksProviderRelayOwnership } from '../../../provider-relay/provider-relay-ownership'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
@@ -6,7 +8,7 @@ import {
 } from '../../../memory/local-daemon-pid'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
 import {
   getDaemonRuntimeDir as getRuntimeDir,
@@ -40,6 +42,12 @@ import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-s
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
+
+const exitState: DaemonExitState = { entry: null, revision: 0 }
+
+export function readDaemonProviderLifecycle(options?: { deadlineMs: number; signal: AbortSignal }) {
+  return observeDaemonProvider(exitState, getDaemonProvider, getDaemonSpawner, options)
+}
 
 export function installDaemonProvider(
   newSpawner: DaemonSpawner | null,
@@ -119,6 +127,8 @@ export async function getCurrentDaemonMacTccAttributionHealth(): Promise<MacDaem
 
 // Keep module state and the quit-time provider reference in sync.
 export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
+  exitState.entry = null
+  exitState.revision++
   adapter = newAdapter
   setLocalPtyProvider(newAdapter)
 }
@@ -126,6 +136,8 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 // Preserve warm sessions and unclean history so crashes while Orca is closed remain recoverable.
 export async function disconnectDaemon(): Promise<void> {
   await adapter?.disconnectOnly()
+  exitState.entry = null
+  exitState.revision++
   adapter = null
   await shutdownLazyRelayClient()
 }
@@ -138,6 +150,8 @@ export async function shutdownDaemon(): Promise<void> {
   } catch {
     primaryRuntimeDir = null
   }
+  exitState.entry = null
+  exitState.revision++
   adapter?.dispose()
   adapter = null
   await spawner?.shutdown()
@@ -147,41 +161,58 @@ export async function shutdownDaemon(): Promise<void> {
 
 /** Returns null unless every daemon generation answered; with `ptyIds`, asks about those terminals alone. */
 export async function listLiveDaemonPtyIds(ptyIds?: readonly string[]): Promise<string[] | null> {
+  const view = await readDaemonProviderLifecycle()
+  if (view.kind !== 'installed') {
+    return null
+  }
   const opts = ptyIds ? { ptyIds, targetOwnerOnly: true } : undefined
-  return adapter
-    ? listEveryDaemonGeneration(adapter, async (a) =>
-        (await a.listProcesses(opts)).map((p) => p.id)
-      )
-    : null
+  const isPlainManaged = tracksProviderRelayOwnership() && view.provider instanceof DaemonPtyAdapter
+  const result = await listEveryDaemonGeneration(view.provider, async (a) =>
+    (
+      await (isPlainManaged
+        ? a.listProcesses({ ...opts, withoutRespawn: true })
+        : a.listProcesses(opts))
+    ).map((p) => p.id)
+  )
+  return result !== null && view.isCurrent() ? result : null
 }
 
 /** Returns null unless every daemon generation supplied an authoritative session inventory. */
-export async function listLiveDaemonSessions(): Promise<SessionInfo[] | null> {
-  const sessions = await listLiveDaemonSessionsWithProtocol()
+export async function listLiveDaemonSessions(
+  view?: Awaited<ReturnType<typeof readDaemonProviderLifecycle>>
+): Promise<SessionInfo[] | null> {
+  const sessions = await listLiveDaemonSessionsWithProtocol(view)
   return sessions?.map(({ protocolVersion: _protocolVersion, ...session }) => session) ?? null
 }
 
 /** Live sessions plus chat relays across every daemon generation; null when one cannot answer. */
 export async function countLiveDaemonSessionsAndRelays(): Promise<number | null> {
-  const counts = adapter
-    ? await listEveryDaemonGeneration(adapter, async (a) => {
-        const { sessions, liveRelays } = await a.listSessionsAndRelays()
-        return [sessions.length + liveRelays]
-      })
-    : null
-  return counts?.reduce((sum, count) => sum + count, 0) ?? null
+  const view = await readDaemonProviderLifecycle()
+  if (view.kind !== 'installed') {
+    return null
+  }
+  const counts = await listEveryDaemonGeneration(view.provider, async (a) => {
+    const { sessions, liveRelays } = await a.listSessionsAndRelays()
+    return [sessions.length + liveRelays]
+  })
+  return counts !== null && view.isCurrent() ? counts.reduce((sum, count) => sum + count, 0) : null
 }
 
 /** Like listLiveDaemonSessions, with the protocol of the daemon generation owning each session. */
-export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
-  return adapter
-    ? listEveryDaemonGeneration(adapter, async (a) =>
-        (await a.listSessions()).map((session) => ({
-          ...session,
-          protocolVersion: a.protocolVersion
-        }))
-      )
-    : null
+export async function listLiveDaemonSessionsWithProtocol(
+  observed?: Awaited<ReturnType<typeof readDaemonProviderLifecycle>>
+): Promise<DaemonSessionInfo[] | null> {
+  const view = observed ?? (await readDaemonProviderLifecycle())
+  if (view.kind !== 'installed') {
+    return null
+  }
+  const result = await listEveryDaemonGeneration(view.provider, async (a) =>
+    (await a.listSessions()).map((session) => ({
+      ...session,
+      protocolVersion: a.protocolVersion
+    }))
+  )
+  return result !== null && view.isCurrent() ? result : null
 }
 
 /** Terminals the degraded provider ran in-process; none outside degraded mode. */

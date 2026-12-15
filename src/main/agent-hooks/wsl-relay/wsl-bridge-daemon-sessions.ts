@@ -4,8 +4,8 @@
  * this app run has noted it, and orchestration, automations or mobile may wake its agent.
  */
 import {
-  getDaemonProvider,
-  listLiveDaemonSessions
+  listLiveDaemonSessions,
+  readDaemonProviderLifecycle
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -43,9 +43,13 @@ export function daemonBridgeSessionVerdict(
 export async function readDaemonBridgeSessions(
   distro: string
 ): Promise<DaemonBridgeSessionVerdict> {
-  // No daemon: local terminals run in this process, and presence already counts them all.
-  if (!getDaemonProvider()) {
-    return 'none'
+  const view = await readDaemonProviderLifecycle()
+  if (view.kind === 'never-installed' || view.kind === 'exited') {
+    return view.isCurrent() ? 'none' : 'unverifiable'
   }
-  return daemonBridgeSessionVerdict(await listLiveDaemonSessions().catch(() => null), distro)
+  if (view.kind === 'uncertainty') {
+    return 'unverifiable'
+  }
+  const sessions = await listLiveDaemonSessions(view).catch(() => null)
+  return view.isCurrent() ? daemonBridgeSessionVerdict(sessions, distro) : 'unverifiable'
 }
