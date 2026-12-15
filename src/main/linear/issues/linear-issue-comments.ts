@@ -286,7 +286,8 @@ export async function getIssueComments(
       throw error
     }
     console.warn('[linear] getIssueComments failed:', error)
-    return []
+    // Why: an empty list would read as an issue without comments.
+    throw error
   } finally {
     release()
   }
