@@ -155,7 +155,12 @@ export async function resolveRuntimeAiVaultSessionTitles(
     userDataPath,
     environmentId,
     'aiVault.resolveSessionTitles',
-    { requests: args.requests }
+    { requests: args.requests },
+    undefined,
+    undefined,
+    undefined,
+    // Tab titles sync on their own: a poll, never a use or wake of an idle host.
+    { background: true }
   )
   if (response.ok !== true) {
     return { titles: [] }

@@ -132,13 +132,14 @@ async function listAiVaultSessions(
   })
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
+  const poll = args?.background === true || undefined
   // Why: every renderer request carries its own cancellation signal, so
   // coalescing has to survive them — the coordinator hands all same-key callers
   // one scan and only aborts it once every one of them has cancelled.
   return scanCoordinator
     .run({
       // A person's list never joins an automatic refresh's scan, which an idle host refuses.
-      key: JSON.stringify([key, depth, afterFingerprint, dependency.key, !!args?.background]),
+      key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key, poll }),
       force: args?.force,
       signal: options.signal,
       start: (scanSignal) => {

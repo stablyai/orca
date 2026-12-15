@@ -86,7 +86,8 @@ const { configureRuntimeAiVaultSessionDelete } = await import('./ai-vault-delete
 const {
   scanRuntimeAiVaultSessions,
   prepareRuntimeAiVaultSessionResume,
-  deleteRuntimeAiVaultSession
+  deleteRuntimeAiVaultSession,
+  resolveRuntimeAiVaultSessionTitles
 } = await import('../../ai-vault/runtime-hosts/runtime-session-scanner')
 const { noteRelayedWslHostsListed, clearRelayedWslHostIdleMarksForTests } =
   await import('../runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
@@ -209,6 +210,14 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
     expect(listed().map(({ send }) => send.idlePassive === true)).toEqual([true, false])
   })
 
+  it('never joins a conditional list (no fingerprint yet) to an unconditional one', async () => {
+    await Promise.all([list({ afterFingerprint: null }), list()])
+    expect(listed().map(({ params }) => params)).toEqual([
+      expect.objectContaining({ afterFingerprint: null }),
+      expect.not.objectContaining({ afterFingerprint: null })
+    ])
+  })
+
   it('never wakes a host its machine listed idle, even on a person’s list', async () => {
     noteRelayedWslHostsListed('windows', [idleHost])
     await list({ force: true })
@@ -217,7 +226,7 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
     ])
   })
 
-  it('rescans the host once its machine’s socket reconnects', async () => {
+  it('rescans the host once its machine’s control connection is re-created', async () => {
     await list()
     await list()
     // A second list inside the cache's lifetime is served from it.
@@ -238,6 +247,19 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
     ])
     expect(windowsScans).toHaveLength(1)
     expect(listed()).toHaveLength(1)
+  })
+
+  it('syncs tab titles from the host as a poll, even with no idle mark cached', async () => {
+    await resolveRuntimeAiVaultSessionTitles('/data', environmentId, {
+      requests: [{ agent: 'codex', sessionId: 's1' }]
+    })
+    expect(relayed).toEqual([
+      expect.objectContaining({
+        method: 'aiVault.resolveSessionTitles',
+        envelope: { executionHost: 'runtime:wsl%3Aubuntu' },
+        send: expect.objectContaining({ idlePassive: true })
+      })
+    ])
   })
 
   it('is refused before sending when the machine can’t relay', async () => {

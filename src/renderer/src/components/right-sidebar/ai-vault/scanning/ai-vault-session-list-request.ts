@@ -24,8 +24,8 @@ export type AiVaultSessionListRequest = {
   sessionLimit: AiVaultSessionLimit
 }
 
-/** `background`: an automatic refresh nobody asked for (focus, a new session); it never wakes a host. */
-type AiVaultSessionListOptions = { force?: boolean; background?: boolean; requestToken: string }
+/** `poll`: a list nobody asked for (focus, a new session, navigation); it never wakes a host. */
+type AiVaultSessionListOptions = { force?: boolean; poll?: boolean; requestToken: string }
 
 export function aiVaultSessionListArgs(
   request: AiVaultSessionListRequest,
@@ -39,7 +39,7 @@ export function aiVaultSessionListArgs(
     ...(request.scopeOnly === true ? { scopeOnly: true } : {}),
     executionHostScope: request.executionHostScope,
     force: options.force,
-    ...(options.background === true ? { background: true } : {}),
+    ...(options.poll === true ? { background: true } : {}),
     requestToken: options.requestToken
   }
 }
