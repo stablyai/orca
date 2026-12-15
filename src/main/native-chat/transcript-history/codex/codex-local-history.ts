@@ -52,6 +52,7 @@ export async function readCodexLocalHistory(input: {
   maxBytes?: number
   maxRecords?: number
   strictLines?: boolean
+  onParent?: () => void
   visitRecord?: (record: CodexHistoryRecord) => void
   visit: (line: string, fallbackId: string, selected: boolean, recordId?: string) => void
 }): Promise<number> {
@@ -91,7 +92,7 @@ export async function readCodexLocalHistory(input: {
           break
         }
       }
-      if (buffered && remaining !== undefined) {
+      if (buffered && remaining !== undefined && raw.byteLength > 0) {
         if (++records > (maxRecords ?? Infinity)) {
           throw new Error(CODEX_LOCAL_HISTORY_MAX_RECORDS_ERROR)
         }
@@ -134,6 +135,7 @@ export async function readCodexLocalHistory(input: {
     ) {
       throw new Error(CODEX_ROLLOUT_MAX_BYTES_ERROR)
     }
+    input.onParent?.()
     path = await sources.resolve(base.thread_id)
     end = base
   }

@@ -55,6 +55,7 @@ type ReadInput = {
   assertCurrent?: () => void
   maxBytes: number
   maxRecords: number
+  onParent?: () => void
   onDecline: () => void
 }
 export async function readCodexAtRestRolloutTurns(input: ReadInput) {

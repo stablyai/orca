@@ -176,6 +176,7 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
           return
         }
         let sourceChanged = false,
+          hasParent = false,
           declined = false
         const outcome = await catchUp.runHistoryCatchUp({
           agentName: 'Codex',
@@ -212,6 +213,7 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
               assertCurrent,
               maxBytes,
               maxRecords,
+              onParent: () => (hasParent = true),
               onDecline: () => (declined = true)
             })
             check()
@@ -259,7 +261,12 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
           const boundary = boundaryOf(journal.cursor())
           cache.commitClean(token, { proof, boundary, offset: proof.size, ...ctx })
         } else if (declined && !sourceChanged && !signal.aborted) {
-          cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
+          // The child's stamp cannot prove an inherited prefix is still invalid.
+          if (hasParent) {
+            cache.recordMissing(token, ctx)
+          } else {
+            cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
+          }
         }
       } finally {
         token.finish()
