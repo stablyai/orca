@@ -964,6 +964,7 @@
     "google.drive.read",
     "google.drive.reply",
     "google.drive.resolve",
+    "google.drive.revisions",
     "google.drive.search",
     "google.drive.share",
     "google.drive.upload",

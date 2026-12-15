@@ -29,5 +29,20 @@ export const GOOGLE_DRIVE_COLLABORATION_COMMAND_SPECS: CommandSpec[] = [
       'Records a resolution in the thread; it does not delete the discussion.'
     ],
     examples: ['orca drive resolve 1AbC…xyz AAABBB']
+  },
+  {
+    path: ['drive', 'revisions'],
+    summary: 'List the revision history available for a Drive file',
+    usage:
+      'orca drive revisions <file> [--limit <n>] [--page <token>] [--account <email>] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'account', 'ref', 'limit', 'page'],
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      'Use a file id or its Google link. Lists 20 revisions by default (--limit up to 100); follow the next-page command to continue.',
+      'Includes revision ids, modification times, authors, and binary file names and byte sizes when Google supplies them.',
+      'Google may omit older Docs, Sheets and Slides revisions from the API; this is not necessarily the full history shown in their editors.'
+    ],
+    examples: ['orca drive revisions 1AbC…xyz --limit 50']
   }
 ]

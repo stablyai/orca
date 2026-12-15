@@ -13,7 +13,8 @@ vi.mock('node:os', async (actual) => ({
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
 const { openComments } = await import('./google-docs-comments')
-const { replyToDriveComment, resolveDriveComment } = await import('./google-drive-collaboration')
+const { listDriveRevisions, replyToDriveComment, resolveDriveComment } =
+  await import('./google-drive-collaboration')
 
 const NOW = 1_800_000_000_000
 const EMAIL = 'writer@example.com'
@@ -127,5 +128,85 @@ it('resolves through a reply action and retains caller attribution', async () =>
     commentId: 'AAA+BBB',
     replyId: 'resolution-8',
     done: 'Resolved'
+  })
+})
+
+it('round-trips an empty revision page cursor, resource key and full-precision byte sizes', async () => {
+  const requests: unknown[] = []
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      const page = url.searchParams.get('pageToken')
+      requests.push({
+        method: init?.method,
+        path: url.pathname,
+        page,
+        pageSize: url.searchParams.get('pageSize'),
+        resourceKey: new Headers(init?.headers).get('x-goog-drive-resource-keys')
+      })
+      return Response.json(
+        page === 'next+/== cursor'
+          ? {
+              revisions: [
+                {
+                  id: '008',
+                  mimeType: 'application/octet-stream',
+                  modifiedTime: '2026-12-01T00:00:00Z',
+                  originalFilename: 'Archive – 完成.bin',
+                  size: '9007199254740993',
+                  lastModifyingUser: { displayName: 'Sam' },
+                  keepForever: false
+                },
+                { id: '009' }
+              ]
+            }
+          : { nextPageToken: 'next+/== cursor' }
+      )
+    }
+  })
+  const first = await listDriveRevisions(api, {
+    ref: `https://drive.google.com/file/d/${ID}/view?resourcekey=${KEY}`,
+    limit: 2
+  })
+  expect(first.revisions).toEqual([])
+  expect(first.nextPageToken).toBe('next+/== cursor')
+  const next = await listDriveRevisions(api, {
+    ref: first.ref,
+    pageToken: first.nextPageToken,
+    limit: 2
+  })
+  expect(requests).toEqual([
+    {
+      method: 'GET',
+      path: '/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz/revisions',
+      page: null,
+      pageSize: '2',
+      resourceKey: '1AbCdEfGhIjKlMnOpQrStUvWxYz/0-AbC_dEf-123'
+    },
+    {
+      method: 'GET',
+      path: '/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz/revisions',
+      page: 'next+/== cursor',
+      pageSize: '2',
+      resourceKey: '1AbCdEfGhIjKlMnOpQrStUvWxYz/0-AbC_dEf-123'
+    }
+  ])
+  expect(next).toEqual({
+    account: EMAIL,
+    fileId: ID,
+    ref: `https://drive.google.com/file/d/${ID}/view?resourcekey=${KEY}`,
+    revisions: [
+      {
+        id: '008',
+        mimeType: 'application/octet-stream',
+        modifiedAt: 1_796_083_200_000,
+        originalFilename: 'Archive – 完成.bin',
+        size: '9007199254740993',
+        modifiedBy: 'Sam',
+        keepForever: false
+      },
+      { id: '009' }
+    ]
   })
 })

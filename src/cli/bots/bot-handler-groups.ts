@@ -116,7 +116,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'google-drive-collaboration',
-    keys: ['drive reply', 'drive resolve'],
+    keys: ['drive reply', 'drive resolve', 'drive revisions'],
     load: async () =>
       (await import('../google/google-drive-collaboration.js')).GOOGLE_DRIVE_COLLABORATION_HANDLERS
   },

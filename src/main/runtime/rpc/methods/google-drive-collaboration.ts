@@ -1,10 +1,12 @@
 import {
+  listDriveRevisions,
   replyToDriveComment,
   resolveDriveComment
 } from '../../../google/google-drive-collaboration'
 import {
   DriveReplyParams,
-  DriveResolveParams
+  DriveResolveParams,
+  DriveRevisionsParams
 } from '../../../../shared/rpc-contract/google-drive-collaboration-params'
 import { defineMethod } from '../core'
 import { attributedGoogleText, googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
@@ -31,5 +33,13 @@ export const GOOGLE_DRIVE_COLLABORATION_METHODS = [
         ...params,
         askedBy: await googleWriteAskedBy(params, context)
       })
+  }),
+  defineMethod({
+    name: 'google.drive.revisions',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DriveRevisionsParams,
+    handler: async (params, context) =>
+      listDriveRevisions(await googleApiForCaller(params, context), params)
   })
 ] as const

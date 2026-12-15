@@ -19,3 +19,12 @@ export const DriveResolveParams = lazyZodSchema(() =>
     commentId: z.string().trim().min(1).max(2_048)
   })
 )
+
+export const DriveRevisionsParams = lazyZodSchema(() =>
+  z.object({
+    ...GoogleCallParams,
+    ref: GoogleRef,
+    pageToken: z.string().min(1).max(2_048).optional(),
+    limit: z.number().int().min(1).max(100).optional()
+  })
+)
