@@ -1,0 +1,94 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import type * as os from 'node:os'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+const home = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (actual) => ({
+  ...(await actual<typeof os>()),
+  homedir: () => home.dir
+}))
+
+const { saveGoogleAccount } = await import('./google-credential-store')
+const { googleApi } = await import('./google-api-client')
+const { openComments } = await import('./google-docs-comments')
+const { replyToDriveComment } = await import('./google-drive-collaboration')
+
+const NOW = 1_800_000_000_000
+const EMAIL = 'writer@example.com'
+const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz'
+const KEY = '0-AbC_dEf-123'
+
+beforeEach(async () => {
+  home.dir = mkdtempSync(join(tmpdir(), 'google-drive-collaboration-'))
+  await saveGoogleAccount({
+    email: EMAIL,
+    client: { clientId: 'id', clientSecret: 'secret' },
+    refreshToken: 'refresh',
+    accessToken: 'access',
+    expiresAt: NOW + 3_600_000,
+    grantedScopes: [],
+    status: 'connected',
+    services: [],
+    connectedAt: NOW
+  })
+})
+
+afterEach(() => rmSync(home.dir, { recursive: true, force: true }))
+
+// The wire contract matters: replying must preserve the thread id, Unicode content and resource key.
+it('reads a comment id and posts a JSON reply to that exact thread', async () => {
+  let posted: unknown
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      if (init?.method === 'GET' && url.pathname.endsWith('/comments')) {
+        return Response.json({
+          comments: [
+            {
+              ...(url.searchParams.get('fields')?.includes('comments(id,')
+                ? { id: 'AAA+BBB' }
+                : {}),
+              content: 'Please update the chart.',
+              author: { displayName: 'Reviewer' }
+            }
+          ]
+        })
+      }
+      const headers = new Headers(init?.headers)
+      posted = {
+        method: init?.method,
+        path: url.pathname,
+        fields: url.searchParams.get('fields'),
+        contentType: headers.get('content-type'),
+        resourceKey: headers.get('x-goog-drive-resource-keys'),
+        body: JSON.parse(String(init?.body))
+      }
+      return Response.json({ id: 'reply-7' })
+    }
+  })
+  const { comments } = await openComments(api, ID)
+  expect(comments[0]?.id).toBe('AAA+BBB')
+  const result = await replyToDriveComment(api, {
+    ref: `https://docs.google.com/document/d/${ID}/edit?resourcekey=${KEY}`,
+    commentId: comments[0]?.id ?? '',
+    text: 'Updated “Q4” — 完成.\nThe chart is ready.'
+  })
+  expect(posted).toEqual({
+    method: 'POST',
+    path: '/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz/comments/AAA%2BBBB/replies',
+    fields: 'id',
+    contentType: 'application/json',
+    resourceKey: '1AbCdEfGhIjKlMnOpQrStUvWxYz/0-AbC_dEf-123',
+    body: { content: 'Updated “Q4” — 完成.\nThe chart is ready.' }
+  })
+  expect(result).toEqual({
+    account: EMAIL,
+    fileId: ID,
+    commentId: 'AAA+BBB',
+    replyId: 'reply-7',
+    done: 'Replied'
+  })
+})

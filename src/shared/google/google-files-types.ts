@@ -47,6 +47,7 @@ export type DriveWriteView = {
 }
 
 export type DocsComment = {
+  id?: string
   author: string
   text: string
   /** The doc text the comment is on, when it is anchored. */

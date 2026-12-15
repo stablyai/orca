@@ -117,6 +117,7 @@ function commentBlock(comment: DocsComment, index: number): string {
   return untrustedContent(
     `comment ${index + 1}`,
     [
+      ...(comment.id ? [`Comment id: ${comment.id}`] : []),
       `By: ${comment.author}`,
       ...(comment.quote ? [`On: "${comment.quote}"`] : []),
       '',

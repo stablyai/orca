@@ -17,6 +17,7 @@ const CommentsSchema = lazyZodSchema(() =>
     comments: z
       .array(
         z.object({
+          id: z.string().optional(),
           content: z.string().default(''),
           resolved: z.boolean().optional(),
           deleted: z.boolean().optional(),
@@ -47,7 +48,7 @@ export async function openComments(
   const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}/comments`))
   url.searchParams.set(
     'fields',
-    'nextPageToken,comments(content,resolved,deleted,author(displayName),quotedFileContent(value),replies(content,deleted,author(displayName)))'
+    'nextPageToken,comments(id,content,resolved,deleted,author(displayName),quotedFileContent(value),replies(content,deleted,author(displayName)))'
   )
   url.searchParams.set('pageSize', '100')
   const comments: DocsComment[] = []
@@ -66,6 +67,7 @@ export async function openComments(
       ...answer.comments
         .filter((comment) => !comment.resolved && !comment.deleted)
         .map((comment) => ({
+          ...(comment.id ? { id: comment.id } : {}),
           author: ellipsizeCodeUnits(comment.author?.displayName ?? 'someone', 80),
           text: ellipsizeCodeUnits(comment.content, 500),
           ...(comment.quotedFileContent?.value
