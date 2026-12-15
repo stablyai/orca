@@ -361,7 +361,8 @@ export function AccountsPane({
     managedDataShown ? (
       <ManagedDataAccountsSection key="opencode" provider="opencode" target={accountOwner} />
     ) : null,
-    matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
+    // OpenCode Go credentials and cookie/workspace settings are desktop-local only.
+    localSection(getAccountsOpencodeSearchEntries(), renderOpenCodeAccountsSection(model, t)),
     managedDataShown ? (
       <ManagedDataAccountsSection key="devin" provider="devin" target={accountOwner} />
     ) : null,

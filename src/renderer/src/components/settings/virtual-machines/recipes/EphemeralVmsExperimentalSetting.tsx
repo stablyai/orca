@@ -5,15 +5,18 @@ import { EphemeralVmsPane } from './EphemeralVmsPane'
 import { getExperimentalSearchEntry } from '../../advanced/experimental-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 
 type EphemeralVmsExperimentalSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 export function EphemeralVmsExperimentalSetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: EphemeralVmsExperimentalSettingProps): React.JSX.Element {
   const t = useTranslate()
   const entry = getExperimentalSearchEntry().ephemeralVms
@@ -46,7 +49,7 @@ export function EphemeralVmsExperimentalSetting({
           onCheckedChange={() => updateSettings({ experimentalEphemeralVms: !enabled })}
         />
       </div>
-      {enabled ? <EphemeralVmsPane /> : null}
+      {enabled ? <EphemeralVmsPane hostScope={hostScope} /> : null}
     </SearchableSetting>
   )
 }

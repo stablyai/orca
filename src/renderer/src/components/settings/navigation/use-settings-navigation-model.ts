@@ -63,21 +63,32 @@ export function useSettingsNavigationModel(
   const baseNavSections = useSettingsNavigationMetadata(
     model.settingsHostScope.target,
     true,
-    model.optInOnlyExperimentRows
+    model.optInOnlyExperimentRows,
+    model.linearConnected || model.activeSectionId === 'linear',
+    model.settingsHostScope.available
   )
-  const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
-    model.orchestrationSkill
+  const {
+    installed: orchestrationSkillInstalled,
+    loading: orchestrationSkillLoading,
+    installedUnverifiable: orchestrationSkillUnverifiable
+  } = model.orchestrationSkill
   const {
     installed: linearSkillInstalled,
     loading: linearSkillLoading,
+    installedUnverifiable: linearSkillUnverifiable,
     skills: linearSkills
   } = model.linearSkill
-  const { installed: computerUseSkillInstalled, loading: computerUseSkillLoading } =
-    model.computerUseSkill
+  const {
+    installed: computerUseSkillInstalled,
+    loading: computerUseSkillLoading,
+    installedUnverifiable: computerUseSkillUnverifiable
+  } = model.computerUseSkill
+  const hostScopeAvailable = model.settingsHostScope.available
   const capabilityInstallStatusBySectionId = useMemo(() => {
     const applicableSkillPlan = model.skillFreshnessApplies ? model.skillPlan : null
-    const next = new Map<string, SettingsNavInstallStatus>([
-      [
+    const next = new Map<string, SettingsNavInstallStatus>()
+    if (hostScopeAvailable && !orchestrationSkillUnverifiable) {
+      next.set(
         'orchestration',
         getAgentSkillNavInstallStatus({
           name: ORCHESTRATION_SKILL_NAME,
@@ -85,9 +96,9 @@ export function useSettingsNavigationModel(
           loading: orchestrationSkillLoading,
           plan: applicableSkillPlan
         })
-      ]
-    ])
-    if (model.linearConnected) {
+      )
+    }
+    if (hostScopeAvailable && model.linearConnected && !linearSkillUnverifiable) {
       next.set(
         'linear',
         getLinearAgentSkillNavInstallStatus({
@@ -99,15 +110,17 @@ export function useSettingsNavigationModel(
       )
     }
     if (model.showDesktopOnlySettings) {
-      next.set(
-        'computer-use',
-        getAgentSkillNavInstallStatus({
-          name: COMPUTER_USE_SKILL_NAME,
-          installed: computerUseSkillInstalled,
-          loading: computerUseSkillLoading,
-          plan: applicableSkillPlan
-        })
-      )
+      if (hostScopeAvailable && !computerUseSkillUnverifiable) {
+        next.set(
+          'computer-use',
+          getAgentSkillNavInstallStatus({
+            name: COMPUTER_USE_SKILL_NAME,
+            installed: computerUseSkillInstalled,
+            loading: computerUseSkillLoading,
+            plan: applicableSkillPlan
+          })
+        )
+      }
       if (model.settings) {
         next.set(
           'voice',
@@ -123,8 +136,11 @@ export function useSettingsNavigationModel(
   }, [
     computerUseSkillInstalled,
     computerUseSkillLoading,
+    computerUseSkillUnverifiable,
+    hostScopeAvailable,
     linearSkillInstalled,
     linearSkillLoading,
+    linearSkillUnverifiable,
     linearSkills,
     model.linearConnected,
     model.modelStates,
@@ -134,7 +150,8 @@ export function useSettingsNavigationModel(
     model.skillPlan,
     model.voiceModelStatesLoading,
     orchestrationSkillInstalled,
-    orchestrationSkillLoading
+    orchestrationSkillLoading,
+    orchestrationSkillUnverifiable
   ])
   const navSections = useMemo(
     () =>

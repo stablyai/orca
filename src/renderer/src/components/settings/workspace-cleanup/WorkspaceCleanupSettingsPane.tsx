@@ -42,11 +42,11 @@ export function WorkspaceCleanupSettingsPane({
   const owner = hostScope.target
   const query = useAppStateValue((state) => state.settingsSearchQuery)
   const { hostRules, readLatest, reload, update } = useWorkspaceCleanupHostRules(
-    owner,
+    hostScope.available ? owner : null,
     settings,
     updateSettings
   )
-  const rules = hostRules.state === 'ready' ? hostRules.rules : null
+  const rules = hostScope.available && hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
   const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
     useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)

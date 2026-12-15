@@ -49,7 +49,7 @@ function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
   const query = useAppStateValue((state) => state.settingsSearchQuery)
   const diskUsage = useOrcaChatHistoryDiskUsage(
     props.hostScope.target,
-    matchesSettingsSearch(query, search)
+    props.hostScope.available && matchesSettingsSearch(query, search)
   )
   const historySize = diskUsage && diskUsage.bytes > 0 ? formatBytes(diskUsage.bytes) : null
   return (
@@ -108,7 +108,7 @@ function DeleteCliHistorySwitch(props: HistorySettingProps): React.JSX.Element {
   // The row stays mounted while search hides it, so the size is read only when it can be seen.
   const diskUsage = useCodexHistoryDiskUsage(
     props.hostScope.target,
-    matchesSettingsSearch(query, search)
+    props.hostScope.available && matchesSettingsSearch(query, search)
   )
   const historySize = diskUsage && diskUsage.rollouts > 0 ? formatBytes(diskUsage.bytes) : null
   return (
@@ -230,6 +230,7 @@ function HistoryDeletionSwitch({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey,
     localSettings: settings,
     // The throwing variant, so a failed local save shows the toast instead of only logging.

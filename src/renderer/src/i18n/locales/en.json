@@ -1130,7 +1130,12 @@
         "cliDescription": "New agents will launch as CLI by default.",
         "turnOn": "Turn on",
         "turnOff": "Turn off",
-        "toggle": "Use Chat UI by default"
+        "toggle": "Use Chat UI by default",
+        "checking": "Checking Chat UI…",
+        "title": "Chat UI",
+        "unavailable": "Chat UI status unavailable",
+        "checkingHost": "Checking the default agent surface on {{host}}…",
+        "unavailableHost": "Couldn't read the default agent surface on {{host}}."
       }
     },
     "terminal": {
@@ -4811,7 +4816,8 @@
         }
       },
       "skills": {
-        "scanInstalledFailed": "Could not scan installed skills."
+        "scanInstalledFailed": "Could not scan installed skills.",
+        "hostDisconnected": "Could not reach the selected host to check installed skills."
       }
     },
     "components": {

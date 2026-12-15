@@ -9,19 +9,16 @@ import {
 } from 'lucide-react'
 
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import { NO_PICKED_HOST } from '@/components/integrations/task-trackers/integration-card-connection'
+import { useScopedLinearConnection } from '@/components/integrations/task-trackers/linear-integration-card'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
-import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { normalizeVisibleTaskProviders } from '../../../../../../shared/work-items/task-providers'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
+import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { LinearAgentSkillGuide } from './LinearAgentSkillGuide'
 import { LinearAgentSkillNotes } from './LinearAgentSkillNotes'
@@ -32,6 +29,8 @@ import { LINEAR_INTEGRATION_SECTION_ID } from '../../../integrations/task-tracke
 import { useLinearAgentSkillSetup } from '../../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 
 const LINEAR_EXAMPLE_ICONS: Record<string, LucideIcon> = {
   'read-ticket': BookOpen,
@@ -45,17 +44,30 @@ function resolveLinearExampleIcon(example: SkillUsageExample): LucideIcon {
   return LINEAR_EXAMPLE_ICONS[example.id] ?? LinearIcon
 }
 
-export function LinearAgentSkillPane(): React.JSX.Element {
+type LinearAgentSkillPaneProps = {
+  hostScope?: SettingsHostScope
+}
+
+export function LinearAgentSkillPane({ hostScope }: LinearAgentSkillPaneProps): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStoreKey('settings')
-  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
-  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
-  const linearConnected = useLinearProviderConnected()
-  const checkLinearConnection = appStoreActions.checkLinearConnection
+  // Skip code-host preflight here; LinearAgentSkillPane only reads Linear access.
+  useIntegrationProviderStatusRefresh(hostScope, NO_PICKED_HOST)
+  const linearConnection = useScopedLinearConnection(hostScope)
   const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)
-  const skillSetup = useLinearAgentSkillSetup()
+  const [shownHostKey, setShownHostKey] = useState(linearConnection.hostKey)
+  if (shownHostKey !== linearConnection.hostKey) {
+    // Switching hosts must close any in-progress API key dialog for the previous host.
+    setShownHostKey(linearConnection.hostKey)
+    setLinearKeyDialogOpen(false)
+  }
+  const skillSetup = useLinearAgentSkillSetup(hostScope)
+
+  if (hostScope && !hostScope.available) {
+    return <SettingsHostScopeUnavailableNotice />
+  }
 
   const openTaskSources = (): void => {
     openSettingsPage()
@@ -74,12 +86,6 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const visibleInTasks = normalizeVisibleTaskProviders(settings?.visibleTaskProviders).includes(
     'linear'
   )
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
-  )
-  const connectionChecking =
-    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
 
   const renderSkillRow = (title: string, description: string): React.JSX.Element => (
     <AgentSkillSetupPanel
@@ -88,6 +94,8 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       description={description}
       skillNames={[ORCA_LINEAR_SKILL_NAME]}
       installedSkillNames={[skillSetup.updateSkillName]}
+      target={skillSetup.bundledSkillTarget}
+      terminalRuntime={skillSetup.terminalRuntime}
       installed={skillSetup.skillInstalled}
       loading={skillSetup.skillLoading}
       error={skillSetup.error}
@@ -109,17 +117,22 @@ export function LinearAgentSkillPane(): React.JSX.Element {
     >
       <LinearAgentSkillGuide
         readiness={{
-          connected: linearConnected,
-          checking: connectionChecking,
+          connected: linearConnection.connected,
+          checking: linearConnection.checking,
+          unavailable: linearConnection.unreachableNote !== null,
           skillInstalled: skillSetup.skillInstalled,
           skillChecking: skillSetup.skillChecking,
           skillUnverifiable: skillSetup.skillUnverifiable,
           visible: visibleInTasks
         }}
+        unreachableNote={linearConnection.unreachableNote}
+        writeBlockedNote={linearConnection.writeBlockedNote}
+        recheckingConnection={linearConnection.rechecking}
         onOpenTaskSources={openTaskSources}
         onManageLinearAccess={
-          linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)
+          linearConnection.connected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)
         }
+        onRecheckConnection={linearConnection.recheck}
         renderSkillRow={renderSkillRow}
       />
 
@@ -153,12 +166,12 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       </p>
 
       <LinearApiKeyDialog
+        key={linearConnection.hostKey}
         open={linearKeyDialogOpen}
         onOpenChange={setLinearKeyDialogOpen}
+        host={linearConnection.dialogHost}
         connectLabel={t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-        onConnected={() => {
-          void checkLinearConnection(true)
-        }}
+        onConnected={linearConnection.dialogHost ? undefined : () => linearConnection.recheck()}
       />
     </SearchableSetting>
   )

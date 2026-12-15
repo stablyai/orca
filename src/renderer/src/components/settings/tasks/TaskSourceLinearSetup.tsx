@@ -1,17 +1,27 @@
 import { useState } from 'react'
-import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import {
+  LinearApiKeyDialog,
+  type LinearApiKeyDialogHost
+} from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow } from './TaskSourceStepRow'
-import { useLinearAgentSkillSetup } from '../../../hooks/skills/installation/use-linear-agent-skill-setup'
+import type { LinearAgentSkillSetupState } from '../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
 
 type TaskSourceLinearSetupProps = {
   connected: boolean
   checking: boolean
+  unavailable?: boolean
+  unreachableNote?: string | null
+  writeBlockedNote?: string | null
+  hostKey: string
+  dialogHost?: LinearApiKeyDialogHost
+  rechecking?: boolean
+  onRecheckConnection: () => void
+  skillSetup: LinearAgentSkillSetupState
   visible: boolean
   onToggleVisible: () => void
   onOpenIntegrations: () => void
@@ -21,15 +31,26 @@ type TaskSourceLinearSetupProps = {
 export function TaskSourceLinearSetup({
   connected,
   checking,
+  unavailable = false,
+  unreachableNote,
+  writeBlockedNote,
+  hostKey,
+  dialogHost,
+  rechecking = false,
+  onRecheckConnection,
+  skillSetup,
   visible,
   onToggleVisible,
   onOpenIntegrations,
   canHide
 }: TaskSourceLinearSetupProps): React.JSX.Element {
   const t = useTranslate()
-  const checkLinearConnection = appStoreActions.checkLinearConnection
   const [dialogOpen, setDialogOpen] = useState(false)
-  const skillSetup = useLinearAgentSkillSetup()
+  const [shownHostKey, setShownHostKey] = useState(hostKey)
+  if (shownHostKey !== hostKey) {
+    setShownHostKey(hostKey)
+    setDialogOpen(false)
+  }
 
   const connectState = checking ? 'in-progress' : connected ? 'done' : 'pending'
   // Skill installation is independent of API connection; gate only first-time installation.
@@ -38,8 +59,12 @@ export function TaskSourceLinearSetup({
     : skillSetup.skillInstalled
       ? 'done'
       : 'pending'
-  // Keep scanning panels mounted to avoid flashing Connect first over installed skills.
-  const skillInstallBlocked = !connected && !skillSetup.skillInstalled && !skillSetup.skillChecking
+  // Keep scanning or unverifiable panels mounted so errors/warnings stay visible instead of flashing Connect first.
+  const skillInstallBlocked =
+    !connected &&
+    !skillSetup.skillInstalled &&
+    !skillSetup.skillChecking &&
+    !skillSetup.skillUnverifiable
 
   return (
     <>
@@ -48,24 +73,41 @@ export function TaskSourceLinearSetup({
           index={1}
           state={connectState}
           title={t('auto.components.settings.TaskSourceLinearSetup.connectTitle', 'Connect Linear')}
-          description={t(
-            'auto.components.settings.TaskSourceLinearSetup.connectDescription',
-            'Add a Personal API key so Orca can browse issues and open workspaces with ticket context.'
-          )}
+          description={
+            unreachableNote ??
+            writeBlockedNote ??
+            t(
+              'auto.components.settings.TaskSourceLinearSetup.connectDescription',
+              'Add a Personal API key so Orca can browse issues and open workspaces with ticket context.'
+            )
+          }
           action={
-            <Button
-              type="button"
-              size="sm"
-              variant={connected ? 'outline' : 'default'}
-              onClick={connected ? onOpenIntegrations : () => setDialogOpen(true)}
-            >
-              {connected
-                ? t('auto.components.settings.TaskSourceLinearSetup.manageAccess', 'Manage keys')
-                : t(
-                    'auto.components.settings.TaskSourceLinearSetup.addAccess',
-                    'Add Linear access'
-                  )}
-            </Button>
+            unavailable ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={rechecking}
+                onClick={onRecheckConnection}
+              >
+                {t('auto.components.settings.TaskSourceLinearSetup.recheck', 'Re-check connection')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant={connected ? 'outline' : 'default'}
+                disabled={!connected && (checking || writeBlockedNote != null)}
+                onClick={connected ? onOpenIntegrations : () => setDialogOpen(true)}
+              >
+                {connected
+                  ? t('auto.components.settings.TaskSourceLinearSetup.manageAccess', 'Manage keys')
+                  : t(
+                      'auto.components.settings.TaskSourceLinearSetup.addAccess',
+                      'Add Linear access'
+                    )}
+              </Button>
+            )
           }
         >
           {connected ? (
@@ -75,17 +117,18 @@ export function TaskSourceLinearSetup({
                 'Workspaces and keys are stored for the active runtime. You can add more access any time.'
               )}
             </p>
-          ) : (
+          ) : !unavailable ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs"
-              onClick={() => void checkLinearConnection(true)}
+              disabled={rechecking}
+              onClick={onRecheckConnection}
             >
               {t('auto.components.settings.TaskSourceLinearSetup.recheck', 'Re-check connection')}
             </Button>
-          )}
+          ) : null}
         </TaskSourceStepRow>
 
         <TaskSourceStepRow
@@ -119,6 +162,8 @@ export function TaskSourceLinearSetup({
               description={null}
               skillNames={[ORCA_LINEAR_SKILL_NAME]}
               installedSkillNames={[skillSetup.updateSkillName]}
+              target={skillSetup.bundledSkillTarget}
+              terminalRuntime={skillSetup.terminalRuntime}
               installed={skillSetup.skillInstalled}
               loading={skillSetup.skillLoading}
               error={skillSetup.error}
@@ -143,15 +188,15 @@ export function TaskSourceLinearSetup({
       </ol>
 
       <LinearApiKeyDialog
+        key={hostKey}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        host={dialogHost}
         connectLabel={t(
           'auto.components.settings.TaskSourceLinearSetup.addAccess',
           'Add Linear access'
         )}
-        onConnected={() => {
-          void checkLinearConnection(true)
-        }}
+        onConnected={dialogHost ? undefined : onRecheckConnection}
       />
     </>
   )

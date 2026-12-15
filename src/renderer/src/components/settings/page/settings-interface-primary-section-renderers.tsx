@@ -61,6 +61,7 @@ export function renderQuickCommandsSettingsSection(
         <SettingsGroup bodyClassName="py-4">
           <QuickCommandsPane
             settings={model.settings}
+            hostScope={model.settingsHostScope}
             addCommandIntentSignal={model.quickCommandAddIntentSignal}
           />
         </SettingsGroup>
@@ -88,6 +89,7 @@ export function renderBrowserSettingsSection(
         <BrowserPane
           settings={model.settings}
           updateSettings={model.updateSettings}
+          hostScope={model.settingsHostScope}
           onOpenComputerUse={actions.openComputerUseFromBrowser}
         />
       ) : null}
@@ -114,6 +116,7 @@ export function renderMobileEmulatorSettingsSection(
         <MobileEmulatorSettingsPane
           settings={model.settings}
           updateSettings={model.updateSettings}
+          hostScope={model.settingsHostScope}
         />
       ) : null}
     </SettingsSection>

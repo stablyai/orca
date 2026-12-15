@@ -4,6 +4,8 @@ import { useMobileEmulatorAgentSetupState } from '../../../emulator-pane/agent-s
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { MobileEmulatorExamples } from './MobileEmulatorExamples'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 const EMULATOR_CLI_COMMANDS = [
@@ -13,9 +15,13 @@ const EMULATOR_CLI_COMMANDS = [
   'orca emulator type "hello" --json'
 ] as const
 
-export function MobileEmulatorAgentControlRow(): React.JSX.Element {
+export function MobileEmulatorAgentControlRow({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
   const t = useTranslate()
-  const setup = useMobileEmulatorAgentSetupState(true)
+  const setup = useMobileEmulatorAgentSetupState(true, hostScope)
   const activeSkillRuntime = setup.skillRuntime
 
   return (
@@ -31,28 +37,32 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
     >
       <div className="@container divide-y divide-border">
         <div className="py-3">
-          <AgentSkillSetupPanel
-            variant="inline"
-            title={t(
-              'auto.components.settings.MobileEmulatorAgentControlRow.67e19ee03c',
-              'Orca CLI skill'
-            )}
-            description={t(
-              'auto.components.settings.MobileEmulatorAgentControlRow.d94ca6a623',
-              'Enables agents to use Orca CLI commands, including mobile emulator control.'
-            )}
-            skillNames={[ORCA_CLI_SKILL_NAME]}
-            target={activeSkillRuntime.bundledSkillTarget}
-            terminalRuntime={activeSkillRuntime.agentRuntime}
-            installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
-            installed={setup.cliSkillInstalled}
-            loading={setup.cliSkillLoading}
-            error={setup.cliSkillError}
-            onRecheck={setup.refreshCliSkill}
-            freshnessSkillName={
-              activeSkillRuntime.canUseSkillFreshness ? ORCA_CLI_SKILL_NAME : undefined
-            }
-          />
+          {!activeSkillRuntime.available ? (
+            <SettingsHostScopeUnavailableNotice />
+          ) : (
+            <AgentSkillSetupPanel
+              variant="inline"
+              title={t(
+                'auto.components.settings.MobileEmulatorAgentControlRow.67e19ee03c',
+                'Orca CLI skill'
+              )}
+              description={t(
+                'auto.components.settings.MobileEmulatorAgentControlRow.d94ca6a623',
+                'Enables agents to use Orca CLI commands, including mobile emulator control.'
+              )}
+              skillNames={[ORCA_CLI_SKILL_NAME]}
+              target={activeSkillRuntime.bundledSkillTarget}
+              terminalRuntime={activeSkillRuntime.agentRuntime}
+              installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+              installed={setup.cliSkillInstalled}
+              loading={setup.cliSkillLoading}
+              error={setup.cliSkillError}
+              onRecheck={setup.refreshCliSkill}
+              freshnessSkillName={
+                activeSkillRuntime.canUseSkillFreshness ? ORCA_CLI_SKILL_NAME : undefined
+              }
+            />
+          )}
         </div>
 
         <div className="py-3">

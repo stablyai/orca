@@ -60,6 +60,7 @@ export function ChatNamingSetting({
   )
   const autoName = useHostSetting({
     owner: followsThisComputer ? LOCAL_SETTINGS_HOST_SCOPE.target : hostScope.target,
+    available: followsThisComputer || hostScope.available,
     settingKey: 'nativeChatAutoName',
     localSettings: settings,
     updateLocalSettings: updateSettings,

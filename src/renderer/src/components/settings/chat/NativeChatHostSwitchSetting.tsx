@@ -29,6 +29,7 @@ export function NativeChatHostSwitchSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey,
     localSettings: settings,
     // The throwing variant, so a failed local save shows the toast instead of only logging.

@@ -43,6 +43,7 @@ import { GeneralSearchResults } from './GeneralSearchResults'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { getEffectiveHostSetting } from '../../../../../shared/execution-host/host-setting-overrides'
 import { appStoreActions } from '@/store/actions'
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
@@ -195,7 +196,9 @@ function GeneralRootSettings({
   const worktreeDefaults = useAppStoreKey(
     'worktreeVisibilityDefaultsByHost',
     (worktreeVisibilityDefaultsByHost) =>
-      worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
+      hostScope.available
+        ? worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
+        : undefined
   )
   let visibilitySummary: string | undefined
   if (worktreeDefaults) {
@@ -217,7 +220,18 @@ function GeneralRootSettings({
               <SettingsNavigationRow
                 icon={<Folder className="size-4" />}
                 title={getGeneralSubPageTitle('folder', t)}
-                path={settings.workspaceDir}
+                path={
+                  !hostScope.available
+                    ? undefined
+                    : hostScope.target.kind === 'environment'
+                      ? getEffectiveHostSetting(
+                          settings,
+                          getRuntimeTargetHostId(hostScope.target),
+                          'defaultWorktreeLocation',
+                          settings.workspaceDir
+                        )
+                      : settings.workspaceDir
+                }
                 value={
                   nestWorkspaces.setting.state !== 'ready'
                     ? undefined
@@ -325,6 +339,7 @@ function GeneralRootSettings({
         <CliSection
           currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}
           settings={settings}
+          hostScope={hostScope}
           wslSupportedPlatform={wslSupportedPlatform}
           wslAvailable={wslAvailable}
           wslCapabilitiesLoading={wslCapabilitiesLoading}

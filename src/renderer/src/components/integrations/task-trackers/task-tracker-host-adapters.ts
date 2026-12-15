@@ -32,6 +32,7 @@ import {
   type HostIntegrationAdapter,
   type HostIntegrationConnection
 } from './use-host-integration-connection'
+import { createHostIntegrationReadBus } from './host-integration-connection-bus'
 
 export type HostLinearConnection = HostIntegrationConnection<
   LinearConnectionStatus,
@@ -84,6 +85,8 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   string
 > = {
   integration: 'linear',
+  refreshOnReconnect: true,
+  readBus: createHostIntegrationReadBus<LinearConnectionStatus>(),
   notConnected: { connected: false, viewer: null },
   readStatus: linearStatusOfHost,
   connect: linearConnectForTarget,
@@ -126,6 +129,7 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   string | undefined
 > = {
   integration: 'jira',
+  readBus: createHostIntegrationReadBus<JiraConnectionStatus>(),
   notConnected: { connected: false, viewer: null },
   readStatus: jiraStatusForTarget,
   connect: jiraConnectForTarget,

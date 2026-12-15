@@ -1,86 +1,28 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import {
-  getRuntimeEnvironmentRevision,
-  onRuntimeEnvironmentRevisionsPublished,
-  type IntegrationHostWritePin
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import type { IntegrationHostWritePin } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { HostOwnedIntegration } from '../../../../../shared/settings/host-owned-integrations'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import { useServerSettingValue } from '../../settings/host-scope/use-host-setting'
 import { integrationWriteCapability } from './integration-card-connection'
+import type {
+  HostIntegrationRead,
+  HostIntegrationReadListener
+} from './host-integration-connection-bus'
+import type {
+  HostIntegrationAdapter,
+  HostIntegrationConnection
+} from './host-integration-connection-types'
+import { useHostIntegrationHostKey } from './use-host-integration-host-key'
 
-const LOCAL_HOST_KEY = 'local'
+export type { HostIntegrationAdapter, HostIntegrationConnection }
 
-type HostRead<Status> =
-  | { state: 'loading' }
-  | { state: 'error' }
-  | { state: 'ready'; status: Status }
+type HostRead<Status> = HostIntegrationRead<Status>
 
 type ShownRead<Status> = { hostKey: string; read: HostRead<Status> } | null
-
-export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg, DisconnectArg> = {
-  /** Changes when the picked host does; state made for one host must not outlive it. */
-  hostKey: string
-  hostLabel: string
-  /** The saved server's name, for the scope row; null for this computer. */
-  serverName: string | null
-  remote: boolean
-  status: Status
-  checking: boolean
-  /** Set when the host gave no answer; this computer's access never stands in for it. */
-  unreachableNote: string | null
-  /** Why access cannot be changed or tested on this host from here, or null when it can. */
-  writeBlockedNote: string | null
-  recheck: (options?: { supersedePending: boolean }) => void
-  /** A read or change of this host is out; Re-check is off until it answers. */
-  rechecking: boolean
-  connect: (arg: ConnectArg) => Promise<ConnectResult>
-  test: (arg: TestArg) => Promise<ConnectResult>
-  disconnect: (arg: DisconnectArg) => Promise<void>
-}
-
-type PinnedCall<Arg, Result> = (
-  target: RuntimeClientTarget,
-  arg: Arg,
-  pin?: IntegrationHostWritePin
-) => Promise<Result>
-
-export type HostIntegrationAdapter<
-  Status,
-  ConnectArg,
-  ConnectResult extends { ok: boolean },
-  TestArg,
-  DisconnectArg
-> = {
-  integration?: HostOwnedIntegration
-  refreshOnReconnect?: boolean
-  notConnected: Status
-  readStatus: (
-    target: RuntimeClientTarget,
-    leaving: AbortSignal,
-    fresh?: boolean
-  ) => Promise<Status>
-  connect: PinnedCall<ConnectArg, ConnectResult>
-  test: PinnedCall<TestArg, ConnectResult>
-  disconnect: PinnedCall<DisconnectArg, void>
-  afterConnect: (result: ConnectResult, status: Status) => Status
-  rereadAfterConnect?: (result: ConnectResult) => boolean
-  afterTest: (result: ConnectResult, arg: TestArg, status: Status) => Status
-  afterDisconnect: (arg: DisconnectArg, status: Status) => Status
-  rereadAfterDisconnect?: (arg: DisconnectArg, status: Status) => boolean
-  failedResult: (error: string) => ConnectResult
-  updateHostToChange: (t: Translate, host: string) => string
-  hostUnreachable: (t: Translate, host: string) => string
-}
 
 /** Integration access on the host the Settings picker names. */
 export function useHostIntegrationConnection<
@@ -96,36 +38,20 @@ export function useHostIntegrationConnection<
   const t = useTranslate()
   const { target, available } = hostScope
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const readPairingRevision = () =>
-    environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
-  // Include pairing revision in hostKey so a same-id re-pair drops stale rows, closes dialogs, and re-reads.
-  const pairingRevision = useSyncExternalStore(
-    onRuntimeEnvironmentRevisionsPublished,
-    readPairingRevision,
-    readPairingRevision
-  )
-  const connectionEpoch = useRuntimeHostStatusSelector(
-    adapter.refreshOnReconnect ? environmentId : null,
-    (entry) =>
-      entry?.connectionGeneration || entry?.hostContactEpoch
-        ? `${entry.connectionGeneration ?? 0}:${entry.hostContactEpoch ?? 0}`
-        : undefined
-  )
-  const hostKey = environmentId
-    ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
-    : LOCAL_HOST_KEY
+  const [read, setRead] = useState<ShownRead<Status>>(null)
+  const latestRead = useRef<ShownRead<Status>>(null)
+  const commitRead = (next: ShownRead<Status>): void => {
+    latestRead.current = next
+    setRead(next)
+  }
+  const { pairingRevision, connectionEpoch, baseHostKey, hostKey, hostConnected, contactLost } =
+    useHostIntegrationHostKey({
+      environmentId,
+      refreshOnReconnect: adapter.refreshOnReconnect === true,
+      currentReadFailed: read?.read.state === 'error'
+    })
   const serverName = useScopeServerName(target)
   const hostLabel = serverName ?? getLocalExecutionHostLabel()
-  const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
-    environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
-  )
-  // Losing contact hides the previous answer before a reconnect can replace it.
-  const [contact, setContact] = useState({ hostKey, connected: hostConnected, lost: false })
-  if (contact.hostKey !== hostKey) {
-    setContact({ hostKey, connected: hostConnected, lost: false })
-  } else if (contact.connected !== hostConnected) {
-    setContact({ hostKey, connected: hostConnected, lost: !hostConnected })
-  }
   // A paired browser changes its own server as before, so it asks nothing first.
   const gatedEnvironmentId = !adapter.integration || isWebClientLocation() ? null : environmentId
   const writes = useServerSettingValue({
@@ -134,12 +60,12 @@ export function useHostIntegrationConnection<
     read: integrationWriteCapability(adapter.integration),
     updateFailedMessage: ''
   })
-  const [read, setRead] = useState<ShownRead<Status>>(null)
   // Same fence as the host-setting hook's `generation`: `issued` numbers each status read so only
   // the latest is shown; `visit` drops every answer for a host the card has left.
   const issued = useRef(0)
   const visit = useRef(0)
   const left = useRef(new AbortController())
+  const busListener = useRef<HostIntegrationReadListener<Status> | null>(null)
   // Reads and changes of this visit still out; a read never starts beside either.
   const [out, setOut] = useState(0)
   const outNow = useRef(0)
@@ -147,7 +73,7 @@ export function useHostIntegrationConnection<
     outNow.current += delta
     setOut(outNow.current)
   }
-  const readStatus = (fresh = false): Promise<void> => {
+  const readStatus = (fresh = false, supersedesSiblingReads = fresh): Promise<void> => {
     const read = ++issued.current
     const startedVisit = visit.current
     const settle = (next: HostRead<Status>): void => {
@@ -156,7 +82,8 @@ export function useHostIntegrationConnection<
       }
       track(-1)
       if (read === issued.current) {
-        setRead({ hostKey, read: next })
+        commitRead({ hostKey, read: next })
+        adapter.readBus?.publish(baseHostKey, next, supersedesSiblingReads, busListener.current)
       }
     }
     track(1)
@@ -169,7 +96,10 @@ export function useHostIntegrationConnection<
   const applyChange = async <T>(
     change: Promise<T>,
     after: (answer: T, status: Status) => Status,
-    options?: { shouldReread?: (answer: T) => boolean; supersedesReads?: boolean }
+    options?: {
+      shouldReread?: (answer: T) => boolean
+      supersedesReads?: boolean | ((answer: T) => boolean)
+    }
   ): Promise<T> => {
     const startedVisit = visit.current
     track(1)
@@ -185,18 +115,32 @@ export function useHostIntegrationConnection<
         if (!settled()) {
           return answer
         }
+        const explicitSupersedes =
+          typeof options?.supersedesReads === 'function'
+            ? options.supersedesReads(answer)
+            : Boolean(options?.supersedesReads)
         if (options?.shouldReread?.(answer)) {
-          await readStatus(true)
+          await readStatus(true, explicitSupersedes)
           return answer
         }
-        if (options?.supersedesReads) {
+        const prev = latestRead.current
+        const nextStatus =
+          prev?.hostKey === hostKey && prev.read.state === 'ready'
+            ? after(answer, prev.read.status)
+            : null
+        const supersedes =
+          explicitSupersedes ||
+          (prev?.hostKey === hostKey &&
+            prev.read.state === 'ready' &&
+            nextStatus !== prev.read.status)
+        if (supersedes) {
           issued.current += 1
         }
-        setRead((prev) =>
-          prev?.hostKey === hostKey && prev.read.state === 'ready'
-            ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
-            : prev
-        )
+        if (nextStatus !== null) {
+          const nextRead: HostRead<Status> = { state: 'ready', status: nextStatus }
+          commitRead({ hostKey, read: nextRead })
+          adapter.readBus?.publish(baseHostKey, nextRead, supersedes, busListener.current)
+        }
         return answer
       },
       (error) => {
@@ -225,6 +169,28 @@ export function useHostIntegrationConnection<
     }
   }, [hostKey, available])
   useEffect(() => {
+    if (!available || !adapter.readBus) {
+      return
+    }
+    const listener: HostIntegrationReadListener<Status> = (next, supersedesReads) => {
+      if (activeKey.current !== hostKey) {
+        return
+      }
+      if (supersedesReads) {
+        issued.current += 1
+      }
+      commitRead({ hostKey, read: next })
+    }
+    busListener.current = listener
+    const unsubscribe = adapter.readBus.subscribe(baseHostKey, listener)
+    return () => {
+      if (busListener.current === listener) {
+        busListener.current = null
+      }
+      unsubscribe()
+    }
+  }, [adapter, available, baseHostKey, hostKey])
+  useEffect(() => {
     if (available && opened.current !== hostKey) {
       opened.current = hostKey
       readStatus()
@@ -238,7 +204,7 @@ export function useHostIntegrationConnection<
   const unsupportedNote = adapter.updateHostToChange(t, hostLabel)
   const settingsUnreadable = gatedEnvironmentId !== null && writes.setting.state === 'error'
   const unreachable =
-    !available || shown.state === 'error' || settingsUnreadable || (contact.lost && !hostConnected)
+    !available || shown.state === 'error' || settingsUnreadable || (contactLost && !hostConnected)
   const checking =
     !unreachable &&
     (shown.state === 'loading' ||
@@ -289,7 +255,7 @@ export function useHostIntegrationConnection<
         return
       }
       writes.retry()
-      setRead(null)
+      commitRead(null)
       void readStatus(true)
     },
     connect: async (arg) => {
@@ -298,7 +264,8 @@ export function useHostIntegrationConnection<
         return adapter.failedResult(admission)
       }
       return applyChange(adapter.connect(target, arg, admission.pin), adapter.afterConnect, {
-        shouldReread: adapter.rereadAfterConnect
+        shouldReread: adapter.rereadAfterConnect,
+        supersedesReads: (result) => result.ok
       }).catch((error) => adapter.failedResult(errorMessage(error)))
     },
     test: async (arg) => {

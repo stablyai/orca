@@ -39,6 +39,7 @@ import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/fl
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
@@ -52,7 +53,9 @@ const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 export function useSettingsNavigationMetadata(
   pickedHost?: RuntimeClientTarget,
   enabled = true,
-  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility
+  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility,
+  isLinearConnectedOverride?: boolean,
+  pickedHostAvailable = true
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -84,7 +87,8 @@ export function useSettingsNavigationMetadata(
   const isMac = isMacUserAgent()
   const isWindows = isWindowsUserAgent()
   const isWebClient = isWebClientLocation()
-  const isLinearConnected = useLinearProviderConnected()
+  const defaultLinearConnected = useLinearProviderConnected()
+  const isLinearConnected = isLinearConnectedOverride ?? defaultLinearConnected
   const accountSelfDeleteAvailable = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) =>
@@ -122,14 +126,16 @@ export function useSettingsNavigationMetadata(
   )
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
-    isWebClient ? undefined : pickedHost
+    isWebClient || !pickedHostAvailable ? undefined : pickedHost
   )
+  const effectiveTerminalTarget = pickedHost ?? runtimeTarget
   const { isLocalWindowsHost, isWindowsTerminalHost } = useSettingsNavigationWindowsHost({
     isWindows,
     isWebClient,
-    runtimeTarget,
+    runtimeTarget: effectiveTerminalTarget,
+    runtimeTargetAvailable: pickedHost ? pickedHostAvailable : true,
     windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
-      settings?.activeRuntimeEnvironmentId
+      runtimeTargetEnvironmentId(effectiveTerminalTarget)
     )
   })
 

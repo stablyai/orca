@@ -6,6 +6,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
 import { INSTALLED_AGENT_SKILLS_CHANGED_EVENT } from './installed-agent-skills-change-event'
+import { evictSkillFreshnessForRuntimeEnvironments } from '../freshness/skill-freshness-store'
 import {
   clearInstalledAgentSkillDiscoveryCache,
   deleteInstalledAgentSkillDiscoveryCache,
@@ -44,11 +45,18 @@ export function invalidateInstalledAgentSkillDiscovery(): void {
 export function evictInstalledAgentSkillDiscoveryForRuntimeEnvironments(
   environmentIds: Iterable<string>
 ): void {
-  for (const environmentId of environmentIds) {
+  const ids = [...environmentIds]
+  evictSkillFreshnessForRuntimeEnvironments(ids)
+  for (const environmentId of ids) {
     const key = getRuntimeScopedSkillDiscoveryKey({ kind: 'environment', environmentId }, undefined)
+    const revPrefix = `${key}@`
     const filteredPrefix = `[${JSON.stringify(key)},`
+    const filteredRevPrefix = `[${JSON.stringify(revPrefix).slice(0, -1)}`
     const belongsToRuntime = (candidate: string): boolean =>
-      candidate === key || candidate.startsWith(filteredPrefix)
+      candidate === key ||
+      candidate.startsWith(revPrefix) ||
+      candidate.startsWith(filteredPrefix) ||
+      candidate.startsWith(filteredRevPrefix)
     deleteInstalledAgentSkillDiscoveryCache(belongsToRuntime)
     for (const pendingKey of pendingDiscoveryByTarget.keys()) {
       if (belongsToRuntime(pendingKey)) {
@@ -134,17 +142,18 @@ export function getSkillDiscoveryTargetKey(
   )
 }
 
-// Remote scans read the remote disk: isolate environment keys from local results and omit client target shape to avoid duplicate scans.
+// Remote scans read the remote disk: isolate environment keys (and pairing/connection epochs) from local or stale results.
 export function getRuntimeScopedSkillDiscoveryKey(
   runtimeTarget: RuntimeClientTarget,
   target: SkillDiscoveryTarget | undefined,
   names?: readonly string[],
-  sourceKinds?: readonly SkillSourceKind[]
+  sourceKinds?: readonly SkillSourceKind[],
+  runtimeRevisionKey?: string
 ): string {
   const normalizedTarget = normalizeSkillDiscoveryTarget(target, names, sourceKinds)
   const runtimeKey =
     runtimeTarget.kind === 'environment'
-      ? `runtime:${runtimeTarget.environmentId}`
+      ? `runtime:${runtimeTarget.environmentId}${runtimeRevisionKey ? `@${runtimeRevisionKey}` : ''}`
       : getNormalizedSkillDiscoveryRuntimeKey(normalizedTarget)
   return appendSkillDiscoveryFiltersToKey(runtimeKey, normalizedTarget)
 }
@@ -185,9 +194,16 @@ export async function discoverInstalledAgentSkills(
   target?: SkillDiscoveryTarget,
   runtimeTarget: RuntimeClientTarget = LOCAL_RUNTIME_TARGET,
   names?: readonly string[],
-  sourceKinds?: readonly SkillSourceKind[]
+  sourceKinds?: readonly SkillSourceKind[],
+  runtimeRevisionKey?: string
 ): Promise<SkillDiscoveryResult> {
-  const key = getRuntimeScopedSkillDiscoveryKey(runtimeTarget, target, names, sourceKinds)
+  const key = getRuntimeScopedSkillDiscoveryKey(
+    runtimeTarget,
+    target,
+    names,
+    sourceKinds,
+    runtimeRevisionKey
+  )
   if (!force) {
     // Promote only cache-serving reads; forced refresh discards the entry instead.
     const cachedDiscovery = readInstalledAgentSkillDiscoveryCache(key)

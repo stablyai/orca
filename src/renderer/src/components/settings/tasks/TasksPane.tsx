@@ -11,6 +11,7 @@ import {
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
 import { JiraSetupSteps } from './TaskSourceJiraSetup'
@@ -25,16 +26,18 @@ import {
   LINEAR_INTEGRATION_SECTION_ID
 } from '../../integrations/task-trackers/task-provider-integration-section-ids'
 import { getTasksPaneSearchKeywords } from './tasks-search'
-import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
-import { useTaskSourceProviderReadiness } from './use-task-source-provider-readiness'
+import { useTaskSourceProviderSetup } from './use-task-source-provider-readiness'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 type TasksPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 const PROVIDER_META: Record<
@@ -95,27 +98,50 @@ const PROVIDER_META: Record<
   }
 }
 
-export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
+export function TasksPane({
+  settings,
+  updateSettings,
+  hostScope
+}: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const checkJiraConnection = appStoreActions.checkJiraConnection
-  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
-  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
-  useIntegrationProviderStatusRefresh()
+  const {
+    readinessByProvider,
+    linearConnection,
+    jiraConnection,
+    linearSkillSetup,
+    reviewUnreachableNote,
+    retryReviewConnection
+  } = useTaskSourceProviderSetup(visibleProviders, hostScope)
 
+  const hostScopeKey = hostScope
+    ? (runtimeTargetEnvironmentId(hostScope.target) ?? 'local')
+    : 'default'
   // Warn only about started-then-stalled setup; untouched providers are the default.
   const stalledVisible = getStalledVisibleTaskProviders(TASK_PROVIDERS, readinessByProvider)
   // Claim sticky expansion through render state before passive effects; rechecks must preserve open install terminals without impure ref writes.
-  const [previousAutoExpanded, setPreviousAutoExpanded] = useState<TaskProvider | null>(null)
+  const [autoExpandState, setAutoExpandState] = useState<{
+    hostKey: string
+    provider: TaskProvider | null
+  }>({ hostKey: hostScopeKey, provider: null })
+  const previousAutoExpanded =
+    autoExpandState.hostKey === hostScopeKey ? autoExpandState.provider : null
   const autoExpandedProvider = resolveStickyAutoExpandedTaskProvider({
     providers: TASK_PROVIDERS,
     readinessByProvider,
     previousAutoExpanded
   })
-  if (autoExpandedProvider !== null && previousAutoExpanded === null) {
-    setPreviousAutoExpanded(autoExpandedProvider)
+  if (
+    autoExpandState.hostKey !== hostScopeKey ||
+    (autoExpandedProvider !== null && previousAutoExpanded === null)
+  ) {
+    setAutoExpandState({ hostKey: hostScopeKey, provider: autoExpandedProvider })
+  }
+
+  if (hostScope && !hostScope.available) {
+    return <SettingsHostScopeUnavailableNotice />
   }
 
   const toggleProvider = (provider: TaskProvider): void => {
@@ -205,6 +231,14 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                 <TaskSourceLinearSetup
                   connected={readiness.connected}
                   checking={readiness.checking}
+                  unavailable={readiness.unavailable}
+                  unreachableNote={linearConnection.unreachableNote}
+                  writeBlockedNote={linearConnection.writeBlockedNote}
+                  hostKey={linearConnection.hostKey}
+                  dialogHost={linearConnection.dialogHost}
+                  rechecking={linearConnection.rechecking}
+                  onRecheckConnection={linearConnection.recheck}
+                  skillSetup={linearSkillSetup}
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider('linear')}
@@ -214,10 +248,17 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                 <JiraSetupSteps
                   connected={readiness.connected}
                   checking={readiness.checking}
+                  unavailable={readiness.unavailable}
+                  unreachableNote={jiraConnection.unreachableNote}
+                  writeBlockedNote={jiraConnection.writeBlockedNote}
+                  hostKey={jiraConnection.hostKey}
+                  dialogHost={jiraConnection.dialogHost}
+                  rechecking={jiraConnection.rechecking}
+                  onRecheckConnection={jiraConnection.recheck}
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider('jira')}
-                  onConnected={() => void checkJiraConnection()}
+                  onConnected={jiraConnection.dialogHost ? () => {} : jiraConnection.recheck}
                   onOpenIntegrations={() => openIntegrations(JIRA_INTEGRATION_SECTION_ID)}
                 />
               ) : (
@@ -226,13 +267,12 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   connected={readiness.connected}
                   checking={readiness.checking}
                   unavailable={readiness.unavailable}
+                  unreachableNote={reviewUnreachableNote}
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider(provider)}
                   onOpenIntegrations={() => openIntegrations()}
-                  onRetryConnection={() =>
-                    void refreshPreflightStatus({ force: true, wakeWslDistro: true })
-                  }
+                  onRetryConnection={retryReviewConnection}
                 />
               )}
             </TaskSourceProviderCard>

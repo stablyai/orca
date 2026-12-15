@@ -9,7 +9,11 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
+import { useSettingsHostSkillRuntime } from '@/hooks/skills/runtime/use-settings-host-skill-runtime'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
@@ -33,6 +37,7 @@ import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manage
 type CliSectionProps = {
   currentPlatform: string
   settings: GlobalSettings
+  hostScope?: SettingsHostScope
   wslSupportedPlatform?: boolean
   wslAvailable?: boolean
   wslCapabilitiesLoading?: boolean
@@ -67,9 +72,12 @@ function getFallbackCommandName(platform: string): string {
   return platform === 'linux' ? 'orca-ide' : 'orca'
 }
 
+const LOCAL_SKILL_TARGET = { kind: 'local' } as const
+
 export function CliSection({
   currentPlatform,
   settings,
+  hostScope,
   wslSupportedPlatform = false,
   wslAvailable = false,
   wslCapabilitiesLoading = false
@@ -84,14 +92,33 @@ export function CliSection({
       getSelectedAgentRuntime(settings, wslSupportedPlatform, wslAvailable, wslCapabilitiesLoading),
     [settings, wslAvailable, wslCapabilitiesLoading, wslSupportedPlatform]
   )
-  const cliSkillFreshnessName = useLocalCliSkillFreshnessName(agentRuntime)
+  const localCliSkillFreshnessName = useLocalCliSkillFreshnessName(agentRuntime)
+  const hostSkillRuntime = useSettingsHostSkillRuntime(hostScope)
+  const useHostRuntime = hostScope?.target.kind === 'environment' || isWebClientLocation()
   const skillRuntime = useMemo(
-    () => ({
-      discoveryTarget: getSkillDiscoveryTargetForRuntime(agentRuntime),
-      discoveryRuntimeTarget: { kind: 'local' } as const,
-      bundledSkillTarget: agentRuntime.runtime === 'wsl' ? null : ({ kind: 'local' } as const)
-    }),
-    [agentRuntime]
+    () =>
+      useHostRuntime
+        ? {
+            available: hostSkillRuntime.available,
+            discoveryTarget: hostSkillRuntime.discoveryTarget,
+            discoveryRuntimeTarget: hostSkillRuntime.discoveryRuntimeTarget,
+            bundledSkillTarget: hostSkillRuntime.bundledSkillTarget,
+            terminalRuntime: hostSkillRuntime.agentRuntime,
+            freshnessSkillName: hostSkillRuntime.canUseSkillFreshness
+              ? ORCA_CLI_SKILL_NAME
+              : undefined,
+            installDisabledReason: hostSkillRuntime.installDisabledReason
+          }
+        : {
+            available: hostSkillRuntime.available,
+            discoveryTarget: getSkillDiscoveryTargetForRuntime(agentRuntime),
+            discoveryRuntimeTarget: LOCAL_SKILL_TARGET,
+            bundledSkillTarget: agentRuntime.runtime === 'wsl' ? null : LOCAL_SKILL_TARGET,
+            terminalRuntime: agentRuntime,
+            freshnessSkillName: localCliSkillFreshnessName,
+            installDisabledReason: null
+          },
+    [agentRuntime, hostSkillRuntime, localCliSkillFreshnessName, useHostRuntime]
   )
   const {
     installed: cliSkillDetected,
@@ -99,6 +126,7 @@ export function CliSection({
     error: cliSkillError,
     refresh: refreshCliSkill
   } = useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
+    enabled: skillRuntime.available,
     discoveryTarget: skillRuntime.discoveryTarget,
     runtimeTarget: skillRuntime.discoveryRuntimeTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
@@ -308,23 +336,30 @@ export function CliSection({
 
         {!isBrowserManaged ? (
           <div id={GENERAL_SETTING_ANCHORS.cliSkill}>
-            <AgentSkillSetupPanel
-              variant="row"
-              title={t('settings.general.cli.skillTitle', 'Orca skill for agents')}
-              description={t(
-                'auto.components.settings.CliSection.e8012c03a1',
-                'Enables agents to use Orca workspace, terminal, and progress commands.'
-              )}
-              skillNames={[ORCA_CLI_SKILL_NAME]}
-              target={skillRuntime.bundledSkillTarget}
-              // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-              terminalRuntime={agentRuntime}
-              installed={cliSkillDetected}
-              loading={cliSkillLoading}
-              error={cliSkillError}
-              onRecheck={refreshCliSkill}
-              freshnessSkillName={cliSkillFreshnessName}
-            />
+            {!skillRuntime.available ? (
+              <div className="py-3">
+                <SettingsHostScopeUnavailableNotice />
+              </div>
+            ) : (
+              <AgentSkillSetupPanel
+                variant="row"
+                title={t('settings.general.cli.skillTitle', 'Orca skill for agents')}
+                description={t(
+                  'auto.components.settings.CliSection.e8012c03a1',
+                  'Enables agents to use Orca workspace, terminal, and progress commands.'
+                )}
+                skillNames={[ORCA_CLI_SKILL_NAME]}
+                target={skillRuntime.bundledSkillTarget}
+                // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
+                terminalRuntime={skillRuntime.terminalRuntime}
+                installed={cliSkillDetected}
+                loading={cliSkillLoading}
+                error={skillRuntime.installDisabledReason ?? cliSkillError}
+                installDisabled={Boolean(skillRuntime.installDisabledReason)}
+                onRecheck={refreshCliSkill}
+                freshnessSkillName={skillRuntime.freshnessSkillName}
+              />
+            )}
           </div>
         ) : null}
 

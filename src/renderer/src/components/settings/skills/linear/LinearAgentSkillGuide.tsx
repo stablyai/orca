@@ -9,6 +9,7 @@ import {
   TASK_PROVIDER_SETUP_STATUS_TONE,
   getTaskProviderCompletedSteps,
   getTaskProviderSetupStatus,
+  isTaskProviderChecking,
   type TaskProviderReadiness
 } from '../../tasks/task-source-setup-state'
 import { translate } from '@/i18n/i18n'
@@ -24,8 +25,12 @@ export type LinearSetupReadiness = TaskProviderReadiness & {
 
 type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
+  unreachableNote?: string | null
+  writeBlockedNote?: string | null
+  recheckingConnection?: boolean
   onOpenTaskSources: () => void
   onManageLinearAccess: () => void
+  onRecheckConnection?: () => void
   renderSkillRow: (title: string, description: string) => ReactNode
 }
 
@@ -75,16 +80,24 @@ function getLinearSetupPill(
   t: Translate = translate
 ): LinearSetupPill {
   const { completed, total } = getTaskProviderCompletedSteps(readiness)
-  // Share card precedence so unverified skill status cannot outrank a confirmed unfinished step.
-  const status = getTaskProviderSetupStatus(readiness)
-  const tone = TASK_PROVIDER_SETUP_STATUS_TONE[status]
-  if (status === 'checking') {
+  // On the Linear page itself, checking/unavailable always outranks hidden-in-Tasks.
+  if (isTaskProviderChecking(readiness)) {
     return {
-      tone,
+      tone: TASK_PROVIDER_SETUP_STATUS_TONE.checking,
       label: t('auto.components.settings.LinearAgentSkillGuide.setupChecking', 'Checking…'),
       showCount: false
     }
   }
+  if (readiness.unavailable) {
+    return {
+      tone: TASK_PROVIDER_SETUP_STATUS_TONE.unavailable,
+      label: t('components.integrations.statusUnavailable', 'Unavailable'),
+      showCount: false
+    }
+  }
+  // Share card precedence so unverified skill status cannot outrank a confirmed unfinished step.
+  const status = getTaskProviderSetupStatus(readiness)
+  const tone = TASK_PROVIDER_SETUP_STATUS_TONE[status]
   if (status === 'ready') {
     return {
       tone,
@@ -93,9 +106,12 @@ function getLinearSetupPill(
     }
   }
   // Report confirmed facts; unverifiable absence must not count as user failure.
-  if (status === 'skill-unverified') {
+  if (
+    status === 'skill-unverified' ||
+    (!readiness.visible && readiness.connected && readiness.skillUnverifiable)
+  ) {
     return {
-      tone,
+      tone: TASK_PROVIDER_SETUP_STATUS_TONE['skill-unverified'],
       label: t('auto.components.settings.LinearAgentSkillGuide.setupUnverified', 'Cannot verify'),
       showCount: true
     }
@@ -113,8 +129,12 @@ function getLinearSetupPill(
 
 export function LinearAgentSkillGuide({
   readiness,
+  unreachableNote,
+  writeBlockedNote,
+  recheckingConnection = false,
   onOpenTaskSources,
   onManageLinearAccess,
+  onRecheckConnection,
   renderSkillRow
 }: LinearAgentSkillGuideProps): React.JSX.Element {
   const t = useTranslate()
@@ -144,7 +164,11 @@ export function LinearAgentSkillGuide({
       <div className="divide-y divide-border">
         <div className="flex flex-wrap items-start gap-3 py-3">
           <div className="mt-0.5">
-            <SetupStatusIcon done={readiness.connected} checking={readiness.checking} />
+            <SetupStatusIcon
+              done={readiness.connected}
+              checking={readiness.checking}
+              unverifiable={readiness.unavailable}
+            />
           </div>
           <div className="min-w-0 grow basis-40 space-y-0.5">
             <p className="text-sm font-medium text-foreground">
@@ -154,23 +178,39 @@ export function LinearAgentSkillGuide({
               )}
             </p>
             <p className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
-                'Personal API key so Orca can list issues and open linked workspaces.'
-              )}
+              {unreachableNote ??
+                writeBlockedNote ??
+                t(
+                  'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
+                  'Personal API key so Orca can list issues and open linked workspaces.'
+                )}
             </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={readiness.connected ? 'outline' : 'default'}
-            className="ml-auto shrink-0"
-            onClick={onManageLinearAccess}
-          >
-            {readiness.connected
-              ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
-              : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-          </Button>
+          {readiness.unavailable && onRecheckConnection ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="ml-auto shrink-0"
+              disabled={recheckingConnection}
+              onClick={onRecheckConnection}
+            >
+              {t('auto.components.settings.task.tracker.integration.cards.c90f2ef419', 'Re-check')}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant={readiness.connected ? 'outline' : 'default'}
+              className="ml-auto shrink-0"
+              disabled={!readiness.connected && (readiness.checking || writeBlockedNote != null)}
+              onClick={onManageLinearAccess}
+            >
+              {readiness.connected
+                ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
+                : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
+            </Button>
+          )}
         </div>
 
         <div className="flex items-start gap-3 py-3">

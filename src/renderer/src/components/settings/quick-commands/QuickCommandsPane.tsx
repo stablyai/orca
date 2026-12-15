@@ -29,26 +29,22 @@ import {
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { appStoreActions } from '@/store/actions'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
+  hostScope?: SettingsHostScope
   addCommandIntentSignal?: number
 }
 
-type EditorState =
-  | {
-      mode: 'add'
-      command: TerminalQuickCommand
-      connectionGeneration: number
-      hostId: ExecutionHostId
-    }
-  | {
-      mode: 'edit'
-      command: TerminalQuickCommand
-      connectionGeneration: number
-      hostId: ExecutionHostId
-    }
-  | null
+type EditorState = {
+  mode: 'add' | 'edit'
+  command: TerminalQuickCommand
+  connectionGeneration: number
+  hostId: ExecutionHostId
+} | null
 
 export function shouldOpenQuickCommandAddIntent(
   addCommandIntentSignal: number | undefined,
@@ -89,18 +85,26 @@ export function shouldShowQuickCommandsRefreshError(
 
 export function QuickCommandsPane({
   settings,
+  hostScope,
   addCommandIntentSignal
 }: QuickCommandsPaneProps): React.JSX.Element {
   const t = useTranslate()
   const repos = useUserManagedRepos()
   const activeRepoId = useAppStoreKey('activeRepoId')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const runtimeStatuses = useRuntimeStatusByEnvironmentId()
   const runtimeCommands = useAppStoreKey('runtimeTerminalQuickCommands')
   const loadRuntimeCommands = appStoreActions.loadRuntimeTerminalQuickCommands
   const ownership = getSettingOwnershipSummary('terminalQuickCommands', t)
   const confirm = useConfirmationDialog()
-  const [selectedHostId, setSelectedHostId] = useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
+  const hostUnavailable = Boolean(hostScope && !hostScope.available)
+  const scopedHostId =
+    hostScope && hostScope.available ? getRuntimeTargetHostId(hostScope.target) : null
+  const [selectedHostId, setSelectedHostId] = useState<ExecutionHostId>(
+    scopedHostId ?? LOCAL_EXECUTION_HOST_ID
+  )
+  const [syncedScopeHostId, setSyncedScopeHostId] = useState<ExecutionHostId | null>(null)
   const selectedHost = parseExecutionHostId(selectedHostId)
   const selectedEnvironmentId = selectedHost?.kind === 'runtime' ? selectedHost.environmentId : null
   const selectedRuntimeConnectionGeneration = selectedEnvironmentId
@@ -121,10 +125,15 @@ export function QuickCommandsPane({
     (selectedRuntimeCommandsAreCurrent && selectedRuntimeCommands?.supported === true)
 
   useEffect(() => {
-    if (selectedEnvironmentId) {
+    if (!hostUnavailable && selectedEnvironmentId) {
       void loadRuntimeCommands(selectedEnvironmentId, { force: true })
     }
-  }, [loadRuntimeCommands, selectedEnvironmentId, selectedRuntimeConnectionGeneration])
+  }, [
+    hostUnavailable,
+    loadRuntimeCommands,
+    selectedEnvironmentId,
+    selectedRuntimeConnectionGeneration
+  ])
 
   const hostOptions = getTerminalQuickCommandHostOptions(settings, runtimeEnvironments)
 
@@ -135,6 +144,8 @@ export function QuickCommandsPane({
   const [scopePopoverOpen, setScopePopoverOpen] = useState(false)
   const [query, setQuery] = useState('')
 
+  const scopedHostInOptions =
+    scopedHostId !== null && hostOptions.some((option) => option.id === scopedHostId)
   const availableHostId = getAvailableQuickCommandHostId(selectedHostId, hostOptions)
   const editorHostIsCurrent =
     editor === null ||
@@ -144,7 +155,16 @@ export function QuickCommandsPane({
       hostOptions,
       runtimeStatuses
     )
-  if (availableHostId !== selectedHostId) {
+  if (scopedHostId !== syncedScopeHostId) {
+    if (scopedHostId === null) {
+      setSyncedScopeHostId(null)
+    } else if (scopedHostInOptions || runtimeEnvironmentCatalogHydrated) {
+      setSyncedScopeHostId(scopedHostId)
+      setSelectedHostId(getAvailableQuickCommandHostId(scopedHostId, hostOptions))
+      setScopeSelection(null)
+      setEditor(null)
+    }
+  } else if (runtimeEnvironmentCatalogHydrated && availableHostId !== selectedHostId) {
     setSelectedHostId(availableHostId)
     setScopeSelection(null)
   }
@@ -170,13 +190,9 @@ export function QuickCommandsPane({
 
   const scopedCommands = commands.filter((command) => {
     const scope = getTerminalQuickCommandScope(command)
-    if (showAll) {
-      return true
-    }
-    if (scope.type === 'global') {
-      return effectiveSelection.has(GLOBAL_SCOPE_KEY)
-    }
-    return effectiveSelection.has(scope.repoId)
+    return (
+      showAll || effectiveSelection.has(scope.type === 'global' ? GLOBAL_SCOPE_KEY : scope.repoId)
+    )
   })
   const visibleCommands = searchTerminalQuickCommands(scopedCommands, query)
 
@@ -198,7 +214,12 @@ export function QuickCommandsPane({
   }, [activeRepoId, effectiveSelection, repoById, showAll])
 
   const intentSignal = addCommandIntentSignal
+  const hostSyncedForIntent =
+    (scopedHostId === null || syncedScopeHostId === scopedHostId) &&
+    hostOptions.some((option) => option.id === selectedHostId)
   if (
+    !hostUnavailable &&
+    hostSyncedForIntent &&
     typeof intentSignal === 'number' &&
     shouldOpenQuickCommandAddIntent(intentSignal, consumedAddIntentSignal)
   ) {
@@ -278,6 +299,10 @@ export function QuickCommandsPane({
       connectionGeneration: selectedRuntimeConnectionGeneration,
       hostId: selectedHostId
     })
+
+  if (hostScope && !hostScope.available) {
+    return <SettingsHostScopeUnavailableNotice />
+  }
 
   return (
     <div id={QUICK_COMMANDS_SETTINGS_TARGET_ID} className="space-y-4">

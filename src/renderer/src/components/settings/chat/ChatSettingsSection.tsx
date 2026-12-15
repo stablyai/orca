@@ -19,6 +19,7 @@ import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function ChatSettingsSection({
   settings,
@@ -74,7 +75,12 @@ export function ChatSettingsSection({
                 className="max-w-none"
                 forceVisible={matchesSettingsSearch(query, [{ title }])}
               >
-                <AgentDefaultSurfaceSection settings={settings} presentation="switch" />
+                <AgentDefaultSurfaceSection
+                  key={runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}
+                  settings={settings}
+                  hostScope={hostScope}
+                  presentation="switch"
+                />
               </SearchableSetting>
               <SearchableSetting
                 {...launchEntries.agents}

@@ -12,6 +12,7 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { Button } from '../../ui/button'
 import { Badge } from '../../ui/badge'
 import { ComputerUseSkillSetupPanel } from './ComputerUseSkillSetupPanel'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
@@ -68,7 +69,11 @@ function statusClass(status: ComputerUsePermissionStatus | undefined): string {
   return 'border-border bg-muted text-muted-foreground'
 }
 
-export function ComputerUsePane(): React.JSX.Element {
+export function ComputerUsePane({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
   const t = useTranslate()
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.computerUse)
   if (blocked) {
@@ -81,10 +86,10 @@ export function ComputerUsePane(): React.JSX.Element {
       </SettingsGroup>
     )
   }
-  return <ComputerUseSetup />
+  return <ComputerUseSetup hostScope={hostScope} />
 }
 
-function ComputerUseSetup(): React.JSX.Element {
+function ComputerUseSetup({ hostScope }: { hostScope?: SettingsHostScope }): React.JSX.Element {
   const t = useTranslate()
   const [platform, setPlatform] = useState<NodeJS.Platform | null>(null)
   const [states, setStates] = useState<ComputerUsePermissionState[]>([])
@@ -407,7 +412,7 @@ function ComputerUseSetup(): React.JSX.Element {
       <SettingsGroup id={isMac ? undefined : COMPUTER_USE_SETTINGS_TARGET_ID}>
         {/* The inline panel adds pt-1.5 of its own; this evens the top inset with the bottom. */}
         <div className="pb-4 pt-2.5">
-          <ComputerUseSkillSetupPanel />
+          <ComputerUseSkillSetupPanel hostScope={hostScope} />
         </div>
       </SettingsGroup>
     </div>

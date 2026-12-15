@@ -186,7 +186,7 @@ export function renderLinearSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  return model.linearConnected ? (
+  return model.linearConnected || model.activeSectionId === 'linear' ? (
     <SettingsSection
       id="linear"
       title={t('auto.components.settings.Settings.linearTitle', 'Linear')}
@@ -196,7 +196,9 @@ export function renderLinearSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('linear')}
     >
-      {view.isSectionMounted('linear') ? <LinearAgentSkillPane /> : null}
+      {view.isSectionMounted('linear') ? (
+        <LinearAgentSkillPane hostScope={model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   ) : null
 }
@@ -218,7 +220,9 @@ export function renderDesktopCapabilitySettingsSections(
         )}
         searchEntries={navigation.getSectionSearchEntries('computer-use')}
       >
-        {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
+        {view.isSectionMounted('computer-use') ? (
+          <ComputerUsePane hostScope={model.settingsHostScope} />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection

@@ -11,7 +11,7 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import { useSettingsHostSkillRuntime } from '@/hooks/skills/runtime/use-settings-host-skill-runtime'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
@@ -25,6 +25,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -58,7 +59,7 @@ export function OrchestrationPane({
     includeLocalRuntimeSettings: showLocalRuntimeSettings
   })
   const showOrchestration = matchesSettingsSearch(searchQuery, searchEntries)
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
+  const activeSkillRuntime = useSettingsHostSkillRuntime(hostScope)
 
   const {
     installed: orchestrationSkillDetected,
@@ -68,6 +69,8 @@ export function OrchestrationPane({
     sources: discoveredSkillSources,
     refresh: refreshOrchestrationSkill
   } = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, {
+    enabled: activeSkillRuntime.available,
+    runtimeTarget: activeSkillRuntime.discoveryRuntimeTarget,
     discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
@@ -108,46 +111,53 @@ export function OrchestrationPane({
     >
       <SettingsGroup>
         <div className="py-4">
-          <AgentSkillSetupPanel
-            variant="inline"
-            title={t(
-              'auto.components.settings.OrchestrationPane.07641b9768',
-              'Orchestration skill'
-            )}
-            description={t(
-              'auto.components.settings.OrchestrationPane.9bedd2a6e5',
-              'Enables agents to hand off context and coordinate work through Orca.'
-            )}
-            skillNames={[ORCHESTRATION_SKILL_NAME]}
-            installed={orchestrationSkillDetected}
-            loading={orchestrationSkillLoading}
-            error={activeSkillRuntime.installDisabledReason ?? orchestrationSkillError}
-            installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
-            icon={<Workflow className="size-5" />}
-            onBeforeInstall={() => {
-              useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')
-            }}
-            // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-            actionHint={
-              activeSkillRuntime.agentRuntime?.runtime === 'wsl' && !orchestrationSkillDetected ? (
-                <button
-                  type="button"
-                  className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-                  onClick={() => setSkillPromptOpen(true)}
-                >
-                  {t(
-                    'auto.components.settings.OrchestrationPane.7bc082f4de',
-                    'Copy install command'
-                  )}
-                </button>
-              ) : undefined
-            }
-            footer={renderCoverage}
-            onRecheck={refreshOrchestrationSkill}
-            freshnessSkillName={
-              activeSkillRuntime.canUseSkillFreshness ? ORCHESTRATION_SKILL_NAME : undefined
-            }
-          />
+          {!activeSkillRuntime.available ? (
+            <SettingsHostScopeUnavailableNotice />
+          ) : (
+            <AgentSkillSetupPanel
+              variant="inline"
+              title={t(
+                'auto.components.settings.OrchestrationPane.07641b9768',
+                'Orchestration skill'
+              )}
+              description={t(
+                'auto.components.settings.OrchestrationPane.9bedd2a6e5',
+                'Enables agents to hand off context and coordinate work through Orca.'
+              )}
+              skillNames={[ORCHESTRATION_SKILL_NAME]}
+              target={activeSkillRuntime.bundledSkillTarget}
+              terminalRuntime={activeSkillRuntime.agentRuntime}
+              installed={orchestrationSkillDetected}
+              loading={orchestrationSkillLoading}
+              error={activeSkillRuntime.installDisabledReason ?? orchestrationSkillError}
+              installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+              icon={<Workflow className="size-5" />}
+              onBeforeInstall={() => {
+                useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')
+              }}
+              // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
+              actionHint={
+                activeSkillRuntime.agentRuntime?.runtime === 'wsl' &&
+                !orchestrationSkillDetected ? (
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    onClick={() => setSkillPromptOpen(true)}
+                  >
+                    {t(
+                      'auto.components.settings.OrchestrationPane.7bc082f4de',
+                      'Copy install command'
+                    )}
+                  </button>
+                ) : undefined
+              }
+              footer={renderCoverage}
+              onRecheck={refreshOrchestrationSkill}
+              freshnessSkillName={
+                activeSkillRuntime.canUseSkillFreshness ? ORCHESTRATION_SKILL_NAME : undefined
+              }
+            />
+          )}
         </div>
         {showLocalRuntimeSettings ? (
           <OrchestrationHostWorkerSettings

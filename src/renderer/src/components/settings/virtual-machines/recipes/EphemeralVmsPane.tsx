@@ -16,7 +16,9 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import { useSettingsHostSkillRuntime } from '@/hooks/skills/runtime/use-settings-host-skill-runtime'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import {
   launchEnvironmentSetupAgent,
   pickEnvironmentSetupRepo
@@ -31,14 +33,18 @@ type RecipeCatalogEntry = Awaited<
 const AGENT_PROMPT =
   'Use the orca-per-workspace-env skill to set up a per-workspace environment for this repo.'
 
-export function EphemeralVmsPane(): React.JSX.Element {
+export function EphemeralVmsPane({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
   const repos = useUserManagedRepos()
   const activeRepoId = useAppStoreKey('activeRepoId')
   const setupRepo = pickEnvironmentSetupRepo(repos, activeRepoId)
   const [agentLaunching, setAgentLaunching] = useState(false)
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
+  const activeSkillRuntime = useSettingsHostSkillRuntime(hostScope)
   const [catalog, setCatalog] = useState<RecipeCatalogEntry[]>([])
   const [credentialEnvNames, setCredentialEnvNames] = useState<string[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -61,6 +67,8 @@ export function EphemeralVmsPane(): React.JSX.Element {
     error: skillError,
     refresh: refreshSkill
   } = useInstalledAgentSkill(EPHEMERAL_VMS_SKILL_NAME, {
+    enabled: activeSkillRuntime.available,
+    runtimeTarget: activeSkillRuntime.discoveryRuntimeTarget,
     discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
@@ -173,26 +181,32 @@ export function EphemeralVmsPane(): React.JSX.Element {
 
   return (
     <div className="space-y-6" data-settings-section="ephemeral-vms">
-      <AgentSkillSetupPanel
-        title={t(
-          'auto.components.settings.EphemeralVmsPane.cloudVmSkillTitle',
-          'Cloud VM setup skill'
-        )}
-        description={t(
-          'auto.components.settings.EphemeralVmsPane.skillDescription',
-          'Sets up, builds, authenticates, and validates repo-owned environment recipes.'
-        )}
-        skillNames={[EPHEMERAL_VMS_SKILL_NAME]}
-        installed={skillDetected}
-        loading={skillLoading}
-        error={activeSkillRuntime.installDisabledReason ?? skillError}
-        installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
-        icon={<Server className="size-5" />}
-        onRecheck={refreshSkill}
-        freshnessSkillName={
-          activeSkillRuntime.canUseSkillFreshness ? EPHEMERAL_VMS_SKILL_NAME : undefined
-        }
-      />
+      {!activeSkillRuntime.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <AgentSkillSetupPanel
+          title={t(
+            'auto.components.settings.EphemeralVmsPane.cloudVmSkillTitle',
+            'Cloud VM setup skill'
+          )}
+          description={t(
+            'auto.components.settings.EphemeralVmsPane.skillDescription',
+            'Sets up, builds, authenticates, and validates repo-owned environment recipes.'
+          )}
+          skillNames={[EPHEMERAL_VMS_SKILL_NAME]}
+          target={activeSkillRuntime.bundledSkillTarget}
+          terminalRuntime={activeSkillRuntime.agentRuntime}
+          installed={skillDetected}
+          loading={skillLoading}
+          error={activeSkillRuntime.installDisabledReason ?? skillError}
+          installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+          icon={<Server className="size-5" />}
+          onRecheck={refreshSkill}
+          freshnessSkillName={
+            activeSkillRuntime.canUseSkillFreshness ? EPHEMERAL_VMS_SKILL_NAME : undefined
+          }
+        />
+      )}
 
       <div className="space-y-3 rounded-lg border border-border/60 bg-card/30 p-4">
         <div className="text-sm font-medium">
