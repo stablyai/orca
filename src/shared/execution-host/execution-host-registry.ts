@@ -224,7 +224,8 @@ export function buildExecutionHostRegistry(args: {
   }
 
   // Paired machines' own WSL hosts, listed whether or not their projects have loaded yet.
-  for (const view of readRelayedWslHosts()) {
+  const relayedHosts = readRelayedWslHosts()
+  for (const view of relayedHosts) {
     addRuntimeHost(hosts, view.environmentId, view.label, undefined, undefined)
   }
   annotateRelayedWslHosts(hosts)
@@ -237,7 +238,7 @@ export function buildExecutionHostRegistry(args: {
   foldRelayedWslDirectCopies(
     hosts,
     relayedWslDirectCopies(
-      readRelayedWslHosts(),
+      relayedHosts,
       args.runtimeEnvironments ?? [],
       args.runtimeStatusByEnvironmentId
     )
