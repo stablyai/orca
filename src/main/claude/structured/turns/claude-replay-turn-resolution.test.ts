@@ -327,8 +327,10 @@ it('distinguishes restored identities from provider holds and settles each named
   expect(claudeHeldSends(session).size).toBe(0)
   apply({ ...lifecycle('queued'), command_uuid: queued })
   apply({ ...lifecycle('started'), command_uuid: folded })
-  apply({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  apply({ ...lifecycle('queued'), command_uuid: folded })
   expect(claudeHeldSends(session)).toEqual(new Set(['queued', 'folded']))
+  apply({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  expect(claudeHeldSends(session)).toEqual(new Set(['queued']))
   expect(claudeHoldsDispatch(session)).toBe(true)
   const result = {
     type: 'result',
@@ -339,6 +341,7 @@ it('distinguishes restored identities from provider holds and settles each named
   apply(result)
   apply(result)
   expect(outcomes).toMatchObject([
+    { clientMessageId: 'folded', state: 'unknown' },
     { clientMessageId: 'folded', providerIdentity: { uuid: folded } },
     { clientMessageId: 'queued', providerIdentity: { uuid: queued } }
   ])
@@ -351,7 +354,7 @@ it('distinguishes restored identities from provider holds and settles each named
     terminal_reason: 'aborted_streaming'
   })
   apply({ ...lifecycle('cancelled'), command_uuid: interrupted })
-  expect(outcomes).toHaveLength(3)
-  expect(outcomes[2]).toMatchObject({ clientMessageId: 'interrupted', state: 'unknown' })
+  expect(outcomes).toHaveLength(4)
+  expect(outcomes[3]).toMatchObject({ clientMessageId: 'interrupted', state: 'unknown' })
   expect(claudeHeldSends(session).size).toBe(0)
 })

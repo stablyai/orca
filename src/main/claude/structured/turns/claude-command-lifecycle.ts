@@ -32,18 +32,14 @@ function isTerminalState(state: unknown): state is keyof typeof UNSTARTED_VERDIC
 export function endRestoredClaudeDispatch(
   session: ClaudeSession,
   waiter: ClaudeDispatchWaiter,
-  onSettledLate?: ClaudeLateDispatchSettlement
+  onSettledLate?: ClaudeLateDispatchSettlement,
+  reason = DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED
 ): void {
   if (waiter.restored === 'ended') {
     return
   }
   waiter.restored = 'ended'
-  releaseClaudeDispatchWaitersInDoubt(
-    session,
-    [waiter],
-    DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
-    onSettledLate
-  )
+  releaseClaudeDispatchWaitersInDoubt(session, [waiter], reason, onSettledLate)
 }
 
 export function observeClaudeCommandLifecycle(
@@ -61,8 +57,11 @@ export function observeClaudeCommandLifecycle(
   }
   const state = message.state
   if (waiter.restored) {
-    if (waiter.restored !== 'ended' && (state === 'started' || state === 'queued')) {
-      waiter.restored = 'held'
+    if (waiter.restored === 'ended') {
+      return
+    }
+    if (state === 'started' || (state === 'queued' && waiter.restored !== 'started')) {
+      waiter.restored = state
     } else if (isTerminalState(state) || state === 'completed') {
       endRestoredClaudeDispatch(session, waiter, onSettledLate)
     }
@@ -151,7 +150,9 @@ export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
   return new Set([
     ...session.dispatchWaiters.flatMap((waiter) => waiter.clientMessageId ?? []),
     ...session.retiredDispatchWaiters.flatMap((waiter) =>
-      waiter.restored === 'held' ? (waiter.clientMessageId ?? []) : []
+      waiter.restored === 'queued' || waiter.restored === 'started'
+        ? (waiter.clientMessageId ?? [])
+        : []
     ),
     ...(session.unreportedSettlements ?? [])
   ])
@@ -161,7 +162,9 @@ export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
 export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean {
   return (
     session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) === true ||
-    session?.retiredDispatchWaiters.some((waiter) => waiter.restored === 'held') === true
+    session?.retiredDispatchWaiters.some(
+      (waiter) => waiter.restored === 'queued' || waiter.restored === 'started'
+    ) === true
   )
 }
 
@@ -170,6 +173,12 @@ export function releaseClaudeDispatchesUnansweredAtIdle(
   session: ClaudeSession,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): void {
+  // Only a provider-observed start orders this idle after a restored send.
+  for (const waiter of session.retiredDispatchWaiters) {
+    if (waiter.restored === 'started') {
+      endRestoredClaudeDispatch(session, waiter, onSettledLate, DISPATCH_DOUBT_PROVIDER_IDLE)
+    }
+  }
   const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
   releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
 }

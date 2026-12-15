@@ -55,7 +55,9 @@ export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
     session.retiredDispatchWaiters.push(waiter)
     if (session.retiredDispatchWaiters.length > MAX_RETIRED_DISPATCH_WAITERS) {
       session.replayContentFallbackBlocked = true
-      const evict = session.retiredDispatchWaiters.findIndex((entry) => entry.restored !== 'held')
+      const evict = session.retiredDispatchWaiters.findIndex(
+        (entry) => entry.restored !== 'queued' && entry.restored !== 'started'
+      )
       session.retiredDispatchWaiters.splice(evict, 1)
     }
   }
