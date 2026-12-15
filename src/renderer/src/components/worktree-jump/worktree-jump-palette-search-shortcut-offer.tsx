@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
   requestSearchShortcutChoice,
   useLegacySearchShortcutSnapshot,
@@ -85,7 +85,7 @@ function SearchShortcutOfferCard({
   onSettled: (card: SettledCard) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const setSearchShortcutChoice = useAppStore((s) => s.setSearchShortcutChoice)
+  const setSearchShortcutChoice = appStoreActions.setSearchShortcutChoice
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -192,7 +192,7 @@ function SearchShortcutSettledCard({
   onSettled: (card: SettledCard) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const setSearchShortcutChoice = useAppStore((s) => s.setSearchShortcutChoice)
+  const setSearchShortcutChoice = appStoreActions.setSearchShortcutChoice
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [undoFailed, setUndoFailed] = useState(false)

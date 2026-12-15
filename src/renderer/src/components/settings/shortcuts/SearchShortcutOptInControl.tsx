@@ -3,7 +3,7 @@ import { Button } from '../../ui/button'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import {
   requestSearchShortcutChoice,
   useSearchShortcutOfferState,
@@ -31,7 +31,7 @@ type SearchKeyOption = 'legacy' | 'mod-k'
 
 function SearchShortcutOptInRow({ state }: { state: SearchShortcutOfferState }): React.JSX.Element {
   const t = useTranslate()
-  const setSearchShortcutChoice = useAppStore((s) => s.setSearchShortcutChoice)
+  const setSearchShortcutChoice = appStoreActions.setSearchShortcutChoice
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<{

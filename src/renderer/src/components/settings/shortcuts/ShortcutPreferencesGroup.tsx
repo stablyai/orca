@@ -1,5 +1,6 @@
 import React from 'react'
-import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLegacySearchShortcutSnapshot } from '@/lib/keyboard/search-shortcut-offer'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -15,10 +16,11 @@ export function ShortcutPreferencesGroup({
 }: {
   searchQuery: string
 }): React.JSX.Element | null {
-  const terminalShortcutPolicy = useAppStore(
-    (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const legacySearchSnapshot = useLegacySearchShortcutSnapshot()
   const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
   const showSearchShortcut =

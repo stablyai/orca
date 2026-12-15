@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   collectActivePluginCommands,
   usePluginPanelsStore
@@ -76,8 +76,8 @@ export function getSearchShortcutOfferState(
 
 /** Cheap gate: only legacy search-cohort profiles carry `searchShortcut`, so others never plan or subscribe further. */
 export function useLegacySearchShortcutSnapshot(): KeybindingFileSnapshot | null {
-  return useAppStore((state) =>
-    state.keybindingSnapshot?.searchShortcut ? state.keybindingSnapshot : null
+  return useAppStoreKey('keybindingSnapshot', (snapshot) =>
+    snapshot?.searchShortcut ? snapshot : null
   )
 }
 
