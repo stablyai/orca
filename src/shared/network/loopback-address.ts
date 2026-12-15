@@ -1,3 +1,16 @@
+/** Canonical dotted-quad IPv4 loopback (127.0.0.0/8), rejecting leading zeros. */
+export function isCanonicalIpv4Loopback(host: string): boolean {
+  const octets = host.split('.')
+  if (octets.length !== 4 || octets.some((octet) => !/^\d{1,3}$/.test(octet))) {
+    return false
+  }
+  const values = octets.map(Number)
+  return (
+    values[0] === 127 &&
+    values.every((value, index) => value >= 0 && value <= 255 && octets[index] === String(value))
+  )
+}
+
 // Why: a loopback address (127.0.0.0/8, ::1, localhost) names the dialer itself. A pairing offer
 // carries one only when the host had nothing else to advertise, so a phone can never reach the
 // host through it. Shared by the desktop advertiser and the phone dialer.

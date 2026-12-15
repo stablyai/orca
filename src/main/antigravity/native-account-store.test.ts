@@ -373,7 +373,9 @@ describe('protected Antigravity account snapshots', () => {
           `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
         )
       )
-      expect(readFileSync(path)).toEqual(before)
+      // Buffer#equals compares bytes natively; toEqual walks the 4 MiB oversize case one element
+      // at a time, which took seconds under Bun and timed the test out on loaded CI runners.
+      expect(readFileSync(path).equals(before)).toBe(true)
     }
   })
 
@@ -601,9 +603,11 @@ describe('protected Antigravity account snapshots', () => {
     let brief = false
     vi.mocked(h.backend.read).mockImplementationOnce(async () => {
       brief = keychainAccessIsBrief()
-      throw new AntigravityKeychainAccessError('no answer')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
     })
-    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow('no answer')
+    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      "The keychain didn't answer."
+    )
     expect(brief).toBe(true)
     vi.mocked(h.backend.read).mockRejectedValueOnce(new Error('denied'))
     await expect(restarted.prepareForLaunch()).rejects.toThrow('denied')
@@ -631,21 +635,22 @@ describe('protected Antigravity account snapshots', () => {
     expect(h.getNative()).toBe(credential('a'))
   })
 
-  it('removes the selected account after agy signs in to another one, unblocking launches', async () => {
+  it('removes the selected account after agy signs in to an unidentified login, unblocking launches', async () => {
     const h = harness()
     const id = (await h.service.addCurrentAccount()).activeAccountId!
     await h.service.selectAccount(id)
     await expect(h.service.removeAccount(id)).rejects.toThrow('Switch agy to another account')
-    h.setNative(credential('b'))
+    const unidentified = refreshedWithoutIdToken(2, 'refresh-unidentified')
+    h.setNative(unidentified)
     await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
     expect(await h.service.removeAccount(id)).toMatchObject({
       accounts: [],
       activeAccountId: null,
       selectedAccountId: null,
-      currentAccount: { subject: 'b' }
+      currentAccount: { subject: null, identityKnown: false }
     })
     await h.service.prepareForLaunch()
-    expect(h.getNative()).toBe(credential('b'))
+    expect(h.getNative()).toBe(unidentified)
   })
 
   it('keeps a login Google will not name when signing in over it, through a restart and a later named token', async () => {

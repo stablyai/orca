@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { DaemonPtyInventoryObservation } from '../../providers/adapter/daemon-pty-inventory-observation'
+import { ProviderRelayHost } from '../../provider-relay/provider-relay-host'
 import { DaemonServer } from '../daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -118,5 +119,19 @@ describe('a read that targets named terminals', () => {
 
     expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-0'])
     expect(rowsSent()).toEqual([3])
+  })
+
+  it('skips relay enumeration on a targeted read and keeps relay counts on an untargeted read', async () => {
+    const { adapter } = await daemonWithTerminals(3)
+    const relayCounts = vi.spyOn(ProviderRelayHost.prototype, 'sessionCounts')
+
+    const targeted = await adapter.listProcesses({ ptyIds: ['pty-1'], targetOwnerOnly: true })
+    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-1'])
+    expect(relayCounts).toHaveBeenCalledTimes(0)
+
+    const census = await adapter.listSessionsAndRelays()
+    expect(census.sessions).toHaveLength(3)
+    expect(census.liveRelays).toBe(0)
+    expect(relayCounts).toHaveBeenCalledTimes(1)
   })
 })

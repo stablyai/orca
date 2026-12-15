@@ -3,6 +3,7 @@ import type {
   AgentSessionMcpServerStatus
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export type CodexMcpRequest = CodexAppServerRpc['request']
 
@@ -174,5 +175,7 @@ export function readableCodexMcpError(raw: string | null | undefined): string | 
   const cause = (at !== -1 ? text.slice(at + 'error: '.length) : text)
     .replace(/, when send \w+ request$/, '')
     .trim()
-  return cause ? `${cause[0].toUpperCase()}${cause.slice(1)}`.slice(0, ERROR_MAX_CHARS) : null
+  return cause
+    ? sliceAtCodeUnitLimit(`${cause[0].toUpperCase()}${cause.slice(1)}`, ERROR_MAX_CHARS)
+    : null
 }

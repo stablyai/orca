@@ -23,6 +23,7 @@ import {
 import {
   readJournalDomainAcceptedSendOfRow,
   readJournalDomainEndedTurnCount,
+  readJournalDomainLatestPersonAcceptedAt,
   readJournalDomainOperationSent,
   readJournalDomainPromptItem,
   readJournalDomainRunMentions,
@@ -51,6 +52,7 @@ export type JournalConsumerRead =
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
   | { kind: 'turn-ran-since'; openedAt: number | null }
+  | { kind: 'latest-person-accepted-at' }
   | { kind: 'ended-turn-count' }
   | { kind: 'send-fingerprints' }
   /** Whether a send carries this id as its own or as the queued card it took. */
@@ -73,6 +75,7 @@ export type JournalConsumerReadResult =
       sent: AgentJournalRenderItem[]
     }
   | { kind: 'turn-ran-since'; ran: boolean }
+  | { kind: 'latest-person-accepted-at'; at: number | null }
   | { kind: 'ended-turn-count'; count: number }
   | { kind: 'send-fingerprints'; sends: { clientMessageId: string; fingerprint: string }[] }
   | { kind: 'operation-sent'; sent: boolean }
@@ -128,6 +131,8 @@ export function readJournalDomainConsumer(
       return { kind: operation.kind, ...readJournalDomainRunMentions(scope, operation.runId) }
     case 'turn-ran-since':
       return { kind: operation.kind, ran: readJournalDomainTurnRanSince(scope, operation.openedAt) }
+    case 'latest-person-accepted-at':
+      return { kind: operation.kind, at: readJournalDomainLatestPersonAcceptedAt(scope) }
     case 'ended-turn-count':
       return { kind: operation.kind, count: readJournalDomainEndedTurnCount(scope) }
     case 'send-fingerprints':

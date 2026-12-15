@@ -1,4 +1,6 @@
 import type { ResolvedCommand } from '../../command-runner/host-routing/wsl-command-resolution'
+import { endAbandonedWorkerChild } from '../../command-runner/process-capture/spawned-command-tree-kill'
+import { isAbandonedWorkerChildError } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { GitCatFileBatchParser, type BatchBlobOutcome } from './git-cat-file-batch-framing'
 import {
   forceKillBatchChild,
@@ -54,38 +56,57 @@ export class GitCatFileBatchWorker {
     this.child = spawned.child
     this.ownedPosixGroup = spawned.ownedPosixGroup
 
-    this.child.stdout?.on('data', (chunk: Buffer | string) => {
+    this.child.stdout?.on('data', (chunk: Buffer | string) =>
       this.onStdoutData(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-    })
-    this.child.stdout?.on('end', () => {
+    )
+    const onUnexpectedEnd = (): void => {
       if (!this.gracefulClosing) {
         void this.failAndDispose()
       }
-    })
+    }
+    this.child.stdout?.on('end', onUnexpectedEnd)
     this.child.stdout?.on('error', () => void this.failAndDispose())
     // Drain stderr so the OS pipe buffer can never stall the worker.
     this.child.stderr?.on('data', () => {})
     this.child.stderr?.on('error', () => void this.failAndDispose())
-    this.child.stdin?.on('error', () => {
-      if (!this.gracefulClosing) {
-        void this.failAndDispose()
-      }
-    })
-    this.child.on('error', () => {
-      void this.failAndDispose(true).finally(() => this.markProcessClosed())
-    })
-    this.child.on('exit', () => {
-      if (!this.gracefulClosing) {
-        void this.failAndDispose()
-      }
-    })
+    this.child.stdin?.on('error', onUnexpectedEnd)
+    this.child.on('error', (error: unknown) => this.handleChildError(error))
+    this.child.on('exit', onUnexpectedEnd)
     this.child.on('close', () => {
-      if (!this.gracefulClosing) {
-        void this.failAndDispose()
-      }
+      onUnexpectedEnd()
       this.markProcessClosed()
     })
     this.armIdleTimer()
+  }
+
+  private handleChildError(error: unknown): void {
+    if (isAbandonedWorkerChildError(error)) {
+      this.markDisposedState()
+      // Prove abandoned Windows worker-child termination before dropping it from liveWorkers.
+      endAbandonedWorkerChild(
+        this.child,
+        undefined,
+        () => this.markProcessClosed(),
+        false,
+        this.ownedPosixGroup
+      )
+      return
+    }
+    void this.failAndDispose(true).finally(() => {
+      if (!this.child.pid || this.child.exitCode !== null || this.child.signalCode !== null) {
+        this.markProcessClosed()
+      }
+    })
+  }
+
+  private markDisposedState(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
+    this.clearIdleTimer()
+    this.onEvict()
+    this.resolveAllFallback()
   }
 
   get closed(): Promise<void> {
@@ -130,11 +151,8 @@ export class GitCatFileBatchWorker {
     if (this.disposed) {
       return
     }
-    this.disposed = true
     this.gracefulClosing = true
-    this.clearIdleTimer()
-    this.onEvict()
-    this.resolveAllFallback()
+    this.markDisposedState()
     try {
       this.child.stdin?.end()
     } catch {
@@ -146,24 +164,14 @@ export class GitCatFileBatchWorker {
   }
 
   terminateNow(): Promise<void> {
-    if (!this.disposed) {
-      this.disposed = true
-      this.clearIdleTimer()
-      this.onEvict()
-      this.resolveAllFallback()
-    }
-    this.forceKill(false)
+    this.markDisposedState()
+    void this.forceKill(false)
     return this.closed
   }
 
   forceKillSync(): void {
-    if (!this.disposed) {
-      this.disposed = true
-      this.clearIdleTimer()
-      this.onEvict()
-      this.resolveAllFallback()
-    }
-    this.forceKill(true)
+    this.markDisposedState()
+    void this.forceKill(true)
   }
 
   private markProcessClosed(): void {
@@ -282,15 +290,11 @@ export class GitCatFileBatchWorker {
 
   private failAndDispose(forceOnGraceful = false): Promise<void> {
     if (this.disposed) {
-      if (forceOnGraceful || !this.gracefulClosing) {
-        return this.forceKill(false)
-      }
-      return this.killPromise ?? Promise.resolve()
+      return forceOnGraceful || !this.gracefulClosing
+        ? this.forceKill(false)
+        : (this.killPromise ?? Promise.resolve())
     }
-    this.disposed = true
-    this.clearIdleTimer()
-    this.onEvict()
-    this.resolveAllFallback()
+    this.markDisposedState()
     return this.forceKill(false)
   }
 

@@ -38,6 +38,23 @@ export function getAutomationReviewCopy(t: Translate = translate): SkippedSetupR
   }
 }
 
+/** Copy for approving a repo's archive script after a delete skipped it. */
+export function getDeletedArchiveApproveCopy(
+  repoName: string,
+  t: Translate = translate
+): SkippedSetupReviewCopy {
+  return {
+    title: t('worktree.archiveTrust.deletedApproveTitle', 'Approve archive script from {{repo}}?', {
+      repo: repoName
+    }),
+    description: t(
+      'worktree.archiveTrust.deletedApproveBody',
+      'The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.'
+    ),
+    heading: getScriptHeading('archive', false, t)
+  }
+}
+
 export function getTitle(
   kind: ScriptKind,
   repoName: string,

@@ -13,8 +13,12 @@ import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
+export function getDaemonRuntimeDirPath(): string {
+  return daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
+}
+
 export function getDaemonRuntimeDir(): string {
-  const dir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
+  const dir = getDaemonRuntimeDirPath()
   ensurePrivateDir(dir)
   return dir
 }

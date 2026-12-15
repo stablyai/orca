@@ -4,7 +4,9 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
 export function agentSessionLaunchFolderMissing(
@@ -49,7 +51,14 @@ export async function resolveAgentSessionLaunchDirectory(
     return pinned
   }
   const resolved = await deps.resolveWorkspacePath(record.location.workspaceId)
-  if (isFloatingWorkspaceId(record.location.workspaceId) && record.launchDirectory === undefined) {
+  const shouldPin =
+    record.launchDirectory === undefined &&
+    (isFloatingWorkspaceId(record.location.workspaceId) ||
+      (record.location.workspaceKind === 'folder' &&
+        record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+        record.location.wslDistro === null &&
+        isLocalBotHomeDirectory(resolved)))
+  if (shouldPin) {
     try {
       await deps.store.pinLaunchDirectory(record.sessionId, resolved)
     } catch (error) {

@@ -9,6 +9,8 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 export function WorkspaceCleanupProtectionSection({
   keepIgnoredFiles,
   disabled,
+  bodyClassName,
+  forceVisible,
   onToggleKeepIgnoredFiles,
   discardLocalChanges = false,
   supportsDiscardLocalChanges = false,
@@ -16,6 +18,8 @@ export function WorkspaceCleanupProtectionSection({
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
+  forceVisible?: boolean
+  bodyClassName?: string
   onToggleKeepIgnoredFiles: () => void
   discardLocalChanges?: boolean
   supportsDiscardLocalChanges?: boolean
@@ -24,7 +28,10 @@ export function WorkspaceCleanupProtectionSection({
   const t = useTranslate()
   const search = getWorkspaceCleanupSettingsSearchParts()
   return (
-    <SettingsGroup title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}>
+    <SettingsGroup
+      title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}
+      bodyClassName={bodyClassName}
+    >
       <SettingsRow
         label={t('components.settings.workspaceCleanup.protection.alwaysKeptLabel', 'Always kept')}
         description={t(
@@ -33,7 +40,7 @@ export function WorkspaceCleanupProtectionSection({
         )}
         control={null}
       />
-      <SearchableSetting {...search.keepIgnoredFiles}>
+      <SearchableSetting {...search.keepIgnoredFiles} forceVisible={forceVisible}>
         <SettingsSwitchRow
           label={search.keepIgnoredFiles.title}
           description={search.keepIgnoredFiles.description}

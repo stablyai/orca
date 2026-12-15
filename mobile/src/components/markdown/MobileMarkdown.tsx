@@ -124,6 +124,7 @@ function MobileMarkdownContent({
     chatMath,
     {
       fileLinkExists,
+      fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
       slackMentions,
       slackPeople
@@ -142,6 +143,7 @@ function MobileMarkdownContent({
     growing,
     chatMath,
     onOpenFile,
+    onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
     filePathsLinkedInTree: fileLinkExists !== undefined,
     tone,

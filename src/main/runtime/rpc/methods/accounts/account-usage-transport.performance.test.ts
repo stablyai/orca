@@ -121,6 +121,8 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshots use only listAccounts and onAccountRenamed.
       claudeAccounts: {
         listAccounts: listClaude,
+        listAccountsAsync: listClaude,
+        withSystemDefaultSignInStatus: async (state: unknown) => state,
         onAccountRenamed: (listener: () => void) => {
           renames.on('rename', listener)
           return () => renames.off('rename', listener)

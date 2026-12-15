@@ -44,11 +44,21 @@ function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostR
   }
   const supportsBotWorkspaces = Object.hasOwn(settings.workspaceCleanupPolicy, 'botWorkspaces')
   const normalized = normalizeWorkspaceCleanupRules(settings.workspaceCleanupPolicy)
+  // Keep an older remote host's stored 'archive' action so unrelated saves cannot silently enable deletion.
+  const inactiveAction =
+    settings.workspaceCleanupPolicy.inactive?.action === 'archive'
+      ? ('archive' as const)
+      : normalized.inactive.action
+  const rules: WorkspaceCleanupRules = {
+    ...normalized,
+    ...(!supportsBotWorkspaces ? { botWorkspaces: { enabled: false } } : {}),
+    ...(inactiveAction !== normalized.inactive.action
+      ? { inactive: { ...normalized.inactive, action: inactiveAction } }
+      : {})
+  }
   return {
     state: 'ready',
-    rules: supportsBotWorkspaces
-      ? normalized
-      : { ...normalized, botWorkspaces: { enabled: false } },
+    rules,
     supportsBotWorkspaces,
     supportsDiscardLocalChanges: Object.hasOwn(
       settings.workspaceCleanupPolicy.inactive ?? {},
@@ -76,7 +86,7 @@ function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHo
 
 /** The rules belong to the host that owns the repos, so this reads and writes that host's settings. */
 export function useWorkspaceCleanupHostRules(
-  owner: RuntimeClientTarget,
+  owner: RuntimeClientTarget | null,
   localSettings: Pick<GlobalSettings, 'workspaceCleanupPolicy'> | null,
   updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
 ): {
@@ -130,6 +140,14 @@ export function useWorkspaceCleanupHostRules(
   }
   const reload = (): void => setAttempt((value) => value + 1)
 
+  if (!owner) {
+    return {
+      hostRules: { state: 'unsupported' },
+      readLatest: () => Promise.resolve(null),
+      reload,
+      update: () => Promise.resolve(false)
+    }
+  }
   if (!environmentId) {
     const localRules = localSettings
       ? (localSettings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules())

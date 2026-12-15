@@ -37,6 +37,11 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import {
+  assertCanAnswerCallerFirst,
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
@@ -217,51 +222,47 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemove,
     handler: async (params, context) => {
       const { runtime } = context
+      assertCanAnswerCallerFirst(params)
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
         return runtime.removeRecipeWorkspace(params)
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
-      let resolvedHostId = resolvePairedCallerHostId(
+      const resolvedHostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
         params.worktree,
         params.hostId
       )
-      // Older mobile omits hostId; resolve ambiguity before pinning removal and refuse ids shared by two hosts.
-      if (!resolvedHostId) {
-        try {
-          resolvedHostId = (await runtime.showManagedWorktree(params.worktree)).hostId
-          if (!resolvedHostId) {
-            throw new Error('worktree.rm could not resolve the workspace host')
-          }
-        } catch (error) {
-          // Git may omit a stale path: selector_not_found must reach removeManagedWorktree; propagate other resolution failures.
-          if (!(error instanceof Error) || error.message !== 'selector_not_found') {
-            throw error
-          }
-        }
-      }
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const result = await queueWorkspaceDelete(
-        runtime,
-        params.worktree,
-        resolvedHostId,
-        params,
-        (removal) => {
-          const options = {
-            ...removal,
-            waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
+        queueWorkspaceDelete(
+          runtime,
+          params.worktree,
+          resolvedHostId,
+          params,
+          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          (target, removal) => {
+            const options = {
+              ...removal,
+              resolvedTarget: target,
+              waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
+              ...(beforeCallerStop ? { beforeCallerStop } : {})
+            }
+            return params.approvedNestedWorktrees
+              ? runtime.removeManagedWorktreeWithNested(
+                  `id:${target.id}`,
+                  params.approvedNestedWorktrees,
+                  options
+                )
+              : runtime.removeManagedWorktree(`id:${target.id}`, options)
           }
-          return params.approvedNestedWorktrees
-            ? runtime.removeManagedWorktreeWithNested(
-                params.worktree,
-                params.approvedNestedWorktrees,
-                options
-              )
-            : runtime.removeManagedWorktree(params.worktree, options)
-        }
-      )
+        )
+      const outcome = await removeAnsweringCallerFirst(params, params.worktree, remove)
+      if (outcome.kind === 'accepted') {
+        return { ...outcome.fields, removed: false, removing: true, stopsCaller: true as const }
+      }
+      const result = outcome.result
       return {
         removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,

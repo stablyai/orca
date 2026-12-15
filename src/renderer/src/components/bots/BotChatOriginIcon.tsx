@@ -64,7 +64,7 @@ export function useBotChatLabel(
   return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
 }
 
-// A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge (as BotAgentAvatar's chip).
+// A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge.
 const BADGE_CUTOUT: React.CSSProperties = {
   maskImage:
     'radial-gradient(circle at calc(100% - 0.5px) calc(100% - 0.5px), transparent 4.5px, #000 5px)'
@@ -110,7 +110,7 @@ export function BotChatStatusSlot({
               {stopped ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
               ) : chat.live === 'replying' ? (
-                <AgentWorkingSpinner className="size-[7px]" />
+                <AgentWorkingSpinner size={7} />
               ) : (
                 <span className="block size-[7px] rounded-full bg-agent-question" />
               )}

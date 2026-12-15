@@ -5,6 +5,11 @@ import type { Element } from 'hast'
 import { createElement, type ComponentProps, type ReactNode } from 'react'
 import CommentMarkdown from './CommentMarkdown'
 import {
+  DIRECTION_SAMPLE_CHARS,
+  firstStrongTextDirection,
+  RTL_LETTER_PATTERN
+} from '../../../../shared/text/first-strong-text-direction'
+import {
   detectMarkdownTextDirection,
   MarkdownList,
   MarkdownListItem,
@@ -43,6 +48,33 @@ describe('markdown-text-direction', () => {
     expect(detectMarkdownTextDirection('In Hebrew, שלום means peace.')).toBe('ltr')
     expect(detectMarkdownTextDirection('/etc/hosts')).toBe('ltr')
     expect(detectMarkdownTextDirection('12345 — 67890')).toBeUndefined()
+  })
+
+  it('never classifies Arabic combining marks or other non-letters as RTL letters', () => {
+    expect(firstStrongTextDirection('\u08F0Hello')).toBe('ltr')
+    expect(detectMarkdownTextDirection('\u08D3\u08F0\u08FF')).toBeUndefined()
+    expect(detectMarkdownTextDirection('\u08F0 hello')).toBe('ltr')
+    expect(detectMarkdownTextDirection('\u08A0')).toBe('rtl')
+    for (let cp = 0; cp <= 0xffff; cp++) {
+      const ch = String.fromCodePoint(cp)
+      if (RTL_LETTER_PATTERN.test(ch)) {
+        expect(/\p{L}/u.test(ch)).toBe(true)
+      }
+    }
+  })
+
+  it('bounds markdownNodeDirection traversal by DIRECTION_SAMPLE_CHARS across <br> and element visits', () => {
+    const manyBreaks = el('p', [
+      ...Array.from({ length: DIRECTION_SAMPLE_CHARS }, () => el('br', [])),
+      txt('مرحبا')
+    ])
+    expect(markdownNodeDirection(manyBreaks)).toBeUndefined()
+
+    const manyEmptySpans = el('p', [
+      ...Array.from({ length: DIRECTION_SAMPLE_CHARS }, () => el('span', [])),
+      txt('مرحبا')
+    ])
+    expect(markdownNodeDirection(manyEmptySpans)).toBeUndefined()
   })
 
   it('ignores code, pre, math, and optionally nested lists when resolving HAST element direction', () => {

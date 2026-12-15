@@ -34,6 +34,12 @@ import { settleChatOpenFocus } from './resource-chat-open-focus'
 import { requiresKillConfirmation } from './resource-session-kill-confirmation'
 import { resolveResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
 
+const killFailedMessage = (): string =>
+  translate(
+    'resourceManager.killFailed',
+    'The terminal could not be ended. Last-observed sessions are retained.'
+  )
+
 export function useResourceUsageActions({
   setCollapsedRepos,
   setCollapsedWorktrees,
@@ -79,6 +85,8 @@ export function useResourceUsageActions({
   popoverBodyFocusFrameRef: MutableRefObject<number | null>
 }) {
   const [actionError, setActionError] = useState<string | null>(null)
+  const [endingOrphans, setEndingOrphans] = useState(false)
+  const endingOrphansRef = useRef(false)
   const toggleRepo = useCallback(
     (repoId: string): void => {
       setCollapsedRepos((prev) => {
@@ -208,12 +216,7 @@ export function useResourceUsageActions({
             await window.api.pty.kill(session.sessionId)
             removeSession(session.sessionId, session.incarnationId)
           } catch {
-            setActionError(
-              translate(
-                'resourceManager.killFailed',
-                'The terminal could not be ended. Last-observed sessions are retained.'
-              )
-            )
+            setActionError(killFailedMessage())
           }
           await refreshSessions()
         })()
@@ -225,7 +228,7 @@ export function useResourceUsageActions({
   )
 
   const handleKillOrphans = useCallback(async () => {
-    if (!workspaceSessionReady || sessionsRereadingRef.current) {
+    if (!workspaceSessionReady || sessionsRereadingRef.current || endingOrphansRef.current) {
       return
     }
     // Use the badge’s exact orphan selector so bulk cleanup cannot destroy sessions excluded from its count.
@@ -233,19 +236,31 @@ export function useResourceUsageActions({
     if (orphans.length === 0) {
       return
     }
+    endingOrphansRef.current = true
+    setEndingOrphans(true)
     setActionError(null)
-    const results = await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
-    removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
-    if (results.some((result) => result.status === 'rejected')) {
-      setActionError(
-        translate(
-          'resourceManager.killFailed',
-          'The terminal could not be ended. Last-observed sessions are retained.'
-        )
-      )
-    }
-    void refreshSessions()
-  }, [sessions, resourceSessionBindings, workspaceSessionReady, refreshSessions, removeSessions])
+    await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
+      .then((results) => {
+        removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
+        if (mountedRef.current && results.some((result) => result.status === 'rejected')) {
+          setActionError(killFailedMessage())
+        }
+        void refreshSessions()
+      })
+      .finally(() => {
+        endingOrphansRef.current = false
+        if (mountedRef.current) {
+          setEndingOrphans(false)
+        }
+      })
+  }, [
+    mountedRef,
+    sessions,
+    resourceSessionBindings,
+    workspaceSessionReady,
+    refreshSessions,
+    removeSessions
+  ])
 
   const runKillConfirmed = useCallback(async () => {
     if (!killConfirm) {
@@ -258,12 +273,7 @@ export function useResourceUsageActions({
       await window.api.pty.kill(target.sessionId)
       removeSession(target.sessionId, target.incarnationId)
     } catch {
-      setActionError(
-        translate(
-          'resourceManager.killFailed',
-          'The terminal could not be ended. Last-observed sessions are retained.'
-        )
-      )
+      setActionError(killFailedMessage())
     }
     if (mountedRef.current) {
       setKilling(false)
@@ -297,6 +307,7 @@ export function useResourceUsageActions({
 
   return {
     actionError,
+    endingOrphans,
     toggleRepo,
     toggleWorktree,
     navigateToWorktree,

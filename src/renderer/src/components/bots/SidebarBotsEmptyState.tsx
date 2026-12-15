@@ -5,28 +5,43 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { BotAvatarTile } from './BotAvatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
+import { appStoreActions } from '@/store/actions'
+import { useSidebarBotsCardPitch } from './sidebar-bots-card-pitch'
 
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
 /**
- * The Bots section before the first bot: a raised card to make one. Skip (or right-click › Hide) turns
+ * The Bots section before the first bot: a raised card to make one, or a quiet New bot row before then. Skip (or right-click › Hide) turns
  * bots off, the same switch as Settings › Bots › Enable bots, so turning that on brings the section back.
  * A web client has no Bots settings page to turn them back on, so it offers no Skip; the header folds it away.
  */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const canSkip = !isWebClientLocation()
   const skipBots = (): void => {
     void updateSettings({ botsEnabled: false })
   }
 
+  const pitch = useSidebarBotsCardPitch()
+
+  // Quiet until onboarding settles, or once the Bots feature tip already pitched them.
+  const quiet = (
+    <div className="px-2">
+      <Button type="button" size="xs" variant="ghost-muted" onClick={onNewBot}>
+        <Plus />
+        {t('bots.section.newBot', 'New bot')}
+      </Button>
+    </div>
+  )
+
   // Opaque fill (not alpha) so the faces' ring can match the card and leave no halo.
-  const card = (
+  const card = !pitch ? (
+    quiet
+  ) : (
     <div className="mx-2 rounded-[10px] bg-(--bots-onboarding-card) p-3 shadow-xs ring-1 ring-foreground/[0.08] ring-inset [--bots-onboarding-card:var(--background)] dark:shadow-none dark:ring-foreground/10 dark:[--bots-onboarding-card:color-mix(in_srgb,var(--foreground)_7%,var(--sidebar))]">
       {/* The title wraps beside the faces, and drops below them before it would split a word. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">

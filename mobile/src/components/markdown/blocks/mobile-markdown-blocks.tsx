@@ -7,14 +7,7 @@ import {
 import type { Code, List, Nodes, RootContent, Table } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import { Square, SquareCheck } from 'lucide-react-native'
-import {
-  Pressable,
-  ScrollView,
-  Text as NativeText,
-  View,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
+import { Pressable, Text as NativeText, View, type StyleProp, type TextStyle } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
@@ -37,11 +30,13 @@ import {
 import { DEFAULT_MARKDOWN_TONE, scaledMarkdownText } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { codeFenceClosed } from './mobile-markdown-code-nodes'
+import { listNumberColumn, listItemReadsRtl } from './mobile-markdown-list-item-direction'
 import { plainText } from '../parsing/mobile-markdown-plain-text'
 import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
+import { MobileMarkdownTable } from './MobileMarkdownTable'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -108,50 +103,44 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
   const nested = mobileMarkdownNestedBlocks(node, depth)
   const itemText: ParagraphText = { style: ctx.listText, selectable: true }
   const markerSize = styles.markerIcon.width * ctx.textScale
-  // Numbers end on one edge, in a column as wide as the longest, so every item's text starts together.
-  const lastNumber = (node.start ?? 1) + node.children.length - 1
-  const numbers = node.ordered
-    ? {
-        minWidth:
-          (String(lastNumber).length + 1) * 0.6 * styles.listMarker.fontSize * ctx.textScale,
-        textAlign: 'right' as const,
-        fontVariant: ['tabular-nums' as const]
-      }
-    : null
+  const numberSize = styles.listMarker.fontSize * ctx.textScale
   return (
     <View key={key} style={styles.list}>
-      {node.children.map((item, itemIndex) => (
-        <View key={itemIndex} style={styles.listItem}>
-          {item.checked == null ? (
-            <NativeText style={[ctx.listMarker, numbers]}>
-              {node.ordered ? `${item.data?.value ?? (node.start ?? 1) + itemIndex}.` : '•'}
-            </NativeText>
-          ) : (
-            // A GitHub task's read-only box, centred on the item's first line.
-            <View
-              // ARIA props, which react-native-web reads too; a read-only box takes no keyboard stop.
-              accessible
-              focusable={false}
-              role="checkbox"
-              aria-checked={Boolean(item.checked)}
-              aria-disabled
-              style={[
-                styles.taskMarker,
-                { height: styles.listText.lineHeight * ctx.textScale * ctx.lineSpacing }
-              ]}
-            >
-              {item.checked ? (
-                <SquareCheck size={markerSize} color={colors.accentBlue} strokeWidth={2} />
-              ) : (
-                <Square size={markerSize} color={colors.textSecondary} strokeWidth={2} />
-              )}
+      {node.children.map((item, itemIndex) => {
+        const rtl = listItemReadsRtl(nested[itemIndex]!, ctx.renderImage)
+        return (
+          <View key={itemIndex} style={[styles.listItem, rtl && styles.listItemRtl]}>
+            {item.checked == null ? (
+              <NativeText style={[ctx.listMarker, listNumberColumn(node, numberSize, rtl)]}>
+                {node.ordered ? `${item.data?.value ?? (node.start ?? 1) + itemIndex}.` : '•'}
+              </NativeText>
+            ) : (
+              // A GitHub task's read-only box, centred on the item's first line.
+              <View
+                // ARIA props, which react-native-web reads too; a read-only box takes no keyboard stop.
+                accessible
+                focusable={false}
+                role="checkbox"
+                aria-checked={Boolean(item.checked)}
+                aria-disabled
+                style={[
+                  styles.taskMarker,
+                  { height: styles.listText.lineHeight * ctx.textScale * ctx.lineSpacing }
+                ]}
+              >
+                {item.checked ? (
+                  <SquareCheck size={markerSize} color={colors.accentBlue} strokeWidth={2} />
+                ) : (
+                  <Square size={markerSize} color={colors.textSecondary} strokeWidth={2} />
+                )}
+              </View>
+            )}
+            <View style={styles.listItemBody}>
+              {renderBlocks(nested[itemIndex]!.nodes, ctx, itemText, nested[itemIndex]!.depth)}
             </View>
-          )}
-          <View style={styles.listItemBody}>
-            {renderBlocks(nested[itemIndex]!.nodes, ctx, itemText, nested[itemIndex]!.depth)}
           </View>
-        </View>
-      ))}
+        )
+      })}
     </View>
   )
 }
@@ -175,12 +164,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
   // A table keeps its own dark surface, so its spans keep the default palette.
   const cellCtx = { ...ctx, tone: DEFAULT_MARKDOWN_TONE }
   return (
-    <ScrollView
-      key={key}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.tableScroll}
-    >
+    <MobileMarkdownTable key={key} styles={styles}>
       <View style={styles.table}>
         {rows.map((cells, rowIndex) => (
           <View key={rowIndex} style={styles.tableRow}>
@@ -191,6 +175,8 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
                 style={[
                   styles.tableCell,
                   rowIndex === 0 ? styles.tableHeader : null,
+                  cellIndex === columnWidths.length - 1 ? styles.tableCellLastColumn : null,
+                  rowIndex === rows.length - 1 ? styles.tableCellLastRow : null,
                   scaledMarkdownText(styles.tableCell, ctx.textScale, ctx.lineSpacing),
                   ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
                   { width, textAlign: node.align?.[cellIndex] ?? 'left' }
@@ -202,7 +188,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
           </View>
         ))}
       </View>
-    </ScrollView>
+    </MobileMarkdownTable>
   )
 }
 
@@ -366,10 +352,13 @@ function renderBlock(
           {renderBlocks(nested!.nodes, ctx, text, nested!.depth)}
         </MobileMarkdownDetails>
       )
-    case 'footnoteDefinition':
+    case 'footnoteDefinition': {
+      const rtl = listItemReadsRtl(nested!, ctx.renderImage)
       return (
-        <View key={key} style={styles.listItem}>
-          <NativeText style={ctx.listMarker}>{`${node.label ?? node.identifier}.`}</NativeText>
+        <View key={key} style={[styles.listItem, rtl && styles.listItemRtl]}>
+          <NativeText style={[ctx.listMarker, rtl && styles.listMarkerRtl]}>
+            {`${node.label ?? node.identifier}.`}
+          </NativeText>
           <View style={styles.listItemBody}>
             {renderBlocks(
               nested!.nodes,
@@ -380,6 +369,7 @@ function renderBlock(
           </View>
         </View>
       )
+    }
     case 'html':
       return (
         <MarkdownText key={key} selectable={text.selectable} style={text.style}>

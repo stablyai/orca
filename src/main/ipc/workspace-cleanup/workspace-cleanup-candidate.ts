@@ -3,7 +3,10 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import {
+  readWorkspaceReviewPR,
+  type PRCacheView
+} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   createWorkspaceCleanupFingerprint,
   getWorkspaceCleanupAutomationRunReasons,
@@ -31,6 +34,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import type { WorkspaceCleanupRepoEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
@@ -46,6 +50,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   repoRefs: WorkspaceCleanupRepoRefs
   /** Background runner only: reuses a kept row's unchanged evidence. */
   gitEvidenceReuse?: WorkspaceCleanupRepoEvidenceReuse
+  localGitOptions?: LocalProjectWorktreeGitOptions
 }): Promise<WorkspaceCleanupCandidate> {
   const {
     repo,
@@ -72,6 +77,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (worktree.isPinned) {
     blockers.push('pinned')
   }
+  if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
+    blockers.push('open-pr')
+  }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
   const shouldReadGit = shouldReadWorkspaceCleanupGitEvidence({
@@ -94,13 +102,18 @@ export async function buildWorkspaceCleanupCandidate(args: {
         repoRefs,
         signal,
         coordinatorBranch,
-        reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined
+        reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
+        args.localGitOptions
       )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
     reasons,
-    getWorkspaceCleanupOrchestrationWorkerReasons(releasedWorker !== undefined, gitEvidence.merge)
+    getWorkspaceCleanupOrchestrationWorkerReasons(
+      releasedWorker !== undefined,
+      gitEvidence.merge,
+      gitEvidence.headOnRemote
+    )
   )
 
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
@@ -110,7 +123,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     connectionId: repo.connectionId ?? null,
     executionHostId: getWorktreeExecutionHostId(worktree, repo),
     displayName: worktree.displayName ?? '',
-    branch: shortWorkspaceCleanupBranchName(worktree.branch),
+    branch: shortWorkspaceCleanupBranchName(gitEvidence.branch ?? worktree.branch),
     path: worktree.path,
     reasons,
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
@@ -133,7 +146,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
-      atRiskLocalFiles: gitEvidence.atRiskLocalFiles
+      atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
+      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {})
     },
     fingerprint: ''
   }
@@ -262,6 +276,16 @@ function shouldReadWorkspaceCleanupGitEvidence(args: {
 
   // Inactivity drives recommendations; Git evidence guards dirty and local-only work during removal.
   return true
+}
+
+// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
+function hasOpenCachedGitHubPR(
+  worktree: Worktree,
+  repo: Repo,
+  prCache: PRCacheView<PRInfo>
+): boolean {
+  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
+  return state === 'open' || state === 'draft'
 }
 
 function uniqueWorkspaceCleanupBlockers(

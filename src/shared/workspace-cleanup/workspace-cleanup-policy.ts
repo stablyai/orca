@@ -48,6 +48,12 @@ export type RepoWorkspaceCleanupPolicy =
   | { mode: 'off' }
   | { mode: 'custom'; rules: WorkspaceCleanupRules }
 
+/** Hypothetical per-project policy for read-only preview; `null` previews inheriting global rules. */
+export type WorkspaceCleanupRepoOverride = {
+  repoId: string
+  policy: RepoWorkspaceCleanupPolicy | null
+}
+
 export type ResolvedWorkspaceCleanupPolicy = {
   source: 'global' | 'project-off' | 'project-custom'
   rules: WorkspaceCleanupRules
@@ -91,7 +97,7 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     inactive: { enabled: false, afterDays: 30, action: 'archive', discardLocalChanges: false },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
-    keepWhen: 'any-local-files'
+    keepWhen: 'uncommitted'
   }
 }
 

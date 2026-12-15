@@ -8,6 +8,7 @@ import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runt
 import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { observedAgentTargetsForGroup } from './observed-agent-targets'
+import { useRelayedWslHostReach } from './use-relayed-wsl-host-unavailable'
 
 export type AgentObservationGroup = { worktreeId: string; groupId: string }
 
@@ -20,6 +21,10 @@ export type UseDetectedAgentsResult = {
   isRefreshing: boolean
   /** True when the runtime host is too old to list this workspace's agents. */
   needsServerUpdate: boolean
+  /** Why a relayed WSL host can't be reached now (stopped, offline machine), as its machine says. */
+  hostUnavailableReason?: string | null
+  /** A relayed WSL host whose machine is still being reached: not a failure yet. */
+  hostChecking?: boolean
   /** Refresh the list’s owner host and publish to all surfaces; concurrent refreshes share the pending promise. */
   refresh: () => Promise<TuiAgent[]>
 }
@@ -116,6 +121,9 @@ export function useDetectedAgents(
       ? `${entry.connectionGeneration ?? 0}:${entry.hostContactEpoch ?? 0}`
       : 'down'
   })
+
+  // A relayed WSL host's own reason (or a check still running) replaces a failed list's generic one.
+  const relayedReach = useRelayedWslHostReach(targetKind === 'runtime' ? targetId : null)
 
   // The SSH counterpart: its disconnect clears the list, so only the return to connected re-lists it.
   // Null when the connection has no state yet: probe as before.
@@ -270,5 +278,14 @@ export function useDetectedAgents(
     localContextKey
   ])
 
-  return { detectedIds, isLoading, detectionFailed, isRefreshing, needsServerUpdate, refresh }
+  return {
+    detectedIds,
+    isLoading,
+    detectionFailed,
+    isRefreshing,
+    needsServerUpdate,
+    hostUnavailableReason: relayedReach.kind === 'unavailable' ? relayedReach.reason : null,
+    hostChecking: relayedReach.kind === 'checking',
+    refresh
+  }
 }

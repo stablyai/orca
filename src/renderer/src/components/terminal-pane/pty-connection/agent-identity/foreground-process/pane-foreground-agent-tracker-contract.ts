@@ -26,6 +26,8 @@ export type PaneForegroundAgentTrackerDeps = {
   getPublishedEntry?: () => PaneForegroundAgentEntry | undefined
   /** A local read recognized an agent; lets the pane's process monitor watch for its exit. */
   onAgentProcessRead?: (process: RecognizedAgentProcess) => void
+  /** Any fenced foreground process observation (shell, editor, pager, or agent). */
+  onForegroundProcessObserved?: (processName: string | null) => void
   /** Launch/hook identity requires confirmation of 133;D even before any command-start read found the agent. */
   hasKnownAgentIdentity?: () => boolean
   /** True when a recognized agent needs fresh confirmation to authorize CSI-u input routing. */

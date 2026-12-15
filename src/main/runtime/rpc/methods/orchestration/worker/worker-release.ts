@@ -20,6 +20,7 @@ import {
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_METHODS } from './worker-keep-open'
 import { closeWorkerBoundTerminals } from './release/worker-bound-terminal-close'
+import { releaseFailedPreHandoverStructuredWorker } from './release/structured-worker-release-stop'
 import {
   readRetainedWorkerReleaseState,
   settleProvenExitedWorkerTerminal
@@ -52,7 +53,20 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         })
       }
       const requested = db.requestWorkerTerminalRelease(params.dispatch)
+      if (requested.disposition === 'released') {
+        await closeWorkerBoundTerminals(runtime, db, params.dispatch)
+        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+        return {
+          dispatchId: params.dispatch,
+          state: 'released',
+          processAction: 'none',
+          archive: null
+        }
+      }
       if (requested.disposition === 'already_released') {
+        if (!requested.resource) {
+          await closeWorkerBoundTerminals(runtime, db, params.dispatch)
+        }
         return {
           dispatchId: params.dispatch,
           state: 'already_released',
@@ -62,6 +76,16 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       }
       if (requested.disposition === 'retained') {
         const resource = requested.resource
+        if (!resource && requested.reason === 'no_owned_resource') {
+          const structuredRelease = await releaseFailedPreHandoverStructuredWorker({
+            runtime,
+            db,
+            dispatchId: params.dispatch
+          })
+          if (structuredRelease) {
+            return structuredRelease
+          }
+        }
         if (!resource || resource.owner_dispatch_id !== params.dispatch) {
           // Nothing of its own to prove: a former owner's lookup keeps its lineage summary as it always has.
           return {

@@ -1,6 +1,7 @@
 import { useAppStateView, useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useStore } from 'zustand'
+import { useAppStoreKey, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { agentRowFields } from './worktree-agent-host-ownership'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -17,8 +18,7 @@ export function useAgentPresentation<T>(
   read: (projection: AgentStatusProjection) => T,
   active = true
 ): T {
-  const store = useAppStateView()
-  const projection = useStore(store, (state) => state.agentStatusByPaneKey.projection)
+  const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
   const subscribe = useCallback(
     (listener: () => void) => projection.subscribe(channel, listener),
     [projection, channel]
@@ -47,12 +47,13 @@ export function useWorktreeAgentRows(
     () => (active ? selectRows(store.getState()) : EMPTY_AGENT_ROWS),
     [active, selectRows, store]
   )
-  const rows = useAgentPresentation(`list\0${worktreeId}`, getRows, active)
+  const rows = useAgentPresentation(`list\0${worktreeId}`, getRows, active && !hostId)
   // Host attribution also reads layouts, PTYs and ownership the workspace channel does not carry.
-  const hostRows = useSyncExternalStore(
-    active && hostId ? store.subscribe : subscribeToNothing,
-    getRows,
-    getRows
+  const hostRows = useAppStoreFieldsWhen(
+    active && Boolean(hostId),
+    agentRowFields,
+    selectRows,
+    EMPTY_AGENT_ROWS
   )
   return hostId ? hostRows : rows
 }
