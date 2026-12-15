@@ -200,8 +200,16 @@ it('rejects a burst on one channel without disconnecting other calls', async () 
     limits: { channels: { pty: 2 }, requestsPerSecond: { pty: 1 } }
   })
   const client = new BackendPortRpc(a, 'renderer', async () => null)
-  await expect(client.call('pty:writeAccepted')).resolves.toBe('pty:writeAccepted')
-  await expect(client.call('pty:writeAccepted')).rejects.toThrow('Too many pty')
-  await expect(client.call('claudeUsage:getSummary')).resolves.toBe('claudeUsage:getSummary')
-  server.close()
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+  try {
+    await expect(client.call('pty:writeAccepted')).resolves.toBe('pty:writeAccepted')
+    await expect(client.call('pty:writeAccepted')).rejects.toThrow('Too many pty')
+    await expect(client.call('claudeUsage:getSummary')).resolves.toBe('claudeUsage:getSummary')
+
+    now.mockReturnValue(2_000)
+    await expect(client.call('pty:writeAccepted')).resolves.toBe('pty:writeAccepted')
+  } finally {
+    now.mockRestore()
+    server.close()
+  }
 })
