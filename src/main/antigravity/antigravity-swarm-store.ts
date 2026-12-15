@@ -223,6 +223,9 @@ export class AntigravitySwarmStore {
       messages
     })
     const page = fitEarlierMessagesToBudget(all, query.before, limit, maxReplyBytes, buildPageReply)
+    if (!page.fits) {
+      return { ok: false, error: 'unavailable' }
+    }
     return buildPageReply(page.start, page.messages)
   }
 

@@ -237,18 +237,28 @@ it('bounds stalled Swarm hook prefetch and caps concurrent in-flight reads until
   expect(second).toBeNull()
   expect(readCalls).toBe(1)
 
-  // Once the underlying reader settles, the slot is released for live and spool prefetch.
+  // Once the underlying reader settles, the slot is released so both live and spool readers run again.
   releaseReader()
   await new Promise((r) => setTimeout(r, 10))
 
+  let resumedCalls = 0
   const prefetcher = new ServerHookTranscriptPrefetch({
-    swarm: { maxWaitMs: 25, maxInFlight: 1, readSnapshot: async () => null }
+    swarm: {
+      maxWaitMs: 25,
+      maxInFlight: 1,
+      readSnapshot: async () => {
+        resumedCalls += 1
+        return null
+      }
+    }
   })
   const liveScope = await prefetcher.prefetchLive(state, 'antigravity', body)
   expect(liveScope).toBeDefined()
+  expect(resumedCalls).toBe(1)
   liveScope?.release()
 
   const spoolScope = await prefetcher.prefetchSpool(state, 'antigravity', body)
   expect(spoolScope).toBeDefined()
+  expect(resumedCalls).toBe(2)
   spoolScope?.release()
 })

@@ -88,7 +88,7 @@ export function fitEarlierMessagesToBudget(
   limit: number,
   maxReplyBytes: number,
   buildReply: (start: number, messages: SwarmBoardMessage[]) => unknown
-): { start: number; messages: SwarmBoardMessage[] } {
+): { start: number; messages: SwarmBoardMessage[]; fits: boolean } {
   const minStart = Math.max(0, before - limit)
   const emptyEnvelopeBytes = Buffer.byteLength(JSON.stringify(buildReply(before, [])), 'utf8')
   const itemsBudget = Math.max(128, maxReplyBytes - emptyEnvelopeBytes)
@@ -103,7 +103,12 @@ export function fitEarlierMessagesToBudget(
           128,
           maxReplyBytes - Buffer.byteLength(JSON.stringify(buildReply(i, [])), 'utf8')
         )
-        return { start: i, messages: [truncateOversizedMessage(all[i], singleBudget)] }
+        const single = [truncateOversizedMessage(all[i], singleBudget)]
+        return {
+          start: i,
+          messages: single,
+          fits: payloadFitsByteBudget(buildReply(i, single), maxReplyBytes)
+        }
       }
       break
     }
@@ -127,7 +132,11 @@ export function fitEarlierMessagesToBudget(
     )
     messages = [truncateOversizedMessage(messages[0], singleBudget)]
   }
-  return { start, messages }
+  return {
+    start,
+    messages,
+    fits: payloadFitsByteBudget(buildReply(start, messages), maxReplyBytes)
+  }
 }
 
 /**
