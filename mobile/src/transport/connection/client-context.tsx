@@ -61,6 +61,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const pendingAcquisitionsRef = useRef<Map<string, number>>(new Map())
   const acquisitionsRef = useRef(new HostClientAcquisitionRegistry())
   const manualDemandRef = useRef<Set<string>>(new Set())
+  // Disconnect holds until Connect: no screen's acquire or retry may redial these hosts.
+  const userDisconnectedRef = useRef<Set<string>>(new Set())
   const retrySchedulerRef = useRef<HostOpenRetryScheduler | null>(null)
 
   // Cache loaded profiles to avoid a second keychain/storage pass on cold start.
@@ -135,6 +137,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         pendingOpensRef.current.isGenerationCurrent(hostId, generation) &&
         ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0 ||
           manualDemandRef.current.has(hostId)) &&
+        !userDisconnectedRef.current.has(hostId) &&
         !storeRef.current.has(hostId) &&
         pendingOpensRef.current.getActivePromise(hostId) === null,
       open: (hostId) => void openEntry(hostId, manualDemandRef.current.has(hostId))
@@ -155,7 +158,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
-      void openEntry(hostId)
+      if (!userDisconnectedRef.current.has(hostId)) {
+        void openEntry(hostId)
+      }
       return null
     },
     [openEntry]
@@ -169,7 +174,10 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const refreshHostClient = useCallback(
     (hostId: string) => {
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
-      if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
+      if (
+        (pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0 &&
+        !userDisconnectedRef.current.has(hostId)
+      ) {
         void openEntry(hostId)
       }
     },
@@ -178,6 +186,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forgetHostClient = useCallback(
     (hostId: string) => {
+      userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
       mobileAgentSenderStore.forgetHost(hostId)
     },
@@ -186,6 +195,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const disconnectHostClient = useCallback(
     (hostId: string) => {
+      userDisconnectedRef.current.add(hostId)
       closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
     },
     [closeEntry]
@@ -256,6 +266,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forceReconnect = useCallback(
     async (hostId: string) => {
+      userDisconnectedRef.current.delete(hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined
       if (entry && shouldPreserveActiveRelay(entry, logical)) {
