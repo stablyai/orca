@@ -7,7 +7,6 @@ import {
   rankNativeChatRoomMembers
 } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import {
-  botClientMentionToken,
   botMentionChatsMatching,
   botMentionToken
 } from '../../../../../../src/shared/bots/bot-mention-context'
@@ -78,7 +77,7 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
                 kind: 'bot',
                 id: `bot:${bot.key}`,
                 bot,
-                chats: bots.chatPicks && !bot.paused && !bot.server && !bot.client,
+                chats: bots.chatPicks && !bot.paused,
                 section: ranked.recentCount > 0 && index < ranked.recentCount ? 'recent' : 'bots'
               }
             ]
@@ -90,7 +89,7 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
   )
 
   const openChats = (row: BotRow, mention: Mention | null): void => {
-    if (mention && !row.bot.paused && !row.bot.server && !row.bot.client) {
+    if (mention) {
       setDrill({ botKey: row.bot.key, triggerKey: mention.triggerKey, query: mention.query })
       bots?.readChats(row.bot.key)
     }
@@ -99,37 +98,30 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
   /** What picking `row` writes in place of the `@` query; null when it writes nothing. */
   const pick = (row: MentionBotRow, mention: Mention | null): string | null => {
     switch (row.kind) {
-      case 'bot': {
-        const current = bots?.bots.find((candidate) => candidate.key === row.bot.key)
-        if (!current || current.paused) {
+      case 'bot':
+        if (row.bot.paused) {
           return null
         }
         // The chat's own bot alone is this chat: its row opens its other chats instead.
-        if (current.own) {
+        if (row.bot.own) {
           openChats(row, mention)
           return null
         }
         setDrill(null)
-        recordMobileNativeChatRecentMention(current.key)
-        if (current.client) {
-          return botClientMentionToken(current, current.client)
-        }
-        return botMentionToken(current, undefined, current.server)
-      }
+        recordMobileNativeChatRecentMention(row.bot.key)
+        return botMentionToken(row.bot)
       case 'bot-back':
         setDrill(null)
         return null
-      case 'bot-chat': {
+      case 'bot-chat':
         setDrill(null)
-        const current = bots?.bots.find((candidate) => candidate.key === row.bot.key)
-        if (!current || current.paused || current.server || current.client) {
+        if (row.bot.paused) {
           return null
         }
         // Another bot's Home Chat is the bot alone; the chat's own bot's is picked by id.
-        return row.chat.home && !current.own
-          ? botMentionToken(current)
-          : botMentionToken(current, row.chat.id)
-      }
+        return row.chat.home && !row.bot.own
+          ? botMentionToken(row.bot)
+          : botMentionToken(row.bot, row.chat.id)
       case 'bot-chats-state':
         if (row.state === 'error') {
           bots?.readChats(row.bot.key)
