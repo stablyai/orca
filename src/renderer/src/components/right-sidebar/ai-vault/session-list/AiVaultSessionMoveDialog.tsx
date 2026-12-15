@@ -8,10 +8,9 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
 import { worktreeMoveWslDistro } from './ai-vault-move-destination-distro'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -46,13 +45,13 @@ export function AiVaultSessionMoveDialog({
   const t = useTranslate()
   const worktrees = useAllWorktrees()
   const repoMap = useRepoMap()
-  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
-  const projectGroups = useAppStore((s) => s.projectGroups)
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
+  const projectGroups = useAppStoreKey('projectGroups')
   // A worktree's distro comes from its project's runtime, so a change there re-filters the list.
-  const projects = useAppStore((s) => s.projects)
-  const settings = useAppStore((s) => s.settings)
+  const projects = useAppStoreKey('projects')
+  const settings = useAppStoreKey('settings')
   // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- the picker orders every project by its last visit
-  const lastVisitedAtByWorktreeId = useAppStore((s) => s.lastVisitedAtByWorktreeId)
+  const lastVisitedAtByWorktreeId = useAppStoreKey('lastVisitedAtByWorktreeId')
   const options = useMemo((): MoveOption[] => {
     const onChatHost = (hostId: string | undefined): boolean =>
       (hostId ?? LOCAL_EXECUTION_HOST_ID) === session.executionHostId
