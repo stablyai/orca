@@ -12,8 +12,13 @@ import {
   getRecentSelfWrite,
   type RecentSelfWrite
 } from '@/components/editor/external-changes/editor-self-write-registry'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import {
+  buildEchoVerificationReadArgs,
+  formatLocalAccessScopeKey
+} from './editor-local-document-watch-targets'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
 export type EditorExternalWatchNotification = {
@@ -22,6 +27,7 @@ export type EditorExternalWatchNotification = {
   relativePath: string
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  documentPath?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -34,7 +40,9 @@ const pendingExternalReloads = new Map<string, EditorExternalWatchNotification>(
 export function scheduleDebouncedEditorExternalReload(
   notification: EditorExternalWatchNotification
 ): void {
-  const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${notification.relativePath}`
+  const path =
+    notification.documentPath ?? joinPath(notification.worktreePath, notification.relativePath)
+  const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${normalizeRuntimePathForComparison(path)}`
   const armed = pendingExternalReloads.has(key)
   pendingExternalReloads.set(key, notification)
   if (armed) {
@@ -78,18 +86,14 @@ function beginEchoVerificationRead(
 }
 
 // Share burst echo reads, but queue one fresh read for later-task events that the in-flight disk snapshot may have missed.
-function readFileForEchoVerification(args: {
-  runtimeEnvironmentId: string | null | undefined
-  filePath: string
-  relativePath: string
-  worktreeId: string | null | undefined
-  connectionId: string | undefined
-  expectedExternalSshTargetId?: string
-}): EchoVerificationRead {
+function readFileForEchoVerification(
+  args: ReturnType<typeof buildEchoVerificationReadArgs>
+): EchoVerificationRead {
   const key = [
     args.runtimeEnvironmentId ?? '',
     args.connectionId ?? '',
     args.expectedExternalSshTargetId ?? '',
+    formatLocalAccessScopeKey(args.access),
     args.filePath
   ].join('::')
   const read = (): EchoVerificationRead =>
@@ -184,14 +188,9 @@ function scheduleDirtyTabDiskVerification(
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
   // Cross-worktree tabs must read their own absolute paths, not paths joined under the initiating workspace.
-  void readFileForEchoVerification({
-    runtimeEnvironmentId,
-    filePath: file.filePath,
-    relativePath: file.relativePath,
-    worktreeId: file.worktreeId,
-    connectionId: target.connectionId,
-    expectedExternalSshTargetId: file.externalSshTargetId
-  })
+  void readFileForEchoVerification(
+    buildEchoVerificationReadArgs(useAppStore.getState(), target, file, runtimeEnvironmentId)
+  )
     .then((result) => {
       const matchesDisk =
         !result.isBinary &&
@@ -222,7 +221,7 @@ export function scheduleEditorChangedOnDiskMark(
   }
   const state = useAppStore.getState()
   const notificationSelfWrite = getRecentSelfWrite(
-    joinPath(notification.worktreePath, notification.relativePath),
+    notification.documentPath ?? joinPath(notification.worktreePath, notification.relativePath),
     target.runtimeEnvironmentId
   )
   for (const fileId of fileIds) {
@@ -296,14 +295,9 @@ export function scheduleSelfWriteAwareEditorExternalReload(
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId ?? target.runtimeEnvironmentId
   // Self-write TTL proves recency only; compare content so newer agent writes within it still surface.
-  void readFileForEchoVerification({
-    runtimeEnvironmentId,
-    filePath: file.filePath,
-    relativePath: file.relativePath,
-    worktreeId: file.worktreeId,
-    connectionId: target.connectionId,
-    expectedExternalSshTargetId: file.externalSshTargetId
-  })
+  void readFileForEchoVerification(
+    buildEchoVerificationReadArgs(useAppStore.getState(), target, file, runtimeEnvironmentId)
+  )
     .then((result) => {
       if (
         (result.isBinary || result.content !== recentSelfWrite.content) &&

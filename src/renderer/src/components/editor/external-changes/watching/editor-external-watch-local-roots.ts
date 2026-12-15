@@ -1,4 +1,5 @@
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   forgetLocalWatchRoot,
@@ -6,7 +7,12 @@ import {
   setLocalWatchRequestFailed
 } from '../reload-from-disk/editor-watch-pause-store'
 
-export type WatchRootArgs = { worktreePath: string; connectionId: string | undefined }
+export type WatchRootArgs = {
+  worktreePath: string
+  connectionId: string | undefined
+  documentPath?: string
+  access?: LocalFileAccess
+}
 
 export function localWatchRoot(path: string): WatchRootArgs {
   return { worktreePath: path, connectionId: undefined }
@@ -29,8 +35,13 @@ export type HeldWatchRoots = Map<string, HeldWatchRoot>
 
 // Why: main keeps one listener per renderer and root, so two workspace ids on one directory must share one watch.
 function getWatchRootKey(target: WatchRootArgs): string {
-  return `${target.connectionId ?? 'local'}::${normalizeRuntimePathForComparison(target.worktreePath)}`
+  const scope = target.documentPath
+    ? `doc::${normalizeRuntimePathForComparison(target.documentPath)}`
+    : normalizeRuntimePathForComparison(target.worktreePath)
+  return `${target.connectionId ?? 'local'}::${scope}`
 }
+
+const pausePathOf = (args: WatchRootArgs): string => args.documentPath ?? args.worktreePath
 
 /** Resolves once the root's watch request has settled, including when another consumer started it. */
 export function acquireWatchRoot(
@@ -44,12 +55,20 @@ export function acquireWatchRoot(
     held.consumers += 1
     // Why: a failed request is not a watch; the next workspace to need this root retries it. A deferred one is already queued in main.
     if (held.status === 'failed') {
+      if (!held.args.access && target.access) {
+        held.args = { ...held.args, access: target.access }
+      }
       requestWatch(held, onError)
     }
     return held.installed
   }
   const root: HeldWatchRoot = {
-    args: { worktreePath: target.worktreePath, connectionId: target.connectionId },
+    args: {
+      worktreePath: target.worktreePath,
+      connectionId: target.connectionId,
+      ...(target.documentPath ? { documentPath: target.documentPath } : {}),
+      ...(target.access ? { access: target.access } : {})
+    },
     consumers: 1,
     installed: Promise.resolve(),
     status: 'pending',
@@ -57,7 +76,7 @@ export function acquireWatchRoot(
   }
   roots.set(key, root)
   if (root.args.connectionId === undefined) {
-    noteLocalWatchRootHeld(root.args.worktreePath)
+    noteLocalWatchRootHeld(pausePathOf(root.args))
   }
   requestWatch(root, onError)
   return root.installed
@@ -115,6 +134,7 @@ export function refreshDeferredWatchRoot(
 function requestWatch(root: HeldWatchRoot, onError: (error: unknown) => void): void {
   root.status = 'pending'
   const generation = ++root.requestGeneration
+  const pausePath = pausePathOf(root.args)
   // Only the latest request of a still-held root speaks for this renderer's pause state.
   const isLocal = () =>
     root.args.connectionId === undefined && root.requestGeneration === generation
@@ -125,14 +145,14 @@ function requestWatch(root: HeldWatchRoot, onError: (error: unknown) => void): v
         result === 'unavailable' ? 'failed' : result === 'deferred' ? 'deferred' : 'watching'
       // Main pushes deferred/unwatchable pauses itself; only a rejected request is ours to report.
       if (isLocal()) {
-        setLocalWatchRequestFailed(root.args.worktreePath, false)
+        setLocalWatchRequestFailed(pausePath, false)
       }
     },
     (error: unknown) => {
       root.status = 'failed'
       // An unwatched local root has no auto-reload; the editor's reload control says so.
       if (isLocal()) {
-        setLocalWatchRequestFailed(root.args.worktreePath, true)
+        setLocalWatchRequestFailed(pausePath, true)
       }
       onError(error)
     }
@@ -156,7 +176,8 @@ export function releaseWatchRoot(
   }
   roots.delete(key)
   forgetHeldLocalRoot(held)
-  void window.api.fs.unwatchWorktree({ ...held.args, handOver: onHandOver !== undefined }).then(
+  const { access: _, ...args } = held.args
+  void window.api.fs.unwatchWorktree({ ...args, handOver: onHandOver !== undefined }).then(
     (undelivered) => undelivered && onHandOver?.(undelivered),
     // Why: a failed unwatch has nothing to hand over.
     () => undefined
@@ -166,14 +187,15 @@ export function releaseWatchRoot(
 function forgetHeldLocalRoot(held: HeldWatchRoot): void {
   held.requestGeneration += 1
   if (held.args.connectionId === undefined) {
-    forgetLocalWatchRoot(held.args.worktreePath)
+    forgetLocalWatchRoot(pausePathOf(held.args))
   }
 }
 
 export function releaseAllWatchRoots(roots: HeldWatchRoots): void {
   for (const held of roots.values()) {
     forgetHeldLocalRoot(held)
-    void window.api.fs.unwatchWorktree(held.args)
+    const { access: _, ...args } = held.args
+    void window.api.fs.unwatchWorktree(args)
   }
   roots.clear()
 }

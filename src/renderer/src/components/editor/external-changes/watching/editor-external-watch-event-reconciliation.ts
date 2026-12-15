@@ -58,7 +58,8 @@ export function buildEditorExternalWatchEventHandler(
   findTargets: (
     worktreePath: string,
     runtimeEnvironmentId: string | null,
-    connectionId: string | undefined
+    connectionId: string | undefined,
+    documentPath?: string
   ) => EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined,
   withLinkEvents?: (payload: FsChangedPayload, runtimeId: string | null) => FsChangedPayload
 ): {
@@ -81,13 +82,23 @@ export function buildEditorExternalWatchEventHandler(
   ): void => {
     // Why: a re-watch resync is about one workspace; fanning it out would clear another's marks and reload its tabs.
     const found =
-      onlyTarget ?? findTargets(payload.worktreePath, runtimeEnvironmentId, payload.connectionId)
+      onlyTarget ??
+      findTargets(
+        payload.worktreePath,
+        runtimeEnvironmentId,
+        payload.connectionId,
+        payload.documentPath
+      )
     const targets = isTargetList(found) ? found : found ? [found] : []
     if (targets.length === 0) {
       return
     }
     // Why: this app-level hook owns watcher subscriptions; other consumers listen here so they don't fight over watch/unwatch ownership.
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    if (
+      !payload.documentPath &&
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function'
+    ) {
       window.dispatchEvent(
         new CustomEvent<WorktreeFileChangeEventDetail>(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
           detail: { payload, runtimeEnvironmentId: targets[0].runtimeEnvironmentId }
@@ -95,7 +106,9 @@ export function buildEditorExternalWatchEventHandler(
       )
     }
     // Why only for tabs: link copies serve tabs keyed by a link; other consumers track real paths.
-    const reconciled = withLinkEvents?.(payload, runtimeEnvironmentId) ?? payload
+    const reconciled = payload.documentPath
+      ? payload
+      : (withLinkEvents?.(payload, runtimeEnvironmentId) ?? payload)
     for (const target of targets) {
       reconcileTarget(reconciled, target)
     }
@@ -145,9 +158,7 @@ export function buildEditorExternalWatchEventHandler(
     // Why: one batch index keeps local WSL alias normalization out of event×tab loops.
     const openFilesAtStart = useAppStore.getState().openFiles
     const batchPaths = indexEditorExternalWatchBatchPaths(payload, openFilesAtStart, {
-      worktreeId: target.worktreeId,
-      worktreePath: target.worktreePath,
-      runtimeEnvironmentId: target.runtimeEnvironmentId,
+      ...target,
       ...getLocalWindowsWslAliasOption(target)
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
@@ -161,14 +172,12 @@ export function buildEditorExternalWatchEventHandler(
       }
     }
 
-    const deletedOpenEditorsRaw = batchPaths.deletedOpenEditors
-    // Only pay the per-id lookup to suppress a move's own source-delete while a move is live; otherwise the batch stays O(deletes).
     const deletedOpenEditors = hasActiveEditorPathMoves()
-      ? deletedOpenEditorsRaw.filter(
+      ? batchPaths.deletedOpenEditors.filter(
           ({ file }) =>
             !isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)
         )
-      : deletedOpenEditorsRaw
+      : batchPaths.deletedOpenEditors
     const deletedOpenEditorIds = deletedOpenEditors.map(({ file }) => file.id)
     const hasPairedCreate =
       deletedOpenEditorIds.length > 0 &&
@@ -176,29 +185,18 @@ export function buildEditorExternalWatchEventHandler(
     if (deletedOpenEditorIds.length > 0) {
       if (hasPairedCreate) {
         const setExternalMutation = useAppStore.getState().setExternalMutation
-        for (const fileId of deletedOpenEditorIds) {
-          setExternalMutation(fileId, 'renamed')
-        }
+        deletedOpenEditorIds.forEach((fileId) => setExternalMutation(fileId, 'renamed'))
       } else {
         for (const { file, normalizedDeletePath } of deletedOpenEditors) {
-          // Why: only edit tabs get the mark; a markdown preview shares the path key and would replace its source's timer.
           if (file.mode !== 'edit') {
             continue
           }
           const key = pendingKey(target, normalizedDeletePath)
-          const existing = pendingDeletes.get(key)
-          if (existing) {
-            clearTimeout(existing.timer)
-            pendingDeletes.delete(key)
-          }
+          clearTimeout(pendingDeletes.get(key)?.timer)
           const timer = setTimeout(() => {
             pendingDeletes.delete(key)
-            // Why: the debounce window lets the tab close or leave edit mode, so re-check before writing to avoid tombstoning a stale tab.
             const state = useAppStore.getState()
-            const stillEditing = state.openFiles.some(
-              (candidate) => candidate.id === file.id && candidate.mode === 'edit'
-            )
-            if (stillEditing) {
+            if (state.openFiles.some((c) => c.id === file.id && c.mode === 'edit')) {
               state.setExternalMutation(file.id, 'deleted')
             }
           }, EXTERNAL_MUTATION_DEBOUNCE_MS)
@@ -231,6 +229,7 @@ export function buildEditorExternalWatchEventHandler(
           state.setExternalMutation(file.id, null)
         } else if (
           // Why: a folder moved back reports only its own create; an in-flight answer may predate it.
+          !target.documentPath &&
           batchPaths.hasFolderCreates &&
           (isMarkedGone || hasPendingEditTabProbe(file.id)) &&
           batchPaths.isBelowCreatedFolder(file)
@@ -262,6 +261,7 @@ export function buildEditorExternalWatchEventHandler(
         worktreePath: target.worktreePath,
         relativePath: change.relativePath,
         runtimeEnvironmentId: target.runtimeEnvironmentId,
+        ...(target.documentPath ? { documentPath: target.documentPath } : {}),
         ...getLocalWindowsWslAliasOption(target)
       }
       Object.defineProperty(notification, 'indexedOpenFiles', {
@@ -315,13 +315,9 @@ export function buildEditorExternalWatchEventHandler(
   }
 
   const dispose = (): void => {
-    for (const pending of pendingDeletes.values()) {
-      clearTimeout(pending.timer)
-    }
+    pendingDeletes.forEach((pending) => clearTimeout(pending.timer))
     pendingDeletes.clear()
-    for (const timer of folderDeleteTimers) {
-      clearTimeout(timer)
-    }
+    folderDeleteTimers.forEach((timer) => clearTimeout(timer))
     folderDeleteTimers.clear()
   }
 

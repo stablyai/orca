@@ -8,7 +8,15 @@ import {
 import { forgetCombinedDiffViewBodiesForWorktree } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { isActiveMoveSourcePath } from '@/components/editor/file-ownership/editor-path-move-inflight'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
+import {
+  getRuntimePathBasename,
+  isCaseInsensitiveRuntimeRoot,
+  normalizeRuntimePathForComparison,
+  relativePathInsideRoot
+} from '../../../../../../shared/file-access/cross-platform-path'
+import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
+import { probeLocalDocumentExistence } from './editor-local-document-watch-targets'
 import {
   PATH_EXISTENCE_BATCH_MAX,
   type PathExistenceResult
@@ -70,7 +78,7 @@ type OverflowTarget = Pick<EditorExternalWatchTarget, 'worktreeId' | 'worktreePa
   Partial<
     Pick<
       EditorExternalWatchTarget,
-      'connectionId' | 'runtimeEnvironmentId' | 'allowLocalWindowsWslAliases'
+      'connectionId' | 'runtimeEnvironmentId' | 'allowLocalWindowsWslAliases' | 'documentPath'
     >
   >
 
@@ -95,19 +103,41 @@ function claimEditTabProbe(
   }
 }
 
+function matchesDocTarget(rootPath: string, docPath: string | undefined, file: OpenFile): boolean {
+  if (!docPath) {
+    return true
+  }
+  if (file.mode !== 'edit' && file.mode !== 'markdown-preview') {
+    return false
+  }
+  const dk = externalChangePathKeyFor(rootPath)
+  const fold = !isCaseInsensitiveRuntimeRoot(rootPath) && !file.isDirty
+  return (
+    dk(file.filePath) === dk(docPath) ||
+    (fold &&
+      normalizeRuntimePathForComparison(file.filePath) ===
+        normalizeRuntimePathForComparison(docPath))
+  )
+}
+
 function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternalWatchNotification {
+  const relativePath = target.documentPath
+    ? relativePathInsideRoot(target.worktreePath, file.filePath) ||
+      getRuntimePathBasename(target.documentPath)
+    : file.relativePath
   return {
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
-    relativePath: file.relativePath,
+    relativePath,
     runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
+    ...(target.documentPath ? { documentPath: target.documentPath } : {}),
     ...getLocalWindowsWslAliasOption(target)
   }
 }
 
 /** Overflow reloads clean workspace tabs; reconnect resync also probes deletions, while event-storm overflow avoids per-tab probe fan-out. */
 export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync: boolean): void {
-  if (resync) {
+  if (resync && !target.documentPath) {
     // Invalidate bodies for unmounted combined diffs too, before remount can replay stale cached content.
     forgetCombinedDiffViewBodiesForWorktree(target.worktreeId)
   }
@@ -117,13 +147,14 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     if (
       file.worktreeId !== target.worktreeId ||
       getOpenFileRuntimeOwner(file) !== (target.runtimeEnvironmentId ?? null) ||
-      !isExternalReloadableEditorTab(file)
+      !isExternalReloadableEditorTab(file) ||
+      !matchesDocTarget(target.worktreePath, target.documentPath, file)
     ) {
       continue
     }
     // Why: compare dirty tabs asynchronously; autosave stays free to run its own guarded check.
     if (file.isDirty) {
-      if (resync) {
+      if (resync || target.documentPath) {
         scheduleEditorSelfMoveEchoVerification(
           {
             ...target,
@@ -138,7 +169,7 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
       continue
     }
     const notification = notificationFor(target, file)
-    if (file.mode !== 'edit' || !resync) {
+    if (file.mode !== 'edit' || (!resync && !target.documentPath)) {
       // Why: this reload is newer than any pending resync probe for the tab.
       probeGenerationByFileId.delete(file.id)
       if (file.externalMutation) {
@@ -158,6 +189,13 @@ async function probeEditTabs(
   target: OverflowTarget,
   probes: readonly EditTabProbe[]
 ): Promise<readonly PathExistenceResult[] | null> {
+  if (
+    target.documentPath &&
+    !target.connectionId &&
+    (target.runtimeEnvironmentId ?? null) === null
+  ) {
+    return probeLocalDocumentExistence(useAppStore.getState(), probes)
+  }
   const owner = getRuntimeTargetForFileOwner(
     useAppStore.getState(),
     target.worktreeId,

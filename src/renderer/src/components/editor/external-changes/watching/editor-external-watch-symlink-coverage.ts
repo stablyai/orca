@@ -7,6 +7,8 @@ import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { WATCHER_IGNORE_DIRS } from '../../../../../../shared/file-watch/watcher-ignore-dirs'
 
 // Why the Library names: a macOS watch rooted above ~/Library skips it and its app containers (macos-protected-watch-exclusions).
+const RECURSIVE_IGNORE_DIRS = new Set(WATCHER_IGNORE_DIRS)
+const RECURSIVE_IGNORE_DIRS_FOLDED = new Set(WATCHER_IGNORE_DIRS.map((name) => name.toLowerCase()))
 const IGNORED_WATCH_DIRS = new Set([
   ...WATCHER_IGNORE_DIRS,
   'Library',
@@ -14,6 +16,18 @@ const IGNORED_WATCH_DIRS = new Set([
   'Group Containers'
 ])
 const IGNORED_WATCH_DIRS_FOLDED = new Set([...IGNORED_WATCH_DIRS].map((name) => name.toLowerCase()))
+
+/** True when `filePath` lies under `rootPath` and any relative component (including the leaf) is excluded by recursive watch ignores. */
+export function hasIgnoredRecursiveWatchComponent(filePath: string, rootPath: string): boolean {
+  const trimmed = filePath.replace(isWindowsAbsolutePathLike(filePath) ? /[\\/]+$/ : /\/+$/, '')
+  const relative = relativePathInsideRoot(rootPath, trimmed)
+  if (!relative || isWslUncPath(trimmed)) {
+    return false
+  }
+  const foldCase = isCaseInsensitiveRuntimeRoot(rootPath)
+  const ignored = foldCase ? RECURSIVE_IGNORE_DIRS_FOLDED : RECURSIVE_IGNORE_DIRS
+  return relative.split('/').some((name) => ignored.has(foldCase ? name.toLowerCase() : name))
+}
 
 /**
  * Folders from `from` down to `path`, outermost first and in `path`'s own spelling, whose recursive watch reports

@@ -24,6 +24,8 @@ type WatchScope = {
   worktreePath: string
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** When set, constrain indexed files and events to this single document's edit/preview tabs. */
+  documentPath?: string
 }
 
 type IndexedOpenFile = {
@@ -82,6 +84,19 @@ function collectMatchingFiles(
   return [...byIndex.entries()].sort(([left], [right]) => left - right).map(([, file]) => file)
 }
 
+function documentScopeMatcher(scope: WatchScope) {
+  if (!scope.documentPath) {
+    return null
+  }
+  const directKey = externalChangePathKeyFor(scope.worktreePath)
+  const docDirect = directKey(scope.documentPath)
+  const docNormalized = normalizeRuntimePathForComparison(scope.documentPath)
+  const foldOther = !isCaseInsensitiveRuntimeRoot(scope.worktreePath)
+  return (filePath: string, normalizedPath: string, allowFold: boolean) =>
+    directKey(filePath) === docDirect ||
+    (foldOther && allowFold && normalizedPath === docNormalized)
+}
+
 class IndexedOpenFileLookup {
   private readonly directEditors = new Map<string, IndexedOpenFile[]>()
   private readonly aliasEditors = new Map<string, IndexedOpenFile[]>()
@@ -103,6 +118,7 @@ class IndexedOpenFileLookup {
     this.directKey = externalChangePathKeyFor(scope.worktreePath)
     // NTFS keeps NFC and NFD names as two files, and normalizedPath folds Windows path case.
     const matchesOtherSpellings = !isCaseInsensitiveRuntimeRoot(scope.worktreePath)
+    const matchesDocument = documentScopeMatcher(scope)
     let hasCombinedDiffConsumer = false
     for (const [index, file] of openFiles.entries()) {
       if (
@@ -112,6 +128,7 @@ class IndexedOpenFileLookup {
         continue
       }
       if (
+        !scope.documentPath &&
         file.mode === 'diff' &&
         (file.diffSource === 'combined-uncommitted' || file.diffSource === 'combined-all')
       ) {
@@ -119,7 +136,10 @@ class IndexedOpenFileLookup {
         continue
       }
       if (file.mode === 'diff') {
-        if (file.diffSource === 'unstaged' || file.diffSource === 'staged') {
+        if (
+          !scope.documentPath &&
+          (file.diffSource === 'unstaged' || file.diffSource === 'staged')
+        ) {
           const indexedDiff: IndexedOpenFile = { file, index, identity: null }
           addToListMap(this.diffsByRelativePath, file.relativePath, indexedDiff)
           if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.relativePath)) {
@@ -136,6 +156,12 @@ class IndexedOpenFileLookup {
         continue
       }
       const identity = pathIdentity(file.filePath, allowAliases)
+      if (
+        matchesDocument &&
+        !matchesDocument(file.filePath, identity.normalizedPath, !file.isDirty)
+      ) {
+        continue
+      }
       const indexedFile = { file, index, identity }
       this.indexedOpenFiles.set(file.id, indexedFile)
       addToListMap(this.directEditors, this.directKey(file.filePath), indexedFile)
@@ -180,6 +206,7 @@ export function indexEditorExternalWatchBatchPaths(
   let hasDeletes = false
   let hasFolderCreates = false
   const changesByRelativePath = new Map<string, IndexedExternalWatchChange>()
+  const matchesDocument = documentScopeMatcher(scope)
 
   for (const event of payload.events) {
     if (event.kind === 'overflow') {
@@ -188,6 +215,12 @@ export function indexEditorExternalWatchBatchPaths(
     const eventPath: IndexedPath = {
       absolutePath: event.absolutePath,
       identity: pathIdentity(event.absolutePath, allowAliases)
+    }
+    if (
+      matchesDocument &&
+      !matchesDocument(event.absolutePath, eventPath.identity.normalizedPath, true)
+    ) {
+      continue
     }
     if (event.kind === 'delete') {
       deleteLookup.add(eventPath, eventPath)

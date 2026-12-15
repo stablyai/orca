@@ -35,6 +35,8 @@ export type EditorPathMutationTarget = {
   relativePath: string
   runtimeEnvironmentId?: string | null
   allowLocalWindowsWslAliases?: true
+  /** Exact local document path when scoped to a single-document shallow watch. */
+  documentPath?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -144,12 +146,14 @@ export function getOpenFilesForExternalFileChange(
   if (target.indexedOpenFiles) {
     return target.indexedOpenFiles.matches(openFiles)
   }
-  const absolutePath = joinPath(target.worktreePath, target.relativePath)
+  const absolutePath = target.documentPath ?? joinPath(target.worktreePath, target.relativePath)
   const pathKey = externalChangePathKeyFor(target.worktreePath)
   // Why: a WSL UNC tab opened from Source Control keeps the share's name for a reserved character, git's path does not.
   const absolutePathKeys = new Set([
     pathKey(absolutePath),
-    pathKey(joinGitFilePath(target.worktreePath, target.relativePath))
+    ...(target.documentPath
+      ? []
+      : [pathKey(joinGitFilePath(target.worktreePath, target.relativePath))])
   ])
   const hasRuntimeOwnerFilter = Object.hasOwn(target, 'runtimeEnvironmentId')
   const targetRuntimeOwner = target.runtimeEnvironmentId?.trim() || null
@@ -171,7 +175,7 @@ export function getOpenFilesForExternalFileChange(
           areLocalWindowsWslPathAliases(file.filePath, absolutePath))
       )
     }
-    if (file.mode === 'diff') {
+    if (!target.documentPath && file.mode === 'diff') {
       return (
         (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
         file.relativePath === target.relativePath

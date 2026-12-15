@@ -12,10 +12,14 @@ import {
   toSshExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import {
   canWatchLocalWindowsWslAliases,
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
+import { collectLocalDocumentWatchTargets } from './editor-local-document-watch-targets'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
@@ -34,6 +38,8 @@ export type EditorExternalWatchTarget = {
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  documentPath?: string
+  access?: LocalFileAccess
 }
 
 export type EditorExternalWatchTargetState = Pick<
@@ -61,6 +67,10 @@ export type EditorExternalWatchTargetState = Pick<
       | 'rightSidebarEffectiveTab'
       | 'lastVisitedAtByWorktreeId'
       | 'fileSearchStateByWorktree'
+      | 'groupsByWorktree'
+      | 'unifiedTabsByWorktree'
+      | 'floatingWorkspacePanelOpen'
+      | 'floatingWorkspaceEnabledForWindow'
     >
   >
 
@@ -73,23 +83,7 @@ type WatchedTargetsSnapshot = {
 }
 
 const NO_SECTION_TARGETS: readonly EditorExternalWatchTarget[] = []
-let cachedSectionTargets = NO_SECTION_TARGETS
-let cachedOpenFiles: AppState['openFiles'] | null = null
-let cachedWorktreesByRepo: AppState['worktreesByRepo'] | null = null
-let cachedRepos: AppState['repos'] | null = null
-let cachedActiveWorktreeId: string | null = null
-let cachedActiveWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId'] = null
-let cachedRuntimeEnvironmentId: string | undefined
-let cachedRightSidebarOpen: boolean | null = null
-let cachedCreationShown: boolean | null = null
-let cachedRightSidebarTab: AppState['rightSidebarTab'] | null = null
-let cachedRightSidebarEffectiveTab: AppState['rightSidebarEffectiveTab'] | undefined
-let cachedRightSidebarExplorerView: AppState['rightSidebarExplorerView'] | null = null
-let cachedGitStatusHugeByWorktree: AppState['gitStatusHugeByWorktree'] | null = null
-let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
-let cachedFolderWorkspaces: AppState['folderWorkspaces'] | null = null
-let cachedProjectGroups: AppState['projectGroups'] | null = null
-let cachedLastVisitedAtByWorktreeId: AppState['lastVisitedAtByWorktreeId'] | undefined
+let cachedInputs: readonly unknown[] | null = null
 let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
   targets: [],
   targetsKey: '',
@@ -99,7 +93,10 @@ let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
 
 export function getEditorExternalWatchTargetKey(target: EditorExternalWatchTarget): string {
   // Include connectionId so hydrated SSH metadata replaces temporary local placeholder watch.
-  return `${target.worktreeId}::${target.worktreePath}::${target.connectionId ?? 'local'}::${target.runtimeEnvironmentId ?? 'client'}::${target.allowLocalWindowsWslAliases === true ? 'wsl-aliases' : 'literal'}`
+  const base = `${target.worktreeId}::${target.worktreePath}::${target.connectionId ?? 'local'}::${target.runtimeEnvironmentId ?? 'client'}::${target.allowLocalWindowsWslAliases === true ? 'wsl-aliases' : 'literal'}`
+  return target.documentPath
+    ? `${base}::doc::${normalizeRuntimePathForComparison(target.documentPath)}`
+    : base
 }
 
 export function getOpenFileRuntimeOwner(
@@ -117,7 +114,7 @@ export function getLocalWindowsWslAliasOption(
 }
 
 /** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
-function getOpenFileWatchConsumer(
+export function getOpenFileWatchConsumer(
   file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance' | 'runtimeEnvironmentId'>
 ): WatchConsumer {
   const owner = getOpenFileRuntimeOwner(file)
@@ -156,25 +153,34 @@ export function selectEditorExternalWatchTargets(
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectWorktreeCreationSurfaceShown(state)
-  if (
-    cachedSectionTargets === sectionTargets &&
-    cachedOpenFiles === state.openFiles &&
-    cachedWorktreesByRepo === selectWorktreesByRepo(state) &&
-    cachedRepos === state.repos &&
-    cachedActiveWorktreeId === state.activeWorktreeId &&
-    cachedActiveWorkspaceExecutionHostId === activeWorkspaceExecutionHostId &&
-    cachedRuntimeEnvironmentId === runtimeEnvironmentId &&
-    cachedRightSidebarOpen === state.rightSidebarOpen &&
-    cachedCreationShown === creationShown &&
-    cachedRightSidebarTab === state.rightSidebarTab &&
-    cachedRightSidebarEffectiveTab === state.rightSidebarEffectiveTab &&
-    cachedRightSidebarExplorerView === explorerWatchView &&
-    cachedGitStatusHugeByWorktree === state.gitStatusHugeByWorktree &&
-    cachedSshConnectionStates === state.sshConnectionStates &&
-    cachedFolderWorkspaces === selectFolderWorkspaces(state) &&
-    cachedProjectGroups === state.projectGroups &&
-    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
-  ) {
+  const floatingPanelVisible = selectFloatingWorkspacePanelVisible({
+    settings: state.settings,
+    floatingWorkspacePanelOpen: state.floatingWorkspacePanelOpen === true,
+    floatingWorkspaceEnabledForWindow: state.floatingWorkspaceEnabledForWindow
+  })
+  const nextInputs: readonly unknown[] = [
+    sectionTargets,
+    state.openFiles,
+    selectWorktreesByRepo(state),
+    state.repos,
+    state.activeWorktreeId,
+    activeWorkspaceExecutionHostId,
+    runtimeEnvironmentId,
+    state.rightSidebarOpen,
+    creationShown,
+    state.rightSidebarTab,
+    state.rightSidebarEffectiveTab,
+    explorerWatchView,
+    state.gitStatusHugeByWorktree,
+    state.sshConnectionStates,
+    selectFolderWorkspaces(state),
+    state.projectGroups,
+    state.lastVisitedAtByWorktreeId,
+    state.groupsByWorktree,
+    state.unifiedTabsByWorktree,
+    floatingPanelVisible
+  ]
+  if (cachedInputs && nextInputs.every((value, index) => cachedInputs![index] === value)) {
     return cachedWatchedTargetsSnapshot
   }
 
@@ -246,6 +252,13 @@ export function selectEditorExternalWatchTargets(
       (key) => !targetsByKey.has(key)
     )
   )
+  collectLocalDocumentWatchTargets(
+    state,
+    watchEligibleIds,
+    floatingPanelVisible,
+    targetsByKey,
+    unwatchedTargetKeys
+  )
 
   // Why: consumers on one host (an unqualified legacy tab and its captured sibling) collapse to one watch.
   const sortedEntries = Array.from(targetsByKey).sort(([left], [right]) =>
@@ -254,23 +267,7 @@ export function selectEditorExternalWatchTargets(
   const nextTargets = sortedEntries.map(([, target]) => target)
   const targetsKey = sortedEntries.map(([key]) => key).join('|')
   const unwatchedTargetsKey = [...unwatchedTargetKeys].sort().join('|')
-  cachedSectionTargets = sectionTargets
-  cachedOpenFiles = state.openFiles
-  cachedWorktreesByRepo = selectWorktreesByRepo(state)
-  cachedRepos = state.repos
-  cachedActiveWorktreeId = state.activeWorktreeId
-  cachedActiveWorkspaceExecutionHostId = activeWorkspaceExecutionHostId
-  cachedRuntimeEnvironmentId = runtimeEnvironmentId
-  cachedRightSidebarOpen = state.rightSidebarOpen
-  cachedCreationShown = creationShown
-  cachedRightSidebarTab = state.rightSidebarTab
-  cachedRightSidebarEffectiveTab = state.rightSidebarEffectiveTab
-  cachedRightSidebarExplorerView = explorerWatchView
-  cachedGitStatusHugeByWorktree = state.gitStatusHugeByWorktree
-  cachedSshConnectionStates = state.sshConnectionStates
-  cachedFolderWorkspaces = selectFolderWorkspaces(state)
-  cachedProjectGroups = state.projectGroups
-  cachedLastVisitedAtByWorktreeId = state.lastVisitedAtByWorktreeId
+  cachedInputs = nextInputs
 
   if (
     targetsKey === cachedWatchedTargetsSnapshot.targetsKey &&

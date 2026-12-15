@@ -1,7 +1,8 @@
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
@@ -34,6 +35,7 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
   console.warn('[filesystem-watch] failed to watch worktree', {
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
+    documentPath: target.documentPath,
     connectionId: target.connectionId,
     error: err instanceof Error ? err.message : String(err)
   })
@@ -41,11 +43,20 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
 
 export function useEditorExternalWatch(): void {
   const sectionTargets = useSourceControlWatchConsumers()
+  // Re-evaluate floating overlay visibility when another window claims or releases floating ownership.
+  const windowOwnership = useWindowOwnershipIndex()
   const snapshot = useAppStore(
     useCallback(
-      (state) => selectEditorExternalWatchTargets(state, sectionTargets),
-      [sectionTargets]
+      (state) => {
+        void windowOwnership
+        return selectEditorExternalWatchTargets(state, sectionTargets)
+      },
+      [sectionTargets, windowOwnership]
     )
+  )
+  const workspaceTargets = useMemo(
+    () => snapshot.targets.filter((t) => !t.documentPath),
+    [snapshot.targets]
   )
   const targetsRef = useRef<EditorExternalWatchTarget[]>([])
   const unwatchedTargetKeysRef = useRef<ReadonlySet<string>>(new Set())
@@ -56,8 +67,8 @@ export function useEditorExternalWatch(): void {
   const tabFoldersKey = useAppStoreFields(
     ['openFiles'],
     useCallback(
-      (state) => selectLocalTabFoldersKey(state.openFiles, snapshot.targets),
-      [snapshot.targets]
+      (state) => selectLocalTabFoldersKey(state.openFiles, workspaceTargets),
+      [workspaceTargets]
     )
   )
   const [symlinkedFiles] = useState(() => new SymlinkedTabFiles())
@@ -81,12 +92,16 @@ export function useEditorExternalWatch(): void {
     targetsRef.current = nextTargets
     // Why: acquire before release so a root shared by an added and a removed target is never dropped in between.
     for (const target of added) {
+      const targetKey = getEditorExternalWatchTargetKey(target)
       // Overflow-resync missed changes through the normal pipeline, scoped to this target.
       const resync = (): void => {
         fsChangedHandlerRef.current?.(
           markWorktreeCatchUpPayload({
             worktreePath: target.worktreePath,
-            events: [{ kind: 'overflow', absolutePath: target.worktreePath }],
+            ...(target.documentPath ? { documentPath: target.documentPath } : {}),
+            events: [
+              { kind: 'overflow', absolutePath: target.documentPath ?? target.worktreePath }
+            ],
             connectionId: target.connectionId,
             resync: true
           }),
@@ -103,13 +118,22 @@ export function useEditorExternalWatch(): void {
         // Provider disappearance must report watch failure without uncaught renderer rejection.
         warnExternalWatchFailure(target, err)
       })
-      // Why: this request may be a retry of a root a symlinked tab folder shares; its outcome can free an outer watch.
-      void installed.then(() =>
-        symlinkedFolders.noteSettled(target.worktreePath, heldWatchRootsRef.current)
-      )
-      // After reacquiring trimmed background watches, catch up on changes made while unwatched.
-      if (previousUnwatchedKeys.has(getEditorExternalWatchTargetKey(target))) {
-        void installed.then(resync)
+      if (!target.documentPath) {
+        // Why: this request may be a retry of a root a symlinked tab folder shares; its outcome can free an outer watch.
+        void installed.then(() =>
+          symlinkedFolders.noteSettled(target.worktreePath, heldWatchRootsRef.current)
+        )
+      }
+      // After reacquiring trimmed background watches or acquiring a document watch, catch up on changes made while unwatched.
+      if (target.documentPath || previousUnwatchedKeys.has(targetKey)) {
+        void installed.then(() => {
+          if (
+            !target.documentPath ||
+            targetsRef.current.some((c) => getEditorExternalWatchTargetKey(c) === targetKey)
+          ) {
+            resync()
+          }
+        })
       }
     }
     for (const target of removed) {
@@ -128,52 +152,64 @@ export function useEditorExternalWatch(): void {
 
   // Why: runs after the target diff so targetsRef holds the targets these folders belong to.
   useEffect(() => {
-    symlinkedFolders.sync(tabFoldersKey, targetsRef.current, heldWatchRootsRef.current)
-  }, [symlinkedFolders, tabFoldersKey])
+    symlinkedFolders.sync(tabFoldersKey, workspaceTargets, heldWatchRootsRef.current)
+  }, [symlinkedFolders, tabFoldersKey, workspaceTargets])
 
   // Why a store subscription, not a selector: most open-files updates open no tab, and then this costs one lookup per tab.
   useEffect(() => {
-    symlinkedFiles.sync(useAppStore.getState().openFiles, snapshot.targets)
+    symlinkedFiles.sync(useAppStore.getState().openFiles, workspaceTargets)
     return useAppStore.subscribe((state, previous) => {
       if (state.openFiles !== previous.openFiles) {
-        symlinkedFiles.sync(state.openFiles, snapshot.targets)
+        symlinkedFiles.sync(state.openFiles, workspaceTargets)
       }
     })
-  }, [symlinkedFiles, snapshot])
+  }, [symlinkedFiles, workspaceTargets])
 
   // Why: one stable fs:changed listener prevents target-key changes from opening an event-loss gap.
   useEffect(() => {
     const remoteWatchUnsubs = remoteWatchUnsubsRef.current
     const heldWatchRoots = heldWatchRootsRef.current
     const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
-      (worktreePath, runtimeEnvironmentId, connectionId) => [
+      (worktreePath, runtimeEnvironmentId, connectionId, documentPath) => [
         ...targetsRef.current.filter(
           (target) =>
-            normalizeRuntimePathForComparison(target.worktreePath) ===
-              normalizeRuntimePathForComparison(worktreePath) &&
+            Boolean(target.documentPath) === Boolean(documentPath) &&
+            normalizeRuntimePathForComparison(target.documentPath ?? target.worktreePath) ===
+              normalizeRuntimePathForComparison(documentPath ?? worktreePath) &&
             target.runtimeEnvironmentId === runtimeEnvironmentId &&
             // Why: a local and an SSH root can share a path; runtime streams are already per host.
             (runtimeEnvironmentId !== null || target.connectionId === connectionId)
         ),
         // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
-        ...(runtimeEnvironmentId === null
+        ...(!documentPath && runtimeEnvironmentId === null
           ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
           : [])
       ],
       (payload, runtimeEnvironmentId) =>
-        symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
+        payload.documentPath
+          ? payload
+          : symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
     )
-    const unsubscribe = window.api.fs.onFsChanged((payload) => {
+    const onFsChanged = (payload: FsChangedPayload): void => {
       if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
         // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
         void refreshDeferredWatchRoot(
           heldWatchRoots,
-          { worktreePath: payload.worktreePath, connectionId: undefined },
+          {
+            worktreePath: payload.worktreePath,
+            connectionId: undefined,
+            documentPath: payload.documentPath
+          },
           (error) => console.warn('[filesystem-watch] failed to rewatch deferred root', error)
-        )?.then(() => symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots))
+        )?.then(
+          () =>
+            !payload.documentPath &&
+            symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots)
+        )
       }
       handleFsChanged(payload, null)
-    })
+    }
+    const unsubscribe = window.api.fs.onFsChanged(onFsChanged, { includeDocumentWatches: true })
     fsChangedHandlerRef.current = handleFsChanged
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
 
