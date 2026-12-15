@@ -8,7 +8,14 @@ import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-c
 import { attendeeEmails } from './google-calendar-attendees'
 import { CALENDAR, pickCalendar } from './google-calendar-read'
 import { parseDuration } from './google-event-time'
-import { addDays, weekdayOf, windowBound, zonedDate, zonedInstant } from './google-time-zone'
+import {
+  addDays,
+  timeInstant,
+  weekdayOf,
+  windowBound,
+  zonedDate,
+  zonedInstant
+} from './google-time-zone'
 
 const MAX_DAYS = 14
 const DEFAULT_DAYS = 7
@@ -153,6 +160,8 @@ function freeSlots(args: {
   const length = args.minutes * 60_000
   const step = (args.minutes < 30 ? 15 : 30) * 60_000
   const slots: FreeSlot[] = []
+  const wallInstant = (date: string, time: string): number =>
+    timeInstant(`${date}T${time}`, args.timeZone, 'jump') ?? zonedInstant(date, time, args.timeZone)
   for (
     let day = zonedDate(args.from, args.timeZone);
     slots.length < MAX_SLOTS && zonedInstant(day, '00:00', args.timeZone) < args.to;
@@ -162,11 +171,11 @@ function freeSlots(args: {
     if (weekday === 0 || weekday === 6) {
       continue
     }
-    const open = zonedInstant(day, args.hours.from, args.timeZone)
+    const open = wallInstant(day, args.hours.from)
     const close = Math.min(
       args.hours.to === '24:00'
         ? zonedInstant(addDays(day, 1), '00:00', args.timeZone)
-        : zonedInstant(day, args.hours.to, args.timeZone),
+        : wallInstant(day, args.hours.to),
       args.to
     )
     let picked = 0

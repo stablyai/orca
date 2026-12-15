@@ -40,6 +40,29 @@ it('answers impossible minutes in --hours with the usage instead of an internal 
   expect(view.hours).toEqual({ from: '09:00', to: '24:00' })
 })
 
+it('returns no slots when --hours falls inside a skipped DST hour', async () => {
+  const view = await suggestCalendarTime(
+    {
+      ...api,
+      find: async (_service, url, read) => {
+        if (url.endsWith('/calendarList/primary')) {
+          return read({ id: 'primary', timeZone: 'Asia/Jerusalem' })
+        }
+        throw new Error('Unexpected Google lookup')
+      }
+    },
+    {
+      with: [],
+      duration: '30m',
+      hours: '02:15-02:45',
+      from: '2027-03-26',
+      to: '2027-03-26',
+      now: Date.parse('2027-03-25T12:00:00Z')
+    }
+  )
+  expect(view.slots).toEqual([])
+})
+
 it('reads named attendees the way calendar create does, once each, without this account', async () => {
   const asked: unknown[] = []
   const view = await suggestCalendarTime(
