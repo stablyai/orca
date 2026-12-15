@@ -16,8 +16,8 @@ const revision = vi.hoisted(
   })
 )
 
-vi.mock('@/store/index', () => ({
-  useAppStore: (select: (state: unknown) => unknown) =>
+vi.mock('@/store/use-app-store-keys', () => ({
+  useAppStoreFields: (_keys: readonly string[], select: (state: unknown) => unknown) =>
     select({
       unifiedTabsByWorktree: { 'repo-1::/a': [{ id: 'tab-1', executionHostId: 'runtime:env-1' }] }
     })
