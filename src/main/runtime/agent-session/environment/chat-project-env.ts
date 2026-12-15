@@ -1,0 +1,104 @@
+import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  isRecordedStructuredWorkerSession,
+  resolveStructuredWorkerIdentityForSession
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  getRepoExecutionHostId,
+  isNativeLocalLocation
+} from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
+
+export async function resolveChatProjectEnv(
+  { location, provider, sessionId }: AgentSessionRecord,
+  store: RuntimeStore,
+  readExtraHomeFolderIds: () => readonly string[],
+  readWorkerDb: () => OrchestrationDb | null
+): Promise<Record<string, string>> {
+  if (
+    // Hermes tools share one profile gateway across unrelated chats.
+    provider === 'hermes' ||
+    !isNativeLocalLocation(location) ||
+    location.workspaceKind !== 'git-worktree' ||
+    !store.getProjects ||
+    !store.getProjectHostSetups
+  ) {
+    return {}
+  }
+  const parsed = splitWorktreeId(location.workspaceId)
+  if (!parsed?.repoId || !parsed.worktreePath) {
+    return {}
+  }
+  const repoId = parsed.repoId
+  const meta = store.peekWorktreeMetaForHost
+    ? store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
+    : store.getWorktreeMeta(location.workspaceId)
+  if (meta?.botOwner && !meta.botOwner.released) {
+    return {}
+  }
+  const repo = store.getRepoForHost
+    ? store.getRepoForHost(repoId, location.executionHostId)
+    : store.getRepo(repoId)
+  if (
+    !repo ||
+    getRepoExecutionHostId(repo) !== location.executionHostId ||
+    botOwnerOf(store, location, { readExtraHomeFolderIds })
+  ) {
+    return {}
+  }
+  const setups = store.getProjectHostSetups()
+  const matches = setups.filter(
+    (row) => row.repoId === repoId && row.hostId === location.executionHostId
+  )
+  const setup = matches[0]
+  if (
+    matches.length !== 1 ||
+    !setup?.projectId ||
+    setup.setupState !== 'ready' ||
+    setup.path !== repo.path
+  ) {
+    return {}
+  }
+  // A worker can launch inside a user's existing worktree without owning it.
+  if (!isOrcaSessionId(sessionId)) {
+    return {}
+  }
+  const db = readWorkerDb()
+  if (
+    resolveStructuredWorkerIdentityForSession(sessionId, db) ||
+    (db && isRecordedStructuredWorkerSession(canonicalOrcaSessionId(sessionId), db))
+  ) {
+    return {}
+  }
+  const context = await resolveProjectRuntimeContext({
+    store: {
+      getRepo: () => repo,
+      getProjects: () => store.getProjects?.() ?? [],
+      getProjectHostSetups: () => setups
+    },
+    repoId,
+    projectId: setup.projectId,
+    principal: { kind: 'agent' },
+    stage: 'runtime',
+    timeoutMs: 3500
+  })
+  if (context.timedOut) {
+    throw new Error('Project secret lookup timed out. Check your secret manager and try again.')
+  }
+  const missing = [
+    ...context.missingRequiredSecrets,
+    ...context.failedRequiredSecrets.map((entry) => entry.name)
+  ]
+  if (missing.length) {
+    throw new Error(
+      `Required secrets unavailable for Chat (${missing.join(', ')}). Check Project Settings → Secrets & environment.`
+    )
+  }
+  return context.env
+}
