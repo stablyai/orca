@@ -105,11 +105,6 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
 
-/** Whether `key` has already been read into the shared host-bot store. */
-export function hasHostBotsEntry(key: string): boolean {
-  return entries.has(key)
-}
-
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
     subscribe,

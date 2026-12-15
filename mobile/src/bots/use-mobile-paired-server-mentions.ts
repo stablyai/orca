@@ -14,7 +14,7 @@ import { useRelayHosts } from '../worktree/execution-hosts/relay-hosts-feed'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 import { readHostBotPurposes } from './use-bot-purposes'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { hasHostBotsEntry, useHostBotsEntries } from './host-bot-store'
+import { useHostBotsEntries } from './host-bot-store'
 import { hostBotsKey, readHostBots } from './host-bots-read'
 import {
   discoverPairedClients,
@@ -129,9 +129,7 @@ export function useMobilePairedServerMentions(input: {
         purposesByHost: current.purposesByHost
       }))
       for (const [targetKey, targetClient] of fetchTargets) {
-        if (!hasHostBotsEntry(targetKey)) {
-          void readHostBots(targetClient, targetKey)
-        }
+        void readHostBots(targetClient, targetKey)
       }
       const purposesByHost = await fetchCrossHostPurposes(fetchTargets)
       if (live) {

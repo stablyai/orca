@@ -14,9 +14,9 @@ import { hostBotsKey } from './host-bots-read'
 const mockState = vi.hoisted(() => {
   const state: {
     relayHosts: readonly MobileRelayHost[] | null
-    relayHostsHookCalls: Array<RpcClient | null>
-    allClients: Array<{ hostId: string; client: RpcClient }>
-    catalog: Array<{ id: string; name: string; publicKeyB64: string; personalName?: string }>
+    relayHostsHookCalls: (RpcClient | null)[]
+    allClients: { hostId: string; client: RpcClient }[]
+    catalog: { id: string; name: string; publicKeyB64: string; personalName?: string }[]
   } = {
     relayHosts: null,
     relayHostsHookCalls: [],
@@ -86,8 +86,8 @@ function makeFakeClient(
     params: unknown,
     executionHost?: string
   ) => Promise<RpcResponse> | RpcResponse
-): { client: RpcClient; calls: Array<{ method: string; executionHost?: string }> } {
-  const calls: Array<{ method: string; executionHost?: string }> = []
+): { client: RpcClient; calls: { method: string; executionHost?: string }[] } {
+  const calls: { method: string; executionHost?: string }[] = []
   const client: RpcClient = {
     sendRequest: vi.fn(async (method, params, options) => {
       const executionHost = options?.envelope?.executionHost
