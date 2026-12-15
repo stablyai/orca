@@ -7,6 +7,8 @@ import {
   pendingCreationOpensNativeChat,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { findLaunchRepo } from '@/lib/claude-launch-account'
+import { claudeLaunchNeedsAccountChoice } from '@/components/claude-account-prompt/choose-claude-launch-account'
 import { useHarnessSwitchAvailability } from '@/components/native-chat/session/options/structured/use-harness-switch-availability'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 
@@ -41,6 +43,15 @@ export function usePendingNativeChatHarnessSwitch(
       }
       if (nextAgent === currentAgent) {
         return true
+      }
+      if (
+        nextAgent === 'claude' &&
+        claudeLaunchNeedsAccountChoice(
+          store,
+          findLaunchRepo(store, { repoId: current.request.repoId })
+        )
+      ) {
+        return false
       }
       store.updatePendingWorktreeCreation(current.creationId, {
         chatLaunchPick: {

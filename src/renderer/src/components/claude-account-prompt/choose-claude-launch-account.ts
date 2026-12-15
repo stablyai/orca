@@ -54,6 +54,19 @@ function claudeAccountPromptMayApplyInState(
   )
 }
 
+export function claudeLaunchNeedsAccountChoice(
+  state: PromptEligibilityState,
+  repo: Repo | undefined
+): boolean {
+  if (!repo || claudeAccountPinningUnsupportedReasonInState(state, repo) !== null) {
+    return false
+  }
+  return (
+    resolveLaunchClaudeAccountId(repo) !== undefined ||
+    claudeAccountPromptMayApply(repo, state.settings)
+  )
+}
+
 export function shouldPromptForClaudeAccount(
   input: PromptEligibilityInput & { accounts: ClaudeManagedAccountSummary[] }
 ): boolean {
