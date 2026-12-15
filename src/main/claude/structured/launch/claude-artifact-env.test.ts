@@ -19,8 +19,11 @@ describe('withClaudeArtifactChoice', () => {
   })
 
   it('leaves the launch environment unchanged when the user already set the variable', () => {
-    expect(
-      withClaudeArtifactChoice(launchEnv, { CLAUDE_CODE_ARTIFACT: 'user' }, true, 'linux')
-    ).toEqual({ PATH: '/bin' })
+    const configured = { CLAUDE_CODE_ARTIFACT: 'user' }
+    const base = { ...launchEnv, ...configured }
+    expect(withClaudeArtifactChoice(base, configured, true, 'linux')).toEqual({
+      PATH: '/bin',
+      CLAUDE_CODE_ARTIFACT: 'user'
+    })
   })
 })
