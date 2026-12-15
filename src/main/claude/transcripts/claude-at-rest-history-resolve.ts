@@ -7,6 +7,7 @@ import {
   encodeClaudeProjectPaths,
   isClaudeProjectOwnBucketName
 } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
 import type { AtRestHistoryResolveResult } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 
@@ -25,7 +26,9 @@ async function lstatEntry(
     info = await waitForPromiseWithSignal(lstat(path), signal)
   } catch (error) {
     signal.throwIfAborted()
-    return isMissingTranscriptPathError(error) ? 'missing' : 'unavailable'
+    return isMissingTranscriptPathError(error) || errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
+      ? 'missing'
+      : 'unavailable'
   }
   signal.throwIfAborted()
   assertCurrent?.()
