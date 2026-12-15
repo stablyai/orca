@@ -4,4 +4,7 @@ export type AgentSessionOptionsReplacement = {
   sessionId: string
   fence: number
   now: number
-} & ({ options: Readonly<Record<string, string>> } | { permissionMode: string })
+} & (
+  | { options: Readonly<Record<string, string>>; clearEffortOverride?: true }
+  | { permissionMode: string }
+)

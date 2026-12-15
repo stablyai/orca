@@ -7,7 +7,11 @@ import {
 } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../../../../../../shared/workspace/identity/workspace-scope'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { resolveWorkerLaunchPreferences } from './launch/worker-launch-preferences'
+import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
+import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import { coordinatorCodexWorkerTier, withBotWorkerDefaults } from './worker-defaults'
 import type { WorkerStartInput } from './worker-start-input'
 
@@ -78,6 +82,99 @@ describe('bot worker launch choices', () => {
     expect(launch(options, { effort: 'low' })).toEqual({ model: 'gpt-6.2-sol', effort: 'low' })
     expect(launch(options, { agent: 'claude' })).toBeUndefined()
   })
+})
+
+describe('OpenCode bot worker placement', () => {
+  const model = 'anthropic/claude-sonnet-4-5'
+  const probeRefusal = new OrchestrationError(
+    'capability_unsupported',
+    'OpenCode probe refused model.'
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are the runtime members used by local preflight.
+  const runtime = {
+    bots: {
+      enabled: () => true,
+      list: () => [
+        { folderWorkspaceId: 'bot-home', agent: 'opencode', launch: { model, options: {} } }
+      ]
+    },
+    requireStore: () => ({ getSettings: () => ({}) }),
+    validateOrchestrationAgentLauncher: () => {},
+    resolveOrchestrationAgentLauncher: () => 'opencode',
+    probeOrchestrationOpenCodeModelLaunchSupport: async () => {
+      throw probeRefusal
+    }
+  } as unknown as OrcaRuntimeService
+
+  function preflight(worktree: 'new-child' | 'current', flags: Partial<WorkerStartInput> = {}) {
+    return resolveLocalWorkerStartLaunch({
+      runtime,
+      params: { from: caller.address, agent: 'opencode', worktree, ...flags },
+      createsWorktree: worktree === 'new-child',
+      existingWorktree: 'id:test-worktree',
+      launchingCaller: caller,
+      targetLabel: { flag: '--worktree', value: worktree },
+      resolveTarget: async () => ({ worktree })
+    })
+  }
+
+  it('drops the inherited OpenCode model when the placement or host cannot use it', async () => {
+    for (const [placement, reason] of [
+      ['new-child', 'OpenCode model selection requires an existing worktree'],
+      ['current', 'OpenCode probe refused model']
+    ] as const) {
+      const start = await preflight(placement)
+      expect(start.launch.preferences).toBeUndefined()
+      expect(start.warning).toContain(reason)
+    }
+  })
+
+  it('keeps either explicit option strict when the placement cannot use it', async () => {
+    for (const flags of [{ model }, { effort: 'high' }]) {
+      await expect(preflight('new-child', flags)).rejects.toMatchObject({
+        code: 'capability_unsupported'
+      })
+      await expect(preflight('current', flags)).rejects.toBe(probeRefusal)
+    }
+  })
+})
+
+it('drops inherited chat-only preferences when the worker starts in terminal mode', async () => {
+  const model = 'deepseek-official/deepseek-v4-pro'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal preflight only reads these runtime members.
+  const runtime = {
+    bots: {
+      enabled: () => true,
+      list: () => [{ folderWorkspaceId: 'bot-home', agent: 'dsh', launch: { model, options: {} } }]
+    },
+    requireStore: () => ({ getSettings: () => ({}) }),
+    validateOrchestrationAgentLauncher: () => {}
+  } as unknown as OrcaRuntimeService
+  const params = { from: caller.address, agent: 'dsh', worktree: 'current' }
+  const settle = async (flags: Partial<WorkerStartInput>) => {
+    const startParams = { ...params, ...flags }
+    const resolvedLaunch = await resolveLocalWorkerStartLaunch({
+      runtime,
+      params: startParams,
+      createsWorktree: false,
+      existingWorktree: 'id:test-worktree',
+      launchingCaller: caller,
+      targetLabel: { flag: '--worktree', value: 'current' },
+      resolveTarget: async () => ({ worktree: 'current' })
+    })
+    return preflightWorkerLaunchMode({
+      runtime,
+      params: startParams,
+      agent: resolvedLaunch.agent,
+      chat: null,
+      mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '' },
+      resolvedLaunch
+    })
+  }
+  const start = await settle({})
+  expect(start.launch.preferences).toBeUndefined()
+  expect(start.warning).toContain('only supports --model and --effort in Chat mode')
+  await expect(settle({ effort: 'high' })).rejects.toMatchObject({ code: 'capability_unsupported' })
 })
 
 describe('Codex worker speed', () => {

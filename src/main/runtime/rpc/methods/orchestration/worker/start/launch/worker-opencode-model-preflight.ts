@@ -96,7 +96,12 @@ export async function resolveLocalWorkerStartLaunch(args: {
         }
       }
     : prepared.launch
-  return { ...prepared, launch, ...(warning ? { warning } : {}) }
+  return {
+    ...prepared,
+    launch,
+    inheritedLaunchPreferences: launchParams.inheritedLaunchPreferences,
+    ...(warning ? { warning } : {})
+  }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(

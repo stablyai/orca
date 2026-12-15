@@ -7,6 +7,7 @@ import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-cha
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {
   beginChildResetUpdate,
   invalidateChildLaunchOptions,
@@ -15,6 +16,7 @@ import {
   recordPreClearMessageIds,
   sessionClearedOptions
 } from './structured-agent-session-launch-reset'
+import { reconcileBotLaunchEffort } from './structured-agent-session-launch-effort'
 
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
@@ -45,13 +47,14 @@ const readEligibleRecord = (
     ? null
     : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
 
-function computeNextLaunchOptions(
+async function computeNextLaunchOptions(
+  deps: LaunchOptionsContext['deps'],
   record: AgentSessionRecord,
-  def: { restingOptions: { acceptsKey: (key: string) => boolean } },
+  { restingOptions }: StructuredAgentDefinition,
   { options, previousOptions: prevLaunch }: LaunchOptionsInput
 ) {
   const previous = record.options ?? {}
-  const accepts = (key: string) => def.restingOptions.acceptsKey(key)
+  const accepts = restingOptions.acceptsKey
   const overridden = (key: string): boolean =>
     (key === 'model' || key === 'effort') &&
     record.launchOptionOverrides?.[key] === true &&
@@ -63,17 +66,46 @@ function computeNextLaunchOptions(
       : undefined
   const modelCleared = prevLaunch?.model !== undefined && nextModel === undefined
   const modelChanged = nextModel !== undefined && nextModel !== previous.model
+  const configuredEffort = accepts('effort') ? options.effort : undefined
+  const effortOverride = overridden('effort') ? previous.effort : undefined
+  const reconcileEffort =
+    ((modelChanged || modelCleared) && Boolean(effortOverride ?? configuredEffort)) ||
+    (!effortOverride &&
+      configuredEffort !== undefined &&
+      overridden('model') &&
+      nextModel !== options.model)
+  const { effort, clearEffortOverride } = reconcileEffort
+    ? await reconcileBotLaunchEffort(
+        deps.modelCatalog,
+        record,
+        restingOptions,
+        nextModel,
+        effortOverride,
+        configuredEffort
+      )
+    : { effort: effortOverride ?? configuredEffort }
   const nextOptions = Object.fromEntries(
     Object.entries(previous).filter(([key]) => !LAUNCH_SEED_KEY_SET.has(key))
   )
   const clearedKeys: string[] = []
   const fastHandledInPlace = unpickedFastModeIsOff(record.provider) && accepts('fastMode')
   for (const key of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const next = overridden(key) ? previous[key] : accepts(key) ? options[key] : undefined
+    const next =
+      key === 'effort'
+        ? effort
+        : overridden(key)
+          ? previous[key]
+          : accepts(key)
+            ? options[key]
+            : undefined
     const wasPinned = prevLaunch ? prevLaunch[key] !== undefined : previous[key] !== undefined
     if (next !== undefined) {
       nextOptions[key] = next
-    } else if (wasPinned || (key !== 'model' && (modelCleared || modelChanged))) {
+    } else if (
+      wasPinned ||
+      (key !== 'model' && (modelCleared || modelChanged)) ||
+      (key === 'effort' && reconcileEffort)
+    ) {
       if (previous[key] !== undefined && !(key === 'fastMode' && fastHandledInPlace)) {
         clearedKeys.push(key)
       }
@@ -81,9 +113,9 @@ function computeNextLaunchOptions(
       nextOptions[key] = previous[key]
     }
   }
-  return shallowOptionsEqual(previous, nextOptions)
+  return !clearEffortOverride && shallowOptionsEqual(previous, nextOptions)
     ? null
-    : { nextOptions, clearedKeys, fastHandledInPlace }
+    : { nextOptions, clearedKeys, fastHandledInPlace, clearEffortOverride }
 }
 
 async function applySingleLaunchOptions(
@@ -136,11 +168,12 @@ async function applySingleLaunchOptions(
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
-      const computed = record && def ? computeNextLaunchOptions(record, def, input) : null
+      const computed =
+        record && def ? await computeNextLaunchOptions(context.deps, record, def, input) : null
       if (!record || !computed) {
         return false
       }
-      const { nextOptions, clearedKeys, fastHandledInPlace } = computed
+      const { nextOptions, clearedKeys, fastHandledInPlace, clearEffortOverride } = computed
       const fence = record.lease.runtimeFence
       const session = context.sessions.get(sessionId)
       const preClearIds =
@@ -153,7 +186,13 @@ async function applySingleLaunchOptions(
         fastHandledInPlace
       )
       const persist = (options: Record<string, string>) =>
-        store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
+        store.replaceSessionOptions({
+          sessionId,
+          fence,
+          options,
+          clearEffortOverride,
+          now: context.now()
+        })
       try {
         await persist(nextOptions)
       } catch (error) {
@@ -220,7 +259,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(record, def, input)
+    const computed = await computeNextLaunchOptions(context.deps, record, def, input)
     if (computed) {
       atRestBatch.push({
         sessionId,
@@ -229,6 +268,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
         expectedLaunchOptionOverrides: record.launchOptionOverrides,
         expectedOptions: previous,
         options: computed.nextOptions,
+        clearEffortOverride: computed.clearEffortOverride,
         now
       })
       if (computed.clearedKeys.length > 0) {

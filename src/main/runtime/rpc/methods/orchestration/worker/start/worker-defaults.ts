@@ -74,7 +74,13 @@ export function withBotWorkerDefaults(
       }
   // An inherited effort must have a model before it can become a launch preference.
   return selection.model
-    ? { ...params, model: selection.model, effort: params.effort ?? selection.effort }
+    ? {
+        ...params,
+        model: selection.model,
+        effort: params.effort ?? selection.effort,
+        // Dropping the model would also drop any explicitly requested effort.
+        inheritedLaunchPreferences: params.effort === undefined
+      }
     : params
 }
 
