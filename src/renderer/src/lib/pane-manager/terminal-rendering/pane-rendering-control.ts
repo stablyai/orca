@@ -27,11 +27,7 @@ import {
   setPaneHiddenDomPreserved
 } from './terminal-hidden-dom-renderer'
 import { setWebglPaneSuspended } from './terminal-webgl-hidden-canvas-release'
-import {
-  forgetChatCoverDeferral,
-  hasChatCoverDeferral,
-  resumeOrDeferPaneRendering
-} from './pane-chat-cover-resume'
+import { hasChatCoverDeferral, resumeOrDeferPaneRendering } from './pane-chat-cover-resume'
 
 export { fitRevealedLayoutPane, restoreWebglAfterChatCover } from './pane-chat-cover-resume'
 
@@ -241,7 +237,9 @@ export function resumeLightTabPaneRendering(
 ): void {
   releaseHiddenWebglRetention(retentionOwner)
   for (const pane of panes) {
-    forgetChatCoverDeferral(pane.terminal)
+    if (hasChatCoverDeferral(pane.terminal)) {
+      continue
+    }
     setPaneHiddenDomPreserved(pane, false)
     pane.webglAttachmentDeferred = false
     setWebglPaneSuspended(pane.terminal, false)

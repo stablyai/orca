@@ -26,6 +26,7 @@ import {
 import { takeCoveredDetachedPane } from './terminal-webgl-atlas-memory-rebuild'
 import { repairPaneWebglCanvasDpr } from './terminal-canvas-dpr-repair'
 import {
+  isHiddenDomRendererDetached,
   restoreDomRendererIfMissing,
   setPaneHiddenDomPreserved
 } from './terminal-hidden-dom-renderer'
@@ -46,11 +47,6 @@ function isDeferredPaneShown(pane: ManagedPaneInternal): boolean {
 /** Reports whether a pane was deferred during a full resume because a native chat cover hid it. */
 export function hasChatCoverDeferral(terminal: ManagedPaneInternal['terminal']): boolean {
   return coveredDeferredPanes.has(terminal)
-}
-
-/** Light tab resume implies every renderer is live, so a parked deferral has nothing left to restore. */
-export function forgetChatCoverDeferral(terminal: ManagedPaneInternal['terminal']): void {
-  coveredDeferredPanes.delete(terminal)
 }
 
 function resumeSinglePaneRendering(pane: ManagedPaneInternal): void {
@@ -98,7 +94,14 @@ function resumeSinglePaneRendering(pane: ManagedPaneInternal): void {
 /** Full resume for one pane, parked instead while a native chat cover still hides it. */
 export function resumeOrDeferPaneRendering(pane: ManagedPaneInternal): void {
   if (paneIsCoveredByNativeChat(pane)) {
-    coveredDeferredPanes.set(pane.terminal, pane)
+    if (
+      pane.webglAttachmentDeferred ||
+      pane.webglRebuildDeferred ||
+      isHiddenDomRendererDetached(pane.terminal) ||
+      (pane.webglAddon && isPaneWebglContextLost(pane))
+    ) {
+      coveredDeferredPanes.set(pane.terminal, pane)
+    }
     return
   }
   resumeSinglePaneRendering(pane)

@@ -133,6 +133,8 @@ it('resumes a deferred covered pane only after its cover closes and sibling expa
     expect([ready(), deferred()]).toEqual([false, true])
     toggleExpandPane(paneBId)
     unmount()
+    // Mirrors useTerminalPaneGlobalEffects's wasVisible light resume on isChatViewMode flip.
+    manager.resumeRendering('light')
     expect([ready(), deferred()]).toEqual([false, true])
     toggleExpandPane(paneBId)
     vi.advanceTimersToNextFrame()
