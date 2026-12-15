@@ -14,7 +14,8 @@ import { getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
-  useStructuredChatTabNamingFailure
+  useStructuredChatTabNamingFailure,
+  useStructuredChatTabPreWorkPresentation
 } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { readStructuredChatSessionNamingOnTabHost } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import {
@@ -24,13 +25,14 @@ import {
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useLiveTabLabel,
   useLiveTerminalTabTitle
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
-import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab, isPinRefusedSideChatTab } from '../../../../../shared/bots/bot-home-tab'
 import {
   botHomeOfSession,
   botSharePersonName,
@@ -38,7 +40,8 @@ import {
 } from '../../../../../shared/bots/bot-home-of'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { useBotPinRule } from '@/lib/bot-host-status'
+import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
@@ -108,43 +111,23 @@ function TabBarItemRow({
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
   )
+  const hasLiveLabel =
+    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
   const liveTabLabel = useLiveTabLabel(
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
-      ? item.unifiedTabId
-      : null,
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
-      ? item.data.label
-      : ''
+    hasLiveLabel ? item.unifiedTabId : null,
+    hasLiveLabel ? item.data.label : ''
   )
-  const effectiveItem: TabBarItem =
-    item.type === 'terminal' && liveTerminalTitle !== item.data.title
-      ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
-      : item.type === 'agent-session' && liveTabLabel !== item.data.label
-        ? { ...item, data: { ...item.data, label: liveTabLabel } }
-        : item.type === 'room' && liveTabLabel !== item.data.label
-          ? { ...item, data: { ...item.data, label: liveTabLabel } }
-          : item.type === 'simulator' && liveTabLabel !== item.data.label
-            ? { ...item, data: { ...item.data, label: liveTabLabel } }
-            : item
-  const chatNaming = useStructuredChatTabNaming(
-    item.type === 'agent-session' ? item.data : undefined
-  )
-  const namingFailure = useStructuredChatTabNamingFailure(
-    item.type === 'agent-session' ? item.data : undefined
-  )
-  const bot = useBotForChatTab(
-    worktreeId,
-    item.type === 'agent-session' ? item.data.executionHostId : undefined
-  )
+  const chatTabItem = item.type === 'agent-session' ? item.data : undefined
+  const chatNaming = useStructuredChatTabNaming(chatTabItem)
+  const namingFailure = useStructuredChatTabNamingFailure(chatTabItem)
+  const bot = useBotForChatTab(worktreeId, chatTabItem?.executionHostId)
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
-  const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
-  const homeRule = useBotHomeRuleApplies(bot)
-  const ownHome = item.type === 'agent-session' && isOwnBotHome(bot, item.data.entityId)
+  const isBotChat = chatTabItem !== undefined && isBotHomeTab(chatTabItem, bot)
+  const pinRule = useBotPinRule(bot)
+  const ownHome = chatTabItem !== undefined && isOwnBotHome(bot, chatTabItem.entityId)
   const teammateOf =
-    item.type === 'agent-session' && bot && !ownHome
-      ? botHomeOfSession(bot, item.data.entityId)
-      : null
+    chatTabItem && bot && !ownHome ? botHomeOfSession(bot, chatTabItem.entityId) : null
   const teammateName =
     bot && teammateOf && teammateOf !== 'owner'
       ? botSharePersonName(bot, teammateOf.accountId)
@@ -152,16 +135,36 @@ function TabBarItemRow({
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
-  const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
+  const preWork = useStructuredChatTabPreWorkPresentation(
+    chatTabItem,
+    liveAgent,
+    liveTabLabel,
+    conversationName,
+    chatNaming.userNamed,
+    isBotChat
+  )
+  const chatLabel = preWork?.label ?? liveTabLabel
+  const effectiveItem: TabBarItem =
+    item.type === 'terminal' && liveTerminalTitle !== item.data.title
+      ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
+      : item.type === 'agent-session' && chatLabel !== item.data.label
+        ? { ...item, data: { ...item.data, label: chatLabel } }
+        : item.type === 'room' && liveTabLabel !== item.data.label
+          ? { ...item, data: { ...item.data, label: liveTabLabel } }
+          : item.type === 'simulator' && liveTabLabel !== item.data.label
+            ? { ...item, data: { ...item.data, label: liveTabLabel } }
+            : item
+  const ruledHome = useAppStoreKey('workspaceSessionReady') && pinRule !== null && isBotChat
   const ruledSideChat = useAppStore(
     (state) =>
-      homeRule &&
       item.type === 'agent-session' &&
-      isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
+      sideChatPinRefusedByRule(item.data, pinRule) &&
+      isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
-  const roomUnread = useAppStore(
+  const roomUnread = useAppStoreFields(
+    ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
     (s) =>
       item.type === 'room' &&
       botGroupRoomSessions(item.data.entityId).some((session) =>
@@ -238,7 +241,7 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data
-    const effectiveAgent = liveAgent ?? chatTab.agentSessionAgent
+    const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
     const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId

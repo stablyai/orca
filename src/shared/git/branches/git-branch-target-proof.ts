@@ -5,39 +5,17 @@ import {
   branchMergesWithoutTreeChanges,
   readBranchTreeChanges
 } from './git-branch-tree-proof'
+import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
+import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
 
-export async function readOptionalGitStdout(
-  runGit: GitBranchCleanupExec,
-  argv: string[],
-  options?: { stdin?: string }
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(argv, options)
-    return stdout.trim() || null
-  } catch {
-    return null
-  }
-}
-
-async function readOptionalGitRawStdout(
-  runGit: GitBranchCleanupExec,
-  argv: string[]
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(argv)
-    return stdout || null
-  } catch {
-    return null
-  }
-}
-
-async function hasBranchOnlyMergeCommits(
+/** Null when Git could not count them. */
+async function countBranchOnlyMergeCommits(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchRef: string
-): Promise<boolean> {
+): Promise<number | null> {
   const stdout = await readOptionalGitStdout(runGit, [
     'rev-list',
     '--right-only',
@@ -45,23 +23,7 @@ async function hasBranchOnlyMergeCommits(
     '--count',
     `${targetOid}...${branchRef}`
   ])
-  return Number(stdout ?? 0) > 0
-}
-
-async function branchOnlyCommitsArePatchEquivalent(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchRef: string
-): Promise<boolean> {
-  const stdout = await readOptionalGitStdout(runGit, ['cherry', targetOid, branchRef])
-  if (stdout === null) {
-    return false
-  }
-  const lines = stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-  return lines.every((line) => line.startsWith('-'))
+  return stdout !== null && /^\d+$/.test(stdout) ? Number(stdout) : null
 }
 
 function parsePatchId(stdout: string | null): string | null {
@@ -219,7 +181,12 @@ export async function branchLandsInTarget(
   ) {
     return true
   }
-  if (await hasBranchOnlyMergeCommits(runGit, targetOid, branchOid)) {
+  const branchOnlyMerges = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
+  // Why: the commit proof below skips merges, so it may run only when Git says there are none.
+  if (branchOnlyMerges === null) {
+    return false
+  }
+  if (branchOnlyMerges > 0) {
     return branchNetPatchMatchesTargetSquashCommit(
       runGit,
       targetOid,
@@ -228,5 +195,5 @@ export async function branchLandsInTarget(
       capabilities
     )
   }
-  return branchOnlyCommitsArePatchEquivalent(runGit, targetOid, branchOid)
+  return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
 }

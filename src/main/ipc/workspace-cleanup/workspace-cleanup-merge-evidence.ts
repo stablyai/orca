@@ -31,7 +31,13 @@ export type WorkspaceCleanupRepoRefs = {
 
 function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
   const env = offlineGitEnv()
-  return (argv) => gitExecFileAsync(argv, { cwd, env, ...(signal ? { signal } : {}) })
+  return (argv) =>
+    gitExecFileAsync(argv, {
+      cwd,
+      env,
+      admissionTier: 'background',
+      ...(signal ? { signal } : {})
+    })
 }
 
 /** Runs under the scan's signal, not a row's deadline, so one slow row cannot leave a cancelled answer for the rest. */
@@ -270,6 +276,7 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
         return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
           cwd,
           env: offlineGitEnv(),
+          admissionTier: 'background',
           signal: timeoutSignal
         })
       },

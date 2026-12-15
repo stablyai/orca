@@ -50,7 +50,7 @@ function cachedDefinitionPreview(
     return []
   }
   return symbols
-    .filter((symbol) => symbol.name === word.word)
+    .filter((symbol) => !symbol.outlineOnly && symbol.name === word.word)
     .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
 }
 
@@ -74,7 +74,7 @@ function openCrossFileDefinition(
   })
 
   const language = detectLanguage(target.relativePath)
-  const fileId = state.openFile(
+  const opened = state.openFile(
     {
       filePath: target.filePath,
       relativePath: target.relativePath,
@@ -85,21 +85,32 @@ function openCrossFileDefinition(
     },
     {
       focusEditor: true,
-      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null,
+      requireSelectionForResult: true
     }
   )
-  if (language === 'markdown') {
-    state.setMarkdownViewMode(fileId, 'source')
-  }
+  const finishReveal = (fileId: string | undefined): void => {
+    if (!fileId) {
+      return
+    }
+    if (language === 'markdown') {
+      state.setMarkdownViewMode(fileId, 'source')
+    }
 
-  state.setPendingEditorReveal({
-    fileId,
-    filePath: target.filePath,
-    line,
-    column,
-    matchLength,
-    lfPosition: true
-  })
+    state.setPendingEditorReveal({
+      fileId,
+      filePath: target.filePath,
+      line,
+      column,
+      matchLength,
+      lfPosition: true
+    })
+  }
+  if (typeof opened === 'string') {
+    finishReveal(opened)
+  } else {
+    void opened.then(finishReveal)
+  }
   return true
 }
 
@@ -203,6 +214,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 : buildNavigationTargetUri(
                     monaco,
                     target.filePath,
+                    ctx.worktreePath,
                     ctx.worktreeId,
                     ctx.runtimeEnvironmentId
                   )

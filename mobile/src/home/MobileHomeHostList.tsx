@@ -40,6 +40,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   return (
     <>
       <MobileHomeSectionHeading
+        flush
         title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
       />

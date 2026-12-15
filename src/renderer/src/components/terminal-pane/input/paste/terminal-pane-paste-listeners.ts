@@ -31,10 +31,8 @@ import {
   synchronizeTerminalKeyboardPane
 } from '../keyboard/terminal-keyboard-pane-resolution'
 import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
-import {
-  formatClipboardImagePasteError,
-  type TerminalPanePasteExecution
-} from './terminal-pane-paste-execution'
+import type { TerminalPanePasteExecution } from './terminal-pane-paste-execution'
+import { formatClipboardImagePasteError } from './terminal-paste-errors'
 
 export function registerTerminalPanePasteListeners({
   container,

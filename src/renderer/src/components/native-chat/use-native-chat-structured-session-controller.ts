@@ -6,7 +6,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatRewindHost } from './messages/actions/use-native-chat-rewind-host'
 import { useStructuredAgentSessionHostExecution } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 
@@ -20,7 +20,9 @@ export function useNativeChatStructuredSessionController(
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   const paneKey = chatPaneKey(props.sessionId)
   // Chat-wide preference; an alternate send flips it for one message.
-  const queueFollowUps = useAppStore((store) => nativeChatQueueFollowUps(store.settings))
+  const queueFollowUps = useAppStoreKey('settings', (settings) =>
+    nativeChatQueueFollowUps(settings)
+  )
   const composerRef = useRef<NativeChatComposerHandle>(null)
   // Paste target while a question card replaces the composer.
   const questionAnswerInputRef = useRef<HTMLTextAreaElement>(null)

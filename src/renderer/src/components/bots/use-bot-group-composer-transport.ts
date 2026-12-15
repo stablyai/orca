@@ -6,45 +6,25 @@ import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import {
-  botGroupOwnerMessageBlocks,
-  type BotGroup,
-  type BotGroupMessage
-} from '../../../../shared/bots/bot-group'
+import type { Bot } from '../../../../shared/bot-types'
+import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
+import { botGroupQuotedReplyDraft } from '../../../../shared/bots/bot-group-mentions'
+import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import {
   discardBotItemPendingUpload,
-  pendingCommentImages,
   prepareBotItemPendingUpload,
   registerBotItemPendingUpload,
   releaseBotItemPendingUpload
 } from '../../../../shared/bots/bot-item-pending-comment-uploads'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
+import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-native-chat-host-send-gate'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from './use-bot-host-label'
-
-export type BotGroupPendingPost = {
-  id: string
-  text: string
-  images: string[]
-  upload?: 'uploading' | 'failed'
-  stalled?: true
-}
-
-export const botGroupPendingPostMessage = (post: BotGroupPendingPost): NativeChatMessage => ({
-  id: post.id,
-  role: 'user',
-  blocks: botGroupOwnerMessageBlocks({
-    text: post.text,
-    images: pendingCommentImages(post.images)
-  }),
-  timestamp: null,
-  source: 'transcript'
-})
+import type { BotGroupPendingPost } from './bot-group-pending-post'
 
 type PendingUploadControl = {
   id: string
@@ -75,12 +55,14 @@ export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
   group: BotGroup | undefined
+  /** The room's members on its host, whom a quoted reply addresses. */
+  bots: readonly Bot[]
   chosen: BotGroupSession | undefined
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
   const t = useTranslate()
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
@@ -163,48 +145,67 @@ export function useBotGroupComposerTransport(props: {
   const hostLabel = useBotHostLabel(group?.hostId ?? 'local')
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
     runtimeEnvironmentId !== null ? target : null,
-    BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY
+    BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+    true
   )
-  // An unknown paired-host capability is treated as unsupported so older servers never see `images`.
+  // An unknown paired-host capability still blocks `images` until verified, but never blames host version.
   const hostTakesAttachments = runtimeEnvironmentId === null || remoteCapability === 'supported'
-  const hostTooOldNotice = t(
-    'bots.groups.attachmentsHostTooOld',
-    '{{host}} needs an update to attach files in group chats.',
-    { host: hostLabel ?? t('bots.items.comment.thisServer', 'This server') }
-  )
+  const hostName = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
+  // The room host's outage holds Send, and its live row's words say why nothing attaches.
+  const { sendBlockedReason: outageReason, noticeText } = useNativeChatHostOutageTexts(target)
+  const attachmentBlockedNotice =
+    noticeText ??
+    (remoteCapability === 'unsupported'
+      ? t(
+          'bots.groups.attachmentsHostTooOld',
+          '{{host}} needs an update to attach files in group chats.',
+          { host: hostName }
+        )
+      : t(
+          'bots.groups.attachmentsHostUnreachable',
+          "Can't reach {{host}}. Check that it's online and connected, then try again.",
+          { host: hostName }
+        ))
   // Pick a stable member session so typing `@Bot` never changes the composer target mid-upload.
   const uploadSessionId = group?.members[0]?.sessionId ?? null
   const acceptsImages = Boolean(group && hostTakesAttachments && uploadSessionId)
   const sendOut = pendingPost !== null
+  const sendBlockedReason =
+    outageReason ??
+    (sendOut
+      ? t(
+          'components.native-chat.composer.sendingPreviousMessage',
+          'Sending your previous message…'
+        )
+      : null)
 
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
     sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
-      ? { sessionPending: true, sessionPendingNotice: hostTooOldNotice }
+      ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }
       : {}),
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
+    addressReply: (text, botId) => {
+      const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
+      return sent === null
+        ? { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
+        : { text: sent }
+    },
     acceptsImages,
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut,
-    ...(sendOut
-      ? {
-          sendBlockedReason: t(
-            'components.native-chat.composer.sendingPreviousMessage',
-            'Sending your previous message…'
-          )
-        }
-      : {}),
+    ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
       if (!group || activeRef.current !== null) {
         suppressNextSyntheticErrorRef.current = false
         return false
       }
       if (attachments.length > 0 && !hostTakesAttachments) {
-        onError(hostTooOldNotice)
+        onError(attachmentBlockedNotice)
         suppressNextSyntheticErrorRef.current = true
         return false
       }

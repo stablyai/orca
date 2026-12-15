@@ -4,6 +4,7 @@ import {
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -57,7 +58,7 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
     .map((found) => found?.message?.trim() || found?.title?.trim())
     .find(Boolean)
   return warning
-    ? acpPermissionPresentation(params, warning.slice(0, WARNING_MAX_CHARS))
+    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(warning, WARNING_MAX_CHARS))
     : undefined
 }
 
@@ -220,6 +221,9 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     antigravityQuestionForm(method, params) ??
     antigravityQuestionRequest(method, params) ??
     warnedApproval(method, params),
+  // agy cannot run a prompt when open returns no model catalog.
+  needsModelList: true,
+  emptyModelListMessage: ANTIGRAVITY_LOST_MODELS_MESSAGE,
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
   // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.

@@ -1,14 +1,8 @@
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import type * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
 import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
-import type {
-  AcceptedRendererMobileSnapshot,
-  PendingMobileTerminalCreate,
-  RemovedMobileSessionWorktree,
-  ScopedTitleAuthorityObserver
-} from './runtime-session-state-types'
+import type * as SessionState from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainBindsUnendedTerminal } from '../terminal/surface/main-pane-verdict'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
@@ -80,6 +74,7 @@ import type { MobileSessionTabSubscription } from './mobile-session-tab-subscrip
 export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 import { RuntimeBotConstructionHooks } from './runtime-bot-construction-hooks'
 import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
+import { AttachedWindowPublishers } from '../session-graph/attached-window-publishers'
 
 export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
 
@@ -113,6 +108,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected authoritativeWindowId: number | null = null
 
+  protected readonly windowPublishers = new AttachedWindowPublishers()
+
   protected headlessGraphFallbackAvailable = false
 
   /** Unlike the fallback flag, promotion never clears this: a serve host owns its graph for life. */
@@ -139,7 +136,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   mobileSessionTabsByWorktree = new MobileSessionSnapshotsByWorktree()
 
   /** Active scoped title authority during an in-flight graph install, so row writes record prior authority. */
-  protected activeScopedTitleAuthority: ScopedTitleAuthorityObserver | null = null
+  protected activeScopedTitleAuthority: SessionState.ScopedTitleAuthorityObserver | null = null
 
   abstract storeMobileSessionSnapshot(
     worktreeId: string,
@@ -153,9 +150,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     stored: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsSnapshot {
     const bumped = { ...stored, snapshotVersion: stored.snapshotVersion + 1 }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return this.storeMobileSessionSnapshot(worktreeId, bumped)
-    }
     this.mobileSessionTabsByWorktree.set(worktreeId, bumped)
     return bumped
   }
@@ -185,14 +179,14 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   // Its occupant and inventory let a later frame name that inventory instead of resending every row.
   protected acceptedRendererMobileSnapshotByWorktree = new Map<
     string,
-    AcceptedRendererMobileSnapshot
+    SessionState.AcceptedRendererMobileSnapshot
   >()
 
   // Recreated path ids need occupant fences against pre-delete renderer frames.
   // Clear on successor instance acceptance; identity-less frames remain renderer-generation-fenced.
   protected readonly removedMobileSessionWorktreeIds = new Map<
     string,
-    RemovedMobileSessionWorktree
+    SessionState.RemovedMobileSessionWorktree
   >()
 
   protected clientSessionTabSelections = new ClientSessionTabSelectionStore()
@@ -227,7 +221,10 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
   // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
-  protected pendingMobileTerminalCreatesByKey = new Map<string, PendingMobileTerminalCreate>()
+  protected pendingMobileTerminalCreatesByKey = new Map<
+    string,
+    SessionState.PendingMobileTerminalCreate
+  >()
 
   protected mobileSessionTabListeners = new Set<MobileSessionTabSubscription>()
 

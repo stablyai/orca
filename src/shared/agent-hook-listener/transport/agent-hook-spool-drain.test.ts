@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { drainAgentHookSpoolAsync } from './agent-hook-spool'
+import { drainAgentHookSpoolAsync, readSpoolFile } from './agent-hook-spool'
 
 const directories: string[] = []
 afterEach(() => {
@@ -70,4 +70,54 @@ it('waits for the owner probe before later records and preserves appended record
   expect(await draining).toBe(2)
   expect(admitted).toEqual(['start', 'tool'])
   expect(readFileSync(data.path, 'utf8')).toBe(appended)
+})
+
+it('leaves the spool untouched until deferConsume runs and preserves appends made in between', async () => {
+  const data = fixture()
+  const admitted: unknown[] = []
+  let consume: (() => void) | undefined
+  expect(
+    await drainAgentHookSpoolAsync({
+      ...data,
+      ingest: (record) => {
+        admitted.push(record.payload)
+      },
+      deferConsume: (fn) => {
+        consume = fn
+      }
+    })
+  ).toBe(2)
+  expect(admitted).toEqual(['start', 'tool'])
+  expect(readFileSync(data.path, 'utf8')).toBe(data.contents)
+
+  const appended = data.line('stop')
+  appendFileSync(data.path, appended)
+  consume?.()
+  expect(readFileSync(data.path, 'utf8')).toBe(appended)
+  // Calling the deferred consumer a second time is a no-op and does not truncate later appends.
+  consume?.()
+  expect(readFileSync(data.path, 'utf8')).toBe(appended)
+
+  // If the file shrank (e.g., 7-day shell rotation) before deferConsume runs, preserve the new write.
+  const rotated = fixture()
+  let consumeRotated: (() => void) | undefined
+  await drainAgentHookSpoolAsync({
+    ...rotated,
+    ingest: () => {},
+    deferConsume: (fn) => {
+      consumeRotated = fn
+    }
+  })
+  const afterRotation = rotated.line('fresh')
+  writeFileSync(rotated.path, afterRotation)
+  consumeRotated?.()
+  expect(readFileSync(rotated.path, 'utf8')).toBe(afterRotation)
+})
+
+it('computes prefixHash only when requested', () => {
+  const data = fixture()
+  expect(readSpoolFile(data.path).prefixHash).toBeUndefined()
+  expect(readSpoolFile(data.path, undefined, { includePrefixHash: true }).prefixHash).toMatch(
+    /^[0-9a-f]{64}$/
+  )
 })

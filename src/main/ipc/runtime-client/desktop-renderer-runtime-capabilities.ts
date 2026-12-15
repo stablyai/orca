@@ -1,3 +1,5 @@
+import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { OWNER_RPC_CALLER_SCOPE } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
@@ -40,3 +42,30 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   // Without it the host leaves out items' wait_ended events.
   ITEM_WAIT_ENDED_CAPABILITY
 ] as const
+
+const desktop = { caller: DESKTOP_RPC_CALLER }
+const scopedDesktop = { ...desktop, callerScope: OWNER_RPC_CALLER_SCOPE }
+
+export function desktopRuntimeCaller(method?: string) {
+  return method === 'status.get' ||
+    method === 'agentCliUpdate.autoReceipts' ||
+    method === 'agentCliUpdate.consentGet' ||
+    method === 'agentCliUpdate.consentSet'
+    ? scopedDesktop
+    : desktop
+}
+
+export function desktopRuntimeDispatchOptions(
+  connectionId: string,
+  signal: AbortSignal,
+  method?: string
+) {
+  return {
+    signal,
+    clientId: 'desktop-renderer',
+    ...desktopRuntimeCaller(method),
+    clientKind: 'runtime' as const,
+    connectionId,
+    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+  }
+}

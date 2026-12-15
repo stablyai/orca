@@ -352,7 +352,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       starts.some((s) => s.botId === 'bot-pip' && s.prompt === 'cross app daniel attempt')
     ).toBe(false)
 
-    // 3) Group @mention -> native thread + approval card (member rejected, owner accepted) + >24 KB reply.md upload.
+    // 3) Group @mention -> native thread + approval card (stranger rejected, invited member accepted) + >24 KB reply.md upload.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
       message: {
@@ -391,7 +391,20 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     )
     const promptOp = server.ops.find((op) => op.content?.includes('Approve Bash'))!
 
-    const memberReject = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+    const strangerReject = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_stranger_nora' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'prompt_e2e_1', optionId: 'allow' }
+      },
+      context: { open_message_id: promptOp.messageId, open_chat_id: 'oc_e2e_group' }
+    })
+    expect(strangerReject.ackData).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+    })
+    expect(answers).toHaveLength(0)
+
+    const memberApprove = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_member_daniel' },
       action: {
         tag: 'button',
@@ -399,18 +412,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       },
       context: { open_message_id: promptOp.messageId, open_chat_id: 'oc_e2e_group' }
     })
-    expect(memberReject.ackData).toEqual({
-      toast: { type: 'warning', content: 'Only the owner can approve this.' }
-    })
-    const ownerApprove = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
-      operator: { open_id: 'ou_owner_maya' },
-      action: {
-        tag: 'button',
-        value: { action: 'answer', promptId: 'prompt_e2e_1', optionId: 'allow' }
-      },
-      context: { open_message_id: promptOp.messageId, open_chat_id: 'oc_e2e_group' }
-    })
-    expect(ownerApprove.ackData).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
+    expect(memberApprove.ackData).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
     expect(answers).toHaveLength(1)
 
     // >24 KB answer via shared outbox triggers summary card + reply.md file upload.
@@ -434,30 +436,38 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
     expect(server.uploads.some((u) => u.fileName === 'reply.md')).toBe(true)
 
-    // 4) Pending-admin probe reports pending_admin first, then upgrades to active after admin approves.
+    // 4) Probe separates inactive app (pending_enable) from missing group-read (pending_admin) and active.
     const restClient = new LarkRestClient({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_e2e',
       region: 'lark',
       baseUrl: server.baseUrl
     })
-    const pendingProbe = await restClient.probeAccess()
-    expect(pendingProbe.status).toBe('pending_admin')
-    expect(pendingProbe.groupMsgStatus).toBe('pending_admin')
+    const inactiveProbe = await restClient.probeAccess()
+    expect(inactiveProbe.status).toBe('pending_enable')
+    expect(inactiveProbe.groupMsgStatus).toBe('pending_admin')
+    expect(inactiveProbe.appEnabled).toBe(false)
 
-    server.registerApp({
+    const scoutBase = {
       appId: APP_SCOUT,
       appSecret: 'sec_scout_e2e',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
       activateStatus: 2,
-      groupMsgMissing: false,
-      // The probe reads one chat's messages; with no chat it reports the scope as untested.
       chats: [{ chatId: 'oc_probe_group', name: 'Deploys', members: [] }]
-    })
+    }
+    server.registerApp({ ...scoutBase, groupMsgMissing: true })
+    const pendingProbe = await restClient.probeAccess()
+    expect(pendingProbe.status).toBe('pending_admin')
+    expect(pendingProbe.groupMsgStatus).toBe('pending_admin')
+    expect(pendingProbe.appEnabled).toBe(true)
+
+    // The probe reads one chat's messages; with no chat it reports the scope as untested.
+    server.registerApp({ ...scoutBase, groupMsgMissing: false })
     const approvedProbe = await restClient.probeAccess()
     expect(approvedProbe.status).toBe('connected')
     expect(approvedProbe.groupMsgStatus).toBe('active')
+    expect(approvedProbe.appEnabled).toBe(true)
 
     // 5) Unmentioned thread follow-up routes in; forced WS drop + reconnect deduplicates replayed message_id.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
