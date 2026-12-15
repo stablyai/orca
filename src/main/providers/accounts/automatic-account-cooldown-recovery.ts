@@ -48,8 +48,7 @@ export function readingProvesWindowReset(
   if (
     present.some(
       (w) =>
-        w.usedPercent > 0 &&
-        ((resetOf(w) ?? 0) === 0 || (resetOf(w)! > now && resetOf(w)! <= cutoff))
+        w.usedPercent > 0 && (resetOf(w) === null || (resetOf(w)! > now && resetOf(w)! <= cutoff))
     )
   ) {
     return false

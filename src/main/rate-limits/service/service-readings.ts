@@ -101,7 +101,7 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   }
 
   private notifyUsageEvent(event: UsageReadingEvent): void {
-    for (const listener of this.usageEventListeners) {
+    for (const listener of Array.from(this.usageEventListeners)) {
       try {
         listener(event)
       } catch (e) {
