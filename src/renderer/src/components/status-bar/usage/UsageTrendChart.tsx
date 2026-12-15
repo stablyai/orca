@@ -155,8 +155,13 @@ export function UsageTrendChart({
   const projPath =
     lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const windowMs = trend.windowMinutes * 60_000
-  const paceKneeMs = Math.max(trend.startMs, Math.min(trend.endMs, trend.evenPaceStartMs))
-  const pacePath = [trend.startMs, paceKneeMs, trend.endMs]
+  const clampToWindow = (tMs: number): number => Math.max(trend.startMs, Math.min(trend.endMs, tMs))
+  const pacePath = [
+    trend.startMs,
+    clampToWindow(trend.evenPaceStartMs),
+    clampToWindow(trend.evenPaceStartMs + windowMs),
+    trend.endMs
+  ]
     .map(
       (tMs, i) =>
         `${i === 0 ? 'M' : 'L'}${xOf(tMs)} ${yOf(usageEvenPaceAt(tMs, trend.evenPaceStartMs, windowMs, display))}`
