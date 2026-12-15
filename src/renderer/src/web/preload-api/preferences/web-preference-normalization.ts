@@ -230,3 +230,25 @@ export function runtimeChatPermissionSetting(
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
 }
+
+export function integrationVisibilityUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const patch: Partial<GlobalSettings> = {}
+  for (const key of ['jiraIntegrationVisible', 'linearIntegrationVisible'] as const) {
+    if (typeof updates[key] === 'boolean') {
+      patch[key] = updates[key]
+    }
+  }
+  return patch
+}
+
+export function requiresPairedHost(updates: Partial<GlobalSettings>): boolean {
+  return (
+    typeof updates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
+    typeof updates.jiraIntegrationVisible === 'boolean' ||
+    typeof updates.linearIntegrationVisible === 'boolean' ||
+    typeof updates.worktreeCardDetailsRow === 'boolean' ||
+    typeof updates.experimentalWorktreeCardV2 === 'boolean'
+  )
+}
