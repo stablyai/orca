@@ -20,7 +20,6 @@ export function NativeChatHostSwitchSetting({
     | 'nativeChatAutoContinueAfterUsageLimit'
     | 'nativeChatIdleCompaction'
     | 'nativeChatClaudeArtifactTool'
-    | 'nativeChatClaudeLiftBackgroundTimeLimit'
   label: string
   description: string
   ariaLabel: string

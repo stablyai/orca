@@ -9,11 +9,11 @@ export const getChatClaudeBackgroundTimeLimitSearchEntry = createLocalizedCatalo
       targetSectionId: 'chat-claude-background-time-limit',
       title: translate(
         'components.settings.nativeChat.claudeBackgroundTimeLimitTitle',
-        "Let Claude's background commands run past 30 minutes"
+        'Background command time limit for Claude'
       ),
       description: translate(
         'components.settings.nativeChat.claudeBackgroundTimeLimitCopy',
-        "Claude Code stops background commands in a chat, such as a watcher waiting on a long job, after 30 minutes because it treats Orca chats as unattended. Turn this on to let them run until they finish. Applies the next time a chat's agent starts."
+        "Claude Code stops background commands in a chat, such as a watcher waiting on a long job, after 30 minutes because it treats Orca chats as unattended. Pick a longer limit to let them run. Applies the next time a chat's agent starts."
       ),
       keywords: [
         ...translateSearchKeyword(

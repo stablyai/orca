@@ -136,8 +136,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatIdleCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
-    /** Claude chats this host starts lift Claude Code's 30-minute limit on background commands. Absent means off. */
-    nativeChatClaudeLiftBackgroundTimeLimit?: boolean
+    /** Minutes Claude chats this host starts let a background command run; 0 or absent keeps Claude Code's 30. */
+    nativeChatClaudeBackgroundTimeLimitMinutes?: number
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */

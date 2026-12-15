@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { ClaudeBackgroundTimeLimitSetting } from './ClaudeBackgroundTimeLimitSetting'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
@@ -204,13 +205,12 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <NativeChatHostSwitchSetting
+        <ClaudeBackgroundTimeLimitSetting
           settings={settings}
+          updateSettings={updateSettings}
           hostScope={hostScope}
-          settingKey="nativeChatClaudeLiftBackgroundTimeLimit"
-          label={entries.claudeBackgroundTimeLimit.title}
+          title={entries.claudeBackgroundTimeLimit.title}
           description={entries.claudeBackgroundTimeLimit.description}
-          ariaLabel={entries.claudeBackgroundTimeLimit.title}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (

@@ -3,6 +3,7 @@ import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permi
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { nativeChatClaudeBackgroundTimeLimitMinutes } from '../../../../shared/native-chat/settings/native-chat-claude-background-time-limit'
 import { nativeChatShowsPromptSuggestions } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
@@ -13,7 +14,7 @@ export function structuredAgentSettingGates(
   StructuredAgentSessionRuntimeDeps,
   | 'resolveAgentFullAccess'
   | 'nativeChatClaudeArtifactTool'
-  | 'nativeChatClaudeLiftBackgroundTimeLimit'
+  | 'nativeChatClaudeBackgroundTimeLimitMinutes'
   | 'piManagedExtensionsEnabled'
   | 'nativeChatPromptSuggestions'
   | 'sharedCodexServers'
@@ -22,8 +23,8 @@ export function structuredAgentSettingGates(
     resolveAgentFullAccess: (agent) =>
       isTuiAgent(agent) && preModeChatGetsFullAccess(agent, getSettings(), process.platform),
     nativeChatClaudeArtifactTool: () => getSettings().nativeChatClaudeArtifactTool === true,
-    nativeChatClaudeLiftBackgroundTimeLimit: () =>
-      getSettings().nativeChatClaudeLiftBackgroundTimeLimit === true,
+    nativeChatClaudeBackgroundTimeLimitMinutes: () =>
+      nativeChatClaudeBackgroundTimeLimitMinutes(getSettings()),
     piManagedExtensionsEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'pi'),
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.

@@ -2,30 +2,33 @@ import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../../../shared/shell/launch/environment-overlay'
+import { claudeBackgroundTimeLimitMs } from '../../../../shared/native-chat/settings/native-chat-claude-background-time-limit'
 
-// Claude Code clamps background time limits to this (about 24.8 days).
-const CLAUDE_BACKGROUND_TIME_LIMIT_CEILING_MS = '2147483647'
-// BASH_MAX_TIMEOUT_MS raises the 2-hour cap; the background default replaces the 30-minute one.
-const CLAUDE_BACKGROUND_TIME_LIMIT_ENV = [
-  'BASH_MAX_TIMEOUT_MS',
-  'BASH_DEFAULT_BACKGROUND_TIMEOUT_MS'
-]
+// Claude Code's own cap on background time limits unless BASH_MAX_TIMEOUT_MS raises it.
+const CLAUDE_BACKGROUND_TIME_LIMIT_DEFAULT_MAX_MS = 7_200_000
 
 // Claude Code stops a chat's background commands after 30 minutes because SDK sessions count as
 // unattended. A value the user set in the agent's own environment still wins.
 export function withClaudeBackgroundTimeLimitChoice(
   env: Record<string, string>,
   configured: Readonly<Record<string, string>> | undefined,
-  lifted: boolean,
+  minutes: number,
   platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
-  if (!lifted) {
+  const limitMs = claudeBackgroundTimeLimitMs(minutes)
+  if (limitMs === null) {
     return env
   }
+  const wanted: Record<string, string> = {
+    BASH_DEFAULT_BACKGROUND_TIMEOUT_MS: String(limitMs)
+  }
+  if (limitMs > CLAUDE_BACKGROUND_TIME_LIMIT_DEFAULT_MAX_MS) {
+    wanted.BASH_MAX_TIMEOUT_MS = String(limitMs)
+  }
   const patch: Record<string, string> = {}
-  for (const name of CLAUDE_BACKGROUND_TIME_LIMIT_ENV) {
+  for (const [name, value] of Object.entries(wanted)) {
     if (readEnvironmentVariable(configured ?? {}, name, platform) === undefined) {
-      patch[name] = CLAUDE_BACKGROUND_TIME_LIMIT_CEILING_MS
+      patch[name] = value
     }
   }
   return overlayEnvironmentVariables(env, patch, platform)

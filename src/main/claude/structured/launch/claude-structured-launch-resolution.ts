@@ -80,8 +80,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
   artifactTool?: () => boolean
-  /** This host's setting to lift Claude Code's background command time limit, read at each spawn; absent means off. */
-  liftBackgroundTimeLimit?: () => boolean
+  /** This host's background command time limit in minutes, read at each spawn; absent or 0 keeps Claude Code's. */
+  backgroundTimeLimitMinutes?: () => number
   /** Host attachment store outside the workspace, granted to the agent at launch. */
   attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
@@ -230,7 +230,7 @@ export function claudeStructuredLaunchPart(
             ...withClaudeBackgroundTimeLimitChoice(
               withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
               sources.overlay,
-              deps.liftBackgroundTimeLimit?.() ?? false
+              deps.backgroundTimeLimitMinutes?.() ?? 0
             ),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'

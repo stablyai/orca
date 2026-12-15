@@ -154,8 +154,8 @@ function createClaudeAdapter(
           ...(deps.nativeChatClaudeArtifactTool
             ? { artifactTool: deps.nativeChatClaudeArtifactTool }
             : {}),
-          ...(deps.nativeChatClaudeLiftBackgroundTimeLimit
-            ? { liftBackgroundTimeLimit: deps.nativeChatClaudeLiftBackgroundTimeLimit }
+          ...(deps.nativeChatClaudeBackgroundTimeLimitMinutes
+            ? { backgroundTimeLimitMinutes: deps.nativeChatClaudeBackgroundTimeLimitMinutes }
             : {}),
           attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
           ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
