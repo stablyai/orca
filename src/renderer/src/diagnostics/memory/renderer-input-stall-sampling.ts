@@ -61,7 +61,7 @@ export function startRendererInputStallSampling(getSurface: () => RendererSurfac
   try {
     const observer = new PerformanceObserver((list) => {
       let worst: InputStallBreakdown | null = null
-      for (const entry of list.getEntries() as readonly EventTimingLikeEntry[]) {
+      for (const entry of list.getEntries()) {
         const summary = summarizeEventTimingStall(entry)
         if (summary && (!worst || summary.durationMs > worst.durationMs)) {
           worst = summary

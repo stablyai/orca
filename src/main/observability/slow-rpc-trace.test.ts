@@ -10,17 +10,11 @@ import {
 } from './slow-rpc-trace'
 import { setActiveSink, type TracerSink } from './tracer'
 
-type RecordedSpan = {
-  name: string
-  kind?: string
-  attributes?: Record<string, unknown>
-}
-
 describe('slow-rpc-trace', () => {
-  const spans: RecordedSpan[] = []
+  const spans: unknown[] = []
   const sink: TracerSink = {
     push(record: unknown) {
-      spans.push(record as RecordedSpan)
+      spans.push(record)
     },
     flush() {},
     close() {}
@@ -101,11 +95,13 @@ describe('slow-rpc-trace', () => {
     now += 3_000
     finishAfterWindow('ok')
     expect(spans).toHaveLength(3)
-    expect(spans[2]?.attributes).toMatchObject({
-      'rpc.scope': 'remote',
-      'rpc.method': 'git.status',
-      'rpc.duration_ms': 3_000,
-      suppressedCount: 1
+    expect(spans[2]).toMatchObject({
+      attributes: {
+        'rpc.scope': 'remote',
+        'rpc.method': 'git.status',
+        'rpc.duration_ms': 3_000,
+        suppressedCount: 1
+      }
     })
   })
 
