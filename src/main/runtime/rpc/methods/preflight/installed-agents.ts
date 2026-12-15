@@ -157,7 +157,8 @@ export async function readInstalledAgentsOnHost(
   ) {
     const chatAgents = await installedStructuredChatAgents(runtime, {
       onlyAgent: onlyTuiAgent,
-      skipAgents: known
+      skipAgents: known,
+      ...(workspacePath ? { cwd: workspacePath } : {})
     })
     for (const agent of chatAgents) {
       if (isTuiAgent(agent)) {
