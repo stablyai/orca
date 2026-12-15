@@ -338,12 +338,4 @@ describe('Codex live activity ownership', () => {
     update(stale)
     expect(activities.at(-1)).toEqual({ turnId: 'newer', text: 'Fresh' })
   })
-
-  it('normalizes live progress even when it contains a tool preview and scopes it to its turn', () => {
-    const activity = { turnId: 'live', text: 'Earlier\n  Checking pnpm test results  ' }
-    expect(selectStructuredAgentTurnActivity('live', activity)?.text).toBe(
-      'Checking pnpm test results'
-    )
-    expect(selectStructuredAgentTurnActivity('old', activity)).toBeNull()
-  })
 })

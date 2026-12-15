@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
@@ -18,6 +18,7 @@ import { createStructuredAgentSessionMessageProjection } from '../../../../share
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { selectStructuredAgentTurnActivity } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
+import { useStructuredAgentSessionTransportState } from './session/structured/use-structured-agent-session-transport-state'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 
@@ -110,6 +111,41 @@ function activityElement(): HTMLElement | null {
 }
 
 const prompt = message('ask-1', 'user', 'Add jitter to the webhook retry backoff.')
+
+it('keeps MCP progress that mentions the running command in the same turn', () => {
+  const items: AgentJournalRenderItem[] = [
+    {
+      itemId: 'turn',
+      sequence: 1,
+      revision: 1,
+      observedAt: BASE_TIME,
+      body: { kind: 'turn', turnId: TURN_ID, state: 'running', userItemId: 'ask-1' }
+    },
+    {
+      itemId: 'tool',
+      sequence: 2,
+      revision: 1,
+      observedAt: BASE_TIME,
+      turnScope: { kind: 'turn', turnItemId: 'turn' },
+      body: { kind: 'tool-call', name: 'Bash', input: { command: 'pnpm test' }, state: 'running' }
+    }
+  ]
+  const { result, rerender } = renderHook(
+    (turnId: string) =>
+      useStructuredAgentSessionTransportState(
+        {
+          ...EMPTY_STRUCTURED_AGENT_SESSION,
+          items,
+          activity: { turnId, text: 'Earlier\n  Checking pnpm test results  ' }
+        },
+        true
+      ),
+    { initialProps: TURN_ID }
+  )
+  expect(result.current.turnActivity?.text).toBe('Checking pnpm test results')
+  rerender('old')
+  expect(result.current.turnActivity).toBeNull()
+})
 
 describe('NativeChatMessageList provider retry activity line', () => {
   it('counts down rate-limit retries live, drops timer at 0, shows tooltip, and clears on next event', () => {
