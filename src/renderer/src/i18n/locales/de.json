@@ -266,8 +266,21 @@
     },
     "cardProperties": {
       "agentModel": "Agentenmodell",
-      "projectBadge": "Projektabzeichen",
       "projectName": "Projektname"
+    },
+    "cardDisplay": {
+      "workspace": "Arbeitsbereich",
+      "links": "Links",
+      "agents": "Agenten",
+      "more": "Mehr",
+      "trackers": "Tracker",
+      "details": "Details",
+      "issues": "Issues",
+      "projectIcon": "Projektsymbol",
+      "branch": "Branch",
+      "status": "Status",
+      "model": "Modell",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}} als Host ausführen (empfohlen)",
@@ -9272,9 +9285,6 @@
           "ca4d3c522e": "Linear-Issue",
           "jiraIssue": "Jira-Issue",
           "91dfc653e8": "GitHub-Ticket",
-          "bdd23b4e07": "GitHub-Issues",
-          "44713a5d04": "Linear-Issues",
-          "jiraIssues": "Jira-Issues",
           "host": "Host",
           "cc17bd443b": "Detailliert",
           "0f9b959b31": "PR",
@@ -9282,8 +9292,6 @@
           "c2c7a45cda": "Keine",
           "8d62c68b35": "Notizen",
           "2d74665a56": "Ports",
-          "65a9820bd1": "Agentenstatus",
-          "219ebf1961": "Branch-Name",
           "folderPathIdentity": "Branch / Ordnerpfad",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
