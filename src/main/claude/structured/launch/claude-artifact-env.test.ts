@@ -18,12 +18,23 @@ describe('withClaudeArtifactChoice', () => {
     })
   })
 
-  it('leaves the launch environment unchanged when the user already set the variable', () => {
-    const configured = { CLAUDE_CODE_ARTIFACT: 'user' }
-    const base = { ...launchEnv, ...configured }
-    expect(withClaudeArtifactChoice(base, configured, true, 'linux')).toEqual({
+  it('overrides an inherited launch value when the user did not set the variable', () => {
+    const inherited = { PATH: '/bin', CLAUDE_CODE_ARTIFACT: '1' }
+    expect(withClaudeArtifactChoice(inherited, undefined, false, 'linux')).toEqual({
       PATH: '/bin',
-      CLAUDE_CODE_ARTIFACT: 'user'
+      CLAUDE_CODE_ARTIFACT: '0'
     })
   })
+
+  it.each([true, false])(
+    'leaves the launch environment unchanged when the user already set the variable (enabled=%s)',
+    (enabled) => {
+      const configured = { CLAUDE_CODE_ARTIFACT: 'user' }
+      const base = { ...launchEnv, ...configured }
+      expect(withClaudeArtifactChoice(base, configured, enabled, 'linux')).toEqual({
+        PATH: '/bin',
+        CLAUDE_CODE_ARTIFACT: 'user'
+      })
+    }
+  )
 })
