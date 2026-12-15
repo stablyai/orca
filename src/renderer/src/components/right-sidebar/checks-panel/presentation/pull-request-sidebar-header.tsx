@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React from 'react'
 import {
   ArrowLeft,
   Check,
@@ -30,22 +30,21 @@ import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedRe
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { parseGitHubItemRepository } from '../../../../../../shared/github/work-items/work-item-target'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   getTerminalUrlOrcaBrowserHint,
   getTerminalUrlSystemBrowserHint
 } from '../../../terminal-pane/links/terminal-link-open-hints'
-import type { ChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
+import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
 export type PullRequestSidebarHeaderProps = {
   review: ChecksPanelReview
-  model: ChecksPanelActiveContentModel
-  author?: string | null
-  authorAvatarUrl?: string | null
+  model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
+  titleInputRef: React.RefObject<HTMLInputElement | null>
   isClosingReview?: boolean
-  modifierHintDestination: ChecksPanelHostedReviewModifierDestination
   onCloseReview?: () => void
   onBack?: () => void
   hideLinkActions?: boolean
@@ -63,35 +62,58 @@ function getReviewRepoSlug(review: ChecksPanelReview): string | null {
   if (review.githubRepository) {
     return `${review.githubRepository.owner}/${review.githubRepository.repo}`
   }
-  if (review.gitlabProject?.path) {
-    return review.gitlabProject.path
-  }
-  const parsed = review.url ? parseGitHubItemRepository(review.url) : null
-  return parsed ? `${parsed.owner}/${parsed.repo}` : null
+  const parsed =
+    review.gitlabProject?.path ?? (review.url ? parseGitHubItemRepository(review.url) : null)
+  return typeof parsed === 'string' ? parsed : parsed ? `${parsed.owner}/${parsed.repo}` : null
 }
 
-export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): React.JSX.Element {
-  const { review, model, author, onCloseReview } = props
+export function PullRequestSidebarHeader({
+  titleInputRef,
+  ...props
+}: PullRequestSidebarHeaderProps): React.JSX.Element {
+  const { review, model, onCloseReview } = props
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const cachedPair = useAppStoreKeyWhen(
+    Boolean(model.repo && model.pr),
+    'workItemsCache',
+    (cache) => {
+      for (const e of Object.values(cache)) {
+        const m = e.data?.find(
+          (i) => i.type === 'pr' && i.repoId === model.repo?.id && i.number === model.pr?.number
+        )
+        if (m?.author) {
+          return `${m.author}\0${m.authorAvatarUrl ?? ''}`
+        }
+      }
+      return null
+    },
+    null
+  )
+  const [author, authorAvatarUrl] = cachedPair ? cachedPair.split('\0') : [null, null]
   const isGitLab = review.provider === 'gitlab'
-  const numberLabel = `${isGitLab ? '!' : '#'}${review.number}`
-  const hostLabel = isGitLab ? 'GitLab' : 'GitHub'
-  const shortLabel = isGitLab ? 'MR' : 'PR'
+  const [numberLabel, hostLabel, shortLabel] = isGitLab
+    ? [`!${review.number}`, 'GitLab', 'MR']
+    : [`#${review.number}`, 'GitHub', 'PR']
   const repoSlug = getReviewRepoSlug(review)
-  const stateInfo = STATE_INFO[review.state]
-  const StateIcon = review.state === 'open' && isGitLab ? GitMerge : stateInfo.Icon
+  const { Icon: BaseIcon, tone } = STATE_INFO[review.state]
+  const StateIcon = review.state === 'open' && isGitLab ? GitMerge : BaseIcon
+  const moreLabel = isGitLab
+    ? t('auto.components.right.sidebar.ChecksPanel.gitlabMoreActions', 'More MR actions')
+    : t('auto.components.right.sidebar.ChecksPanel.653c105ecc', 'More PR actions')
   const openLabel = t(
     'auto.components.right.sidebar.ChecksPanel.5c88c6db07',
     'Open on {{value0}}',
-    {
-      value0: hostLabel
-    }
+    { value0: hostLabel }
+  )
+  const modDest = resolveChecksPanelHostedReviewModifierDestination(
+    model.settings,
+    Boolean(model.activeWorktreeId)
   )
   const modifierHint =
-    props.modifierHintDestination === 'system-browser'
+    modDest === 'system-browser'
       ? getTerminalUrlSystemBrowserHint()
-      : props.modifierHintDestination === 'orca'
+      : modDest === 'orca'
         ? getTerminalUrlOrcaBrowserHint()
         : null
   const relTime = review.updatedAt ? formatRelativeTime(review.updatedAt, intlLocale) : null
@@ -104,18 +126,16 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
       : author
         ? relTime
         : t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: relTime })
-  const handleCopyLink = useCallback(() => {
-    if (!review.url) {
-      return
+  const handleCopyLink = () => {
+    if (review.url) {
+      void window.api.ui
+        .writeClipboardText(review.url)
+        .then(() => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')))
+        .catch(() => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link')))
     }
-    void window.api.ui
-      .writeClipboardText(review.url)
-      .then(() => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')))
-      .catch(() => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link')))
-  }, [review.url, t])
-  const canClose = Boolean(onCloseReview && (review.state === 'open' || review.state === 'draft'))
-
+  }
   const spinner = <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
+
   return (
     <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
       <div className="flex min-h-[22px] items-center gap-[5px] text-xs">
@@ -137,11 +157,9 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
           title={modifierHint ? `${openLabel}. ${modifierHint}` : openLabel}
           onClick={model.handleOpenPR}
         >
-          <StateIcon className={cn('size-[13px] shrink-0', stateInfo.tone)} />
+          <StateIcon className={cn('size-[13px] shrink-0', tone)} />
           {repoSlug && <span className="truncate">{repoSlug}</span>}
-          <span className={cn('shrink-0 font-medium tabular-nums', stateInfo.tone)}>
-            {numberLabel}
-          </span>
+          <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
         </button>
         <span className="flex-1" />
         <DropdownMenu>
@@ -150,10 +168,8 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={t(
-                'auto.components.right.sidebar.ChecksPanel.653c105ecc',
-                'More PR actions'
-              )}
+              aria-label={moreLabel}
+              title={moreLabel}
               className="text-muted-foreground hover:text-foreground"
             >
               <Ellipsis className="size-3.5" />
@@ -174,13 +190,7 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
             </DropdownMenuItem>
             {review.url && (
               <>
-                <DropdownMenuItem
-                  onSelect={() =>
-                    model.handleOpenPR({
-                      nativeEvent: new MouseEvent('click')
-                    } as React.MouseEvent<HTMLButtonElement>)
-                  }
-                >
+                <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
                   <ExternalLink className="size-3.5" />
                   {openLabel}
                 </DropdownMenuItem>
@@ -211,7 +221,7 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
                 />
               </>
             )}
-            {canClose && (
+            {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -223,7 +233,9 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
                   {t(
                     'auto.components.right.sidebar.HostedReviewActions.closeReview',
                     'Close {{review}}',
-                    { review: shortLabel }
+                    {
+                      review: shortLabel
+                    }
                   )}
                 </DropdownMenuItem>
               </>
@@ -231,11 +243,10 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-
       {model.editingTitle ? (
         <div className="mt-1.5 flex items-center gap-1">
           <ImeInput
-            ref={model.titleInputRef}
+            ref={titleInputRef}
             className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
             value={model.titleDraft}
             onChange={(e) => model.setTitleDraft(e.target.value)}
@@ -272,35 +283,29 @@ export function PullRequestSidebarHeader(props: PullRequestSidebarHeaderProps): 
           title={t('pullRequestSidebar.editTitle', 'Click to edit title')}
           onClick={model.handleStartEdit}
         >
-          <h4 className="m-0 min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
+          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
             {review.title}
-          </h4>
+          </span>
           <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/60 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
         </button>
       )}
-
       {(author || ageText) && (
         <div className="mt-[7px] flex items-center gap-1.5 text-xs text-muted-foreground">
           {author && (
             <>
               <GitHubUserAvatar
                 login={author}
-                avatarUrl={props.authorAvatarUrl}
+                avatarUrl={authorAvatarUrl || null}
                 title={author}
                 className="size-[18px] text-[9px]"
               />
               <span className="truncate font-medium text-foreground/85">{author}</span>
             </>
           )}
-          {author && ageText && (
-            <span className="text-muted-foreground/60" aria-hidden="true">
-              ·
-            </span>
-          )}
+          {author && ageText && <span className="text-muted-foreground/60">·</span>}
           {ageText && <span className="shrink-0">{ageText}</span>}
         </div>
       )}
-
       {props.children}
     </div>
   )

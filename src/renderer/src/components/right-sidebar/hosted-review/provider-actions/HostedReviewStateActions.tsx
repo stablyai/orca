@@ -1,33 +1,52 @@
 import {
-  ChevronDown,
   CircleDot,
   GitMerge,
   GitPullRequestArrow,
-  GitPullRequestClosed,
   LoaderCircle,
+  Sparkles,
   Trash2
 } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import {
-  RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS,
-  RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS
-} from '../../right-sidebar-primary-action-layout'
+
+export type PullRequestPrimaryAiAction = {
+  label: string
+  busy: boolean
+  disabled: boolean
+  disabledReason?: string
+  onClick: () => void
+}
+
+export function AiBlockerActionButton({ action }: { action: PullRequestPrimaryAiAction }) {
+  const Icon = action.busy ? LoaderCircle : Sparkles
+  return (
+    <TooltipProvider>
+      <ActionTooltip disabled={action.disabled} text={action.disabledReason}>
+        <Button
+          type="button"
+          variant="default"
+          size="toolbar"
+          disabled={action.disabled}
+          onClick={action.onClick}
+        >
+          <Icon
+            className={cn('size-3.5', action.busy && 'animate-spin motion-reduce:animate-none')}
+          />
+          <span>{action.label}</span>
+        </Button>
+      </ActionTooltip>
+    </TooltipProvider>
+  )
+}
 
 export function ActionTooltip(props: {
   disabled: boolean
   text?: string
   className?: string
   children: React.ReactNode
-}): React.JSX.Element {
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -46,96 +65,44 @@ export function ActionTooltip(props: {
   )
 }
 
-export function HostedReviewActionError({
-  message
-}: {
-  message: string | null
-}): React.JSX.Element | null {
+export function HostedReviewActionError({ message }: { message: string | null }) {
   return message ? <div className="text-[10px] text-destructive break-words">{message}</div> : null
 }
 
-export function DraftReviewActions({
-  shortLabel,
-  reviewLabel,
-  isGitLab,
-  readying,
-  stateUpdating,
-  actionError,
-  onMarkReadyForReview,
-  onCloseReview
-}: {
-  shortLabel: string
-  reviewLabel: string
+export function DraftReviewActions(props: {
   isGitLab: boolean
   readying: boolean
   stateUpdating: 'open' | 'closed' | null
   actionError: string | null
+  leadingAction?: React.ReactNode
   onMarkReadyForReview: () => void
-  onCloseReview: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const disabled = readying || stateUpdating !== null
-  const ReadyIcon = isGitLab ? GitMerge : GitPullRequestArrow
+  const Icon = props.readying ? LoaderCircle : props.isGitLab ? GitMerge : GitPullRequestArrow
   return (
     <div className="space-y-1.5">
-      <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
+      <div className="flex flex-wrap items-center gap-2">
+        {props.leadingAction}
         <Button
           type="button"
-          size="xs"
-          className="min-w-0 rounded-r-none px-3 text-[11px] disabled:cursor-not-allowed"
-          onClick={onMarkReadyForReview}
-          disabled={disabled}
+          variant={props.leadingAction ? 'outline' : 'default'}
+          size="toolbar"
+          onClick={props.onMarkReadyForReview}
+          disabled={props.readying || props.stateUpdating !== null}
         >
-          {readying ? (
-            <LoaderCircle className="size-3.5 animate-spin" />
-          ) : (
-            <ReadyIcon className="size-3.5" />
-          )}
-          <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>
-            {readying
-              ? t(
-                  'auto.components.right.sidebar.HostedReviewActions.markingReady',
-                  'Marking ready...'
-                )
-              : t(
-                  'auto.components.right.sidebar.HostedReviewActions.markReady',
-                  'Mark ready for review'
-                )}
-          </span>
+          <Icon className={cn('size-3.5', props.readying && 'animate-spin')} />
+          {props.readying
+            ? t(
+                'auto.components.right.sidebar.HostedReviewActions.markingReady',
+                'Marking ready...'
+              )
+            : t(
+                'auto.components.right.sidebar.HostedReviewActions.markReady',
+                'Mark ready for review'
+              )}
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="xs"
-              className="shrink-0 rounded-l-none border-l border-primary-foreground/20 px-1.5 disabled:cursor-not-allowed"
-              disabled={disabled}
-              aria-label={t(
-                'auto.components.right.sidebar.HostedReviewActions.draftMoreActions',
-                'More {{value0}} actions',
-                { value0: reviewLabel }
-              )}
-            >
-              {stateUpdating === 'closed' ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <ChevronDown className="size-3.5" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem variant="destructive" onSelect={onCloseReview}>
-              <GitPullRequestClosed className="size-3.5" />
-              {t(
-                'auto.components.right.sidebar.HostedReviewActions.closeReview',
-                'Close {{review}}',
-                { review: shortLabel }
-              )}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
-      <HostedReviewActionError message={actionError} />
+      <HostedReviewActionError message={props.actionError} />
     </div>
   )
 }
@@ -157,8 +124,8 @@ export function ClosedReviewActions({
       <Button
         type="button"
         variant="outline"
-        size="xs"
-        className="cursor-pointer text-[11px] hover:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        size="toolbar"
+        className="cursor-pointer hover:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         onClick={onReopenReview}
         disabled={stateUpdating !== null}
       >
@@ -181,13 +148,11 @@ export function ClosedReviewActions({
 export function MergedReviewActions({
   isMainWorktree,
   isDeletingWorktree,
-  onDeleteWorktree,
-  size = 'xs'
+  onDeleteWorktree
 }: {
   isMainWorktree: boolean
   isDeletingWorktree: boolean
   onDeleteWorktree: () => void
-  size?: 'xs' | 'toolbar'
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteLabel = isMainWorktree
@@ -197,7 +162,7 @@ export function MergedReviewActions({
     <Button
       type="button"
       variant="outline"
-      size={size}
+      size="toolbar"
       className="cursor-pointer border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50"
       onClick={onDeleteWorktree}
       disabled={isDeletingWorktree}
@@ -215,26 +180,21 @@ export function MergedReviewActions({
 }
 
 export function MergeQueueReviewActions(props: {
-  position?: number | null
   canLeave: boolean
   disabled: boolean
   actionError: string | null
+  leadingAction?: React.ReactNode
   onLeaveQueue: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="mt-3 space-y-1.5">
+    <div className="mt-3 space-y-2">
+      {props.leadingAction}
       <div className="flex min-h-7 items-center gap-2 text-xs text-foreground/85">
         <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
-        <span className="min-w-0 truncate">
-          <strong className="font-medium text-foreground">
-            {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
-          </strong>
-          {props.position != null && (
-            <span className="text-muted-foreground tabular-nums"> · #{props.position}</span>
-          )}
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+          {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
         </span>
-        <span className="flex-1" />
         {props.canLeave && (
           <Button
             type="button"

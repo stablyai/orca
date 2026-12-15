@@ -6,7 +6,6 @@ import React, { useMemo } from 'react'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
 import { SourceControlAgentActionDialog } from '../../source-control/ai/SourceControlAgentActionDialog'
-import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
 import {
   getBrokenChecks,
@@ -22,7 +21,6 @@ import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import {
@@ -31,19 +29,16 @@ import {
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
 
-function PullRequestHeaderWithActions({
-  model,
-  aiBlocker,
-  hasPendingChecks,
-  hideDeleteWorkspace,
-  headerProps
-}: {
-  model: ChecksPanelActiveContentModel
+function PullRequestHeaderWithActions(props: {
+  model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
+  titleInputRef: React.RefObject<HTMLInputElement | null>
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
+  onBack?: () => void
+  hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
-  headerProps: Omit<React.ComponentProps<typeof PullRequestSidebarHeader>, 'children'>
 }): React.JSX.Element {
+  const { model } = props
   const review = model.activeReview!
   const worktree = model.activeWorktree!
   const actions = useHostedReviewActionModel({
@@ -55,17 +50,21 @@ function PullRequestHeaderWithActions({
   })
   return (
     <PullRequestSidebarHeader
-      {...headerProps}
+      review={review}
+      model={model}
+      titleInputRef={props.titleInputRef}
       isClosingReview={actions.stateUpdating === 'closed'}
       onCloseReview={() => void actions.handleCloseReview()}
+      onBack={props.onBack}
+      hideLinkActions={props.hideLinkActions}
     >
       <PullRequestPrimaryActionRow
         review={review}
         worktree={worktree}
         actions={actions}
-        aiBlocker={aiBlocker}
-        hasPendingChecks={hasPendingChecks}
-        hideDeleteWorkspace={hideDeleteWorkspace}
+        aiBlocker={props.aiBlocker}
+        hasPendingChecks={props.hasPendingChecks}
+        hideDeleteWorkspace={props.hideDeleteWorkspace}
       />
     </PullRequestSidebarHeader>
   )
@@ -140,25 +139,10 @@ export function ChecksPanelActiveContent({
     saveLaunchActionDefault,
     setAgentComposerState,
     setChecksPanelContentRef,
-    settings,
     sourceControlAiActionsVisible,
     stateRequestKey
   } = model
 
-  const cachedWorkItem = useAppStoreKey('workItemsCache', (cache) => {
-    if (!repo || !pr) {
-      return null
-    }
-    for (const entry of Object.values(cache)) {
-      const m = entry.data?.find(
-        (i) => i.type === 'pr' && i.repoId === repo.id && i.number === pr.number
-      )
-      if (m) {
-        return m
-      }
-    }
-    return null
-  })
   const unresolvedCommentGroups = useMemo(
     () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
     [comments]
@@ -177,7 +161,7 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
-  const aiBlocker = !sourceControlAiActionsVisible
+  const aiBlocker: PullRequestPrimaryAiAction | null = !sourceControlAiActionsVisible
     ? null
     : activeConflictReview
       ? {
@@ -207,38 +191,34 @@ export function ChecksPanelActiveContent({
               onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
             }
           : null
-  const headerProps = {
-    review: activeReview,
-    model,
-    author: cachedWorkItem?.author ?? null,
-    authorAvatarUrl: cachedWorkItem?.authorAvatarUrl ?? null,
-    modifierHintDestination: resolveChecksPanelHostedReviewModifierDestination(
-      settings,
-      Boolean(activeWorktreeId)
-    ),
-    onBack,
-    hideLinkActions
-  }
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
-      {refreshError ? (
+      {refreshError && (
         <div
           role="alert"
           className="border-b border-border/50 bg-destructive/10 px-4 py-2 text-xs text-destructive"
         >
           {refreshError}
         </div>
-      ) : null}
+      )}
       {activeWorktree && repo ? (
         <PullRequestHeaderWithActions
           model={model}
-          headerProps={headerProps}
+          titleInputRef={model.titleInputRef}
           aiBlocker={aiBlocker}
           hasPendingChecks={hasPendingChecks}
+          onBack={onBack}
+          hideLinkActions={hideLinkActions}
           hideDeleteWorkspace={hideDeleteWorkspace}
         />
       ) : (
-        <PullRequestSidebarHeader {...headerProps} />
+        <PullRequestSidebarHeader
+          review={activeReview}
+          model={model}
+          titleInputRef={model.titleInputRef}
+          onBack={onBack}
+          hideLinkActions={hideLinkActions}
+        />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
         <div className="space-y-2 border-t border-border px-4 py-2.5">
