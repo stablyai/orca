@@ -4272,7 +4272,6 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
-      "asked": "Orca asked the agent to continue after the restart.",
       "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
