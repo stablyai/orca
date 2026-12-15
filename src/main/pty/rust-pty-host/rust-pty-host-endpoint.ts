@@ -41,6 +41,7 @@ export type DetachedRustPtyHostOptions = {
   }) => unknown
   commitHostOwnership?: () => Promise<void>
   isOwnedByAnotherDaemon?: () => Promise<boolean>
+  awaitStoppingHostExit?: () => Promise<void>
 }
 
 export type DetachedRustPtySessionSummary = {

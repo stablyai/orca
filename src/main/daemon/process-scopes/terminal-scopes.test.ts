@@ -233,3 +233,46 @@ describe('cross-platform terminal host owner tracking', () => {
     }
   })
 })
+
+describe.skipIf(process.platform !== 'linux')('replacement daemon after a crashed owner', () => {
+  it('never binds terminals to a host scope the dead owner death-watch is stopping', async () => {
+    shim = mkdtempSync(join(tmpdir(), 'orca-host-stop-wait-'))
+    const deadScope = 'orca-daemon-dead.scope'
+    const hostScope = 'orca-terminal-host-old.scope'
+    const ownerFile = terminalHostOwnerFilePath(shim)
+    const callsFile = join(shim, 'calls')
+    // The host scope reports a queued stop twice, then is gone; the dead owner's scope is already gone.
+    writeFileSync(
+      join(shim, 'systemctl'),
+      `#!/bin/sh\necho "$7" >> ${callsFile}\ncase "$7" in\n  ${hostScope}) [ "$(grep -c ${hostScope} ${callsFile})" -le 2 ] && printf 'ActiveState=active\\nJob=7\\n' || echo ActiveState=inactive ;;\n  *) echo ActiveState=inactive ;;\nesac\n`,
+      { mode: 0o755 }
+    )
+    const previousPath = process.env.PATH
+    process.env.PATH = `${shim}:${previousPath}`
+    try {
+      await writeTerminalHostOwnerFile(ownerFile, deadScope, hostScope)
+      const sliceCalls: (string | null)[] = []
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: 'orca-daemon-new.scope',
+        ownerFilePath: ownerFile,
+        setSliceHost: (scope) => {
+          sliceCalls.push(scope)
+        },
+        log: () => {},
+        readScopeUnit: async () => hostScope
+      })
+
+      await ctrl.onControllerChange({ hostPid: 4242, commitOwner: true })
+
+      expect(sliceCalls).toEqual([null])
+      expect(readFileSync(callsFile, 'utf8').trim().split('\n')).toEqual([
+        deadScope,
+        hostScope,
+        hostScope,
+        hostScope
+      ])
+    } finally {
+      process.env.PATH = previousPath
+    }
+  })
+})

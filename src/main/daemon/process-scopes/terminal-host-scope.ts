@@ -8,6 +8,7 @@ import {
   cgroupPathFromProc,
   scopeUnitFromCgroupPath
 } from './daemon-cgroup-scope'
+import { deathWatchStoppedHost, waitOutHostScopeStop } from './terminal-host-stop-wait'
 
 export const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'orca-terminal-host-'
 export const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v1.owner'
@@ -219,6 +220,7 @@ export function createTerminalHostScopeController(deps: {
       }
       const ownerHostLabel = nextScope ?? (deps.ownerId ? `pid:${hostPid}` : null)
       if (commitOwner && ownerKey && deps.ownerFilePath && ownerHostLabel) {
+        const prior = deps.daemonScope ? await readTerminalHostOwnerFile(deps.ownerFilePath) : null
         try {
           await writeTerminalHostOwnerFile(deps.ownerFilePath, ownerKey, ownerHostLabel)
         } catch (error) {
@@ -230,6 +232,18 @@ export function createTerminalHostScopeController(deps: {
           if (deps.daemonScope) {
             throw error
           }
+        }
+        // The dead owner's death-watch may have read its record before ours landed.
+        if (
+          nextScope &&
+          prior?.hostScope === nextScope &&
+          prior.ownerScope !== ownerKey &&
+          isDaemonScopeUnit(prior.ownerScope) &&
+          (await deathWatchStoppedHost(prior.ownerScope, nextScope))
+        ) {
+          lastHost = null
+          await deps.setSliceHost(null)
+          return
         }
       }
       lastHost = nextScope ? { pid: hostPid, scope: nextScope } : null
@@ -283,6 +297,16 @@ export function createTerminalHostScopeController(deps: {
           }
         })
       return chain
+    },
+    /** Lets a host the dead owner's death-watch is stopping exit first, so a fresh one launches. */
+    awaitStoppingHostExit: async (): Promise<void> => {
+      const prior =
+        deps.daemonScope && deps.ownerFilePath
+          ? await readTerminalHostOwnerFile(deps.ownerFilePath)
+          : null
+      if (prior && prior.ownerScope !== ownerKey && isTerminalHostScopeUnit(prior.hostScope)) {
+        await waitOutHostScopeStop(prior.hostScope)
+      }
     },
     isOwnedByAnotherDaemon: async (): Promise<boolean> => {
       if (!ownerKey || !deps.ownerFilePath) {

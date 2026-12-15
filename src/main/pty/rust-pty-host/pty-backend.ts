@@ -136,6 +136,7 @@ export async function getSharedRustPtyHostClient(options?: {
       }
       let client: RustPtyHostClient | null = null
       try {
+        await detachedHostOptions.awaitStoppingHostExit?.()
         client = await connectCandidateRustPtyHost({
           binaryPath,
           detachedRuntimeDir,
