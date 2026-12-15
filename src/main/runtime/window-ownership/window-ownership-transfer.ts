@@ -149,6 +149,7 @@ export async function transferClaimsToWindow(params: {
           windowKey: targetWindowKey,
           primaryClaim,
           claims: initialPlan.claims,
+          ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {}),
           ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )

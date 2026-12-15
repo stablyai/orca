@@ -1,4 +1,3 @@
-import { useTranslation } from 'react-i18next'
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
@@ -176,8 +175,6 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const scope = useContext(RepoHeaderMenuContext)
   const [localOpen, setLocalOpen] = useState(false)
   const [localResolved, setLocalResolved] = useState<readonly ResolvedProjectWindowEntry[] | null>(
@@ -296,8 +293,6 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
   onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const sshGate = useRepoSshGate(repo)
   const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
   const fallbackLabel = t(

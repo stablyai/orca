@@ -1,4 +1,4 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../platform/random-secure-bytes'
 import { sha256 } from '@noble/hashes/sha256'
 import * as z from 'zod'
 import type {
@@ -70,7 +70,7 @@ export function createMobileRelayPairingJournal(args: {
   now?: number
   randomBytes?: (length: number) => Uint8Array
 }): MobileRelayPairingJournal {
-  const randomBytes = args.randomBytes ?? ExpoCrypto.getRandomBytes
+  const randomBytes = args.randomBytes ?? randomSecureBytes
   const pendingResumeToken = encodeBase64Url(randomBytes(32))
   const journalId = `pair-${encodeBase64Url(randomBytes(16))}`
   const installReqId = `install-${encodeBase64Url(randomBytes(16))}`
