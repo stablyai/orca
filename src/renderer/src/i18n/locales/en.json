@@ -34576,15 +34576,9 @@
       "sameOwner": "Use a different address from the accounts on this Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "This Home Chat continues on {model}, using this computer’s {{agent}} account",
-      "changes": "Changes",
-      "default": "Becomes the bot’s default for automations, new Slack threads, Look around, Memory upkeep and new side chats",
-      "staysSame": "Stays the same",
-      "kept": "This conversation, memory, skills, tools and items",
-      "others": "Other chats and Slack threads keep their agent",
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "continuesOnRemote": "This Home Chat continues on {model}, using its computer’s {{agent}} account"
+      "body": "This chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",

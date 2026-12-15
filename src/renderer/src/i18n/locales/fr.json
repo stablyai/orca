@@ -35205,15 +35205,9 @@
       "sameOwner": "Utilisez une adresse différente de celles des comptes sur ce Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Ce Home Chat continue sur {model}, en utilisant le compte {{agent}} de cet ordinateur",
-      "changes": "Changements",
-      "default": "Devient l’agent par défaut du bot pour les automatisations, les nouveaux fils Slack, Tour d’horizon, Entretien de la mémoire et les nouveaux chats annexes",
-      "staysSame": "Inchangé",
-      "kept": "Cette conversation, la mémoire, les skills, les outils et les éléments",
-      "others": "Les autres chats et fils Slack conservent leur agent",
-      "continuesOnRemote": "Ce Home Chat continue sur {model}, en utilisant le compte {{agent}} de son ordinateur",
       "title": "Passer {{name}} à {{agent}} ?",
-      "action": "Passer à {{agent}}"
+      "action": "Passer à {{agent}}",
+      "body": "Ce chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",
