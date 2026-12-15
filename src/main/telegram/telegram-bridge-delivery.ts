@@ -5,7 +5,11 @@ import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-co
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { canActOnLocalConversation } from '../external-conversations/local-connector-admission'
-import type { TelegramConversationTarget, TelegramRoutedCallback } from './telegram-addressing'
+import {
+  isPrivateTelegramChatId,
+  type TelegramConversationTarget,
+  type TelegramRoutedCallback
+} from './telegram-addressing'
 import {
   TelegramApiError,
   type TelegramInlineKeyboardMarkup,
@@ -78,8 +82,8 @@ export async function postTelegramPrompt(
   }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
-  // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
-  const masked = prompt.raisedBy === 'orca' && target.kind !== 'dm'
+  // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.
+  const masked = prompt.raisedBy === 'orca' && !isPrivateTelegramChatId(target.chatId)
   const text = masked
     ? 'Needs attention in Orca.'
     : isApproval
@@ -222,10 +226,9 @@ export async function deliverTelegramAnswer(p: {
   onChunkSent?: () => void
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
-  const footer =
-    p.target.kind === 'dm'
-      ? ''
-      : `
+  const footer = isPrivateTelegramChatId(p.target.chatId)
+    ? ''
+    : `
 
 <i>${escapeTelegramHtml(p.botName)}${dur}</i>`
   const chunks = chunkTelegramHtml(
