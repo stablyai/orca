@@ -1,5 +1,5 @@
 // The bot picture picker as fixtures frame it: a sample bot, upload and image-agent stubs, New bot and
-// Settings around the picker, and the steps that walk it to its Generate face.
+// Settings around the picker, and the steps that open its description field.
 import { stubBots } from './fixture-bots'
 import type { Bot } from '../../../shared/bot-types'
 import type {
@@ -225,7 +225,7 @@ export async function step(key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
   await settle(80)
 }
 
-/** The description field, once Generate is the current face and the field has folded open. */
+/** The description field, once Generate is pressed and the field has folded open. */
 export function shownField(): HTMLTextAreaElement | null {
   const box = document.querySelector<HTMLTextAreaElement>(
     'textarea[aria-label="Picture description"]'
@@ -233,18 +233,21 @@ export function shownField(): HTMLTextAreaElement | null {
   return box && !box.closest('[aria-hidden="true"]') ? box : null
 }
 
-// The Generate face sits just before mascot 1: step left until its description field shows.
+/** Presses the action row's Generate; the rows cross-fade over 300 ms. */
+export async function pressGenerate(): Promise<void> {
+  document
+    .querySelector<HTMLButtonElement>('button[aria-pressed="false"]:has(.lucide-sparkles)')
+    ?.click()
+  await settle(400)
+}
+
 export async function openGenerate(
   frame: HTMLElement,
   description?: string,
   { submit = true }: { submit?: boolean } = {}
 ): Promise<void> {
   await openPicture(frame)
-  for (let tries = 0; tries < 25 && !shownField(); tries += 1) {
-    await step('ArrowLeft')
-  }
-  // The rows cross-fade over 300 ms.
-  await settle(400)
+  await pressGenerate()
   if (description === undefined) {
     return
   }
@@ -268,9 +271,4 @@ export const READY: AvatarGenerationCapability = {
     { agent: 'grok', status: 'ready' },
     { agent: 'antigravity', status: 'ready' }
   ]
-}
-
-export async function openGenerateAgainBox(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Edit description"]')?.click()
-  await settle(400)
 }

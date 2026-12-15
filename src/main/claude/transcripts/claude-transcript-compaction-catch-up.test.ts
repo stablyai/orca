@@ -8,6 +8,7 @@ import {
   claudeRestoredItemBody,
   createClaudeTranscriptItemReader
 } from './claude-transcript-item-reader'
+import { parseJournalHistoryMutations } from '../../native-chat/agent-session-journal/writing/journal-writer-step'
 
 const SESSION = 'orca-chat'
 const PROVIDER = '2abbdce5-4589-40ed-b849-0cec8fcfda83'
@@ -66,7 +67,8 @@ async function catchUp(rows: Record<string, unknown>[], saved: JournalHistoryIte
   }
   const result = await plan.finish()
   plan.dispose()
-  const mutations = result?.flatMap((entry) => entry.mutations) ?? []
+  const mutations =
+    result?.flatMap((entry) => parseJournalHistoryMutations(entry.serializedMutations)) ?? []
   return {
     compactions: mutations.filter(
       (row) =>

@@ -1,11 +1,12 @@
 import { memo, useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import EmulatorPane from './EmulatorPane'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../tab-group/panel/PaneCard'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -78,7 +79,7 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
       focusedGroupId: state.activeGroupIdByWorktree[worktreeId]
     }))
   )
-  const focusGroup = useAppStore((state) => state.focusGroup)
+  const focusGroup = appStoreActions.focusGroup
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]

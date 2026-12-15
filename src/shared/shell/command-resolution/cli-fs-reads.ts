@@ -7,6 +7,11 @@ import {
   readFileHead
 } from '../launch/cli-runtime-pairing-inputs'
 import { isRunnableWindowsAppExecutionAlias } from './windows-app-execution-alias'
+import {
+  peekCodexAppBinDirectoriesCached,
+  readCodexAppBinDirectoriesAsync,
+  readCodexAppBinDirectoriesSync
+} from './codex-app-launcher'
 
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
 export type CliFsRead =
@@ -17,6 +22,8 @@ export type CliFsRead =
   | { kind: 'dirs'; path: string }
   /** Whether the file is a compiled binary rather than a script. */
   | { kind: 'native'; path: string }
+  /** Desktop-app bundled Codex CLI directories, resolved only after PATH and standalone installs miss. */
+  | { kind: 'codex-app-dirs'; platform: NodeJS.Platform; homePath: string }
 export type CliFsReadResult = boolean | string | string[] | null
 export type CliFsReads<T> = Generator<CliFsRead, T, CliFsReadResult>
 
@@ -24,6 +31,10 @@ export type AsyncCliFsReadOptions = {
   signal?: AbortSignal
   /** Preserve synchronous resolver precedence when moving an existing caller off-thread. */
   skipWindowsAppExecutionAliases?: boolean
+  /** Passive revalidation must reuse cached Windows Codex app dirs without spawning reg.exe. */
+  useCachedCodexAppDirs?: boolean
+  /** Optional agent-only candidate check applied only after an executable file hit. */
+  validateRunnable?: (candidatePath: string) => Promise<boolean>
 }
 
 /** Sync resolvers skip the WindowsApps alias fallback because it would add synchronous I/O. */
@@ -83,6 +94,8 @@ function readSync(read: CliFsRead): CliFsReadResult {
           .map((entry) => entry.name)
       case 'native':
         return isNativeExecutable(read.path)
+      case 'codex-app-dirs':
+        return readCodexAppBinDirectoriesSync(read.platform, read.homePath)
     }
   } catch {
     return null
@@ -101,8 +114,13 @@ async function readAsync(
   signal?.throwIfAborted()
   try {
     switch (read.kind) {
-      case 'runnable':
-        return await isRunnableCommandAsync(read.platform, read.path, options)
+      case 'runnable': {
+        const runnable = await isRunnableCommandAsync(read.platform, read.path, options)
+        if (!runnable) {
+          return false
+        }
+        return options.validateRunnable ? await options.validateRunnable(read.path) : true
+      }
       case 'file': {
         if (!(await stat(read.path)).isFile()) {
           return null
@@ -116,6 +134,15 @@ async function readAsync(
           .map((entry) => entry.name)
       case 'native':
         return await isNativeExecutableAsync(read.path)
+      case 'codex-app-dirs': {
+        if (options.useCachedCodexAppDirs && read.platform === 'win32') {
+          const cached = peekCodexAppBinDirectoriesCached(read.platform, read.homePath)
+          if (cached !== undefined) {
+            return cached
+          }
+        }
+        return await readCodexAppBinDirectoriesAsync(read.platform, read.homePath, { signal })
+      }
     }
   } catch (error) {
     if (signal?.aborted) {

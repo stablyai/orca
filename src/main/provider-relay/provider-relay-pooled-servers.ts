@@ -69,14 +69,12 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       if (!server || server.exited) {
         try {
           server = await this.attachOnce(sessionId, spec, relay, run)
-        } catch (error) {
-          if (error instanceof KeptProviderRelayEndedError) {
-            const current = await pooledRelayRunGate(sessionId)
-            if (!current) {
-              return null
-            }
+        } catch {
+          const current = await pooledRelayRunGate(sessionId)
+          if (!current) {
+            return null
           }
-          throw new KeptProviderRelayUnreachableError(sessionId)
+          throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
         }
       }
     }
@@ -85,14 +83,15 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     }
     try {
       await server.ready
-    } catch (error) {
-      if (error instanceof KeptProviderRelayEndedError) {
-        const current = await pooledRelayRunGate(sessionId)
-        if (!current) {
-          return null
-        }
+    } catch {
+      if (this.byRelay.get(run.relayId) === server) {
+        this.byRelay.delete(run.relayId)
       }
-      throw new KeptProviderRelayUnreachableError(sessionId)
+      const current = await pooledRelayRunGate(sessionId)
+      if (!current) {
+        return null
+      }
+      throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
     }
     return server
   }
@@ -112,7 +111,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
         if (error instanceof KeptProviderRelayEndedError) {
           throw error
         }
-        throw new KeptProviderRelayUnreachableError(sessionId)
+        throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
       }
       if (!(started instanceof Promise)) {
         this.bindRelay(run.relayId, started)
@@ -133,7 +132,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       if (error instanceof KeptProviderRelayEndedError) {
         throw error
       }
-      throw new KeptProviderRelayUnreachableError(sessionId)
+      throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
     }
   }
 

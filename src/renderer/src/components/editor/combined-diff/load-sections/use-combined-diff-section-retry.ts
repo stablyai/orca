@@ -10,7 +10,7 @@ import {
 
 export type CombinedDiffSectionRetryActions = {
   ensureSectionLoaded: (index: number) => void
-  requestSectionReload: (index: number) => void
+  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   retrySection: (index: number) => void
 }
 
@@ -29,6 +29,7 @@ export function useCombinedDiffSectionRetry({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     reloadTimersRef,
     renderedIndicesRef,
     requestSectionReloadRef,
@@ -42,6 +43,7 @@ export function useCombinedDiffSectionRetry({
       const collapsed = sectionsRef.current[index]?.collapsed ?? false
       loadedIndicesRef.current.delete(index)
       loadingIndicesRef.current.delete(index)
+      pendingIndexOidReloadsRef.current.delete(index)
       invalidateViewStateCache()
       // Use per-section tokens: global generation is in virtualizer keys and would remount every visible Monaco editor.
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
@@ -80,6 +82,7 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      pendingIndexOidReloadsRef,
       reloadTimersRef,
       sectionLoadTokensRef,
       sectionsRef,
@@ -91,10 +94,15 @@ export function useCombinedDiffSectionRetry({
 
   // Revalidate in place; clearing content first rebuilds Monaco even for identical refetches and stalls rebases.
   const requestSectionReload = useCallback(
-    (index: number): void => {
+    (index: number, pinnedIndexOid?: string): void => {
       const section = sectionsRef.current[index]
       if (!section || section.dirty) {
         return
+      }
+      if (pinnedIndexOid === undefined) {
+        pendingIndexOidReloadsRef.current.delete(index)
+      } else {
+        pendingIndexOidReloadsRef.current.set(index, pinnedIndexOid)
       }
       loadedIndicesRef.current.delete(index)
       invalidateViewStateCache()
@@ -124,6 +132,7 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      pendingIndexOidReloadsRef,
       reloadTimersRef,
       renderedIndicesRef,
       sectionLoadTokensRef,

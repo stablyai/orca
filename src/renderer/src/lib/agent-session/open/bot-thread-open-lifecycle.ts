@@ -89,9 +89,10 @@ export function cancelPendingBotThreadChatClose(chat: ThreadChat): void {
 
 export function runBotThreadOpen(
   key: string,
-  open: (signal: AbortSignal) => Promise<void>
+  open: (signal: AbortSignal) => Promise<void>,
+  options?: { supersede?: boolean }
 ): Promise<void> {
-  if (pending?.key === key && pending.currentHost?.() !== false) {
+  if (!options?.supersede && pending?.key === key && pending.currentHost?.() !== false) {
     return pending.result
   }
   cancelPendingBotThreadOpen()

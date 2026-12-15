@@ -1,6 +1,8 @@
 // Reading the host's MCP server list for a launch: each server's agent and workspace switches, and
 // the servers a new session gets. Read only, so a launch never writes the list.
 import { createHash } from 'node:crypto'
+import { lstat, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
   ALL_MCP_SERVER_WORKSPACES,
@@ -11,7 +13,12 @@ import {
   type McpServer,
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
-import { botToolEntries, readBotToolsSnapshot, type BotToolsSnapshot } from '../bots/bot-tools-file'
+import {
+  botToolEntries,
+  botToolsPath,
+  readBotToolsSnapshot,
+  type BotToolsSnapshot
+} from '../bots/bot-tools-file'
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
@@ -102,7 +109,7 @@ export async function mcpServersWithDigestsForLaunch(
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder(),
   read: McpHostListRead = readBotToolsSnapshot
-): Promise<McpLaunchServers & { digests: Record<string, string> }> {
+): Promise<McpLaunchServers & { digests: Record<string, string>; configFileMissing: boolean }> {
   const entries = await launchEntries(agent, workspace, folder, read)
   const { servers, sharedProcesses } = launchServersIn(entries)
   const known = digestsOf(entries.snapshot)
@@ -113,7 +120,12 @@ export async function mcpServersWithDigestsForLaunch(
       return [server.name, digest]
     })
   )
-  return { servers, sharedProcesses, digests }
+  return {
+    servers,
+    sharedProcesses,
+    digests,
+    configFileMissing: entries.snapshot.text === null
+  }
 }
 
 // A server's digest depends on the list alone, so chats comparing against one shared read hash it once.
@@ -221,4 +233,60 @@ export async function mcpServerProblemTargets(
     }
   }
   return { ids, names }
+}
+
+const isEnoent = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+
+async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean> {
+  const launchOrcaState = await lstat(dirname(botToolsPath(launchDirectory))).then(
+    (entry) => (entry.isDirectory() && !entry.isSymbolicLink() ? 'dir' : 'reject'),
+    (error: unknown) => (isEnoent(error) ? 'absent' : 'reject')
+  )
+  if (launchOrcaState === 'absent') {
+    return true
+  }
+  if (launchOrcaState === 'reject') {
+    return false
+  }
+  return lstat(botToolsPath(launchDirectory)).then(
+    () => false,
+    (error: unknown) => isEnoent(error)
+  )
+}
+
+/** True only when `<hostFolder>`'s parent is reachable, `<hostFolder>/.orca` was never created,
+ *  and `<launchDirectory>` has no `.orca/bot-tools.json`. Fails closed on any other error or symlink. */
+export async function isHostMcpConfigDirAbsent(
+  hostFolder: string,
+  launchDirectory: string
+): Promise<boolean> {
+  const [parentReachable, launchReachable] = await Promise.all([
+    stat(dirname(hostFolder)).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    ),
+    stat(launchDirectory).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    )
+  ])
+  if (!parentReachable || !launchReachable) {
+    return false
+  }
+  const hostDirAbsentOrPlainDir = await lstat(hostFolder).then(
+    (entry) => entry.isDirectory() && !entry.isSymbolicLink(),
+    (error: unknown) => isEnoent(error)
+  )
+  if (!hostDirAbsentOrPlainDir) {
+    return false
+  }
+  const [orcaDirAbsent, launchBotToolsAbsent] = await Promise.all([
+    lstat(dirname(botToolsPath(hostFolder))).then(
+      () => false,
+      (error: unknown) => isEnoent(error)
+    ),
+    isLaunchBotToolsAbsent(launchDirectory)
+  ])
+  return orcaDirAbsent && launchBotToolsAbsent
 }

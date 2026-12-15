@@ -6,11 +6,8 @@ import { cn } from '@/lib/class-names'
 import type { BotAvatarIntakeError } from './bot-avatar-intake'
 import type { BotAvatarIntakeLine } from './use-bot-avatar-intake'
 
-/** An inline underlined action in a caption line, such as Undo, Upload or Change. */
-export function LineAction({
-  className,
-  ...props
-}: React.ComponentProps<'button'>): React.JSX.Element {
+/** An inline underlined action in the line, such as Undo. */
+function LineAction({ className, ...props }: React.ComponentProps<'button'>): React.JSX.Element {
   return (
     <button
       type="button"

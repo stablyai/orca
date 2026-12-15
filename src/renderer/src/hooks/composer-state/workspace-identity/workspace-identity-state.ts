@@ -37,6 +37,7 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
 import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { appStoreActions } from '@/store/actions'
 
 /** Older drafts lack naming intent; restore baseBranch as the branch pick it represented when saved. */
 export function resolveDraftBaseBranchNamesWorkspace(args: {
@@ -210,11 +211,11 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     return s.detectedAgentIds
   })
 
-  const ensureDetectedAgents = useAppStore((s) => s.ensureDetectedAgents)
+  const ensureDetectedAgents = appStoreActions.ensureDetectedAgents
 
-  const ensureRemoteDetectedAgents = useAppStore((s) => s.ensureRemoteDetectedAgents)
+  const ensureRemoteDetectedAgents = appStoreActions.ensureRemoteDetectedAgents
 
-  const ensureRuntimeDetectedAgents = useAppStore((s) => s.ensureRuntimeDetectedAgents)
+  const ensureRuntimeDetectedAgents = appStoreActions.ensureRuntimeDetectedAgents
 
   const detectedAgentIds = useMemo<Set<TuiAgent> | null>(
     () => (detectedAgentList ? new Set(detectedAgentList) : null),

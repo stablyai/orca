@@ -1,12 +1,9 @@
 // The event a calendar change acts on: one occurrence of a repeating event by default, its whole
 // series with --series, and its length so a moved start keeps it.
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { GoogleToolError, type GoogleApi } from './google-api-client'
 import {
-  CALENDAR,
-  EventSchema,
-  nameOf,
-  parseCalendarEventRef,
-  pickCalendar,
+  findCalendarEvent,
+  findLiveCalendarEvent,
   type CalendarEntry,
   type CalendarEvent
 } from './google-calendar-read'
@@ -17,21 +14,10 @@ export async function targetEvent(
   api: GoogleApi,
   args: { ref: string; calendar?: string; series?: boolean }
 ): Promise<{ calendar: CalendarEntry; event: CalendarEvent }> {
-  const target = parseCalendarEventRef(args.ref, args.calendar)
-  const calendar = await pickCalendar(api, target.calendarId)
-  const fetch = (id: string) =>
-    api.find(
-      'calendar',
-      `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${id}`,
-      parseGoogleJson(EventSchema)
-    )
-  const event = await fetch(target.eventId)
-  if (!event || event.status === 'cancelled') {
-    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
-  }
+  const { calendar, event } = await findLiveCalendarEvent(api, args)
   if (args.series) {
     if (event.recurringEventId) {
-      const series = await fetch(event.recurringEventId)
+      const series = await findCalendarEvent(api, calendar, event.recurringEventId)
       if (!series) {
         throw new GoogleToolError('That repeating event is gone.')
       }

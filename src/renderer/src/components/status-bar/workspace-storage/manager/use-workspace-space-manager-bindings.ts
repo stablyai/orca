@@ -9,16 +9,17 @@ import type {
 } from './workspace-space-presentation'
 import type { WorkspaceGitRefreshState } from './workspace-space-manager-state-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 export function useWorkspaceSpaceManagerBindings() {
   const analysis = useAppStore((state) => state.workspaceSpaceAnalysis)
   const progress = useAppStore((state) => state.workspaceSpaceScanProgress)
   const scanError = useAppStore((state) => state.workspaceSpaceScanError)
   const isScanning = useAppStore((state) => state.workspaceSpaceScanning)
-  const refreshWorkspaceSpace = useAppStore((state) => state.refreshWorkspaceSpace)
-  const cancelWorkspaceSpaceScan = useAppStore((state) => state.cancelWorkspaceSpaceScan)
-  const removeWorkspaceSpaceWorktrees = useAppStore((state) => state.removeWorkspaceSpaceWorktrees)
-  const removeWorktree = useAppStore((state) => state.removeWorktree)
+  const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
+  const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
+  const removeWorkspaceSpaceWorktrees = appStoreActions.removeWorkspaceSpaceWorktrees
+  const removeWorktree = appStoreActions.removeWorktree
   const deleteStateByWorktreeId = useAppStore((state) => state.deleteStateByWorktreeId)
   const repoMap = useAppStore((state) => getIndexedRepoMap(state.repos))
   const repos = useAppStore((state) => state.repos)
@@ -43,10 +44,10 @@ export function useWorkspaceSpaceManagerBindings() {
   const activeWorkspaceExecutionHostId = useAppStore(
     (state) => state.activeWorkspaceExecutionHostId
   )
-  const setGitStatus = useAppStore((state) => state.setGitStatus)
-  const updateWorktreeGitIdentity = useAppStore((state) => state.updateWorktreeGitIdentity)
-  const setUpstreamStatus = useAppStore((state) => state.setUpstreamStatus)
-  const fetchUpstreamStatus = useAppStore((state) => state.fetchUpstreamStatus)
+  const setGitStatus = appStoreActions.setGitStatus
+  const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
+  const setUpstreamStatus = appStoreActions.setUpstreamStatus
+  const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
   const [query, setQuery] = useState('')
   const [onlyDeletable, setOnlyDeletable] = useState(false)
   const [sortKey, setSortKey] = useState<WorkspaceSpaceSortKey>('size')

@@ -6,6 +6,7 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { HERMES_PLUGIN_NAME } from '../../../hermes/hermes-managed-plugin-source'
 import { getManagedAgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import * as hookControls from '../../../agent-hooks/installation/managed-agent-hook-controls'
 import { RuntimeClientSettingsController } from './runtime-client-settings'
 
 const detectCli = vi.hoisted(() => vi.fn())
@@ -29,6 +30,7 @@ describe('saving Hermes Arguments', () => {
       process.env.HERMES_HOME = originalHermesHome
     }
     rmSync(root, { recursive: true, force: true })
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -54,16 +56,17 @@ describe('saving Hermes Arguments', () => {
 
   it("gives the profile they now select Orca's plugin, without a restart", async () => {
     const { work, controller } = setup()
+    const applyHooks = vi.spyOn(hookControls, 'applyAgentStatusHooksEnabled')
     await controller.mutateAgentLaunch({
       type: 'user-arguments',
       agent: 'hermes',
       value: '-p work'
     })
-    // The save does not wait for the reconcile, whose first run lazily imports the hook installers.
-    await vi.waitFor(
-      () => expect(existsSync(join(work, 'plugins', HERMES_PLUGIN_NAME, '__init__.py'))).toBe(true),
-      { timeout: 10_000 }
-    )
+    // The save does not wait for the reconcile, which lazily imports the hook installers.
+    await vi.dynamicImportSettled()
+    expect(applyHooks).toHaveBeenCalledTimes(1)
+    await applyHooks.mock.results[0].value
+    expect(existsSync(join(work, 'plugins', HERMES_PLUGIN_NAME, '__init__.py'))).toBe(true)
     expect(readFileSync(join(work, 'config.yaml'), 'utf-8')).toContain(HERMES_PLUGIN_NAME)
     // Only Hermes is reconciled.
     expect(detectCli).toHaveBeenCalledTimes(1)
@@ -76,8 +79,8 @@ describe('saving Hermes Arguments', () => {
       value: '--yolo -p work'
     })
     await controller.mutateAgentLaunch({ type: 'user-arguments', agent: 'codex', value: '-p x' })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(detectCli).toHaveBeenCalledTimes(1)
+    await vi.dynamicImportSettled()
+    expect(applyHooks).toHaveBeenCalledTimes(1)
   })
 
   it('installs the plugin when an older client saves the Arguments through settings.update', async () => {

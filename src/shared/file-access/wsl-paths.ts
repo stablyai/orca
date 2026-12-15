@@ -59,11 +59,15 @@ export function toLinuxPath(windowsPath: string): string {
     return info.linuxPath
   }
 
+  return windowsDrivePathToLinux(windowsPath) ?? windowsPath
+}
+
+/** `C:\x` → `/mnt/c/x`; null for any other path. Reads no `process`, so sandboxed renderers can call it. */
+export function windowsDrivePathToLinux(windowsPath: string): string | null {
   const driveMatch = windowsPath.match(/^([A-Za-z]):[/\\](.*)$/)
   if (!driveMatch) {
-    return windowsPath
+    return null
   }
-
   const driveLetter = driveMatch[1].toLowerCase()
   const rest = fromWindowsWslNameChars(driveMatch[2].replace(/\\/g, '/'))
   return `/mnt/${driveLetter}/${rest}`
@@ -87,6 +91,19 @@ function toWindowsWslNameChars(linuxPath: string): string {
   return linuxPath.replace(/[\\:*?"<>|]/g, (char) =>
     String.fromCharCode(0xf000 + char.charCodeAt(0))
   )
+}
+
+/**
+ * Join a git-reported path (always `/`, from status or a diff) onto a WSL UNC worktree, naming the
+ * file as the share does. Null for any other base, so callers keep their own join there.
+ */
+export function joinWslUncGitPath(basePath: string, gitRelativePath: string): string | null {
+  if (!isWslUncPath(basePath)) {
+    return null
+  }
+  const separator = basePath.includes('\\') ? '\\' : '/'
+  const tail = toWindowsWslNameChars(gitRelativePath.replace(/^\/+/, '')).replace(/\/+/g, separator)
+  return tail ? `${basePath.replace(/[\\/]+$/, '')}${separator}${tail}` : basePath
 }
 
 /** Both UNC spellings of a WSL path: `\\\\wsl.localhost\\` and the older `\\\\wsl$\\`. */

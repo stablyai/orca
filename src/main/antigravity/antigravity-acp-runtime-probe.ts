@@ -9,6 +9,7 @@ import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 
 // A close can return before agy's exit is seen; a check that answered still waits for that proof.
 const EXIT_PROOF_WAIT_MS = 5_000
@@ -52,7 +53,8 @@ async function initializeFromDisposableFolder(
     const args = [
       ...launch.args,
       ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
-        includeUserGatewayConfig: home.includeUserGatewayConfig
+        includeUserGatewayConfig: home.includeUserGatewayConfig,
+        env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
     outcome.initialized = await runAgentModelCatalogSession(

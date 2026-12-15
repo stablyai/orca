@@ -1,5 +1,6 @@
 import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
 import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import type {
   BrowserExtensionInstallPromptRequest,
   ChromeWebStoreReply
@@ -64,7 +65,7 @@ function approvalKey(frame: ChromeWebStoreFrame, extensionId: string): string {
 
 function parseStoreManifest(raw: string): Record<string, unknown> | null {
   try {
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(raw)
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }

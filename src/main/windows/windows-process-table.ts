@@ -48,6 +48,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   /** Compiled addon capabilities; patched JS enums may sit above an older prebuilt binary. */
   supportedProcessDataFlags?: number
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
@@ -64,6 +65,7 @@ let requireNative: NativeRequire = requireFromMain
 /** Bare relay addon has no queue; nativeReadGate must serialize it to prevent concurrent native snapshots. The npm wrapper adds its own coalescing queue. */
 type WindowsProcessTreeAddon = {
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getProcessList: (callback: (processes: NativeProcessSnapshot) => void, flags: number) => void
   supportedProcessDataFlags?: number
 }
@@ -329,6 +331,21 @@ export function readWindowsProcessCreationTime(pid: number): number | null {
   }
   try {
     const value = moduleLoader()?.getProcessCreationTime?.(pid)
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** Same identity, falling back to one system snapshot when the PID's owner (a service, an elevated process) denies the open. */
+export function readWindowsProcessCreationTimeAnyOwner(pid: number): number | null {
+  if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
+    return null
+  }
+  try {
+    const native = moduleLoader()
+    const value =
+      native?.getProcessCreationTime?.(pid) ?? native?.getSnapshotProcessCreationTime?.(pid)
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null

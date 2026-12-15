@@ -89,6 +89,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       // Optional and salvaged so an older or newer host cannot drop dispatch rows.
       agent: salvagedOptional('agent', z.string()),
       host: z.string().nullable(),
+      hostEnvironmentId: salvagedOptional('hostEnvironmentId', z.string().min(1)),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
       report: z.looseObject({ subject: z.string(), body: z.string().nullable() }).nullable(),
@@ -115,7 +116,8 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
         z.array(
           z.looseObject({ source: z.string(), event: z.string(), subject: z.string().optional() })
         )
-      )
+      ),
+      wakesAt: salvagedOptional('wakesAt', z.number().finite().positive())
     })
   ])
 )
@@ -170,7 +172,16 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
       'people',
       z.array(z.looseObject({ accountId: z.string(), name: z.string() }))
     ),
-    question: z.looseObject({ eventId: z.string(), text: z.string() }).nullable(),
+    question: z
+      .looseObject({
+        eventId: z.string(),
+        text: z.string(),
+        images: salvagedOptional(
+          'images',
+          salvagingArray(z.looseObject({ path: z.string(), name: z.string(), bytes: z.number() }))
+        )
+      })
+      .nullable(),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
     wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),

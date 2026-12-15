@@ -12,6 +12,7 @@ import { NativeChatRailMessagePanel } from './NativeChatRailMessagePanel'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatRailListOpen } from './use-native-chat-rail-list-open'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
+import { nativeChatReadableViewportHeight } from '../scroll/use-native-chat-viewport-inset'
 
 const WHEEL_DELTA_LINE = 1
 const WHEEL_DELTA_PAGE = 2
@@ -226,7 +227,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 event.deltaMode === WHEEL_DELTA_LINE
                   ? WHEEL_LINE_PX
                   : event.deltaMode === WHEEL_DELTA_PAGE
-                    ? element.clientHeight
+                    ? nativeChatReadableViewportHeight(element)
                     : 1
               if (event.ctrlKey) {
                 return

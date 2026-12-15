@@ -61,13 +61,13 @@ async function setupFixture(
     addedAt: 0,
     ...(hookSettings ? { hookSettings } : {})
   }
-  return Promise.all(
-    branches.map(async (b) => {
-      const wt = join(scratchDir, `wt-${b}`)
-      await git(['worktree', 'add', '-q', wt, '-b', `feature/${b}`], repoPath)
-      return wt
-    })
-  )
+  const wts: string[] = []
+  for (const b of branches) {
+    const wt = join(scratchDir, `wt-${b}`)
+    await git(['worktree', 'add', '-q', wt, '-b', `feature/${b}`], repoPath)
+    wts.push(wt)
+  }
+  return wts
 }
 
 function makeCtx(

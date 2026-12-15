@@ -37,7 +37,11 @@ export function useSidebarExternalWorktreeCards(args: {
     [args.filterRepoIds, repos]
   )
   const { updateRepo, fetchWorktrees } = getAppStoreState()
-  const settings = useAppStore((s) => s.settings)
+  const worktreeVisibilityDefaults = useAppStore((s) => s.settings?.worktreeVisibilityDefaults)
+  const visibilitySettings = useMemo(
+    () => (worktreeVisibilityDefaults !== undefined ? { worktreeVisibilityDefaults } : null),
+    [worktreeVisibilityDefaults]
+  )
   const visibilityDefaultsByHost = useAppStore((s) => s.worktreeVisibilityDefaultsByHost)
   const [importedWorktreeCardActionState, setImportedWorktreeCardActionState] = useState<
     Map<string, ImportedWorktreeCardActionState>
@@ -69,14 +73,14 @@ export function useSidebarExternalWorktreeCards(args: {
       detectedWorktreesByRepo,
       filterRepoIds,
       forceVisibleRepoIds,
-      settings,
+      settings: visibilitySettings,
       visibilityDefaultsByHost
     })
   }, [
     detectedWorktreesByRepo,
     filterRepoIds,
     importedWorktreeCardActionState,
-    settings,
+    visibilitySettings,
     visibilityDefaultsByHost,
     visibleReposForRows
   ])
@@ -86,13 +90,13 @@ export function useSidebarExternalWorktreeCards(args: {
         repos: visibleReposForRows,
         detectedWorktreesByRepo,
         filterRepoIds,
-        settings,
+        settings: visibilitySettings,
         visibilityDefaultsByHost
       }),
     [
       detectedWorktreesByRepo,
       filterRepoIds,
-      settings,
+      visibilitySettings,
       visibilityDefaultsByHost,
       visibleReposForRows
     ]

@@ -659,3 +659,51 @@ it('runs stripExpiredAttachments after acquiring a slot and bounds it under the 
     vi.useRealTimers()
   }
 })
+
+it('runs each bot after its own custom time and keeps the concurrency limit across shared custom times', async () => {
+  const { bots, states, ends, deps, peak } = rig(4)
+  // Two bots scheduled at 14:30, two at 23:00; all already ran on Nov 28.
+  const prevRan = new Date(2026, 10, 29, 0, 30).getTime()
+  bots[0].tidyUp = { on: true, every: 'night', at: '14:30' }
+  bots[1].tidyUp = { on: true, every: 'night', at: '14:30' }
+  bots[2].tidyUp = { on: true, every: 'night', at: '14:30' }
+  bots[3].tidyUp = { on: true, every: 'night', at: '23:00' }
+  for (const bot of bots) {
+    states.set(bot.id, { ...EMPTY_BOT_LOOK, tidyUp: { runs: [], checkedAt: prevRan } })
+  }
+  const startedBots: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => {
+    startedBots.push(bot.id)
+    return start(bot, input)
+  }
+
+  let clock = new Date(2026, 10, 29, 15, 45).getTime()
+  deps.now = () => clock
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  for (let finished = 0; finished < 3;) {
+    await settle()
+    const turns = [...ends.entries()]
+    expect(turns.length).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+    for (const [sessionId, end] of turns) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
+      finished++
+    }
+  }
+  await settle()
+  expect(peak()).toBe(TIDY_UP_CONCURRENCY)
+  expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2'])
+
+  // At 00:15 next day, the 23:00 bot becomes due while the 14:30 bots stay done.
+  clock = new Date(2026, 10, 30, 0, 15).getTime()
+  await runner.tick()
+  await settle()
+  expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2', 'bot-3'])
+  for (const [sessionId, end] of ends) {
+    ends.delete(sessionId)
+    end({ outcome: 'failure', message: '' })
+  }
+  await settle()
+})

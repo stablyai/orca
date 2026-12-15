@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   antigravityScreenShowsDeclined,
+  hasAntigravityInteractiveDialog,
   parseAntigravityPermissionPrompt,
   showsAntigravityPermissionPrompt
 } from './antigravity-permission-prompt'
@@ -264,6 +265,26 @@ describe('parseAntigravityPermissionPrompt', () => {
     ]) {
       expect(showsAntigravityPermissionPrompt(screen)).toBe(false)
     }
+    expect(hasAntigravityInteractiveDialog(askQuestion)).toBe(true)
+    expect(
+      hasAntigravityInteractiveDialog([
+        '请选择方案？',
+        '> 1. 方案 A',
+        '  2. 方案 B',
+        '  ↑/↓ Navigate · enter Select'
+      ])
+    ).toBe(true)
+    expect(
+      hasAntigravityInteractiveDialog([
+        'Select login method:',
+        '> 1. Sign in with Google',
+        '  2. Use API key',
+        '  ↑/↓ Navigate · enter Select'
+      ])
+    ).toBe(false)
+    expect(hasAntigravityInteractiveDialog(standingOnly)).toBe(true)
+    expect(hasAntigravityInteractiveDialog(scrolledAboveIdleComposer)).toBe(false)
+    expect(hasAntigravityInteractiveDialog(amendMode)).toBe(false)
   })
 
   it('detects agy declined notice near the bottom of an idle screen', () => {

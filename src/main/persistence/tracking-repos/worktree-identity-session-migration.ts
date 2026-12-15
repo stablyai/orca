@@ -2,7 +2,10 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { remapBrowserPageDocLocation } from '../../../shared/browser/workspaces/browser-page-doc-location'
+import {
+  browserWorktreeRefMatches,
+  remapBrowserWorktreeRef
+} from '../../../shared/browser/workspaces/browser-page-doc-location'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
@@ -16,7 +19,8 @@ import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repo
 export function migrateWorkspaceSessionWorktreeIdentity(
   session: WorkspaceSessionState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  options?: { preserveFocus?: boolean }
 ): WorkspaceSessionState | null {
   const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
@@ -24,21 +28,8 @@ export function migrateWorkspaceSessionWorktreeIdentity(
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
   const oldWorktreePath = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
   const newWorktreePath = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
-  const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T => {
-    const renamedValue = withNewWorktreeId(value)
-    return value.docLocation?.worktreeId === oldWorktreeId
-      ? {
-          ...renamedValue,
-          docLocation: remapBrowserPageDocLocation(
-            value.docLocation,
-            oldWorktreeId,
-            newWorktreeId,
-            oldWorktreePath,
-            newWorktreePath
-          )
-        }
-      : renamedValue
-  }
+  const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T =>
+    remapBrowserWorktreeRef(value, oldWorktreeId, newWorktreeId, oldWorktreePath, newWorktreePath)
   let next: WorkspaceSessionState | null = null
   const edit = (): WorkspaceSessionState => (next ??= { ...session })
   const setField = <K extends keyof WorkspaceSessionState>(
@@ -89,12 +80,7 @@ export function migrateWorkspaceSessionWorktreeIdentity(
     let pagesChanged = false
     const nextPagesByWorkspace = { ...session.browserPagesByWorkspace }
     for (const [workspaceId, pages] of Object.entries(nextPagesByWorkspace)) {
-      if (
-        !pages.some(
-          (page) =>
-            page.worktreeId === oldWorktreeId || page.docLocation?.worktreeId === oldWorktreeId
-        )
-      ) {
+      if (!pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))) {
         continue
       }
       nextPagesByWorkspace[workspaceId] = pages.map(withNewBrowserWorktreeId)
@@ -157,14 +143,16 @@ export function migrateWorkspaceSessionWorktreeIdentity(
       session.activeWorktreeIdsOnShutdown.map((id) => (id === oldWorktreeId ? newWorktreeId : id))
     )
   }
-  if (session.activeWorktreeId === oldWorktreeId) {
-    setField('activeWorktreeId', newWorktreeId)
-  }
-  if (
-    session.activeWorkspaceKey === oldWorkspaceKey ||
-    session.activeWorkspaceKey === oldWorktreeId
-  ) {
-    setField('activeWorkspaceKey', newWorkspaceKey)
+  if (!options?.preserveFocus) {
+    if (session.activeWorktreeId === oldWorktreeId) {
+      setField('activeWorktreeId', newWorktreeId)
+    }
+    if (
+      session.activeWorkspaceKey === oldWorkspaceKey ||
+      session.activeWorkspaceKey === oldWorktreeId
+    ) {
+      setField('activeWorkspaceKey', newWorkspaceKey)
+    }
   }
   // Pane/tab/environment-keyed rows still carry worktree IDs in values; explicit typed fields retain census coverage.
   const nextSleeping = repointRowRecord(

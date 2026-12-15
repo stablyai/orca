@@ -24,4 +24,17 @@ describe('RuntimeRpcCallQueuePool', () => {
     }
     await Promise.all(appends)
   })
+
+  it('keeps foreground RPCs unblocked while slow git network calls saturate their lane', async () => {
+    const pool = new RuntimeRpcCallQueuePool()
+    const gates = Array.from({ length: 9 }, deferred)
+    const pushes = gates.map((gate) => pool.enqueue('env-1', 'git.push', () => gate.promise))
+
+    await expect(pool.enqueue('env-1', 'session.tabs.list', async () => 'ok')).resolves.toBe('ok')
+
+    for (const gate of gates) {
+      gate.resolve()
+    }
+    await Promise.all(pushes)
+  })
 })

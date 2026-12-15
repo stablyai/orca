@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
+import { findFoldedText } from '../../../shared/locale-lowercase-index'
 import {
   NATIVE_CHAT_FIND_SEGMENT_BREAK,
   scanNativeChatFindMatches
@@ -32,17 +32,18 @@ function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
 async function countRows(
   cache: ReturnType<typeof holdFindCache>['cache'],
   opened: Awaited<ReturnType<typeof openFindRows>>,
-  query: string,
+  { query, foldSearchVariants }: NativeChatFindInput,
   rows: readonly JournalFindRow[],
   firstOnly: boolean,
   signal?: AbortSignal
 ): Promise<{ counts: number[] | Int32Array; complete: boolean }> {
   signal?.throwIfAborted()
-  const folded = buildLocaleLowercaseIndex(query, false).text
+  const variants = foldSearchVariants === true
+  const folded = findFoldedText(query, variants)
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
     return { counts: rows.map(() => 0), complete: true }
   }
-  const counts = findCounts(cache, folded)
+  const counts = findCounts(cache, JSON.stringify([folded, variants]))
   const snapshotKey =
     !firstOnly && rows.length <= MAX_CACHED_COUNT_ROWS ? opened.snapshotKey : undefined
   if (snapshotKey !== undefined && counts.snapshot?.key === snapshotKey) {
@@ -76,7 +77,7 @@ async function countRows(
       if (cached !== undefined) {
         return { row, key: '', cached }
       }
-      const key = findRowKey(opened.epoch, row)
+      const key = findRowKey(opened.epoch, row, variants)
       return { row, key, cached: counts.byRow.get(key) }
     })
     const missing = chunk.filter(({ cached }) => cached === undefined)
@@ -85,7 +86,7 @@ async function countRows(
     for (const { key, cached } of chunk) {
       if (cached === undefined && !texts?.has(key)) {
         texts = undefined
-        texts = await opened.readTexts(missing.slice(missingAt), folded)
+        texts = await opened.readTexts(missing.slice(missingAt), folded, variants)
       }
       let count = cached ?? 0
       const text = cached === undefined ? texts?.get(key) : undefined
@@ -158,7 +159,7 @@ export async function findInStructuredAgentSession(
       // The anchor's rows first, then the top: the reader sees a hit before the whole chat is counted.
       const start = firstFrom(rows, input.anchor)
       const order = [...rows.slice(start), ...rows.slice(0, start)]
-      const { counts } = await countRows(cache, opened, input.query, order, true, signal)
+      const { counts } = await countRows(cache, opened, input, order, true, signal)
       const hit = order[counts.length - 1]
       const match =
         hit && counts.at(-1)! > 0
@@ -166,7 +167,7 @@ export async function findInStructuredAgentSession(
           : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
-    const { counts, complete } = await countRows(cache, opened, input.query, rows, false, signal)
+    const { counts, complete } = await countRows(cache, opened, input, rows, false, signal)
     // Older renderers accept a successful full reply as exhaustive.
     if (!complete) {
       throw new Error('Could not search the entire chat history')

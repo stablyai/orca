@@ -24,6 +24,8 @@ export type OpenAppHttpLinkOptions = {
   forceInApp?: boolean
   /** Explicit destination override when a surface bypasses the link setting. */
   destination?: 'orca' | 'system'
+  /** The link comes from this computer (a plugin), so it stays off remote workspace browsers. */
+  localSource?: boolean
 }
 
 function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
@@ -43,7 +45,10 @@ export function openAppHttpLink(
   }
   const state = appStateAccessor?.()
   const hostWorktreeId = options.worktreeId || state?.activeWorktreeId
-  const host = state && hostWorktreeId ? resolveBrowserHost(state, hostWorktreeId) : null
+  const host =
+    state && hostWorktreeId
+      ? resolveBrowserHost(state, hostWorktreeId, options.localSource === true)
+      : null
   if (options.destination === 'system') {
     return openOwnedHttpLink(url, {
       worktreeId: host?.worktreeId ?? null,
@@ -74,9 +79,15 @@ const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }
 /** The workspace's browser hosts the link under its own owner; without one, the system browser does. */
 function resolveBrowserHost(
   state: AppState,
-  worktreeId: string
+  worktreeId: string,
+  localSource: boolean
 ): { worktreeId: string; owner: HttpLinkSourceOwner } | null {
   const owner = resolveNativeChatHttpLinkSourceOwner(state, worktreeId)
+  // Why: a remote workspace browser browses from its host, which may not reach this computer's
+  // localhost, intranet or VPN hosts.
+  if (localSource && owner.kind !== 'local') {
+    return null
+  }
   const canHost =
     owner.kind === 'local'
       ? getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser'].state ===

@@ -10,6 +10,7 @@ import {
   useBrowserPageCookieImport,
   type BrowserClientHostedCookieImportPage
 } from './use-browser-page-cookie-import'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserImportHintButtonProps = {
   profileId: string | null
@@ -29,7 +30,7 @@ export function BrowserImportHintButton({
   const [open, setOpen] = useState(false)
   const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const setBrowserImportHintHidden = useAppStore((s) => s.setBrowserImportHintHidden)
+  const setBrowserImportHintHidden = appStoreActions.setBrowserImportHintHidden
 
   const effectiveProfileId = profileId ?? 'default'
   const shouldShow = shouldShowBrowserImportHint({
