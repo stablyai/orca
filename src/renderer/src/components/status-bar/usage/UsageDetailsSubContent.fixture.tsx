@@ -1,16 +1,10 @@
-import { ChevronRight } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  buildUsageReadingSeriesKey,
+  type UsageReadingsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { CodexResetActionButton } from '../accounts/CodexResetCredits'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import {
@@ -152,9 +146,25 @@ function buildSeededSections(
       label: 'lee@example.test',
       sub: 'Pro',
       active: false,
-      limits: null,
+      limits:
+        mode === 'stale-missing'
+          ? null
+          : makeLimits('claude', {
+              session: {
+                usedPercent: 64,
+                windowMinutes: 300,
+                resetsAt: NOW + 140 * MIN,
+                resetDescription: null
+              },
+              weekly: {
+                usedPercent: 58,
+                windowMinutes: 10_080,
+                resetsAt: NOW + 8120 * MIN,
+                resetDescription: null
+              }
+            }),
       isFetching: false,
-      notChecked: true,
+      notChecked: mode === 'stale-missing',
       now: NOW
     })
   ]
@@ -201,13 +211,15 @@ function buildSeededSections(
 }
 
 export const usageDetailsNormal = defineFixture({
-  width: 680,
+  width: 520,
   render: () => (
     <TooltipProvider>
-      <div className="flex max-h-[640px] w-[620px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
+      <div className="flex max-h-[640px] w-[460px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
         <UsageDetailsSubContentView
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
+          view="ring"
+          onViewChange={noop}
           now={NOW}
           oldestUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
@@ -273,63 +285,129 @@ export const usageDetailsUsedMode = defineFixture({
   )
 })
 
-function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
+function buildSeededReadings(): UsageReadingsSnapshot {
+  const hour = 60 * MIN
+  const mk = (
+    p: string,
+    a: string,
+    w: string,
+    m: number,
+    r: number,
+    pts: readonly [number, number][]
+  ) => ({
+    key: buildUsageReadingSeriesKey('local', p, a, w),
+    val: {
+      windowMinutes: m,
+      points: pts.map(
+        ([h, u]) => [Math.floor((NOW - h * hour) / 1000), u, Math.floor(r / 1000)] as const
+      )
+    }
+  })
+  const entries = [
+    mk('codex', 'ben', 'weekly', 10_080, NOW + 3480 * MIN, [
+      [108, 4],
+      [88, 18],
+      [68, 34],
+      [48, 52],
+      [24, 67],
+      [4, 77]
+    ]),
+    mk('codex', 'ada', 'weekly', 10_080, NOW + 3640 * MIN, [
+      [108, 2],
+      [88, 10],
+      [68, 18],
+      [48, 26],
+      [24, 35],
+      [4, 41]
+    ]),
+    mk('codex', 'cy', 'weekly', 10_080, NOW + 3479 * MIN, [
+      [108, 6],
+      [88, 20],
+      [68, 35],
+      [48, 49],
+      [24, 61],
+      [4, 69]
+    ]),
+    mk('codex', 'dee', 'weekly', 10_080, NOW + 3481 * MIN, [
+      [108, 8],
+      [88, 28],
+      [68, 46],
+      [48, 64],
+      [24, 79],
+      [4, 87]
+    ]),
+    mk('claude', 'mia', 'session', 300, NOW + 155 * MIN, [
+      [2.4, 4],
+      [1.8, 14],
+      [1.2, 23],
+      [0.5, 33]
+    ]),
+    mk('claude', 'lee', 'session', 300, NOW + 140 * MIN, [
+      [2.4, 12],
+      [1.8, 28],
+      [1.2, 46],
+      [0.5, 60]
+    ]),
+    mk('claude', 'mia', 'weekly', 10_080, NOW + 96 * hour, [
+      [64, 4],
+      [48, 11],
+      [24, 20],
+      [4, 27]
+    ]),
+    mk('claude', 'lee', 'weekly', 10_080, NOW + 92 * hour, [
+      [64, 14],
+      [48, 29],
+      [24, 45],
+      [4, 56]
+    ])
+  ]
+  const series: UsageReadingsSnapshot['series'] = {}
+  for (const e of entries) {
+    series[e.key] = e.val
+  }
+  return { version: 1, series }
+}
+
+function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, width = 460) {
   return (
     <TooltipProvider>
-      <div className="flex min-h-[240px] items-start p-4">
-        <DropdownMenu open modal={false}>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className="sr-only">
-              Usage
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            side="bottom"
-            variant="picker"
-            className="w-[340px] overflow-hidden"
-          >
-            <div className="px-3.5 py-2.5 text-[13px] text-muted-foreground">
-              Cursor · Not configured
-            </div>
-            <div className="border-t border-border/70" />
-            <DropdownMenuSub open={subOpen}>
-              <DropdownMenuSubTrigger variant="roster-row" hideChevron>
-                Usage details
-                <ChevronRight size={14} className="text-muted-foreground" />
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent
-                variant="picker"
-                className="flex max-h-[320px] w-[420px] flex-col overflow-hidden"
-              >
-                <UsageDetailsSubContentView
-                  sections={buildSeededSections('remaining', 'normal').slice(0, 1)}
-                  display="remaining"
-                  now={NOW}
-                  oldestUpdatedAt={NOW - 2 * MIN}
-                  canSignIn={() => true}
-                  onSignIn={noop}
-                  onManageAccounts={noop}
-                />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuItem variant="roster-row">
-              Manage Accounts…
-              <ChevronRight size={14} className="text-muted-foreground" />
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <div
+        className="flex max-h-[640px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
+        style={{ width }}
+      >
+        <UsageDetailsSubContentView
+          sections={buildSeededSections('remaining', 'normal')}
+          display="remaining"
+          view={view}
+          onViewChange={noop}
+          readings={readings}
+          now={NOW}
+          oldestUpdatedAt={NOW - 2 * MIN}
+          canSignIn={() => true}
+          onSignIn={noop}
+          onManageAccounts={noop}
+        />
       </div>
     </TooltipProvider>
   )
 }
 
-export const usageDetailsFooterAtRest = defineFixture({
-  width: 420,
-  render: () => <FooterRowsFixture subOpen={false} />
+export const usageDetailsTrend = defineFixture({
+  width: 520,
+  render: () => chartFixture('trend', buildSeededReadings())
 })
 
-export const usageDetailsFooterOpen = defineFixture({
-  width: 840,
-  render: () => <FooterRowsFixture subOpen={true} />
+export const usageDetailsPace = defineFixture({
+  width: 520,
+  render: () => chartFixture('pace', buildSeededReadings())
+})
+
+export const usageDetailsDayOne = defineFixture({
+  width: 520,
+  render: () => chartFixture('trend', { version: 1, series: {} })
+})
+
+export const usageDetailsNarrow = defineFixture({
+  width: 440,
+  render: () => chartFixture('trend', buildSeededReadings(), 400)
 })
