@@ -3,6 +3,7 @@ import {
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
+import { withInstallDirsOnPath as searchEnv } from './acp-launch-search-env'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
@@ -131,7 +132,7 @@ export function resolveAcpLaunchInvocation(
   return resolveAgainAfterRefreshOnMissingProgram(
     () => readAcpLaunchInvocation(spec, accountHome, deps),
     deps.refreshEnvironmentAfterMiss,
-    { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory, agent: spec.agent },
+    { env: (r) => searchEnv(spec, r.env), cwd: deps.resolveWorkingDirectory, agent: spec.agent },
     deps.operation
   )
 }

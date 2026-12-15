@@ -3,7 +3,7 @@ import { chmod, mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearVersionManagerShimCache } from '../../../shared/shell/command-resolution/version-manager-shims'
 import { resolveAgainAfterRefreshOnMissingProgram } from './structured-agent-command-resolution'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
@@ -89,12 +89,18 @@ describe.skipIf(process.platform === 'win32')('structured-agent-shim-guard', () 
     expect(launched.command).toBe(realClaude)
 
     // Hook presence also falls through past an inactive shim to the real binary later on PATH.
-    const hookPresence = await detectLocalManagedAgentCliPresence(
-      [{ agent: 'claude', executableCandidates: ['claude'], tuiAgent: 'claude' }],
-      {},
-      { pathEnv: envWithFallback.PATH, homeDir: home, shouldHydrateShellPath: false }
-    )
-    expect(hookPresence.claude).toEqual({ state: 'found', executablePath: realClaude })
+    // Hook detection reads process.env, so a developer's mise fallback setting must not leak in.
+    vi.stubEnv('MISE_SHIMS_FALLBACK_TO_INSTALLED', 'false')
+    try {
+      const hookPresence = await detectLocalManagedAgentCliPresence(
+        [{ agent: 'claude', executableCandidates: ['claude'], tuiAgent: 'claude' }],
+        {},
+        { pathEnv: envWithFallback.PATH, homeDir: home, shouldHydrateShellPath: false }
+      )
+      expect(hookPresence.claude).toEqual({ state: 'found', executablePath: realClaude })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('clears shim cache before retrying after refreshAfterMiss and parses relay login env', async () => {
