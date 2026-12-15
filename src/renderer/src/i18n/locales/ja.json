@@ -8152,9 +8152,6 @@
           "ca4d3c522e": "Linear Issue",
           "jiraIssue": "Jira Issue",
           "91dfc653e8": "GitHub チケット",
-          "bdd23b4e07": "GitHub Issue",
-          "44713a5d04": "Linear Issue",
-          "jiraIssues": "Jira Issue",
           "host": "ホスト",
           "cc17bd443b": "詳細",
           "0f9b959b31": "PR",
@@ -8168,8 +8165,6 @@
           "projectRuntimeHost": "プロジェクトサーバー",
           "8d62c68b35": "ノート",
           "2d74665a56": "ポート",
-          "65a9820bd1": "Agent ステータス",
-          "219ebf1961": "ブランチ名",
           "automation": "オートメーション",
           "folderPathIdentity": "ブランチ / フォルダーパス",
           "cli": "Orca CLI",
@@ -26544,8 +26539,21 @@
     },
     "cardProperties": {
       "agentModel": "Agent のモデル",
-      "projectBadge": "プロジェクトバッジ",
       "projectName": "プロジェクト名"
+    },
+    "cardDisplay": {
+      "workspace": "ワークスペース",
+      "links": "リンク",
+      "agents": "Agent",
+      "more": "その他",
+      "trackers": "トラッカー",
+      "details": "詳細",
+      "issues": "Issue",
+      "projectIcon": "プロジェクトアイコン",
+      "branch": "ブランチ",
+      "status": "ステータス",
+      "model": "モデル",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",

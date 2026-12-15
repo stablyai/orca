@@ -265,8 +265,21 @@
     },
     "cardProperties": {
       "agentModel": "代理程式模型",
-      "projectBadge": "專案徽章",
       "projectName": "專案名稱"
+    },
+    "cardDisplay": {
+      "workspace": "工作區",
+      "links": "連結",
+      "agents": "代理程式",
+      "more": "更多",
+      "trackers": "追蹤器",
+      "details": "詳細資訊",
+      "issues": "議題",
+      "projectIcon": "專案圖示",
+      "branch": "分支",
+      "status": "狀態",
+      "model": "模型",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "將 {{distro}} 作為主機執行（建議）",
@@ -9201,9 +9214,6 @@
           "ca4d3c522e": "Linear 議題",
           "jiraIssue": "Jira 議題",
           "91dfc653e8": "GitHub 議題",
-          "bdd23b4e07": "GitHub 議題",
-          "44713a5d04": "Linear 議題",
-          "jiraIssues": "Jira 議題",
           "host": "主機",
           "cc17bd443b": "詳細的",
           "0f9b959b31": "PR",
@@ -9211,8 +9221,6 @@
           "c2c7a45cda": "無",
           "8d62c68b35": "筆記",
           "2d74665a56": "連接埠",
-          "65a9820bd1": "代理程式狀態",
-          "219ebf1961": "分支名稱",
           "folderPathIdentity": "分支 / 資料夾路徑",
           "cli": "Orca CLI",
           "optionsActiveFilters_other": "工作區選項（{{count}} 個篩選條件已啟用）",

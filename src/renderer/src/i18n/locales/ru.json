@@ -317,8 +317,21 @@
     },
     "cardProperties": {
       "agentModel": "Модель агента",
-      "projectBadge": "Значок проекта",
       "projectName": "Название проекта"
+    },
+    "cardDisplay": {
+      "workspace": "Рабочее пространство",
+      "links": "Ссылки",
+      "agents": "Агенты",
+      "more": "Ещё",
+      "trackers": "Трекеры",
+      "details": "Подробности",
+      "issues": "Задачи",
+      "projectIcon": "Значок проекта",
+      "branch": "Ветка",
+      "status": "Статус",
+      "model": "Модель",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "Запустить {{distro}} как хост (рекомендуется)",
@@ -9623,9 +9636,6 @@
           "ca4d3c522e": "Задача Linear",
           "jiraIssue": "Задача Jira",
           "91dfc653e8": "Задача GitHub",
-          "bdd23b4e07": "Задачи GitHub",
-          "44713a5d04": "Задачи Linear",
-          "jiraIssues": "Задачи Jira",
           "host": "Сервер",
           "cc17bd443b": "Подробно",
           "0f9b959b31": "PR",
@@ -9633,8 +9643,6 @@
           "c2c7a45cda": "Нет",
           "8d62c68b35": "Заметки",
           "2d74665a56": "Порты",
-          "65a9820bd1": "Статусы агентов",
-          "219ebf1961": "Название ветки",
           "folderPathIdentity": "Ветка / путь папки",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Параметры рабочих пространств ({{count}} активный фильтр)",

@@ -258,8 +258,21 @@
     },
     "cardProperties": {
       "agentModel": "Aracı modeli",
-      "projectBadge": "Proje rozeti",
       "projectName": "Proje adı"
+    },
+    "cardDisplay": {
+      "workspace": "Çalışma alanı",
+      "links": "Bağlantılar",
+      "agents": "Ajanlar",
+      "more": "Daha fazla",
+      "trackers": "İzleyiciler",
+      "details": "Ayrıntılar",
+      "issues": "Issue'lar",
+      "projectIcon": "Proje simgesi",
+      "branch": "Branch",
+      "status": "Durum",
+      "model": "Model",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}} dağıtımını ana makine olarak çalıştır (önerilir)",
@@ -9195,9 +9208,6 @@
           "ca4d3c522e": "Linear sorunu",
           "jiraIssue": "Jira sorunu",
           "91dfc653e8": "GitHub sorunu",
-          "bdd23b4e07": "GitHub issue'ları",
-          "44713a5d04": "Linear sorunları",
-          "jiraIssues": "Jira sorunları",
           "host": "Ana Makine",
           "cc17bd443b": "Ayrıntılı",
           "0f9b959b31": "PR",
@@ -9205,8 +9215,6 @@
           "c2c7a45cda": "Yok",
           "8d62c68b35": "Notlar",
           "2d74665a56": "Portlar",
-          "65a9820bd1": "Ajan durumları",
-          "219ebf1961": "Branch adı",
           "folderPathIdentity": "Branch / klasör yolu",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Çalışma alanı seçenekleri ({{count}} etkin filtre)",

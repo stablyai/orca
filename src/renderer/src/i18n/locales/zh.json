@@ -8147,9 +8147,6 @@
           "ca4d3c522e": "Linear 议题",
           "jiraIssue": "Jira 议题",
           "91dfc653e8": "GitHub 票证",
-          "bdd23b4e07": "GitHub 议题",
-          "44713a5d04": "Linear 议题",
-          "jiraIssues": "Jira 议题",
           "host": "主机",
           "cc17bd443b": "详细",
           "0f9b959b31": "PR",
@@ -8164,8 +8161,6 @@
           "projectRuntimeHost": "项目服务器",
           "8d62c68b35": "笔记",
           "2d74665a56": "端口",
-          "65a9820bd1": "智能体状态",
-          "219ebf1961": "分支名称",
           "automation": "自动化",
           "folderPathIdentity": "分支 / 文件夹路径",
           "cli": "Orca CLI",
@@ -26544,8 +26539,21 @@
     },
     "cardProperties": {
       "agentModel": "智能体模型",
-      "projectBadge": "项目徽章",
       "projectName": "项目名称"
+    },
+    "cardDisplay": {
+      "workspace": "工作区",
+      "links": "链接",
+      "agents": "智能体",
+      "more": "更多",
+      "trackers": "跟踪器",
+      "details": "详情",
+      "issues": "议题",
+      "projectIcon": "项目图标",
+      "branch": "分支",
+      "status": "状态",
+      "model": "模型",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "将 {{distro}} 作为主机运行（推荐）",
