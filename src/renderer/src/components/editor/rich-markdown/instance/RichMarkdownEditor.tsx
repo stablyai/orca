@@ -246,7 +246,11 @@ export default function RichMarkdownEditor({
   })
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
-  useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor, {
+    ...autoFocusTarget,
+    markdownSourceLineOffset,
+    hasPendingAnchor: Boolean(pendingAnchor)
+  })
 
   useModifierHeldClass(rootRef, isMac)
 

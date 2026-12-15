@@ -1,15 +1,37 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import {
+  markdownModePositionCache,
   scrollTopCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import {
+  applyRichMarkdownModePosition,
+  captureRichMarkdownModePosition,
+  sharedMarkdownModeKey
+} from './rich-markdown-mode-position'
+
+export type EditorScrollRestoreModeSync = {
+  markdownSourceLineOffset: number
+  hasPendingAnchor: boolean
+  rootRef: RefObject<HTMLDivElement | null>
+  cancelAutoFocusRef: RefObject<(() => void) | null>
+}
 
 export function useEditorScrollRestore(
   scrollContainerRef: RefObject<HTMLDivElement | null>,
   scrollCacheKey: string,
-  editor: Editor | null
+  editor: Editor | null,
+  modeSync?: EditorScrollRestoreModeSync
 ): void {
+  const editorRef = useRef(editor)
+  const modeSyncRef = useRef(modeSync)
+  const handoffPendingRef = useRef(false)
+  useLayoutEffect(() => {
+    editorRef.current = editor
+    modeSyncRef.current = modeSync
+  })
+
   useLayoutEffect(() => {
     const container = scrollContainerRef.current
     if (!container) {
@@ -34,6 +56,17 @@ export function useEditorScrollRestore(
       if (container.scrollHeight > container.clientHeight || container.scrollTop > 0) {
         setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
       }
+      const sharedKey = sharedMarkdownModeKey(scrollCacheKey)
+      if (!handoffPendingRef.current && sharedKey !== null && editorRef.current) {
+        const captured = captureRichMarkdownModePosition(
+          editorRef.current,
+          container,
+          modeSyncRef.current?.markdownSourceLineOffset
+        )
+        if (captured) {
+          setWithLRU(markdownModePositionCache, sharedKey, { mode: 'rich', ...captured })
+        }
+      }
       if (throttleTimer !== null) {
         clearTimeout(throttleTimer)
       }
@@ -43,8 +76,67 @@ export function useEditorScrollRestore(
 
   useLayoutEffect(() => {
     const container = scrollContainerRef.current
+    if (!container) {
+      return
+    }
+    const sharedKey = sharedMarkdownModeKey(scrollCacheKey)
+    const handoff = sharedKey ? markdownModePositionCache.get(sharedKey) : undefined
+    // The anchor still owns the viewport when Tiptap mounts after the initial null editor.
+    if (sharedKey && handoff && modeSyncRef.current?.hasPendingAnchor) {
+      if (handoff.mode === 'source') {
+        setWithLRU(markdownModePositionCache, sharedKey, { ...handoff, mode: 'rich' })
+      }
+      return
+    }
+    if (sharedKey && handoff?.mode === 'source') {
+      if (!editor || editor.isDestroyed) {
+        return
+      }
+
+      handoffPendingRef.current = true
+      let attempts = 0
+      const restorePassage = (): void => {
+        if (editor.isDestroyed || markdownModePositionCache.get(sharedKey) !== handoff) {
+          return
+        }
+        attempts += 1
+        if (
+          attempts < 30 &&
+          (!editor.isInitialized ||
+            !container.clientHeight ||
+            container.scrollHeight <= container.clientHeight)
+        ) {
+          frameId = window.requestAnimationFrame(restorePassage)
+          return
+        }
+        if (!container.clientHeight) {
+          handoffPendingRef.current = false
+          return
+        }
+        const sync = modeSyncRef.current
+        const { topLine, cursorLine = topLine } = handoff
+        applyRichMarkdownModePosition({
+          editor,
+          container,
+          topLine,
+          cursorLine,
+          markdownSourceLineOffset: sync?.markdownSourceLineOffset,
+          rootRef: sync?.rootRef ?? scrollContainerRef,
+          cancelAutoFocusRef: sync?.cancelAutoFocusRef ?? { current: null }
+        })
+        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
+        setWithLRU(markdownModePositionCache, sharedKey, { mode: 'rich', topLine, cursorLine })
+        handoffPendingRef.current = false
+      }
+      let frameId = window.requestAnimationFrame(restorePassage)
+      return () => {
+        window.cancelAnimationFrame(frameId)
+        handoffPendingRef.current = false
+      }
+    }
+
     const targetScrollTop = scrollTopCache.get(scrollCacheKey)
-    if (!container || targetScrollTop === undefined) {
+    if (targetScrollTop === undefined) {
       return
     }
 

@@ -24,6 +24,14 @@ export function setWithLRU<K, V>(
 // Module maps preserve positions across remount without broadcasting store updates on every scroll.
 export const scrollTopCache = new Map<string, number>()
 
+export type MarkdownModePosition = {
+  mode: 'rich' | 'source'
+  topLine: number
+  cursorLine?: number
+}
+
+export const markdownModePositionCache = new Map<string, MarkdownModePosition>()
+
 // Keep cursor/selection changes outside Zustand for the same no-rerender reason.
 export const editorSelectionCache = new Map<string, readonly ISelection[]>()
 
