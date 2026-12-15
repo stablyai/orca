@@ -58,7 +58,10 @@ export function DetailRow({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p data-wrap={wrap} className="truncate data-[wrap=true]:whitespace-normal">
+        <p
+          data-wrap={wrap}
+          className="truncate data-[wrap=true]:whitespace-normal data-[wrap=true]:break-words"
+        >
           {title}
         </p>
         {detail ? (
@@ -100,8 +103,9 @@ export function PluginAccessSection({
             : []),
           ...capabilities.map((capability) => (
             <DetailRow
-              key={capability.kind}
+              key={capability.description}
               icon={<Check />}
+              wrap
               title={pluginCapabilityDescription(capability.kind, capability.description, t)}
             />
           ))

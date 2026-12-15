@@ -43,6 +43,7 @@ export type PluginRpcResults = {
   'plugins.list': PluginHostListEntry[]
   'plugins.open': PluginViewOpenResult
   'plugins.refresh': PluginHostListEntry[]
+  'plugins.request': PluginDevRequestResult
   'plugins.restart': { pluginKey: string } & WithListEntry
   'plugins.setEnabled': PluginHostListEntry[]
   'plugins.setSystemEnabled': { enabled: boolean; plugins: PluginHostListEntry[] }

@@ -42,6 +42,9 @@ export type PluginInstallResult =
       contentHash: string
       consentFingerprint: string
       resolvedCommit: string | null
+      /** The content hash this install replaced, read inside the install queue; null for a first
+       *  install, absent when the lockfile could not be read. */
+      replacedContentHash?: string | null
     }
   | { ok: false; error: string }
 
@@ -279,6 +282,8 @@ export async function installStagedPluginTree(input: {
     }
   }
   const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
+  const lockfile = await readPluginLockfile(input.pluginsDir).catch(() => null)
+  const prior = lockfile?.plugins[pluginKey]
   const authorRepository = releaseAuthorRepository(input.release)
   const entry: PluginLockEntry = {
     pluginKey,
@@ -289,9 +294,7 @@ export async function installStagedPluginTree(input: {
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
     // Why kept on update: install order decides which plugin replaces a built-in action.
-    installedAt:
-      (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
-        ?.installedAt ?? Date.now()
+    installedAt: prior?.installedAt ?? Date.now()
   }
   try {
     await input.beforePublish?.()
@@ -308,6 +311,7 @@ export async function installStagedPluginTree(input: {
     version: manifest.version,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
-    resolvedCommit: input.resolvedCommit
+    resolvedCommit: input.resolvedCommit,
+    ...(lockfile ? { replacedContentHash: prior?.contentHash ?? null } : {})
   }
 }
