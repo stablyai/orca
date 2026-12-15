@@ -114,7 +114,7 @@ it('supersedes a retired first demandAndRead instead of settling unknown', async
     onResolveAccount: async (attempt) => {
       if (attempt === 1) {
         // Retire the agent mid-first-demand before inputsChecked resolves.
-        await new Promise((resolve) => setTimeout(resolve, 10))
+        await Promise.resolve()
         fixture.store.expireAgent('antigravity')
       }
       return AGY_HOME
