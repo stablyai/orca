@@ -1,8 +1,19 @@
-// Apply replies wait for their named stream frame, never a timer. Track local main and each paired environment separately because reply positions belong to the issuing main.
+// Apply replies wait for their named stream frame, resyncing from the owner if progress stalls. Track local main and each paired environment separately because reply positions belong to the issuing main.
 
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-type Waiter = { seq: number; run: () => void }
+type Waiter = {
+  seq: number
+  run: () => void
+  timeoutMs?: number
+  timer?: ReturnType<typeof setTimeout>
+  resynced?: boolean
+}
+
+/** Bounded no-progress wait before resyncing a stalled local layout stream. */
+export const LOCAL_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
+/** Bounded wait for remote server stream positions so dropped/mismatched frames never wedge tab holds (M1). */
+export const REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
 
 type StreamPosition = {
   /** Null while no sequenced stream is open: nothing is coming to wait for. */
@@ -11,6 +22,8 @@ type StreamPosition = {
   stream: 'none' | 'coming' | 'ended'
   /** The publishing process's stream identity: a restarted main counts its positions anew. */
   epoch?: string
+  /** Requests a read-only resync from the stream's owner when waiting makes no progress. */
+  resync?: () => void
   waiters: Waiter[]
 }
 
@@ -40,6 +53,9 @@ function release(entry: StreamPosition, ready: (waiter: Waiter) => boolean): voi
   }
   entry.waiters = entry.waiters.filter((waiter) => !ready(waiter))
   for (const waiter of due) {
+    if (waiter.timer !== undefined) {
+      clearTimeout(waiter.timer)
+    }
     try {
       waiter.run()
     } catch (error) {
@@ -72,10 +88,52 @@ function runFrameWatches(): void {
   }
 }
 
+function armWaiterTimer(entry: StreamPosition, waiter: Waiter): void {
+  if (waiter.timer !== undefined) {
+    clearTimeout(waiter.timer)
+    waiter.timer = undefined
+  }
+  if (waiter.timeoutMs === undefined) {
+    return
+  }
+  waiter.timer = setTimeout(() => {
+    waiter.timer = undefined
+    onWaiterStall(entry, waiter)
+  }, waiter.timeoutMs)
+}
+
+function onWaiterStall(entry: StreamPosition, waiter: Waiter): void {
+  if (!entry.waiters.includes(waiter)) {
+    return
+  }
+  if (entry.resync && !waiter.resynced) {
+    for (const pending of entry.waiters) {
+      pending.resynced = true
+      armWaiterTimer(entry, pending)
+    }
+    try {
+      entry.resync()
+    } catch (error) {
+      console.warn('[layout-owner] layout stream resync threw:', error)
+      release(entry, (candidate) => candidate === waiter)
+    }
+    return
+  }
+  release(entry, (candidate) => candidate === waiter)
+  if (entry.resync && waiter.resynced) {
+    try {
+      entry.resync()
+    } catch (error) {
+      console.warn('[layout-owner] layout stream resync threw:', error)
+    }
+  }
+}
+
 /** A frame came in; `seq` is absent from a host older than frame positions. */
 export function noteLayoutFramePosition(
   seq: number | undefined,
-  key: string = LOCAL_LAYOUT_STREAM
+  key: string = LOCAL_LAYOUT_STREAM,
+  options?: { readonly snapshot?: boolean }
 ): void {
   if (key === LOCAL_LAYOUT_STREAM) {
     runFrameWatches()
@@ -85,9 +143,19 @@ export function noteLayoutFramePosition(
   }
   const entry = streamOf(key)
   entry.stream = 'coming'
+  const progressed = entry.position === null || seq > entry.position
   entry.position = entry.position === null ? seq : Math.max(entry.position, seq)
   const reached = entry.position
-  release(entry, (waiter) => waiter.seq <= reached)
+  release(
+    entry,
+    (waiter) => waiter.seq <= reached || (options?.snapshot === true && waiter.resynced === true)
+  )
+  if (progressed) {
+    for (const waiter of entry.waiters) {
+      waiter.resynced = false
+      armWaiterTimer(entry, waiter)
+    }
+  }
 }
 
 /** Main restart resets stream positions; waiters for the old stream run now because their frames cannot arrive. */
@@ -112,8 +180,23 @@ export function layoutFramesFlowing(key: string = LOCAL_LAYOUT_STREAM): boolean 
 }
 
 /** The window opened its stream: replies wait for its frames, even before the first. */
-export function beginLayoutFramePositions(key: string = LOCAL_LAYOUT_STREAM): void {
-  streamOf(key).stream = 'coming'
+export function beginLayoutFramePositions(
+  key: string = LOCAL_LAYOUT_STREAM,
+  onStall?: () => void
+): void {
+  const entry = streamOf(key)
+  entry.stream = 'coming'
+  if (onStall !== undefined) {
+    entry.resync = onStall
+  }
+}
+
+/** Detach a closing stream's stall-resync hook without clearing a newer stream's hook. */
+export function clearLayoutFrameResync(key: string, onStall: () => void): void {
+  const entry = streams.get(key)
+  if (entry && entry.resync === onStall) {
+    entry.resync = undefined
+  }
 }
 
 /** The stream ended: no frame will come, so every waiter runs now. */
@@ -124,11 +207,14 @@ export function endLayoutFramePositions(key: string = LOCAL_LAYOUT_STREAM): void
   release(entry, () => true)
 }
 
-/** Run once the named frame arrives, immediately if already read, unpositioned (older host) or no stream is coming. Open streams wait even before first frame, until it or stream end. */
+/** Run once the named frame arrives, immediately if already read, unpositioned (older host) or no stream is coming. Open streams wait until the frame, stream end, or progress-based resync recovery. */
 export function afterLayoutFrame(
   seq: number | undefined,
   run: () => void,
-  key: string = LOCAL_LAYOUT_STREAM
+  key: string = LOCAL_LAYOUT_STREAM,
+  timeoutMs: number | undefined = key === LOCAL_LAYOUT_STREAM
+    ? LOCAL_LAYOUT_FRAME_WAIT_TIMEOUT_MS
+    : REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
 ): void {
   const entry = streams.get(key)
   if (
@@ -139,10 +225,19 @@ export function afterLayoutFrame(
     run()
     return
   }
-  entry.waiters.push({ seq, run })
+  const waiter: Waiter = { seq, run, timeoutMs }
+  entry.waiters.push(waiter)
+  armWaiterTimer(entry, waiter)
 }
 
 export function _resetLayoutFramePositionForTests(): void {
+  for (const entry of streams.values()) {
+    for (const waiter of entry.waiters) {
+      if (waiter.timer !== undefined) {
+        clearTimeout(waiter.timer)
+      }
+    }
+  }
   streams.clear()
   frameWatches.clear()
 }

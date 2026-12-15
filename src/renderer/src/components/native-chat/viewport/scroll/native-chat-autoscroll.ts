@@ -121,9 +121,8 @@ export function readerGestureLeavesEnd(gesture: ReaderGesture, geometry: ScrollG
   switch (gesture.kind) {
     case 'wheel':
       return readerGestureDirection(gesture) < 0 && contentAbove
+    // A press or touch has no direction yet; movement ends following once it leaves the end.
     case 'scrollbar-press':
-      return contentAbove
-    // A touch's direction is not observable; it leaves once its drag has carried the view away.
     case 'touch-drag':
     case 'content-press':
       return awayFromEnd

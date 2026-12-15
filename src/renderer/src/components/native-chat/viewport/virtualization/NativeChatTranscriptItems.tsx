@@ -52,7 +52,12 @@ export function NativeChatTranscriptItems({
   // A streamed text revision draws the same rows, so its keys are its base's.
   const keySlots = stageBesideStreamedText(slots)
   const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
-  const replyReveals = useNativeChatReplyReveals(transcriptKey, rowKeys, loadedMessageIds)
+  const replyReveals = useNativeChatReplyReveals(
+    transcriptKey,
+    rowKeys,
+    loadedMessageIds,
+    context.heldTextSession
+  )
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),

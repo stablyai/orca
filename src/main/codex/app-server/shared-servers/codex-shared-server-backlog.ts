@@ -31,7 +31,8 @@ export class CodexSharedServerBacklog {
   /** Chats that said they wait, including ones cleaning up after they left the server's set. */
   private readonly waiters = new Set<BacklogLease>()
   private total = 0
-  private paused = false
+  private pausedTotalMs = 0
+  private pausedSince: number | null = null
   private shedding = false
   private grace: ReturnType<typeof setTimeout> | undefined
   private graceFrom = 0
@@ -70,13 +71,19 @@ export class CodexSharedServerBacklog {
     }
   }
 
+  pausedMs(): number {
+    return (
+      this.pausedTotalMs + (this.pausedSince === null ? 0 : performance.now() - this.pausedSince)
+    )
+  }
+
   dispose(): void {
     this.clearGrace()
     this.bytes.clear()
     this.waiters.clear()
     this.witnesses.clear()
     this.total = 0
-    this.paused = false
+    this.setPaused(false, false)
   }
 
   private settle(graceOver: boolean): void {
@@ -87,7 +94,7 @@ export class CodexSharedServerBacklog {
     if (stalled) {
       this.setPaused(true)
     }
-    if (this.total > (this.paused ? half : CODEX_SHARED_SERVER_BACKLOG_BYTES)) {
+    if (this.total > (this.pausedSince !== null ? half : CODEX_SHARED_SERVER_BACKLOG_BYTES)) {
       this.setPaused(true)
       if (this.anyLease(isWaiting, this.leases, this.waiters)) {
         // A grace that saw the backlog shrink starts over, up to a cap: catching up isn't stalling.
@@ -145,14 +152,15 @@ export class CodexSharedServerBacklog {
     return false
   }
 
-  private setPaused(paused: boolean): void {
-    if (this.paused !== paused) {
-      this.paused = paused
-      const reader = this.reader()
-      if (paused) {
-        reader?.pauseReading?.()
-      } else {
-        reader?.resumeReading?.()
+  private setPaused(paused: boolean, notifyReader = true): void {
+    if (paused && this.pausedSince === null) {
+      this.pausedSince = performance.now()
+      this.reader()?.pauseReading?.()
+    } else if (!paused && this.pausedSince !== null) {
+      this.pausedTotalMs = this.pausedMs()
+      this.pausedSince = null
+      if (notifyReader) {
+        this.reader()?.resumeReading?.()
       }
     }
   }

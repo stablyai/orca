@@ -3,7 +3,10 @@ import { BrowserError } from '../../browser-error'
 import { classifyErrorCode } from './agent-browser-command-errors'
 import { parseAgentBrowserJsonOutput } from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
-import type { AgentBrowserExecOptions } from './agent-browser-exec-options'
+import {
+  AGENT_BROWSER_EXEC_TIMEOUT_MS,
+  type AgentBrowserExecOptions
+} from './agent-browser-exec-options'
 
 export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeElementCalls {
   protected abstract destroySession(
@@ -24,7 +27,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
         this.agentBrowserBin,
         args,
         {
-          timeout: execOptions?.timeoutMs ?? EXEC_TIMEOUT_MS,
+          timeout: execOptions?.timeoutMs ?? AGENT_BROWSER_EXEC_TIMEOUT_MS,
           maxBuffer: 50 * 1024 * 1024,
           // Hide Windows helper consoles so they cannot take keyboard focus.
           windowsHide: true,
@@ -113,9 +116,6 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
     })
   }
 }
-
-// Exceed agent-browser's internal navigation (30s) and default wait (25s) timeouts.
-export const EXEC_TIMEOUT_MS = 90_000
 
 export const CONSECUTIVE_TIMEOUT_LIMIT = 3
 

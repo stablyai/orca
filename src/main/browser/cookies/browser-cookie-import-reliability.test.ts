@@ -6,8 +6,9 @@ import {
   writeImportedCookies,
   type SourceCookieToWrite
 } from './browser-cookie-import-write'
-import { decodeCookieValueBytes } from './chromium/scan-source-rows'
-import type { CookieClearIdentity } from './storage/cookie-store-contracts'
+import { scanChromiumCookieRows, type ChromiumRowScanContext } from './chromium/scan-source-rows'
+import { decodeCookieValueBytes } from './sources/browser-cookie-decryption'
+import type { CdpCookieSlot, CookieClearIdentity } from './storage/cookie-store-contracts'
 
 function makeCookie(
   name: string,
@@ -124,5 +125,220 @@ describe('cookie import reliability invariants', () => {
         { log: () => {} }
       )
     ).rejects.toBeInstanceOf(CookieSessionFatalError)
+  })
+
+  it('removes only older same-name cookies sent before an import and leaves every other cookie alone', async () => {
+    const top = { topLevelSite: 'https://top.example', hasCrossSiteAncestor: true }
+    const slot = (
+      c: Pick<CdpCookie, 'name' | 'domain' | 'path' | 'partitionKey' | 'partitionKeyOpaque'>
+    ): string =>
+      JSON.stringify([
+        c.name,
+        c.domain,
+        c.path,
+        c.partitionKey ?? null,
+        c.partitionKeyOpaque ?? null
+      ])
+    const jar = new Map<string, CdpCookie>()
+    // Chromium stores a dotted single-label domain host-only and percent-encodes paths.
+    const put = (cookie: CdpCookie): void => {
+      const stored = {
+        ...cookie,
+        domain: cookie.domain === '.localhost' ? 'localhost' : cookie.domain,
+        path: cookie.path?.replaceAll(' ', '%20')
+      }
+      jar.set(slot(stored), stored)
+    }
+    const seed = (name: string, domain: string, path = '/', extra: Partial<CdpCookie> = {}): void =>
+      put({ name, value: 'old', domain, path, session: true, ...extra })
+    seed('SID', 'app.example.com') // host-only sibling: sent first on app.example.com
+    seed('SID', 'deep.sub.example.com') // multi-label subdomain host-only sibling
+    seed('SID', '.example.com', '/account') // deeper path: sent first on /account
+    seed('SID', '.example.com', '/', { partitionKey: top }) // another partition
+    seed('SID', 'app.example.com', '/', { partitionKeyOpaque: false }) // nonce partition
+    seed('SID', 'example.org') // another site
+    seed('theme', 'app.example.com') // another name
+    seed('pref', 'app.example.com', '/a') // a path the import never reaches
+    seed('token', 'app.example.com', '/') // shallower: sent after the deeper import
+    seed('session', 'api.example.com') // host-only on a host the import never reaches
+    seed('rejected', 'app.example.com') // its import write fails, so it must survive
+    seed('v20sid', '.example.com') // source row couldn't decrypt, so the live login must survive
+
+    const phase = await writeImportedCookies(
+      {
+        // The batch drops the rejected row silently, as Network.setCookies does.
+        writeCookieIdentities: async (identities) =>
+          identities.filter((id) => id.name !== 'rejected').forEach((id) => put(toCdpCookie(id))),
+        writeCookieIdentity: async (identity) => {
+          if (identity.name === 'rejected') {
+            throw new Error('Could not import cookie rejected')
+          }
+          put(toCdpCookie(identity))
+        },
+        readAllCdpCookies: async () => [...jar.values()],
+        deleteCdpCookie: async (target: CdpCookieSlot) => void jar.delete(slot(target))
+      },
+      [
+        makeCookie('SID', { value: 'fresh' }),
+        makeCookie('pref', { domain: 'app.example.com', path: '/b', value: 'fresh' }),
+        makeCookie('token', { domain: 'app.example.com', path: '/admin', value: 'fresh' }),
+        makeCookie('session', { domain: 'www.example.com', value: 'fresh' }),
+        makeCookie('lsid', { domain: '.localhost', secure: false, value: 'fresh' }),
+        makeCookie('enc', { domain: 'app.example.com', value: 'root' }),
+        makeCookie('enc', { domain: 'app.example.com', path: '/a b', value: 'deep' }),
+        makeCookie('rejected', { domain: '.example.com', value: 'fresh' }),
+        makeCookie('v20sid', { domain: 'app.example.com', value: 'fresh' })
+      ],
+      {
+        log: () => {},
+        protectedSlots: [
+          {
+            name: 'v20sid',
+            domain: '.example.com',
+            path: '/',
+            partition: { status: 'unpartitioned' }
+          }
+        ]
+      }
+    )
+
+    expect(phase.importedCount).toBe(8)
+    expect(
+      [...jar.values()]
+        .map(
+          (c) =>
+            `${c.name}=${c.value}@${c.domain}${c.path}${c.partitionKey ? ' (top)' : c.partitionKeyOpaque !== undefined ? ' (nonce)' : ''}`
+        )
+        .sort()
+    ).toEqual([
+      'SID=fresh@.example.com/',
+      'SID=old@.example.com/ (top)',
+      'SID=old@app.example.com/ (nonce)',
+      'SID=old@example.org/',
+      'enc=deep@app.example.com/a%20b',
+      'enc=root@app.example.com/',
+      'lsid=fresh@localhost/',
+      'pref=fresh@app.example.com/b',
+      'pref=old@app.example.com/a',
+      'rejected=old@app.example.com/',
+      'session=fresh@www.example.com/',
+      'session=old@api.example.com/',
+      'theme=old@app.example.com/',
+      'token=fresh@app.example.com/admin',
+      'token=old@app.example.com/',
+      'v20sid=fresh@app.example.com/',
+      'v20sid=old@.example.com/'
+    ])
+  })
+
+  it('protects live undecryptable Chromium rows from shadow deletion and ignores expired ones', () => {
+    const expiredChrome = 11644473601000000n // 1970-01-01T00:00:01Z
+    const base = {
+      host_key: '.example.com',
+      name: 'SID',
+      path: '/',
+      value: '',
+      encrypted_value: new Uint8Array(Buffer.from('v20opaque-bytes')),
+      expires_utc: 0n,
+      is_secure: 1n,
+      is_httponly: 1n,
+      samesite: -1n
+    }
+    const rows = [
+      base,
+      { ...base, path: '/expired', expires_utc: expiredChrome },
+      { ...base, host_key: 'app.example.com', value: 'plain', encrypted_value: new Uint8Array() }
+    ]
+    const unpartitioned = { status: 'unpartitioned' as const }
+    const context: ChromiumRowScanContext = {
+      browser: { label: 'Chrome' },
+      options: {},
+      sourceRows: rows,
+      plannedSourceRows: new Set(rows),
+      partitionBySourceRow: new Map(rows.map((row) => [row, unpartitioned])),
+      sourceKey: null,
+      sourceSchemaVersion: 24,
+      skipped: 0,
+      decryptFailed: 0,
+      appBoundFailed: 0,
+      keyringUnavailableFailed: 0,
+      integritySkipped: 0,
+      nonTransplantableSkipped: 0,
+      partitionSkipped: 0,
+      googleCookiesSkipped: 0,
+      decryptedCookies: [],
+      protectedSlots: [],
+      sourceDomainValidity: new Map<string, boolean>()
+    }
+
+    expect(scanChromiumCookieRows(context)).toBeNull()
+    expect(context.protectedSlots).toEqual([
+      { name: 'SID', domain: '.example.com', path: '/', partition: unpartitioned }
+    ])
+  })
+
+  it('counts slot collisions as skipped and falls back to earlier rows when the last one is rejected', async () => {
+    const written = new Map<string, CookieClearIdentity>()
+    const put = (identity: CookieClearIdentity): void => {
+      if (identity.value === 'rejected') {
+        return
+      }
+      written.set(`${identity.name}@${identity.domain}${identity.path}`, identity)
+    }
+    const phase = await writeImportedCookies(
+      {
+        writeCookieIdentities: async (identities) => identities.forEach(put),
+        readAllCdpCookies: async () => [...written.values()].map(toCdpCookie),
+        writeCookieIdentity: async (identity) => {
+          if (identity.value === 'rejected') {
+            throw new Error('rejected by store')
+          }
+          put(identity)
+        },
+        deleteCdpCookie: async () => {}
+      },
+      [
+        makeCookie('session', { domain: 'localhost', value: 'port-3000' }),
+        makeCookie('session', { domain: 'localhost', value: 'port-5173' }),
+        makeCookie('fallback', { domain: 'localhost', value: 'first' }),
+        makeCookie('fallback', { domain: 'localhost', value: 'second' }),
+        makeCookie('fallback', { domain: 'localhost', value: 'rejected' })
+      ],
+      { log: () => {} }
+    )
+    expect(phase.importedCount).toBe(2)
+    expect(phase.writeRejected).toBe(1)
+    expect(phase.slotCollisions).toBe(2)
+    expect([...written.values()].map((identity) => `${identity.name}=${identity.value}`)).toEqual([
+      'session=port-5173',
+      'fallback=second'
+    ])
+
+    // Happy-path batch with no unconfirmed writes still removes shadowing siblings via the verified snapshot.
+    const deleted: CdpCookieSlot[] = []
+    const happyJar = new Map<string, CdpCookie>([
+      [
+        'SID@app.example.com/',
+        { name: 'SID', value: 'stale', domain: 'app.example.com', path: '/' }
+      ]
+    ])
+    const happy = await writeImportedCookies(
+      {
+        writeCookieIdentities: async (identities) =>
+          identities.forEach((id) =>
+            happyJar.set(`${id.name}@${id.domain}${id.path}`, toCdpCookie(id))
+          ),
+        readAllCdpCookies: async () => [...happyJar.values()],
+        writeCookieIdentity: async () => {},
+        deleteCdpCookie: async (slot) => {
+          deleted.push(slot)
+          happyJar.delete(`${slot.name}@${slot.domain}${slot.path}`)
+        }
+      },
+      [makeCookie('SID', { domain: '.example.com', value: 'fresh' })],
+      { log: () => {} }
+    )
+    expect(happy.importedCount).toBe(1)
+    expect(deleted).toEqual([{ name: 'SID', domain: 'app.example.com', path: '/' }])
   })
 })

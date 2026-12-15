@@ -83,12 +83,16 @@ export function claudeBypassUnknown(session: ClaudeBypassFacts): boolean {
   )
 }
 
-/** Where Claude refuses Full access, Approve for me, or Ask where its settings turn that off too.
- *  Any other mode is asked for as chosen, so Claude's refusal of it fails the send. */
+/** Where Claude refuses Full access, Approve for me, or Ask where its settings turn that off too;
+ *  Approve for me itself falls back to Ask where settings turn it off. Any other mode is asked
+ *  for as chosen, so Claude's refusal of it fails the send. */
 export function claudeAllowedPermissionMode(
   session: ClaudeBypassFacts,
   mode: PermissionMode
 ): PermissionMode {
+  if (mode === 'auto' && session.autoDisabled === true) {
+    return 'default'
+  }
   if (mode !== 'bypassPermissions' || !claudeBypassRefused(session)) {
     return mode
   }
@@ -111,29 +115,30 @@ export function claudeAutoRetryDue(session: ClaudeBypassFacts, now = Date.now())
   }
 }
 
-type ClaudeModeFacts = Pick<ClaudeSession, 'appliedInputOptions' | 'reportedOptions'> &
-  Partial<Pick<ClaudeSession, 'orderedPermissionMode'>>
+type ClaudeModeFacts = Partial<
+  Pick<ClaudeSession, 'appliedInputOptions' | 'reportedOptions' | 'orderedPermissionMode'>
+>
 
 /** Plan as chosen or as Claude runs it, in wire order where known. */
 export function claudeInPlan(session: ClaudeModeFacts): boolean {
   const running = session.orderedPermissionMode
     ? session.orderedPermissionMode()
-    : session.reportedOptions.reportedPermissionMode
-  return session.appliedInputOptions.get('interactionMode') === 'plan' || running === 'plan'
+    : session.reportedOptions?.reportedPermissionMode
+  return session.appliedInputOptions?.get('interactionMode') === 'plan' || running === 'plan'
 }
 
 /** Claude hasn't said which mode it runs yet (no init or mode report read). */
 export function claudeModeUnreported(session: ClaudeModeFacts): boolean {
   const running = session.orderedPermissionMode
     ? session.orderedPermissionMode()
-    : session.reportedOptions.reportedPermissionMode
+    : session.reportedOptions?.reportedPermissionMode
   return running == null
 }
 
-function claudeRunsAsk(session: ClaudeModeFacts): boolean {
+export function claudeRunsAsk(session: ClaudeModeFacts): boolean {
   const running = session.orderedPermissionMode
     ? session.orderedPermissionMode()
-    : session.reportedOptions.reportedPermissionMode
+    : session.reportedOptions?.reportedPermissionMode
   return running === 'default' || running === 'ask'
 }
 
@@ -146,7 +151,7 @@ export function claudeOwesFullAccessFallback(
   if (session.launchIntent?.permissionMode !== 'bypassPermissions' || claudeInPlan(session)) {
     return false
   }
-  const build = session.appliedInputOptions.get('buildPermissionMode')
+  const build = session.appliedInputOptions?.get('buildPermissionMode')
   if (!claudeBypassRefused(session)) {
     return claudeBypassUnknown(session) && build === undefined
   }

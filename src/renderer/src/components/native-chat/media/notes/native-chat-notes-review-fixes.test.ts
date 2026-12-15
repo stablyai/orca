@@ -2,7 +2,8 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
-import { nativeChatNotesImageName } from './native-chat-media-notes'
+import { nativeChatNotesImageName, nativeChatUniqueNotesImageName } from './native-chat-media-notes'
+import { sanitizeAgentSessionAttachmentName } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   nativeChatAnnotateReason,
   nativeChatNotesCloseBlockedText
@@ -25,7 +26,27 @@ it('names a copy of a marked copy by generation, never -notes-notes', () => {
   expect(nativeChatNotesImageName('dashboard.png', undefined)).toBe('dashboard-notes.png')
   expect(nativeChatNotesImageName('dashboard-notes.png', undefined)).toBe('dashboard-notes-2.png')
   expect(nativeChatNotesImageName('dashboard-notes-2.png', undefined)).toBe('dashboard-notes-3.png')
-  expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-1_50s-notes.png')
+  // A frame's time reads as the notes text writes it: 1:20 would read as a minute and twenty.
+  expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-0_01s-notes.png')
+  expect(nativeChatNotesImageName('clip.mov', 1.5, 1)).toBe('clip-0_01.5s-notes.png')
+  expect(nativeChatNotesImageName('clip.mov', 80.25, 2)).toBe('clip-1_20.25s-notes.png')
+})
+
+it('a long video name keeps each frame’s time and repeat number through the store’s name limit', () => {
+  const name = `${'a'.repeat(200)}.mp4`
+  const first = nativeChatNotesImageName(name, 1)
+  const second = nativeChatNotesImageName(name, 2)
+  const again = nativeChatUniqueNotesImageName(first, new Set([first]))
+  const stored = [first, second, again].map(sanitizeAgentSessionAttachmentName)
+  // The store keeps each name as given, so every frame's section names its own file.
+  expect(stored).toEqual([first, second, again])
+  expect(new Set(stored).size).toBe(3)
+  expect(first.endsWith('-0_01s-notes.png')).toBe(true)
+  expect(again.endsWith('-0_01s-notes-2.png')).toBe(true)
+  // Cut on whole characters: a name of wide characters stays valid text.
+  const wide = nativeChatNotesImageName(`${'é'.repeat(150)}.mov`, 3)
+  expect(sanitizeAgentSessionAttachmentName(wide)).toBe(wide)
+  expect(wide.endsWith('-0_03s-notes.png')).toBe(true)
 })
 
 it('says why notes wait, by what the message box is doing', () => {

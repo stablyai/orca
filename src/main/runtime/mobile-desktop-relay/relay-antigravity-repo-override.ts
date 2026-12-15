@@ -115,6 +115,7 @@ async function probeRepoShow(
     args.hosts.call(args.host, 'repo.show', params, {
       timeoutMs,
       signal,
+      ...(args.audience ? { audience: args.audience } : {}),
       ...(expected ? { expected } : {})
     }),
     signal,

@@ -16,6 +16,7 @@ export type RolloutTarget = { agent: AiVaultAgent; filePath: string }
 export type CodexRolloutDeleteKeptCounts = {
   invalidStem: number
   openInCodex: number
+  noWriterLocks: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
   archiveRestoredDuringScan: number
@@ -34,6 +35,7 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
   return {
     invalidStem: 0,
     openInCodex: 0,
+    noWriterLocks: 0,
     forkIndexIncomplete: 0,
     emptyPlainWithCompressedSibling: 0,
     archiveRestoredDuringScan: 0,

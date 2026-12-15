@@ -353,6 +353,7 @@ it('a Pi run steered into a turn waits for it, and fails when that turn fails', 
     settled: () => {},
     accepting: (id, opener) => joined!.accepting(id, opener),
     idle: () => {},
+    showsIdleRow: () => true,
     failed: (error) => {
       throw error
     }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -9,10 +9,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  callAntigravityAccounts,
-  selectAntigravityAccount
-} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
@@ -33,11 +31,6 @@ import { providerChatAccountControl, type ChatAccountAction } from './ProviderAc
 
 // Chats run on the host itself, never in a WSL distro.
 const HOST: AntigravityAccountTarget = { runtime: 'host' }
-
-/** The account a chat's next message runs on: the selection, which launches put back. */
-function chatAccountId(state: AntigravityAccountState): string | null {
-  return state.selectedAccountId ?? state.activeAccountId
-}
 
 /** Selects `accountId` for a chat once it may still move: the new rows, null when it may not, or
  *  undefined when the select failed (its toast says why). */
@@ -92,45 +85,25 @@ export function AntigravityChatSwitcherMenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [owner] = useState(chatAction.target)
-  const [state, setState] = useState<AntigravityAccountState | null>(null)
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
-  const mounted = useRef(true)
   const focusHandoff = useStatusBarMenuFocusHandoff()
-
-  const load = useCallback(async (): Promise<void> => {
-    try {
-      const next = await callAntigravityAccounts(owner, HOST, 'List')
-      if (mounted.current) {
-        setState(next)
-      }
-    } catch (error) {
-      console.error('Failed to load Antigravity accounts for the chat:', error)
-    }
-  }, [owner])
-
-  useEffect(() => {
-    mounted.current = true
-    void load()
-    return () => {
-      mounted.current = false
-    }
-  }, [load])
+  const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
+    useAgyAccountList(owner, HOST, { follow: true })
 
   const select = async (accountId: string): Promise<void> => {
     if (switching) {
       return
     }
     setSwitching(true)
+    const startedAt = captureSequence()
     const next = await selectChatAccount(owner, chatAction, state, accountId, t)
-    if (mounted.current) {
-      if (next) {
-        setState(next)
-      }
-      setSwitching(false)
+    if (next) {
+      apply(next, startedAt)
     }
+    setSwitching(false)
     if (next === undefined) {
-      void load()
+      void refresh({ fresh: true, quiet: true })
     }
   }
 
@@ -145,7 +118,7 @@ export function AntigravityChatSwitcherMenu({
   if (!control || control.add) {
     return control?.button ?? null
   }
-  const current = state ? chatAccountId(state) : null
+  const current = selectedAccountId ?? activeAccountId
   return (
     <DropdownMenu
       open={open}
@@ -154,7 +127,7 @@ export function AntigravityChatSwitcherMenu({
         if (next) {
           focusHandoff.reset()
           // Another surface may have switched or saved an account since this chat last looked.
-          void load()
+          void refresh({ fresh: true, quiet: true })
         }
       }}
       modal={false}

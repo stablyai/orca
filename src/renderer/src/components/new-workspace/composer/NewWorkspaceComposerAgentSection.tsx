@@ -1,4 +1,7 @@
 import React from 'react'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { ChevronDown, Settings2 } from 'lucide-react'
 import type AgentCombobox from '@/components/agent/AgentCombobox'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
@@ -15,7 +18,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
-  | 'agentRows'
+  | 'detectedAgentIds'
+  | 'disabledTuiAgents'
   | 'onOpenAgentSettings'
   | 'createDisabled'
   | 'onCreate'
@@ -23,7 +27,6 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onToggleAdvanced'
 > & {
   setupFailed?: boolean
-  visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
   defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
   handleSetDefaultAgent: (
     next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]
@@ -33,6 +36,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
 export function NewWorkspaceComposerAgentSection({
   quickAgent,
   agentSurfaceRows,
+  detectedAgentIds,
+  disabledTuiAgents,
   agentPickerDraft,
   agentSetupDisabled,
   onQuickAgentChange,
@@ -46,6 +51,27 @@ export function NewWorkspaceComposerAgentSection({
   handleSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const pendingAgents = React.useMemo(
+    () =>
+      listedAgentIds({
+        detected: detectedAgentIds,
+        disabled: disabledTuiAgents,
+        kept: quickAgent
+      }),
+    [detectedAgentIds, disabledTuiAgents, quickAgent]
+  )
+  const pending = agentSurfaceRows?.model.state === 'loading' && pendingAgents.length > 0
+  const getPendingEntries = React.useCallback(
+    () =>
+      agentPickerEntriesFromRows(
+        pendingAgents.map((agent) => ({ kind: 'terminal', agent })),
+        pendingAgents,
+        () => ({ terminal: {}, structured: {} }),
+        getAgentLabel,
+        defaultTuiAgent
+      ),
+    [pendingAgents, defaultTuiAgent]
+  )
   return (
     <>
       <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-agent">
@@ -80,6 +106,7 @@ export function NewWorkspaceComposerAgentSection({
           agent={quickAgent}
           value={agentPickerDraft}
           cli={agentSurfaceRows?.selection.cli === true}
+          getPendingEntries={pending ? getPendingEntries : undefined}
           setupDisabled={agentSetupDisabled}
           onTriggerEnter={createDisabled ? undefined : onCreate}
           emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}

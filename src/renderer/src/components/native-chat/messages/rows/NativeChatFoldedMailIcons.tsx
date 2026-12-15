@@ -1,3 +1,4 @@
+import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
@@ -141,17 +142,9 @@ export function FoldedMailSenderGlyph({
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target)
   const view = useAgentMessageSenderView(sender, worktreeId, target)
-  if (bot) {
-    return <BotAvatar bot={bot} className={botTileClassName} />
-  }
-  if (sender.bot) {
-    return (
-      <CarriedBotAvatar
-        name={sender.name ?? ''}
-        avatar={sender.botAvatar ?? null}
-        className={botTileClassName}
-      />
-    )
+  const mark = senderBotAvatar(sender, bot, botTileClassName)
+  if (mark) {
+    return mark
   }
   if (!view.agentType && isSelfNamedScriptSender(sender)) {
     const iconSize = Math.max(10, size - 4)
@@ -165,4 +158,16 @@ export function FoldedMailSenderGlyph({
     )
   }
   return <AgentTypeIcon agentType={view.agentType} size={size} />
+}
+
+export function senderBotAvatar(
+  sender: AgentMessageSender | undefined,
+  bot: ReturnType<typeof useAgentMessageSenderBot>,
+  className: string
+) {
+  return senderBotMark(
+    sender,
+    bot ? <BotAvatar bot={bot} className={className} /> : null,
+    (identity) => <CarriedBotAvatar {...identity} className={className} />
+  )
 }

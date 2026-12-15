@@ -14,6 +14,7 @@ import {
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   ProviderRateLimits,
   RateLimitState,
@@ -23,6 +24,7 @@ import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-con
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isOwnerReturnToLocal,
   resolveOwnerUsageRateLimits,
@@ -42,7 +44,8 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const EXPANDED_REMOTE_PROVIDERS = new Set<ExplicitUsageRefreshProvider>([
   'claude',
   'codex',
-  'antigravity'
+  'antigravity',
+  'kimi'
 ])
 
 async function requestRemoteAccountsRefresh(
@@ -116,12 +119,15 @@ export type OwnerUsageRateLimits = {
     | null
 }
 
-/** Read provider usage from the focused workspace’s account owner, including that host’s own remote snapshot. */
-export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLimits {
+/** Read provider usage from the focused workspace’s account owner (or a picked machine's), including that host’s own remote snapshot. */
+export function useOwnerUsageRateLimits(
+  local: RateLimitState,
+  overrideHostId: ExecutionHostId | null = null
+): OwnerUsageRateLimits {
   // Why: route by the focused workspace's owner, never by the Active Server setting.
-  const owner = useActiveAccountOwner(LOCAL_TARGET)
+  const owner = useActiveAccountOwner(LOCAL_TARGET, overrideHostId)
   const visibleHostLabel = useAppStore((s) => {
-    const host = visibleAccountHostId(s)
+    const host = overrideHostId ?? visibleAccountHostId(s)
     return host ? selectExecutionHostDisplayLabel(s, host) : null
   })
   const previousOwner = useRef(owner)
@@ -155,8 +161,10 @@ export function useAccountOwnerUsage(
   const wslDistro = owner?.wslHostDistro ?? null
   const unavailable = owner === null
   const ownerId = owner && !wslDistro ? runtimeTargetEnvironmentId(owner.target) : null
-  const ownerName = useAppStore(
-    (s) => s.runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null
+  const ownerName = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) =>
+      runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null
   )
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -246,14 +254,14 @@ export function useAccountOwnerUsage(
     [local, ownerState, t]
   )
   const authFailureAccount = rateLimits.codex?.usageMetadata?.authFailureAccount
-  const localActiveCodexId = useAppStore((s) => {
-    if (ownerId || !authFailureAccount || !s.settings) {
+  const localActiveCodexId = useAppStoreKey('settings', (settings) => {
+    if (ownerId || !authFailureAccount || !settings) {
       return null
     }
     return getCodexStatusActiveId(
       {
-        activeAccountId: s.settings.activeCodexManagedAccountId ?? null,
-        activeAccountIdsByRuntime: s.settings.activeCodexManagedAccountIdsByRuntime
+        activeAccountId: settings.activeCodexManagedAccountId ?? null,
+        activeAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
       },
       authFailureAccount
     )

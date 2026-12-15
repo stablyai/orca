@@ -6,6 +6,7 @@ import {
   classifyChromiumProfileExtensions,
   isSafeRelativeSubpath
 } from './browser-extensions-discovery'
+import { formatBatchPromptName } from './browser-extensions-import'
 
 const tempDirs: string[] = []
 
@@ -163,5 +164,51 @@ describe('classifyChromiumProfileExtensions', () => {
     expect(isSafeRelativeSubpath(root, join(tmpdir(), 'outside'))).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext\0/1.0')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext/1.0_0')).toBe(join(root, 'ext', '1.0_0'))
+  })
+
+  it('resolves localized extension names from UTF-8 BOM-prefixed messages.json', async () => {
+    const profileDir = await mkdtemp(join(tmpdir(), 'orca-ext-import-bom-'))
+    tempDirs.push(profileDir)
+
+    const bomExtId = 'abcdefghijklmnopabcdefghijklmnop'
+    const localeDir = join(profileDir, 'Extensions', bomExtId, '2.0_0', '_locales', 'en')
+    await mkdir(localeDir, { recursive: true })
+    await writeFile(
+      join(localeDir, 'messages.json'),
+      `\uFEFF${JSON.stringify({ extName: { message: 'BOM Localized Extension' } })}`
+    )
+    const classified = await classifyChromiumProfileExtensions(
+      {
+        [bomExtId]: {
+          disable_reasons: [],
+          location: 1,
+          from_webstore: true,
+          path: `${bomExtId}/2.0_0`,
+          manifest: {
+            name: '__MSG_extName__',
+            default_locale: 'en',
+            manifest_version: 3,
+            update_url: 'https://clients2.google.com/service/update2/crx'
+          }
+        }
+      },
+      profileDir
+    )
+    expect(classified).toEqual([
+      { kind: 'installable', id: bomExtId, name: 'BOM Localized Extension' }
+    ])
+  })
+})
+
+describe('formatBatchPromptName', () => {
+  it('keeps English output byte-identical, localizes supported locales, and guards invalid tags', () => {
+    expect(formatBatchPromptName([], 'en')).toBe('')
+    expect(formatBatchPromptName(['One'], 'en')).toBe('One')
+    expect(formatBatchPromptName(['One', 'Two'], 'en')).toBe('One and Two')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'en')).toBe('One, Two, and Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'zh-Hant')).toBe('One、Two和Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'x-pseudo')).toBe('One, Two, and Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'plugin_bad')).toBe('One, Two, and Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], '')).toBe('One, Two, and Three')
   })
 })

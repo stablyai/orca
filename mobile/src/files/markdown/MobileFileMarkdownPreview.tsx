@@ -2,6 +2,7 @@ import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { ScrollView } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
@@ -10,6 +11,7 @@ import {
 } from '../preview/MobileFilePreviewSourceText'
 import type { MobilePreviewMode } from '../preview/documents/MobilePreviewSourceTabs'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
+import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
@@ -19,6 +21,7 @@ type Props = {
   truncated: boolean
   byteLength: number
   client?: MobileFilePreviewRpcSender | null
+  connected: boolean
   worktreeId?: string
   initialLine?: number
   onOpenFile?: (pathText: string) => void
@@ -32,12 +35,20 @@ export function MobileFileMarkdownPreview({
   byteLength,
   initialLine,
   client,
+  connected,
   worktreeId,
   onOpenFile
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
+  const insets = useSafeAreaInsets()
   return mode === 'preview' ? (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.markdownContent}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={[
+        styles.markdownContent,
+        { paddingBottom: insets.bottom + spacing.xl }
+      ]}
+    >
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}
       <MobileMarkdown
         content={content}
@@ -56,6 +67,7 @@ export function MobileFileMarkdownPreview({
                   <MobileMarkdownPreviewImage
                     key={`${worktreeId}:${relativePath}:${href}`}
                     client={client ?? null}
+                    connected={connected}
                     worktreeId={worktreeId}
                     documentPath={relativePath}
                     href={href}

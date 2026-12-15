@@ -44,7 +44,8 @@ export function buildObservedSetupCommand(
     `printf '\\n${setupCompletionMarkerPrefix(completionToken)}%s\\n' "$status"`,
     'exit "$status"'
   ].join('; ')
-  return { command: `bash -lc ${quotePosixShell(script)}` }
+  // Why not `-l`: /etc/profile reorders or resets PATH, so setup would find other tools than the terminal does.
+  return { command: `bash -c ${quotePosixShell(script)}` }
 }
 
 export function createSetupCompletionScanner(

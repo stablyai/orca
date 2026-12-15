@@ -56,4 +56,42 @@ describe('readWslDistroRegistrationsShared', () => {
     await shared()
     expect(read).toHaveBeenCalledTimes(2)
   })
+
+  it('keeps a failed read 15 s for retryFailed callers, then reads again; fresh reads at once', async () => {
+    const { readWslDistroRegistrationsShared } = await load()
+    let now = 0
+    const read = vi
+      .fn<() => Promise<WslDistroRegistration[] | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(registered('Ubuntu'))
+    const cards = () =>
+      readWslDistroRegistrationsShared(() => now, read, 60_000, { retryFailed: true })
+    expect(await cards()).toBeNull()
+    now = 5_000
+    expect(await cards()).toBeNull()
+    now = 14_999
+    expect(await cards()).toBeNull()
+    // WSL missing must not mean a reg.exe per focus.
+    expect(read).toHaveBeenCalledTimes(1)
+    now = 15_000
+    expect(await cards()).toEqual(registered('Ubuntu'))
+    expect(read).toHaveBeenCalledTimes(2)
+    // A good read serves the cards for their whole minute.
+    now = 70_000
+    expect(await cards()).toEqual(registered('Ubuntu'))
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads at once for fresh, even right after a failure', async () => {
+    const { readWslDistroRegistrationsShared } = await load()
+    const read = vi
+      .fn<() => Promise<WslDistroRegistration[] | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(registered('Ubuntu'))
+    expect(await readWslDistroRegistrationsShared(() => 0, read)).toBeNull()
+    expect(await readWslDistroRegistrationsShared(() => 1, read, 0, { retryFailed: true })).toEqual(
+      registered('Ubuntu')
+    )
+    expect(read).toHaveBeenCalledTimes(2)
+  })
 })

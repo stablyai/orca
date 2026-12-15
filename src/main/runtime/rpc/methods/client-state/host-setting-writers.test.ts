@@ -39,6 +39,7 @@ afterEach(async () => {
 })
 
 const before = {
+  terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
@@ -46,6 +47,7 @@ const before = {
   orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
+  terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,

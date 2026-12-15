@@ -1,4 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import '@/assets/rich-markdown-link-bubble.css'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'

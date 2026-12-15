@@ -18,6 +18,8 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import { readFailedMcpServer } from './agent-session-mcp-server-failure'
+import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
 import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
 import {
   readAgentSessionRefusalReference,
@@ -35,6 +37,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   /** A start that did not land, with no one to blame: Orca's fault, a failed spawn, a close. */
   'startFailed',
   'notSignedIn',
+  /** agy couldn't reach Google to refresh or validate its saved OAuth login. */
+  'antigravityAuthUnreachable',
   /** The agent's CLI is not installed where the chat runs: its spawn found no such file. */
   'cliMissing',
   'historyTooLarge',
@@ -111,6 +115,9 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'sessionNotRestored',
   'sessionRestoredWithHistory',
   'sessionBackendChanged',
+  /** Orca replaced a saved session that may hold an outdated MCP server setup, without trying to
+   *  reopen it; a fresh one with the chat's earlier messages continues it. */
+  'sessionReplacedForMcpServers',
   /** A queued or sent message could not switch the chat to its picked agent. */
   'agentSwitchFailed'
 ] as const
@@ -120,28 +127,7 @@ export function isAgentSessionFailureKind(value: unknown): value is AgentSession
   return typeof value === 'string' && AGENT_SESSION_FAILURE_KINDS.some((kind) => kind === value)
 }
 
-/** Kinds only a status row reports: none is ever why a message was not sent. */
-const STATUS_ROW_ONLY_FAILURE_KINDS = [
-  'providerUnavailable',
-  'providerSafetyStopped',
-  'providerResponseFailed',
-  'permissionCheckUnavailable',
-  'compactionFailed',
-  'compactionUnconfirmed',
-  'cancelUnconfirmed',
-  'stopRefused',
-  'stopFailed',
-  'backgroundTaskNotStopped',
-  'answerUnconfirmed',
-  'providerRetrying',
-  'usageLimitReached',
-  'previousExitUnverifiable',
-  'sessionNotRestored',
-  'sessionRestoredWithHistory',
-  'sessionBackendChanged'
-] as const satisfies readonly AgentSessionFailureKind[]
-
-/** Why a message was not sent. A new failure kind is one of these until listed above. */
+/** Why a message was not sent. A new failure kind is one of these until listed as status-row only. */
 export type SubmissionRejectionKind = Exclude<
   AgentSessionFailureKind,
   (typeof STATUS_ROW_ONLY_FAILURE_KINDS)[number]
@@ -210,6 +196,8 @@ export type AgentSessionFailureFact = {
   backgroundStop?: AgentSessionBackgroundStop
   /** On `startFailed`: the provider request that got no answer before Orca's deadline. */
   requestTimeout?: AgentSessionRequestTimeout
+  /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
+  failedMcpServer?: string
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
@@ -259,6 +247,9 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {}),
+    ...(kind === 'startFailed' && extra.failedMcpServer
+      ? { failedMcpServer: extra.failedMcpServer }
+      : {}),
     ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
       ? { agentUpdate: extra.agentUpdate }
       : {}),
@@ -334,6 +325,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       ? { backgroundStop: value.backgroundStop }
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
+    failedMcpServer: readFailedMcpServer(value.failedMcpServer),
     ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
     ...(agentSwitch ? { agentSwitch } : {})
   })

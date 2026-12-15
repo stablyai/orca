@@ -8,6 +8,7 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { PRSnapshotReply } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import { getWorkspaceCleanupMergeReasons } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -50,12 +51,14 @@ function createRepoWithFeatureWorktree(): {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-linked-pr-')))
   tempDirs.push(root)
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt-feature')
+  const checkoutPath = join(root, 'wt-feature')
   execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8' })
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, ['add', 'README.md'])
   git(repoPath, ['commit', '-m', 'init'])
-  git(repoPath, ['worktree', 'add', '-b', 'feat/linked-pr', worktreePath, 'main'])
+  git(repoPath, ['worktree', 'add', '-b', 'feat/linked-pr', checkoutPath, 'main'])
+  // Why: the scan ids worktrees by Git's checkout spelling (C:/… under Git for Windows), not node:path's.
+  const worktreePath = git(checkoutPath, ['rev-parse', '--show-toplevel'])
   writeFileSync(join(worktreePath, 'feature.txt'), 'work\n')
   git(worktreePath, ['add', 'feature.txt'])
   git(worktreePath, ['commit', '-m', 'feature work'])
@@ -68,7 +71,7 @@ function createRepoWithFeatureWorktree(): {
     addedAt: 0
   }
   const worktree: Worktree = {
-    id: `repo-1::${worktreePath}`,
+    id: composeWorktreeId('repo-1', worktreePath),
     repoId: 'repo-1',
     path: worktreePath,
     head: headOid,
