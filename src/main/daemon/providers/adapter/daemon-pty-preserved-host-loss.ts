@@ -3,6 +3,7 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
+import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
@@ -13,8 +14,10 @@ import {
 } from './daemon-preserved-endpoint-loss'
 
 /**
- * A daemon kept from an older Orca version has no respawn. Why (#38432): when it died, nothing
- * ended its PTYs, so every pane stayed "connected" on a frozen frame and input went nowhere.
+ * Ends lost PTYs as host loss so their panes can cold-restore: every PTY of a daemon kept from an
+ * older Orca (no respawn) that never comes back, and each PTY a respawned replacement does not list.
+ * Why (#38432): when a kept daemon died, nothing ended its PTYs, so every pane stayed "connected"
+ * on a frozen frame and input went nowhere.
  */
 export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery {
   /** Starts re-checking a daemon kept at launch: a stale one is replaced once it drains. */
@@ -44,6 +47,44 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     this.preservedEndpointLossProbeDelaysMs =
       opts.preservedEndpointLossProbeDelaysMs ?? PRESERVED_ENDPOINT_LOSS_PROBE_DELAYS_MS
     this.preservedDaemonExited = opts.preservedDaemonExited ?? preservedDaemonProcessExited
+    if (this.respawnFn) {
+      this.onDaemonIdentityChanged(() => {
+        if (this.sessionsAwaitingDaemonRecovery.size > 0) {
+          void this.reconcileReplacementSessions().catch((error: unknown) =>
+            console.warn('[daemon] Replacement terminal inventory failed:', error)
+          )
+        }
+      })
+    }
+  }
+
+  // A replacement can inherit running PTYs. Only missing panes need a cold restore.
+  private async reconcileReplacementSessions(): Promise<void> {
+    const connection = daemonConnectionOrdinal(this.client)
+    const pending = [...this.sessionsAwaitingDaemonRecovery].map(
+      (id) => [id, this.sessionIncarnations.get(id)] as const
+    )
+    const { sessions } = await this.client.request<ListSessionsResult>('listSessions', undefined)
+    if (
+      this.respawnAdoptionClosed ||
+      !this.client.isConnected() ||
+      daemonConnectionOrdinal(this.client) !== connection
+    ) {
+      return
+    }
+    const alive = new Set(
+      sessions.filter((session) => session.isAlive).map((session) => session.sessionId)
+    )
+    this.endSessionsAsHostLoss(
+      pending
+        .filter(
+          ([id, incarnation]) =>
+            !alive.has(id) &&
+            this.sessionsAwaitingDaemonRecovery.has(id) &&
+            this.sessionIncarnations.get(id) === incarnation
+        )
+        .map(([id]) => id)
+    )
   }
 
   getProviderProcessClient(): DaemonClient | null {
@@ -128,6 +169,10 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
       `[daemon] Terminal host v${this.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
     )
     this.preservedEndpointLossDeclared = true
+    this.endSessionsAsHostLoss(ids)
+  }
+
+  private endSessionsAsHostLoss(ids: string[]): void {
     const exits = ids.map((id) => {
       const incarnationId = this.sessionIncarnations.get(id)
       this.hostLossSessionIds.add(id)
