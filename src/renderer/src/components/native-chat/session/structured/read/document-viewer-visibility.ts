@@ -9,6 +9,21 @@ import {
 // The window's recovered visibility: macOS can latch the document hidden after display sleep, and
 // real input then proves it shown.
 const documentHidden = (): boolean => typeof document !== 'undefined' && !getWindowParkVisible()
+const documentVisible = (): boolean =>
+  typeof document === 'undefined' || document.visibilityState === 'visible'
+
+function subscribeWindowFocusRefresh(refresh: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {}
+  }
+  const onFocus = (): void => {
+    if (documentVisible()) {
+      refresh()
+    }
+  }
+  window.addEventListener('focus', onFocus)
+  return () => window.removeEventListener('focus', onFocus)
+}
 
 function subscribeDocumentShown(shown: () => void): () => void {
   if (typeof document === 'undefined') {
@@ -125,6 +140,19 @@ export function documentLiveTextViewer(
         stopReaders()
       }
     },
+    subscribeRefresh: (refresh) => {
+      const onRefresh = (): void => {
+        if (documentVisible() && (replyText?.shown() ?? true)) {
+          refresh()
+        }
+      }
+      const stopFocus = subscribeWindowFocusRefresh(onRefresh)
+      const stopReaders = replyText?.subscribeRefresh?.(onRefresh) ?? (() => {})
+      return () => {
+        stopFocus()
+        stopReaders()
+      }
+    },
     setShown
   }
 }
@@ -215,6 +243,7 @@ export function withDocumentSavesOnly(
         stopReaders()
         stopSavesOnly()
       }
-    }
+    },
+    ...(readers.subscribeRefresh ? { subscribeRefresh: readers.subscribeRefresh } : {})
   }
 }

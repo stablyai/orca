@@ -78,10 +78,11 @@ it('reveal and subscribe return the saved journal while the provider transcript 
   const unsubscribe = vi.fn()
 
   await expect(reads.revealSession('chat-a')).resolves.toMatchObject({ readable: true })
-  await expect(
+  const closeSubscription = await reads.subscribe(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscribe forwards the input unchanged.
-    reads.subscribe({ sessionId: 'chat-a' } as never, { subscribe: async () => unsubscribe })
-  ).resolves.toBe(unsubscribe)
+    { sessionId: 'chat-a' } as never,
+    { subscribe: async () => unsubscribe }
+  )
   expect(hung).not.toHaveBeenCalled()
   expect(serialize).not.toHaveBeenCalled()
 
@@ -92,6 +93,8 @@ it('reveal and subscribe return the saved journal while the provider transcript 
   // Closing the chat drops the provider's cached stamp.
   observers.forEach((next) => next({ kind: 'detach' }))
   expect(forget).toHaveBeenCalledWith('chat-a')
+  closeSubscription()
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -206,4 +209,169 @@ it('a closed chat frees its permit even while its provider read still hangs', as
     'chat-3',
     'chat-4'
   ])
+})
+
+function makeReadsHarness(sessionIds: readonly string[]) {
+  const reconcile = vi.fn(async (_input: unknown) => {})
+  const sessionsMap = new Map(sessionIds.map((id) => [id, { journal: { name: id } }]))
+  const watchers = new Map<string, Set<(hint: { kind: string }) => void>>()
+  const sessions = Object.assign(sessionsMap, {
+    observeConversationPublications: (id: string, o: { next: (h: { kind: string }) => void }) => {
+      const set = watchers.get(id) ?? new Set()
+      set.add(o.next)
+      watchers.set(id, set)
+      return () => {
+        set.delete(o.next)
+        if (set.size === 0) {
+          watchers.delete(id)
+        }
+      }
+    }
+  })
+  const { logger } = recordingStructuredAgentSessionLogger()
+  const context = {
+    deps: {
+      store: {
+        getConversation: (sessionId: string) => ({
+          sessionId,
+          provider: 'antigravity',
+          location: { workspaceId: 'ws' },
+          ownerObservation: {
+            unreconciled: false,
+            claimStatus: 'released',
+            ownerProcess: null,
+            reservedSpawnToken: null,
+            handoffStage: null,
+            handoffOperationId: null
+          },
+          providerHandleChain: []
+        })
+      },
+      logger,
+      agents: {
+        registration: () => ({
+          adapter: { reconcileAtRestHistory: reconcile }
+        })
+      }
+    },
+    sessions,
+    serialize: vi.fn(),
+    runtimeState: { startFlights: { has: () => false } },
+    conversation: async (id: string) => sessionsMap.get(id)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscribe reads only these fields.
+  const reads = createStructuredAgentSessionConversationReads(() => context as never)
+  return { reads, reconcile, watchers }
+}
+
+it('rapidly cycling 50 tabs settles only the active tab and leaves zero timers or watchers', async () => {
+  const ids = Array.from({ length: 50 }, (_, index) => `tab-${index}`)
+  const { reads, reconcile, watchers } = makeReadsHarness(ids)
+  let currentUnsub: (() => void) | null = null
+
+  for (const id of ids) {
+    currentUnsub?.()
+    currentUnsub = await reads.subscribe(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
+      { id: `sub-${id}`, sessionId: id, liveTextViewer: `v-${id}`, liveTextShown: true } as never,
+      { subscribe: async () => () => {} }
+    )
+    await vi.advanceTimersByTimeAsync(10)
+  }
+
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).toHaveBeenCalledTimes(1)
+  expect(reconcile.mock.calls[0]?.[0]).toMatchObject({ record: { sessionId: 'tab-49' } })
+  expect(watchers.size).toBe(1)
+
+  currentUnsub?.()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('preserves immediate live-text delivery, isolates concurrent readers, and keeps legacy/mobile post-open checks', async () => {
+  const { reads, reconcile } = makeReadsHarness(['chat-shared', 'chat-legacy'])
+  const liveTextCalls: boolean[] = []
+  let reportShownA: ((shown: boolean) => void) | undefined
+
+  const unsubA = await reads.subscribe(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
+    {
+      id: 'sub-a',
+      sessionId: 'chat-shared',
+      liveTextViewer: 'v-a',
+      liveTextShown: false,
+      onLiveTextShown: (set: (shown: boolean) => void) => {
+        reportShownA = set
+      }
+    } as never,
+    {
+      subscribe: async (wrapped) => {
+        wrapped.onLiveTextShown?.((shown) => liveTextCalls.push(shown))
+        return () => {}
+      }
+    }
+  )
+  const unsubB = await reads.subscribe(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
+    {
+      id: 'sub-b',
+      sessionId: 'chat-shared',
+      liveTextViewer: 'v-b',
+      liveTextShown: true
+    } as never,
+    { subscribe: async () => () => {} }
+  )
+
+  // Closing one concurrent reader leaves the other's pending refresh intact.
+  unsubA()
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).toHaveBeenCalledTimes(1)
+
+  // A stale shown=true callback on the closed subscriber cannot schedule a new refresh.
+  await vi.advanceTimersByTimeAsync(COOLDOWN_MS)
+  reportShownA?.(true)
+  expect(liveTextCalls).toEqual([true])
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).toHaveBeenCalledTimes(1)
+  unsubB()
+
+  // Fresh shown=true reports (including focus while already shown) deliver live-text immediately and schedule refresh.
+  let reportShownC: ((shown: boolean) => void) | undefined
+  const unsubC = await reads.subscribe(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
+    {
+      id: 'sub-c',
+      sessionId: 'chat-shared',
+      liveTextViewer: 'v-c',
+      liveTextShown: true,
+      onLiveTextShown: (set: (shown: boolean) => void) => {
+        reportShownC = set
+      }
+    } as never,
+    {
+      subscribe: async (wrapped) => {
+        wrapped.onLiveTextShown?.((shown) => liveTextCalls.push(shown))
+        return () => {}
+      }
+    }
+  )
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(COOLDOWN_MS)
+  reportShownC?.(true)
+  expect(liveTextCalls).toEqual([true, true])
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).toHaveBeenCalledTimes(3)
+  unsubC()
+
+  // Legacy/mobile subscribe without viewer bits keeps its post-open check.
+  const unsubLegacy = await reads.subscribe(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal legacy subscribe input.
+    { id: 'sub-legacy', sessionId: 'chat-legacy' } as never,
+    { subscribe: async () => () => {} }
+  )
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).toHaveBeenCalledTimes(4)
+  unsubLegacy()
+  expect(vi.getTimerCount()).toBe(0)
 })

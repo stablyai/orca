@@ -31,7 +31,7 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
   /** Calls `closed` when the conversation closes or the host stops; returns the release. */
   watchClose: (sessionId: string, closed: () => void) => () => void
   logger: () => StructuredAgentSessionLogger
-}): { request: (sessionId: string) => void } {
+}): { request: (sessionId: string) => void; cancelPending: (sessionId: string) => void } {
   const permits = new PrioritySemaphore(CONCURRENCY)
   const states = new BoundedMap<string, SessionState>({
     maxEntries: MAX_TRACKED_SESSIONS,
@@ -105,5 +105,18 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
     state.timer.unref?.()
   }
 
-  return { request }
+  const cancelPending = (sessionId: string): void => {
+    const state = states.peek(sessionId)
+    if (!state) {
+      return
+    }
+    clearTimeout(state.timer)
+    state.timer = undefined
+    state.trailing = false
+    if (!state.flight && state.lastEndedAt === undefined) {
+      forget(sessionId, state)
+    }
+  }
+
+  return { request, cancelPending }
 }

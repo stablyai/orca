@@ -11,6 +11,7 @@ import type { StructuredAgentSessionConversationOpenDeps } from './structured-ag
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
+import type { AgentSessionSubscribeInput } from '../publication/subscribers/agent-session-subscribe-input'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 
 export function isOwnerObservationAtRest(owner: AgentSessionOwnerObservation): boolean {
@@ -149,17 +150,80 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
         error: () => {}
       })
   })
+  const request = (sessionId: string): void => {
+    const { deps, sessions } = context()
+    const provider = deps.store.getConversation(sessionId)?.provider
+    if (
+      sessions.has(sessionId) &&
+      provider &&
+      deps.agents?.registration(provider)?.adapter.reconcileAtRestHistory
+    ) {
+      scheduler.request(sessionId)
+    }
+  }
+  const activeViewers = new Map<string, Set<symbol>>()
+  const demand = (sessionId: string, token: symbol): void => {
+    let tokens = activeViewers.get(sessionId)
+    if (!tokens) {
+      tokens = new Set()
+      activeViewers.set(sessionId, tokens)
+    }
+    tokens.add(token)
+    request(sessionId)
+  }
+  const release = (sessionId: string, token: symbol): void => {
+    const tokens = activeViewers.get(sessionId)
+    if (!tokens || !tokens.delete(token)) {
+      return
+    }
+    if (tokens.size === 0) {
+      activeViewers.delete(sessionId)
+      scheduler.cancelPending(sessionId)
+    }
+  }
   return {
     /** Only a chat still open whose agent reconciles at rest takes a slot. */
-    request: (sessionId: string) => {
-      const { deps, sessions } = context()
-      const provider = deps.store.getConversation(sessionId)?.provider
-      if (
-        sessions.has(sessionId) &&
-        provider &&
-        deps.agents?.registration(provider)?.adapter.reconcileAtRestHistory
-      ) {
-        scheduler.request(sessionId)
+    request,
+    /** Wraps subscribe so shown=true refreshes at rest and removing a subscriber cancels only its demand. */
+    subscribe: async (
+      input: AgentSessionSubscribeInput,
+      subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void>
+    ): Promise<() => void> => {
+      const token = Symbol(input.id ?? input.sessionId)
+      let active = true
+      const wrappedInput: AgentSessionSubscribeInput = input.onLiveTextShown
+        ? {
+            ...input,
+            onLiveTextShown: (set) => {
+              input.onLiveTextShown?.((shown) => {
+                set(shown)
+                if (!active) {
+                  return
+                }
+                if (shown) {
+                  demand(input.sessionId, token)
+                } else {
+                  release(input.sessionId, token)
+                }
+              })
+            }
+          }
+        : input
+      let unsubscribe: () => void
+      try {
+        unsubscribe = await subscribe(wrappedInput)
+      } catch (error) {
+        active = false
+        release(input.sessionId, token)
+        throw error
+      }
+      if (input.liveTextViewer === undefined || input.liveTextShown === true) {
+        demand(input.sessionId, token)
+      }
+      return () => {
+        active = false
+        release(input.sessionId, token)
+        unsubscribe()
       }
     }
   }
