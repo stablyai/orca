@@ -135,15 +135,17 @@ describe('capturedResumeRecord periodic no-op gating', () => {
     ).toBeNull()
   })
 
-  it.each([1_800_000, 1_860_000])(
-    'repairs a stale %i ms gap once when fresh evidence arrives',
+  it.each([10_000, 1_800_000])(
+    'repairs a stale checkpoint once when the replacement gap is %i ms',
     (gap) => {
-      const stale = { ...existing, capturedAt: existing.updatedAt + gap }
-      expect(capture('periodic', {}, stale, undefined, 1_900_000)).toBeNull()
-      const healed = capture('periodic', { updatedAt: 1_950_000 }, stale, undefined, 1_960_000)
-      expect(healed).toMatchObject({ capturedAt: 1_960_000, updatedAt: 1_950_000 })
+      const stale = { ...existing, capturedAt: existing.updatedAt + 1_860_000 }
+      const updatedAt = 1_901_000
+      const capturedAt = updatedAt + gap
+      expect(capture('periodic', { updatedAt }, stale, undefined, updatedAt + 1_800_001)).toBeNull()
+      const healed = capture('periodic', { updatedAt }, stale, undefined, capturedAt)
+      expect(healed).toMatchObject({ capturedAt, updatedAt })
       expect(
-        capture('periodic', { updatedAt: 2_010_000 }, healed!, undefined, 2_020_000)
+        capture('periodic', { updatedAt: 3_751_000 }, healed!, undefined, 3_761_000)
       ).toBeNull()
     }
   )

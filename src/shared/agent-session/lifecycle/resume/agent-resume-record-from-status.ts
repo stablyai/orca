@@ -260,8 +260,8 @@ export function capturedResumeRecord(args: {
   }
   if (mode === 'periodic' && record && existing) {
     const repairsStaleCapture =
-      existing.capturedAt - existing.updatedAt >= AGENT_STATUS_STALE_AFTER_MS &&
-      record.capturedAt - record.updatedAt < AGENT_STATUS_STALE_AFTER_MS
+      existing.capturedAt - existing.updatedAt > AGENT_STATUS_STALE_AFTER_MS &&
+      record.capturedAt - record.updatedAt <= AGENT_STATUS_STALE_AFTER_MS
     return !repairsStaleCapture &&
       existing.paneKey === record.paneKey &&
       existing.connectionId === record.connectionId &&
