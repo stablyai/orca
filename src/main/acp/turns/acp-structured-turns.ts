@@ -39,6 +39,8 @@ export class AcpStructuredTurns {
   private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
   private preparingSteers = 0
   private withdrawals = 0
+  /** A prompt ended while a steer was held; reported once nothing waits. */
+  private promptsDone = false
   private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
@@ -308,7 +310,9 @@ export class AcpStructuredTurns {
 
   private notifyIdle = (promptsDone = false): void => {
     this.idleWaiters.wake()
-    if (promptsDone && !this.running && !this.holdsSteers && !this.ended) {
+    this.promptsDone ||= promptsDone
+    if (this.promptsDone && !this.running && !this.holdsSteers && !this.ended) {
+      this.promptsDone = false
       this.deps.onPromptsDone?.()
     }
   }

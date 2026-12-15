@@ -27,8 +27,10 @@ export function askAcpContextReport(
     return
   }
   hidden.begin()
+  let answered = false
   // Settled in wire order: the next prompt's output may already be behind the answer.
   const settled = (outcome: unknown): void => {
+    answered = true
     if (outcome instanceof Error) {
       hidden.abandon()
       return
@@ -50,5 +52,10 @@ export function askAcpContextReport(
       )
     )
   }
-  connection.sideCommand(`/${command.name}`, null, settled).catch(() => hidden.abandon())
+  connection.sideCommand(`/${command.name}`, null, settled).catch(() => {
+    // Once answered, the next report may already be pending.
+    if (!answered) {
+      hidden.abandon()
+    }
+  })
 }

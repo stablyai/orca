@@ -7,6 +7,8 @@ import type { AcpContextReport } from './acp-context-report-dialect'
 
 const HEADER = /^Context window: (\d+) tokens \((\d+)% used\)$/u
 const ROW = /^ {2}(\S.*?) +\[[█░]+\] +\d+% +(\d+) tokens$/u
+// Savings estimates after the bars, not part of the window: `Snapcompact: …` or `Snapcompact (…):`.
+const TRAILER = /^Snapcompact\b/u
 // Rows for space not in use, under the names Claude's report gives them.
 const UNUSED_ROWS: Readonly<Record<string, string>> = {
   'Auto-compact buf': 'Autocompact buffer',
@@ -24,10 +26,13 @@ export function readOmpContextReport(text: string): AcpContextReport | null {
   const categories: AgentSessionContextUsageCategory[] = []
   let usedTokens = 0
   for (const line of lines) {
+    if (TRAILER.test(line)) {
+      break
+    }
     const row = ROW.exec(line)
     if (!row) {
-      // Snapcompact estimates follow the bars; they are not part of the window.
-      break
+      // Without this row the total would be too low.
+      return null
     }
     const label = row[1]!
     const tokens = Number(row[2])
