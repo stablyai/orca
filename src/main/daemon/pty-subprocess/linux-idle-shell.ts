@@ -2,8 +2,23 @@ import { readdir, readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 
-/** Only a childless foreground shell can skip the Enter delay without a full job census. */
-export async function confirmLinuxIdleShell(pid: number, shellPath: string): Promise<boolean> {
+export function isInteractiveShellCommand(shell: string, args: readonly string[]): boolean {
+  if (shell === 'bash' && args[0] === '--rcfile' && args.length === 2) {
+    return true
+  }
+  if (shell === 'fish' && args[0] === '-l' && args[1] === '-C' && args.length === 3) {
+    return true
+  }
+  return (
+    shell !== '' && isShellProcess(shell) && args.every((arg) => /^(?:-[il]+|--login)$/.test(arg))
+  )
+}
+
+export async function confirmLinuxIdleShell(
+  pid: number,
+  shellPath: string,
+  purpose?: 'hangup'
+): Promise<boolean> {
   if (!Number.isSafeInteger(pid) || pid <= 0 || !shellPath || !isShellProcess(shellPath)) {
     return false
   }
@@ -24,7 +39,14 @@ export async function confirmLinuxIdleShell(pid: number, shellPath: string): Pro
       readFile(`${root}/cmdline`, 'utf8'),
       readFile(`${root}/stat`, 'utf8')
     ])
-    const executable = cmdline.split('\0', 1)[0].replace(/^-/, '')
+    const [argv0, ...args] = cmdline.split('\0', purpose === 'hangup' ? undefined : 1)
+    const executable = basename(argv0.replace(/^-/, ''))
+    if (
+      purpose === 'hangup' &&
+      (args.pop() !== '' || !isInteractiveShellCommand(executable, args))
+    ) {
+      return false
+    }
     // /proc stat's parenthesized comm can itself contain spaces and parentheses.
     const end = stat.lastIndexOf(') ')
     const fields = stat.slice(end + 2).split(' ')
@@ -32,7 +54,7 @@ export async function confirmLinuxIdleShell(pid: number, shellPath: string): Pro
     const threadCount = Number(fields[17])
     return (
       end > 0 &&
-      basename(executable) === basename(shellPath) &&
+      executable === basename(shellPath) &&
       (state === 'S' || state === 'R') &&
       Number(pgid) > 0 &&
       pgid === foregroundGroup &&

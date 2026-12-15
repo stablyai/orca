@@ -1,4 +1,9 @@
-import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { confirmLinuxIdleShell } from '../pty-subprocess/linux-idle-shell'
+import {
+  DESCENDANT_KILL_GRACE_MS,
+  killWithDescendantSweep
+} from '../../pty/process-retirement/pty-descendant-termination'
 import {
   IdlePtyTeardownRefusal,
   type PosixIdlePtyGuard
@@ -204,8 +209,10 @@ export class TerminalSessionTeardown {
       throw new IdlePtyTeardownRefusal('unverifiable')
     }
     try {
+      const started = performance.now()
+      const ownsRoot = () => this.sessions.get(sessionId) === session && session.isAlive
       await killWithDescendantSweep(session.pid, () => {}, {
-        ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
+        ownsRoot,
         terminateOwnedTree: () => session.terminateOwnedTree(),
         terminateDescendants: (snapshot) =>
           idleGuard ? undefined : terminateShutdownDescendants(snapshot, session.shellIsRootChild),
@@ -225,6 +232,21 @@ export class TerminalSessionTeardown {
         }),
         awaitEscalation: true
       })
+      // The Linux shell is the root, outside the descendant sweep. Share its grace so history can flush.
+      if (
+        process.platform === 'linux' &&
+        !idleGuard &&
+        !session.shellIsRootChild &&
+        session.shellPath &&
+        (await confirmLinuxIdleShell(session.pid, session.shellPath, 'hangup')) &&
+        ownsRoot()
+      ) {
+        const remaining = DESCENDANT_KILL_GRACE_MS - (performance.now() - started)
+        if (remaining > 0) {
+          session.signal('SIGHUP')
+          await withTimeout(session.physicalCompletion, remaining, undefined)
+        }
+      }
       await session.forceKillAndWaitForExit(undefined, idleGuard)
     } catch (error) {
       if (error instanceof IdlePtyTeardownRefusal) {
