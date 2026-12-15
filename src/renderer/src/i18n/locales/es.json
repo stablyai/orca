@@ -3233,8 +3233,8 @@
               "cookiesSkipped": "Se omitieron {{value0}} cookies.",
               "partitionSkippedCounts": "Cookies con particiones de sitio ilegibles: {{value0}}. Cookies relacionadas también omitidas: {{value1}}. Comprueba estos sitios en este perfil antes de volver a iniciar sesión.",
               "partitionSkipped": "No se importaron {{value0}} cookies porque no se pudo leer su partición de sitio. Vuelve a iniciar sesión en esos sitios en Orca.",
-              "locationClientHosted": "Lee desde este dispositivo y guárdalo aquí para el espacio de trabajo {{value0}}.",
-              "locationRemoteHost": "Lee desde los navegadores en {{value0}} y guárdalo allí.",
+              "locationClientHosted": "Guardado en este dispositivo para {{value0}}.",
+              "locationRemoteHost": "Leído y guardado en {{value0}}.",
               "googleCookiesSkippedLocal": "Las cookies de Google no se han importado. Abre un navegador en Orca con este perfil y, a continuación, inicia sesión en Google.",
               "googleCookiesSkippedClientHosted": "Las cookies de Google no se han importado. Abre una pestaña del navegador en el espacio de trabajo {{value0}} con este perfil (se abre en este dispositivo) y, a continuación, inicia sesión en Google.",
               "googleCookiesSkippedRemoteWorkspace": "Las cookies de Google no se han importado. Abre una pestaña del navegador en el espacio de trabajo {{value0}} con este perfil y, a continuación, inicia sesión en Google.",
@@ -4376,7 +4376,6 @@
         "setupFailedShort": "Con error",
         "setupExitCode": "Código de salida {{code}}",
         "localOnly": "Solo local",
-        "needsGitRepo": "Necesita un repositorio Git",
         "editingPreset": "Editando ajuste preestablecido",
         "unsavedChanges": "Cambios sin guardar",
         "unsavedPresetCreateHint": "Hay cambios sin guardar en el ajuste preestablecido. Guárdalos o cancélalos en Avanzado para crear."
@@ -13551,17 +13550,13 @@
                   "d5b3be8ecd": "Volver a comprobar",
                   "8cbc39f862": "Más información",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "La CLI de GitLab está instalada, pero no autenticada. Ejecuta este comando en un terminal:",
                   "54a640af7a": "Instalar la CLI de GitLab",
-                  "b56fd5676a": "Instala la CLI de GitLab para habilitar merge requests, issues y pipelines.",
                   "faddeb763d": "El estado de la CLI de GitLab aún no está disponible en este runtime.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos y pipelines mediante la",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "La CLI de GitHub está instalada, pero no autenticada. Ejecuta este comando en un terminal:",
                   "7755c28af5": "Instalar la CLI de GitHub",
-                  "23cb5a0dee": "Instala la CLI de GitHub para habilitar pull requests, issues y checks.",
                   "6f30fc4216": "El estado de la CLI de GitHub aún no está disponible en este runtime.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues y checks mediante la",
@@ -14757,15 +14752,11 @@
               "authModeToken": "token de acceso",
               "authModeBasic": "Token de correo electrónico y API",
               "disconnect": "Desconectar Bitbucket",
-              "envManaged": "Configurado a través de variables de entorno. Desarme las variables ORCA_BITBUCKET_* para administrar esta credencial en Orca.",
               "storedAuthFailed": "La credencial de Bitbucket guardada no se pudo autenticar. Edítelo o verifique que el token todavía tenga acceso a la solicitud de extracción.",
-              "storedCredential": "Guardado en Orca en esta máquina. Las variables de entorno ORCA_BITBUCKET_* tienen prioridad cuando se configuran.",
-              "notConfigured": "Conecte una cuenta de Bitbucket Cloud con un token API de Atlassian o un token de acceso. Las variables de entorno ORCA_BITBUCKET_* también funcionan y tienen prioridad.",
               "disconnectFailed": "No se pudo eliminar la credencial de Bitbucket guardada.",
               "statusLoadFailed": "No se pudo verificar si hay una credencial de Bitbucket guardada.",
               "replaceCredentials": "Gestionar credenciales",
               "credentialName": "Tu credencial de Bitbucket",
-              "storedCredentialRemote": "Guardado en Orca en el servidor seleccionado. Las variables de entorno ORCA_BITBUCKET_* de ese servidor tienen prioridad cuando están definidas.",
               "account_scope_prefix": "Alcance de la cuenta",
               "scopeFollowsWorkspace": "Se comprueba en el host que ejecuta el espacio de trabajo abierto. Las credenciales guardadas aquí se almacenan en ese host."
             }
@@ -15153,7 +15144,8 @@
           "submit": "Volver a emparejar",
           "success": "Emparejado de nuevo con {{name}}",
           "failed": "No se pudo volver a emparejar",
-          "descriptionShareComputer": "{{name}} ya no acepta este equipo. En {{name}}, abre Ajustes → Servidores remotos de Orca → Compartir este equipo, crea un enlace para otro Orca y pégalo aquí."
+          "descriptionShareComputer": "{{name}} ya no acepta este equipo. En {{name}}, abre Ajustes → Servidores remotos de Orca → Compartir este equipo, crea un enlace para otro Orca y pégalo aquí.",
+          "accessLinkHelp": "En un servidor sin pantalla, ejecuta `orca pair` allí para obtener un enlace."
         },
         "usageCredentialHost": {
           "outdated": "Actualiza Orca en {{host}} para guardar esta clave allí.",
@@ -21943,7 +21935,10 @@
         "groupResuming_other": "Reanudando · {{count}}",
         "groupStopped_one": "Detenido · {{count}}",
         "groupStopped_many": "Detenidos · {{count}}",
-        "groupStopped_other": "Detenidos · {{count}}"
+        "groupStopped_other": "Detenidos · {{count}}",
+        "didntResumeOn_one": "{{count}} agente no se reanudó en {{machine}}.",
+        "didntResumeOn_many": "{{count}} agentes no se reanudaron en {{machine}}.",
+        "didntResumeOn_other": "{{count}} agentes no se reanudaron en {{machine}}."
       },
       "RunTargetCombobox": {
         "noWslDistros": "No se encontraron distribuciones WSL",
@@ -21991,6 +21986,12 @@
         "statusErrorTitle": "No se pudo verificar el acceso de la organización",
         "statusErrorDescription": "Orca no pudo comprobar el estado de inicio de sesión de tu organización. Vuelve a intentarlo para continuar.",
         "retryStatusCheck": "Reintentar"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} ya no acepta este equipo. Vuelve a emparejar para continuar.",
+          "repaired": "Vuelto a emparejar con {{name}}."
+        }
       }
     },
     "i18n": {
@@ -23685,7 +23686,10 @@
         "hostUpdate": "Este host aún no puede abrir archivos de texto adjuntos. Actualiza Orca en ese host y vuelve a intentarlo.",
         "hostUnavailable": "El host del archivo adjunto no está disponible. Vuelve a conectarte y a intentarlo.",
         "connectionChanged": "La conexión cambió. Cierra este archivo adjunto y vuelve a abrirlo.",
-        "readFailed": "No se pudo leer este archivo adjunto en su host. Vuelve a conectarte y a intentarlo. Es posible que el archivo se haya eliminado o modificado."
+        "readFailed": "No se pudo leer este archivo adjunto en su host. Vuelve a conectarte y a intentarlo. Es posible que el archivo se haya eliminado o modificado.",
+        "stagedExpired": "Este archivo ya no está disponible aquí. Adjúntalo de nuevo.",
+        "stagedChanged": "Este archivo cambió mientras se cargaba. Ábrelo de nuevo.",
+        "stagedReadFailed": "Orca no puede leer este archivo. Es posible que se haya movido o modificado. Adjúntalo de nuevo."
       },
       "composerWorkspace": {
         "copyFailed": "No se pudo copiar",
@@ -25527,7 +25531,8 @@
         "loadFailed": "No se pudieron cargar los ajustes de este host.",
         "updateHostToChange": "Actualiza Orca en {{host}} para cambiar este ajuste allí.",
         "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
-        "thisComputer": "Este equipo"
+        "thisComputer": "Este equipo",
+        "aRemoteServer": "un servidor remoto"
       },
       "git": {
         "branchPrefixHostGitUsername": "Nombre de usuario de Git en {{host}}"
@@ -25597,6 +25602,14 @@
         "styleUnderline": "Subrayado",
         "styleDim": "Atenuado",
         "styleNone": "Ninguno"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Mostrando cuentas de {{value0}}.",
+        "hostBadgeLocalUnchanged": "Las cuentas de este equipo no cambian."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Mostrando integraciones de {{value0}}.",
+        "hostBadgeLocalUnchanged": "Los inicios de sesión de este equipo no cambian."
       }
     },
     "onboarding": {
@@ -26127,7 +26140,12 @@
         "updateHostToChange": "Actualiza Orca en {{host}} para cambiar su acceso a Jira desde aquí.",
         "hostUnreachable": "No se pudo consultar el acceso a Jira desde {{host}}. No se muestra nada de este equipo en su lugar."
       },
-      "statusUnavailable": "No disponible"
+      "statusUnavailable": "No disponible",
+      "bitbucket": {
+        "updateHostToChange": "Actualiza Orca en {{host}} para cambiar sus credenciales de Bitbucket desde aquí.",
+        "envSource": "Variables de entorno"
+      },
+      "hostUnreachable": "No se pudo conectar con {{host}}."
     },
     "mobile": {
       "web": {
@@ -26483,7 +26501,7 @@
         "reload": "Recargar"
       },
       "sshPage": {
-        "stored": "Guardado en el navegador de {{host}}.",
+        "stored": "Guardado para {{host}}.",
         "googleCookiesSkipped": "No se importaron las cookies de Google. Abre una página que navegue a través de {{host}} e inicia sesión en Google."
       },
       "agentPrompt": {
@@ -27849,7 +27867,9 @@
       "showIdleChildren": "Mostrar agentes hijos inactivos ({{count}})"
     },
     "cardProperties": {
-      "agentModel": "Modelo del agente"
+      "agentModel": "Modelo del agente",
+      "projectBadge": "Insignia del proyecto",
+      "projectName": "Nombre del proyecto"
     },
     "wslHostOffer": {
       "title": "Ejecutar {{distro}} como host (recomendado)",
@@ -28840,7 +28860,14 @@
       "tab": "Limpieza",
       "workspacesSub": "Eliminar worktrees fusionados u obsoletos",
       "workspacesTitle": "Espacios de trabajo"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} necesita una actualización",
+    "serverNeedsUpdateBody": "Actualiza Orca en {{host}} para ver sus recursos.",
+    "ptysLocalOnly": "PTY solo muestra {{host}}",
+    "cleanupLocalOnly": "Limpieza solo muestra {{host}}",
+    "showMachine": "Mostrar {{host}}",
+    "killAllLocalSessionsMenu": "Forzar el cierre de todas las sesiones locales…",
+    "unknownValue": "Desconocido"
   },
   "csv": {
     "detectingDelimiter": "Detectando delimitador…",
@@ -32740,7 +32767,8 @@
         "serverPr": "Aún no se muestra el PR del trabajo en el servidor",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "watchingPr": "Vigilando la PR #{{number}}"
+        "watchingPr": "Vigilando la PR #{{number}}",
+        "fileOpenFailed": "No se pudo abrir {{file}}"
       },
       "menu": {
         "waiting": "En espera…"
