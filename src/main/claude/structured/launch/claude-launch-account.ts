@@ -49,7 +49,14 @@ export async function prepareClaudeLaunchAccount(
   applyClaudeEnvPatch(env, preparation.envPatch)
   return preparation.provenance.startsWith('profile:')
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home, source }
-    : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null, source }
+    : {
+        route: 'system',
+        home,
+        // Why: the child's config dir is the launch home pin, not only what the launch env held.
+        configDir:
+          claudeConfigDirEnvPatch(home, { env }).CLAUDE_CONFIG_DIR ?? env.CLAUDE_CONFIG_DIR ?? null,
+        source
+      }
 }
 
 /** Pins the account a launch would run under now, without preparing its folder: managed settings

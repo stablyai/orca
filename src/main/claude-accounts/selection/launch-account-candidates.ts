@@ -8,6 +8,11 @@ export type LaunchAccountCandidate = {
   current: boolean
 }
 
+/** A WSL-only account has no login in a host profile, so a launch cannot run under it. */
+export function isHostAccount(account: ClaudeManagedAccount): boolean {
+  return account.managedAuthRuntime !== 'wsl'
+}
+
 /** The saved Claude accounts as a plugin sees them at launch. `current` marks the host's selection. */
 export function launchAccountCandidates(
   accounts: readonly ClaudeManagedAccount[],
@@ -19,7 +24,7 @@ export function launchAccountCandidates(
     runtime: 'host',
     wslDistro: null
   })
-  return accounts.map((account) => ({
+  return accounts.filter(isHostAccount).map((account) => ({
     id: account.id,
     email: account.email,
     current: account.id === selected

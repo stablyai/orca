@@ -10,6 +10,7 @@ export function claudeRequestedAccountResolver(
   return (record) =>
     resolveLaunchAccount(
       { agent: record.provider, workspaceId: record.location.workspaceId },
-      settings()
+      settings(),
+      settings
     )
 }

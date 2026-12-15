@@ -76,6 +76,20 @@ describe('resolveLaunchAccount', () => {
     ])
   })
 
+  it('refuses an account removed while the hook ran, and a WSL-only account', async () => {
+    installHook((payload) => ({ kind: 'continue', payload: { ...payload, account: 'a1' } }))
+    await expect(
+      resolveLaunchAccount(base, settings, () => ({
+        claudeManagedAccounts: [account('a2', 'home@example.com')]
+      }))
+    ).rejects.toBeInstanceOf(LaunchAccountRefusedError)
+    const wsl = { ...account('w1', 'wsl@example.com'), managedAuthRuntime: 'wsl' as const }
+    installHook((payload) => ({ kind: 'continue', payload: { ...payload, account: 'w1' } }))
+    await expect(
+      resolveLaunchAccount(base, { claudeManagedAccounts: [wsl] })
+    ).rejects.toBeInstanceOf(LaunchAccountRefusedError)
+  })
+
   it('refuses when the plugin names an account that does not exist, or two', async () => {
     installHook((payload) => ({
       kind: 'continue',

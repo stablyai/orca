@@ -20,7 +20,7 @@ export const AgentAccountRefSchema = lazyZodSchema(() =>
     .string()
     .trim()
     .min(1)
-    .max(200)
+    .max(512)
     .refine((value) => !/\p{Cc}/u.test(value), 'Account names cannot contain control characters')
 )
 

@@ -167,3 +167,18 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
     }
   )
 })
+
+describe('prepareClaudeLaunchAccount records the config dir the child gets', () => {
+  it('records a custom System home that the launch env does not name', async () => {
+    const custom = '/custom-system'
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only prepareLaunch is read
+    const router = {
+      prepareLaunch: async () => ({ provenance: 'system', configDir: custom, envPatch: {} })
+    } as never
+    const recipe = await prepareClaudeLaunchAccount(router, {}, '/saved', false, {
+      kind: 'system',
+      source: 'plugin'
+    })
+    expect(recipe).toMatchObject({ route: 'system', home: custom, configDir: custom })
+  })
+})

@@ -4,7 +4,7 @@ import {
 } from '../../../shared/agent-accounts/launch-account-ref'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { launchAccountCandidates } from './launch-account-candidates'
+import { isHostAccount, launchAccountCandidates } from './launch-account-candidates'
 import type { ManagedAccountDisplayNames } from '../../../shared/agent-accounts/managed-account-display-names'
 import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
 import {
@@ -44,7 +44,10 @@ export class LaunchAccountRefusedError extends Error {
  */
 export async function resolveLaunchAccount(
   request: LaunchAccountRequest,
-  settings: LaunchAccountSettings
+  settings: LaunchAccountSettings,
+  /** Read after the hook answers: the hook may wait while an account is removed, so the answer is
+   *  checked against the roster as it is then, not the snapshot the hook was shown. */
+  currentSettings: () => LaunchAccountSettings = () => settings
 ): Promise<ResolvedLaunchAccount | null> {
   if (!pluginHookWanted('agent.account.resolve')) {
     return null
@@ -77,11 +80,9 @@ export async function resolveLaunchAccount(
   if (!ref) {
     return null
   }
-  const resolved = resolveClaudeAccountRef(
-    ref,
-    settings.claudeManagedAccounts ?? [],
-    settings.managedAccountDisplayNames
-  )
+  const fresh = currentSettings()
+  const hostAccounts = (fresh.claudeManagedAccounts ?? []).filter(isHostAccount)
+  const resolved = resolveClaudeAccountRef(ref, hostAccounts, fresh.managedAccountDisplayNames)
   if (!resolved) {
     throw new LaunchAccountRefusedError(ref)
   }

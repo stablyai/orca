@@ -115,7 +115,7 @@ export const agentAccountResolveHookPayloadSchema = lazyZodSchema(() =>
     /** The project (repo) the workspace belongs to, when Orca can tell. */
     repoId: z.string().min(1).max(2048).optional(),
     /** Every saved Claude account. Absent when none is saved. */
-    accounts: z.array(agentAccountCandidateSchema).max(200).optional(),
+    accounts: z.array(agentAccountCandidateSchema).max(10_000).optional(),
     /** The account this launch should use: a saved account's id, email or name, or `system`. Absent
      *  follows the host's selection. Set it with `next`. */
     account: AgentAccountRefSchema.optional()
