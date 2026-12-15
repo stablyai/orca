@@ -214,7 +214,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     subscribe: (
       input: AgentSessionSubscribeInput,
       background: { subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void> }
-    ): Promise<() => void> => atRestHistory.subscribe(input, background.subscribe),
+    ): Promise<() => void> =>
+      atRestHistory.subscribe(input, (wrapped) => background.subscribe(wrapped)),
     revealSession: (id: string) => revealStructuredAgentSession(context().deps, id, openForReveal),
     sessionAgent: (id: string) => context().deps.store.getConversation(id)?.provider ?? null,
     /** After an out-of-turn options write, so an open tab re-reads the chat's options. */

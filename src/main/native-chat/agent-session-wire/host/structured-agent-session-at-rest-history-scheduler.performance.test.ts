@@ -293,23 +293,26 @@ it('preserves immediate live-text delivery, isolates concurrent readers, and kee
   const liveTextCalls: boolean[] = []
   let reportShownA: ((shown: boolean) => void) | undefined
 
+  const background = {
+    subscribed: 0,
+    async subscribe(wrapped: { onLiveTextShown?: (set: (shown: boolean) => void) => void }) {
+      this.subscribed += 1
+      wrapped.onLiveTextShown?.((shown) => liveTextCalls.push(shown))
+      return () => {}
+    }
+  }
   const unsubA = await reads.subscribe(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
     {
       id: 'sub-a',
       sessionId: 'chat-shared',
       liveTextViewer: 'v-a',
-      liveTextShown: false,
+      liveTextShown: true,
       onLiveTextShown: (set: (shown: boolean) => void) => {
         reportShownA = set
       }
     } as never,
-    {
-      subscribe: async (wrapped) => {
-        wrapped.onLiveTextShown?.((shown) => liveTextCalls.push(shown))
-        return () => {}
-      }
-    }
+    background
   )
   const unsubB = await reads.subscribe(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
@@ -319,10 +322,11 @@ it('preserves immediate live-text delivery, isolates concurrent readers, and kee
       liveTextViewer: 'v-b',
       liveTextShown: true
     } as never,
-    { subscribe: async () => () => {} }
+    background
   )
 
-  // Closing one concurrent reader leaves the other's pending refresh intact.
+  // Closing one concurrent active viewer leaves the other's pending refresh intact.
+  expect(background.subscribed).toBe(2)
   unsubA()
   await vi.advanceTimersByTimeAsync(SETTLE_MS)
   expect(reconcile).toHaveBeenCalledTimes(1)
