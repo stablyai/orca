@@ -115,7 +115,7 @@ export function runtimeReplyInThread(
       return host
         .deliverScheduledReply(conversation.externalId, text)
         .then((delivered) =>
-          delivered
+          typeof delivered === 'number' && delivered > 0
             ? { ok: true, value: {} }
             : { ok: false, status: 503, error: 'telegram_delivery_failed', retryAfterMs: null }
         )

@@ -305,8 +305,7 @@ export class TelegramHostService {
   repliesFilled = (): void => {
     void this.bridge.drainReplies()
   }
-  deliverScheduledReply = (id: string, md: string): Promise<boolean> =>
-    this.bridge.deliverScheduledReply(id, md)
+  deliverScheduledReply = (id: string, md: string) => this.bridge.deliverScheduledReply(id, md)
   toStatus = (c: TelegramBotCredential): ConnectorTelegramBotStatus =>
     toTelegramBotStatus(c, this.poller.getDiagnostics(c.telegramBotId))
 }

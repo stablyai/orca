@@ -12,7 +12,8 @@ import {
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod } from '../../core'
+import { defineMethod, InvalidArgumentError } from '../../core'
+import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/bot-wake-reply-place'
 import { botTurnFor } from '../../../../bots/bot-turn-for'
@@ -192,6 +193,13 @@ export const CONNECTOR_METHODS = [
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
 
+type TelegramReplyOutcome =
+  | { status: 'posted'; place: string }
+  | { status: 'uncertain' | 'refused' | 'not_connected' | 'empty' }
+
+const telegramRepliesInFlight = new Map<string, Promise<TelegramReplyOutcome>>()
+const telegramRepliesSettled = new BoundedMap<string, TelegramReplyOutcome>({ maxEntries: 1_000 })
+
 /** Telegram is a local connector: the host's own bridge posts, as scheduled replies do. */
 async function replyInTelegram(
   runtime: OrcaRuntimeService,
@@ -212,19 +220,55 @@ async function replyInTelegram(
   if (credential.botId !== target.bot?.botId) {
     throw new Error('not_this_bots_conversation')
   }
-  const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
-  const delivered = await telegram.deliverScheduledReply(target.key.externalId, text).catch(() => {
-    console.warn('[telegram] bot reply delivery failed')
-    return 'uncertain' as const
-  })
-  if (delivered === false) {
-    refused()
-    throw new Error('connector_not_connected')
+  const externalId = target.key.externalId
+  const key = JSON.stringify([externalId, replyId])
+  let outcome = telegramRepliesSettled.get(key)
+  if (!outcome) {
+    let delivery = telegramRepliesInFlight.get(key)
+    if (!delivery) {
+      delivery = Promise.resolve()
+        .then(async (): Promise<TelegramReplyOutcome> => {
+          const refused = connectorPostAttempts.attempted(paneKey, replyId, externalId)
+          const sent = await telegram.deliverScheduledReply(externalId, text).catch(() => {
+            console.warn('[telegram] bot reply delivery failed')
+            return 'uncertain' as const
+          })
+          if (typeof sent === 'number') {
+            if (sent > 0) {
+              return { status: 'posted', place: target.place }
+            }
+            refused()
+            return { status: 'empty' }
+          }
+          if (sent !== 'uncertain') {
+            refused()
+          }
+          return { status: sent }
+        })
+        .then((result) => {
+          if (result.status === 'posted' || result.status === 'uncertain') {
+            telegramRepliesSettled.set(key, result)
+          }
+          return result
+        })
+        .finally(() => telegramRepliesInFlight.delete(key))
+      telegramRepliesInFlight.set(key, delivery)
+    }
+    outcome = await delivery
   }
-  if (delivered === 'uncertain') {
-    throw new Error('connector_unavailable')
+  switch (outcome.status) {
+    case 'posted':
+      return outcome
+    case 'not_connected':
+      throw new Error('connector_not_connected')
+    case 'empty':
+      throw new InvalidArgumentError(
+        'Nothing was posted: the reply rendered as an empty Telegram message.'
+      )
+    case 'refused':
+    case 'uncertain':
+      throw new Error('connector_unavailable')
   }
-  return { status: 'posted', place: target.place }
 }
 
 /** Whether the chat's running turn answered a message of `conversation`, checked on the journal

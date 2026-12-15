@@ -16,7 +16,7 @@ import {
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   buildStopKeyboard,
-  deliverTelegramAnswer,
+  deliverStandaloneTelegramReply,
   postTelegramPrompt,
   resolveTelegramCallback,
   retireTelegramPrompt,
@@ -92,14 +92,17 @@ export class TelegramBridge {
     }
   }
 
-  async deliverScheduledReply(externalId: string, markdown: string): Promise<boolean> {
+  async deliverScheduledReply(
+    externalId: string,
+    markdown: string
+  ): Promise<number | 'not_connected' | 'refused'> {
     const target = parseTelegramConversationExternalId(externalId)
     const client = target ? this.deps.getClient(target.telegramBotId) : null
     if (!target || !client) {
-      return false
+      return 'not_connected'
     }
     const botName = this.deps.getBotForTelegramId(target.telegramBotId)?.name ?? 'Orca'
-    await deliverTelegramAnswer({
+    return deliverStandaloneTelegramReply({
       client,
       stateStore: this.deps.stateStore,
       externalId,
@@ -107,7 +110,6 @@ export class TelegramBridge {
       markdown,
       botName
     })
-    return true
   }
 
   async dispatchInbound(routed: TelegramRoutedMessage): Promise<void> {

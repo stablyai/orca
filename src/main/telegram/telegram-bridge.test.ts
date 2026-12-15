@@ -809,7 +809,7 @@ describe('TelegramBridge', () => {
 
     expect(
       await bridge.deliverScheduledReply('telegram:100001001:500001:dm', '**Daily summary**')
-    ).toBe(true)
+    ).toBe(1)
     expect(
       fake.recordedCalls.some(
         (c) =>

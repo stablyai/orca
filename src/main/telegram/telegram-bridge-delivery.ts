@@ -208,6 +208,30 @@ export async function retireTelegramPrompt(
   }
 }
 
+export async function deliverStandaloneTelegramReply(
+  params: Omit<Parameters<typeof deliverTelegramAnswer>[0], 'onChunkSent' | 'fromChunk'>
+): Promise<number | 'refused'> {
+  let posted = false
+  try {
+    const sent = await deliverTelegramAnswer({ ...params, onChunkSent: () => (posted = true) })
+    return sent.length
+  } catch (error) {
+    // A refusal of a later chunk doesn't undo the chunks already posted.
+    if (
+      !posted &&
+      error instanceof TelegramApiError &&
+      error.errorCode !== undefined &&
+      error.errorCode >= 400 &&
+      error.errorCode < 500 &&
+      error.httpStatus >= 400 &&
+      error.httpStatus < 500
+    ) {
+      return 'refused'
+    }
+    throw error
+  }
+}
+
 export async function deliverTelegramAnswer(p: {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
