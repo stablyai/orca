@@ -14,6 +14,7 @@ import {
   formatResetsInCaption,
   validResetAt
 } from './usage-reset-caption'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -99,7 +100,9 @@ export function UsageRosterRowSummary({
       ? getTopScopedSection(p, t)
       : null
     : getUrgentScopedSection(p, t)
-  const resetsAt = validResetAt(headline.window.resetsAt)
+  // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
+  const blocker = getBlockedUsageWindows(p).get(headline.window)
+  const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
   const resetLabel =
     resetsAt === null
       ? null

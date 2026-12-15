@@ -32,6 +32,10 @@ export type OrcadBrowserProvider = {
   supportsEngineCapability?(capability: string): boolean
   /** Streamable engine pages in a workspace, published to clients' session tabs. */
   listEngineSessionTabs?(worktreeId: string): readonly RuntimeMobileSessionBrowserTab[]
+  /** Single-probe reader for synchronous multi-workspace inventory passes. */
+  createEngineSessionTabsReader?(): (
+    worktreeId: string
+  ) => readonly RuntimeMobileSessionBrowserTab[]
   identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
@@ -198,6 +202,7 @@ async function startElectronServeProvider(
     kind: 'electron',
     supportsEngineCapability: (capability) => processHandle.sidecarWith(capability) !== null,
     listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
+    createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),

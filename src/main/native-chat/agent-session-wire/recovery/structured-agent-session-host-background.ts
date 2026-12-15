@@ -61,7 +61,12 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+      // Only non-agent background work holds auto-continue when moving away from a spent account.
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      return structuredAgentSessionChildHasOpenWork(
+        { ...work, childWorkOpen: openNonAgent },
+        await work.currentWork()
+      )
     },
     ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
@@ -71,21 +76,16 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    liveAgentCount: () => {
-      let count = 0
-      for (const [id, session] of context.sessions) {
-        if (
-          conversationDelivery.hasPendingWake(id) ||
-          runtimeState.hasDeliveryWork(id) ||
-          (session.child !== null &&
-            (session.child.phase === 'starting' ||
-              context.childWorkOpen(id) ||
-              context.deps.journalDatabase.isSessionActive(id)))
-        ) {
-          count += 1
-        }
-      }
-      return count
+    agentBusy: (id) => {
+      const child = context.sessions.get(id)?.child
+      return (
+        conversationDelivery.hasPendingWake(id) ||
+        runtimeState.hasDeliveryWork(id) ||
+        (child != null &&
+          (child.phase === 'starting' ||
+            context.childWorkOpen(id) ||
+            context.deps.journalDatabase.isSessionActive(id)))
+      )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     now: context.now

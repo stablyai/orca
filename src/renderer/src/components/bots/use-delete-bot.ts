@@ -9,6 +9,47 @@ import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-wo
 import type { Bot } from '../../../../shared/bot-types'
 import { botErrorMessage, botFolderDisplay } from './bot-presentation'
 
+/** Deletes one already-confirmed bot and cleans up its home folder workspace. */
+export async function deleteConfirmedBot(bot: Bot): Promise<boolean> {
+  const home = selectFolderWorkspaceOnHost(
+    useAppStore.getState(),
+    bot.folderWorkspaceId,
+    bot.hostId
+  )
+  try {
+    if (!home) {
+      // No home record here (its folder workspace isn't loaded): the bot alone is removed.
+      await deleteBot(bot)
+      return true
+    }
+    // The folder-workspace path guards unsaved files and clears the home's tabs; the bot owns the removal.
+    // It reports a failed removal only as false, so the host's refusal is kept for the toast.
+    let removeError: unknown
+    const deleted = await deleteFolderWorkspaceUnlessUnsaved(
+      useAppStore.getState,
+      home.id,
+      bot.hostId,
+      {
+        remove: () =>
+          deleteBot(bot).then(
+            () => true,
+            (error: unknown) => {
+              removeError = error
+              throw error
+            }
+          )
+      }
+    )
+    if (deleted === false) {
+      toast.error(botErrorMessage(removeError))
+    }
+    return deleted === true
+  } catch (error) {
+    toast.error(botErrorMessage(error))
+    return false
+  }
+}
+
 /** Asks, then deletes; resolves true once the bot is gone. The folder stays on disk. */
 export function useDeleteBot(bot: Bot): () => Promise<boolean> {
   const t = useTranslate()
@@ -32,37 +73,6 @@ export function useDeleteBot(bot: Bot): () => Promise<boolean> {
     if (!confirmed) {
       return false
     }
-    try {
-      if (!home) {
-        // No home record here (its folder workspace isn't loaded): the bot alone is removed.
-        await deleteBot(bot)
-        return true
-      }
-      // The folder-workspace path guards unsaved files and clears the home's tabs; the bot owns the removal.
-      // It reports a failed removal only as false, so the host's refusal is kept for the toast.
-      let removeError: unknown
-      const deleted = await deleteFolderWorkspaceUnlessUnsaved(
-        useAppStore.getState,
-        home.id,
-        bot.hostId,
-        {
-          remove: () =>
-            deleteBot(bot).then(
-              () => true,
-              (error: unknown) => {
-                removeError = error
-                throw error
-              }
-            )
-        }
-      )
-      if (deleted === false) {
-        toast.error(botErrorMessage(removeError))
-      }
-      return deleted === true
-    } catch (error) {
-      toast.error(botErrorMessage(error))
-      return false
-    }
+    return deleteConfirmedBot(bot)
   }
 }

@@ -13,6 +13,7 @@ import {
   resolveCliCommandAsync,
   resolveExecutableCommandAsync
 } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
 import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
@@ -168,10 +169,16 @@ function finalizeOverride(
 function finalizeStockCommand(
   agent: TuiAgent,
   command: string,
-  resolved: string | null
+  resolved: string | null,
+  options: CommandOptions
 ): StructuredAgentCommand {
-  // The user's own install wins; Orca's copy serves hosts that have none.
-  const managed = resolved === null || !isAbsolute(resolved) ? managedAgentCommandFor(agent) : null
+  // The user's own install wins; Orca's copy serves hosts that have none (and precedes desktop-app fallbacks).
+  const managed =
+    resolved === null ||
+    !isAbsolute(resolved) ||
+    (agent === 'codex' && isCodexAppFallback(resolved, options.pathEnv, options.platform))
+      ? managedAgentCommandFor(agent)
+      : null
   if (managed) {
     return { command: managed, prefixArgs: [] }
   }
@@ -195,7 +202,7 @@ export function resolveStructuredAgentCommand(
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
-    return finalizeStockCommand(agent, command, resolved)
+    return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(agent, settings, options, resolveOverride(agent, settings, options))
 }
@@ -210,7 +217,7 @@ export async function resolveStructuredAgentCommandAsync(
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
     const resolved = await resolveGuestNativeProgramAsync(command, options)
-    return finalizeStockCommand(agent, command, resolved)
+    return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(
     agent,

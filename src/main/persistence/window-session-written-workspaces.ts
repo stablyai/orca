@@ -1,132 +1,89 @@
 // The workspaces a window save changes in a main-owned layout. Its layout fields are main's own merge, which already names the keys it wrote; of the window's other fields only one is read per workspace.
 
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
 import {
-  rowShareRef,
-  worktreeShareRef
-} from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+  collectRecordDiffKeys,
+  isEmptyOptionalRecord,
+  reportedKeys
+} from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
 import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { isLayoutField } from './window-save-view'
 import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
+import { isLayoutField } from './window-save-view'
 import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
+import {
+  addKey,
+  hasExactWorktreeClaim,
+  hasOwnRecordKey,
+  keyedBy,
+  recordOf,
+  type KeyedBy
+} from './window-session-written-fields'
 
-/**
- * What a field's keys name for the projection. `none`: no loaded workspace reads it (selections every reload
- * refreshes partition-wide, or records partition readers never see). `whole`: only a whole reload places it.
- */
-type KeyedBy = 'workspace' | 'row' | 'pane' | 'closed-tab' | 'none' | 'whole'
+export { addKey, keyedBy }
 
-const KEYED_BY = {
-  activeRepoId: 'none',
-  activeWorkspaceKey: 'none',
-  activeWorkspaceExecutionHostId: 'none',
-  activeWorktreeId: 'none',
-  activeTabId: 'none',
-  markdownFrontmatterVisible: 'none',
-  tabsByWorktree: 'workspace',
-  terminalLayoutsByTabId: 'row',
-  localOnlyScrollbackByTabId: 'none',
-  activeWorktreeIdsOnShutdown: 'none',
-  openFilesByWorktree: 'workspace',
-  activeFileIdByWorktree: 'none',
-  browserTabsByWorktree: 'workspace',
-  browserPagesByWorkspace: 'none',
-  activeBrowserTabIdByWorktree: 'none',
-  clientHostedBrowserPagesByWorktree: 'none',
-  clientHostedBrowserCloseIntentsByEnvironment: 'none',
-  pairedTerminalTabCloseIntentsByEnvironment: 'none',
-  activeTabTypeByWorktree: 'none',
-  browserUrlHistory: 'none',
-  workspaceDocHistory: 'none',
-  activeTabIdByWorktree: 'none',
-  unifiedTabs: 'workspace',
-  tabGroups: 'workspace',
-  tabGroupLayouts: 'workspace',
-  // The Loader files a workspace's unplaced browser tabs into its active group.
-  activeGroupIdByWorktree: 'workspace',
-  activeConnectionIdsAtShutdown: 'none',
-  // Main recomputes it for every row, and the Loader reads it to fold rows.
-  remoteSessionIdsByTabId: 'whole',
-  desktopRelayOwnerByTabId: 'none',
-  desktopRelayAdoptionVersion: 'none',
-  lastVisitedAtByWorktreeId: 'none',
-  tabListChangedAtByWorktree: 'none',
-  defaultTerminalTabsAppliedByWorktreeId: 'none',
-  sleepingAgentSessionsByPaneKey: 'pane',
-  terminalPtyIncarnationsByPaneKey: 'pane',
-  terminalTopologyRevisionByRepoId: 'none',
-  terminalSurfaceTombstonesByPaneKey: 'whole',
-  closedTerminalTabTombstonesByTabId: 'closed-tab',
-  closedTerminalPanesByPaneKey: 'none'
-} as const satisfies Record<keyof WorkspaceSessionState, KeyedBy>
-
-const KEYED_BY_FIELD: Readonly<Record<string, KeyedBy>> = KEYED_BY
-
-function keyedBy(field: string): KeyedBy {
-  return Object.hasOwn(KEYED_BY_FIELD, field) ? KEYED_BY_FIELD[field]! : 'whole'
-}
-
-function recordOf(value: unknown, key: string): unknown {
-  return isWorkspaceSessionRecord(value) ? value[key] : undefined
-}
-
-/** The keys a window reported changing in a field it sent as entries; null when it sent the field whole. */
-function reportedKeys(
-  entries: WorkspaceSessionEntriesPatch | undefined,
+function recordFieldKeys(args: {
+  written: { workspaces: Set<string>; refs: Set<string> }
   field: string
-): string[] | null {
-  const changes = recordOf(entries?.entries, field)
-  if (Object.hasOwn(isWorkspaceSessionRecord(entries?.fields) ? entries.fields : {}, field)) {
-    return null
+  kind: KeyedBy
+  storedFields: Readonly<Record<string, unknown>>
+  nextFields: Readonly<Record<string, unknown>>
+  nextIsPatch: boolean
+  touched: TouchedSessionRecords
+  entries?: WorkspaceSessionEntriesPatch
+}): boolean {
+  const { written, field, kind, storedFields, nextFields, nextIsPatch, touched, entries } = args
+  if (kind === 'none') {
+    return true
   }
-  const set = recordOf(changes, 'set')
-  const remove = recordOf(changes, 'remove')
-  return isWorkspaceSessionRecord(set) &&
-    Array.isArray(remove) &&
-    remove.every((key) => typeof key === 'string')
-    ? [...Object.keys(set), ...remove]
-    : null
-}
-
-/** False when the key can only be placed by a whole reload. */
-function addKey(
-  written: { workspaces: Set<string>; refs: Set<string> },
-  kind: KeyedBy,
-  key: string,
-  values: readonly unknown[]
-): boolean {
-  switch (kind) {
-    case 'workspace':
-      written.workspaces.add(key)
-      return true
-    case 'row':
-      written.refs.add(rowShareRef(key))
-      return true
-    case 'pane': {
-      const pane = parsePaneKey(key)
-      if (pane) {
-        written.refs.add(rowShareRef(pane.tabId))
+  const prevValue = storedFields[field]
+  const nextValue = nextFields[field]
+  if (!isLayoutField(field) && prevValue === nextValue) {
+    return true
+  }
+  let keys: Iterable<string>
+  if (isLayoutField(field)) {
+    keys = touched.has(field) ? touched.get(field)! : []
+  } else {
+    const reported = entries ? reportedKeys(entries, field) : null
+    if (reported !== null) {
+      keys = reported
+    } else if (kind === 'whole') {
+      return (
+        (isEmptyOptionalRecord(prevValue) && isEmptyOptionalRecord(nextValue)) ||
+        structuralValuesEqual(prevValue, nextValue)
+      )
+    } else {
+      const prevRecord = isWorkspaceSessionRecord(prevValue) ? prevValue : undefined
+      const nextRecord = isWorkspaceSessionRecord(nextValue) ? nextValue : undefined
+      if ((prevValue !== undefined && !prevRecord) || (nextValue !== undefined && !nextRecord)) {
+        return false
       }
-      return pane !== null
+      keys = collectRecordDiffKeys(prevRecord, nextRecord, kind !== 'workspace-claim')
     }
-    case 'closed-tab':
-      for (const value of values) {
-        const worktreeId = recordOf(value, 'worktreeId')
-        if (typeof worktreeId === 'string') {
-          written.refs.add(worktreeShareRef(worktreeId))
-        }
-      }
-      return true
-    case 'none':
-      return true
-    case 'whole':
-      return false
   }
+  for (const key of keys) {
+    if (kind === 'workspace-claim') {
+      const claimChanged =
+        hasOwnRecordKey(prevValue, key) !== hasOwnRecordKey(nextValue, key) &&
+        hasExactWorktreeClaim(storedFields, null, key) !==
+          (nextIsPatch
+            ? hasExactWorktreeClaim(storedFields, nextFields, key)
+            : hasExactWorktreeClaim(nextFields, null, key))
+      if (claimChanged) {
+        written.workspaces.add(key)
+      }
+      continue
+    }
+    if (!addKey(written, kind, key, [recordOf(nextValue, key), recordOf(prevValue, key)])) {
+      return false
+    }
+  }
+  return true
 }
 
 /**
@@ -143,56 +100,50 @@ export function windowWrittenWorkspaces(
   const storedFields: Readonly<Record<string, unknown>> = stored
   const savedFields: Readonly<Record<string, unknown>> = saved
   for (const field of Object.keys(saved)) {
-    const kind = keyedBy(field)
-    if (kind === 'none') {
-      continue
-    }
-    // A layout field is main's merge; any other is the window's own value, which only its reported keys bound.
-    const keys = isLayoutField(field)
-      ? touched.has(field)
-        ? touched.get(field)!
-        : []
-      : reportedKeys(entries, field)
-    if (keys === null) {
+    if (
+      !recordFieldKeys({
+        written,
+        field,
+        kind: keyedBy(field),
+        storedFields,
+        nextFields: savedFields,
+        nextIsPatch: true,
+        touched,
+        entries
+      })
+    ) {
       return undefined
-    }
-    for (const key of keys) {
-      const values = [recordOf(savedFields[field], key), recordOf(storedFields[field], key)]
-      if (!addKey(written, kind, key, values)) {
-        return undefined
-      }
     }
   }
   return written
 }
 
 /**
- * The workspaces, and refs naming more, whose records a window's entries patch changes, before main merges it.
- * Undefined when it sent a keyed field whole or a field only a whole load places.
+ * Exact `windowWrittenWorkspaces` scope for a full window save (e.g. `stageWorkspaceSessionBeforeUnload`)
+ * carrying no `entries` patch: layout fields come from `touched`, non-layout keyed fields are diffed
+ * against `stored`, and any whole-partition field change falls back to `undefined` (unscoped).
  */
-export function windowPatchScope(
+export function windowWrittenWorkspacesForFullSave(
   stored: WorkspaceSessionState,
-  patch: WorkspaceSessionPatch,
-  entries: WorkspaceSessionEntriesPatch | undefined
+  saved: WorkspaceSessionState,
+  touched: TouchedSessionRecords
 ): WrittenWorkspaceScope | undefined {
   const written = { workspaces: new Set<string>(), refs: new Set<string>() }
   const storedFields: Readonly<Record<string, unknown>> = stored
-  const patchFields: Readonly<Record<string, unknown>> = patch
-  for (const field of Object.keys(patch)) {
-    // Main's merge keeps a visited workspace's row owner, so a visit changes that workspace's saved rows.
-    const kind = field === 'lastVisitedAtByWorktreeId' ? 'workspace' : keyedBy(field)
-    if (kind === 'none') {
-      continue
-    }
-    const keys = reportedKeys(entries, field)
-    if (keys === null) {
+  const savedFields: Readonly<Record<string, unknown>> = saved
+  for (const field of new Set([...Object.keys(storedFields), ...Object.keys(savedFields)])) {
+    if (
+      !recordFieldKeys({
+        written,
+        field,
+        kind: keyedBy(field),
+        storedFields,
+        nextFields: savedFields,
+        nextIsPatch: false,
+        touched
+      })
+    ) {
       return undefined
-    }
-    for (const key of keys) {
-      const values = [recordOf(patchFields[field], key), recordOf(storedFields[field], key)]
-      if (!addKey(written, kind, key, values)) {
-        return undefined
-      }
     }
   }
   return written

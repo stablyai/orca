@@ -16,7 +16,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
@@ -57,7 +57,7 @@ export function LinearIntegrationCard({
 }: {
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
   // The default host's Linear access is the app's own (Tasks shows it), so picking that host
@@ -73,13 +73,13 @@ function useDefaultHostLinearConnection(
   defaultHost: RuntimeClientTarget,
   followsHostPicker: boolean
 ): LinearCardConnection {
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const disconnectLinearWorkspace = appStoreActions.disconnectLinearWorkspace
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const testLinearConnection = appStoreActions.testLinearConnection
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
@@ -112,7 +112,7 @@ function LinearIntegrationCardView({
   connection: LinearCardConnection
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const mountedRef = useMountedRef()
   const {
     status: linearStatus,
@@ -143,7 +143,9 @@ function LinearIntegrationCardView({
   }, [hostKey])
 
   const workspaces = linearStatus.workspaces ?? []
-  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
+  const subordinateRowClass = useIntegrationSubordinateRowClass(
+    'flex flex-wrap items-center gap-x-3 gap-y-2'
+  )
 
   const handleDisconnect = async (workspaceId: string): Promise<void> => {
     const visit = hostVisit.current
@@ -272,63 +274,66 @@ function LinearIntegrationCardView({
               const testing = testingWorkspaceId === workspace.id
               return (
                 <div key={workspace.id} className={subordinateRowClass}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
+                  <div className="min-w-0 grow basis-48">
+                    <p className="wrap-anywhere text-sm font-medium text-foreground">
                       {workspace.organizationName}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="wrap-anywhere text-xs text-muted-foreground">
                       {workspace.displayName}
                       {workspace.email ? ` · ${workspace.email}` : ''}
                     </p>
                   </div>
-                  {testResult?.state === 'ok' ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
-                      <CheckCircle2 className="size-3.5" />
-                      {t(
-                        'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
-                        'Verified'
-                      )}
-                    </span>
-                  ) : null}
-                  {testResult?.state === 'error' ? (
-                    <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
-                      <AlertCircle className="size-3.5 shrink-0" />
-                      <span className="truncate">{testResult.error}</span>
-                    </span>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleTest(workspace.id)}
-                    disabled={testing || writeBlockedNote !== null}
-                  >
-                    {testing ? (
-                      <>
-                        <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
+                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                    {' '}
+                    {testResult?.state === 'ok' ? (
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
+                        <CheckCircle2 className="size-3.5" />
                         {t(
-                          'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
-                          'Testing...'
+                          'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
+                          'Verified'
                         )}
-                      </>
-                    ) : (
-                      t(
-                        'auto.components.settings.task.tracker.integration.cards.c24e56c532',
-                        'Test'
-                      )
-                    )}
-                  </Button>
-                  <button
-                    disabled={writeBlockedNote !== null}
-                    onClick={() => void handleDisconnect(workspace.id)}
-                    aria-label={t(
-                      'auto.components.settings.task.tracker.integration.cards.dd3529015d',
-                      'Disconnect {{value0}}',
-                      { value0: workspace.organizationName }
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <Unlink className="size-3.5" />
-                  </button>
+                      </span>
+                    ) : null}
+                    {testResult?.state === 'error' ? (
+                      <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
+                        <AlertCircle className="size-3.5 shrink-0" />
+                        <span className="truncate">{testResult.error}</span>
+                      </span>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleTest(workspace.id)}
+                      disabled={testing || writeBlockedNote !== null}
+                    >
+                      {testing ? (
+                        <>
+                          <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
+                          {t(
+                            'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
+                            'Testing...'
+                          )}
+                        </>
+                      ) : (
+                        t(
+                          'auto.components.settings.task.tracker.integration.cards.c24e56c532',
+                          'Test'
+                        )
+                      )}
+                    </Button>
+                    <button
+                      disabled={writeBlockedNote !== null}
+                      onClick={() => void handleDisconnect(workspace.id)}
+                      aria-label={t(
+                        'auto.components.settings.task.tracker.integration.cards.dd3529015d',
+                        'Disconnect {{value0}}',
+                        { value0: workspace.organizationName }
+                      )}
+                      className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Unlink className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
               )
             })}

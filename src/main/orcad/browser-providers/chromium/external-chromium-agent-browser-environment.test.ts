@@ -23,6 +23,7 @@ describe('external Chromium environment', () => {
 
     expect(environment).toEqual({
       AGENT_BROWSER_CDP: endpoint,
+      AGENT_BROWSER_NO_VERSION_CHECK: '1',
       AGENT_BROWSER_PIN_TAB: '1',
       AGENT_BROWSER_SOCKET_DIR: '/tmp/orca-test-sockets',
       AGENT_BROWSER_IDLE_TIMEOUT_MS: '0',

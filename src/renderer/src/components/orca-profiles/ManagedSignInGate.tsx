@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
@@ -82,8 +82,8 @@ export function ManagedSignInGate({
   contained?: boolean
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const authStatusError = useAppStore((state) => state.orcaProfileAuthStatusError)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const authStatusError = useAppStoreKey('orcaProfileAuthStatusError')
   const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
   const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
   const selectOrg = appStoreActions.selectOrcaProfileOrg

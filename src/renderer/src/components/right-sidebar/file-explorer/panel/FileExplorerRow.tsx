@@ -17,6 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-drag-image'
+import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
 
 export type FileExplorerRowProps = {
@@ -146,7 +147,7 @@ export function FileExplorerRow({
           data-file-explorer-row=""
           data-selected={isSelected ? 'true' : undefined}
           className={cn(
-            'flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
+            'flex h-[26px] w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
             !isSelected && 'hover:bg-accent hover:text-foreground',
             isSelected && 'text-accent-foreground',
             isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
@@ -189,8 +190,16 @@ export function FileExplorerRow({
           onDragEnter={handleDragEnter}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          onClick={(e) => onClick(e)}
-          onDoubleClick={onDoubleClick}
+          onClick={(e) => {
+            if (!menuOpen) {
+              onClick(e)
+            }
+          }}
+          onDoubleClick={(e) => {
+            if (!menuOpen && !isFileExplorerSecondaryClick(e)) {
+              onDoubleClick()
+            }
+          }}
         >
           {node.isDirectory ? (
             <>

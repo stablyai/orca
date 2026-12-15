@@ -62,13 +62,18 @@ function stampGenerationFrame(
 
 function createDesktopHosts(
   hostRepos: readonly MockHostRepo[],
-  calls: { method: string; params: unknown; expected?: unknown }[],
+  calls: { method: string; params: unknown; expected?: unknown; audience?: string }[],
   options: { liveRuntimeId?: string; savedEnvironment?: KnownRuntimeEnvironment } = {}
 ): Pick<MobileDesktopRelayHosts, 'call'> {
   const liveRuntimeId = options.liveRuntimeId ?? 'rt-1'
   return {
     call: async (_host, method, params, callOptions) => {
-      calls.push({ method, params, expected: callOptions?.expected })
+      calls.push({
+        method,
+        params,
+        expected: callOptions?.expected,
+        ...(callOptions?.audience ? { audience: callOptions.audience } : {})
+      })
       if (options.savedEnvironment) {
         // Mirror runtime-environment-mobile-relay-hosts.ts + prepareFencedRuntimeRequest verbatim.
         const revisionFailure = runtimeEnvironmentRevisionFailure(
@@ -227,6 +232,33 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
         expected: { pairingRevision: 1, runtimeId: null }
       }
     ])
+  })
+
+  it('words a host refusal of its repo.show for the link’s client', async () => {
+    const replies = new RelayedPhoneReplies(() => 1)
+    const desktopCalls: { method: string; params: unknown; audience?: string }[] = []
+    const hosts = createDesktopHosts(
+      [
+        {
+          id: 'repo-1',
+          hostId: 'local',
+          sourceControlAi: { actionOverrides: { commitMessage: { agentId: 'claude' } } }
+        }
+      ],
+      desktopCalls
+    )
+    await verifyRelayedAntigravityGeneration({
+      method: 'git.generateCommitMessage',
+      frame: stampGenerationFrame('g-audience', '/w', 'antigravity'),
+      socket: createMobileScopeSocket(replies, []),
+      replies,
+      hosts,
+      host: MOCK_HOST,
+      audience: 'computer',
+      isCurrent: () => true,
+      timeoutMs: 15_000
+    })
+    expect(desktopCalls.map((call) => call.audience)).toEqual(['computer'])
   })
 
   it('narrows ambiguous multi-host desktop repo.show via mobile worktree.show hostId', async () => {

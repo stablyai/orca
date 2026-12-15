@@ -267,7 +267,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   ) {
     // Share one identity read context across all rows so callers without one never fall back to O(rows * ptys) scans.
     const readContext = context ?? this.createTerminalIdentityReadContext()
-    // One facts view per fleet read; per-pane raw lookups refreshed the facts source each pane.
+    // One facts view per fleet read; per-pane raw lookups refreshed surfaces/facts on every row.
     const dependencies = this.agentOrchestrationDependencies({
       paneOf: (pty) => readContext.paneOf(pty),
       issueLeafHandle: (leaf) => this.issueHandle(leaf, readContext),
