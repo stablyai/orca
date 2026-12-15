@@ -145,6 +145,16 @@ export const rosterDetailed = rosterFixture('verbose')
 export const rosterCompact = rosterFixture('compact')
 
 export const accountCards = defineFixture({
+  setup: () => {
+    localStorage.setItem(
+      'orca:api-token-reference:codex',
+      JSON.stringify({ base: 2_000_000, multiplier: 2 })
+    )
+    localStorage.setItem(
+      'orca:api-token-reference:claude',
+      JSON.stringify({ base: 800_000, multiplier: 1 })
+    )
+  },
   width: 360,
   render: () => (
     <div className="space-y-4 bg-background p-3">

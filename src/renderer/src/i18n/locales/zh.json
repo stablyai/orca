@@ -28013,7 +28013,17 @@
     },
     "apiSpend": {
       "tokensToday": "今日 Token 用量",
-      "scope": "此主机上所有 {{provider}} 账户的合计用量"
+      "scope": "此主机上所有 {{provider}} 账户的合计用量",
+      "edit": "编辑参考值",
+      "set": "设置参考值",
+      "reference": "{{multiplier}} 倍参考值 · {{target}} Token",
+      "title": "{{provider}} 每日用量参考值",
+      "help": "直接设置每日 Token 数时，倍数填 1。想和订阅比较时，请填入你估算的订阅日用量，再设置倍数。超过参考值仍可继续使用。",
+      "base": "1 倍对应的 Token 数",
+      "multiplier": "倍数",
+      "preview": "每日参考值 · {{tokens}} Token",
+      "remove": "移除参考值",
+      "save": "保存参考值"
     },
     "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
     "directory": {
