@@ -1,0 +1,251 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
+import { useMobileAntigravityChatAccountSheet } from './MobileAntigravityChatAccountSheet'
+import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
+import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
+import { Text, View } from 'react-native'
+import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
+import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
+import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
+import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
+import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
+import {
+  getAccountUsageReadings,
+  getUsageBarState,
+  type ProviderKey
+} from '../../../../accounts/usage/usage-selectors'
+import { resolveUsageWindowRows } from '../../../../accounts/usage/usage-window-rows'
+import { usageBarFill } from '../../../../accounts/usage/UsageBar'
+import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
+import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
+import { mobileUsageLimitClock } from '../../../../bots/mobile-usage-limit-copy'
+import { useHostConnectionInputs } from '../../../../transport/connection/client-context-connection-metrics'
+import type { ConnectionState } from '../../../../transport/connection/connection-state'
+import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
+import { spacing, type } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useNow } from '../../../../hooks/use-now'
+
+const SYSTEM_DEFAULT_ID = ''
+
+/** The usage-limit card's account links and their sheets: Antigravity's saved accounts, else the
+ *  Claude or Codex drawer, else the host's Accounts page. */
+export function useMobileChatAccountSheets(
+  agent: string,
+  host: ChatAccountHost,
+  usageLimit: MobileNativeChatUsageLimit | null | undefined,
+  openAccounts: (() => void) | undefined,
+  onToast: ((message: string, durationMs?: number) => void) | undefined
+): {
+  links: Pick<MobileNativeChatNoticeView, 'openAccounts' | 'openAntigravityAccounts'>
+  sheets: ReactNode
+} {
+  const agy = useMobileAntigravityChatAccountSheet(usageLimit?.antigravityAccounts, onToast)
+  const provider = useMobileChatProviderAccountSheet(agent, host, openAccounts, onToast)
+  const links = useMemo(
+    () => ({
+      ...(provider.open ? { openAccounts: provider.open } : {}),
+      ...(agy.open ? { openAntigravityAccounts: agy.open } : {})
+    }),
+    [provider.open, agy.open]
+  )
+  return {
+    links,
+    sheets: (
+      <>
+        {agy.sheet}
+        {provider.sheet}
+      </>
+    )
+  }
+}
+
+type ChatAccountHost = {
+  hostId: string | undefined
+  client: RpcClient | null
+  connState: ConnectionState
+}
+
+/** A Claude or Codex chat's "Switch account": its agent's accounts on the paired host in a drawer,
+ *  instead of the host's whole Accounts page. Other agents keep `openAccounts`. */
+export function useMobileChatProviderAccountSheet(
+  agent: string,
+  host: ChatAccountHost,
+  openAccounts: (() => void) | undefined,
+  onToast: ((message: string) => void) | undefined
+): { open: (() => void) | undefined; sheet: ReactNode } {
+  const provider: ProviderKey | null = agent === 'claude' || agent === 'codex' ? agent : null
+  const [visible, setVisible] = useState(false)
+  const close = useCallback(() => setVisible(false), [])
+  const open = useCallback(() => setVisible(true), [])
+  // Why a ref: the session's toast callback may change identity every render.
+  const toastRef = useRef(onToast)
+  useLayoutEffect(() => {
+    toastRef.current = onToast
+  }, [onToast])
+  const toast = useCallback((message: string) => toastRef.current?.(message), [])
+  const offered = provider !== null && host.hostId !== undefined && openAccounts && onToast
+  return {
+    open: offered ? open : openAccounts,
+    // Mounted only while open, so a chat reads its host's accounts only when asked.
+    sheet:
+      offered && visible ? (
+        <MobileChatProviderAccountSheet
+          provider={provider}
+          host={{ ...host, hostId: host.hostId as string }}
+          onClose={close}
+          onNoChoice={() => {
+            close()
+            openAccounts()
+          }}
+          onToast={toast}
+        />
+      ) : null
+  }
+}
+
+function MobileChatProviderAccountSheet({
+  provider,
+  host,
+  onClose,
+  onNoChoice,
+  onToast
+}: {
+  provider: ProviderKey
+  host: ChatAccountHost & { hostId: string }
+  onClose: () => void
+  /** No saved account to pick, or no list to read: today's Accounts page instead. */
+  onNoChoice: () => void
+  onToast: (message: string) => void
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const { hostId, client, connState } = host
+  const { lastConnectedAt } = useHostConnectionInputs(hostId)
+  const accounts = useMobileAccountsSnapshot({ hostId, client, connState, lastConnectedAt })
+  const { snapshot, error } = accounts
+  const saved = accounts.orderedAccounts[provider]
+  const now = useNow(60_000, true)
+  const noChoice = error !== null || (snapshot !== null && saved.length === 0)
+  useEffect(() => {
+    if (noChoice) {
+      onNoChoice()
+    }
+  }, [noChoice, onNoChoice])
+  const activeId = snapshot
+    ? ((provider === 'codex' && snapshot.codex.activeAccountIdsByRuntime
+        ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
+        : snapshot[provider].activeAccountId) ?? SYSTEM_DEFAULT_ID)
+    : null
+  const readingFor = snapshot ? getAccountUsageReadings(snapshot, provider) : null
+  const items = [
+    {
+      id: SYSTEM_DEFAULT_ID,
+      label: t('accounts.screen.default', 'System default'),
+      usage: readingFor?.(null) ?? null
+    },
+    ...saved.map((account) => ({
+      id: account.id,
+      label: getManagedAccountPrimaryLabel(account),
+      usage: readingFor?.(account) ?? null
+    }))
+  ]
+  const select = (accountId: string): void => {
+    if (!client || accountId === activeId) {
+      return
+    }
+    requestProviderAccountSelect(client, snapshot, provider, accountId || null).catch(
+      (e: unknown) => {
+        const title = t('accounts.screen.switchFailed', 'Could not switch account')
+        const message = hostRpcErrorText(e, t)
+        onToast(message ? `${title}. ${message}` : title)
+      }
+    )
+  }
+  const agent = getProviderDisplayName(provider)
+  return (
+    <PickerListDrawer
+      visible={snapshot !== null && !noChoice}
+      title={t('chat.usageLimit.providerAccounts', '{{agent}} account', { agent })}
+      items={items}
+      selectedId={activeId ?? ''}
+      onSelect={(item) => select(item.id)}
+      onClose={onClose}
+      renderDetail={(item) => <AccountUsageLine limits={item.usage} now={now} />}
+      footnote={t(
+        'chat.usageLimit.providerAccountsNote',
+        'Changes the account for every {{agent}} chat on this computer.',
+        { agent }
+      )}
+    />
+  )
+}
+
+/** The account's tightest usage window: a small meter, then "Out until 3:40 PM" or "38% used". */
+function AccountUsageLine({
+  limits,
+  now
+}: {
+  limits: ProviderRateLimits | null
+  now: number
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const display = useUsagePercentageDisplay()
+  const tightest = resolveUsageWindowRows(limits, t, { showEmptyWindows: false })
+    .map((row) => ({ window: row.window, used: getUsageBarState(limits, row.window).usedPercent }))
+    .filter((row) => row.used !== null)
+    .sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0]
+  if (!tightest || tightest.used === null) {
+    return null
+  }
+  const { shown, color } = usageBarFill(tightest.used, false, display, colors)
+  const resetsAt = tightest.window?.resetsAt
+  const words =
+    tightest.used >= 100 && resetsAt != null && resetsAt > now
+      ? t('chat.usageLimit.accountOutUntil', 'Out until {{time}}', {
+          time: mobileUsageLimitClock(resetsAt, now, locale)
+        })
+      : display === 'remaining'
+        ? t('accounts.usage.percentLeft', '{{value}}% left', { value: shown })
+        : t('chat.usageLimit.accountPercentUsed', '{{value}}% used', { value: shown })
+  return (
+    <View style={styles.line}>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${shown ?? 0}%`, backgroundColor: color }]} />
+      </View>
+      <Text style={styles.words}>{words}</Text>
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs
+  },
+  track: {
+    width: 44,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.translucentFill,
+    overflow: 'hidden'
+  },
+  fill: { height: '100%', borderRadius: 2 },
+  words: { ...type.meta, color: colors.textMuted }
+}))
