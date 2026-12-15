@@ -36,7 +36,7 @@ function list(db) {
 
 function* read(db, sessionId, epoch, endSequence) {
   const rows = db.prepare(`${segments}
-    SELECT j.item_id, j.revision, j.message_role, j.payload_json
+    SELECT j.item_id, j.message_role, j.payload_json
     ${messages} AND b.session_id = ? AND b.epoch = ? AND b.endSequence = ?
     ORDER BY j.sequence, j.sequence_index, j.ordinal`)
   const tails = db
@@ -48,7 +48,8 @@ function* read(db, sessionId, epoch, endSequence) {
     : null
   let found = false
   for (const row of rows.iterate(sessionId, epoch, endSequence)) {
-    const { body, observedAt } = JSON.parse(row.payload_json)
+    // An unfolded append moves the row's revision to its newest tail; the payload keeps the folded one.
+    const { body, observedAt, revision } = JSON.parse(row.payload_json)
     if (body?.kind !== 'message' || body.role !== row.message_role || !Array.isArray(body.blocks)) {
       continue
     }
@@ -56,7 +57,7 @@ function* read(db, sessionId, epoch, endSequence) {
       .filter((block) => block?.type === 'text' && typeof block.text === 'string')
       .map((block) => block.text)
     if (tails && body.role === 'assistant' && texts.length === 1) {
-      for (const tail of tails.iterate(sessionId, epoch, row.item_id, row.revision)) {
+      for (const tail of tails.iterate(sessionId, epoch, row.item_id, revision)) {
         texts[0] += tail.text
       }
     }

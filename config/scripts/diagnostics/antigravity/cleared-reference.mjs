@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  rmSync,
   unlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -73,11 +74,17 @@ export function publishReference(db, file, key, messages) {
     const brain = ['antigravity-chat', 'antigravity-acp', 'brain'].reduce(directory, profile)
     const conversation = join(brain, id)
     mkdirSync(conversation, { mode: 0o700 })
-    const logs = ['.system_generated', 'logs'].reduce(directory, conversation)
-    const path = join(logs, 'transcript.jsonl')
-    // Publish only the complete transcript, with no replacement of an existing file.
-    linkSync(temp, path)
-    return { path, messages: count }
+    try {
+      const logs = ['.system_generated', 'logs'].reduce(directory, conversation)
+      const path = join(logs, 'transcript.jsonl')
+      // Publish only the complete transcript, with no replacement of an existing file.
+      linkSync(temp, path)
+      return { path, messages: count }
+    } catch (error) {
+      // This attempt made the directory and published nothing, so a retry must find it gone.
+      rmSync(conversation, { recursive: true, force: true })
+      throw error
+    }
   } finally {
     unlinkSync(temp)
   }
