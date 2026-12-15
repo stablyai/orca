@@ -14,7 +14,7 @@ export class PiRpcIdleCheck {
   private ended = false
   constructor(private readonly deps: IdleCheckDeps) {}
 
-  schedule(revision: number, attempt = 0): void {
+  schedule(revision: number, attempt = 0, busyChecks = 0): void {
     queueMicrotask(() => {
       if (this.ended || !this.deps.current(revision)) {
         return
@@ -30,6 +30,9 @@ export class PiRpcIdleCheck {
           observe?.(state)
           if (piRpcIdle(state)) {
             this.deps.settled(state)
+          } else if (busyChecks < 4) {
+            // Pi can report a draining queue just after agent_settled without sending another event.
+            this.retry(revision, 0, busyChecks + 1, 100 * 2 ** busyChecks)
           }
         })
         .catch((error: unknown) => {
@@ -40,14 +43,18 @@ export class PiRpcIdleCheck {
             this.deps.failed(error instanceof Error ? error : new Error(String(error)))
             return
           }
-          const timer = setTimeout(() => {
-            this.timers.delete(timer)
-            this.schedule(revision, attempt + 1)
-          }, 100)
-          timer.unref()
-          this.timers.add(timer)
+          this.retry(revision, attempt + 1, busyChecks, 100)
         })
     })
+  }
+
+  private retry(revision: number, attempt: number, busyChecks: number, delay: number): void {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer)
+      this.schedule(revision, attempt, busyChecks)
+    }, delay)
+    timer.unref()
+    this.timers.add(timer)
   }
 
   dispose(): void {

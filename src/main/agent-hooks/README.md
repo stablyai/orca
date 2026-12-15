@@ -26,6 +26,15 @@ It comes only from the OSC 7501 channel, lives in `server/program-status/facet-s
 attached to rows at publish time, and never decides state. What each surface shows is decided by
 one resolver, `src/shared/program-status/presentation.ts`.
 
+## Pi and oh-my-pi child status
+
+The managed extension listens for `task:subagent:lifecycle`, `subagent:async-started`,
+`subagent:async-complete` and `subagent:process-terminal` on the extension event bus.
+Oh-my-pi publishes these events. Stock Pi through 1.7.0 does not publish them for child
+processes launched by a subagent tool. Without a publisher, the roster stays empty.
+A structured Pi turn still checks `get_state` after `agent_settled` to confirm that the
+session has finished streaming, compacting and processing queued messages.
+
 ## OSC 7501 support matrix
 
 _Last updated: 2026-11-17._ Each "✅ live" row was checked by running the real CLI in a PTY whose
