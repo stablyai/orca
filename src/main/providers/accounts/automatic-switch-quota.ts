@@ -1,3 +1,4 @@
+import { recoveryModelWindow } from './recovery-model-window'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { QuotaLineage } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -51,8 +52,10 @@ export async function chooseQuotaGroup(
     sources: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
 ) {
+  const scope = (c: AutomaticAccountSwitchCut) =>
+    recoveryModelWindow(c.record?.options?.model ?? c.subject?.model)
   const groups = Map.groupBy(cuts, (c) =>
-    JSON.stringify(c.cut.quota?.visited.map((v) => [v.id, v.home]))
+    JSON.stringify([scope(c), c.cut.quota?.visited.map((v) => [v.id, v.home])])
   )
   if (groups.size <= 1) {
     return choose(cuts, cuts)
@@ -60,11 +63,14 @@ export async function chooseQuotaGroup(
   const reasons: AutomaticAccountSwitchSkip[] = []
   const recovered = new Map<AutomaticAccountSwitchCut, number>()
   let sources = cuts
-  for (const group of groups.values()) {
+  // Resolve the narrower window before a general-purpose move can change the host.
+  const windows = Map.groupBy(groups.values(), (group) => scope(group[0]!))
+  for (const group of [...(windows.get('fableWeekly') ?? []), ...(windows.get(undefined) ?? [])]) {
     const result = await choose(group, sources)
     sources = []
     if (result && !('reasons' in result)) {
-      return result
+      const spent = reasons.filter((item) => item.reason === 'all-cooling-down')
+      return spent.length ? { ...result, skippedReasons: spent } : result
     }
     if (result) {
       reasons.push(...result.reasons)

@@ -23,6 +23,7 @@ export type AgentSessionTurnCompletion = {
   asksOnlyQuestions?: true
   /** Why a failed request failed, typed, so its alert can say so. Absent from older hosts. */
   failure?: AgentSessionFailureFact
+  exhaustionReason?: string
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true
 }

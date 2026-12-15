@@ -39,6 +39,9 @@ it.each(['claude', 'codex', 'manual'] as const)(
       },
       switch: async ({ cuts, commitAtCut }) => {
         const trigger = cuts[0]!
+        if (trigger.cut.quota?.retries === 5) {
+          return { reasons: [{ cut: trigger, reason: 'all-cooling-down' }] }
+        }
         if (current === 6 && trigger.cut.quota?.visited.length === 7) {
           return {
             reasons: [],
@@ -177,6 +180,11 @@ it.each(['claude', 'codex', 'manual'] as const)(
         })
         expect((await active.reads.usageLimitCut())?.quota?.retries).toBe(retry)
       }
+      const capped = (await (await rig.host.conversation(SESSION)).journal.reads.usageLimitCut())!
+      const verdict = rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, capped.turnItemId)
+      await rig.host.usageLimitContinue.tick()
+      expect(await verdict).toBe('stays')
+      expect(rig.host.usageLimitContinue.exhaustionReason(SESSION, capped)).toBeUndefined()
       now += 20000
       await rig.host.usageLimitContinue.tick()
       expect(await rig.host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'failed' })

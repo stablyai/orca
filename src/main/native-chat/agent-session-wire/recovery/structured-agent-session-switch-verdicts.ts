@@ -3,6 +3,7 @@ import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-c
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
 import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
 import {
+  rememberExhaustion,
   createSwitchVerdictIndex,
   resolveSwitchVerdictWaiters as resolveWaiters,
   switchVerdictTurnKey as turnKey,
@@ -305,6 +306,9 @@ export function createAccountSwitchVerdicts(
     releaseSwitched,
     failSwitched,
     releaseSwitchedExcept,
+    rememberExhaustion: (c: AutomaticAccountSwitchCut, label: string) =>
+      rememberExhaustion(entryFor(c.id, c.cut), c, label),
+    exhaustionReason: (id: string, cut: HostUsageLimitCut) => entryFor(id, cut)?.exhaustionReason,
     awaitSwitch,
     recordCandidates,
     reconcilePass,

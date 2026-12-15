@@ -1,3 +1,4 @@
+import { recoveryModelWindow } from '../../../providers/accounts/recovery-model-window'
 import { isDeepStrictEqual } from 'node:util'
 import {
   sameAccountHome,
@@ -193,7 +194,7 @@ export function switchDecision(
     .map((c, i) =>
       c.onward
         ? `${candidateKeys[i]}:onward:${c.onward.accountId}`
-        : `${candidateKeys[i]}:${JSON.stringify([c.sourceProof, c.cut.quota])}:${initialFollow.has(c)}`
+        : `${candidateKeys[i]}:${JSON.stringify([c.sourceProof, c.cut.quota, recoveryModelWindow(c.record?.options?.model)])}:${initialFollow.has(c)}`
     )
     .join(',')}`
   return { target, follows, initialFollow, stamp }
@@ -251,4 +252,16 @@ export function matchesSwitchCut(
     read.turnEndedAt === trigger.cut.turnEndedAt &&
     usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
   )
+}
+
+export function exhaustedCuts(result: AutomaticAccountSwitchResult | undefined) {
+  const reasons = result && ('reasons' in result ? result.reasons : result.skippedReasons)
+  const keys = new Set<string>()
+  for (const { cut, reason } of reasons ?? []) {
+    if (reason === 'all-cooling-down') {
+      keys.add(automaticSwitchCutIdentity(cut.id, cut.cut))
+    }
+  }
+  return (entry: AutomaticAccountSwitchCut) =>
+    keys.has(automaticSwitchCutIdentity(entry.id, entry.cut))
 }

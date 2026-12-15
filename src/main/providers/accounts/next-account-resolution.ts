@@ -281,7 +281,9 @@ export async function resolveNextHostAccount(input: {
   return {
     ...(recoveredIds.size ? { recoveredIds } : {}),
     reason:
-      input.quota && flags.notSignedIn ? 'not-signed-in' : pickAutomaticSwitchSkipReason(flags),
+      (input.quota || input.skipHistoryCheck) && flags.notSignedIn
+        ? 'not-signed-in'
+        : pickAutomaticSwitchSkipReason(flags),
     ...(skipped.length ? { skipped } : {})
   }
 }

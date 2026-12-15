@@ -20,6 +20,7 @@ import {
 import { trackChatAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   createMutationWaiters,
+  exhaustedCuts,
   matchesSwitchCut,
   createSwitchCutGuard,
   switchDecision,
@@ -196,9 +197,13 @@ export function createAccountSwitchController(
               cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
             const handled = new Set(moved?.handled?.map((c) => c.id) ?? (moved ? [moved.id] : []))
             const remaining = decided.filter((c) => !handled.has(c.id))
+            const exhausted = exhaustedCuts(result)
             const changed = target !== adapter.historyTarget?.()
             const retry = remaining.filter(
-              (c) => (changed || (initialFollow.has(c) && !follows(c))) && canNote(c)
+              (c) =>
+                (changed || (initialFollow.has(c) && !follows(c))) &&
+                !(moved && exhausted(c)) &&
+                canNote(c)
             )
             if (retry.length) {
               retry.forEach((c) => deferredKeys.add(automaticSwitchCutIdentity(c.id, c.cut)))
@@ -229,32 +234,31 @@ export function createAccountSwitchController(
                 adapters.forEach((reg, key) => reg === adapter && movedProviders.add(key))
               }
               skipped.delete(provider)
-              verdicts.recordCandidates(
-                [...movedList, ...stays],
-                moved,
-                isMovedBySwitch,
-                processedKeys,
-                released
-              )
+              verdicts.recordCandidates(movedList, moved, isMovedBySwitch, processedKeys, released)
               if (adapter.canFollow) {
                 history.selected(moved, movedList, adapter, canNote, onDeferredWake)
               } else if (active() && (moved.skippedReasons?.length || moved.movedFrom)) {
                 await notes.writeResult(moved, adapter.label, canNote)
               }
-            } else {
-              if (
-                !follow.length &&
-                !deferredKeys.size &&
-                wroteReasons &&
-                adapter.idle() &&
-                (failed || adapter.after() === currentAfter)
-              ) {
-                skipped.set(provider, {
-                  stamp,
-                  until: now + (failed ? 60_000 : UNCHANGED_SKIP_MS)
-                })
+            } else if (
+              !follow.length &&
+              !deferredKeys.size &&
+              wroteReasons &&
+              adapter.idle() &&
+              (failed || adapter.after() === currentAfter)
+            ) {
+              skipped.set(provider, {
+                stamp,
+                until: now + (failed ? 60_000 : UNCHANGED_SKIP_MS)
+              })
+            }
+            verdicts.recordCandidates(stays, undefined, isMovedBySwitch, processedKeys, released)
+            if (adapter.historyTarget && adapter.idle()) {
+              for (const entry of stays) {
+                if (exhausted(entry) && canNote(entry)) {
+                  verdicts.rememberExhaustion(entry, adapter.label)
+                }
               }
-              verdicts.recordCandidates(stays, undefined, isMovedBySwitch, processedKeys, released)
             }
           } finally {
             inFlightAdapters.delete(adapter)

@@ -25,7 +25,10 @@ import type { JournalWriterPublication } from '../agent-session-journal/journal-
 import type { StructuredAgentSessionHostSession } from './host/structured-agent-session-host-types'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
-import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
+import {
+  ordinaryRetriesLeft,
+  type HostUsageLimitCut
+} from './recovery/structured-agent-session-usage-limit-chain'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAttachContext } from './acquisition/structured-agent-session-attach-context'
 import { sameAccountHome } from './recovery/structured-agent-session-usage-limit-relaunch'
@@ -249,6 +252,9 @@ export function createAutomaticSwitchNoteWriter(
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
       let ok = !('reasons' in result && result.deferred?.length)
       for (const { cut, reason, onwardFrom, hop, profiles } of reasons) {
+        if (reason === 'all-cooling-down' && !onwardFrom && !ordinaryRetriesLeft(cut.cut)) {
+          continue
+        }
         if (canWriteReason(cut)) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
