@@ -722,6 +722,16 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(`${table}\n\n${block}\n\nFollow the new runbook.`)
   })
 
+  it.each(['## Deploy | Rollback', '> Deploy | Rollback', '2. Deploy | Rollback'])(
+    'keeps %s and the following rule separate from a table on save',
+    (block) => {
+      const table = '| Service | Status |\n| --- | --- |\n| API | Ready |'
+      const { scope } = surface(`${table}\n${block}\n---`)
+
+      expect(currentMarkdown(scope)).toBe(`${table}\n\n${block}\n\n---`)
+    }
+  )
+
   it('keeps the column alignment of a table when a cell is edited', () => {
     const table = (price: string) =>
       `| Item | Size | Price | Note |\n| :--- | :---: | ---: | --- |\n| Tea | L | ${price} | hot |`

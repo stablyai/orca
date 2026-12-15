@@ -15,7 +15,7 @@ export function isBlockStart(line: string): boolean {
   )
 }
 
-function isTableBodyRow(line: string): boolean {
+function canBeTableLine(line: string): boolean {
   return (
     line.includes('|') &&
     !/^ {0,3}(?:#{1,6}[ \t]+|>|(?:[-*+]|\d{1,9}[.)])[ \t]+)/.test(line) &&
@@ -166,7 +166,7 @@ export function markdownToHtml(
       continue
     }
     if (
-      line.includes('|') &&
+      canBeTableLine(line) &&
       index + 1 < lines.length &&
       isTableSeparator(lines[index + 1] ?? '')
     ) {
@@ -174,7 +174,7 @@ export function markdownToHtml(
       const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
       const rows: string[][] = []
-      while (index < lines.length && isTableBodyRow(lines[index]!)) {
+      while (index < lines.length && canBeTableLine(lines[index]!)) {
         rows.push(splitTableRow(lines[index] ?? ''))
         index += 1
       }
@@ -239,7 +239,7 @@ export function markdownToHtml(
       !isBlockStart(lines[index] ?? '') &&
       !(
         index + 1 < lines.length &&
-        (lines[index] ?? '').includes('|') &&
+        canBeTableLine(lines[index] ?? '') &&
         isTableSeparator(lines[index + 1] ?? '')
       )
     ) {
