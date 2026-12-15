@@ -2,26 +2,34 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import type { NativeChatSurfaceState } from '../native-chat/use-native-chat-surface'
 import { NativeChatJumpTarget } from '../native-chat/viewport/scroll/NativeChatJumpTarget'
+import { BotGroupFaces } from './BotGroupFaces'
+import { useBotGroupMembers } from './use-bot-group-members'
 
 export function BotGroupChatHeader({
+  group,
   title,
   surface,
   isVisible
 }: {
+  group?: BotGroup
   title?: string
   surface: NativeChatSurfaceState
   isVisible: boolean
 }): React.JSX.Element {
+  const members = useBotGroupMembers(group ?? null)
   const searching = Boolean(surface.find?.isOpen)
   return (
     <header
       data-bot-group-header=""
       className={cn(
-        '@container/bot-chat-header relative flex shrink-0 items-center',
+        '@container/bot-chat-header relative flex shrink-0 items-center gap-1.5',
         searching
           ? 'min-h-10 justify-end px-2 py-0.5 [&>[data-native-chat-find-bar]]:static [&>[data-native-chat-find-bar]]:max-w-[calc(100%-var(--spacing)*9)] [&>[data-native-chat-find-bar]]:shadow-none'
           : 'h-10 justify-center px-11 [@container(height<15rem)]:h-8'
@@ -31,9 +39,14 @@ export function BotGroupChatHeader({
       {searching ? (
         <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
       ) : (
-        <h2 className="truncate text-sm font-medium text-chat-foreground" title={title}>
-          {title}
-        </h2>
+        <>
+          {members.length ? (
+            <BotGroupFaces faces={botGroupFaces(members, botRefKey)} slot={24} className="size-6" />
+          ) : null}
+          <h2 className="truncate text-sm font-medium text-chat-foreground" title={title}>
+            {title}
+          </h2>
+        </>
       )}
     </header>
   )

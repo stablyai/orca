@@ -33749,7 +33749,7 @@
       "startAConversationWithThisGroupMentionBots": "Inicia una conversación con este grupo. Menciona a los bots con @Nombre o @everyone.",
       "repliesValue": "Respuestas: {{value0}}",
       "repliesPrefix": "Respuestas:",
-      "whoAnswers": "Quién responde a tus mensajes",
+      "whoAnswers": "Quién responde por defecto",
       "peerAsked": "{{from}} preguntó a {{to}}",
       "peerTold": "{{from}} avisó a {{to}}",
       "peerFollowedUp": "{{bot}} hizo un seguimiento",

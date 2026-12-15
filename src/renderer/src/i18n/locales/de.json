@@ -32903,7 +32903,7 @@
       "startAConversationWithThisGroupMentionBots": "Starte eine Unterhaltung mit dieser Gruppe. Erwähne Bots mit @Name oder @everyone.",
       "repliesValue": "Antworten: {{value0}}",
       "repliesPrefix": "Antworten:",
-      "whoAnswers": "Wer auf deine Nachrichten antwortet",
+      "whoAnswers": "Wer standardmäßig antwortet",
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
       "peerFollowedUp": "{{bot}} hat nachgehakt",

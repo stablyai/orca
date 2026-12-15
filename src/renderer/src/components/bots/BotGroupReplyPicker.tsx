@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { AtSign, ChevronDown, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
@@ -12,6 +12,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import type { Bot } from '../../../../shared/bot-types'
@@ -100,23 +101,32 @@ export function BotGroupReplyPicker({
         className="w-64 max-w-[calc(100vw-1rem)]"
       >
         <DropdownMenuLabel>
-          {t('bots.groups.whoAnswers', 'Who answers your messages')}
+          {t('bots.groups.whoAnswers', 'Who replies by default')}
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup value={replyModeValue(mode)}>
-          <DropdownMenuRadioItem value="all" onSelect={() => void choose({ kind: 'all' })}>
+          <DropdownMenuRadioItem
+            value="all"
+            indicator="check"
+            onSelect={() => void choose({ kind: 'all' })}
+          >
+            <Users className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.allBots', 'All bots')}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="mentions"
+            indicator="check"
             onSelect={() => void choose({ kind: 'mentions' })}
           >
+            <AtSign className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
           </DropdownMenuRadioItem>
+          {bots.length ? <DropdownMenuSeparator /> : null}
           {bots.map((bot) => (
             <DropdownMenuRadioItem
               key={bot.id}
               value={`bot:${bot.id}`}
               textValue={bot.name}
+              indicator="check"
               onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
             >
               <BotAvatar bot={bot} className="size-5" />

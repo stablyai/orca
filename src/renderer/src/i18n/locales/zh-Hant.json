@@ -32915,7 +32915,7 @@
       "startAConversationWithThisGroupMentionBots": "開始與此群組對話。使用 @名稱 或 @everyone 提及機器人。",
       "repliesValue": "回覆：{{value0}}",
       "repliesPrefix": "回覆：",
-      "whoAnswers": "誰來回應你的訊息",
+      "whoAnswers": "預設由誰回覆",
       "peerAsked": "{{from}} 向 {{to}} 提問",
       "peerTold": "{{from}} 告知了 {{to}}",
       "peerFollowedUp": "{{bot}} 接續處理",

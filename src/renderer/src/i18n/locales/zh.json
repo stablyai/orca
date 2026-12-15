@@ -32718,7 +32718,7 @@
       "startAConversationWithThisGroupMentionBots": "开始与此群组对话。使用 @名称 或 @everyone 提及 bots",
       "repliesValue": "回复：{{value0}}",
       "repliesPrefix": "回复：",
-      "whoAnswers": "谁来回复你的消息",
+      "whoAnswers": "默认由谁回复",
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
       "peerFollowedUp": "{{bot}} 跟进了",

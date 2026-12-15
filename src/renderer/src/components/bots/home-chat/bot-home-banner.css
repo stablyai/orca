@@ -18,10 +18,10 @@
   translate: -50% 0;
   display: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: calc(100% - 10rem);
-  height: 32px;
-  padding: 0 12px 0 4px;
+  height: 30px;
+  padding: 0 10px 0 4px;
   border: 0;
   border-radius: 9999px;
   background: var(--notice-surface);
@@ -36,6 +36,11 @@
 
 button[data-bot-home-banner] {
   cursor: pointer;
+}
+
+button[data-bot-home-banner]:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 [data-bot-home-banner]:focus-visible {

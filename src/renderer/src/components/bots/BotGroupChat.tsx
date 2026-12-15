@@ -249,7 +249,12 @@ export function BotGroupChat({
           '[@container(height<15rem)]:[&_[data-composer-field]_.native-chat-composer-card]:py-0.5'
         )}
       >
-        <BotGroupChatHeader title={roomName} surface={surface} isVisible={isVisible} />
+        <BotGroupChatHeader
+          group={group}
+          title={roomName}
+          surface={surface}
+          isVisible={isVisible}
+        />
         {group
           ? readers.map((turn) => (
               <BotGroupSessionReader

@@ -33209,7 +33209,7 @@
       "startAConversationWithThisGroupMentionBots": "このグループとの会話を始めましょう。@名前 または @everyone でボットをメンションできます。",
       "repliesValue": "返信: {{value0}}",
       "repliesPrefix": "返信:",
-      "whoAnswers": "メッセージに応答するボット",
+      "whoAnswers": "既定で返信するボット",
       "peerAsked": "{{from}} が {{to}} に質問しました",
       "peerTold": "{{from}} が {{to}} に伝えました",
       "peerFollowedUp": "{{bot}} がフォローアップしました",
