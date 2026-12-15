@@ -21,6 +21,7 @@ import { mapBitbucketPullRequest, type RawBitbucketPullRequest } from './pull-re
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
+import { recoverMatchingBitbucketDraft } from './draft-pull-request-recovery'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
@@ -223,8 +224,14 @@ export async function createBitbucketPullRequest(
     const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
       () => null
     )
-    return found
-      ? confirmedCreationResult(found, input.draft === true)
+    const recovered =
+      input.draft && found
+        ? await recoverMatchingBitbucketDraft(config, repo, found.number, head, base).catch(
+            () => null
+          )
+        : found
+    return recovered
+      ? confirmedCreationResult(recovered, input.draft === true)
       : {
           ok: false,
           code: 'unknown_completion',
@@ -241,10 +248,17 @@ export async function createBitbucketPullRequest(
         () => null
       )
       if (existing) {
-        if (
-          input.draft &&
-          (classified.code === 'unknown_completion' || existing.state !== 'draft')
-        ) {
+        if (input.draft && classified.code === 'unknown_completion') {
+          const recovered = await recoverMatchingBitbucketDraft(
+            config,
+            repo,
+            existing.number,
+            head,
+            base
+          ).catch(() => null)
+          return recovered ? confirmedCreationResult(recovered, true) : classified
+        }
+        if (input.draft && existing.state !== 'draft') {
           return confirmedCreationResult(existing, true)
         }
         return {
