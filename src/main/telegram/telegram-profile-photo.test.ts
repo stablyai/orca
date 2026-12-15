@@ -422,6 +422,7 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     await restarted.start()
     restarted.stop()
     await restarted.poller.stopAll()
+    await host.start()
 
     // 4. Existing credential in machine-wide bots.enc skips initial photo upload.
     await credStore.saveBot({

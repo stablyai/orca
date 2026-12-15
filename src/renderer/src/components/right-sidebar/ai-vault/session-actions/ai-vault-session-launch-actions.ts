@@ -3,6 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
+import { copyAiVaultClipboardText } from './ai-vault-session-clipboard'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -92,18 +93,25 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
+      let command: string
       try {
         const preparedSession = await prepareAiVaultSessionForResume(session)
-        await window.api.ui.writeClipboardText(buildResumeCommand(preparedSession, worktreeId))
-        toast.success(
-          translate(
-            'auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied',
-            'Resume command copied'
-          )
-        )
+        command = buildResumeCommand(preparedSession, worktreeId)
       } catch (error) {
         notifyAiVaultSessionPreparationFailure(error, session.agent)
+        return
       }
+      await copyAiVaultClipboardText({
+        text: command,
+        successMessage: translate(
+          'auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied',
+          'Resume command copied'
+        ),
+        failureMessage: translate(
+          'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+          'Failed to copy command.'
+        )
+      })
     },
     [buildResumeCommand]
   )

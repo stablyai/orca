@@ -8,7 +8,9 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
 import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
@@ -71,11 +73,18 @@ export async function findOwnAgentCli(
   ]
     .filter(Boolean)
     .join(delimiter)
+  const effectivePathEnv = pathEnv || null
   const program = await resolveCliCommandAsync(command, {
-    pathEnv: pathEnv || null,
+    pathEnv: effectivePathEnv,
     ...(homePath ? { homePath } : {})
   })
-  if (!isAbsolute(program) || WINDOWS_DRIVE_MOUNT.test(program)) {
+  if (
+    !isAbsolute(program) ||
+    WINDOWS_DRIVE_MOUNT.test(program) ||
+    (agent === 'codex' &&
+      isCodexAppFallback(program, effectivePathEnv) &&
+      installedManagedAgentCommand('codex') !== null)
+  ) {
     return null
   }
   const realPath = await installedFile(program)

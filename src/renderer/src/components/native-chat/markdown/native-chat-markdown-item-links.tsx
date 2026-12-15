@@ -3,12 +3,11 @@
 import type { ComponentPropsWithoutRef, ElementType, KeyboardEvent } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { openBotItemNumber, runBotItemLinkOpen } from '@/components/bots/items/bot-item-open'
 import { useBotForChat } from '@/components/bots/bot-workspace'
-import { openBotHome, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
-import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import type { BotRef } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
@@ -51,11 +50,13 @@ function chatGroup(
 }
 
 function openChatItem(home: { bot: BotRef; group: boolean }, number: number): void {
-  // A newer click or navigation cancels it, so a slower read can't replace the item shown.
-  void runBotThreadOpen(JSON.stringify([home.bot.hostId, home.bot.id, 'item', number]), (signal) =>
-    openBotItemNumber(home, number, openBotHome, { signal }).then((outcome) =>
-      sayBotItemNotOpened(outcome, home.bot.hostId)
-    )
+  void runBotItemLinkOpen(
+    [home.bot.hostId, home.bot.id, 'item', number],
+    async (signal, openPage) =>
+      sayBotItemNotOpened(
+        await openBotItemNumber(home, number, openPage, { signal }),
+        home.bot.hostId
+      )
   )
 }
 

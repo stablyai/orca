@@ -1,90 +1,48 @@
 // Merge a partial partition reload into the previous LoadedWorkspaceLayoutRead while reusing untouched workspaces and beside maps.
 
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import { createDeltaLineage } from '../../../../shared/collections/delta-lineage'
 import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
 import { VIEW_SESSION_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { followSubsumedTabSelections } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import {
-  sharedLeafOf,
-  sharedRowOf
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type {
   LoadedWorkspaceLayout,
   LoadedWorkspaceLayoutRead
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
-export const MAX_PARTIAL_RELOAD_DELTA_CHAIN = 8
+export const MAX_PARTIAL_RELOAD_DELTA_CHAIN = 64
 
-type PartitionDeltaLog = {
-  nextRevision: number
-  entries: { revision: number; keys: readonly string[]; moved: boolean }[]
-}
-
-/** Per-read lineage handle: holds only bounded string-key entries and never retains earlier partition reads. */
-const partitionReadRevisions = new WeakMap<
+/** Per-read lineage: holds only bounded string-key entries and never retains earlier partition reads. */
+const partitionReadLineage = createDeltaLineage<
   LoadedWorkspaceLayoutRead,
-  { log: PartitionDeltaLog; revision: number }
->()
+  { keys: readonly string[]; moved: boolean }
+>(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
 
 export function recordPartialReloadDelta(
   loaded: LoadedWorkspaceLayoutRead,
   delta: { previous: LoadedWorkspaceLayoutRead; keys: readonly string[]; moved: boolean }
 ): void {
-  const prevInfo = partitionReadRevisions.get(delta.previous)
-  if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
-    const revision = ++prevInfo.log.nextRevision
-    prevInfo.log.entries.push({ revision, keys: delta.keys, moved: delta.moved })
-    if (prevInfo.log.entries.length > MAX_PARTIAL_RELOAD_DELTA_CHAIN) {
-      prevInfo.log.entries.shift()
-    }
-    partitionReadRevisions.set(loaded, { log: prevInfo.log, revision })
-    return
-  }
-  const log: PartitionDeltaLog = {
-    nextRevision: 1,
-    entries: [{ revision: 1, keys: delta.keys, moved: delta.moved }]
-  }
-  partitionReadRevisions.set(delta.previous, { log, revision: 0 })
-  partitionReadRevisions.set(loaded, { log, revision: 1 })
+  partitionReadLineage.record(delta.previous, loaded, { keys: delta.keys, moved: delta.moved })
 }
 
-/** Collect keys partially reloaded between `previous` and `current`; null on move, fork, whole reload, or cap overflow. */
+/** Collect keys partially reloaded between `previous` and `current`; null on move (unless `allowMoved`), fork, whole reload, or cap overflow. */
 export function partialReloadKeysBetween(
   previous: LoadedWorkspaceLayoutRead,
-  current: LoadedWorkspaceLayoutRead
+  current: LoadedWorkspaceLayoutRead,
+  options?: { allowMoved?: boolean }
 ): Set<string> | null {
   if (previous === current) {
     return new Set()
   }
-  const prevInfo = partitionReadRevisions.get(previous)
-  const currInfo = partitionReadRevisions.get(current)
-  if (
-    !prevInfo ||
-    !currInfo ||
-    prevInfo.log !== currInfo.log ||
-    currInfo.revision <= prevInfo.revision
-  ) {
+  const entries = partitionReadLineage.between(previous, current)
+  if (!entries) {
     return null
   }
-  const { entries } = currInfo.log
-  if (
-    entries.length === 0 ||
-    currInfo.revision - prevInfo.revision > MAX_PARTIAL_RELOAD_DELTA_CHAIN ||
-    entries[0]!.revision > prevInfo.revision + 1
-  ) {
-    return null
-  }
+  const allowMoved = options?.allowMoved === true
   const keys = new Set<string>()
   for (const entry of entries) {
-    if (entry.revision <= prevInfo.revision) {
-      continue
-    }
-    if (entry.revision > currInfo.revision) {
-      break
-    }
-    if (entry.moved) {
+    if (entry.moved && !allowMoved) {
       return null
     }
     for (const key of entry.keys) {
@@ -95,7 +53,7 @@ export function partialReloadKeysBetween(
 }
 
 export function partialReloadDeltaLogSize(loaded: LoadedWorkspaceLayoutRead): number {
-  return partitionReadRevisions.get(loaded)?.log.entries.length ?? 0
+  return partitionReadLineage.logSize(loaded)
 }
 
 export function collectSubsumed(
@@ -159,42 +117,6 @@ export type PartitionMergeSlice = {
   >
 }
 
-/** Swap the reloaded workspaces' entries into copies; untouched workspaces and untouched beside maps keep their objects. */
-export function mergeReloadedPartition(
-  previous: LoadedWorkspaceLayoutRead,
-  part: LoadedWorkspaceLayout,
-  session: WorkspaceSessionState,
-  keys: readonly string[],
-  previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
-  /** Set when a reloaded workspace may have moved: the workspaces then follow partition order. */
-  rank: ReadonlyMap<string, number> | null,
-  allSubsumed: ReadonlyMap<string, string> | null
-): LoadedWorkspaceLayoutRead {
-  const removedRows: string[] = []
-  const removedLeaves: string[] = []
-  for (const key of keys) {
-    for (const ref of previousRefs.get(key) ?? []) {
-      const row = sharedRowOf(ref)
-      const leaf = sharedLeafOf(ref)
-      if (row !== null) {
-        removedRows.push(row)
-      } else if (leaf !== null) {
-        removedLeaves.push(leaf)
-      }
-    }
-  }
-  return mergePartitionSlice(
-    previous,
-    { workspaces: part.layout.workspaces, desktopView: part.desktopView, facts: part.facts },
-    session,
-    keys,
-    removedRows,
-    removedLeaves,
-    rank,
-    allSubsumed
-  )
-}
-
 /** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */
 export function mergePartitionSlice(
   previous: LoadedWorkspaceLayoutRead,
@@ -242,7 +164,12 @@ export function mergePartitionSlice(
   if (keys.length > 0) {
     workspaces = { ...previous.layout.workspaces }
     for (const key of keys) {
-      workspaces[key] = part.workspaces[key]!
+      const nextWorkspace = part.workspaces[key]
+      if (nextWorkspace) {
+        workspaces[key] = nextWorkspace
+      } else {
+        delete workspaces[key]
+      }
     }
   }
   const ordered = rank

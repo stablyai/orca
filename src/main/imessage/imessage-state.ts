@@ -17,6 +17,7 @@ export type SelfChat = Readonly<{
   chatGuid: string
   accountId: string
   dedicatedAccount?: string
+  destinations?: string[]
   botId?: string
 }>
 

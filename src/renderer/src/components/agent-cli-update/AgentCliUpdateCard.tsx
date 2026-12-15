@@ -10,8 +10,9 @@ import {
 import {
   agentCliUpdateCardWait,
   agentCliUpdateOfferKey,
+  dismissAgentCliUpdateCardOffer,
   readAgentCliUpdateCardMemory,
-  writeAgentCliUpdateCardMemory,
+  subscribeAgentCliUpdateCardMemory,
   type AgentCliUpdateCardMemory
 } from './agent-cli-update-card-offer'
 import {
@@ -70,6 +71,16 @@ export function AgentCliUpdateCard({
   const offerRows = rows.filter((row) => row.update !== null)
   const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
 
+  // Sync dismissal memory written in another window so acting there clears this card immediately.
+  useEffect(
+    () =>
+      subscribeAgentCliUpdateCardMemory((next) => {
+        setMemory(next)
+        setClock(Date.now())
+      }),
+    []
+  )
+
   // Wakes the card once its daily wait is over; reads the real clock in case `clock` went stale.
   useEffect(() => {
     if (wait === null || wait === 0) {
@@ -86,8 +97,7 @@ export function AgentCliUpdateCard({
     (shownKeys: readonly string[]): void => {
       const finish = (): void => {
         exitTimer.current = null
-        const next = { closedAt: Date.now(), seen: shownKeys }
-        writeAgentCliUpdateCardMemory(next)
+        const next = dismissAgentCliUpdateCardOffer(shownKeys)
         setMemory(next)
         setClock(next.closedAt)
         setSession(null)
@@ -135,17 +145,15 @@ export function AgentCliUpdateCard({
     setMemory(readAgentCliUpdateCardMemory())
     setClock(Date.now())
   }, [candidate])
-  if (!visible) {
+  if (!visible && (candidate === null || claiming !== candidate)) {
     return null
   }
-
-  if (
+  const showInvite =
     view === 'offer' &&
-    candidate &&
-    (gate === 'invite' || claiming === candidate) &&
+    candidate !== null &&
     candidate !== skipped &&
-    !memory.seen.includes(candidate)
-  ) {
+    (claiming === candidate || (gate === 'invite' && !memory.seen.includes(candidate)))
+  if (showInvite) {
     return (
       <AgentCliAutoUpdateOptInCard
         key={candidate}
@@ -155,12 +163,15 @@ export function AgentCliUpdateCard({
       />
     )
   }
-  if (inviteOnly) {
+  if (!visible || inviteOnly) {
     return null
   }
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
+    const next = dismissAgentCliUpdateCardOffer(offerKeys)
+    setMemory(next)
+    setClock(next.closedAt)
     setSession({
       shownKeys: offerKeys,
       targets: startable.flatMap((row) =>

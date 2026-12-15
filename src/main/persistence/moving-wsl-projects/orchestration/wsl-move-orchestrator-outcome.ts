@@ -3,11 +3,14 @@ import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
   type WslMovePreview,
   type WslMoveRefusalCode,
+  type WslMoveRefusedProject,
   type WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type {
-  WslMoveOrchestratorParkReason,
-  WslMoveOrchestratorState
+import {
+  WSL_MOVE_NOTICE_SKIPPED_MAX,
+  type WslMoveNoticeSkipped,
+  type WslMoveOrchestratorParkReason,
+  type WslMoveOrchestratorState
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
@@ -24,14 +27,18 @@ type Blockers = Extract<WslMoveOrchestratorState, { kind: 'deferred' }>['blocker
 /** What one preview or move result asks of the orchestrator. */
 export type WslMoveOutcome =
   | { next: 'start' }
-  | { next: 'idle' }
+  /** `settled`: the host said nothing is new, so `skipped` is all that stays (none when absent). */
+  | ({ next: 'idle'; settled?: true } & WslMoveOutcomeSkipped)
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
   | { next: 'transient'; reason: string }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
-  | { next: 'waiting'; migrationId: string }
-  | { next: 'done'; migrationId: string }
+  | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
+  | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+
+/** The repos a move left on this computer for a path conflict, as its notice keeps them. */
+type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
 
 function refusalOutcome(
   code: WslMoveRefusalCode,
@@ -39,6 +46,12 @@ function refusalOutcome(
 ): WslMoveOutcome {
   switch (code) {
     case 'wsl_move_nothing_new':
+      // What it left, so Orca's own move can tell the user once why nothing moves.
+      return {
+        next: 'idle',
+        settled: true,
+        ...skippedOf('refused' in preview ? preview.refused : undefined)
+      }
     case 'wsl_move_unavailable':
       return { next: 'idle' }
     // Retried on the next trigger; an undo that releases parks the distro as declined.
@@ -88,6 +101,22 @@ function pathConflictOutcome(detail: string): WslMoveOutcome | null {
   return { next: 'parked', reason: 'path-conflict', ...(conflictPath ? { conflictPath } : {}) }
 }
 
+function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMoveOutcomeSkipped {
+  const skipped = (refused ?? []).flatMap(({ kind, id, reason }): WslMoveNoticeSkipped[] =>
+    kind === 'repo' && (reason === 'host-path-conflict' || reason === 'move-path-duplicate')
+      ? [{ id, reason }]
+      : []
+  )
+  if (skipped.length === 0) {
+    return {}
+  }
+  const more = skipped.length - WSL_MOVE_NOTICE_SKIPPED_MAX
+  return {
+    skipped: skipped.slice(0, WSL_MOVE_NOTICE_SKIPPED_MAX),
+    ...(more > 0 ? { skippedMore: more } : {})
+  }
+}
+
 export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): WslMoveOutcome {
   switch (result.outcome) {
     case 'ready':
@@ -97,10 +126,10 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
     case 'refused':
       return refusalOutcome(result.code, result)
     case 'moved':
-      return { next: 'done', migrationId: result.migrationId }
+      return { next: 'done', migrationId: result.migrationId, ...skippedOf(result.refused) }
     case 'reset':
       return pathConflictOutcome(result.detail) ?? { next: 'transient', reason: result.detail }
     case 'waiting-for-host':
-      return { next: 'waiting', migrationId: result.migrationId }
+      return { next: 'waiting', migrationId: result.migrationId, ...skippedOf(result.refused) }
   }
 }

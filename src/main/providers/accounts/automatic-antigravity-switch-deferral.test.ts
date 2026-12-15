@@ -281,12 +281,9 @@ it.skipIf(process.platform === 'win32')(
       NOW,
       true
     )
-    expect(await h.runSwitch([cut], NOW + 10_000)).toEqual({
-      reasons: [{ cut, reason: 'could-not-check' }]
-    })
+    expect(await h.runSwitch([cut], NOW + 10_000)).toMatchObject({ movedTo: 'b@example.invalid' })
     expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
-    expect(h.vault().selectedAccountId).toBe('a')
-    expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+    expect(h.vault().selectedAccountId).toBe('b')
   }
 )
 
@@ -347,7 +344,7 @@ it.skipIf(process.platform === 'win32')(
       cut: { chain: 0, turnItemId: String(NOW - 1), turnEndedAt: NOW - 1, resetsAt: NOW + 60_000 }
     }
     expect(await h.runSwitch([pane], NOW + 5_000)).toMatchObject({ movedTo: 'b@example.invalid' })
-    expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+    expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
   }
 )
 

@@ -7,13 +7,10 @@ import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-r
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
 import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
-import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 
 type UseTerminalWindowWakeRecoveryArgs = {
   isVisible: boolean
-  isChatViewMode: boolean
   managerRef: React.RefObject<PaneManager | null>
-  isActiveRef: React.RefObject<boolean>
   isVisibleRef: React.RefObject<boolean>
   panePtyBindingsRef?: React.RefObject<Map<number, IDisposable>>
 }
@@ -35,9 +32,7 @@ function measureWakeRecovery(recover: () => void, onMeasured: (durationMs: numbe
 
 export function useTerminalWindowWakeRecovery({
   isVisible,
-  isChatViewMode,
   managerRef,
-  isActiveRef,
   isVisibleRef,
   panePtyBindingsRef
 }: UseTerminalWindowWakeRecoveryArgs): void {
@@ -104,8 +99,6 @@ export function useTerminalWindowWakeRecovery({
         () => {
           recoverVisibleTerminalWindowWake({
             manager,
-            isActive: isActiveRef.current,
-            isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
             clearGlyphAtlases
           })
           if (typeof requestAnimationFrame !== 'function') {
@@ -129,8 +122,6 @@ export function useTerminalWindowWakeRecovery({
               () => {
                 recoverVisibleTerminalWindowWake({
                   manager: settledManager,
-                  isActive: isActiveRef.current,
-                  isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(settledManager),
                   clearGlyphAtlases: clearGlyphAtlasesOnSettle
                 })
                 reassertPanePtySizes()
@@ -240,5 +231,5 @@ export function useTerminalWindowWakeRecovery({
       }
       unsubscribeSystemResumed?.()
     }
-  }, [isActiveRef, isChatViewMode, isVisible, isVisibleRef, managerRef, panePtyBindingsRef])
+  }, [isVisible, isVisibleRef, managerRef, panePtyBindingsRef])
 }

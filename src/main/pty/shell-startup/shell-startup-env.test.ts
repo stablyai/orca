@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { __resetShellStartupEnvCache, readBashStartupEnvVar } from './shell-startup-env'
+import {
+  __resetShellStartupEnvCache,
+  readBashStartupEnvVar,
+  readShellStartupEnvVar
+} from './shell-startup-env'
 
 let home: string | undefined
 
@@ -14,7 +18,7 @@ afterEach(() => {
 })
 
 describe('readBashStartupEnvVar', () => {
-  it('joins adjacent quoted and bare parts into one word, as the shell does', () => {
+  it('joins adjacent quoted and bare parts and reads self-default words, as the shell does', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
     home = dir
     const values = [
@@ -23,7 +27,10 @@ describe('readBashStartupEnvVar', () => {
       '"$HOME"/".config"',
       `"$HOME"'/.config'`,
       '$HOME/".config"',
-      '~/".config"'
+      '~/".config"',
+      '"${XDG_CONFIG_HOME:-$HOME/.config}"',
+      '${XDG_CONFIG_HOME:-$HOME/.config}',
+      '${XDG_CONFIG_HOME:="$HOME/.config"}'
     ]
     const resolved = values.map((value) => {
       __resetShellStartupEnvCache()
@@ -32,4 +39,17 @@ describe('readBashStartupEnvVar', () => {
     })
     expect(resolved).toEqual(values.map(() => `${dir}/.config`))
   })
+})
+
+describe('readShellStartupEnvVar', () => {
+  it.skipIf(process.platform === 'win32')(
+    'keeps an earlier startup file assignment over a self-default',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      writeFileSync(join(dir, '.zshenv'), 'export CODEX_HOME=$HOME/custom\n')
+      writeFileSync(join(dir, '.zshrc'), 'export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"\n')
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(`${dir}/custom`)
+    }
+  )
 })

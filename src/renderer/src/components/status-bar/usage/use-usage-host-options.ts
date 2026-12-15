@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { AppState } from '@/store/types'
 import {
   isDisconnectedRuntimeHostState,
@@ -37,11 +38,64 @@ export type UsageMachineOption = {
   unreachable: boolean
 }
 
-/** "This computer" reads clearer than a platform name beside "Current workspace". */
-export function selectUsageMachineLabel(state: AppState, hostId: ExecutionHostId): string {
-  return hostId === LOCAL_EXECUTION_HOST_ID
-    ? translateLocalExecutionHostLabel('This computer')
-    : selectExecutionHostDisplayLabel(state, hostId)
+let cachedLocalHostname: string | null = null
+let pendingLocalHostname: Promise<string> | null = null
+
+function loadLocalHostname(): Promise<string> {
+  if (cachedLocalHostname !== null) {
+    return Promise.resolve(cachedLocalHostname)
+  }
+  if (!pendingLocalHostname) {
+    const read = typeof window !== 'undefined' ? window.api?.app?.getLocalHostname : undefined
+    pendingLocalHostname = read
+      ? read()
+          .then((name) => {
+            cachedLocalHostname = name?.trim() ?? ''
+            return cachedLocalHostname
+          })
+          .catch(() => {
+            cachedLocalHostname = ''
+            return ''
+          })
+      : Promise.resolve('')
+  }
+  return pendingLocalHostname
+}
+
+function useLocalHostname(enabled: boolean): string {
+  const [hostname, setHostname] = useState(() => cachedLocalHostname ?? '')
+  useEffect(() => {
+    if (!enabled || cachedLocalHostname !== null) {
+      return
+    }
+    let active = true
+    void loadLocalHostname().then((resolved) => {
+      if (active) {
+        setHostname(resolved)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [enabled])
+  return cachedLocalHostname ?? hostname
+}
+
+/** Prefer the real local machine name over a generic label; fall back cleanly on web. */
+export function selectUsageMachineLabel(
+  state: AppState,
+  hostId: ExecutionHostId,
+  localHostname?: string
+): string {
+  if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return selectExecutionHostDisplayLabel(state, hostId)
+  }
+  const override = state.settings
+    ? getHostSettingOverride(state.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+    : undefined
+  const configured = state.settings?.machineName?.trim()
+  const host = localHostname?.trim().replace(/\.local$/i, '')
+  return override || configured || host || translateLocalExecutionHostLabel('Local')
 }
 
 export function useUsageMachine(): UsageMachineView {
@@ -66,30 +120,46 @@ export function useUsageMachine(): UsageMachineView {
     return hostId && !isUnresolvedOwnerHostId(hostId) ? hostId : null
   })
   const shownHostId = pickedHostId ?? followHostId
+  const hasOtherMachines = useAppStore((s) => s.runtimeEnvironments.length > 0)
+  const needsHostname = useAppStore(
+    (s) =>
+      (hasOtherMachines || pickedHostId !== null) &&
+      !s.settings?.machineName?.trim() &&
+      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
+  const localHostname = useLocalHostname(needsHostname)
   const followLabel = useAppStore((s) =>
-    followHostId ? selectUsageMachineLabel(s, followHostId) : null
+    followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
   )
   const shownLabel = useAppStore((s) =>
-    shownHostId ? selectUsageMachineLabel(s, shownHostId) : null
+    shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
   )
-  const hasOtherMachines = useAppStore((s) => s.runtimeEnvironments.length > 0)
   return useMemo(
     () => ({ pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines }),
     [pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines]
   )
 }
 
-/** This computer, then each Orca server; an unreachable one only while it is the pick. */
-export function useUsageMachineOptions(pickedHostId: ExecutionHostId | null): UsageMachineOption[] {
+/** Local machine first, then each Orca server; unreachable remotes stay listed if pinned or active. */
+export function useUsageMachineOptions(
+  pickedHostId: ExecutionHostId | null,
+  followHostId: ExecutionHostId | null = null
+): UsageMachineOption[] {
   const environmentIds = useAppStore(
     useShallow((s) => s.runtimeEnvironments.map((environment) => environment.id))
   )
+  const needsHostname = useAppStore(
+    (s) =>
+      !s.settings?.machineName?.trim() &&
+      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
+  const localHostname = useLocalHostname(needsHostname)
   const hostIds = useMemo<ExecutionHostId[]>(
     () => [LOCAL_EXECUTION_HOST_ID, ...environmentIds.map(toRuntimeExecutionHostId)],
     [environmentIds]
   )
   const labels = useAppStore(
-    useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId)))
+    useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId, localHostname)))
   )
   const statuses = useRuntimeStatusByEnvironmentId()
   return useMemo(
@@ -101,10 +171,10 @@ export function useUsageMachineOptions(pickedHostId: ExecutionHostId | null): Us
           isDisconnectedRuntimeHostState(
             runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, environmentId))
           )
-        return unreachable && hostId !== pickedHostId
+        return unreachable && hostId !== pickedHostId && hostId !== followHostId
           ? []
           : [{ hostId, label: labels[index] ?? hostId, unreachable }]
       }),
-    [hostIds, environmentIds, labels, statuses, pickedHostId]
+    [hostIds, environmentIds, labels, statuses, pickedHostId, followHostId]
   )
 }

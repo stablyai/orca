@@ -5,9 +5,12 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 import { getFloatingWorkspaceSearchEntries } from './floating-workspace-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
@@ -169,26 +172,33 @@ export function FloatingWorkspacePane({
             'The keyboard shortcut works regardless of where the toggle is shown.'
           )}
           control={
-            <ToggleGroup
-              type="single"
+            <SettingsSegmentedControl<FloatingTerminalTriggerLocation>
+              ariaLabel={t(
+                'auto.components.settings.FloatingWorkspacePane.b9c2a85346',
+                'Toggle button location'
+              )}
               value={settings.floatingTerminalTriggerLocation ?? 'floating-button'}
-              onValueChange={(value) => {
-                if (!value) {
-                  return
-                }
-                updateSettings({
-                  floatingTerminalTriggerLocation: value as FloatingTerminalTriggerLocation
-                })
+              onChange={(floatingTerminalTriggerLocation) => {
+                updateSettings({ floatingTerminalTriggerLocation })
                 useAppStore.getState().recordFeatureInteraction('floating-workspace')
               }}
-            >
-              <ToggleGroupItem value="floating-button">
-                {t('auto.components.settings.FloatingWorkspacePane.73ac917638', 'Floating button')}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="status-bar">
-                {t('auto.components.settings.FloatingWorkspacePane.dd7eb9270a', 'Status bar')}
-              </ToggleGroupItem>
-            </ToggleGroup>
+              options={[
+                {
+                  value: 'floating-button',
+                  label: t(
+                    'auto.components.settings.FloatingWorkspacePane.73ac917638',
+                    'Floating button'
+                  )
+                },
+                {
+                  value: 'status-bar',
+                  label: t(
+                    'auto.components.settings.FloatingWorkspacePane.dd7eb9270a',
+                    'Status bar'
+                  )
+                }
+              ]}
+            />
           }
         />
       </SearchableSetting>

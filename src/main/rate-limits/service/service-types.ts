@@ -22,25 +22,6 @@ export type InactiveCodexAccountInfo = {
   resolveHome: () => InactiveCodexHome | Promise<InactiveCodexHome>
 }
 
-export type SwitchAccountCheckResult =
-  | { kind: 'ok'; reading: ProviderRateLimits }
-  | { kind: 'rejected'; signedOutAt: number }
-  | { kind: 'unchecked' }
-  | { kind: 'skipped' }
-
-export type SwitchAccountCheckEntry =
-  | {
-      status: 'in-flight'
-      lastAuthenticatedAt: number
-      promise: Promise<SwitchAccountCheckResult>
-    }
-  | {
-      status: 'settled'
-      lastAuthenticatedAt: number
-      result: SwitchAccountCheckResult
-      settledAt: number
-    }
-
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
 ) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
@@ -134,6 +115,7 @@ export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProv
   'codex',
   'kimi',
   'grok',
+  'kimi',
   'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
@@ -191,4 +173,32 @@ export function normalizeClaudeConfigDir(dir: string | null | undefined): string
     return null
   }
   return claudeConfigFolderKey(trimmed) || null
+}
+
+export function resolveProviderRefreshScope(args: {
+  provider: ActiveRateLimitProvider
+  limits: ProviderRateLimits | null
+  now: number
+  checkedAt: number | null
+  skipAutomated: boolean
+  retryAfterActive: boolean
+  failureRetryDue: boolean
+}): 'none' | 'provider' | 'full' {
+  const { provider, limits, now } = args
+  const scope = provider === 'kimi' ? 'provider' : 'full'
+  if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
+    return scope
+  }
+  if (limits.status === 'ok' || limits.status === 'unavailable') {
+    if (args.skipAutomated) {
+      return 'none'
+    }
+    return args.checkedAt === null || now < args.checkedAt || now - args.checkedAt >= MIN_REFETCH_MS
+      ? scope
+      : 'none'
+  }
+  if (limits.status === 'error' && !args.retryAfterActive && args.failureRetryDue) {
+    return INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider) ? 'provider' : 'full'
+  }
+  return 'none'
 }

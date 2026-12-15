@@ -105,6 +105,14 @@ function startPublisher(): Publisher {
     // Keeps the shared projection attached; each store write only schedules the next flush.
     subscribeActivityThreads('all', schedule)
   ]
+  const unsubscribeBackendReady = window.api.agentStatus.onBackendReady?.(() => {
+    sentReset = false
+    flushedInputs = null
+    flush()
+  })
+  if (unsubscribeBackendReady) {
+    stops.push(unsubscribeBackendReady)
+  }
   schedule()
   return {
     publishNow: () => flush() ?? { publishedAt: lastSentAt, verdicts: tracker.snapshot() },
