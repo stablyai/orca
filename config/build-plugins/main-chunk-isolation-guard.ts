@@ -1,7 +1,10 @@
 import type { Rollup } from 'vite'
 import {
   FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES,
-  FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES
+  FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES,
+  FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES,
+  FORBIDDEN_PRE_READY_MODULE_SUFFIXES,
+  PRE_READY_LEAF_ROOT_SUFFIXES
 } from './main-chunk-classification'
 import {
   MAIN_LAZY_DOMAIN_RULES,
@@ -170,6 +173,81 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
+  const assertPreReadyIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
+    const leakedPreReady = staticClosure.find((dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name))
+    if (leakedPreReady) {
+      const path = findStaticChunkPath(chunk, leakedPreReady.fileName, byFileName)
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy chunk ` +
+          `"${leakedPreReady.fileName}" via ${path.join(' -> ')}. Keep pre-ready helpers isolated from controller/menu chunks.`
+      )
+    }
+    const leakedPreReadyModule = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_PRE_READY_MODULE_SUFFIXES
+    )
+    if (leakedPreReadyModule) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically contains controller/menu/boot module ` +
+          `"${leakedPreReadyModule.moduleId.split('/src/')[1] ?? leakedPreReadyModule.moduleId}" in ` +
+          `"${leakedPreReadyModule.chunk.fileName}". Keep pre-ready helpers isolated from controller/menu chunks.`
+      )
+    }
+  }
+
+  const assertBackendReadyIsolated = (
+    chunk: OutputChunk,
+    staticClosure: readonly OutputChunk[]
+  ) => {
+    const leakedDesktopCore = staticClosure.find(
+      (dep) =>
+        dep.name === 'packed-backend' ||
+        dep.name === 'packed-backend-deferred' ||
+        dep.name.startsWith('packed-backend-lazy-') ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}boot` ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}deferred` ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
+    )
+    if (leakedDesktopCore) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically reaches desktop-core chunk ` +
+          `"${leakedDesktopCore.fileName}". Keep backend-owned boot isolated from desktop core.`
+      )
+    }
+    const leakedDesktopModule = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES
+    )
+    if (leakedDesktopModule) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically contains desktop-core module ` +
+          `"${leakedDesktopModule.moduleId.split('/src/')[1] ?? leakedDesktopModule.moduleId}" in ` +
+          `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned boot isolated from desktop core.`
+      )
+    }
+  }
+
+  // Locate pre-ready leaf roots by module ID so folding them into another chunk or folding controller/menu into pre-ready never escapes.
+  for (const chunk of byFileName.values()) {
+    const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
+    for (const leafSuffix of PRE_READY_LEAF_ROOT_SUFFIXES) {
+      if (normalizedIds.some((id) => id.endsWith(leafSuffix))) {
+        if (chunk.name !== `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`) {
+          throw new Error(
+            `[main-chunk-budget-guard] pre-ready leaf module "${leafSuffix}" must live in ` +
+              `"${PACKED_LAZY_CHUNK_PREFIX}pre-ready", found in "${chunk.fileName}".`
+          )
+        }
+        assertPreReadyIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+      }
+    }
+    if (
+      normalizedIds.some((id) => id.endsWith('/src/main/startup/main-process-ready-backend.ts'))
+    ) {
+      assertBackendReadyIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+    }
+  }
+
   for (const entry of guardedEntryChunks) {
     assertNoPluginLeak(entry, collectChunkClosure(entry, byFileName, false))
   }
@@ -187,6 +265,17 @@ export function assertDeferredPluginAndBackendReadyIsolation(
             `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep plugin startup isolated.`
         )
       }
+      const leakedCatalogModule = findForbiddenModuleInClosure(
+        staticClosure,
+        FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES
+      )
+      if (leakedCatalogModule) {
+        throw new Error(
+          `[main-chunk-budget-guard] "${chunk.name}" statically contains catalog/management module ` +
+            `"${leakedCatalogModule.moduleId.split('/src/')[1] ?? leakedCatalogModule.moduleId}" in ` +
+            `"${leakedCatalogModule.chunk.fileName}". Keep plugin startup isolated from catalog modules.`
+        )
+      }
       continue
     }
     if (!PLUGIN_EXCLUDED_CHUNK_NAMES.has(chunk.name)) {
@@ -195,45 +284,13 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     const staticClosure = collectChunkClosure(chunk, byFileName, false)
     assertNoPluginLeak(chunk, staticClosure)
     if (chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`) {
-      const leakedPreReady = staticClosure.find((dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name))
-      if (leakedPreReady) {
-        const path = findStaticChunkPath(chunk, leakedPreReady.fileName, byFileName)
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy chunk ` +
-            `"${leakedPreReady.fileName}" via ${path.join(' -> ')}. Keep pre-ready helpers isolated from controller/menu chunks.`
-        )
-      }
+      assertPreReadyIsolated(chunk, staticClosure)
     }
     if (
       chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}backend-ready` ||
       chunk.name === 'packed-backend-ready'
     ) {
-      const leakedDesktopCore = staticClosure.find(
-        (dep) =>
-          dep.name === 'packed-backend' ||
-          dep.name === 'packed-backend-deferred' ||
-          dep.name.startsWith('packed-backend-lazy-') ||
-          dep.name === `${PACKED_LAZY_CHUNK_PREFIX}boot` ||
-          dep.name === `${PACKED_LAZY_CHUNK_PREFIX}deferred` ||
-          dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
-      )
-      if (leakedDesktopCore) {
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically reaches desktop-core chunk ` +
-            `"${leakedDesktopCore.fileName}". Keep backend-owned boot isolated from desktop core.`
-        )
-      }
-      const leakedDesktopModule = findForbiddenModuleInClosure(
-        staticClosure,
-        FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES
-      )
-      if (leakedDesktopModule) {
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically contains desktop-core module ` +
-            `"${leakedDesktopModule.moduleId.split('/src/')[1] ?? leakedDesktopModule.moduleId}" in ` +
-            `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned boot isolated from desktop core.`
-        )
-      }
+      assertBackendReadyIsolated(chunk, staticClosure)
     }
   }
 }

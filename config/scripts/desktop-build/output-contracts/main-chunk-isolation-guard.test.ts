@@ -22,39 +22,98 @@ function chunk(
 }
 
 describe('main chunk isolation guard', () => {
-  it('rejects forbidden deferred plugin modules absorbed into entry or boot chunks', () => {
-    const boot = chunk('main-lazy-boot', 'chunks/main-lazy-boot-abc.js', {
-      modules: ['/repo/src/main/startup/plugin-startup/main-process-plugins.ts']
+  it('rejects deferred plugin runtime and catalog modules absorbed into entry, boot, or plugin-startup', () => {
+    const bootWithRuntime = chunk('main-lazy-boot', 'chunks/main-lazy-boot-abc.js', {
+      modules: ['/repo/src/main/plugins/runtime/plugin-runtime-binding.ts']
     })
-    const byFileName = new Map([[boot.fileName, boot]])
     expect(() =>
-      assertDeferredPluginAndBackendReadyIsolation([boot], byFileName, () => null)
+      assertDeferredPluginAndBackendReadyIsolation(
+        [bootWithRuntime],
+        new Map([[bootWithRuntime.fileName, bootWithRuntime]]),
+        () => null
+      )
     ).toThrow(/statically contains deferred plugin module/)
+
+    const bootWithCatalog = chunk('main-lazy-boot', 'chunks/main-lazy-boot-cat.js', {
+      modules: ['/repo/src/main/plugins/catalog/plugin-marketplace-service.ts']
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [bootWithCatalog],
+        new Map([[bootWithCatalog.fileName, bootWithCatalog]]),
+        () => null
+      )
+    ).toThrow(/statically contains deferred plugin module/)
+
+    const pluginStartupWithCatalog = chunk(
+      'main-lazy-plugin-startup',
+      'chunks/main-lazy-plugin-startup-abc.js',
+      {
+        modules: ['/repo/src/main/plugins/catalog/plugin-marketplace-service.ts']
+      }
+    )
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [pluginStartupWithCatalog],
+        new Map([[pluginStartupWithCatalog.fileName, pluginStartupWithCatalog]]),
+        () => null
+      )
+    ).toThrow(/statically contains catalog\/management module/)
 
     const indexEntry = chunk('index', 'index.js', {
       isEntry: true,
       modules: ['/repo/src/main/plugins/plugin-service.ts']
     })
-    const entryMap = new Map([[indexEntry.fileName, indexEntry]])
     expect(() =>
-      assertDeferredPluginAndBackendReadyIsolation([], entryMap, () => null, [indexEntry])
+      assertDeferredPluginAndBackendReadyIsolation(
+        [],
+        new Map([[indexEntry.fileName, indexEntry]]),
+        () => null,
+        [indexEntry]
+      )
     ).toThrow(/statically contains deferred plugin module/)
   })
 
-  it('rejects pre-ready leaf chunks statically reaching controller/menu backend-ready chunks', () => {
-    const backendReady = chunk('main-lazy-backend-ready', 'chunks/main-lazy-backend-ready-abc.js', {
-      modules: ['/repo/src/main/startup/main-window/main-window-controller.ts']
+  it('rejects pre-ready probes folded with controller/menu modules or placed outside main-lazy-pre-ready', () => {
+    const foldedPreReady = chunk('main-lazy-pre-ready', 'chunks/main-lazy-pre-ready-abc.js', {
+      modules: [
+        '/repo/src/main/startup/diagnostics/event-loop-stall-probe.ts',
+        '/repo/src/main/startup/main-window/main-window-controller.ts'
+      ]
     })
-    const preReady = chunk('main-lazy-pre-ready', 'chunks/main-lazy-pre-ready-abc.js', {
-      imports: [backendReady.fileName],
-      modules: ['/repo/src/main/wsl/host-lifecycle/wsl-host-early-wake.ts']
-    })
-    const byFileName = new Map([
-      [backendReady.fileName, backendReady],
-      [preReady.fileName, preReady]
-    ])
     expect(() =>
-      assertDeferredPluginAndBackendReadyIsolation([preReady, backendReady], byFileName, () => null)
-    ).toThrow(/Keep pre-ready helpers isolated from controller\/menu chunks/)
+      assertDeferredPluginAndBackendReadyIsolation(
+        [foldedPreReady],
+        new Map([[foldedPreReady.fileName, foldedPreReady]]),
+        () => null
+      )
+    ).toThrow(/statically contains controller\/menu\/boot module/)
+
+    const misplacedProbe = chunk('main-lazy-backend-ready', 'chunks/main-lazy-backend-ready-p.js', {
+      modules: ['/repo/src/main/startup/diagnostics/event-loop-stall-probe.ts']
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [misplacedProbe],
+        new Map([[misplacedProbe.fileName, misplacedProbe]]),
+        () => null
+      )
+    ).toThrow(/must live in "main-lazy-pre-ready"/)
+  })
+
+  it('rejects desktop-core-composition inside backend-ready closures', () => {
+    const backendReady = chunk('main-lazy-backend-ready', 'chunks/main-lazy-backend-ready-abc.js', {
+      modules: [
+        '/repo/src/main/startup/main-process-ready-backend.ts',
+        '/repo/src/main/core-desktop/desktop-core-composition.ts'
+      ]
+    })
+    expect(() =>
+      assertDeferredPluginAndBackendReadyIsolation(
+        [backendReady],
+        new Map([[backendReady.fileName, backendReady]]),
+        () => null
+      )
+    ).toThrow(/statically contains desktop-core module/)
   })
 })

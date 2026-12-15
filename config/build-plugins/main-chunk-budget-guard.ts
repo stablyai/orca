@@ -31,11 +31,14 @@ function isUnpackedMainChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${UNPACKED_CHUNK_PREFIX}`) && fileName.endsWith('.js')
 }
 
-function isPackedLazyMainChunkFile(fileName: string): boolean {
+function isMainLazyChunkFile(fileName: string): boolean {
+  return fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js')
+}
+
+function isAnyPackedLazyChunkFile(fileName: string): boolean {
   return (
-    (fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) ||
-      fileName.startsWith(`chunks/${PACKED_BACKEND_LAZY_CHUNK_PREFIX}`)) &&
-    fileName.endsWith('.js')
+    isMainLazyChunkFile(fileName) ||
+    (fileName.startsWith(`chunks/${PACKED_BACKEND_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js'))
   )
 }
 
@@ -217,7 +220,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       const backendEntry = entryByName.get('backend-entry')
       if (backendEntry) {
         const leakedBackendLazy = collectChunkClosure(backendEntry, byFileName, false).filter(
-          (chunk) => isPackedLazyMainChunkFile(chunk.fileName)
+          (chunk) => isAnyPackedLazyChunkFile(chunk.fileName)
         )
         if (leakedBackendLazy.length > 0) {
           throw new Error(
@@ -243,7 +246,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
 
         const leakedLazy = preWhenReadyChunks.filter((chunk) =>
-          isPackedLazyMainChunkFile(chunk.fileName)
+          isAnyPackedLazyChunkFile(chunk.fileName)
         )
         if (leakedLazy.length > 0) {
           throw new Error(
@@ -255,7 +258,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         const allIndexChunks = collectChunkClosure(indexEntry, byFileName, true).filter((chunk) =>
           isMainChunkFile(chunk.fileName)
         )
-        lazyChunks = allIndexChunks.filter((chunk) => isPackedLazyMainChunkFile(chunk.fileName))
+        lazyChunks = allIndexChunks.filter((chunk) => isMainLazyChunkFile(chunk.fileName))
         if (lazyChunks.length === 0) {
           throw new Error(
             `[main-chunk-budget-guard] expected deferred ${PACKED_LAZY_CHUNK_PREFIX}* chunks in ` +

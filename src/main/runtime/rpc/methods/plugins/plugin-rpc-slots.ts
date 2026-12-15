@@ -9,6 +9,12 @@ export type PluginRuntimeLoaderOptions = {
   activatedAtRuntime?: boolean
 }
 
+export type PluginSystemToggleForRpc = {
+  getEnabled: () => boolean
+  setEnabled: (enabled: boolean) => void
+  getRevision: () => number
+}
+
 export type PluginServiceRpcWrites = {
   applyConsent: (request: PluginConsentRequest) => Promise<void>
   applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
@@ -37,7 +43,7 @@ let pluginViewSourceForRpc: PluginViewRpcSource | null = null
 let pluginViewPromiseForRpc: Promise<PluginViewDesktop> | null = null
 let pluginRuntimeLoaderForRpc: ((options?: PluginRuntimeLoaderOptions) => Promise<void>) | null =
   null
-let pluginSystemEnabledForRpc: ((enabled: boolean) => void) | null = null
+let pluginSystemToggleForRpc: PluginSystemToggleForRpc | null = null
 let idlePluginListForRpc: (() => Promise<PluginHostListEntry[] | null>) | null = null
 
 export function setPluginRuntimeLoaderForRpc(
@@ -54,12 +60,12 @@ export async function ensurePluginRuntimeForRpc(
   }
 }
 
-export function setPluginSystemEnabledForRpc(setter: ((enabled: boolean) => void) | null): void {
-  pluginSystemEnabledForRpc = setter
+export function setPluginSystemToggleForRpc(toggle: PluginSystemToggleForRpc | null): void {
+  pluginSystemToggleForRpc = toggle
 }
 
-export function getPluginSystemEnabledForRpc(): ((enabled: boolean) => void) | null {
-  return pluginSystemEnabledForRpc
+export function getPluginSystemToggleForRpc(): PluginSystemToggleForRpc | null {
+  return pluginSystemToggleForRpc
 }
 
 export function setIdlePluginListForRpc(

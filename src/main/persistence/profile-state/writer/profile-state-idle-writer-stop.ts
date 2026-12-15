@@ -4,7 +4,8 @@ const SHORT_REOPEN_EXTENSION_THRESHOLD = 2
 
 export class ProfileStateIdleWriterStop {
   private timer: ReturnType<typeof setTimeout> | undefined
-  private lastIdleStopAt: number | undefined
+  private idleSinceAt: number | undefined
+  private lastIdleActivityAt: number | undefined
   private consecutiveShortReopens = 0
   private extendedDelayMs: number | undefined
 
@@ -38,13 +39,15 @@ export class ProfileStateIdleWriterStop {
   }
 
   recordIdleStop(): void {
-    this.lastIdleStopAt = (this.options.now ?? Date.now)()
+    const now = (this.options.now ?? Date.now)()
+    this.lastIdleActivityAt = this.idleSinceAt ?? Math.max(0, now - (this.effectiveDelayMs() ?? 0))
+    this.idleSinceAt = undefined
   }
 
   recordReopen(): void {
-    const stoppedAt = this.lastIdleStopAt
-    this.lastIdleStopAt = undefined
-    if (stoppedAt === undefined) {
+    const lastActivityAt = this.lastIdleActivityAt
+    this.lastIdleActivityAt = undefined
+    if (lastActivityAt === undefined) {
       return
     }
     const base = this.options.delay()
@@ -52,15 +55,17 @@ export class ProfileStateIdleWriterStop {
     if (base === undefined || max === undefined || max <= base) {
       return
     }
-    const stoppedForMs = Math.max(0, (this.options.now ?? Date.now)() - stoppedAt)
-    const shortReopenWindowMs = max - base
-    if (stoppedForMs <= shortReopenWindowMs) {
+    const elapsedSinceLastActivityMs = Math.max(
+      0,
+      (this.options.now ?? Date.now)() - lastActivityAt
+    )
+    if (elapsedSinceLastActivityMs <= max) {
       this.consecutiveShortReopens += 1
       if (this.consecutiveShortReopens >= SHORT_REOPEN_EXTENSION_THRESHOLD) {
         this.extendedDelayMs = max
       }
     } else {
-      // Sustained idle past the burst window restores fast reclamation for future idle periods.
+      // Spacing past maxDelayMs decays back to fast reclamation for future idle periods.
       this.consecutiveShortReopens = 0
       this.extendedDelayMs = undefined
     }
@@ -83,6 +88,7 @@ export class ProfileStateIdleWriterStop {
     ) {
       return
     }
+    this.idleSinceAt = (this.options.now ?? Date.now)()
     this.timer = setTimeout(() => {
       this.timer = undefined
       const writer = this.options.getWriter()
@@ -96,6 +102,7 @@ export class ProfileStateIdleWriterStop {
   cancel(): void {
     clearTimeout(this.timer)
     this.timer = undefined
+    this.idleSinceAt = undefined
   }
 
   close(

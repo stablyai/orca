@@ -3,7 +3,18 @@ import { join } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+
+export function isPluginSystemBlockedByTeamPolicy(): boolean {
+  return getActiveTeamCapabilities()?.flags[ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins] === false
+}
+
+export function isPluginSystemEffectivelyEnabled(
+  settings: Pick<GlobalSettings, 'pluginSystemEnabled'>
+): boolean {
+  return settings.pluginSystemEnabled === true && !isPluginSystemBlockedByTeamPolicy()
+}
 
 export function hasActiveTeamPluginPolicy(): boolean {
   const policy = getActiveTeamCapabilities()?.teamPolicy

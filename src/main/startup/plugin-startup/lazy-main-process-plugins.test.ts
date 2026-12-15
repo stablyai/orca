@@ -3,6 +3,7 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   getAppEnvironment,
   hasAppEnvironment,
@@ -23,12 +24,16 @@ import {
   setIdlePluginListForRpc,
   setPluginRuntimeLoaderForRpc,
   setPluginServiceForRpc,
-  setPluginSystemEnabledForRpc
+  setPluginSystemToggleForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
+import { PLUGIN_LIST_METHODS } from '../../runtime/rpc/methods/plugins/plugin-list-rpc'
 import { PLUGIN_METHODS } from '../../runtime/rpc/methods/plugins/plugins'
 import { eraseRpcMethods, type RpcContext } from '../../runtime/rpc/core'
 
-type TeamCapabilitiesStub = { teamPolicy?: { requiredPlugins?: string[] } } | null
+type TeamCapabilitiesStub = {
+  flags?: Record<string, boolean>
+  teamPolicy?: { requiredPlugins?: string[] }
+} | null
 
 const mocks = vi.hoisted(() => {
   const activeTeamCapabilities: { current: TeamCapabilitiesStub } = { current: null }
@@ -155,7 +160,9 @@ function createStubAppEnvironment(userDataPath: string, version: string): AppEnv
 }
 
 function rpcMethod(name: string) {
-  const method = eraseRpcMethods(PLUGIN_METHODS).find((entry) => entry.name === name)
+  const method = eraseRpcMethods([...PLUGIN_LIST_METHODS, ...PLUGIN_METHODS]).find(
+    (entry) => entry.name === name
+  )
   if (!method || 'stream' in method) {
     throw new Error(`${name} not found`)
   }
@@ -176,7 +183,7 @@ afterEach(() => {
   mocks.activeTeamCapabilities.current = null
   setPluginServiceForRpc(null)
   setPluginRuntimeLoaderForRpc(null)
-  setPluginSystemEnabledForRpc(null)
+  setPluginSystemToggleForRpc(null)
   setIdlePluginListForRpc(null)
   if (previousAppEnv) {
     setAppEnvironment(previousAppEnv)
@@ -263,20 +270,75 @@ describe('lazy main-process plugin startup invariants', () => {
     core.stopLazyPluginWatchers?.()
   })
 
-  it('restarts disabled MCP cleanup on an off transition after a failed enable initialization', async () => {
+  it('rolls back cold enable on loader failure and restarts disabled MCP cleanup', async () => {
     const core = createTestCore()
     const store = createTestStore()
-    mocks.initializeMainProcessPlugins.mockRejectedValueOnce(new Error('transient init failure'))
+    mocks.initializeMainProcessPlugins.mockRejectedValueOnce(new Error('protocol register failed'))
 
     await setupMainProcessPlugins(core, store)
     expect(mocks.startDisabledPluginMcpServerReconciliation).toHaveBeenCalledTimes(1)
 
-    store.updateSettings({ pluginSystemEnabled: true }, { notifyListeners: true })
-    await core.pendingPluginInitialization
-    expect(mocks.startDisabledPluginMcpServerReconciliation).toHaveBeenCalledTimes(1)
-
-    store.updateSettings({ pluginSystemEnabled: false }, { notifyListeners: true })
+    await expect(
+      rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    ).rejects.toThrow('protocol register failed')
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
     expect(mocks.startDisabledPluginMcpServerReconciliation).toHaveBeenCalledTimes(2)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it('rejects a cold enable superseded by a concurrent disable while cold import is pending', async () => {
+    setAppEnvironment(createStubAppEnvironment('/tmp/orca-test-userdata', '1.0.0'))
+    const core = createTestCore()
+    const store = createTestStore()
+    const initGate = Promise.withResolvers<void>()
+    mocks.initializeMainProcessPlugins.mockImplementationOnce(async (c, s) => {
+      await initGate.promise
+      const service = createStubPluginService({
+        options: {
+          isPluginSystemEnabled: () => s.getSettings().pluginSystemEnabled === true,
+          userDataPath: '/tmp/orca-test-userdata',
+          hostVersion: '1.0.0',
+          getDevPluginPaths: () => [],
+          getPluginConsents: () => ({}),
+          getDisabledPlugins: () => []
+        },
+        initialize: async () => {},
+        whenReady: async () => {},
+        getDiscovered: () => [],
+        getLatestRefresh: () => Promise.resolve(),
+        refresh: vi.fn(async () => {})
+      })
+      c.pluginService = service
+      setPluginServiceForRpc(service)
+    })
+
+    await setupMainProcessPlugins(core, store)
+    const enableCall = rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    const disableCall = rpcMethod('plugins.setSystemEnabled').handler(
+      { enabled: false },
+      rpcContext
+    )
+    initGate.resolve()
+
+    await expect(enableCall).rejects.toThrow(/state changed/i)
+    await expect(disableCall).resolves.toEqual({ enabled: false, plugins: [] })
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it('rejects policy-blocked enables before persisting settings or waking runtime', async () => {
+    const core = createTestCore()
+    const store = createTestStore()
+    mocks.activeTeamCapabilities.current = {
+      flags: { [ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins]: false }
+    }
+
+    await setupMainProcessPlugins(core, store)
+    await expect(
+      rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
+    ).rejects.toThrow(/team policy/i)
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    expect(mocks.initializeMainProcessPlugins).not.toHaveBeenCalled()
     core.stopLazyPluginWatchers?.()
   })
 
@@ -306,6 +368,7 @@ describe('lazy main-process plugin startup invariants', () => {
           getPluginConsents: () => ({}),
           getDisabledPlugins: () => []
         },
+        initialize: () => refreshPromise,
         whenReady: async () => {},
         getDiscovered: () => [],
         getLatestRefresh: () => refreshPromise,

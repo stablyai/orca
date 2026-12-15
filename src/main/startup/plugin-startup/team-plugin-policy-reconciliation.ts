@@ -10,16 +10,44 @@ import type { Store } from '../../persistence/loading-store/store'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 
+export function teamPluginPolicySnapshot(): string | undefined {
+  const team = getActiveTeamCapabilities()
+  const policy = team?.teamPolicy
+  const scope = getActiveTeamProfileScope()
+  const pluginSettings = [
+    policy?.internalCatalogs,
+    policy?.internalCatalogAttribution,
+    policy?.requiredPlugins,
+    policy?.requiredPluginRules,
+    policy?.blockedPlugins,
+    team?.flags[flags.plugins],
+    team?.flags[flags.officialPlugins],
+    team?.flags[flags.communityPlugins],
+    team?.flags[flags.allowMemberSources]
+  ]
+  return policy && pluginSettings.some((value) => value !== undefined)
+    ? JSON.stringify([scope, policy.orgIds, ...pluginSettings])
+    : undefined
+}
+
+export type WatchTeamPluginPolicyOptions = {
+  /** Shared initial discovery promise so an immediate policy wake reuses it instead of queueing a second pass. */
+  initialRefresh?: { snapshot: string | undefined; promise: Promise<void> }
+  onPolicyChanged?: () => void
+}
+
 export function watchTeamPluginPolicy(
   plugins: PluginService,
   getMarketplaceServices: () => Promise<PluginMarketplaceServicesPair>,
   scheduleDelayMs: number,
-  store: Store
+  store: Store,
+  options?: WatchTeamPluginPolicyOptions
 ): () => void {
   let lastSnapshot: string | undefined
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
+  let pendingInitialRefresh = options?.initialRefresh ?? null
   let refreshStaleCatalogs: ((staleAfterMs: number) => Promise<void>) | null = null
 
   const publish = (
@@ -42,21 +70,7 @@ export function watchTeamPluginPolicy(
     const team = getActiveTeamCapabilities()
     const policy = team?.teamPolicy
     const scope = getActiveTeamProfileScope()
-    const pluginSettings = [
-      policy?.internalCatalogs,
-      policy?.internalCatalogAttribution,
-      policy?.requiredPlugins,
-      policy?.requiredPluginRules,
-      policy?.blockedPlugins,
-      team?.flags[flags.plugins],
-      team?.flags[flags.officialPlugins],
-      team?.flags[flags.communityPlugins],
-      team?.flags[flags.allowMemberSources]
-    ]
-    const snapshot =
-      policy && pluginSettings.some((value) => value !== undefined)
-        ? JSON.stringify([scope, policy.orgIds, ...pluginSettings])
-        : undefined
+    const snapshot = teamPluginPolicySnapshot()
     const changed = snapshot !== lastSnapshot
     const retry = policy?.requiredPlugins?.length && Date.now() - lastAttemptAt >= 15 * 60_000
     if (!changed && !retry) {
@@ -64,11 +78,19 @@ export function watchTeamPluginPolicy(
     }
     if (changed) {
       publish(scope)
+      options?.onPolicyChanged?.()
     }
     lastSnapshot = snapshot
     lastAttemptAt = Date.now()
     // Revoke activation even if the previous installer is still waiting on its catalog.
-    const refreshed = changed ? plugins.refresh() : undefined
+    let refreshed: Promise<void> | undefined
+    if (changed) {
+      refreshed =
+        pendingInitialRefresh && pendingInitialRefresh.snapshot === snapshot
+          ? pendingInitialRefresh.promise
+          : plugins.refresh()
+      pendingInitialRefresh = null
+    }
     pending = Promise.allSettled([pending, refreshed])
       .then(async ([, refresh]) => {
         if (disposed || lastSnapshot !== snapshot) {

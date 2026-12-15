@@ -32,7 +32,8 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-window-core-services.ts',
   '/src/main/core-desktop/desktop-core-shutdown.ts',
-  '/src/main/ipc/browser/desktop-browser-bridge-reconcile.ts'
+  '/src/main/ipc/browser/desktop-browser-bridge-reconcile.ts',
+  '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
 ] as const
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
@@ -72,21 +73,51 @@ export const PLUGIN_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/plugins/plugins.ts'
 ] as const
 
-// Deferred plugin runtime modules that must never enter synchronous entry, boot, or misc closures.
+// Catalog/marketplace/management modules that must stay out of both startup/boot and plugin-startup closures.
+export const FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES = [
+  '/src/main/plugins/catalog/plugin-marketplace-service.ts',
+  '/src/main/plugins/catalog/plugin-marketplace-installer.ts',
+  '/src/main/plugins/catalog/plugin-auto-updater.ts',
+  '/src/main/plugins/catalog/required-team-plugin-installation.ts',
+  '/src/main/plugins/bootstrap/plugin-bundled-bootstrap-coordinator.ts',
+  '/src/main/ipc/plugins/plugin-marketplaces-ipc.ts',
+  '/src/main/ipc/plugins/plugin-management-ipc.ts',
+  '/src/main/ipc/plugins/plugin-frame-entry-ipc.ts'
+] as const
+
+// Deferred plugin runtime and catalog modules that must never enter synchronous entry, boot, or misc closures.
 export const FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES = [
   ...PLUGIN_STARTUP_ROOT_SUFFIXES,
   '/src/main/plugins/plugin-service.ts',
+  '/src/main/plugins/runtime/plugin-runtime-binding.ts',
+  '/src/main/plugins/runtime/plugin-runtime-rpc.ts',
+  '/src/main/plugins/catalog/plugin-kill-list-service.ts',
+  '/src/main/plugins/catalog/plugin-install-stats-service.ts',
   '/src/main/startup/plugin-startup/main-process-plugin-rpc.ts',
   '/src/main/startup/plugin-startup/register-plugin-image-protocol.ts',
-  '/src/main/startup/plugin-startup/team-plugin-policy-reconciliation.ts'
+  '/src/main/startup/plugin-startup/team-plugin-policy-reconciliation.ts',
+  '/src/main/runtime/rpc/methods/plugins/plugins.ts',
+  '/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts',
+  ...FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES
 ] as const
+
+const BACKEND_READY_BOOT_ROOT_SET = new Set<string>(BACKEND_READY_BOOT_ROOT_SUFFIXES)
 
 // Desktop-core boot modules that must stay out of backend-owned ready boot.
 export const FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES = [
-  '/src/main/startup/main-process-ready-foundation.ts',
-  '/src/main/startup/main-process-ready-runtime.ts',
-  '/src/main/startup/runtime-startup/main-process-runtime-launch.ts',
-  '/src/main/core-desktop/desktop-core-shutdown.ts'
+  ...DESKTOP_BOOT_ROOT_SUFFIXES.filter((suffix) => !BACKEND_READY_BOOT_ROOT_SET.has(suffix)),
+  '/src/main/core-desktop/desktop-core-composition.ts',
+  '/src/main/runtime/orca-runtime.ts',
+  '/src/main/persistence/loading-store/store.ts'
+] as const
+
+// Controller, menu, backend-ready, and desktop-boot modules that pre-ready leaf helpers must never reach.
+export const FORBIDDEN_PRE_READY_MODULE_SUFFIXES = [
+  '/src/main/startup/main-process-ready-backend.ts',
+  '/src/main/startup/main-window/main-window-controller.ts',
+  '/src/main/startup/main-window/main-process-i18n-menu.ts',
+  '/src/main/core-desktop/desktop-core-composition.ts',
+  ...DESKTOP_BOOT_ROOT_SUFFIXES
 ] as const
 
 export type MainChunkGraphSets = {

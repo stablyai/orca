@@ -8,7 +8,7 @@ import {
   setPluginInstallServicesForRpc,
   setPluginRuntimeLoaderForRpc,
   setPluginServiceForRpc,
-  setPluginSystemEnabledForRpc,
+  setPluginSystemToggleForRpc,
   setPluginViewForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import {
@@ -58,6 +58,13 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
   let disabledCleanupAbort = new AbortController()
   let pendingRuntimeActivation = false
   let pendingTeamPolicyWake = false
+  let systemToggleRevision = 0
+  // Track every pluginSystemEnabled change (RPC or desktop UI) so superseded cold/warm toggles detect ownership loss.
+  const unsubscribeToggleRevision = store.onSettingsChanged((updates) => {
+    if ('pluginSystemEnabled' in updates) {
+      systemToggleRevision += 1
+    }
+  })
 
   const stopWatchers = (): void => {
     unsubscribeSettings?.()
@@ -176,8 +183,12 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
   setPluginRuntimeLoaderForRpc(async (options) => {
     await ensureInitialized(options)
   })
-  setPluginSystemEnabledForRpc((pluginSystemEnabled) => {
-    store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true })
+  setPluginSystemToggleForRpc({
+    getEnabled: () => store.getSettings().pluginSystemEnabled === true,
+    setEnabled: (pluginSystemEnabled) => {
+      store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true })
+    },
+    getRevision: () => systemToggleRevision
   })
   setIdlePluginListForRpc(async () => {
     if (!isPluginRuntimeIdle()) {
@@ -195,8 +206,9 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
     disposed = true
     disabledCleanupAbort.abort()
     stopWatchers()
+    unsubscribeToggleRevision()
     setPluginRuntimeLoaderForRpc(null)
-    setPluginSystemEnabledForRpc(null)
+    setPluginSystemToggleForRpc(null)
     setIdlePluginListForRpc(null)
     core.ensurePluginsInitialized = null
   }

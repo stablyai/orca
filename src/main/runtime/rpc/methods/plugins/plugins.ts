@@ -78,12 +78,16 @@ async function listEntryForRpc(pluginKey: string | null): Promise<PluginHostList
     : ((await listForRpc()).find((entry) => entry.pluginKey === pluginKey) ?? null)
 }
 
-async function listForRpc(): Promise<PluginHostListEntry[]> {
+export async function listPluginsForRpc(): Promise<PluginHostListEntry[]> {
   const idle = await listIdlePluginsForRpc()
   if (idle !== null) {
     return idle
   }
   return listPluginsForClients(await requirePluginServiceReady())
+}
+
+async function listForRpc(): Promise<PluginHostListEntry[]> {
+  return listPluginsForRpc()
 }
 
 function rpcPanelOwner(context: RpcContext): string {
@@ -98,12 +102,6 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 }
 
 export const PLUGIN_METHODS = [
-  defineMethod({
-    name: 'plugins.list',
-    ...notShared('workspace'),
-    params: null,
-    handler: async () => listForRpc()
-  }),
   defineMethod({
     // Why the flag even for paired callers: an agent CLI reaches serve as a paired device too, so
     // no transport proves a person clicked; only the fingerprint from `approval_required` grants.
