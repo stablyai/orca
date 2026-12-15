@@ -32009,9 +32009,7 @@
         "change": "Ändern",
         "answeredSkippedCount": "{{count}} beantwortet, {{skipped}} übersprungen",
         "skip": "Überspringen",
-        "skipQuestion": "Diese Frage überspringen",
-        "gotIt": "Verstanden",
-        "navigateTip": "Navigieren"
+        "skipQuestion": "Diese Frage überspringen"
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
       "wait": {

@@ -32326,9 +32326,7 @@
         "change": "変更",
         "answeredSkippedCount": "{{count}} 件回答済み、{{skipped}} 件スキップ",
         "skip": "スキップ",
-        "skipQuestion": "この質問をスキップ",
-        "gotIt": "了解",
-        "navigateTip": "移動"
+        "skipQuestion": "この質問をスキップ"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {

@@ -32268,9 +32268,7 @@
         "change": "변경",
         "answeredSkippedCount": "{{count}}개 답변함, {{skipped}}개 건너뜀",
         "skip": "건너뛰기",
-        "skipQuestion": "이 질문 건너뛰기",
-        "gotIt": "확인",
-        "navigateTip": "이동"
+        "skipQuestion": "이 질문 건너뛰기"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {

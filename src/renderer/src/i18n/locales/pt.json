@@ -32361,9 +32361,7 @@
         "change": "Alterar",
         "answeredSkippedCount": "Respondidas: {{count}}, puladas: {{skipped}}",
         "skip": "Pular",
-        "skipQuestion": "Pular esta pergunta",
-        "gotIt": "Entendi",
-        "navigateTip": "Navegar"
+        "skipQuestion": "Pular esta pergunta"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",

@@ -32070,9 +32070,7 @@
         "change": "變更",
         "answeredSkippedCount": "已回答 {{count}} 題，已跳過 {{skipped}} 題",
         "skip": "跳過",
-        "skipQuestion": "跳過此問題",
-        "gotIt": "知道了",
-        "navigateTip": "導覽"
+        "skipQuestion": "跳過此問題"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
