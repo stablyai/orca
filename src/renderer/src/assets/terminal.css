@@ -49,6 +49,10 @@
   forced-color-adjust: none;
 }
 
+.xterm .xterm-rows {
+  text-spacing-trim: space-all;
+}
+
 /* Round DOM scrollbar thumbs; xterm’s square default has no configuration option. */
 .xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
   border-radius: 4px;
