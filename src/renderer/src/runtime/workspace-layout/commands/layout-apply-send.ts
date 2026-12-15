@@ -39,6 +39,16 @@ import type {
 } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 
 /** What a window sends `layout.apply`; main mints any new id but one the window already drew. */
+type RecordlessTabOpen<T extends string> = {
+  type: T
+  tabId: string
+  groupId: string
+  afterTabId?: string
+  index?: number
+  createdAt?: number
+  split?: NewGroupSplit
+}
+
 export type WindowLayoutCommand =
   | {
       type: 'splitPane'
@@ -143,15 +153,8 @@ export type WindowLayoutCommand =
       createdAt?: number
       split?: NewGroupSplit
     }
-  | {
-      type: 'openSimulatorTab'
-      tabId: string
-      groupId: string
-      afterTabId?: string
-      index?: number
-      createdAt?: number
-      split?: NewGroupSplit
-    }
+  | RecordlessTabOpen<'openFileExplorerTab'>
+  | RecordlessTabOpen<'openSimulatorTab'>
   | {
       type: 'moveTabToWorkspace'
       toWorkspace: string

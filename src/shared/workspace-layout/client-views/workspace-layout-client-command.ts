@@ -182,6 +182,7 @@ export function clientLayoutCommand(
     case 'createTerminalTab':
     case 'openEditorTab':
     case 'openSimulatorTab':
+    case 'openFileExplorerTab':
     case 'openBrowserTab':
     case 'openAgentSessionTab':
     case 'openRoomTab':

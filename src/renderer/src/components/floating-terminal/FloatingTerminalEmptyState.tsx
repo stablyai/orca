@@ -1,4 +1,4 @@
-import { FileText, Globe, Minus, TerminalSquare } from 'lucide-react'
+import { FileText, FolderTree, Globe, Minus, TerminalSquare } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -9,6 +9,7 @@ type FloatingTerminalEmptyStateProps = {
   onNewTerminal: () => void
   onNewMarkdown: () => void
   onOpenMarkdown: () => void
+  onNewFileExplorer: () => void
   onNewBrowser: () => void
   showNewBrowser: boolean
   onClose: () => void
@@ -24,6 +25,7 @@ export function FloatingTerminalEmptyState({
   onNewTerminal,
   onNewMarkdown,
   onOpenMarkdown,
+  onNewFileExplorer,
   onNewBrowser,
   showNewBrowser,
   onClose,
@@ -92,6 +94,18 @@ export function FloatingTerminalEmptyState({
             )}
           </span>
           <FloatingEmptyStateShortcut shortcut={openMarkdownShortcut} />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="grid h-8 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-3 py-0 text-sm font-normal text-foreground hover:bg-muted/40 hover:text-foreground"
+          onClick={onNewFileExplorer}
+        >
+          <FolderTree className="size-3.5 opacity-90" />
+          <span className="truncate text-left leading-none">
+            {t('fileExplorer.tabTitle', 'File Explorer')}
+          </span>
+          <span aria-hidden />
         </Button>
         {showNewBrowser ? (
           <Button

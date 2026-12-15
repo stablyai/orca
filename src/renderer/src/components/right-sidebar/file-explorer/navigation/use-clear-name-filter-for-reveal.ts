@@ -2,14 +2,18 @@ import { useEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { appStoreActions } from '@/store/actions'
+import type { FileExplorerInstance } from '../tree/file-explorer-types'
 
 /** Clears the search query once per reveal so the tree can show it; a later query cancels that reveal. */
 export function useClearNameFilterForReveal({
+  target = 'sidebar',
   activeWorktreeId,
   hasQuery,
   clearQuery,
   retireLatch
 }: {
+  /** Only the targeted instance clears its query; the other pane keeps its search. */
+  target?: FileExplorerInstance
   activeWorktreeId: string | null
   hasQuery: boolean
   clearQuery: () => void
@@ -20,7 +24,11 @@ export function useClearNameFilterForReveal({
   const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const handledRevealRef = useRef<AppState['pendingExplorerReveal']>(null)
   useEffect(() => {
-    if (!pendingReveal || pendingReveal.worktreeId !== activeWorktreeId) {
+    if (
+      !pendingReveal ||
+      pendingReveal.worktreeId !== activeWorktreeId ||
+      (pendingReveal.target ?? 'sidebar') !== target
+    ) {
       return
     }
     if (handledRevealRef.current === pendingReveal) {
@@ -38,6 +46,7 @@ export function useClearNameFilterForReveal({
     }
   }, [
     pendingReveal,
+    target,
     activeWorktreeId,
     hasQuery,
     clearQuery,

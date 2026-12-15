@@ -147,7 +147,7 @@ export type LayoutCommand =
       fileId?: string
       contentType: Exclude<
         TabContentType,
-        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room' | 'file-explorer'
       >
       /** Present for edit-mode files, which are restored after restart. */
       file?: LayoutModel.LayoutEditorFile
@@ -165,18 +165,9 @@ export type LayoutCommand =
     })
   | (On & { type: 'promotePreviewTab'; tabId: string })
   | (On & { type: 'clearEditorFileUntitled'; fileId: string })
-  | (On & {
-      type: 'openSimulatorTab'
-      /** The window's id for the tab it drew; also the tab's entity. */
-      tabId: string
-      groupId?: string
-      /** Placement in the group: after this tab, else at this index, else at its end. */
-      afterTabId?: string
-      index?: number
-      /** When the window drew the tab, so a later save of it matches main's copy. */
-      createdAt?: number
-      split?: NewGroupSplit
-    })
+  /** Recordless tabs under the id the window drew them with, which is also their entity. */
+  | (On & DrawnTabPlacement & { type: 'openFileExplorerTab'; tabId: string })
+  | (On & DrawnTabPlacement & { type: 'openSimulatorTab'; tabId: string })
   | (On & {
       type: 'moveTabToWorkspace'
       /** The workspace that owns the tabs' file, as the window resolved it; same partition. */

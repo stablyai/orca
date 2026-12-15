@@ -11,11 +11,13 @@ import {
 
 export function useFileSearchScope({
   activeWorktreeId,
+  searchStateKey,
   worktreePath,
   cancelPendingSearch,
   updateActiveSearchState
 }: {
   activeWorktreeId: string | null
+  searchStateKey?: string | null
   worktreePath: string | null
   cancelPendingSearch: () => void
   updateActiveSearchState: (updates: { results: null; resultOwner: null; error: null }) => void
@@ -38,13 +40,20 @@ export function useFileSearchScope({
     [activeWorktreeId, worktreePath, runtimeEnvironmentId, executionHostId]
   )
   useEffect(() => {
-    if (activeWorktreeId) {
-      const saved = useAppStore.getState().fileSearchStateByWorktree[activeWorktreeId]
+    const stateKey = searchStateKey ?? activeWorktreeId
+    if (stateKey) {
+      const saved = useAppStore.getState().fileSearchStateByWorktree[stateKey]
       if ((saved?.results || saved?.error) && !isCurrentOwner(saved.resultOwner)) {
         cancelPendingSearch()
         updateActiveSearchState({ results: null, resultOwner: null, error: null })
       }
     }
-  }, [activeWorktreeId, isCurrentOwner, updateActiveSearchState, cancelPendingSearch])
+  }, [
+    activeWorktreeId,
+    searchStateKey,
+    isCurrentOwner,
+    updateActiveSearchState,
+    cancelPendingSearch
+  ])
   return isCurrentOwner
 }

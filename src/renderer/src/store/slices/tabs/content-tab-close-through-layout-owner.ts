@@ -19,7 +19,8 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
     contentType === 'browser' ||
     contentType === 'agent-session' ||
     contentType === 'room' ||
-    contentType === 'simulator'
+    contentType === 'simulator' ||
+    contentType === 'file-explorer'
   )
 }
 
@@ -126,6 +127,9 @@ export function closeContentTabThroughLayoutOwner(
       apply: (result) => {
         if (result.closed?.includes(tab.id) ?? true) {
           dropped()
+        } else if (tab.contentType === 'file-explorer') {
+          // Main never held this tab (drawn locally as a fallback); nothing can refuse its close.
+          closeAsToday()
         } else {
           settle(null)
         }
@@ -136,7 +140,10 @@ export function closeContentTabThroughLayoutOwner(
         const shows = get().unifiedTabsByWorktree[tab.worktreeId]?.some((e) => e.id === tab.id)
         if ((code === 'tab_not_found' || code === 'workspace_not_found') && !shows) {
           dropped()
-        } else if (code === 'workspace_not_found') {
+        } else if (
+          code === 'workspace_not_found' ||
+          (code === 'tab_not_found' && tab.contentType === 'file-explorer')
+        ) {
           closeAsToday()
         } else {
           settle(null)

@@ -135,6 +135,7 @@ const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
   'createTerminalTab',
   'openEditorTab',
   'openSimulatorTab',
+  'openFileExplorerTab',
   'openBrowserTab',
   'openAgentSessionTab',
   'openRoomTab'

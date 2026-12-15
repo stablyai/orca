@@ -54,6 +54,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'setBrowserTabProfile':
     case 'openAgentSessionTab':
     case 'openSimulatorTab':
+    case 'openFileExplorerTab':
     case 'openRoomTab':
     case 'openEditorTab':
     case 'promotePreviewTab':

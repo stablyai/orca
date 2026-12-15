@@ -169,6 +169,17 @@ function buildWorkspaceLayoutApplySchema() {
     workspace
   })
 
+  /** A file-explorer tab under the id the window drew it with, which is also its entity. */
+  const OpenFileExplorerTabCommand = z.object({
+    type: z.literal('openFileExplorerTab'),
+    ...onTab,
+    groupId: z.string().min(1).optional(),
+    afterTabId: z.string().min(1).optional(),
+    index: z.number().int().nonnegative().optional(),
+    createdAt: z.number().int().nonnegative().optional(),
+    split: NewGroupSplit
+  })
+
   /** A simulator tab under the id the window drew it with, which is also its entity. */
   const OpenSimulatorTabCommand = z.object({
     type: z.literal('openSimulatorTab'),
@@ -255,6 +266,7 @@ function buildWorkspaceLayoutApplySchema() {
       PromotePreviewTabCommand,
       ClearEditorFileUntitledCommand,
       OpenSimulatorTabCommand,
+      OpenFileExplorerTabCommand,
       OpenRoomTabCommand,
       MoveTabToWorkspaceCommand,
       RenameEditorFilesCommand,

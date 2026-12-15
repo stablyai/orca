@@ -206,6 +206,9 @@ function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotT
     // A simulator needs the desktop to draw it; the window lists none either.
     case 'simulator':
       return []
+    // Old clients have no file explorer tab; the sidebar explorer still shows the tree.
+    case 'file-explorer':
+      return []
     // Old clients have no room view; a room reopens from its sidebar row.
     case 'room':
       return []

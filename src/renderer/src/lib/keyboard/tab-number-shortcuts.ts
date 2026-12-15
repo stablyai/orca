@@ -139,6 +139,12 @@ function selectTabNumberTarget(
     return
   }
 
+  if (target.contentType === 'file-explorer') {
+    store.activateTab(target.id, { worktreeId })
+    store.setActiveTabType('file-explorer', worktreeId)
+    return
+  }
+
   if (target.contentType === 'agent-session') {
     activateStructuredAgentSessionTab({ worktreeId, tabId: target.id })
     return

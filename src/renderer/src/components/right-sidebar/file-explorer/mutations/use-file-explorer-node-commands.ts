@@ -42,6 +42,8 @@ type UseFileExplorerNodeCommandsParams = {
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
+  /** Instance-aware Find in Folder; absent keeps the sidebar search route. */
+  onFindInFolder?: (includePattern: string) => void
   pathOwner: LocalPathOpenOwner
 }
 
@@ -76,6 +78,7 @@ export function useFileExplorerNodeCommands({
   toggleDir,
   scrollToIndex,
   onOpenSearch,
+  onFindInFolder,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
   const collapseDirSubtree = appStoreActions.collapseDirSubtree
@@ -147,11 +150,14 @@ export function useFileExplorerNodeCommands({
       if (!activeWorktreeId || !worktreePath || !node.isDirectory) {
         return
       }
-      showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
-      })
+      const includePattern = folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
+      if (onFindInFolder) {
+        onFindInFolder(includePattern)
+      } else {
+        showRightSidebarSearch({ includePattern })
+      }
     },
-    [activeWorktreeId, showRightSidebarSearch, worktreePath]
+    [activeWorktreeId, onFindInFolder, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(

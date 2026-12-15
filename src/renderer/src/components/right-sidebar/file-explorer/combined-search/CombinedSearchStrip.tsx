@@ -48,6 +48,7 @@ export function CombinedSearchStrip({
         wholeWord={field.wholeWord}
         useRegex={field.useRegex}
         activeDescendantId={field.activeDescendantId}
+        listboxId={field.listboxId}
         expanded={field.expanded}
         onQueryChange={(event) => field.onQueryChange(event.currentTarget.value)}
         onKeyDown={field.onKeyDown}

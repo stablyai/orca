@@ -96,7 +96,10 @@ export function useTerminalBulkCloseActions(
           closeBrowserTab(id, browserCloseOptions)
           // closeBrowserTab announces the MRU target before guest teardown can trigger bridge fallback.
           destroyWorkspaceWebviews(state.browserPagesByWorkspace, id)
-        } else if (unifiedTab?.contentType === 'simulator') {
+        } else if (
+          unifiedTab?.contentType === 'simulator' ||
+          unifiedTab?.contentType === 'file-explorer'
+        ) {
           state.closeUnifiedTab(unifiedTab.id)
         }
       }

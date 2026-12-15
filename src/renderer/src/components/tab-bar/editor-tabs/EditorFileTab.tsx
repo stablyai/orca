@@ -52,6 +52,7 @@ export default function EditorFileTab({
   onCloseAll,
   onMakePermanent,
   onTogglePin,
+  recordless,
   dragData,
   dropIndicator
 }: EditorFileTabProps): React.JSX.Element {
@@ -105,7 +106,8 @@ export default function EditorFileTab({
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
-  const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
+  const canRename =
+    !recordless && file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
 
   const openRenameInput = (): void => {
     if (!canRename) {
@@ -368,6 +370,7 @@ export default function EditorFileTab({
             hasTabsToLeft={hasTabsToLeft}
             tabCount={tabCount}
             canRename={canRename}
+            recordless={recordless}
             canShowMarkdownPreview={canShowMarkdownPreview}
             resolvedLanguage={resolvedLanguage}
             repoConnectionId={repo?.connectionId ?? null}

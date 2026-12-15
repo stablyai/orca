@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useId, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
@@ -32,6 +32,7 @@ const STALE_RESULTS = { results: null, resultOwner: null, error: null } as const
  */
 export function useCombinedSearch({
   activeWorktreeId,
+  searchStateKey,
   worktreePath,
   query,
   setQuery,
@@ -45,6 +46,8 @@ export function useCombinedSearch({
   initial
 }: {
   activeWorktreeId: string | null
+  /** Store key for this instance's search state; defaults to the worktree. */
+  searchStateKey?: string | null
   worktreePath: string | null
   query: string
   setQuery: (query: string) => void
@@ -65,8 +68,11 @@ export function useCombinedSearch({
   filters: CombinedSearchFilters
   results: CombinedSearchResultsState
 } {
+  const stateKey = searchStateKey ?? activeWorktreeId
+  // Sidebar and floating explorers can both show results; option ids must not collide.
+  const listboxId = `${COMBINED_SEARCH_LISTBOX_ID}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const searchState = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
-    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : null
+    stateKey ? fileSearchStateByWorktree[stateKey] : null
   )
   const caseSensitive = searchState?.caseSensitive ?? false
   const wholeWord = searchState?.wholeWord ?? false
@@ -86,11 +92,11 @@ export function useCombinedSearch({
   const excludeInputRef = useRef<HTMLInputElement>(null)
   const updateActiveSearchState = useCallback(
     (updates: Partial<NonNullable<typeof searchState>>) => {
-      if (activeWorktreeId) {
-        updateFileSearchState(activeWorktreeId, updates)
+      if (stateKey) {
+        updateFileSearchState(stateKey, updates)
       }
     },
-    [activeWorktreeId, updateFileSearchState]
+    [stateKey, updateFileSearchState]
   )
 
   const {
@@ -109,6 +115,7 @@ export function useCombinedSearch({
     textLatch
   } = useCombinedSearchTextIntent({
     activeWorktreeId,
+    searchStateKey: stateKey,
     worktreePath,
     query,
     setQuery,
@@ -216,23 +223,17 @@ export function useCombinedSearch({
       } else if (row.type === 'search-text') {
         onSearchText()
       } else if (row.type === 'file') {
-        if (activeWorktreeId) {
-          toggleFileSearchCollapsedFile(activeWorktreeId, row.fileResult.filePath)
+        if (stateKey) {
+          toggleFileSearchCollapsedFile(stateKey, row.fileResult.filePath)
         }
       } else if (row.type === 'match') {
         openMatch(row.fileResult, row.match)
       }
     },
-    [
-      activeWorktreeId,
-      onOpenName,
-      onSearchText,
-      onShowAllNames,
-      openMatch,
-      toggleFileSearchCollapsedFile
-    ]
+    [stateKey, onOpenName, onSearchText, onShowAllNames, openMatch, toggleFileSearchCollapsedFile]
   )
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
+    listboxId,
     query,
     canSearchText,
     editGeneration,
@@ -257,7 +258,10 @@ export function useCombinedSearch({
       wholeWord,
       useRegex,
       activeDescendantId:
-        hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
+        hasQuery && activeIndex !== -1
+          ? getCombinedSearchOptionId(activeIndex, listboxId)
+          : undefined,
+      listboxId,
       expanded: hasQuery && hasOptions,
       onQueryChange: handleQueryChange,
       onKeyDown: handleKeyDown,
@@ -294,11 +298,11 @@ export function useCombinedSearch({
     results: {
       model,
       activeIndex,
-      listboxId: hasOptions ? COMBINED_SEARCH_LISTBOX_ID : undefined,
+      listboxId: hasOptions ? listboxId : undefined,
       onActivateRow: activateRow,
       announcement,
       announcementRevision: searchRevision,
-      announcementWorktreeId: activeWorktreeId
+      announcementWorktreeId: stateKey
     }
   }
 }

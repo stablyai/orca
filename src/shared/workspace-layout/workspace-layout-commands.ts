@@ -31,6 +31,7 @@ import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-e
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
 import { clearEditorFileUntitled } from './editor-tabs/workspace-layout-editor-untitled'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
+import { openFileExplorerTab } from './commands/workspace-layout-file-explorer-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
@@ -63,6 +64,7 @@ const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'openBrowserTab',
   'openAgentSessionTab',
   'openSimulatorTab',
+  'openFileExplorerTab',
   'openRoomTab'
 ])
 
@@ -165,6 +167,8 @@ function applyCommand(
       return openInNewGroup(model, command, (next) => openEditorTab(next, command, context))
     case 'openSimulatorTab':
       return openInNewGroup(model, command, (next) => openSimulatorTab(next, command, context))
+    case 'openFileExplorerTab':
+      return openInNewGroup(model, command, (next) => openFileExplorerTab(next, command, context))
     case 'promotePreviewTab':
       return promotePreviewTab(model, command)
     case 'clearEditorFileUntitled':

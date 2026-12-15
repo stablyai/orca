@@ -100,6 +100,9 @@ export function useTabGroupActivationCommands({
       if (item.contentType === 'simulator') {
         setActiveTabType('simulator', worktreeId)
         // simulator has no editor file entity
+      } else if (item.contentType === 'file-explorer') {
+        setActiveTabType('file-explorer', worktreeId)
+        // file explorer has no editor file entity
       } else {
         setActiveFile(item.entityId, worktreeId)
         setActiveTabType('editor', worktreeId)

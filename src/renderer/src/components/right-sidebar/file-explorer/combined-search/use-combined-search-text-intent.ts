@@ -11,6 +11,7 @@ import { appStoreActions } from '@/store/actions'
 
 export function useCombinedSearchTextIntent({
   activeWorktreeId,
+  searchStateKey,
   worktreePath,
   query,
   setQuery,
@@ -22,6 +23,7 @@ export function useCombinedSearchTextIntent({
   updateActiveSearchState
 }: {
   activeWorktreeId: string | null
+  searchStateKey?: string | null
   worktreePath: string | null
   query: string
   setQuery: (value: string) => void
@@ -32,6 +34,7 @@ export function useCombinedSearchTextIntent({
   initial: InitialSearchDraft
   updateActiveSearchState: (updates: Partial<FileSearchWorktreeState>) => void
 }) {
+  const stateKey = searchStateKey ?? activeWorktreeId
   const clearFileSearch = appStoreActions.clearFileSearch
   // The latest draft for event-time reads and activation guards that run after the render.
   const liveQueryRef = useRef(query)
@@ -52,6 +55,7 @@ export function useCombinedSearchTextIntent({
   const { executeSearch, cancelPendingSearch, pendingQuery, pendingQueryRef, settledGeneration } =
     useFileSearchRunner({
       activeWorktreeId,
+      searchStateKey: stateKey,
       worktreePath,
       updateActiveSearchState
     })
@@ -68,6 +72,7 @@ export function useCombinedSearchTextIntent({
   )
   const isCurrentOwner = useFileSearchScope({
     activeWorktreeId,
+    searchStateKey: stateKey,
     worktreePath,
     cancelPendingSearch,
     updateActiveSearchState
@@ -75,8 +80,8 @@ export function useCombinedSearchTextIntent({
   /** Results for this exact text are stored and still belong to the current owner. */
   const hasCurrentTextResults = useCallback(
     (value: string) => {
-      const stored = activeWorktreeId
-        ? useAppStore.getState().fileSearchStateByWorktree[activeWorktreeId]
+      const stored = stateKey
+        ? useAppStore.getState().fileSearchStateByWorktree[stateKey]
         : undefined
       return (
         stored?.query === value &&
@@ -85,7 +90,7 @@ export function useCombinedSearchTextIntent({
         isCurrentOwner(stored.resultOwner)
       )
     },
-    [activeWorktreeId, isCurrentOwner]
+    [stateKey, isCurrentOwner]
   )
 
   const rerunAfterOptionWrite = useCallback(() => {
@@ -115,10 +120,10 @@ export function useCombinedSearchTextIntent({
 
   const clearQuery = useCallback(() => {
     clearDraft()
-    if (activeWorktreeId) {
-      clearFileSearch(activeWorktreeId)
+    if (stateKey) {
+      clearFileSearch(stateKey)
     }
-  }, [activeWorktreeId, clearDraft, clearFileSearch])
+  }, [stateKey, clearDraft, clearFileSearch])
 
   const handleQueryChange = useCallback(
     (value: string) => {
@@ -151,9 +156,7 @@ export function useCombinedSearchTextIntent({
     if (pendingQueryRef.current === value) {
       return
     }
-    const stored = activeWorktreeId
-      ? useAppStore.getState().fileSearchStateByWorktree[activeWorktreeId]
-      : undefined
+    const stored = stateKey ? useAppStore.getState().fileSearchStateByWorktree[stateKey] : undefined
     // Why: an oversized input settles as a notice; retrying the same input cannot change it.
     if (
       stored?.query === value &&
@@ -163,7 +166,7 @@ export function useCombinedSearchTextIntent({
       return
     }
     runTextSearch(value)
-  }, [activeWorktreeId, forcedShortQuery, pendingQueryRef, runTextSearch, setLatch])
+  }, [stateKey, forcedShortQuery, pendingQueryRef, runTextSearch, setLatch])
 
   // Leaving an empty field drops text intent; switching apps and back keeps it.
   const handleLeave = useCallback(() => {
@@ -207,7 +210,7 @@ export function useCombinedSearchTextIntent({
     }
   }, [forcedShortQuery, hasCurrentTextResults, pendingQueryRef, runTextSearch, setLatch])
   useCombinedSearchSeed({
-    activeWorktreeId,
+    activeWorktreeId: stateKey,
     seedRequestId,
     focusRequestId,
     query,
@@ -230,7 +233,7 @@ export function useCombinedSearchTextIntent({
     [forcedShortQuery, hasCurrentTextResults, runTextSearch]
   )
   useSearchDraftLifecycle({
-    activeWorktreeId,
+    activeWorktreeId: stateKey,
     query,
     allowShortQuery: forcedShortQuery === query,
     textLatch,

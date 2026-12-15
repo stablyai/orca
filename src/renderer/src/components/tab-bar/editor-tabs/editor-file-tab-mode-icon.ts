@@ -1,5 +1,6 @@
 import {
   Eye,
+  FolderTree,
   GitCompareArrows,
   GitGraph,
   GitPullRequest,
@@ -28,5 +29,7 @@ export function getEditorFileTabModeIcon(
               ? Eye
               : file.language === 'simulator'
                 ? Smartphone
-                : null
+                : file.language === 'file-explorer'
+                  ? FolderTree
+                  : null
 }

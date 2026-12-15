@@ -27852,6 +27852,7 @@
     "inputAriaLabel": "Terminal input"
   },
   "fileExplorer": {
+    "tabTitle": "File Explorer",
     "root": {
       "label": "Explorer root",
       "full": "Repository root",

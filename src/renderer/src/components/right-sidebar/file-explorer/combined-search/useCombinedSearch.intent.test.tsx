@@ -679,7 +679,7 @@ describe('keyboard', () => {
     type('zebra')
     expect(activeKey()).toBe('search-text')
     const option = document.createElement('div')
-    option.id = getCombinedSearchOptionId(field().results.activeIndex)
+    option.id = getCombinedSearchOptionId(field().results.activeIndex, field().results.listboxId)
     document.body.append(option)
     const contextMenus = vi.fn()
     option.addEventListener('contextmenu', contextMenus)
@@ -693,7 +693,7 @@ describe('keyboard', () => {
     type('cart')
     expect(activeKey()).toBe('name:src/cart/cart.ts')
     expect(press('ContextMenu')).toBe(false)
-    option.id = getCombinedSearchOptionId(field().results.activeIndex)
+    option.id = getCombinedSearchOptionId(field().results.activeIndex, field().results.listboxId)
     option.dataset.slot = 'context-menu-trigger'
     option.addEventListener('contextmenu', (event) => event.preventDefault())
     document.body.append(option)

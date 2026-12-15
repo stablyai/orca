@@ -27,6 +27,8 @@ import {
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
+import type { FileExplorerInstance } from '../tree/file-explorer-types'
+import { appStoreActions } from '@/store/actions'
 
 export type FileExplorerSearchControl = {
   clear: () => void
@@ -55,6 +57,8 @@ function toTreeNode(
 export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane({
   controlRef,
   activeWorktreeId,
+  instance = 'sidebar',
+  searchStateKey,
   worktreePath,
   displayRootPath,
   showDotfiles,
@@ -69,6 +73,9 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
 }: {
   controlRef: React.Ref<FileExplorerSearchControl>
   activeWorktreeId: string | null
+  instance?: FileExplorerInstance
+  /** Store key for this instance's search state; defaults to the worktree. */
+  searchStateKey?: string | null
   worktreePath: string | null
   displayRootPath: string | null
   showDotfiles: boolean
@@ -81,7 +88,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   rowActions: NameMatchRowActions
   tree: React.ReactNode
 }): React.JSX.Element {
-  const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
+  const [initial] = useState(() => getInitialSearchDraft(searchStateKey ?? activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
   const hasQuery = query.trim().length > 0
 
@@ -157,6 +164,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   const dismissSearch = useCallback(() => onCloseSearch(true), [onCloseSearch])
   const search = useCombinedSearch({
     activeWorktreeId,
+    searchStateKey: searchStateKey ?? activeWorktreeId,
     worktreePath,
     query,
     setQuery,
@@ -197,8 +205,15 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       pendingFocusRef.current = null
     }
   }, [focusSearchInput, query, searchOpen])
+  const seedExplorerSearch = appStoreActions.seedExplorerSearch
   const openSearch = useCallback(
     (options?: OpenExplorerSearchOptions) => {
+      if (typeof options === 'object' && options?.includePattern) {
+        const key = searchStateKey ?? activeWorktreeId
+        if (key) {
+          seedExplorerSearch(key, options.includePattern)
+        }
+      }
       const seed = typeof options === 'string' ? options : undefined
       const mode =
         seed !== undefined
@@ -214,7 +229,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
         pendingFocusRef.current = null
       }
     },
-    [focusSearchInput, onQueryChange, searchOpen]
+    [
+      activeWorktreeId,
+      focusSearchInput,
+      onQueryChange,
+      searchOpen,
+      searchStateKey,
+      seedExplorerSearch
+    ]
   )
   // The row menu keeps focus where it was (the tree relies on that), so hand it back to the field.
   const restoreFieldFocus = useCallback(() => {
@@ -233,6 +255,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     onCloseSearch(false)
   }, [clearQuery, onCloseSearch])
   useClearNameFilterForReveal({
+    target: instance,
     activeWorktreeId,
     hasQuery,
     clearQuery: clearAndCloseForReveal,

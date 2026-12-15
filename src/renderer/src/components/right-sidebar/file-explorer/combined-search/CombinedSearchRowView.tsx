@@ -20,6 +20,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
+import { HighlightedName } from './combined-search-highlighted-name'
 import {
   formatScopeHeadingPath,
   getCombinedSearchOptionId,
@@ -28,8 +29,8 @@ import {
 } from './combined-search-rows'
 
 export type ActivateRow = (index: number, permanent: boolean) => void
-export type ToNode = (match: NameMatch) => TreeNode | null
-const noop = (): void => {}
+export type ToNode = (match: NameMatch) => TreeNode | null // row -> tree node, when it maps
+const noop = (): void => {} // menu actions a search row does not offer
 
 function optionClassName(active: boolean): string {
   return cn(
@@ -41,7 +42,6 @@ function optionClassName(active: boolean): string {
   )
 }
 
-/** Left mouse would move focus out of the field; opening hands focus to the editor instead. */
 function keepFieldFocus(event: React.MouseEvent): void {
   if (event.button === 0) {
     event.preventDefault()
@@ -70,29 +70,10 @@ function CopyPathMenu({
   )
 }
 
-function HighlightedName({ match }: { match: NameMatch }): React.JSX.Element {
-  const parts: React.ReactNode[] = []
-  let cursor = 0
-  for (const [start, end] of match.ranges) {
-    if (start > cursor) {
-      parts.push(match.name.slice(cursor, start))
-    }
-    parts.push(
-      <mark key={start} className="rounded-[2px] bg-annotation-highlight/30 px-0 text-foreground">
-        {match.name.slice(start, end)}
-      </mark>
-    )
-    cursor = end
-  }
-  if (cursor < match.name.length) {
-    parts.push(match.name.slice(cursor))
-  }
-  return <>{parts}</>
-}
-
 export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   row,
   index,
+  listboxId, // per-instance option ids
   active,
   onActivate,
   scopeLabel,
@@ -104,6 +85,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
 }: {
   row: CombinedSearchRow
   index: number
+  listboxId?: string
   active: boolean
   onActivate: ActivateRow
   scopeLabel?: string
@@ -124,7 +106,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     }
   }
   const optionProps = {
-    id: getCombinedSearchOptionId(index),
+    id: getCombinedSearchOptionId(index, listboxId),
     role: 'option' as const,
     'aria-selected': active,
     onMouseDown: keepFieldFocus,
@@ -237,7 +219,6 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         </div>
       )
     case 'error':
-      // The live region already announces text outcomes.
       return row.muted ? (
         <div
           role={row.section === 'files' ? 'status' : undefined}

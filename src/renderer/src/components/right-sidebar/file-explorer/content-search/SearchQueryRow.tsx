@@ -23,6 +23,7 @@ export type SearchQueryRowProps = {
   query: string
   loading: boolean
   activeDescendantId?: string
+  listboxId?: string
   /** Selectable rows are showing; a status-only popup is not an open listbox. */
   expanded: boolean
   caseSensitive: boolean
@@ -47,6 +48,7 @@ export function SearchQueryRow({
   query,
   loading,
   activeDescendantId,
+  listboxId = COMBINED_SEARCH_LISTBOX_ID,
   expanded,
   caseSensitive,
   wholeWord,
@@ -96,7 +98,7 @@ export function SearchQueryRow({
           data-explorer-query-input="files"
           role="combobox"
           aria-expanded={expanded}
-          aria-controls={expanded ? COMBINED_SEARCH_LISTBOX_ID : undefined}
+          aria-controls={expanded ? listboxId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={activeDescendantId}
           className={EXPLORER_QUERY_INPUT_CLASS}

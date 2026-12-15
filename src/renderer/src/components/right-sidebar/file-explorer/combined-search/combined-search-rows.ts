@@ -12,8 +12,11 @@ export const COMBINED_SEARCH_LISTBOX_ID = 'file-explorer-combined-search-results
 export const TEXT_FIRST_ACTIVE_KEY = 'text-first'
 export const SEARCH_TEXT_ROW_KEY = 'search-text'
 
-export function getCombinedSearchOptionId(index: number): string {
-  return `${COMBINED_SEARCH_LISTBOX_ID}-${index}`
+export function getCombinedSearchOptionId(
+  index: number,
+  listboxId: string = COMBINED_SEARCH_LISTBOX_ID
+): string {
+  return `${listboxId}-${index}`
 }
 
 export type CombinedSearchHeadRow =

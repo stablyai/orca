@@ -45,6 +45,8 @@ export type RightSidebarState = {
     query?: string | null
     includePattern?: string | null
   }) => void
+  /** Find in Folder seed for one explorer instance's search key, without routing the sidebar. */
+  seedExplorerSearch: (searchStateKey: string, includePattern: string) => void
   showAiVaultSearch: () => void
   clearAiVaultSearchFocusRequest: () => void
   setRightSidebarEffectiveTab: (tab: ActiveRightSidebarTab | null) => void
@@ -178,6 +180,31 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
             [s.activeWorktreeId]: nextSearchState
+          }
+        }
+      }),
+    seedExplorerSearch: (searchStateKey, includePattern) =>
+      set((s) => {
+        const current = s.fileSearchStateByWorktree[searchStateKey] || defaultFileSearchState()
+        return {
+          fileSearchStateByWorktree: {
+            ...s.fileSearchStateByWorktree,
+            [searchStateKey]: {
+              ...current,
+              includePattern,
+              results: null,
+              resultOwner: null,
+              error: null,
+              loading: false,
+              searchRevision: ++lastFileSearchRevision,
+              collapsedFiles: new Set<string>(),
+              seedRequestId: (current.seedRequestId ?? 0) + 1,
+              // A filters-only seed must not demote a still-pending query seed.
+              seedKind:
+                current.seedRequestId !== undefined && current.seedKind === 'query'
+                  ? ('query' as const)
+                  : ('filters' as const)
+            }
           }
         }
       }),
