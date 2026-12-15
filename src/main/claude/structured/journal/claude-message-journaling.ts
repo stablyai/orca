@@ -1,3 +1,4 @@
+import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -86,25 +87,25 @@ export function journalClaudeStream(
   if (delta) {
     ctx.streamedText.append(delta.identity, delta.text, delta.parentToolUseId)
   }
-  claudeInternal.observeClaudeStreamWords(ctx.turn, message, delta)
+  claudeInternal.observeClaudeStreamTool(ctx, message)
   return placed || delta !== null || thinking
 }
 
 export function journalClaudeMessage(
   ctx: ClaudeMessageJournalContext,
-  message: Record<string, unknown>,
-  startsTurn: boolean,
-  observedAt: number,
-  /** Host clock on the submission that produced this send, when known. */
-  requestedAt?: number,
-  clientMessageId?: string
+  event: Extract<ClaudeStructuredSessionEvent, { type: 'message' }>,
+  observedAt: number
 ): boolean {
+  const { message, startsTurn = false, matchedOrcaSend, requestedAt, clientMessageId } = event
   if (journalClaudeCompaction(ctx, message, observedAt)) {
     return true
   }
   const envelope = readClaudeMessageEnvelope(message)
   if (!envelope) {
     return false
+  }
+  if (matchedOrcaSend) {
+    envelope.isInjectedUserTurn = false
   }
   let changed = false
   const results = claudeToolResults(envelope)
@@ -177,11 +178,9 @@ export function journalClaudeMessage(
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
       if (producerRef === null) {
         ctx.assistantFailures.noteRootWritten(ctx.turn.id, identity, body)
-        claudeInternal.noteClaudeRootWordsReply(
-          ctx.turn,
-          body === messageBody ? messageBody : null,
-          toolUses.length
-        )
+        if (body === messageBody && !toolUses.length) {
+          claudeInternal.noteClaudeRootWordsReply(ctx.turn, identity, messageBody)
+        }
       }
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
         ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
@@ -285,7 +284,7 @@ export function journalClaudeMessage(
   changed =
     appendUnmodeledContent(ctx.providerFallback, outputEnvelope, message, openOutputTurn, stamp) ||
     changed
-  if (!startsTurn && results.length === 0) {
+  if (!startsTurn && !matchedOrcaSend && !stopHookFeedback && results.length === 0) {
     changed =
       claudeInternal.journalClaudeProviderDelivery(ctx, envelope, message, identity, stamp) ||
       changed

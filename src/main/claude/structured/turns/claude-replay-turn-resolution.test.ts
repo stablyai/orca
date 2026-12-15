@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { createClaudeJournalTranslator } from '../journal/claude-structured-journal-translation'
+import { isAgentSessionReplyBoundaryFrame } from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
   seedRetiredClaudeDispatchWaiters,
@@ -309,4 +311,98 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
   } finally {
     db.close()
   }
+})
+
+it('does not settle a queued slash command on a peer result and prioritizes send UUIDs on echoes', async () => {
+  const { session } = stop()
+  const command = waitForReplay(session, true, SENT, 'key', 'compact', 12)
+  resolveClaudeReplayTurn(session, {
+    type: 'result',
+    session_id: SESSION,
+    uuid: RESULT,
+    origin: { kind: 'peer' }
+  })
+  expect(session.dispatchWaiters).toHaveLength(1)
+  const origin = resolveClaudeReplayTurn(session, {
+    type: 'user',
+    session_id: SESSION,
+    uuid: SENT,
+    parent_tool_use_id: null,
+    isSynthetic: true,
+    isReplay: true,
+    origin: { kind: 'peer' },
+    message: { role: 'user', content: 'Another Claude session sent a message' }
+  })
+  expect(origin).toMatchObject({ clientMessageId: 'compact', requestedAt: 12 })
+  expect(await command.promise).toBe(SENT)
+})
+
+it('settles a pasted delivery as an ordinary send and then a steer without sealing the reply', async () => {
+  const { session } = stop()
+  const boundaries: string[] = []
+  const translator = createClaudeJournalTranslator({
+    sink: {
+      appendItem(identity, body) {
+        if (
+          body.kind === 'status' &&
+          isAgentSessionReplyBoundaryFrame(body.providerFrame) &&
+          identity.provider === 'claude'
+        ) {
+          boundaries.push(identity.uuid)
+        }
+      },
+      appendTombstone() {},
+      publish() {}
+    }
+  })
+  session.translator = translator
+  const echo = async (uuid: string, steers: boolean) => {
+    const send = waitForReplay(session, false, uuid, 'key', uuid, 12)
+    if (steers) {
+      send.waiter.steers = true
+    }
+    const message = {
+      type: 'user',
+      uuid,
+      session_id: SESSION,
+      parent_tool_use_id: null,
+      isReplay: true,
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: 'Another Claude session sent a message:\n<cross-session-message>Ready</cross-session-message>'
+          }
+        ]
+      }
+    }
+    const origin = resolveClaudeReplayTurn(session, message)
+    expect(origin?.matchedOrcaSend).toBe(true)
+    expect(Boolean(origin?.folded)).toBe(steers)
+    translator.handle({
+      type: 'message',
+      sessionId: 'orca',
+      message,
+      ...(origin?.folded ? {} : { startsTurn: true }),
+      matchedOrcaSend: origin?.matchedOrcaSend
+    })
+    expect(await send.promise).toBe(uuid)
+  }
+  await echo(SENT, false)
+  translator.handle({
+    type: 'message',
+    sessionId: 'orca',
+    message: {
+      type: 'assistant',
+      uuid: 'a1',
+      session_id: SESSION,
+      parent_tool_use_id: null,
+      message: { role: 'assistant', content: 'Ready' }
+    }
+  })
+  await echo(RESULT, true)
+  expect(translator.currentTurnId).toBe(SENT)
+  expect(boundaries).toEqual([])
+  translator.dispose()
 })

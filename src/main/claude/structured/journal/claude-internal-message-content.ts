@@ -6,37 +6,14 @@ import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isKnownHarnessDeliveryTurnText } from '../../../../shared/agent-session/journal/harness-injected-user-turns'
+import { isBotProseBlock } from '../../../../shared/bot-quiet-result'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionReplyBoundaryBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeRowStamp } from '../../subagents/claude-provisional-row-corrections'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 
 export { claudeMessageWithoutSyntheticText }
-
-const CLAUDE_USER_FRAME_HEAD_LIMIT = 320
-
-function claudeUserFrameText(frame: Record<string, unknown>): string {
-  const content = asRecord(frame.message)?.content
-  if (typeof content === 'string') {
-    return content
-  }
-  if (!Array.isArray(content)) {
-    return ''
-  }
-  let text = ''
-  for (const part of content) {
-    const block = asRecord(part)
-    if (block?.type !== 'text' || typeof block.text !== 'string') {
-      continue
-    }
-    text += block.text.slice(0, CLAUDE_USER_FRAME_HEAD_LIMIT - text.length)
-    if (text.length >= CLAUDE_USER_FRAME_HEAD_LIMIT) {
-      break
-    }
-  }
-  return text
-}
 
 export function withClaudeConversationContent(
   handle: ClaudeJournalTranslator['handle']
@@ -53,63 +30,81 @@ export function withClaudeConversationContent(
   }
 }
 
-export function isClaudeInjectedUserMessage(frame: Record<string, unknown>): boolean {
-  return (
-    frame.type === 'user' &&
-    (frame.isMeta === true ||
-      frame.isSynthetic === true ||
-      frame.isCompactSummary === true ||
-      asRecord(frame.origin)?.kind === 'task-notification')
-  )
+function originKind(frame: Record<string, unknown>): string | null {
+  const kind = asRecord(frame.origin)?.kind
+  if (typeof kind === 'string' && kind) {
+    return kind
+  }
+  const source = frame.turnOrigin
+  return typeof source === 'string' && source ? (source === 'sdk' ? 'human' : source) : null
 }
 
-/** A delivered provider turn (task notification, cross-session, teammate, agent, or channel): Claude resuming on its own. */
-export function isClaudeProviderDeliveryTurnStart(frame: Record<string, unknown>): boolean {
-  const originKind = asRecord(frame.origin)?.kind
-  return (
-    frame.type === 'user' &&
-    originKind !== 'human' &&
-    frame.isMeta !== true &&
-    frame.isSynthetic !== true &&
-    frame.isCompactSummary !== true &&
-    (originKind === 'task-notification' ||
-      isKnownHarnessDeliveryTurnText(claudeUserFrameText(frame)))
-  )
+export function isClaudeNonHumanProviderOrigin(frame: Record<string, unknown>): boolean {
+  const origin = originKind(frame)
+  return origin !== null && origin !== 'human'
 }
 
-export function observeClaudeStreamWords(
-  turn: { noteRootWordsReply: () => void; clearRootWordsReply: () => void },
+export function classifyClaudeUserFrame(
   frame: Record<string, unknown>,
-  delta: { parentToolUseId: string | null } | null
-): void {
-  if (delta) {
-    if (delta.parentToolUseId === null) {
-      turn.noteRootWordsReply()
+  { matchesOrcaSend = false } = {}
+) {
+  if (frame.type === 'user') {
+    if (matchesOrcaSend) {
+      return 'human'
     }
+    if (frame.isCompactSummary === true) {
+      return 'injected'
+    }
+    const origin = originKind(frame)
+    if (origin === 'human') {
+      return 'human'
+    }
+    if (origin) {
+      return frame.isSidechain === true || typeof frame.parent_tool_use_id === 'string'
+        ? 'injected'
+        : 'provider-delivery'
+    }
+    if (frame.isMeta === true || frame.isSynthetic === true) {
+      return 'injected'
+    }
+  }
+  return 'legacy-unattributed'
+}
+
+export function isClaudeInjectedUserMessage(frame: Record<string, unknown>): boolean {
+  const kind = classifyClaudeUserFrame(frame)
+  return kind === 'injected' || kind === 'provider-delivery'
+}
+
+export function isClaudeProviderDeliveryTurnStart(
+  frame: Record<string, unknown>,
+  options?: { matchesOrcaSend?: boolean }
+): boolean {
+  return classifyClaudeUserFrame(frame, options) === 'provider-delivery'
+}
+
+export function observeClaudeStreamTool(
+  ctx: { turn: { clearRootWordsReply: () => void }; streamedText: { flush: () => void } },
+  frame: Record<string, unknown>
+): void {
+  if (frame.type !== 'stream_event' || typeof frame.parent_tool_use_id === 'string') {
     return
   }
-  if (
-    frame.type === 'stream_event' &&
-    !(typeof frame.parent_tool_use_id === 'string' && frame.parent_tool_use_id.length > 0)
-  ) {
-    const event = asRecord(frame.event)
-    if (event?.type === 'content_block_start' && isClaudeToolUseContent(event.content_block)) {
-      turn.clearRootWordsReply()
-    }
+  const event = asRecord(frame.event)
+  if (event?.type === 'content_block_start' && isClaudeToolUseContent(event.content_block)) {
+    // A delayed checkpoint for pre-tool narration must not re-arm the reply.
+    ctx.streamedText.flush()
+    ctx.turn.clearRootWordsReply()
   }
 }
 
 export function noteClaudeRootWordsReply(
-  turn: { noteRootWordsReply: () => void },
-  messageBody: AgentJournalMessageItem | null,
-  toolUseCount: number
+  turn: { noteRootWordsReply: (key: string, hasWords: boolean) => void },
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalMessageItem
 ): void {
-  if (
-    messageBody?.role === 'assistant' &&
-    toolUseCount === 0 &&
-    messageBody.blocks.some((block) => block.type === 'text' && /\S/.test(block.text))
-  ) {
-    turn.noteRootWordsReply()
+  if (body.role === 'assistant') {
+    turn.noteRootWordsReply(agentJournalItemKey(identity), body.blocks.some(isBotProseBlock))
   }
 }
 

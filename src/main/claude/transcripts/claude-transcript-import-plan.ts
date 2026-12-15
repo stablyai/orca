@@ -190,10 +190,21 @@ export function createClaudeTranscriptImportPlan(input: {
             matchSource([claudeToolIdentity(envelope.sessionId, result.toolUseId)])
           }
         }
+        const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
+        const identity: AgentJournalItemIdentity = {
+          provider: 'claude',
+          sessionId: input.providerSessionId,
+          uuid: sourceUuid ?? uuid
+        }
+        const existing =
+          queued || envelope?.role === 'user'
+            ? (saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid))
+            : null
         const { decoded, ignored, internalTurnStart, hasWork } = claudeTranscriptPrompt(
           row,
           envelope,
-          input.providerSessionId
+          input.providerSessionId,
+          existing?.body.kind === 'message' && existing.body.role === 'user'
         )
         if (ignored) {
           return
@@ -223,6 +234,7 @@ export function createClaudeTranscriptImportPlan(input: {
           // A hidden physical prompt still separates turns; caller-owned results settle first.
           if (internalTurnStart) {
             idle()
+            translator.turnCycle.allowReopen()
           }
           return
         }
@@ -234,13 +246,6 @@ export function createClaudeTranscriptImportPlan(input: {
         } else {
           idle()
         }
-        const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
-        const identity: AgentJournalItemIdentity = {
-          provider: 'claude',
-          sessionId: input.providerSessionId,
-          uuid: sourceUuid ?? decoded.id
-        }
-        const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
         const scope = existing ? promptScope(existing, queued) : undefined
         if (!queued && mainChain) {
           tracker.setInTurn(

@@ -29,15 +29,18 @@ import { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeChildToolQueries } from '../../subagents/claude-child-tool-queries'
-import { journalClaudeMessage, journalClaudeStream } from './claude-message-journaling'
-import type { ClaudeMessageJournalContext } from './claude-message-journaling'
+import {
+  journalClaudeMessage,
+  journalClaudeStream,
+  type ClaudeMessageJournalContext
+} from './claude-message-journaling'
 import { journalClaudeResult, type ClaudeResultJournalContext } from './claude-result-journaling'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { ClaudeAssistantFailures } from './claude-assistant-failures'
 import { ClaudeUsageLimits } from './claude-usage-limits'
 import { ClaudeThreadGoal } from './claude-thread-goal'
 import { createClaudeFinalOutputCoverage } from './claude-final-output-coverage'
-import { withClaudeConversationContent } from './claude-internal-message-content'
+import * as internal from './claude-internal-message-content'
 import { observeClaudeRootCycleFrame } from './claude-root-cycle-observation'
 import * as pluginInput from './claude-plugin-input-failure-journal'
 
@@ -109,7 +112,11 @@ export function createClaudeJournalTranslator(
     liveBody: (text) => claudeStreamingMessageBody(text),
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
-      deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
+      const body = claudeStreamingMessageBody(text)
+      if (!ended && options.agentId === undefined) {
+        internal.noteClaudeRootWordsReply(turn, identity, body)
+      }
+      deps.sink.appendItem(identity, body, scoped, onCommitted)
       deps.sink.publish()
     }
   })
@@ -161,7 +168,7 @@ export function createClaudeJournalTranslator(
     turnActivity.reset()
     pluginInput.settleClaudeInterruptedTurn(turn, observedAt, failed, stopCheck)
   }
-  const handle = withClaudeConversationContent((event) => {
+  const handle = internal.withClaudeConversationContent((event) => {
     if (event.type === 'retiring') {
       pluginInput.journalClaudePluginInputFailure({ event, turn, sink: deps.sink, finish })
       return
@@ -208,14 +215,7 @@ export function createClaudeJournalTranslator(
       messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
       if (
         !prompts.completeElicitation(event.message, at) &&
-        !journalClaudeMessage(
-          messageContext,
-          event.message,
-          event.startsTurn === true,
-          at,
-          event.requestedAt,
-          event.clientMessageId
-        )
+        !journalClaudeMessage(messageContext, event, at)
       ) {
         providerFallback.append(
           claudeProviderFrameKind(event.message),

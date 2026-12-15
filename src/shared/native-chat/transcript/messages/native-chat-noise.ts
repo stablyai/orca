@@ -1,3 +1,4 @@
+import { parseAgentJournalItemKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import { isKnownHarnessInjectedUserTurnText } from '../../../agent-session/journal/harness-injected-user-turns'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
@@ -17,6 +18,12 @@ export function isNoiseMessage(message: NativeChatMessage): boolean {
     return false
   }
   if (message.role !== 'user' && message.role !== 'system') {
+    return false
+  }
+  if (
+    message.role === 'user' &&
+    (message.humanAuthored || parseAgentJournalItemKey(message.id)?.provider === 'orca')
+  ) {
     return false
   }
   if (message.blocks.some((block) => block.type === 'tool-call' || block.type === 'tool-result')) {

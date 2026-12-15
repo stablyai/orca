@@ -18,6 +18,7 @@ export type ClaudeStructuredSessionEvent =
       message: Record<string, unknown>
       /** Present when an acknowledged replay opens a turn; folded replays only settle delivery. */
       startsTurn?: true
+      matchedOrcaSend?: true
       /** Submission time for the acknowledged dispatch, absent when its send is unknown. */
       requestedAt?: number
       /** The submission this replay acknowledged, which opens the turn. */

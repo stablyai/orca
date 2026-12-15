@@ -51,7 +51,7 @@ export class ClaudeOpenTurn {
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
   private steerHandoffEnd: ClaudeTurnEnd | null = null
   private startedSend: ClaudeStartedSend | null = null
-  private rootWordsReply = false
+  private rootWordsReplyKey: string | null = null
   private readonly opener: ReturnType<typeof createClaudeTurnOpener>
 
   constructor(private readonly deps: ClaudeOpenTurnDeps) {
@@ -147,9 +147,10 @@ export class ClaudeOpenTurn {
 
   /** The turn a kept agent was running when the last app quit: its row exists, so only its end is
    *  published, the replay continues it instead of opening another, and a follow-up steers it. */
-  adoptKept(turn: ClaudeCurrentTurn): void {
+  adoptKept(turn: ClaudeCurrentTurn, rootWordsReplyKey: string | null = null): void {
     if (!this.current) {
       this.current = turn
+      this.rootWordsReplyKey = rootWordsReplyKey
       this.cycleTurn = turn
       this.cycleWorkObserved = this.inputChoiceWorkObserved = true
     }
@@ -166,7 +167,7 @@ export class ClaudeOpenTurn {
     this.opener.clearOrigin()
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
-    this.rootWordsReply = false
+    this.rootWordsReplyKey = null
     this.deps.onOpen?.(turn)
     if (this.current) {
       this.deps.turnSuperseded()
@@ -192,7 +193,7 @@ export class ClaudeOpenTurn {
     if (this.current?.command && this.current.turnId === turnId) {
       this.usageLimitEvidence = null
       this.inputChoiceWorkObserved = false
-      this.rootWordsReply = false
+      this.rootWordsReplyKey = null
       this.current = null
       this.cycleTurn = null
     }
@@ -236,7 +237,7 @@ export class ClaudeOpenTurn {
     this.cycleTurn = null
     this.inputChoiceWorkObserved = false
     this.usageLimitEvidence = null
-    this.rootWordsReply = false
+    this.rootWordsReplyKey = null
     // End suppressed work even when no turn is open, at the real settle time.
     this.deps.endOpenWork(this.current?.sessionId ?? null, settled.completedAt, true)
     if (this.current) {
@@ -269,19 +270,23 @@ export class ClaudeOpenTurn {
     this.reopenSuppressed ||= failed
   }
 
-  noteRootWordsReply(): void {
-    this.rootWordsReply = true
+  noteRootWordsReply(key: string, hasWords: boolean): void {
+    if (hasWords) {
+      this.rootWordsReplyKey = key
+    } else if (this.rootWordsReplyKey === key) {
+      this.clearRootWordsReply()
+    }
   }
 
   clearRootWordsReply(): void {
-    this.rootWordsReply = false
+    this.rootWordsReplyKey = null
   }
 
   consumeUnboundedWordsReply(): boolean {
-    if (!this.rootWordsReply) {
+    if (!this.rootWordsReplyKey) {
       return false
     }
-    this.rootWordsReply = false
+    this.rootWordsReplyKey = null
     return true
   }
 

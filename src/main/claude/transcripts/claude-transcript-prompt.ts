@@ -1,6 +1,6 @@
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
-import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
+import { decodeClaudeTranscriptRecord } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 import { isClaudeProviderDeliveryTurnStart } from '../structured/journal/claude-internal-message-content'
 import {
@@ -24,18 +24,23 @@ function isCommandOutput(row: Record<string, unknown>): boolean {
 export function claudeTranscriptPrompt(
   row: Record<string, unknown>,
   envelope: ClaudeMessageEnvelope | null,
-  providerSessionId: string
+  providerSessionId: string,
+  matchesOrcaSend = false
 ) {
-  const feedback = envelope && claudeEnvelopeStopHookFeedbackRow(envelope)
+  const feedback = !matchesOrcaSend && envelope && claudeEnvelopeStopHookFeedbackRow(envelope)
   const candidate =
     row.type === 'attachment' ||
     (envelope?.role === 'user' &&
       !feedback &&
       envelope.content.some((part) => !isClaudeToolResultContent(part)))
-  const internalTurnStart = candidate && isClaudeProviderDeliveryTurnStart(row)
+  const internalTurnStart = candidate && isClaudeProviderDeliveryTurnStart(row, { matchesOrcaSend })
   const decodedPrompt =
     candidate && !internalTurnStart
-      ? decodeClaudeTranscriptLine(JSON.stringify(row), `${providerSessionId}:${String(row.uuid)}`)
+      ? decodeClaudeTranscriptRecord(
+          row,
+          `${providerSessionId}:${String(row.uuid)}`,
+          matchesOrcaSend
+        )
       : null
   const prompt =
     candidate &&

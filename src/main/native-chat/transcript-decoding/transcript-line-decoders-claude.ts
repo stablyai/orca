@@ -21,7 +21,7 @@ import { claudeCompactionRow } from '../../claude/structured/journal/claude-jour
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import {
   claudeMessageWithoutSyntheticText,
-  isClaudeInjectedUserMessage,
+  classifyClaudeUserFrame,
   isClaudeProviderDeliveryTurnStart
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
@@ -87,9 +87,10 @@ export function decodeClaudeTranscriptLine(
   return decodeClaudeTranscriptRecord(parsed, fallbackId)
 }
 
-function decodeClaudeTranscriptRecord(
+export function decodeClaudeTranscriptRecord(
   parsed: Record<string, unknown>,
-  fallbackId: string
+  fallbackId: string,
+  matchesOrcaSend = false
 ): NativeChatMessage | null {
   const record = claudeMessageWithoutSyntheticText(claudeQueuedPromptAsUserRecord(parsed) ?? parsed)
   if (!record) {
@@ -143,7 +144,8 @@ function decodeClaudeTranscriptRecord(
     return null
   }
   // Meta user turns may still contain genuine tool output.
-  const isInjectedUserTurn = isClaudeInjectedUserMessage(record)
+  const provenance = classifyClaudeUserFrame(record, { matchesOrcaSend })
+  const isInjectedUserTurn = provenance === 'injected' || provenance === 'provider-delivery'
   const stopHookFeedback = isInjectedUserTurn ? claudeStopHookFeedbackMessage(decodedBlocks) : null
   if (stopHookFeedback) {
     return { id: recordMessageId, timestamp, source: 'transcript', ...stopHookFeedback, ...parent }
@@ -161,6 +163,7 @@ function decodeClaudeTranscriptRecord(
   return {
     id: messageId ?? fallbackId,
     role: claudeMessageRole(role, blocks, message?.content),
+    ...(provenance === 'human' ? { humanAuthored: true } : {}),
     // Decode ! command echoes so harness filtering cannot hide them and strand the local echo.
     blocks:
       role === 'user'
@@ -185,7 +188,8 @@ export function decodeClaudeChatTranscriptLine(
   // One row per record: a delivery that also settles a waiting call keeps its results instead.
   if (
     !isClaudeProviderDeliveryTurnStart(record) ||
-    (Array.isArray(content) && content.some(isClaudeToolResultContent))
+    (Array.isArray(content) && content.some(isClaudeToolResultContent)) ||
+    claudeStopHookFeedbackMessage(claudeContentBlocks(content))
   ) {
     return decodeClaudeTranscriptRecord(record, fallbackId)
   }
@@ -226,7 +230,7 @@ function claudeQueuedPromptAsUserRecord(
     return null
   }
   const content = Array.isArray(prompt) ? prompt.map(queuedPromptImageAsDataUrl) : prompt
-  return { ...record, type: 'user', message: { role: 'user', content } }
+  return { ...record, type: 'user', origin: attachment.origin, message: { role: 'user', content } }
 }
 
 // Queued prompts get no image-source companion row; their inline base64 is the only image record.

@@ -285,7 +285,12 @@ export function nativeChatUndrawnQuietAnswers(
   if (markerOnly.length === 0) {
     return NO_ROWS
   }
-  const lastByTurn = new Map(markerOnly.map((index) => [turnKeys[index], index]))
+  const lastByTurn = new Map<string | undefined, number>()
+  rows.forEach((row, index) => {
+    if (row.role === 'assistant' && readQuietTurnRow(row).reply !== undefined) {
+      lastByTurn.set(turnKeys[index], index)
+    }
+  })
   return new Set(
     markerOnly.filter((index) => {
       const turnKey = turnKeys[index]

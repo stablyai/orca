@@ -69,6 +69,7 @@ export type AgentJournalMessageState = (typeof AGENT_JOURNAL_MESSAGE_STATES)[num
 export type AgentJournalSkillRef = { name: string; path: string }
 
 export type AgentJournalMessageItem = {
+  humanAuthored?: true
   kind: 'message'
   role: NativeChatRole
   blocks: NativeChatBlock[]

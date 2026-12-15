@@ -57,6 +57,7 @@ export function legacyItemBody(
   return {
     kind: 'message',
     role: message.role,
+    ...(message.humanAuthored ? { humanAuthored: true } : {}),
     blocks: limits
       ? message.blocks.map((block) => boundLegacyImportBlock(block, limits, message.role))
       : message.blocks
