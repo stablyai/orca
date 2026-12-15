@@ -260,7 +260,7 @@ describe('worktree removal attribution and tracing', () => {
       } as never,
       recheck: { action: 'archive', reason: 'stale' } as never,
       readAutomationIndex: () => ({ status: 'ok', recurringTargetWorktreeIds: new Set() }) as never,
-      now: () => Date.now(),
+      now: () => 1_700_000_000_000,
       removalOrigin: { client: 'cleanup-runner', runId }
     })
     expect(outcome.outcome).toBe('archived')

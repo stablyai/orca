@@ -297,7 +297,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         emitRemoved()
       }
       return options.waitForBackgroundRemoval
-        ? mods.finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
+        ? // oxlint-disable-next-line typescript/return-await -- the in-flight entry covers acceptance only, not the background wait
+          mods.finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
         : accepted
     } finally {
       this.removeManagedWorktreeInFlight.release(scopeKey, removal)
