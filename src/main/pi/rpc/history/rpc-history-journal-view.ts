@@ -1,10 +1,5 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   captureHistoryCatchUpView,
@@ -56,44 +51,12 @@ export async function readPiHistoryJournalView(
   lineage: ReadonlySet<string>
 ): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async () => {
-    const [cursor, hasRows, accepted] = await Promise.all([
+    const [cursor, hasRows, facts] = await Promise.all([
       journal.reads.cursor(),
       journal.reads.hasItems(),
-      journal.reads.input({ kind: 'accepted-submissions' })
+      journal.reads.piHistory(lineage)
     ])
-    const queued = new Set(
-      accepted.submissions
-        .filter(isQueuedAgentJournalSubmission)
-        .map((send) => agentJournalSubmissionKey(send.clientMessageId))
-    )
-    const accounted = new Set<string>()
-    // A prompt accepted before its turn row landed still counts from its acceptance.
-    let ownWorkSequence = accepted.latestReceiptSequence
-    await journal.reads.visitItems(
-      {
-        kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
-        // Only ids, kinds and turn facts are read here, never output text.
-        outputs: 'preview'
-      },
-      (itemId, sequence, body) => {
-        const identity = parseAgentJournalItemKey(itemId)
-        if (
-          identity?.provider === 'legacy' &&
-          identity.agent === 'pi' &&
-          lineage.has(identity.sessionId)
-        ) {
-          accounted.add(identity.recordId)
-          return
-        }
-        if (
-          body.kind === 'turn' ||
-          (identity?.provider === 'orca' && body.kind === 'message' && !queued.has(itemId))
-        ) {
-          ownWorkSequence = Math.max(ownWorkSequence, sequence)
-        }
-      }
-    )
-    return { epoch: cursor.epoch, sequence: cursor.sequence, hasRows, accounted, ownWorkSequence }
+    return { ...cursor, hasRows, ...facts }
   })
 }
 

@@ -1,60 +1,28 @@
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
 
-// Both read only linkage, keys and position, so they visit previews.
+export type ClaudeHistoryHead = { turns: number; newest?: string }
 
-/** Root turns the chat holds, counting no further than 2. */
-export async function claudeRootTurnsUpToTwo(
-  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'>,
-  signal: AbortSignal
-): Promise<number> {
-  let turns = 0
-  const stop = new AbortController()
-  try {
-    await reads.visitItems(
-      { kinds: ['turn'], outputs: 'preview', signal: AbortSignal.any([signal, stop.signal]) },
-      (_key, _sequence, _body, linkage) => {
-        if (isRootAgentJournalItem(linkage) && ++turns > 1) {
-          stop.abort()
-        }
-      }
-    )
-  } catch (error) {
-    if (!stop.signal.aborted || signal.aborted) {
-      throw error
-    }
+export function readClaudeHistoryHead(
+  { db, prefix }: JournalSqlScope,
+  sessionId: string
+): ClaudeHistoryHead {
+  const turns = db
+    .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_root_position
+    WHERE session_id=? AND epoch=? AND root=1 AND hidden=0 AND kind='turn' LIMIT 2`)
+    .all(...prefix).length
+  const start = agentJournalItemKey({ provider: 'claude', sessionId, uuid: '' })
+  const row = db
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_root_position
+    WHERE session_id=? AND epoch=? AND root=1 AND hidden=0 AND kind='message'
+    AND item_id>=? AND item_id<? ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT 1`)
+    .get(...prefix, start, `${start.slice(0, -1)};`)
+  const id = row && parseAgentJournalItemKey(String(row.item_id))
+  return {
+    turns,
+    newest: id?.provider === 'claude' && id.sessionId === sessionId ? id.uuid : undefined
   }
-  return turns
-}
-
-/** The newest saved root row Claude's transcript names, as the chat holds it: its uuid. */
-export async function newestClaudeRow(
-  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'>,
-  providerSessionId: string,
-  signal?: AbortSignal
-): Promise<string | undefined> {
-  let newest: { uuid: string; sequence: number; index: number } | undefined
-  await reads.visitItems(
-    { kinds: ['message'], outputs: 'preview', ...(signal ? { signal } : {}) },
-    (key, sequence, _body, linkage, item) => {
-      const identity = parseAgentJournalItemKey(key)
-      if (
-        !isRootAgentJournalItem(linkage) ||
-        identity?.provider !== 'claude' ||
-        identity.sessionId !== providerSessionId
-      ) {
-        return
-      }
-      const index = item.sequenceIndex ?? 0
-      if (
-        !newest ||
-        sequence > newest.sequence ||
-        (sequence === newest.sequence && index > newest.index)
-      ) {
-        newest = { uuid: identity.uuid, sequence, index }
-      }
-    }
-  )
-  return newest?.uuid
 }
