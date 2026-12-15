@@ -13,6 +13,7 @@ import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+import { retireAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds
@@ -95,8 +96,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null; claude?: string } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    prior.claude = current.accounts?.claude
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
@@ -117,6 +119,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
+  }
+  if (prior.claude !== bot.accounts?.claude) {
+    // Its chats' resting `/` menus list another account's commands now, in every folder it works in.
+    retireAtRestCommandContext()
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
