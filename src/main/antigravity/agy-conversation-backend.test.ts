@@ -546,3 +546,21 @@ it('keeps a saved family level across effort changes only while the selector rep
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, direct)).toBe(true)
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, direct)).toBeUndefined()
 })
+
+it('restores a saved colon level when the same family resumes on a hyphen level', () => {
+  const family = 'gemini-3-flash'
+  const low = 'gemini-3-flash:low'
+  const high = 'gemini-3-flash-high'
+  const session = (level: 'low' | 'high') => ({
+    configOptions: makeDualCfg(family, [[family, 'Gemini 3 Flash']], level, ['low', 'high']),
+    models: makeDualModels(level === 'low' ? low : high, [
+      [low, 'Gemini 3 Flash (Low)'],
+      [high, 'Gemini 3 Flash (High)']
+    ])
+  })
+  const cursor = AGY_CONVERSATION_BACKEND.record({}, session('low'))
+  const resumed = session('high')
+  expect(readAgyConversationBackend(cursor)?.model).toBe(low)
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, resumed)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, resumed)).toBe(low)
+})

@@ -8,10 +8,6 @@ import type {
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
-import {
-  antigravityFamilyEfforts,
-  antigravityListedFamilySelection
-} from '../acp/acp-dialects/antigravity-model-families'
 import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
 import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
 import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
@@ -118,44 +114,36 @@ function readSessionModels(response: SessionResponse) {
     acpConcreteModelId(value, level, models, ANTIGRAVITY_ACP_DIALECT, config)
   const concrete = resolve(model, effort)
   const choices = acpSelectChoices(option)
-  const ids = new Set(choices.map((choice) => choice.value))
-  if (ids.has(current) && concrete) {
-    ids.add(concrete)
+  const selectors = new Set(choices.map((choice) => choice.value))
+  const verified = new Set<string>()
+  if (selectors.has(current) && concrete) {
+    verified.add(concrete)
   }
 
-  // Only a configured family or grouped selector can offer a concrete provider row.
-  function variantLookup() {
-    const rows = new Set(available.map((row) => row.modelId))
-    const families = antigravityFamilyEfforts(available, null)
-    const listed = choices.map(({ value }) => ({
-      id: value,
-      efforts: families.get(value)?.efforts ?? []
-    }))
-    const selectors = new Set(
-      choices.map((choice) => choice.value).filter((id) => !rows.has(id) && !families.has(id))
-    )
-    for (const group of groupedSelectorVariants(selectors, choices, available).values()) {
-      for (const row of group.values()) {
-        ids.add(row.modelId)
+  // Family and group metadata identify candidates. Only the cursor resolver proves a match.
+  function matchesVariant(id: string) {
+    const parsed = parseAntigravityLevelModelId(id)
+    if (parsed && selectors.has(parsed.family) && resolve(parsed.family, parsed.level) === id) {
+      return true
+    }
+    for (const [selector, variants] of groupedSelectorVariants(selectors, choices, available)) {
+      for (const [level, row] of variants) {
+        if (row.modelId === id && resolve(selector, level) === id) {
+          return true
+        }
       }
     }
-    return (id: string) => {
-      if (ids.has(id) || !rows.has(id)) {
-        return ids.has(id)
-      }
-      const selection = antigravityListedFamilySelection({ model: id }, listed)
-      return selection !== null && resolve(selection.model, selection.effort) === id
-    }
+    return false
   }
-  let variant: ReturnType<typeof variantLookup> | undefined
   const has = (id: string) => {
-    if (!ids.has(id) && available.length && choices.length) {
-      variant ??= variantLookup()
-      if (variant(id)) {
-        ids.add(id)
-      }
+    if (selectors.has(id) || verified.has(id)) {
+      return true
     }
-    return ids.has(id)
+    if (!available.some((row) => row.modelId === id) || !matchesVariant(id)) {
+      return false
+    }
+    verified.add(id)
+    return true
   }
   return { current, concrete, count: choices.length, has }
 }
