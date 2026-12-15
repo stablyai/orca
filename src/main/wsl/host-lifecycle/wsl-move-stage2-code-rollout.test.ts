@@ -17,6 +17,12 @@ import {
 } from './wsl-move-auto-move-policy'
 import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-support'
 
+// Ships at 0; pinned to 10 here so the inside/outside split stays covered.
+vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 10
+}))
+
 const INSIDE = installWithBucket((bucket) => bucket < WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
 const OUTSIDE = installWithBucket((bucket) => bucket >= WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
 const AT_EDGE = installWithBucket((bucket) => bucket === WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
@@ -39,8 +45,11 @@ describe('Stage 2’s rollout in code', () => {
       JSON.stringify({ version: 1, revision: 1, wslHosts: 'allow', ...fields })
     )
 
-  it('ships at 10 percent', () => {
-    expect(WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT).toBe(10)
+  it('ships at 0 percent', async () => {
+    const shipped = await vi.importActual<{ WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: number }>(
+      '../../../shared/wsl-move/wsl-move-rollout-stage'
+    )
+    expect(shipped.WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT).toBe(0)
   })
 
   it('is on, with no policy and no download, for an install whose bucket is under the percent', async () => {

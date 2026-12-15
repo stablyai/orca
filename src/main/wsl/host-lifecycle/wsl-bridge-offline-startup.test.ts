@@ -37,6 +37,12 @@ import {
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-support'
 
+// Stage 2 ships at 0; pinned to 10 here so installs inside it exist.
+vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 10
+}))
+
 const STABLE = '1.4.400'
 const PRERELEASE = '1.4.400-rc.1'
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
