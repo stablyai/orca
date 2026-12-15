@@ -51,16 +51,22 @@ export function promptCacheTokens(usage: PromptCacheUsage): PromptCacheTokens | 
   }
   const input = count(usage.inputTokens)
   const read = count(usage.cacheReadTokens)
-  if (usage.provider === 'claude') {
-    // Claude's input excludes both cache reads and cache writes.
-    const write = count(usage.cacheWriteTokens)
-    return { promptTokens: input + read + write, cacheReadTokens: read, cacheWriteTokens: write }
+  switch (usage.provider) {
+    case 'claude':
+    case 'grok': {
+      // Input excludes both cache reads and cache writes (Grok's headless and per-response usage too).
+      const write = count(usage.cacheWriteTokens)
+      return { promptTokens: input + read + write, cacheReadTokens: read, cacheWriteTokens: write }
+    }
+    case 'antigravity':
+      // agy's per-step input excludes cache reads, and it has no cache-write meter.
+      return { promptTokens: input + read, cacheReadTokens: read, cacheWriteTokens: 0 }
+    case 'codex':
+      // OpenAI-style input already includes the cached tokens, and there is no cache-write meter.
+      return { promptTokens: Math.max(input, read), cacheReadTokens: read, cacheWriteTokens: 0 }
+    default:
+      return null
   }
-  if (usage.provider === 'codex') {
-    // OpenAI-style input already includes the cached tokens, and there is no cache-write meter.
-    return { promptTokens: Math.max(input, read), cacheReadTokens: read, cacheWriteTokens: 0 }
-  }
-  return null
 }
 
 export const EMPTY_PROMPT_CACHE_BUCKET: PromptCacheBucket = Object.freeze({
@@ -128,6 +134,11 @@ export function promptCacheHitRate(bucket: PromptCacheBucket): number | null {
 /** Cache reads of the headline runs: the prompt tokens the provider did not process again. */
 export function promptCacheTokensSaved(summary: PromptCacheSummary): number {
   return summary.first.cacheReadTokens + summary.resumed.cacheReadTokens
+}
+
+/** Whether any headline run was measured, so a zero saving is a measured zero. */
+export function hasPromptCacheHeadline(summary: PromptCacheSummary): boolean {
+  return summary.first.runs + summary.resumed.runs > 0
 }
 
 export function hasPromptCacheRuns(summary: PromptCacheSummary): boolean {
