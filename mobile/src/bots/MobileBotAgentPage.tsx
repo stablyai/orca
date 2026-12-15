@@ -1,6 +1,7 @@
 // Agent and model: the agents this bot's computer can run; switching asks first
 // because it changes the bot's Home Chat and default agent for new work.
 import { useState, type ReactNode } from 'react'
+import { Text, View } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import {
@@ -21,6 +22,9 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SheetBot } from './bot-sheet-operations'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
@@ -153,18 +157,7 @@ export function MobileBotAgentPage(props: {
             name: bot.name,
             agent
           })}
-          message={[
-            t(
-              'bots.agentSwitch.continueDescription',
-              '{{name}}’s Home Chat continues on {{agent}}. {{agent}} also becomes the default for automations, new Slack threads, Look around, Memory upkeep and new side chats.',
-              { name: bot.name, agent }
-            ),
-            '',
-            t(
-              'bots.agentSwitch.staysSame',
-              'Stays the same: this conversation, memory, skills, tools and items. Other chats and Slack threads keep their agent.'
-            )
-          ].join('\n')}
+          details={<AgentSwitchDetails agent={switching} />}
           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
           onCancel={() => setSwitching(null)}
           onConfirm={() => void props.onSwitch(switching)}
@@ -250,3 +243,64 @@ export function MobileBotAgentPage(props: {
     </PushLevels>
   )
 }
+
+// A literal slot, not an i18n variable, so the agent's mark can sit beside its name.
+const AGENT_SLOT = '{agent}'
+
+function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const label = botAgentLabel(agent)
+  const [before, after] = t(
+    'bots.agentSwitch.homeChatContinues',
+    'Home Chat continues on {agent}'
+  ).split(AGENT_SLOT)
+  const group = (title: string, items: ReactNode[]) => (
+    <View>
+      <Text style={styles.label}>{title}</Text>
+      {items.map((item, index) => (
+        <View key={index} style={styles.item}>
+          <View style={styles.dot} />
+          <Text style={styles.itemText}>{item}</Text>
+        </View>
+      ))}
+    </View>
+  )
+  return (
+    <View style={styles.groups}>
+      {group(t('bots.agentSwitch.changes', 'Changes'), [
+        <>
+          {before}
+          <View style={styles.mark}>
+            <MobileAgentIcon agentId={agent} size={14} />
+          </View>
+          {label}
+          {after}
+        </>,
+        t('bots.agentSwitch.newChats', 'New chats and automations use {{agent}}', { agent: label })
+      ])}
+      {group(t('bots.agentSwitch.staysSame', 'Stays the same'), [
+        t('bots.agentSwitch.kept', 'Home Chat history, memory, skills and tools'),
+        t('bots.agentSwitch.others', 'Other chats keep their agent')
+      ])}
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // On the title's edge, like the message it replaces.
+  groups: { paddingHorizontal: spacing.lg, marginTop: spacing.md, gap: spacing.md },
+  label: { ...type.navSubtitle, color: colors.textMuted },
+  item: { flexDirection: 'row', alignItems: 'flex-start', marginTop: spacing.xs },
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.textMuted,
+    marginTop: 8,
+    marginLeft: spacing.xxs,
+    marginRight: spacing.sm
+  },
+  itemText: { ...type.footnote, color: colors.textPrimary, flexShrink: 1 },
+  mark: { marginRight: spacing.xs, transform: [{ translateY: 2 }] }
+}))
