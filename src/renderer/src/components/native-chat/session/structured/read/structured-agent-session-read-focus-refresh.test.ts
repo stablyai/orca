@@ -2,11 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AppState } from '@/store/types'
+import { documentLiveTextViewer } from './document-viewer-visibility'
 import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { resetStructuredAgentSessionReadOwnersForTests } from './structured-agent-session-read-owner-registry'
 
 const mocks = vi.hoisted(() => ({
-  call: vi.fn(async () => ({ ok: true })),
+  call: vi.fn(async (_target: unknown, _method: string, _params?: { shown?: boolean }) => ({
+    ok: true
+  })),
   subscribe: vi.fn(),
   watchHostContact: vi.fn()
 }))
@@ -144,5 +147,40 @@ describe('structured read owner focus and retained-tab refresh', () => {
     expect(mocks.call).toHaveBeenCalledTimes(2)
 
     deactivatePrompt()
+  })
+
+  it('registers zero window focus listeners for showsReplyText=false readers and dedupes unhide+focus to one IPC', async () => {
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    const stopHiddenViewer = documentLiveTextViewer(true, async () => ({ ok: true }), {
+      shown: () => false,
+      subscribe: () => () => {}
+    }).subscribeRefresh?.(() => {})
+    expect(addSpy.mock.calls.filter(([event]) => event === 'focus')).toHaveLength(0)
+    stopHiddenViewer?.()
+
+    // Unhide (visibilitychange hidden->visible) immediately followed by window focus sends 1 shown=true IPC, not 2.
+    const chatOwner = getStructuredAgentSessionReadOwner('chat-unhide-focus', TARGET)
+    const deactivateChat = chatOwner.activate(effects(true))
+    await vi.waitFor(() => expect(mocks.subscribe).toHaveBeenCalledTimes(1))
+    mocks.call.mockClear()
+
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(mocks.call).toHaveBeenCalledTimes(1)
+    expect(mocks.call).toHaveBeenLastCalledWith(TARGET, 'agentSession.liveTextShown', {
+      sessionId: 'chat-unhide-focus',
+      viewerId: expect.any(String),
+      shown: false,
+      seq: 2
+    })
+
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    const shownTrueCalls = mocks.call.mock.calls.filter(
+      ([, method, params]) => method === 'agentSession.liveTextShown' && params?.shown === true
+    )
+    expect(shownTrueCalls).toHaveLength(1)
+    deactivateChat()
   })
 })

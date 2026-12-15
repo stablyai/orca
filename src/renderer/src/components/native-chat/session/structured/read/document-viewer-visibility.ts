@@ -121,6 +121,8 @@ export function documentViewerVisibility(
   }
 }
 
+const UNHIDE_FOCUS_DEDUPE_MS = 250
+
 /** A read runs only while a view of its chat is shown in a tab, so its window's visibility is
  *  whether the chat is on screen; it takes live text only while a reader draws reply text. */
 export function documentLiveTextViewer(
@@ -128,12 +130,23 @@ export function documentLiveTextViewer(
   setShown: StructuredAgentSessionLiveTextViewer['setShown'],
   replyText?: StructuredAgentSessionReplyTextInterest
 ): StructuredAgentSessionLiveTextViewer {
+  let wasHidden = documentHidden()
+  let lastUnhiddenAt = -Infinity
   return {
     supported,
     shown: () => !documentHidden() && (replyText?.shown() ?? true),
     subscribeShown: (changed) => {
       const stopWindow =
-        typeof document === 'undefined' ? () => {} : subscribeWindowParkVisibility(changed)
+        typeof document === 'undefined'
+          ? () => {}
+          : subscribeWindowParkVisibility(() => {
+              const hidden = documentHidden()
+              if (wasHidden && !hidden) {
+                lastUnhiddenAt = Date.now()
+              }
+              wasHidden = hidden
+              changed()
+            })
       const stopReaders = replyText?.subscribe(changed) ?? (() => {})
       return () => {
         stopWindow()
@@ -146,10 +159,29 @@ export function documentLiveTextViewer(
           refresh()
         }
       }
-      const stopFocus = subscribeWindowFocusRefresh(onRefresh)
+      const onFocusRefresh = (): void => {
+        if (Date.now() - lastUnhiddenAt < UNHIDE_FOCUS_DEDUPE_MS) {
+          return
+        }
+        onRefresh()
+      }
+      let stopFocus: (() => void) | null = null
+      const syncFocusListener = (): void => {
+        const wantsFocus = replyText?.shown() ?? true
+        if (wantsFocus && !stopFocus) {
+          stopFocus = subscribeWindowFocusRefresh(onFocusRefresh)
+        } else if (!wantsFocus && stopFocus) {
+          stopFocus()
+          stopFocus = null
+        }
+      }
+      syncFocusListener()
+      const stopReaderInterest = replyText?.subscribe(syncFocusListener) ?? (() => {})
       const stopReaders = replyText?.subscribeRefresh?.(onRefresh) ?? (() => {})
       return () => {
-        stopFocus()
+        stopFocus?.()
+        stopFocus = null
+        stopReaderInterest()
         stopReaders()
       }
     },

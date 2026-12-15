@@ -1,6 +1,10 @@
 // Perf contract: opening a chat never waits on external history, and refreshes stay bounded,
 // coalesced and fully cancelled on close, hide, or host stop (#703, #37263, #43833, #69397).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  buildAtRestAuthorityCheck,
+  refreshOpenStructuredAgentSessionAtRestHistory
+} from './structured-agent-session-at-rest-history-refresh'
 import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
 import { recordingStructuredAgentSessionLogger } from './testing/structured-agent-session-logger.test-fixture'
@@ -405,5 +409,84 @@ it('preserves immediate live-text delivery, isolates concurrent readers, and kee
   await vi.advanceTimersByTimeAsync(SETTLE_MS)
   expect(reconcile).toHaveBeenCalledTimes(4)
   unsubLegacy()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('skips and aborts at-rest refresh while a rewind is prepared or provider-succeeded', async () => {
+  const reconcile = vi.fn(async () => {})
+  const { logger } = recordingStructuredAgentSessionLogger()
+  const baseRecord = {
+    sessionId: 'chat-rewind',
+    provider: 'antigravity',
+    currentFence: 1,
+    location: { workspaceId: 'ws' },
+    ownerObservation: {
+      unreconciled: false,
+      claimStatus: 'released',
+      ownerProcess: null,
+      reservedSpawnToken: null,
+      handoffStage: null,
+      handoffOperationId: null
+    },
+    providerHandleChain: []
+  }
+  let currentRecord: Record<string, unknown> = { ...baseRecord, rewind: { phase: 'prepared' } }
+  const context = {
+    deps: {
+      store: { getConversation: () => currentRecord },
+      logger,
+      agents: { registration: () => ({ adapter: { reconcileAtRestHistory: reconcile } }) }
+    },
+    sessions: new Map([['chat-rewind', { journal: {} }]]),
+    isStarting: () => false
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies fields read by refresh.
+  await refreshOpenStructuredAgentSessionAtRestHistory(context as never, 'chat-rewind')
+  currentRecord = { ...baseRecord, rewind: { phase: 'provider-succeeded' } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies fields read by refresh.
+  await refreshOpenStructuredAgentSessionAtRestHistory(context as never, 'chat-rewind')
+  expect(reconcile).not.toHaveBeenCalled()
+
+  currentRecord = baseRecord
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies fields read by authority check.
+  const assertCurrent = buildAtRestAuthorityCheck(context.deps.store as never, baseRecord as never)
+  expect(() => assertCurrent()).not.toThrow()
+  currentRecord = { ...baseRecord, rewind: { phase: 'prepared' } }
+  expect(() => assertCurrent()).toThrow('session-authority-changed')
+  currentRecord = { ...baseRecord, rewind: { phase: 'provider-succeeded' } }
+  expect(() => assertCurrent()).toThrow('session-authority-changed')
+})
+
+it('does not schedule refresh when onLiveTextShown(false) fires before subscribe resolves', async () => {
+  const { reads, reconcile } = makeReadsHarness(['chat-race'])
+  const pending = deferred()
+  let reportShown: ((shown: boolean) => void) | undefined
+
+  const subscribePromise = reads.subscribe(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal subscribe input for test.
+    {
+      id: 'sub-race',
+      sessionId: 'chat-race',
+      liveTextViewer: 'v-race',
+      liveTextShown: true,
+      onLiveTextShown: (set: (shown: boolean) => void) => {
+        reportShown = set
+      }
+    } as never,
+    {
+      subscribe: async (wrapped) => {
+        wrapped.onLiveTextShown?.(() => {})
+        reportShown?.(false)
+        await pending.promise
+        return () => {}
+      }
+    }
+  )
+
+  pending.resolve()
+  const unsub = await subscribePromise
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(reconcile).not.toHaveBeenCalled()
+  unsub()
   expect(vi.getTimerCount()).toBe(0)
 })

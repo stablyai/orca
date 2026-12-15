@@ -29,6 +29,10 @@ function activeNativeId(record: AgentSessionConversationView): string | null {
   return activeProviderContext(record).head?.handle.nativeId ?? null
 }
 
+function isRewindInFlight(record: AgentSessionConversationView): boolean {
+  return record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded'
+}
+
 /** Re-asserts that the stored conversation still has the same fence, handle, and free owner. */
 export function buildAtRestAuthorityCheck(
   store: Pick<StructuredAgentSessionConversationOpenDeps['store'], 'getConversation'> | undefined,
@@ -50,6 +54,7 @@ export function buildAtRestAuthorityCheck(
       latest.currentFence !== record.currentFence ||
       latest.provider !== record.provider ||
       activeNativeId(latest) !== initialNativeId ||
+      isRewindInFlight(latest) ||
       !isOwnerObservationAtRest(latest.ownerObservation)
     ) {
       throw new Error('session-authority-changed')
@@ -79,6 +84,7 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
     session.child ||
     context.isStarting(sessionId) ||
     keptRunningProviderRelayPid(sessionId) !== null ||
+    isRewindInFlight(record) ||
     !isOwnerObservationAtRest(record.ownerObservation)
   ) {
     return
@@ -191,6 +197,8 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
     ): Promise<() => void> => {
       const token = Symbol(input.id ?? input.sessionId)
       let active = true
+      let ready = false
+      let shownNow = input.liveTextViewer === undefined || input.liveTextShown === true
       const wrappedInput: AgentSessionSubscribeInput = input.onLiveTextShown
         ? {
             ...input,
@@ -198,6 +206,10 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
               input.onLiveTextShown?.((shown) => {
                 set(shown)
                 if (!active) {
+                  return
+                }
+                shownNow = shown
+                if (!ready) {
                   return
                 }
                 if (shown) {
@@ -217,7 +229,8 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
         release(input.sessionId, token)
         throw error
       }
-      if (input.liveTextViewer === undefined || input.liveTextShown === true) {
+      ready = true
+      if (active && shownNow) {
         demand(input.sessionId, token)
       }
       return () => {
