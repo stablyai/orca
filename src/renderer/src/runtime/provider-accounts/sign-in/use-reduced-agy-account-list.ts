@@ -42,7 +42,9 @@ export function useAgyMenuList(
         return Promise.resolve(null)
       }
       if (pending.current) {
-        queued.current ||= Boolean(options?.fresh)
+        if (options?.fresh) {
+          queued.current = true
+        }
         return pending.current
       }
       // Fold same-turn invalidations into the read before capturing its revision.
@@ -62,7 +64,7 @@ export function useAgyMenuList(
             pending.current !== request ||
             queued.current ||
             login !== currentLogin(owner) ||
-            sequence.write !== captureSequence().write
+            sequence.started < captureSequence().write
           ) {
             return null
           }

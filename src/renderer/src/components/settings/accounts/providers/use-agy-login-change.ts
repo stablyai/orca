@@ -71,6 +71,16 @@ function useWindowShown(active: boolean, shown: () => void): boolean {
   return visible
 }
 
+function scheduleMissingFrameRead(fallback: MissingFrameRead) {
+  const started = Date.now()
+  return setTimeout(() => {
+    const timeoutMs = ANTIGRAVITY_LIST_TIMEOUT_MS - (Date.now() - started)
+    if (timeoutMs > 0) {
+      fallback({ fresh: true, timeoutMs })
+    }
+  }, 3500)
+}
+
 /** The host's stream and count of changes to agy's stored login while `follow` and `visible`;
  *  null before the host answers. */
 function useAgyLoginRevision(
@@ -90,15 +100,7 @@ function useAgyLoginRevision(
       kind === 'environment' && environmentId
         ? { kind: 'environment', environmentId }
         : { kind: 'local' }
-    const started = Date.now()
-    const timer =
-      fallback &&
-      setTimeout(() => {
-        const timeoutMs = ANTIGRAVITY_LIST_TIMEOUT_MS - (Date.now() - started)
-        if (timeoutMs > 0) {
-          fallback({ fresh: true, timeoutMs })
-        }
-      }, 3500)
+    const timer = fallback ? scheduleMissingFrameRead(fallback) : undefined
     const read = () => {
       const snapshot = agyLoginRevisions.read(target)
       if (snapshot.kind === 'known') {

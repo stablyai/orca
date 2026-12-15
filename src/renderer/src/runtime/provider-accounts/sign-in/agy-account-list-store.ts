@@ -24,6 +24,7 @@ type Entry = {
   fullListeners: number
   listeners: Set<() => void>
   writeSequence: number
+  startedOrder: number
   renameSequence: number
   inFlight: Promise<AntigravityAccountState | null> | null
   coalescingTick: boolean
@@ -47,6 +48,7 @@ function getOrCreateEntry(key: string): Entry {
       fullListeners: 0,
       listeners: new Set(),
       writeSequence: 0,
+      startedOrder: 0,
       renameSequence: 0,
       inFlight: null,
       coalescingTick: false,
@@ -103,15 +105,7 @@ function commit(entry: Entry, next: AgyAccountListSnapshot): void {
   entry.listeners.forEach((listener) => listener())
 }
 
-export type AgyAccountListSequence = { write: number; rename: number }
-
-export const captureAgyAccountListSequence = (
-  owner: RuntimeClientTarget,
-  target: AntigravityAccountTarget
-): AgyAccountListSequence => {
-  const entry = entries.get(agyAccountListKey(owner, target))
-  return { write: entry?.writeSequence ?? 0, rename: entry?.renameSequence ?? 0 }
-}
+export type AgyAccountListSequence = { write: number; rename: number; started: number }
 
 export function refreshAgyAccountList(
   owner: RuntimeClientTarget,
@@ -128,6 +122,8 @@ export function refreshAgyAccountList(
     }
     return entry.inFlight
   }
+  // Order shared reads by start so a late Settings reply cannot replace a newer menu login.
+  const order = ++entry.startedOrder
   const sequence = entry.writeSequence
   const renameAtStart = entry.renameSequence
   entry.coalescingTick = true
@@ -138,7 +134,7 @@ export function refreshAgyAccountList(
     .then(
       (next) => {
         if (entry.writeSequence === sequence) {
-          entry.writeSequence += 1
+          entry.writeSequence = order
           commit(entry, {
             state: reconcileRenames(next, renameAtStart, entry.committedRenames),
             error: null
@@ -192,7 +188,7 @@ export function applyAgyAccountList(
     entry.rereadQueued ||
     (startedAt !== undefined && startedAt.write !== entry.writeSequence)
   const reconciled = reconcileRenames(state, startedAt?.rename, entry.committedRenames)
-  entry.writeSequence += 1
+  entry.writeSequence = ++entry.startedOrder
   entry.inFlight = null
   entry.rereadQueued = false
   entry.rereadQuiet = true
@@ -273,15 +269,19 @@ export function useAgyAccountList(
     [key]
   )
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  const captureSequence = useCallback(
-    () => captureAgyAccountListSequence(stableOwner, stableTarget),
-    [stableOwner, stableTarget]
-  )
+  const captureSequence = useCallback((): AgyAccountListSequence => {
+    const current = entries.get(key)
+    return {
+      write: current?.writeSequence ?? 0,
+      rename: current?.renameSequence ?? 0,
+      started: current?.startedOrder ?? 0
+    }
+  }, [key])
   const reduced = useAgyMenuList(stableOwner, stableTarget, usageMenu && follow, captureSequence)
   const entry = entries.get(key)
   const local = reduced.answer
   const state =
-    local && entry && local.sequence.write === entry.writeSequence
+    local && entry && local.sequence.started >= entry.writeSequence
       ? reconcileRenames(local.state, local.sequence.rename, entry.committedRenames)
       : snapshot.state
   const fullRefresh = useCallback(

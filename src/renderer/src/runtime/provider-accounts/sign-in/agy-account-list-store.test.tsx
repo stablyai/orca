@@ -12,11 +12,14 @@ import type { RuntimeRpcSubscriptionHandlers } from '../../rpc/subscriptions/run
 
 import type * as AntigravityAccountsClient from './runtime-antigravity-accounts-client'
 
-const rpcMock = vi.hoisted(() => ({
-  call: vi.fn(),
-  subscribe: vi.fn(),
-  handlers: [] as RuntimeRpcSubscriptionHandlers[]
-}))
+const rpcMock = vi.hoisted(() => {
+  const handlers: RuntimeRpcSubscriptionHandlers[] = []
+  return {
+    call: vi.fn(),
+    subscribe: vi.fn(),
+    handlers
+  }
+})
 
 vi.mock('./runtime-antigravity-accounts-client', async (original) => {
   const actual = await original<typeof AntigravityAccountsClient>()
@@ -167,6 +170,29 @@ describe('useAgyAccountList usageMenu reduced mode', () => {
     menu.unmount()
     settings.unmount()
   })
+
+  it.each(['full', 'menu'])(
+    'keeps the newer menu login when the %s reply arrives first',
+    async (first) => {
+      const full = Promise.withResolvers<AntigravityAccountState>()
+      const reduced = Promise.withResolvers<AntigravityAccountState>()
+      rpcMock.call.mockReturnValueOnce(full.promise).mockReturnValueOnce(reduced.promise)
+      const settings = renderHook(() => useAgyAccountList(LOCAL, HOST, { follow: true }))
+      settings.unmount()
+      const menu = renderHook(() =>
+        useAgyAccountList(LOCAL, HOST, { follow: true, usageMenu: true })
+      )
+      await act(async () => {
+        rpcMock.handlers.at(-1)?.onEvent({ loginRevision: 1, followId: 'menu' })
+      })
+      const resolveFull = () => full.resolve(makeState('a1', { chatUsesAgy: true }))
+      const resolveMenu = () => reduced.resolve(makeState('a2'))
+      await act(async () => (first === 'full' ? resolveFull() : resolveMenu()))
+      await act(async () => (first === 'full' ? resolveMenu() : resolveFull()))
+      expect(menu.result.current.activeAccountId).toBe('a2')
+      menu.unmount()
+    }
+  )
 
   it('drops a stale revision and follows the latest login after overlapping updates', async () => {
     const old = Promise.withResolvers<AntigravityAccountState>()

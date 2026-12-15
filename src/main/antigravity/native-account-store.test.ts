@@ -815,7 +815,9 @@ it('uses the Darwin async protection adapter without sync safeStorage calls and 
   )
   lateSeal.resolve(Buffer.from('async:e30='))
   await lateSeal.promise
-  expect(readFileSync(path)).toEqual(beforeBytes)
+  const afterBytes = readFileSync(path)
+  expect(afterBytes.length).toBe(beforeBytes.length)
+  expect(afterBytes.equals(beforeBytes)).toBe(true)
   stallSeal = null
 
   // Stalled unsealAsync rejects without publishing late plaintext.
