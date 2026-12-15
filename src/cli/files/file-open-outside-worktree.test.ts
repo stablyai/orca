@@ -131,7 +131,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: CURRENT,
           relativePath: 'src/App.tsx',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -149,7 +150,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: 'id:repoA::/repos/feature',
           relativePath: 'README.md',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -167,7 +169,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: 'id:repoA::/repos/feature',
           relativePath: 'README.md',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -203,7 +206,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: 'id:repoA::/repos/feature',
           relativePath: 'README.md',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -229,7 +233,8 @@ describe('file open absolute paths outside the selected worktree', () => {
           worktree: 'id:repoA::/repos/feature',
           relativePath: 'README.md',
           staged: false,
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -263,7 +268,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: 'id:repoA::/repos/other',
           relativePath: 'README.md',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -283,7 +289,8 @@ describe('file open absolute paths outside the selected worktree', () => {
           {
             worktree: 'id:repoA::/repos/other',
             relativePath: 'README.md',
-            navigation: 'caller'
+            navigation: 'caller',
+            allowTaskFolderMembers: true
           }
         ]
       ])
@@ -328,7 +335,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: 'id:repoA::/repos/feature/nested',
           relativePath: 'README.md',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -508,7 +516,8 @@ describe('file open absolute paths outside the selected worktree', () => {
         {
           worktree: 'id:repoA::/repos/feature',
           relativePath: 'nested/README.md',
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -547,7 +556,8 @@ describe('file open absolute paths outside the selected worktree', () => {
           worktree: 'id:repoA::/repos/feature',
           relativePath: 'README.md',
           staged: false,
-          navigation: 'caller'
+          navigation: 'caller',
+          allowTaskFolderMembers: true
         }
       ]
     ])
@@ -588,7 +598,8 @@ it.skipIf(process.platform === 'win32').each(['absolute', 'cwd-relative', 'outsi
       expect(opened.mock.calls.find(([method]) => method === 'files.open')?.[1]).toEqual({
         worktree: 'id:other',
         relativePath: 'README.md',
-        navigation: 'caller'
+        navigation: 'caller',
+        allowTaskFolderMembers: true
       })
       await expect(
         run(
@@ -670,7 +681,8 @@ it('opens a physical absolute filename through an explicitly selected worktree a
     expect(opened.mock.calls.find(([method]) => method === 'files.open')?.[1]).toEqual({
       worktree: 'id:selected',
       relativePath: 'README.md',
-      navigation: 'caller'
+      navigation: 'caller',
+      allowTaskFolderMembers: true
     })
   } finally {
     rmSync(base, { recursive: true, force: true })
