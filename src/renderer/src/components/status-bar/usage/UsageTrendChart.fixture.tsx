@@ -20,7 +20,7 @@ function weeklyChart(accounts: UsageTrendAccountInput[]): React.JSX.Element {
     accounts,
     readings: null
   })
-  return <UsageTrendChart trend={trend} display="used" wide ariaLabel="Weekly" />
+  return <UsageTrendChart trend={trend} display="used" ariaLabel="Weekly" />
 }
 
 function account(id: string, usedPercent: number, resetsInHours: number): UsageTrendAccountInput {
