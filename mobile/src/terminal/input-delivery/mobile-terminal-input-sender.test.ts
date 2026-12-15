@@ -1,0 +1,56 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { MobileTerminalInputSender } from './mobile-terminal-input-sender'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it('sends a slow host only the latest queued scroll and keeps a keystroke typed mid-swipe', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(0)
+  const writes: string[] = []
+  const replies: (() => void)[] = []
+  const host = {
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    sendRequest: (_method: string, params: { text: string }) =>
+      new Promise((resolve) => {
+        writes.push(params.text)
+        replies.push(() =>
+          resolve({ id: 'r', ok: true, result: { send: { handle: 't', accepted: true } } })
+        )
+      })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sender only reads state and sends requests on a direct client.
+  const client = host as unknown as RpcClient
+  const sender = new MobileTerminalInputSender()
+  const send = (text: string, gesture: boolean) =>
+    void sender.request(
+      client,
+      { terminal: 't', text, enter: false },
+      undefined,
+      false,
+      gesture ? { gestureDeadline: Date.now() + 250 } : {}
+    )
+  const report = (i: number) => `\x1b[<65;${i};5M`
+  const wheel = (i: number) => report(i).repeat(3)
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  send(wheel(0), true)
+  for (let i = 1; i <= 90; i++) {
+    vi.setSystemTime(i * 10)
+    send(wheel(i), true)
+    if (i === 50) {
+      send('x', false)
+    }
+  }
+  replies.shift()!()
+  await settle()
+  replies.shift()!()
+  await settle()
+
+  // Three reports every 10 ms: exactly the newest 32 go, ending mid-message at 800 ms; all are under 250 ms old.
+  const latest = report(80).repeat(2) + Array.from({ length: 10 }, (_, k) => wheel(81 + k)).join('')
+  expect(writes).toEqual([wheel(0), 'x', latest])
+})
