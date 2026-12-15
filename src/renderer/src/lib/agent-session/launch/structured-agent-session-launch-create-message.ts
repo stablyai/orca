@@ -1,4 +1,8 @@
-import { StructuredAgentSessionCreateUnknownOutcomeError } from './structured-agent-session-launch-errors'
+import {
+  StructuredAgentSessionCreateRefusalError,
+  StructuredAgentSessionCreateUnknownOutcomeError
+} from './structured-agent-session-launch-errors'
+import { abandonStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-abandon'
 import {
   structuredLaunchCompatibleOptions,
   structuredLaunchRequestedOptions
@@ -61,6 +65,16 @@ export function prepareStructuredLaunchCreateMessage(
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
+    // The legacy create carries no options, so the chat would start on Codex's default config.
+    if (profile !== undefined) {
+      abandonStructuredAgentSessionLaunchIntent(intent)
+      throw new StructuredAgentSessionCreateRefusalError(
+        'structured_agent_session_unsupported',
+        'structured_agent_session_unsupported',
+        undefined,
+        'codex-profile'
+      )
+    }
     prepareLegacyStructuredLaunchPrompts(intent.sessionId)
     intent.createPrepared = true
     notifyStructuredLaunchListeners(intent.sessionId)
