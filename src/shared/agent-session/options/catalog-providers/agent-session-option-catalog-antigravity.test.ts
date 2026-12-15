@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { automationLaunchInputs } from '../../../automations/launch/automation-launch-choices'
 import { analyzeAgentChoiceArgs } from '../../../agent-launch/choices/agent-choice-args'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import {
@@ -185,6 +186,16 @@ function terminalLaunch(
   expect(resolved.ok).toBe(true)
   return resolved.ok ? resolved.command : ''
 }
+
+it('preserves a saved Neon XHigh automation choice in the terminal command', () => {
+  const { sessionOptions } = automationLaunchInputs('antigravity', {
+    surface: 'terminal',
+    launchPreferences: { model: 'gemini-4-neon', options: { effort: 'xhigh' } }
+  })
+  expect(terminalLaunch('antigravity', {}, sessionOptions)).toBe(
+    "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'"
+  )
+})
 
 describe('a requested leveled Antigravity model id keeps its own level (#66043)', () => {
   const leveled = { model: 'gemini-4-neon-xhigh' }
