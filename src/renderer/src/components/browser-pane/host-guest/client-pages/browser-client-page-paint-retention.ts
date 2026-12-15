@@ -12,11 +12,7 @@ import {
   browserPageNeedsPaintRetention,
   onBrowserGuestPaintRetentionChange
 } from '../retention/browser-page-paint-retention-terms'
-import { isBrowserPageMountAdmitted } from '../retention/browser-page-mount-admission'
-import {
-  nextBrowserClientPageUsedOrder,
-  type BrowserClientRetainedRendererPage
-} from './browser-client-page-retained-state'
+import type { BrowserClientRetainedRendererPage } from './browser-client-page-retained-state'
 import { keepFreedBrowserClientPageRevision } from './browser-client-page-freed-pages'
 
 function isBrowserClientPageContainerSized(
@@ -26,21 +22,6 @@ function isBrowserClientPageContainerSized(
   return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : undefined
 }
 
-export function isBrowserClientPageEvictable(page: BrowserClientRetainedRendererPage): boolean {
-  if (page.status !== 'attached' || page.webContentsId === null) {
-    return false
-  }
-  if (isBrowserClientPageContainerSized(page.visibleAttachment?.container)) {
-    return false
-  }
-  const { browserPageId } = page.identity
-  if (browserPageNeedsPaintRetention(browserPageId) || isBrowserPageMountAdmitted(browserPageId)) {
-    return false
-  }
-  const protection = browserGuestActivity.get(browserPageId)?.protection
-  return protection !== 'protected' && protection !== 'gone'
-}
-
 export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedRendererPage): void {
   const container = page.visibleAttachment?.container
   const bounds = isBrowserClientPageContainerSized(container)
@@ -48,19 +29,14 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
   const shown = Boolean(container && isBrowserClientPageContainerShown(container, bounds))
   // An agent's capture or input, a phone or a paired viewer needs frames, as for a local page.
   const retained = browserPageNeedsPaintRetention(page.identity.browserPageId)
-  const mountAdmitted = isBrowserPageMountAdmitted(page.identity.browserPageId)
-  const paintRetained = retained || mountAdmitted
   const blank = page.host.dataset.browserClientPageBlank === 'true'
   const viewport = page.host.ownerDocument.defaultView
   const interactive = shown && !blank
-  if (shown) {
-    page.lastUsedOrder = nextBrowserClientPageUsedOrder()
-  }
   if (browserGuestActivity.get(page.identity.browserPageId)?.webview === page.webview) {
     setBrowserGuestVisible(page.identity.browserPageId, shown)
   }
   // Hide normal inactive attached pages with display:none so Chromium drops compositor tiles without 1x1 resize churn.
-  const hiddenFromLayout = page.status === 'attached' && !visible && !paintRetained && !blank
+  const hiddenFromLayout = page.status === 'attached' && !visible && !retained && !blank
   // A preset can outsize the pane; the body-level host must not paint or take input past the scroller's client box, which leaves its scrollbars uncovered.
   const scroller = visible ? container!.closest('[data-browser-page-scroller]') : null
   const clipInsets = scroller
@@ -83,20 +59,20 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
       }
     : {
         display: 'flex',
-        left: visible ? `${bounds!.left}px` : paintRetained ? '0px' : '-10000px',
+        left: visible ? `${bounds!.left}px` : retained ? '0px' : '-10000px',
         top: visible ? `${bounds!.top}px` : '0px',
         width: visible
           ? `${bounds!.width}px`
-          : paintRetained
+          : retained
             ? `${Math.max(320, viewport?.innerWidth ?? 0)}px`
             : '1px',
         height: visible
           ? `${bounds!.height}px`
-          : paintRetained
+          : retained
             ? `${Math.max(240, viewport?.innerHeight ?? 0)}px`
             : '1px',
-        opacity: interactive ? '' : paintRetained || visible ? '0' : '',
-        visibility: blank && !paintRetained ? 'hidden' : '',
+        opacity: interactive ? '' : retained || visible ? '0' : '',
+        visibility: blank && !retained ? 'hidden' : '',
         'pointer-events': interactive && !isWebviewDragPassthroughActive() ? 'auto' : 'none',
         'clip-path': clipInsets.some((inset) => inset > 0)
           ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')}${

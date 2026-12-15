@@ -19,8 +19,10 @@ import {
   clampPdfViewPosition,
   createPdfViewPositionRecorder
 } from './pdf-view-position'
-import { PDF_MAX_CANVAS_PIXELS } from './pdf-js-document-options'
-import { attachPdfViewerViewportLifecycle } from './pdf-viewer-hidden-canvases'
+import {
+  attachPdfViewerViewportLifecycle,
+  resolvePdfMaxCanvasPixels
+} from './pdf-viewer-hidden-canvases'
 
 // Push buttons stay live: they are links, and a reset only changes this view's copy.
 const FORM_FIELD_SELECTOR =
@@ -85,7 +87,7 @@ export function createPdfViewerSession({
     findController,
     textLayerMode: 1,
     removePageBorders: true,
-    maxCanvasPixels: PDF_MAX_CANVAS_PIXELS,
+    maxCanvasPixels: resolvePdfMaxCanvasPixels(container),
     // Keep zoomed-in detail crisp via viewport-only detail canvas when full page exceeds maxCanvasPixels.
     enableDetailCanvas: true,
     abortSignal: abortController.signal

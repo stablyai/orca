@@ -140,14 +140,15 @@ export function installBrowserGuestDiscardProtection(
     guest,
     isGuestBlocked: () => owner.navigating || owner.unavailable,
     getSubframes: () => owner.subframes,
-    publish: () => publish()
+    markFallbackPost: () => {
+      owner.currentPost = true
+    },
+    publish
   })
   const invalidate = (): void => {
-    owner.generation = null
-    owner.dirty = null
-    owner.pictureInPicture = null
-    owner.pdf = null
+    owner.generation = owner.dirty = owner.pictureInPicture = owner.pdf = null
     owner.subframes = new WeakMap()
+    subframes.reset()
     publish(true)
   }
   const snapshot = (): void => {
@@ -155,9 +156,7 @@ export function installBrowserGuestDiscardProtection(
       return
     }
     owner.generation = randomUUID()
-    owner.dirty = null
-    owner.pictureInPicture = null
-    owner.pdf = null
+    owner.dirty = owner.pictureInPicture = owner.pdf = null
     publish(true)
     try {
       guest.mainFrame.send(BROWSER_GUEST_PROTECTION_CHALLENGE, owner.generation)
@@ -224,10 +223,7 @@ export function installBrowserGuestDiscardProtection(
       owner.currentPost ||= readBrowserGuestCurrentFormData(guest) !== 'none'
       publish()
     } else if (!details.isMainFrame) {
-      if (!details.isSameDocument && details.frame) {
-        subframes.markNavigating(details.frame)
-      }
-      publish()
+      subframes.handleChildNavigation(details.isSameDocument, details.frame)
     }
   }
   const committed = (): void => {
@@ -237,6 +233,7 @@ export function installBrowserGuestDiscardProtection(
     owner.currentPostChecked = false
     owner.mediaGranted = false
     owner.subframes = new WeakMap()
+    subframes.reset()
     publish()
   }
   const settled = (): void => {

@@ -7,7 +7,7 @@ import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime
 import { copyableNativeChatImageSrc } from './native-chat-image-copy'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
-  resolveNativeChatTileMaxDim,
+  resolveNativeChatTileGeometry,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
@@ -116,6 +116,10 @@ function NativeChatImageTileContent({
   const [near, setNear] = useState(false)
   const [thumbnailErrorSrc, setThumbnailErrorSrc] = useState<string | null>(null)
   const [fallbackToOriginalSrc, setFallbackToOriginalSrc] = useState<string | null>(null)
+  const [measuredTileSize, setMeasuredTileSize] = useState<{
+    width: number
+    height: number
+  } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   if (!paneVisible && near) {
     setNear(false)
@@ -142,11 +146,15 @@ function NativeChatImageTileContent({
       ? null
       : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
-  const thumbnailMaxDim = resolveNativeChatTileMaxDim(className)
+  const thumbnailGeometry = resolveNativeChatTileGeometry(
+    className,
+    imageClassName,
+    measuredTileSize
+  )
   const thumbnail = useNativeChatImageThumbnail(
     displaySrc,
     active && Boolean(displaySrc) && fallbackToOriginalSrc !== displaySrc,
-    thumbnailMaxDim
+    thumbnailGeometry
   )
   const renderedSrc =
     displaySrc && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
@@ -160,12 +168,35 @@ function NativeChatImageTileContent({
 
   useEffect(() => {
     const element = paneVisible ? ref.current : null
-    return element ? observeTranscriptVisibility(element, setNear) : undefined
+    if (!element) {
+      return
+    }
+    const stopVisibility = observeTranscriptVisibility(element, setNear)
+    const measure = (): void => {
+      const rect = element.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        const width = Math.round(rect.width)
+        const height = Math.round(rect.height)
+        setMeasuredTileSize((prev) =>
+          prev && prev.width === width && prev.height === height ? prev : { width, height }
+        )
+      }
+    }
+    if (typeof ResizeObserver === 'undefined') {
+      return stopVisibility
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => {
+      stopVisibility()
+      observer.disconnect()
+    }
   }, [paneVisible])
 
   const previewable = Boolean(source) && (external || effectiveContext !== null)
+  // Keep the interactive zoom/copy button mounted once displaySrc exists, even while a thumbnail encodes.
   const showPreview =
-    previewable && active && Boolean(renderedSrc) && displaySrc !== thumbnailErrorSrc
+    previewable && active && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
 
   if (!previewable) {
     return (
@@ -214,23 +245,27 @@ function NativeChatImageTileContent({
           uploadFailed ? 'border-destructive/70' : 'border-border'
         )}
       >
-        <img
-          src={renderedSrc}
-          alt={label}
-          decoding="async"
-          onError={() => {
-            if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
-              setFallbackToOriginalSrc(displaySrc)
-            } else {
-              setThumbnailErrorSrc(displaySrc ?? null)
-            }
-          }}
-          className={cn(
-            imageClassName,
-            'transition-opacity duration-200',
-            (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
-          )}
-        />
+        {renderedSrc ? (
+          <img
+            src={renderedSrc}
+            alt={label}
+            decoding="async"
+            onError={() => {
+              if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
+                setFallbackToOriginalSrc(displaySrc)
+              } else {
+                setThumbnailErrorSrc(displaySrc ?? null)
+              }
+            }}
+            className={cn(
+              imageClassName,
+              'transition-opacity duration-200',
+              (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
+            )}
+          />
+        ) : (
+          <ImageIcon className="size-4 shrink-0 text-chat-foreground-faint" />
+        )}
       </button>
       {uploadOverlay}
     </div>

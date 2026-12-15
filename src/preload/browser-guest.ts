@@ -10,6 +10,7 @@ import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-vis
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
 import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
+import { BROWSER_GUEST_PROTECTION_REPORT } from '../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
@@ -76,6 +77,7 @@ if (!process.isMainFrame) {
     if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
       ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
     }
+    ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
   })
 }
 // Electron's visibilityState override runs in every frame of the guest.

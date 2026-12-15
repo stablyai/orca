@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT
@@ -12,19 +12,26 @@ import {
 type FakeFrame = {
   processId: number
   routingId: number
+  top?: FakeFrame
   frames: FakeFrame[]
   framesInSubtree?: FakeFrame[]
   challenges: string[]
+  failNextSend?: boolean
   send: (channel: string, payload: unknown) => void
 }
 
-function createFakeFrame(processId: number, routingId: number): FakeFrame {
+function createFakeFrame(processId: number, routingId: number, top?: FakeFrame): FakeFrame {
   const frame: FakeFrame = {
     processId,
     routingId,
+    top,
     frames: [],
     challenges: [],
     send: (channel, payload) => {
+      if (frame.failNextSend) {
+        frame.failNextSend = false
+        throw new Error('frame not ready')
+      }
       if (channel === BROWSER_GUEST_PROTECTION_CHALLENGE && typeof payload === 'string') {
         frame.challenges.push(payload)
       }
@@ -51,6 +58,7 @@ function createFakeGuest(url = 'https://example.com/page') {
     frame: FakeFrame,
     payload:
       | { ready: true }
+      | { unloaded: true }
       | { generation: string; dirty: boolean; pictureInPicture?: boolean; contentType?: string }
   ): void => {
     emitter.emit(
@@ -206,6 +214,83 @@ describe('browser guest discard protection across subframes', () => {
       })
     } finally {
       dispose()
+    }
+  })
+
+  it('latches POST on child replaceState, retries failed subframe challenges, and rechecks after dirty iframe removal', async () => {
+    vi.useFakeTimers()
+    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    const changed = vi.fn()
+    const dispose = installBrowserGuestDiscardProtection(guest, changed)
+    try {
+      verifyClean(mainFrame)
+      const iframe = createFakeFrame(5, 20, mainFrame)
+      iframe.failNextSend = true
+      mainFrame.frames = [iframe]
+      mainFrame.framesInSubtree = [mainFrame, iframe]
+      emitter.emit('frame-created', {}, { frame: iframe })
+
+      // Failed send cleared generation and stays fail-closed until the bounded retry succeeds.
+      expect(iframe.challenges).toHaveLength(0)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'unknown',
+        reason: 'frames'
+      })
+      vi.advanceTimersByTime(300)
+      expect(iframe.challenges).toHaveLength(1)
+      reply(iframe, {
+        generation: iframe.challenges[0]!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+
+      // Child same-document replaceState on an unknown/POST entry latches POST protection until new commit.
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: true,
+        frame: iframe
+      })
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'protected',
+        reason: 'post'
+      })
+      emitter.emit('did-frame-navigate', {}, 'https://embed.example/after', 200, 'OK', false, 5, 20)
+      verifyClean(iframe)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+
+      // Removing a dirty iframe triggers a deferred publish that lifts stale edits protection.
+      reply(iframe, {
+        generation: iframe.challenges.at(-1)!,
+        dirty: true,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      await Promise.resolve()
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'protected',
+        reason: 'edits'
+      })
+      changed.mockClear()
+      reply(iframe, { unloaded: true })
+      mainFrame.frames = []
+      mainFrame.framesInSubtree = [mainFrame]
+      vi.advanceTimersByTime(60)
+      expect(changed).toHaveBeenCalled()
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+    } finally {
+      dispose()
+      vi.useRealTimers()
     }
   })
 })

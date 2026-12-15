@@ -1,143 +1,148 @@
 import { randomUUID } from 'node:crypto'
+import { BROWSER_GUEST_PROTECTION_CHALLENGE } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { readBrowserGuestCurrentFormData } from './browser-page-state-form-data'
 import {
-  BROWSER_GUEST_PROTECTION_CHALLENGE,
-  type BrowserGuestDiscardProtection
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+  applySubframeReportPayload,
+  belongsToGuest,
+  createSubframeState,
+  frameKey,
+  readChildFrames,
+  readSubframesDiscardProtection,
+  type SubframeProtection
+} from './browser-guest-subframe-tree'
 
-export type SubframeProtection = {
-  generation: string | null
-  dirty: boolean | null
-  edited: boolean
-  navigating: boolean
-  pictureInPicture: boolean | null
-  pdf: boolean | null
-}
+export { readSubframesDiscardProtection, type SubframeProtection }
 
-function isWebFrameMain(value: unknown): value is Electron.WebFrameMain {
-  return typeof value === 'object' && value !== null && 'send' in value
-}
-
-export function readChildFrames(guest: Electron.WebContents): Electron.WebFrameMain[] | null {
-  try {
-    // Electron can omit or throw for the frame list of a disposed render frame.
-    const mainFrame = guest.mainFrame
-    const subtree: unknown = mainFrame.framesInSubtree
-    if (Array.isArray(subtree)) {
-      const children: Electron.WebFrameMain[] = []
-      for (const frame of subtree) {
-        if (!isWebFrameMain(frame)) {
-          return null
-        }
-        if (frame !== mainFrame) {
-          children.push(frame)
-        }
-      }
-      return children
-    }
-    const frames: unknown = mainFrame.frames
-    if (!Array.isArray(frames)) {
-      return null
-    }
-    const children: Electron.WebFrameMain[] = []
-    const walk = (list: unknown): boolean => {
-      if (!Array.isArray(list)) {
-        return false
-      }
-      for (const frame of list) {
-        if (!isWebFrameMain(frame)) {
-          return false
-        }
-        children.push(frame)
-        if ('frames' in frame && frame.frames !== undefined && !walk(frame.frames)) {
-          return false
-        }
-      }
-      return true
-    }
-    return walk(frames) ? children : null
-  } catch {
-    return null
-  }
-}
-
-export function findChildFrame(
-  guest: Electron.WebContents,
-  processId: number,
-  routingId: number
-): Electron.WebFrameMain | null {
-  const children = readChildFrames(guest)
-  if (!children) {
-    return null
-  }
-  return (
-    children.find((frame) => frame.processId === processId && frame.routingId === routingId) ?? null
-  )
-}
-
-export function readSubframesDiscardProtection(
-  guest: Electron.WebContents,
-  subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>
-): Pick<BrowserGuestDiscardProtection, 'protection' | 'reason'> | null {
-  const childFrames = readChildFrames(guest)
-  if (childFrames === null) {
-    return { protection: 'unknown', reason: 'frames' }
-  }
-  for (const child of childFrames) {
-    const state = subframes.get(child)
-    if (state?.dirty) {
-      return { protection: 'protected', reason: 'edits' }
-    }
-    if (state?.pictureInPicture) {
-      return { protection: 'protected', reason: 'picture-in-picture' }
-    }
-    if (state?.pdf) {
-      return { protection: 'protected', reason: 'pdf' }
-    }
-  }
-  // Fail closed for any child frame that has not answered the current preload challenge.
-  for (const child of childFrames) {
-    const state = subframes.get(child)
-    if (
-      !state ||
-      state.navigating ||
-      state.dirty === null ||
-      state.pictureInPicture === null ||
-      state.pdf === null
-    ) {
-      return { protection: 'unknown', reason: 'frames' }
-    }
-  }
-  return null
-}
+const CHALLENGE_RETRY_DELAYS_MS = [250, 1_000, 3_000] as const
+const DETACH_RECHECK_DELAY_MS = 50
 
 export function createSubframeProtectionController(args: {
   guest: Electron.WebContents
   isGuestBlocked: () => boolean
   getSubframes: () => WeakMap<Electron.WebFrameMain, SubframeProtection>
+  markFallbackPost: () => void
   publish: () => void
 }) {
-  const { guest, isGuestBlocked, getSubframes, publish } = args
-  const snapshotSubframe = (frame: Electron.WebFrameMain): void => {
+  const { guest, isGuestBlocked, getSubframes, markFallbackPost, publish } = args
+  const framesById = new Map<string, Electron.WebFrameMain>()
+  const unanswered = new Set<Electron.WebFrameMain>()
+  let publishQueued = false
+  let disposed = false
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let detachTimer: ReturnType<typeof setTimeout> | null = null
+
+  const schedulePublish = (): void => {
+    if (publishQueued || disposed) {
+      return
+    }
+    publishQueued = true
+    queueMicrotask(() => {
+      publishQueued = false
+      if (!disposed && !guest.isDestroyed()) {
+        publish()
+      }
+    })
+  }
+  const indexFrame = (frame: Electron.WebFrameMain): void => {
+    if (typeof frame.processId === 'number' && typeof frame.routingId === 'number') {
+      framesById.set(frameKey(frame.processId, frame.routingId), frame)
+    }
+  }
+  const resolveChildFrame = (
+    processId: number,
+    routingId: number
+  ): Electron.WebFrameMain | null => {
+    const key = frameKey(processId, routingId)
+    const indexed = framesById.get(key)
+    if (indexed && belongsToGuest(guest, indexed, getSubframes())) {
+      return indexed
+    }
+    framesById.delete(key)
+    const found =
+      readChildFrames(guest)?.find(
+        (frame) => frame.processId === processId && frame.routingId === routingId
+      ) ?? null
+    if (found) {
+      framesById.set(key, found)
+    }
+    return found
+  }
+  const clearTimers = (): void => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+    if (detachTimer !== null) {
+      clearTimeout(detachTimer)
+      detachTimer = null
+    }
+  }
+  const scheduleRetry = (): void => {
+    if (disposed || retryTimer !== null || unanswered.size === 0) {
+      return
+    }
+    let minAttempts: number = CHALLENGE_RETRY_DELAYS_MS.length
+    const subframes = getSubframes()
+    for (const frame of unanswered) {
+      const state = subframes.get(frame)
+      if (!state || state.navigating || state.dirty !== null) {
+        unanswered.delete(frame)
+      } else if (state.retryAttempts < minAttempts) {
+        minAttempts = state.retryAttempts
+      }
+    }
+    if (minAttempts >= CHALLENGE_RETRY_DELAYS_MS.length || unanswered.size === 0) {
+      return
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      if (disposed || guest.isDestroyed() || guest.isCrashed() || isGuestBlocked()) {
+        return
+      }
+      const subframesNow = getSubframes()
+      for (const frame of Array.from(unanswered)) {
+        const state = belongsToGuest(guest, frame, subframesNow) ? subframesNow.get(frame) : null
+        if (
+          !state ||
+          state.navigating ||
+          state.dirty !== null ||
+          state.retryAttempts >= CHALLENGE_RETRY_DELAYS_MS.length
+        ) {
+          unanswered.delete(frame)
+          continue
+        }
+        snapshotSubframe(frame, { deferPublish: true, retryAttempt: state.retryAttempts + 1 })
+      }
+      schedulePublish()
+      scheduleRetry()
+    }, CHALLENGE_RETRY_DELAYS_MS[minAttempts] ?? 3_000)
+    retryTimer.unref?.()
+  }
+  const snapshotSubframe = (
+    frame: Electron.WebFrameMain,
+    options?: { deferPublish?: boolean; retryAttempt?: number }
+  ): void => {
     if (guest.isDestroyed() || guest.isCrashed() || isGuestBlocked()) {
       return
     }
+    indexFrame(frame)
     const subframes = getSubframes()
-    const existing = subframes.get(frame)
-    const state: SubframeProtection = {
+    const state = createSubframeState(subframes.get(frame), {
       generation: randomUUID(),
-      dirty: null,
-      edited: existing?.edited ?? false,
-      navigating: false,
-      pictureInPicture: null,
-      pdf: null
-    }
+      retryAttempts: options?.retryAttempt ?? 0
+    })
     subframes.set(frame, state)
-    publish()
+    unanswered.add(frame)
+    if (!options?.deferPublish) {
+      schedulePublish()
+    }
     try {
       frame.send(BROWSER_GUEST_PROTECTION_CHALLENGE, state.generation)
     } catch {
-      // Missing observers stay unobserved until a real readiness event rebinds them.
+      // Clear failed generation so subsequent readiness or retry can re-challenge.
+      state.generation = null
     }
+    scheduleRetry()
   }
   const handleCommitted = (
     _event: Electron.Event,
@@ -151,12 +156,12 @@ export function createSubframeProtectionController(args: {
     if (isMainFrame) {
       return
     }
-    const frame = findChildFrame(guest, frameProcessId, frameRoutingId)
+    const frame = resolveChildFrame(frameProcessId, frameRoutingId)
     if (frame) {
       getSubframes().delete(frame)
       snapshotSubframe(frame)
     } else {
-      publish()
+      schedulePublish()
     }
   }
   const handleFinishedLoad = (
@@ -168,12 +173,9 @@ export function createSubframeProtectionController(args: {
     if (isMainFrame) {
       return
     }
-    const frame = findChildFrame(guest, frameProcessId, frameRoutingId)
-    if (!frame) {
-      return
-    }
-    const state = getSubframes().get(frame)
-    if (!state || state.navigating || state.generation === null) {
+    const frame = resolveChildFrame(frameProcessId, frameRoutingId)
+    const state = frame ? getSubframes().get(frame) : undefined
+    if (frame && (!state || state.navigating || state.generation === null)) {
       snapshotSubframe(frame)
     }
   }
@@ -184,75 +186,115 @@ export function createSubframeProtectionController(args: {
     if (details?.frame && details.frame !== guest.mainFrame) {
       snapshotSubframe(details.frame)
     } else {
-      publish()
+      schedulePublish()
     }
   }
   guest.on('frame-created', handleFrameCreated)
   guest.on('did-frame-navigate', handleCommitted)
   guest.on('did-frame-finish-load', handleFinishedLoad)
   return {
+    reset: (): void => {
+      framesById.clear()
+      unanswered.clear()
+      clearTimers()
+    },
     snapshotSubframes: (forceAll: boolean): void => {
       const children = readChildFrames(guest)
       if (!children) {
         return
       }
       const subframes = getSubframes()
+      let challenged = false
       for (const child of children) {
+        indexFrame(child)
         const state = subframes.get(child)
         if (forceAll || !state || state.navigating || state.generation === null) {
-          snapshotSubframe(child)
+          snapshotSubframe(child, { deferPublish: true })
+          challenged = true
         }
       }
+      if (challenged) {
+        schedulePublish()
+      }
     },
-    markNavigating: (frame: Electron.WebFrameMain): void => {
+    handleChildNavigation: (
+      isSameDocument: boolean,
+      frame: Electron.WebFrameMain | null | undefined
+    ): void => {
+      if (!isSameDocument) {
+        if (frame) {
+          indexFrame(frame)
+          unanswered.delete(frame)
+          const subframes = getSubframes()
+          subframes.set(frame, createSubframeState(subframes.get(frame), { navigating: true }))
+        }
+        schedulePublish()
+        return
+      }
+      // Child history.replaceState/pushState can drop a subframe POST body from pageState while keeping the result on screen.
+      if (!frame) {
+        if (readBrowserGuestCurrentFormData(guest) !== 'none') {
+          markFallbackPost()
+        }
+        schedulePublish()
+        return
+      }
+      indexFrame(frame)
       const subframes = getSubframes()
       const existing = subframes.get(frame)
-      subframes.set(frame, {
-        generation: null,
-        dirty: null,
-        edited: existing?.edited ?? false,
-        navigating: true,
-        pictureInPicture: null,
-        pdf: null
-      })
+      if (existing?.postChecked || existing?.edited) {
+        return
+      }
+      const isPost = readBrowserGuestCurrentFormData(guest) !== 'none'
+      subframes.set(
+        frame,
+        existing
+          ? Object.assign(existing, { postChecked: true, post: existing.post || isPost })
+          : createSubframeState(undefined, { post: isPost, postChecked: true })
+      )
+      if (isPost) {
+        schedulePublish()
+      }
     },
     handleReport: (senderFrame: Electron.WebFrameMain, payload: object): void => {
-      const children = readChildFrames(guest)
-      if (!children || !children.includes(senderFrame)) {
+      const subframes = getSubframes()
+      if (!belongsToGuest(guest, senderFrame, subframes)) {
+        return
+      }
+      if ('unloaded' in payload && payload.unloaded === true) {
+        unanswered.delete(senderFrame)
+        if (
+          typeof senderFrame.processId === 'number' &&
+          typeof senderFrame.routingId === 'number'
+        ) {
+          framesById.delete(frameKey(senderFrame.processId, senderFrame.routingId))
+        }
+        if (!disposed && detachTimer === null) {
+          detachTimer = setTimeout(() => {
+            detachTimer = null
+            if (!disposed && !guest.isDestroyed()) {
+              publish()
+            }
+          }, DETACH_RECHECK_DELAY_MS)
+          detachTimer.unref?.()
+        }
         return
       }
       if ('ready' in payload && payload.ready === true) {
         snapshotSubframe(senderFrame)
         return
       }
-      const state = getSubframes().get(senderFrame)
-      if (
-        isGuestBlocked() ||
-        !state ||
-        state.navigating ||
-        !state.generation ||
-        !('generation' in payload) ||
-        payload.generation !== state.generation ||
-        !('dirty' in payload) ||
-        typeof payload.dirty !== 'boolean'
-      ) {
-        return
+      const state = subframes.get(senderFrame)
+      if (!isGuestBlocked() && state && applySubframeReportPayload(state, payload)) {
+        unanswered.delete(senderFrame)
+        schedulePublish()
       }
-      if (payload.dirty) {
-        state.edited = true
-      }
-      state.dirty = state.edited || payload.dirty
-      state.pictureInPicture =
-        'pictureInPicture' in payload && typeof payload.pictureInPicture === 'boolean'
-          ? payload.pictureInPicture
-          : null
-      state.pdf =
-        'contentType' in payload && typeof payload.contentType === 'string'
-          ? payload.contentType === 'application/pdf'
-          : null
-      publish()
     },
     dispose: (): void => {
+      disposed = true
+      clearTimers()
+      framesById.clear()
+      unanswered.clear()
       guest.off('frame-created', handleFrameCreated)
       guest.off('did-frame-navigate', handleCommitted)
       guest.off('did-frame-finish-load', handleFinishedLoad)

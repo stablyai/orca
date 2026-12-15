@@ -9,10 +9,7 @@ import {
   createBrowserClientPageRetainedHost,
   createBrowserClientPageWebview
 } from './browser-client-page-retained-elements'
-import {
-  nextBrowserClientPageUsedOrder,
-  type BrowserClientRetainedRendererPage as RetainedPage
-} from './browser-client-page-retained-state'
+import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 import { enrolRetainedHostDragPassthrough } from './browser-client-page-visible-attachment'
 
 export function createBrowserClientRetainedPage(args: {
@@ -49,7 +46,6 @@ export function createBrowserClientRetainedPage(args: {
     webContentsId: null,
     metadataRevision: takeFreedBrowserClientPageRevision(args.key),
     attachmentObserved: false,
-    lastUsedOrder: nextBrowserClientPageUsedOrder(),
     visibleAttachment: null,
     mount,
     resolveMount,

@@ -24,15 +24,8 @@ import {
   forgetBrowserClientPageGuestActivity,
   trackBrowserClientPageGuestActivity
 } from './browser-client-page-paint-retention'
-import {
-  BrowserClientPageCapacityEvictor,
-  type BrowserClientPageEvictCallback
-} from './browser-client-page-retained-eviction'
 import { rekeyBrowserClientRetainedPage } from './browser-client-page-retained-rekey'
-import {
-  nextBrowserClientPageUsedOrder,
-  type BrowserClientRetainedRendererPage as RetainedPage
-} from './browser-client-page-retained-state'
+import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 import {
   attachBrowserClientRetainedPage,
   findBrowserClientRetainedPageForAttachment,
@@ -48,7 +41,6 @@ export class BrowserClientPageRetainedRegistry {
   private readonly limits: BrowserClientPageRetainedLimits
   private readonly pages = new Map<string, RetainedPage>()
   private readonly partitionCounts = new Map<string, number>()
-  private readonly capacityEvictor = new BrowserClientPageCapacityEvictor()
   private root: HTMLDivElement | null = null
   private disposed = false
 
@@ -57,7 +49,6 @@ export class BrowserClientPageRetainedRegistry {
       document: Document
       createWebview?: () => Electron.WebviewTag
       onPageMounted?: (page: { browserPageId: string; pageHostGeneration: number }) => void
-      evictPage?: BrowserClientPageEvictCallback
       maxPages?: number
       maxPagesPerPartition?: number
       attachTimeoutMs?: number
@@ -77,32 +68,15 @@ export class BrowserClientPageRetainedRegistry {
       return Promise.reject(new Error('browser_client_page_renderer_registry_disposed'))
     }
     const key = browserClientPageRetainedKey(identity)
-    const pendingMount = this.capacityEvictor.getPendingMount(key)
-    if (pendingMount) {
-      return pendingMount
-    }
     const existingResult = this.resolveExistingMount(key)
     if (existingResult) {
       return existingResult
     }
-    const capacityError = this.capacityErrorFor(identity.partition)
-    if (capacityError) {
-      if (!this.options.evictPage) {
-        return Promise.reject(new Error(capacityError))
-      }
-      return this.capacityEvictor.mountAfterEviction({
-        identity,
-        key,
-        evictPage: this.options.evictPage,
-        pages: this.pages,
-        isDisposed: () => this.disposed,
-        capacityErrorFor: (partition) => this.capacityErrorFor(partition),
-        needsSamePartitionEviction: (partition) =>
-          (this.partitionCounts.get(partition) ?? 0) >= this.limits.maxPagesPerPartition,
-        resolveExistingMount: (mountKey) => this.resolveExistingMount(mountKey),
-        releasePage: (page) => this.releasePage(page),
-        createPageMount: (nextIdentity, mountKey) => this.createPage(nextIdentity, mountKey).mount
-      })
+    if (this.pages.size >= this.limits.maxPages) {
+      return Promise.reject(new Error('browser_client_page_renderer_capacity'))
+    }
+    if ((this.partitionCounts.get(identity.partition) ?? 0) >= this.limits.maxPagesPerPartition) {
+      return Promise.reject(new Error('browser_client_page_renderer_partition_capacity'))
     }
     return this.createPage(identity, key).mount
   }
@@ -129,7 +103,6 @@ export class BrowserClientPageRetainedRegistry {
       throw new Error('browser_client_page_renderer_identity_invalid')
     }
     const key = browserClientPageRetainedKey(parsed.data)
-    this.capacityEvictor.cancelPendingMount(key)
     return retireBrowserClientRetainedRendererPage(
       this.pages.get(key),
       (page) => this.disconnectPage(page),
@@ -290,7 +263,6 @@ export class BrowserClientPageRetainedRegistry {
         this.fenceRendererLoss(existing)
         return Promise.reject(new Error('browser_client_page_renderer_process_gone'))
       }
-      existing.lastUsedOrder = nextBrowserClientPageUsedOrder()
       return Promise.resolve({ webContentsId: existing.webContentsId })
     }
     // Main remounts a key only after its old guest is gone, as when Memory Saver remakes a page.
@@ -298,21 +270,6 @@ export class BrowserClientPageRetainedRegistry {
       return Promise.reject(new Error('browser_client_page_renderer_page_retiring'))
     }
     this.releasePage(existing)
-    return null
-  }
-
-  private capacityErrorFor(
-    partition: string
-  ):
-    | 'browser_client_page_renderer_capacity'
-    | 'browser_client_page_renderer_partition_capacity'
-    | null {
-    if (this.pages.size >= this.limits.maxPages) {
-      return 'browser_client_page_renderer_capacity'
-    }
-    if ((this.partitionCounts.get(partition) ?? 0) >= this.limits.maxPagesPerPartition) {
-      return 'browser_client_page_renderer_partition_capacity'
-    }
     return null
   }
 }

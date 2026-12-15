@@ -3,10 +3,7 @@ import { retainWebviewDragListeners } from '../webview-registry'
 import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import { syncBrowserClientPagePaintRetention } from './browser-client-page-paint-retention'
 import type { BrowserClientPageRendererIdentity as RendererPageIdentity } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
-import {
-  nextBrowserClientPageUsedOrder,
-  type BrowserClientRetainedRendererPage as RetainedPage
-} from './browser-client-page-retained-state'
+import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 
 export type BrowserClientPageVisibleAttachment = {
   webview: Electron.WebviewTag
@@ -62,7 +59,6 @@ export function attachBrowserClientRetainedPage(
     throw new Error('browser_client_page_renderer_retained_host_unavailable')
   }
   const attachment = { container, stopTrackingViewport: () => {} }
-  page.lastUsedOrder = nextBrowserClientPageUsedOrder()
   page.visibleAttachment = attachment
   attachment.stopTrackingViewport = showRetainedHost(page, container)
   let detached = false

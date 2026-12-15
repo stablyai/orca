@@ -26,7 +26,14 @@ const HIDDEN_EDITOR_PARK_DELAY_MS = 15_000
 // Keep stateful rich editors (TipTap undo stack, CSV selection/viewport) warm for the full 60s window.
 const STATEFUL_HIDDEN_EDITOR_PARK_DELAY_MS = 60_000
 
-function canSafelyParkHiddenEditor(fileId: string, viewStateId: string): boolean {
+function canSafelyParkHiddenEditor(
+  fileId: string,
+  viewStateId: string,
+  slotNode: HTMLDivElement | null
+): boolean {
+  if (slotNode?.querySelector('[data-pdf-find-open]')) {
+    return false
+  }
   const state = useAppStore.getState()
   // Never unmount a live plugin custom-editor iframe, unsent review comment draft, or unflushed/dirty editor.
   if (
@@ -132,7 +139,7 @@ export function TabGroupEditorSlot({
         ? STATEFUL_HIDDEN_EDITOR_PARK_DELAY_MS
         : HIDDEN_EDITOR_PARK_DELAY_MS
     const timer = window.setTimeout(() => {
-      if (canSafelyParkHiddenEditor(activeFileId, activeViewStateId)) {
+      if (canSafelyParkHiddenEditor(activeFileId, activeViewStateId, slotNodeRef.current)) {
         setParked(true)
       }
     }, delayMs)
