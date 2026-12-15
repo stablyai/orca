@@ -7,10 +7,12 @@ import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
   hasExtraAgentArgs
 } from '../../shared/agent-launch/startup/automation-extra-agent-args'
+import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { AutomationLaunchSetupFlags } from './automation-launch-setup-flags'
+import { assertAutomationChatAgent } from './automation-chat-support'
 
 const SETUP_CHOICE_HOST_UPDATE_REQUIRED =
   "This host's Orca is too old for --setup on automations. Update Orca on that host, or run the command without --setup."
@@ -20,7 +22,8 @@ const SURFACE_HOST_UPDATE_REQUIRED =
 // Older runtimes silently strip these fields and would run without the requested arguments, setup choice or surface.
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
-  fields: AutomationLaunchSetupFlags & { setupDecision?: 'run' | 'skip' }
+  fields: AutomationLaunchSetupFlags & { setupDecision?: 'run' | 'skip'; agentId?: TuiAgent },
+  savedAgent?: TuiAgent
 ): Promise<void> {
   const patch = fields.launchSetupPatch
   const extraAgentArgs =
@@ -39,6 +42,10 @@ export async function assertAutomationFieldsSupported(
   }
   if (needsSurface && !capabilities.includes(AUTOMATION_SURFACE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', SURFACE_HOST_UPDATE_REQUIRED)
+  }
+  const agent = fields.agentId ?? savedAgent
+  if (patch?.surface === 'chat' && agent) {
+    await assertAutomationChatAgent(client, capabilities, agent)
   }
   if (
     fields.setupDecision !== undefined &&

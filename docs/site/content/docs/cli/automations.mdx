@@ -116,7 +116,9 @@ orca automations create --name "Weekly report" --trigger weekly --prompt "Summar
 orca automations edit <automationId> --surface terminal
 ```
 
-Without `--surface`, a new automation runs in a terminal, and an edit keeps the saved choice. The host must run an Orca version that supports automations in Chat. A bot's runs are always chats, so `--bot` automations refuse `--surface`.
+Without `--surface`, a new automation runs in a terminal, and an edit keeps the saved choice. The host must run an Orca version that supports automations in Chat, and the provider must support Chat; otherwise the command fails before saving. A bot's runs are always chats, so `--bot` automations refuse `--surface`.
+
+Chat runs don't use `--extra-agent-args`. Orca keeps saved extras, and they apply again if you switch the automation back to `--surface terminal`.
 
 ## Extra agent arguments
 
@@ -132,7 +134,7 @@ orca automations create \
   --disabled
 ```
 
-In the desktop automation editor, the same field is **Advanced → Extra agent arguments**. On each fresh run, Orca starts from the host's default Arguments for that agent and appends the extras. A model or effort option in the extras replaces the one in the defaults. Pass the value with `=` because it starts with `--`.
+In the desktop automation editor, the same field is **Advanced → Extra agent arguments**. On each fresh terminal run, Orca starts from the host's default Arguments for that agent and appends the extras; [Chat runs](#chat-or-terminal) don't use them. A model or effort option in the extras replaces the one in the defaults. Pass the value with `=` because it starts with `--`.
 
 Saved extras use the same quoting on every host, including Windows: wrap values containing spaces in single or double quotes, and use single quotes to preserve backslashes in paths, such as `--add-dir 'C:\work\my docs'`. Orca passes these as literal arguments; shell commands and expansions are not supported.
 

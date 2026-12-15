@@ -6,7 +6,7 @@ const THREAD_RESULTS_NOTE =
   '--results-to thread requires --runs-in new. Only Slack, GitHub or Linear events can start these automations. They cannot have a schedule.'
 
 const SURFACE_NOTE =
-  "Use --surface chat|terminal (project automations only) to open each run in Chat or in a terminal, as `orca agent launch --surface` does. Omitted on create, runs open in a terminal; omitted on edit, the saved choice stays. A bot's runs are always chats, so --bot refuses it."
+  "Use --surface chat|terminal (project automations only) to open each run in Chat or in a terminal, as `orca agent launch --surface` does. Omitted on create, runs open in a terminal; omitted on edit, the saved choice stays. --surface chat needs a provider that supports Chat, and Chat runs don't use --extra-agent-args. A bot's runs are always chats, so --bot refuses it."
 
 const AUTOMATION_TARGET_FLAGS = [
   'repo',

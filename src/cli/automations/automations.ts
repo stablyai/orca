@@ -221,12 +221,13 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(once ? { once } : {}),
       ...schedule
     } satisfies AutomationUpdateParams
-    await assertAutomationFieldsSupported(client, updates)
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
       client,
       id
     )
     refuseBotSurface(current, updates)
+    // After the read: a surface-only edit checks Chat against the saved provider.
+    await assertAutomationFieldsSupported(client, updates, current.agentId)
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,
