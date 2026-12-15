@@ -70,11 +70,13 @@ export async function detectWslCommandsOnPath(
     const roots = shims.getVersionManagerShimRoots('linux', guestEnv, guestEnv.HOME ?? '')
     const rootByDir = new Map(roots.map((r) => [r.key, r]))
     const queries = new Map<string, readonly string[]>()
-    for (const paths of pairs.values()) {
+    const realCommands = new Set<string>()
+    for (const [cmd, paths] of pairs) {
       const hasReal = paths.some(
         (p) => !rootByDir.has(path.posix.normalize(path.posix.dirname(p)).replace(/(?<!^)\/+$/, ''))
       )
       if (hasReal) {
+        realCommands.add(cmd)
         continue
       }
       for (const p of paths) {
@@ -121,6 +123,9 @@ export async function detectWslCommandsOnPath(
     }
     const active = await Promise.all(
       [...pairs].map(async ([c, paths]) => {
+        if (realCommands.has(c)) {
+          return c
+        }
         for (const p of paths) {
           if (await shims.isActiveVersionManagerShimCandidate(p, opts)) {
             return c

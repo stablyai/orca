@@ -372,8 +372,16 @@ describe('version-manager-shims', () => {
         })
         expect([...viaInstallDir].sort()).toEqual(['claude', 'codex'])
       } finally {
-        process.env.PATH = prevPath
-        process.env.HOME = prevHome
+        if (prevPath === undefined) {
+          delete process.env.PATH
+        } else {
+          process.env.PATH = prevPath
+        }
+        if (prevHome === undefined) {
+          delete process.env.HOME
+        } else {
+          process.env.HOME = prevHome
+        }
       }
 
       // POSIX collectAll lookup returns both earlier shim and later real binary.
@@ -390,7 +398,8 @@ describe('version-manager-shims', () => {
       })
       expect(stdout.trim().split('\n')).toEqual([claudeShim, realClaude])
 
-      // WSL detection accepts claude when a real guest binary follows an inactive mise shim.
+      // WSL detection accepts claude when a real guest binary follows an inactive mise shim,
+      // and does not poison the shim cache for a sibling manager (asdf) when another command has a real binary.
       const mockRunWsl = vi.mocked(runWslProcess)
       mockRunWsl.mockReset()
       mockRunWsl
@@ -401,10 +410,32 @@ describe('version-manager-shims', () => {
           stderr: '',
           stdout: [
             '__ORCA_AGENT_ENV__HOME=/home/wsl',
-            '__ORCA_AGENT_ENV__PATH=/home/wsl/.local/share/mise/shims:/home/wsl/.local/bin',
+            '__ORCA_AGENT_ENV__PATH=/home/wsl/.local/share/mise/shims:/home/wsl/.asdf/shims:/home/wsl/.local/bin',
             '__ORCA_AGENT_PATH__claude\t/home/wsl/.local/share/mise/shims/claude',
             '__ORCA_AGENT_PATH__claude\t/home/wsl/.local/bin/claude',
-            '__ORCA_AGENT_PATH__grok\t/home/wsl/.local/share/mise/shims/grok'
+            '__ORCA_AGENT_PATH__grok\t/home/wsl/.asdf/shims/grok'
+          ].join('\n')
+        })
+        .mockResolvedValueOnce({
+          code: 0,
+          timedOut: false,
+          environmentResolved: true,
+          stderr: '',
+          stdout: ['__ORCA_SHIM_RES__0\t126\tNo version is set for command grok'].join('\n')
+        })
+      const wslFound = await detectWslCommandsOnPath({ distro: 'Ubuntu' }, ['claude', 'grok'])
+      expect([...wslFound]).toEqual(['claude'])
+      // Second call must still reject mise-only grok (mise cache must not be poisoned by claude's unqueried shim).
+      mockRunWsl
+        .mockResolvedValueOnce({
+          code: 0,
+          timedOut: false,
+          environmentResolved: true,
+          stderr: '',
+          stdout: [
+            '__ORCA_AGENT_ENV__HOME=/home/wsl',
+            '__ORCA_AGENT_ENV__PATH=/home/wsl/.local/share/mise/shims:/home/wsl/.asdf/shims:/home/wsl/.local/bin',
+            '__ORCA_AGENT_PATH__kimi\t/home/wsl/.local/share/mise/shims/kimi'
           ].join('\n')
         })
         .mockResolvedValueOnce({
@@ -414,8 +445,8 @@ describe('version-manager-shims', () => {
           stderr: '',
           stdout: ['__ORCA_SHIM_RES__0\t0\tcodex', '__ORCA_SHIM_RES__1\t0\tfalse'].join('\n')
         })
-      const wslFound = await detectWslCommandsOnPath({ distro: 'Ubuntu' }, ['claude', 'grok'])
-      expect([...wslFound]).toEqual(['claude'])
+      const wslFound2 = await detectWslCommandsOnPath({ distro: 'Ubuntu' }, ['kimi'])
+      expect([...wslFound2]).toEqual([])
     }
   )
 

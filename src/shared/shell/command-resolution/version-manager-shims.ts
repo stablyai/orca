@@ -279,6 +279,7 @@ export async function resolveActiveAgentCommandCandidate(
     platform,
     ...(homePath ? { homePath } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.useCachedOnly ? { useCachedCodexAppDirs: true } : {}),
     ...(options.installDirAllowed ? { installDirAllowed: options.installDirAllowed } : {}),
     validateRunnable: (candidate) => isActiveVersionManagerShimCandidate(candidate, options)
   })

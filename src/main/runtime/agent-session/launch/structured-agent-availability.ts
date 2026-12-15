@@ -108,13 +108,27 @@ async function observeChatProgram(
     if (isAbsolute(command)) {
       const { resolveActiveAgentCommandCandidate } =
         await import('../../../../shared/shell/command-resolution/version-manager-shims')
+      const {
+        isUnderWindowsDriveMount,
+        readGuestWindowsDriveMountsAsync,
+        withoutWindowsDriveMountDirs
+      } = await import('../../../wsl/filesystem/wsl-guest-windows-drive-path')
       const explicit = isTuiAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)
+      const guestMounts = await readGuestWindowsDriveMountsAsync()
+      const wslOpts =
+        guestMounts.length > 0
+          ? {
+              pathEnv: withoutWindowsDriveMountDirs(env.PATH ?? env.Path ?? '', guestMounts),
+              installDirAllowed: (dir: string) => !isUnderWindowsDriveMount(dir, guestMounts)
+            }
+          : {}
       if (
         (await resolveActiveAgentCommandCandidate(command, {
           env,
           cwd: cwd ?? env.HOME ?? env.USERPROFILE ?? homedir(),
           useCachedOnly: cachedOnly,
-          allowFallbackSearch: !explicit
+          allowFallbackSearch: !explicit,
+          ...wslOpts
         })) !== null
       ) {
         return 'available'
