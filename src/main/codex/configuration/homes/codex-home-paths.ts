@@ -226,8 +226,8 @@ function copySystemCodexResourceAsOwnedFallback(
   entryName: string,
   symlinkError?: unknown
 ): void {
+  // Every caller reaches here with the target absent; one that appeared since is not Orca's.
   try {
-    rmSync(targetPath, { recursive: true, force: true })
     cpSync(sourcePath, targetPath, {
       recursive: true,
       force: false,
@@ -238,8 +238,11 @@ function copySystemCodexResourceAsOwnedFallback(
     markCopiedResource(managedHomePath, entryName, sourcePath)
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
+    // A target that already existed is not this copy's, so it stays.
     try {
-      rmSync(targetPath, { recursive: true, force: true })
+      if (Object(copyError).code !== 'ERR_FS_CP_EEXIST') {
+        rmSync(targetPath, { recursive: true, force: true })
+      }
     } catch (cleanupError) {
       console.warn(
         '[codex-home] Failed to remove incomplete resource copy:',
