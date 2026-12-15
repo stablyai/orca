@@ -47,4 +47,4 @@ it('keeps attach replies proportional to identities across 50,000 rows', async (
   } finally {
     db.close()
   }
-}, 30000)
+})

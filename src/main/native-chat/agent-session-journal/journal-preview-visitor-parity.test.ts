@@ -497,6 +497,13 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
     ],
     ['b', [['b', 1]]]
   ])
+  for (const uuid of ['first', 'second']) {
+    row(db, key({ provider: 'claude', sessionId: 's:id', uuid }), message, {
+      sequence: 14,
+      sequenceIndex: 1
+    })
+  }
+  expect(await reads.claudeHistoryHead('s:id', signal)).toEqual({ turns: 2, newest: 'first' })
   row(db, orcaKey('own'), message, { sequence: 14 })
   expect((await readPiHistoryJournalView(journal, lineage)).ownWorkSequence).toBe(14)
 })

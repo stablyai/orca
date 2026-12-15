@@ -15,14 +15,16 @@ export function readClaudeHistoryHead(
     WHERE session_id=? AND epoch=? AND root=1 AND hidden=0 AND kind='turn' LIMIT 2`)
     .all(...prefix).length
   const start = agentJournalItemKey({ provider: 'claude', sessionId, uuid: '' })
-  const row = db
+  // The ordinal walk kept the first valid UUID when two rows shared a position.
+  for (const row of db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_root_position
     WHERE session_id=? AND epoch=? AND root=1 AND hidden=0 AND kind='message'
-    AND item_id>=? AND item_id<? ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT 1`)
-    .get(...prefix, start, `${start.slice(0, -1)};`)
-  const id = row && parseAgentJournalItemKey(String(row.item_id))
-  return {
-    turns,
-    newest: id?.provider === 'claude' && id.sessionId === sessionId ? id.uuid : undefined
+    AND item_id>=? AND item_id<? ORDER BY sequence DESC,sequence_index DESC,ordinal ASC`)
+    .iterate(...prefix, start, `${start.slice(0, -1)};`)) {
+    const id = parseAgentJournalItemKey(String(row.item_id))
+    if (id?.provider === 'claude' && id.sessionId === sessionId) {
+      return { turns, newest: id.uuid }
+    }
   }
+  return { turns }
 }
