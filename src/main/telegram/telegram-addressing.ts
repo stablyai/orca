@@ -74,6 +74,18 @@ export type TelegramRouteDecision =
       unsent?: () => void
     }
 
+export function isPrivateTelegramChatId(chatId: number | string): boolean {
+  if (typeof chatId === 'number') {
+    return Number.isSafeInteger(chatId) && chatId > 0
+  }
+  const trimmed = chatId.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    return false
+  }
+  const parsed = Number(trimmed)
+  return Number.isSafeInteger(parsed) && parsed > 0
+}
+
 export function telegramConversationExternalId(t: TelegramConversationTarget): string {
   const base = `telegram:${t.telegramBotId}:${t.chatId}:${t.kind}`
   return t.kind === 'dm'
