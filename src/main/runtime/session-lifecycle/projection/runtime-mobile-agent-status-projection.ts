@@ -87,6 +87,9 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     paneKey: status.paneKey,
     stateHistory: [],
     ...(status.agentType ? { agentType: status.agentType } : {}),
+    // The session's model and switch command outlive the turn; the picker needs them (#26191).
+    ...(status.model ? { model: status.model } : {}),
+    ...(status.modelSwitchCommand ? { modelSwitchCommand: status.modelSwitchCommand } : {}),
     ...(status.terminalHandle ? { terminalHandle: status.terminalHandle } : {}),
     ...(status.orchestration ? { orchestration: status.orchestration } : {}),
     ...(status.worktreeId ? { worktreeId: status.worktreeId } : {}),
@@ -161,6 +164,8 @@ export type RuntimeHookAgentRowLookup = {
   live: HookLiveAgentRow | null
   /** Latest nonterminal row hydrated across a host restart: unverifiable, never live. */
   restored: HookLiveAgentRow | null
+  /** Newest reported model, stale or not: it belongs to the session, not the turn (#26191). */
+  model: Pick<AgentStatusIpcPayload, 'agentType' | 'model' | 'modelSwitchCommand'> | null
 }
 
 /** Resume identity stays valid until relaunch; ownership and live status remain freshness-bounded. */
@@ -171,6 +176,7 @@ export function selectRuntimeHookAgentRowForPane(
   let agent: AgentStatusIpcPayload | null = null
   let live: AgentStatusIpcPayload | null = null
   let restored: AgentStatusIpcPayload | null = null
+  let model: AgentStatusIpcPayload | null = null
   let confirmedReceivedAt = -Infinity
   const now = Date.now()
   const freshAfter = now - AGENT_STATUS_STALE_AFTER_MS
@@ -186,6 +192,13 @@ export function selectRuntimeHookAgentRowForPane(
       (!agent || entry.receivedAt > agent.receivedAt)
     ) {
       agent = entry
+    }
+    if (
+      entry.model &&
+      entry.providerSessionOnly !== true &&
+      (!model || entry.receivedAt > model.receivedAt)
+    ) {
+      model = entry
     }
     if (entry.providerSessionOnly !== true && entry.restoredUnconfirmed !== true) {
       confirmedReceivedAt = Math.max(confirmedReceivedAt, entry.receivedAt)
@@ -221,7 +234,14 @@ export function selectRuntimeHookAgentRowForPane(
     agentType: agent?.agentType ?? null,
     agentIsLive: agent != null && agent.state !== 'done',
     live: live ? toHookLiveAgentRow(live) : null,
-    restored: restored ? toHookLiveAgentRow(restored) : null
+    restored: restored ? toHookLiveAgentRow(restored) : null,
+    model: model
+      ? {
+          agentType: model.agentType,
+          model: model.model,
+          ...(model.modelSwitchCommand ? { modelSwitchCommand: model.modelSwitchCommand } : {})
+        }
+      : null
   }
 }
 

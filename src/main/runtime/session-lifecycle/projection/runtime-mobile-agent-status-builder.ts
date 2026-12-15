@@ -297,6 +297,15 @@ export function buildRuntimeMobileAgentStatus(
       paneKey,
       ...(terminalHandle ? { terminalHandle } : {}),
       ...(agentType ? { agentType } : {}),
+      // An idle session outlives hook freshness; its model picker must keep switching (#26191).
+      ...(agentType && hookRow.model?.agentType === agentType
+        ? {
+            model: hookRow.model.model,
+            ...(hookRow.model.modelSwitchCommand
+              ? { modelSwitchCommand: hookRow.model.modelSwitchCommand }
+              : {})
+          }
+        : {}),
       ...(pty?.worktreeId ? { worktreeId: pty.worktreeId } : {}),
       tabId: tab.parentTabId,
       terminalTitle,

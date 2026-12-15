@@ -17,15 +17,19 @@ import {
 } from './agent-status-session-boundary-source'
 
 export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] {
+  // OMP's session_start has no reason and replays to late-loaded extensions, so only a pane with no run yet is at rest.
+  const ompRunStarted = 'lifecycleState.runGeneration > 0 || lifecycleState.waiting'
   const sessionStartHandler =
     kind !== 'omp'
       ? [
           "  onStatus('session_start', (event, ctx) => {",
           '    updateSessionMetadata(ctx)',
+          '    updateRuntimeOmpSessionMetadata(ctx)',
           ...(kind === 'pi' ? ['    piUiPromptDepth = 0', '    captureNativeChatUi(ctx)'] : []),
           '    syncHeldTurnRepostCheck()',
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
           "    if (event.reason === 'reload') return",
+          `    if (isOmpRuntime() && (${ompRunStarted})) return`,
           '    clearToolCallInputState()',
           "    post('session_start')",
           ...(kind === 'pi'
@@ -39,7 +43,15 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           '  })',
           ''
         ]
-      : []
+      : [
+          // Publish identity and the model switch command before the first prompt (#26191).
+          "  onStatus('session_start', (_event, ctx) => {",
+          '    updateRuntimeOmpSessionMetadata(ctx)',
+          `    if (${ompRunStarted}) return`,
+          "    post('session_start')",
+          '  })',
+          ''
+        ]
 
   // OMP switches in-process, so every post needs current session identity.
   const ctxParam = ', ctx'
