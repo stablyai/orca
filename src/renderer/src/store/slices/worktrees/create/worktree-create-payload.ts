@@ -8,7 +8,13 @@ import type {
   CreateWorktreeArgs,
   CreateWorktreeResult
 } from '../../../../../../shared/worktree/create-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { AppState } from '../../../types'
+import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type {
   CrossStoreInferredSource,
@@ -155,12 +161,43 @@ function sharedCreateFields(
   }
 }
 
+export function localCompanionSetupApprovals(
+  state: Pick<AppState, 'repos' | 'projects' | 'projectHostSetups' | 'trustedOrcaHooks'>,
+  anchorId: string
+): NonNullable<CreateWorktreeArgs['companionSetupApprovals']> {
+  const setup = state.projectHostSetups?.find(
+    (candidate) => candidate.repoId === anchorId && candidate.hostId === LOCAL_EXECUTION_HOST_ID
+  )
+  const members = setup && state.projects.find((project) => project.id === setup.projectId)?.members
+  const approvals: NonNullable<CreateWorktreeArgs['companionSetupApprovals']> = []
+  for (const { kind, repoId } of members ?? []) {
+    if (kind !== 'git' || !repoId || repoId === anchorId) {
+      continue
+    }
+    // Persisted approvals are keyed by ID, so a second host makes their owner ambiguous.
+    const matches = state.repos.filter((repo) => repo.id === repoId)
+    if (matches.length !== 1 || getRepoExecutionHostId(matches[0]) !== LOCAL_EXECUTION_HOST_ID) {
+      continue
+    }
+    const hashes = state.trustedOrcaHooks[repoId]?.all
+      ? 'all'
+      : approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup')
+    if (hashes.length) {
+      approvals.push({ repoId, sourcePath: matches[0].path, hashes })
+    }
+  }
+  return approvals
+}
+
 export function buildLocalWorktreeCreateArgs(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt
 ): CreateWorktreeArgs {
   return {
     repoId: request.repoId,
+    ...(request.companionSetupApprovals?.length
+      ? { companionSetupApprovals: request.companionSetupApprovals }
+      : {}),
     ...sharedCreateFields(request, attempt),
     ...(request.startup ? { startup: request.startup } : {}),
     ...(request.creationId ? { creationId: request.creationId } : {})

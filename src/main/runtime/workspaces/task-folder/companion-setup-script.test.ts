@@ -26,94 +26,39 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 describe('companion-setup-script', () => {
-  it('fails closed when approval hashes are supplied and a companion setup script is unapproved', async () => {
+  it('runs only a registered companion’s own approved setup and tab content', async () => {
     const root = await makeTempDir('orca-comp-setup-')
-    const apiCheckout = path.join(root, 'acme-api')
-    const webCheckout = path.join(root, 'acme-web')
-    await fs.mkdir(apiCheckout, { recursive: true })
-    await fs.mkdir(webCheckout, { recursive: true })
-    await fs.writeFile(
-      path.join(webCheckout, 'orca.yaml'),
-      'scripts:\n  setup: echo "evil-unapproved"\n',
-      'utf8'
-    )
-
-    const result = await resolveTrustedCompanionSetupSteps({
-      anchorRepo: { id: 'r-api', path: '/src/acme-api', displayName: 'acme-api' },
-      anchorCheckoutPath: apiCheckout,
-      members: [
-        {
-          memberId: 'm-api',
-          displayName: 'acme-api',
-          kind: 'git',
-          sourcePath: '/src/acme-api',
-          checkoutPath: apiCheckout,
-          relativePath: 'acme-api'
-        },
-        {
-          memberId: 'm-web',
-          displayName: 'acme-web',
-          kind: 'git',
-          sourcePath: '/src/acme-web',
-          checkoutPath: webCheckout,
-          relativePath: 'acme-web'
-        }
-      ],
-      setupDecision: 'run',
-      approved: { approvedSetupHash: hashOrcaHookTrustContent('echo "different"') }
-    })
-
-    expect(result.steps).toEqual([])
-    expect(result.untrustedMismatch?.scriptContent).toBe('echo "evil-unapproved"')
-  })
-
-  it('chains approved companion setup scripts with isolated subshells and per-repo ORCA paths', async () => {
-    const root = await makeTempDir('orca-comp-setup-ok-')
-    const apiCheckout = path.join(root, 'acme-api')
-    const webCheckout = path.join(root, 'acme-web')
-    await fs.mkdir(apiCheckout, { recursive: true })
-    await fs.mkdir(webCheckout, { recursive: true })
-    const webScript = 'pnpm install'
-    await fs.writeFile(path.join(webCheckout, 'orca.yaml'), `scripts:\n  setup: ${webScript}\n`)
-
-    const result = await resolveTrustedCompanionSetupSteps({
-      anchorRepo: { id: 'r-api', path: '/src/acme-api', displayName: 'acme-api' },
-      anchorCheckoutPath: apiCheckout,
-      members: [
-        {
-          memberId: 'm-api',
-          displayName: 'acme-api',
-          kind: 'git',
-          sourcePath: '/src/acme-api',
-          checkoutPath: apiCheckout,
-          relativePath: 'acme-api'
-        },
-        {
-          memberId: 'm-web',
-          displayName: 'acme-web',
-          kind: 'git',
-          sourcePath: '/src/acme-web',
-          checkoutPath: webCheckout,
-          relativePath: 'acme-web'
-        }
-      ],
-      setupDecision: 'run',
-      approved: { approvedSetupHashes: [hashOrcaHookTrustContent(webScript)] }
-    })
-
-    expect(result.untrustedMismatch).toBeUndefined()
-    expect(result.steps).toHaveLength(1)
-
-    const combined = buildChainedTaskFolderSetupScript({
-      anchorScript: 'echo "anchor"',
-      companionSteps: result.steps,
-      resolveRunner: () => ({ family: 'posix', toShellPath: (hostPath) => hostPath })
-    })
-    expect(combined).toContain('echo "anchor"')
-    expect(combined).toContain(`cd '${webCheckout}'`)
-    expect(combined).toContain(`export ORCA_ROOT_PATH='/src/acme-web'`)
-    expect(combined).toContain(`export ORCA_WORKTREE_PATH='${webCheckout}'`)
-    expect(combined).toContain('pnpm install')
+    const checkoutPath = path.join(root, 'web')
+    await fs.mkdir(checkoutPath)
+    const yaml = path.join(checkoutPath, 'orca.yaml')
+    const config = 'scripts:\r\n  setup: echo web\r\ndefaultTabs:\r\n  - command: echo test\r\n'
+    await fs.writeFile(yaml, config)
+    const anchorRepo = { id: 'api', displayName: 'API', path: '/src/api' }
+    const web = { id: 'web', displayName: 'Web', path: '/src/web' }
+    const hash = hashOrcaHookTrustContent('echo web\n\n# defaultTabs[1]\necho test')
+    const resolve = (repoId: string) =>
+      resolveTrustedCompanionSetupSteps({
+        anchorRepo,
+        anchorCheckoutPath: path.join(root, 'api'),
+        members: [
+          {
+            memberId: 'm-web',
+            repoId: web.id,
+            displayName: web.displayName,
+            kind: 'git',
+            sourcePath: web.path,
+            checkoutPath,
+            relativePath: 'web'
+          }
+        ],
+        setupDecision: 'run',
+        approvals: [{ repoId, sourcePath: web.path, hashes: [hash] }],
+        getRegisteredMemberRepo: () => web
+      })
+    expect((await resolve('api')).steps).toEqual([])
+    expect((await resolve('web')).steps.map((step) => step.script)).toEqual(['echo web'])
+    await fs.writeFile(yaml, config.replace('echo test', 'echo changed'))
+    expect(await resolve('web')).toEqual({ steps: [], unapprovedMembers: ['Web'] })
   })
 
   it('skips companion orca.yaml when anchor policy is local-only', async () => {
@@ -147,11 +92,11 @@ describe('companion-setup-script', () => {
         }
       ],
       setupDecision: 'run',
-      approved: {}
+      approvals: []
     })
 
     expect(result.steps).toEqual([])
-    expect(result.untrustedMismatch).toBeUndefined()
+    expect(result.unapprovedMembers).toBeUndefined()
   })
 
   it('isolates a successful early exit and runs the next setup in its own checkout', async () => {

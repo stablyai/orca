@@ -2,8 +2,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { SetupDecision, SetupTrustMismatch } from '../../../../shared/worktree/create-types'
-import type { ApprovedSetupHashes } from '../../../../shared/worktree/creation/approved-setup-hashes'
+import type { CreateWorktreeArgs, SetupDecision } from '../../../../shared/worktree/create-types'
+import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   isShebangLine,
@@ -25,7 +29,7 @@ export type CompanionSetupStep = {
 
 export type ResolveCompanionSetupResult = {
   steps: CompanionSetupStep[]
-  untrustedMismatch?: SetupTrustMismatch
+  unapprovedMembers?: string[]
 }
 
 function shellSingleQuote(value: string): string {
@@ -44,11 +48,10 @@ function windowsCmdQuote(value: string): string {
   return `"${value.replaceAll(/["\r\n]/g, '').replaceAll('%', '%%')}"`
 }
 
-async function readCompanionSetupScript(checkoutPath: string): Promise<string | null> {
+async function readCompanionHooks(checkoutPath: string) {
   try {
     const raw = await fs.readFile(path.join(checkoutPath, 'orca.yaml'), 'utf8')
-    const script = parseOrcaYaml(raw)?.scripts?.setup?.trim()
-    return script || null
+    return parseOrcaYaml(raw)
   } catch {
     return null
   }
@@ -60,7 +63,7 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   anchorCheckoutPath: string
   members: readonly TaskFolderMemberCheckout[]
   setupDecision: SetupDecision | undefined
-  approved: ApprovedSetupHashes
+  approvals?: CreateWorktreeArgs['companionSetupApprovals']
   getRegisteredMemberRepo?: (repoId: string) => WorkspaceHookOwner | undefined
 }): Promise<ResolveCompanionSetupResult> {
   if (args.setupDecision === 'skip') {
@@ -75,9 +78,7 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   }
 
   const normalizedAnchor = path.resolve(args.anchorCheckoutPath)
-  const hasApprovalFilter =
-    args.approved.approvedSetupHash !== undefined ||
-    (args.approved.approvedSetupHashes?.length ?? 0) > 0
+  const unapprovedMembers: string[] = []
   const steps: CompanionSetupStep[] = []
 
   for (const member of args.members) {
@@ -95,19 +96,28 @@ export async function resolveTrustedCompanionSetupSteps(args: {
       }
     }
 
-    const script = await readCompanionSetupScript(member.checkoutPath)
+    const hooks = await readCompanionHooks(member.checkoutPath)
+    const script = hooks?.scripts?.setup?.trim()
     if (!script) {
       continue
     }
 
-    const contentHash = hashOrcaHookTrustContent(script)
-    const approved =
-      hasApprovalFilter &&
-      (contentHash === args.approved.approvedSetupHash ||
-        args.approved.approvedSetupHashes?.includes(contentHash) === true)
-    if (!approved) {
-      // Always fail closed: companion orca.yaml scripts require explicit hash approval.
-      return { steps: [], untrustedMismatch: { contentHash, scriptContent: script } }
+    const approval = args.approvals?.find(
+      (entry) => entry.repoId === member.repoId && entry.sourcePath === member.sourcePath
+    )
+    if (
+      !approval ||
+      !registeredRepo ||
+      registeredRepo.id !== member.repoId ||
+      registeredRepo.id === args.anchorRepo.id ||
+      registeredRepo.path !== member.sourcePath ||
+      registeredRepo.kind === 'folder' ||
+      getRepoExecutionHostId(registeredRepo) !== LOCAL_EXECUTION_HOST_ID ||
+      (approval.hashes !== 'all' &&
+        !approval.hashes.includes(hashOrcaHookTrustContent(getSetupTrustContent(hooks))))
+    ) {
+      unapprovedMembers.push(member.displayName)
+      continue
     }
 
     steps.push({
@@ -119,7 +129,7 @@ export async function resolveTrustedCompanionSetupSteps(args: {
     })
   }
 
-  return { steps }
+  return { steps, unapprovedMembers }
 }
 
 /** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */

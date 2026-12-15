@@ -2099,6 +2099,7 @@ async function performLocalWorktreeCreate(
   // Created branch hooks are authoritative; benign divergence from primary must not disable setup (#1280).
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
+  let companionSetupWarning: string | undefined
   let setupTrustMismatch: SetupTrustMismatch | undefined
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
@@ -2130,12 +2131,12 @@ async function performLocalWorktreeCreate(
             anchorCheckoutPath: created.path,
             members: materializedTaskFolder.members,
             setupDecision,
-            approved: args,
+            approvals: args.companionSetupApprovals,
             getRegisteredMemberRepo: (memberRepoId) => store.getRepo(memberRepoId)
           })
         : { steps: [] }
-    if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
-      setupTrustMismatch = companionSetup.untrustedMismatch
+    if (companionSetup.unapprovedMembers?.length) {
+      companionSetupWarning = `Skipped unapproved orca.yaml setup for ${companionSetup.unapprovedMembers.join(', ')}. Review setup in each linked repository before running it.`
     }
     let shouldLaunchSetup = false
     if (!setupTrustMismatch && (anchorSetupScript || companionSetup.steps.length > 0)) {
@@ -2224,6 +2225,7 @@ async function performLocalWorktreeCreate(
     staleBaseWarning,
     materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
+    companionSetupWarning,
     addResult.upstreamWarning,
     stagedStartup.warning
   ]
