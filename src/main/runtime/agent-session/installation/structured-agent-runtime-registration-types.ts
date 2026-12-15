@@ -82,6 +82,7 @@ export type StructuredAgentModelCatalogDeps = Pick<
   | 'stateDirectory'
   | 'resolveWorkspacePath'
   | 'resolveAgentAccountHome'
+  | 'resolveChatCatalogAccountHome'
   | 'resolveLaunchArgs'
   | 'resolveClaudeAuthPolicy'
   | 'resolveClaudeCommand'
