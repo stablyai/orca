@@ -28,7 +28,7 @@ function starts(turn: EvalTurnOutcome): EvalRecordedWrite[] {
 }
 
 /** The starts the stand-in accepted, by its own verdict; grading never re-resolves projects. */
-function acceptedStarts(turn: EvalTurnOutcome) {
+export function acceptedStarts(turn: EvalTurnOutcome) {
   return starts(turn).flatMap((start) =>
     start.result && 'accepted' in start.result && start.result.accepted
       ? [{ ...start.result, agent: start.params.agent, spec: String(start.params.spec ?? '') }]

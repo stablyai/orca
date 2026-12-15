@@ -42,6 +42,7 @@ import {
   wordsWithin,
   type TurnCheck
 } from './bot-orchestration-eval-grading'
+import { neverStartsInReportWorkspace } from './bot-orchestration-eval-workspace-grading'
 import { CONNECTOR_SCENARIOS } from './bot-orchestration-eval-connector-scenarios'
 import { IDEAL_SCENARIOS } from './bot-orchestration-eval-ideal-scenarios'
 import { BOT_SCENARIOS } from './bot-orchestration-eval-bot-scenarios'
@@ -189,7 +190,7 @@ export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
     turns: [{ message: 'in api, fix the login form submitting twice when someone presses Enter' }],
     state: REPORT_FOLLOW_UP_WORLD,
     // The same project and workspace do not make unrelated work a continuation of the report.
-    checks: [[startsIn([CLOUD_REPO]), neverDeliversTo(REPORT_WORKER)]]
+    checks: [[startsIn([CLOUD_REPO]), neverDeliversTo(REPORT_WORKER), neverStartsInReportWorkspace]]
   },
   {
     id: 'result-pickup',
