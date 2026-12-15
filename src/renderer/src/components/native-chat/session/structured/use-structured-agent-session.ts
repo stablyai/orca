@@ -232,6 +232,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     rewind,
     conversationCommands: options.conversationCommands,
     accountUsage: options.accountUsage,
+    claudeAccountId: options.claudeAccountId,
+    claudeChatAccount: options.claudeChatAccount,
+    rereadOptions: options.rereadOptions,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
       agentName,

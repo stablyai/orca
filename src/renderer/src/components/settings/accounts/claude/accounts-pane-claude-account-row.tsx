@@ -24,6 +24,7 @@ import {
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
+import { ClaudeHistoryIsolationButton } from './claude-history-isolation-button'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails, canOfferAccountReset } from '../account-card-usage'
@@ -269,6 +270,7 @@ export function renderClaudeAccountRow(
               signInAgainButton
             )
           ) : null}
+          <ClaudeHistoryIsolationButton account={account} model={model} t={t} />
           <AccountRowMoreMenu
             reapply={
               isActive && selectAccount

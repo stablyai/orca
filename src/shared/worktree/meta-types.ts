@@ -18,6 +18,7 @@ import type { DiffComment, MobileDiffReviewState } from '../file-review/diff-com
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
+import type { ClaudeAccountBinding } from '../agent-accounts/claude/claude-account-binding'
 
 export type ArchivedCheckout = {
   branch: string
@@ -27,6 +28,8 @@ export type ArchivedCheckout = {
 }
 
 export type WorktreeMeta = {
+  /** Account override for agent launches in this worktree. */
+  claudeAccount?: ClaudeAccountBinding | null
   /** Immutable per-workspace-instance ID used to reject stale lineage after path reuse. */
   instanceId?: string
   /** See Worktree.projectId. Persisted for project-first workspace ownership. */

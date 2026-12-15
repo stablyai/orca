@@ -13,7 +13,6 @@ import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
@@ -67,6 +66,7 @@ export type ClaudeProfileRouterSettings = Pick<
 export class ClaudeProfileRouter {
   readonly pointerPath: string
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
+  private readonly strictPrepares = profileLifecycle.createStrictPrepareLock()
   private readonly removalLock = profileLifecycle.createAccountRemovalLock()
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
@@ -201,10 +201,12 @@ export class ClaudeProfileRouter {
     if (!profile) {
       return this.preparation()
     }
-    await profileLifecycle.prepareClaudeProfileForLaunch(
-      profile,
-      (value) => this.setUp(value),
-      this.args.refreshWaitMs
+    await this.strictPrepares.guard(profile.accountId, () =>
+      profileLifecycle.prepareClaudeProfileForLaunch(
+        profile,
+        (value) => this.setUp(value),
+        this.args.refreshWaitMs
+      )
     )
     return this.preparation()
   }
@@ -213,13 +215,10 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
-  async prepareAccount(accountId: string): Promise<string> {
+  /** strict first drops the earlier setup's marker, so no launch trusts it while this one runs. */
+  prepareAccount(accountId: string, strict = false): Promise<string> {
     const profile = this.describe(accountId)
-    const report = await this.setUp(profile).catch(() => null)
-    if (report?.outcome !== 'prepared') {
-      throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
-    }
-    return profile.home
+    return this.strictPrepares.prepare(profile, strict, this.setups, (value) => this.setUp(value))
   }
 
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
@@ -274,7 +273,8 @@ export class ClaudeProfileRouter {
         userHome: this.userHome,
         userConfigDir: this.userConfigDir(),
         hooks,
-        claudeVersion: claudeVersion ?? undefined
+        claudeVersion: claudeVersion ?? undefined,
+        historyIsolated: this.savedAccount(profile.accountId)?.historyIsolated === true
       })
       if (report.outcome === 'prepared') {
         await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)

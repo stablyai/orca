@@ -10,6 +10,7 @@ import {
   isClaudePaneOnAccount,
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { installedClaudeAccountBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import {
   answeredClaudeMove,
@@ -193,7 +194,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         this.restartedClaudePanes.delete(ptyId)
         continue
       }
-      const pane = this.claudePaneOf(pty)
+      // A project bound to a Claude account keeps its terminals on it through any switch.
+      const pane = installedClaudeAccountBinding(pty.worktreeId) ? null : this.claudePaneOf(pty)
       if (pane && !this.restartingClaudePanes.has(pane.paneKey)) {
         panes.push(pane)
       }
@@ -303,7 +305,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0)
+        () => this.claudePaneStillMoves(restarting, session, attempt > 0),
+        // A project bound while the restart queued keeps its terminal on its own account.
+        (current) => !installedClaudeAccountBinding(current.worktreeId)
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.

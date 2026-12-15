@@ -5,14 +5,21 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import { adoptClaudeTranscriptIntoIsolatedAccount } from './claude-isolated-history-adoption'
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 
-/** Follow the current account selection and pin its environment for this launch. */
+/** Follow the chat's or project's account, else the current selection, and pin its environment
+ *  for this launch. */
 export async function resolveClaudeStructuredLaunchHome(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<string> {
-  return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
+  return (
+    await prepareClaudeLaunchAccount(router, env, recordHome, false, workspaceId, sessionAccount)
+  ).home
 }
 
 /** Where the chat last ran; launches follow the selection, so it can differ from the record's home. */
@@ -59,6 +66,9 @@ export async function claudeLaunchResumesTranscript(input: {
   }
   if (input.leafUuid === null && !input.followDesktopSelection) {
     return false
+  }
+  if (router && (await adoptClaudeTranscriptIntoIsolatedAccount({ ...input, router }))) {
+    return true
   }
   const chatHomes = [input.recordHome, ...(input.launchedHome ? [input.launchedHome] : [])]
   const otherHomes = router

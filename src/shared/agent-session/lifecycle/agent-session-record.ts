@@ -138,6 +138,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   lastRunPlacement?: AgentSessionRunPlacement
   /** Optional host-written construction observation; checked independently of record readability. */
   acquiredAccount?: unknown
+  /** The saved Claude account this chat runs on in place of its project's or group's; read
+   *  through `sessionClaudeAccountBinding`, which drops a malformed one. Absent follows the project. */
+  claudeAccount?: unknown
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */

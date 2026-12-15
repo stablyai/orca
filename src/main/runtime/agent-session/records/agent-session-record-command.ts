@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import type {
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
@@ -105,6 +106,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
+  | { kind: 'claude-account'; account: ClaudeAccountBinding | null; now: number }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
@@ -217,6 +219,13 @@ export function applyAgentSessionRecordCommand(
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
+    case 'claude-account': {
+      const { claudeAccount: _previous, ...rest } = record
+      next = command.account
+        ? { ...rest, claudeAccount: command.account, updatedAt: command.now }
+        : { ...rest, updatedAt: command.now }
+      break
+    }
     case 'last-turn': {
       const { lastTurn: previous, ...rest } = record
       next = command.lastTurn ? { ...rest, lastTurn: command.lastTurn } : previous ? rest : record

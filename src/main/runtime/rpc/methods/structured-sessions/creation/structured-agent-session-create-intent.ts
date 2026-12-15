@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionMutationEnvelope } from '../../../../../../shared/agent-session/agent-session-wire'
 import type {
@@ -17,6 +18,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   userConversationName?: string
+  claudeAccount?: ClaudeAccountBinding
 }): string {
   return computeAgentSessionPayloadFingerprint({
     method: 'agentSession.create',
@@ -30,7 +32,8 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       firstMessage: params.firstMessage,
       optionsMode: params.optionsMode,
       options: params.options,
-      userConversationName: params.userConversationName
+      userConversationName: params.userConversationName,
+      claudeAccount: params.claudeAccount
     }
   })
 }

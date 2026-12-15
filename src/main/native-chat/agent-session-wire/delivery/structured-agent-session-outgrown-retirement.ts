@@ -24,6 +24,14 @@ import {
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
+// Memory only: after a restart no agent runs on the old account, so a lost pick replaces nothing.
+const accountRepicks = new Set<string>()
+
+/** The chat's own Claude account changed: its sends replace an agent on the old account until none runs. */
+export function noteStructuredAgentSessionAccountRepick(sessionId: string): void {
+  accountRepicks.add(sessionId)
+}
+
 export function retainedStructuredAgentSessionWork(
   source: {
     deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
@@ -134,6 +142,14 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       ...childAccountReads(deps, sessionId),
+      ...(committed
+        ? {}
+        : {
+            accountRepick: {
+              pending: () => accountRepicks.has(sessionId),
+              settle: () => accountRepicks.delete(sessionId)
+            }
+          }),
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

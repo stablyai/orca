@@ -1,3 +1,4 @@
+import { projectAttributedAiVaultSessions } from '../../../../ai-vault/structured-sessions/project-attributed-ai-vault-sessions'
 import { prepareStructuredChatCliFork } from '../../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { writeAiVaultSessionHandoffSnapshot } from '../../../../ai-vault/session-handoff-snapshot'
 import { prepareAiVaultSessionHandoffPrompts } from '../../../../ai-vault/session-handoff-prompt'
@@ -29,7 +30,6 @@ import { describeAiVaultScanError } from '../../../../../shared/ai-vault/scannin
 import {
   assertLegacyAiVaultResumeAllowed,
   finalizeUnprojectedSearchResponse,
-  projectStructuredAiVaultSessions,
   searchWithStructuredOwners
 } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import {
@@ -142,7 +142,7 @@ export const AI_VAULT_METHODS = [
         throw new Error(describeAiVaultScanError(String(error)))
       }
       // Web clients have no parent retagging, so stamp sessions with the runtime host they addressed.
-      const projected = projectStructuredAiVaultSessions(
+      const projected = projectAttributedAiVaultSessions(
         result,
         (agent) => clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent),
         // Others keep a row per conversation: old Show more counts rows; plugin resume guards match by id.
