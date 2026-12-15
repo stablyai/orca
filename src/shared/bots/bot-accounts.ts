@@ -2,8 +2,8 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-/** The providers a bot can keep an account of its own for: those whose saved accounts each have a
- *  home of their own, so two can run at once. */
+/** The providers a bot can keep an account of its own for. Their saved accounts each have a home
+ *  of their own, so two can run at once. Devin's do too, but its chats are not wired to this yet. */
 export const BOT_ACCOUNT_PROVIDERS = ['claude', 'codex', 'opencode'] as const
 export type BotAccountProvider = (typeof BOT_ACCOUNT_PROVIDERS)[number]
 
