@@ -24,6 +24,7 @@ import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
 import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
+import { applyPausedAccountsToSections } from './use-usage-details-paused-accounts'
 import {
   USAGE_DETAILS_MIN_WIDTH,
   USAGE_DETAILS_MIN_WIDTH_WITH_RAIL,
@@ -104,7 +105,11 @@ export function UsageDetailsSubmenu({
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
   const wslHostDistro = owner?.wslHostDistro ?? null
-  const chartState = useUsageDetailsChartState(open, envId ?? LOCAL_USAGE_READINGS_HOST_ID)
+  const chartState = useUsageDetailsChartState(
+    open,
+    envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+    wslHostDistro === null
+  )
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
@@ -218,34 +223,44 @@ export function UsageDetailsSubmenu({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, lastUpdatedAt, isUpdating } = useMemo(
-    () =>
-      open
-        ? buildUsageDetailsSubmenuData({
-            providers,
-            ownerUsage,
-            codexInfo,
-            claudeInfo,
-            display,
-            hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
-            readings: chartState.readings,
-            now,
-            t
-          })
-        : { sections: [], lastUpdatedAt: null, isUpdating: false },
-    [
-      chartState.readings,
-      claudeInfo,
-      codexInfo,
-      display,
-      envId,
-      now,
-      open,
-      ownerUsage,
+  const { sections, lastUpdatedAt, isUpdating } = useMemo(() => {
+    if (!open) {
+      return { sections: [], lastUpdatedAt: null, isUpdating: false }
+    }
+    const built = buildUsageDetailsSubmenuData({
       providers,
+      ownerUsage,
+      codexInfo,
+      claudeInfo,
+      display,
+      hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+      readings: chartState.readings,
+      now,
       t
-    ]
-  )
+    })
+    return {
+      ...built,
+      sections: applyPausedAccountsToSections(built.sections, chartState.pausedAccounts, {
+        codex: wslHostDistro === null && codexInfo.target.runtime === 'host',
+        claude: wslHostDistro === null && claudeInfo.target.runtime === 'host',
+        antigravity:
+          wslHostDistro === null && ownerUsage.rateLimits.antigravityTarget?.runtime !== 'wsl'
+      })
+    }
+  }, [
+    chartState.pausedAccounts,
+    chartState.readings,
+    claudeInfo,
+    codexInfo,
+    display,
+    envId,
+    now,
+    open,
+    ownerUsage,
+    providers,
+    t,
+    wslHostDistro
+  ])
 
   const hasRail = sections.length > 1
   const submenuLayout = useUsageDetailsSubmenuLayout(
