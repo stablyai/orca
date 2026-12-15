@@ -25,22 +25,27 @@ export async function refreshLinearLoginsIfPresent(isActive: () => boolean): Pro
   if (!isActive() || !probes.some(Boolean)) {
     return
   }
-  const [{ refreshDueLinearLogins }, { defaultHostOAuthRefreshDeps }] = await Promise.all([
-    import('../linear/accounts/linear-login-refresh'),
-    import('../host-oauth/host-oauth-refresh')
-  ])
+  const [{ refreshDueLinearLogins }, { defaultHostOAuthRefreshDeps }, { mainSessionFetch }] =
+    await Promise.all([
+      import('../linear/accounts/linear-login-refresh'),
+      import('../host-oauth/host-oauth-refresh'),
+      import('../network/main-session-fetch')
+    ])
   if (!isActive()) {
     return
+  }
+  const guardBeforeSend = (): void => {
+    // Recheck right before network dispatch (including after async Electron proxy-readiness waits);
+    // requests already dispatched still complete and save their rotated refresh token.
+    if (!isActive()) {
+      throw new Error('linear login refresh cancelled')
+    }
   }
   await refreshDueLinearLogins({
     now: defaultHostOAuthRefreshDeps.now,
     request: (url, init) => {
-      // Recheck right before sending so stopping during async login reads never starts a rotating POST;
-      // requests already in flight still complete and save their rotated refresh token.
-      if (!isActive()) {
-        return Promise.reject(new Error('linear login refresh cancelled'))
-      }
-      return defaultHostOAuthRefreshDeps.request(url, init)
+      guardBeforeSend()
+      return mainSessionFetch(url, { ...init, beforeSend: guardBeforeSend })
     }
   })
 }

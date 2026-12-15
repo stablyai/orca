@@ -2,9 +2,65 @@ import type { TerminalCursorContext } from '../../../shared/terminal/input/termi
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { HeadlessTerminalRow } from '../emulation/headless-terminal-rows'
+import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
-export const SUSPENDED_TAIL_ROW_CACHE_LIMIT = 200
+// Cover a 200-line history read plus the live viewport so main-owned tail reads never wake suspended slots.
+export const SUSPENDED_TAIL_HISTORY_ROW_CACHE_LIMIT = 200
+// Pre-capture all publication byte-budget candidate depths as independent LZ4 blocks so mobile/tail reads never wake @xterm/headless or inflate full history.
+export const SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS = [0, 25, 100, 250, 500, 1000] as const
+
+export type CompressedSuspendedSnapshotBlock = {
+  readonly compressedJson: Uint8Array
+  readonly uncompressedByteLength: number
+}
+
+/** Rounds a tail depth up to the next cached checkpoint depth (up to 1000) so callers can trim locally without waking suspended slots. */
+export function nextCoveringSuspendedScrollbackDepth(requestedRows: number): number {
+  const normalized = Math.max(0, Math.floor(requestedRows))
+  for (const depth of SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS) {
+    if (depth >= normalized) {
+      return depth
+    }
+  }
+  return normalized
+}
+
+export function captureTrimmedSnapshotBlocks(
+  emulator: HeadlessEmulator,
+  scrollbackLines: number
+): {
+  depths: number[]
+  blocks?: Record<number, CompressedSuspendedSnapshotBlock>
+} {
+  const blocks: Record<number, CompressedSuspendedSnapshotBlock> = {}
+  const depths: number[] = []
+  for (const depth of SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS) {
+    if (scrollbackLines > depth) {
+      const raw = Buffer.from(
+        JSON.stringify(emulator.getSnapshot({ scrollbackRows: depth })),
+        'utf8'
+      )
+      blocks[depth] = {
+        compressedJson: lz4CompressBlock(raw),
+        uncompressedByteLength: raw.byteLength
+      }
+      depths.push(depth)
+    }
+  }
+  return depths.length > 0 ? { depths, blocks } : { depths }
+}
+
+export function decompressTrimmedSnapshotBlock(
+  block: CompressedSuspendedSnapshotBlock
+): TerminalSnapshot {
+  const raw = lz4DecompressBlock(block.compressedJson, block.uncompressedByteLength)
+  const snapshot: TerminalSnapshot = JSON.parse(
+    Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength).toString('utf8')
+  )
+  snapshot.lastTitle = snapshot.lastTitle ?? undefined
+  return snapshot
+}
 
 export type SuspendedTerminalVisibleRange = {
   readonly start: number
@@ -96,7 +152,9 @@ export function captureSuspendedTerminalPreview(
       tailRowCount: visibleRows.length
     }
   }
-  const tailRows = emulator.getBufferTailRows(SUSPENDED_TAIL_ROW_CACHE_LIMIT)
+  const tailRows = emulator.getBufferTailRows(
+    SUSPENDED_TAIL_HISTORY_ROW_CACHE_LIMIT + visibleRows.length
+  )
   const rawTail = Buffer.from(JSON.stringify(tailRows), 'utf8')
   const compressedTailRows = lz4CompressBlock(rawTail)
   return {

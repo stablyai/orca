@@ -20,6 +20,7 @@ import {
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { nextCoveringSuspendedScrollbackDepth } from '../../../daemon/sessions/suspended-emulator-checkpoint'
 import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
@@ -249,7 +250,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       ptyId,
       snapshotOptions.visibleScreenOnly
         ? { scrollbackRows: 0, visibleProjection: true }
-        : { scrollbackRows: lineLimit },
+        : { scrollbackRows: nextCoveringSuspendedScrollbackDepth(lineLimit) },
       snapshotOptions
     )
     if (!snapshot) {

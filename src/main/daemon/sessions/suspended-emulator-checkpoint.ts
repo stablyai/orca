@@ -8,14 +8,23 @@ import type {
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 import {
   captureSuspendedTerminalPreview,
+  captureTrimmedSnapshotBlocks,
+  decompressTrimmedSnapshotBlock,
+  nextCoveringSuspendedScrollbackDepth,
+  SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS,
+  type CompressedSuspendedSnapshotBlock,
   type SuspendedTerminalPreview
 } from './suspended-emulator-preview'
+
+export {
+  nextCoveringSuspendedScrollbackDepth,
+  SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS,
+  type CompressedSuspendedSnapshotBlock
+}
 
 export const DEFAULT_DAEMON_IDLE_SUSPEND_MS = 60_000
 export const EXITED_SESSION_IDLE_SUSPEND_MS = 5_000
 export const MAX_IDLE_SUSPEND_MS = 2_147_483_647
-// Pre-capture all publication byte-budget candidate depths so mobile retries never wake @xterm/headless.
-const SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS = [0, 25, 100, 250, 500, 1000] as const
 
 export type EmulatorRecreateOptions = Pick<
   HeadlessEmulatorOptions,
@@ -37,7 +46,6 @@ export type BaseVisibleProjectionSnapshot = Omit<
 
 type CompressedCheckpointPayload = {
   snapshot: TerminalSnapshot
-  trimmedSnapshots?: Partial<Record<number, TerminalSnapshot>>
   extraState?: HeadlessEmulatorExtraSuspendState
 }
 
@@ -47,6 +55,7 @@ export type SuspendedEmulatorCheckpoint = {
   readonly visibleProjection: BaseVisibleProjectionSnapshot
   readonly preview?: SuspendedTerminalPreview
   readonly trimmedScrollbackDepths?: readonly number[]
+  readonly trimmedSnapshotBlocks?: Readonly<Record<number, CompressedSuspendedSnapshotBlock>>
   readonly cols: number
   readonly rows: number
   readonly cwd: string | null
@@ -114,17 +123,9 @@ export function captureSuspendedEmulatorCheckpoint(
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   }
-  const trimmedSnapshots: Partial<Record<number, TerminalSnapshot>> = {}
-  const trimmedScrollbackDepths: number[] = []
-  for (const depth of SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS) {
-    if (snapshot.scrollbackLines > depth) {
-      trimmedSnapshots[depth] = emulator.getSnapshot({ scrollbackRows: depth })
-      trimmedScrollbackDepths.push(depth)
-    }
-  }
+  const trimmed = captureTrimmedSnapshotBlocks(emulator, snapshot.scrollbackLines)
   const payload: CompressedCheckpointPayload = {
     snapshot,
-    ...(trimmedScrollbackDepths.length > 0 ? { trimmedSnapshots } : {}),
     extraState: emulator.captureExtraSuspendState()
   }
   const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
@@ -134,7 +135,8 @@ export function captureSuspendedEmulatorCheckpoint(
     uncompressedByteLength: rawBytes.byteLength,
     visibleProjection,
     preview: captureSuspendedTerminalPreview(emulator),
-    trimmedScrollbackDepths,
+    trimmedScrollbackDepths: trimmed.depths,
+    ...(trimmed.blocks ? { trimmedSnapshotBlocks: trimmed.blocks } : {}),
     cols: snapshot.cols,
     rows: snapshot.rows,
     cwd: snapshot.cwd,
@@ -172,21 +174,8 @@ export function readSuspendedSnapshot(
   scrollbackRows?: number
 ): TerminalSnapshot | null {
   if (scrollbackRows !== undefined && scrollbackRows < checkpoint.scrollbackLines) {
-    // Fast-reject when the depth index is present and omits scrollbackRows; inspect payload if omitted (handover).
-    if (
-      checkpoint.trimmedScrollbackDepths !== undefined &&
-      !checkpoint.trimmedScrollbackDepths.includes(scrollbackRows)
-    ) {
-      return null
-    }
-    return tryRead(() => {
-      const trimmed = decompressCheckpointPayload(checkpoint).trimmedSnapshots?.[scrollbackRows]
-      if (!trimmed) {
-        return null
-      }
-      trimmed.lastTitle = trimmed.lastTitle ?? undefined
-      return trimmed
-    })
+    const block = checkpoint.trimmedSnapshotBlocks?.[scrollbackRows]
+    return block ? tryRead(() => decompressTrimmedSnapshotBlock(block)) : null
   }
   return tryDecompressSuspendedSnapshot(checkpoint)
 }

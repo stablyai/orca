@@ -6,6 +6,7 @@ import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-b
 import { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
 import type { clearRemovedPluginSettings } from '../../plugins/installation/plugin-removal-settings'
 import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
+import type { markPendingPluginFrameClear } from '../../plugins/panels/guest-isolation/plugin-frame-storage-cleanup'
 import type { PluginService } from '../../plugins/plugin-service'
 
 /** Defers loading bundled-plugin retirement helpers while keeping startup bootstrap in the plugin-startup chunk. */
@@ -18,15 +19,25 @@ export function createLazyBundledPluginBootstrapRequester(
   type RetirementHelpers = {
     clearRemovedPluginSettings: typeof clearRemovedPluginSettings
     clearPluginFrameStorage: typeof clearPluginFrameStorage
+    markPendingPluginFrameClear: typeof markPendingPluginFrameClear
   }
   let retirementHelpers: RetirementHelpers | null = null
   const loadRetirementHelpers = async (): Promise<RetirementHelpers> => {
     if (!retirementHelpers) {
-      const [{ clearRemovedPluginSettings }, { clearPluginFrameStorage }] = await Promise.all([
+      const [
+        { clearRemovedPluginSettings },
+        { clearPluginFrameStorage },
+        { markPendingPluginFrameClear }
+      ] = await Promise.all([
         import('../../plugins/installation/plugin-removal-settings'),
-        import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
+        import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'),
+        import('../../plugins/panels/guest-isolation/plugin-frame-storage-cleanup')
       ])
-      retirementHelpers = { clearRemovedPluginSettings, clearPluginFrameStorage }
+      retirementHelpers = {
+        clearRemovedPluginSettings,
+        clearPluginFrameStorage,
+        markPendingPluginFrameClear
+      }
     }
     return retirementHelpers
   }
@@ -39,9 +50,10 @@ export function createLazyBundledPluginBootstrapRequester(
       hostVersion: pluginHostVersion(app.getVersion()),
       isEnabled: () => store.getSettings().pluginSystemEnabled === true,
       blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
-      // Load both retirement helpers before removal starts so afterRetire cannot fail after lock deletion.
+      // Load both retirement helpers and persist pending-clear marker before removal starts.
       beforeRetire: async (pluginKey) => {
         const helpers = await loadRetirementHelpers()
+        await helpers.markPendingPluginFrameClear(app.getPath('userData'), pluginKey)
         helpers.clearRemovedPluginSettings(store, pluginKey)
       },
       afterRetire: async (pluginKey) => {
