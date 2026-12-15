@@ -103,14 +103,17 @@ export async function detectWslCommandsOnPath(
     if (queries.size === 0) {
       return new Set(pairs.keys())
     }
-    const batch = await runWslBatchedShimQueries(
-      (payload, timeoutMs) => runWsl(payload, timeoutMs, cwd),
-      queries,
-      shims.NO_SHIM_AUTO_INSTALL_ENV
-    )
+    // Spawn the batch only when a shim check misses its cache; one call answers every query.
+    let batch: ReturnType<typeof runWslBatchedShimQueries> | undefined
     const empty = { code: 1, stdout: '', stderr: '', timedOut: false }
-    const runner: ShimProbeRunner = async (s) =>
-      batch.get(`${s.program}\0${s.args.join('\0')}`) ?? empty
+    const runner: ShimProbeRunner = async (s) => {
+      batch ??= runWslBatchedShimQueries(
+        (payload, timeoutMs) => runWsl(payload, timeoutMs, cwd),
+        queries,
+        shims.NO_SHIM_AUTO_INSTALL_ENV
+      )
+      return (await batch).get(`${s.program}\0${s.args.join('\0')}`) ?? empty
+    }
     const hostKey = `wsl:${wslTarget.distro ?? ''}`
     const opts = {
       platform: 'linux' as const,
