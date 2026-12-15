@@ -163,5 +163,5 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect((await fs.readFile(path.join(taskRootPath, 'api', '.env'), 'utf8')).trim()).toBe(
       'secret'
     )
-  }, 30_000)
+  })
 })

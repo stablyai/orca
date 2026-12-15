@@ -232,7 +232,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     await assertCompanionMembersCleanForRemoval(args)
     await cleanupCompanionMembersForWorktree(args)
     await expect(fs.lstat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' })
-  }, 60_000)
+  })
 
   it('preserves a companion branch pushed to its own upstream when not merged into base', async () => {
     const parentRoot = await createTempDir('orca-plain-parent-upstream-')
