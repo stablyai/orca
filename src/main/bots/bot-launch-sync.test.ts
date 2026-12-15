@@ -8,6 +8,7 @@ import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import type { RpcContext } from '../runtime/rpc/core'
+import { BotGroupStore } from './bot-group-store'
 import { makeTestBot } from './bot.test-fixture'
 import { botLaunchOptionsMatch } from './bot-start-options'
 import {
@@ -108,7 +109,25 @@ describe('bot launch settings apply on the next turn', () => {
       await cur.settleAccepted(t2.clientMessageId, 't-2')
       await seed('other-ws', sonnet, 'folder:unrelated')
       await seed('other-provider', { model: 'gpt-5.4' }, undefined, true)
-      await seed('bot-group-member-room1-bot1', sonnet)
+      const member = { botId: saved.id, sessionId: 'bot-group-member-room' }
+      const threadMember = { botId: saved.id, sessionId: 'bot-group-member-thread' }
+      const retired = 'bot-group-member-retired'
+      for (const id of [member.sessionId, threadMember.sessionId, retired]) {
+        await seed(id, sonnet)
+      }
+      new BotGroupStore(db).put({
+        id: 'room',
+        name: 'Review',
+        hostId: 'local',
+        revision: 1,
+        folder: 'review',
+        folderWorkspaceId: 'room-home',
+        createdAt: 1,
+        replyMode: { kind: 'all' },
+        members: [member],
+        threads: [{ id: 'thread', createdAt: 2, members: [threadMember] }],
+        formerSessionIds: [retired]
+      })
       await seed(workerId, { model: 'claude-haiku-4-5' })
       for (const id of ['at-rest-1', 'at-rest-2']) {
         await seed(id, sonnet)
@@ -136,7 +155,8 @@ describe('bot launch settings apply on the next turn', () => {
       expect([listSpy.mock.calls.length, batchSpy.mock.calls.length]).toEqual([0, 1])
       expect(rec('home-chat')).toEqual({ ...next, interactionMode: 'plan' })
       expect([rec('at-rest-1'), rec('at-rest-2')]).toEqual([next, next])
-      expect([rec('other-ws'), rec('bot-group-member-room1-bot1')]).toEqual([sonnet, sonnet])
+      expect([rec(member.sessionId), rec(threadMember.sessionId)]).toEqual([next, next])
+      expect([rec('other-ws'), rec(retired)]).toEqual([sonnet, sonnet])
       expect(rec('other-provider')).toEqual({ model: 'gpt-5.4' })
       expect(rec(workerId)).toEqual({ model: 'claude-haiku-4-5' })
       await eventually(() => expect(seen).toContain('claude-opus-4-6:high'))

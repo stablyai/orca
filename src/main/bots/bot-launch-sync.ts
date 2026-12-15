@@ -1,11 +1,12 @@
 // Propagate updated bot launch settings to the bot's existing home-workspace chats.
 import type { Bot } from '../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
+import { runtimeBotGroups } from './bot-group-runtime'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
@@ -67,17 +68,21 @@ export function syncBotLaunchOptions(
       const { store } = host.deps
       const candidates: { sessionId: string; root: string }[] = []
       const nonHomeRootSet = new Set<string>()
+      const groupSessions = new Set<string>()
       const homeWs = folderWorkspaceKey(bot.folderWorkspaceId)
       for (const sessionId of store.conversationIdsKeyedBy(workspaceConversationKeys, homeWs)) {
-        if (
-          isBotGroupMemberSession(sessionId) ||
-          store.deletedChats.hasSession(sessionId) ||
-          store.isSessionUnreadable(sessionId)
-        ) {
+        if (store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)) {
           continue
         }
         const record = store.getRecord(sessionId)
-        const root = record?.provider === bot.agent ? rootOf(sessionId) : null
+        if (record?.provider !== bot.agent) {
+          continue
+        }
+        if (isBotGroupMemberSession(sessionId)) {
+          groupSessions.add(sessionId)
+          continue
+        }
+        const root = rootOf(sessionId)
         if (!root || isBotGroupMemberSession(root)) {
           continue
         }
@@ -93,6 +98,16 @@ export function syncBotLaunchOptions(
       const targetIds = candidates
         .filter((c) => homeRoots.has(c.root) || !excluded?.has(c.root))
         .map((c) => c.sessionId)
+      // Departed members keep their sessions for history only.
+      if (groupSessions.size > 0) {
+        for (const group of runtimeBotGroups(runtime).store.list()) {
+          for (const member of botGroupRoomMembers(group).flat()) {
+            if (member.botId === bot.id && groupSessions.has(member.sessionId)) {
+              targetIds.push(member.sessionId)
+            }
+          }
+        }
+      }
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
         options,

@@ -165,6 +165,41 @@ function trackDispatchedProviders(rig: QueuedMessageTestRig): string[] {
   return dispatchedProviders
 }
 
+it('switches a group member on its next post without changing the owner Home', async () => {
+  const env = await createBotHarness(
+    makeTestBot({ agent: 'claude', chatSessionId: 'owner-home', chatAgent: 'claude' })
+  )
+  const sessionId = 'bot-group-member-reviewer'
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    sessionId,
+    attach: { options: { model: 'claude-sonnet-4-6' } },
+    restartable: true,
+    location: botLocation(env.bot().folderWorkspaceId),
+    hostDeps: {
+      resolveSwitchAccountHome: async () => codexHome,
+      onProviderSwitched: env.wiring.onProviderSwitched,
+      resolveDefaultTargetSelection: env.wiring.resolveDefaultTargetSelection
+    }
+  })
+  try {
+    const providers = trackDispatchedProviders(rig)
+    const acquire = vi.spyOn(rig.host.deps.adapter, 'acquire')
+    await env.bots.update(env.bot().id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
+    const post = await rig.send('@Reviewer check this', 'queue-if-active', {
+      internal: true,
+      personsMessage: true
+    }).result
+    expect(post.ok).toBe(true)
+    await eventually(() => expect(providers).toHaveLength(1))
+    expect(providers).toEqual(['codex'])
+    expect(acquire.mock.calls[0]?.[0].options?.model).toBe('gpt-5.4')
+    expect(env.bot()).toMatchObject({ chatSessionId: 'owner-home', chatAgent: 'claude' })
+  } finally {
+    await rig.dispose()
+  }
+})
+
 describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => {
   it('follows saved default on callback-first worker_done and ORCA:ITEMS mail with zero old-provider turns', async () => {
     const initial = makeTestBot({

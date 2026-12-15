@@ -8,6 +8,7 @@ import {
 import type { AgentSessionRefusalDetailsByCode } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import { terminalOwnerRefusalMessage } from '../../../../shared/agent-session/lifecycle/leases/agent-session-legacy-handoff-lease'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import { hostCanStartRecord } from '../providers/structured-agent-session-provider-support'
 import {
@@ -74,9 +75,10 @@ export async function structuredAgentSessionStartParams(
             'The session lease is not one this host may resume.'
           )
   }
-  const startupOptions = startedFor
-    ? (await context.sessions.get(sessionId)?.journal.reads.submission(startedFor))?.options
+  const submission = startedFor
+    ? await context.sessions.get(sessionId)?.journal.reads.submission(startedFor)
     : undefined
+  const startupOptions = submission && effectiveHandoverExecutionOptions(record, submission)
   return { ok: true, params, ...(startupOptions ? { startupOptions } : {}) }
 }
 
