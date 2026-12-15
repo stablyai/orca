@@ -110,7 +110,11 @@ export function useMobileSessionContentCreateActions(
     }
   }
 
-  async function handleCreateBrowser(rawUrl = 'about:blank', profileId?: string): Promise<boolean> {
+  async function handleCreateBrowser(
+    rawUrl = 'about:blank',
+    profileId?: string,
+    onCreated?: (browserPageId: string) => void
+  ): Promise<boolean> {
     if (!client || creatingBrowser) {
       return false
     }
@@ -176,6 +180,7 @@ export function useMobileSessionContentCreateActions(
       // Poll briefly for async host registration before focusing the new browser tab.
       if (created.browserPageId) {
         const createdPageId = created.browserPageId
+        onCreated?.(createdPageId)
         // A blank tab has nothing to show yet, so its address field takes the first tap's place.
         if (isBlankBrowserUrl(url)) {
           markNewBrowserTabForAddressFocus(createdPageId)
