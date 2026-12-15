@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type {
   PublishedPane,
@@ -64,7 +67,11 @@ const { openWorkspaceLayoutFrameSync } = await import('./workspace-layout-frame-
 function makeLayout(
   key: string,
   panes: PublishedPane[],
-  options?: { root?: TerminalPaneLayoutNode; executionHostId?: string; color?: string | null }
+  options?: {
+    root?: TerminalPaneLayoutNode
+    executionHostId?: ExecutionHostId
+    color?: string | null
+  }
 ): PublishedWorkspaceLayout {
   return {
     worktreeId: key,
@@ -75,8 +82,7 @@ function makeLayout(
         id: TAB_ID,
         kind: 'terminal',
         entityId: TAB_ID,
-        executionHostId: (options?.executionHostId ??
-          LOCAL_EXECUTION_HOST_ID) as typeof LOCAL_EXECUTION_HOST_ID,
+        executionHostId: options?.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
         createdAt: 1_700_000_000_000,
         customTitle: null,
         color: options?.color ?? null,

@@ -16,16 +16,18 @@ import {
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
-import { frameRetiredLocalRowBindingsPatch } from './frame-retired-local-row-bindings'
+import {
+  frameRetiredLocalRowBindingsPatch,
+  frameRowLiveBindingsPatch
+} from './frame-row-live-bindings'
 import type { FrameTitleChanges } from './frame-title-changes'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
-  frameRowLiveBindingsPatch,
   type LocalRetirements,
   type LocalWorkspace,
   noteLocalRecord,
   createLocalPaneObservations
-} from './frame-row-live-bindings'
+} from './frame-local-pane-observations'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
