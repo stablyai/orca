@@ -304,7 +304,8 @@ export async function sendMobileResizeRestream(
     oscLinks: serialized.oscLinks,
     truncated: false,
     truncatedByByteBudget: serialized.truncatedByByteBudget,
-    data: serialized.data
+    // The phone resets its parser on a snapshot; the escape cut at its seq is finished by the next chunk.
+    data: serialized.data + (serialized.pendingEscapeTailAnsi ?? '')
   })
   return true
 }
