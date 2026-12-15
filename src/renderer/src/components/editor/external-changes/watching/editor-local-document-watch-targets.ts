@@ -1,3 +1,4 @@
+import { eligibleWatchWorkspaceIds } from './editor-external-watch-scope'
 import {
   isCaseInsensitiveRuntimeRoot,
   isPathInsideOrEqual,
@@ -28,13 +29,34 @@ import { hasIgnoredRecursiveWatchComponent } from './editor-external-watch-symli
 import {
   getEditorExternalWatchTargetKey,
   getOpenFileWatchConsumer,
+  type EditorExternalWatchTarget
+} from './editor-external-watch-targets'
+import {
   resolveEditorExternalWatchTargetRows,
-  type EditorExternalWatchTarget,
-  type EditorExternalWatchTargetRows,
-  type EditorExternalWatchTargetState
+  type EditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
+import {
+  selectWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 
-export type LocalDocumentWatchCandidate = {
+export const documentWatchFields = [
+  'openFiles',
+  'worktreesByRepo',
+  'repos',
+  'folderWorkspaces',
+  'projectGroups',
+  'activeWorktreeId',
+  'lastVisitedAtByWorktreeId',
+  'groupsByWorktree',
+  'unifiedTabsByWorktree',
+  'settings',
+  'floatingWorkspacePanelOpen',
+  'floatingWorkspaceEnabledForWindow'
+] as const
+type DocumentState = Pick<AppState, (typeof documentWatchFields)[number]>
+
+type LocalDocumentWatchCandidate = {
   fileId: string
   worktreeId: string
   floating: boolean
@@ -64,9 +86,7 @@ function localOwnerRoot(rows: EditorExternalWatchTargetRows | null): string | nu
 }
 
 /** Stage 1 (independent of group/tab visibility): filter local document candidates with per-pass owner-row memoization. */
-export function collectLocalDocumentWatchCandidates(
-  state: EditorExternalWatchTargetState
-): LocalDocumentWatchCandidate[] {
+function collectLocalDocumentWatchCandidates(state: DocumentState): LocalDocumentWatchCandidate[] {
   const candidates: LocalDocumentWatchCandidate[] = []
   const ownerRoots = new Map<string, string | null>()
   for (const file of state.openFiles) {
@@ -133,83 +153,80 @@ export function collectLocalDocumentWatchCandidates(
   return candidates
 }
 
-export type DocumentVisibilityCacheInput = {
-  floatingVisible: boolean
-  buckets: readonly unknown[]
-}
+let inputs: readonly unknown[] = []
+let candidates: LocalDocumentWatchCandidate[] = []
+let eligible: ReadonlySet<string> = new Set()
+let visible = new Map<string, EditorExternalWatchTarget>()
+let owners: string[] = []
+let visibility: readonly unknown[] = []
+const sameInputs = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i])
 
-export function readDocumentVisibilityInputs(
-  state: EditorExternalWatchTargetState,
-  candidateWorktreeIds: readonly string[]
-): DocumentVisibilityCacheInput {
-  const floatingVisible = selectFloatingWorkspacePanelVisible({
-    settings: state.settings,
-    floatingWorkspacePanelOpen: state.floatingWorkspacePanelOpen === true,
-    floatingWorkspaceEnabledForWindow: state.floatingWorkspaceEnabledForWindow
-  })
-  const buckets: unknown[] = [floatingVisible]
-  for (const wtId of candidateWorktreeIds) {
-    buckets.push(state.groupsByWorktree?.[wtId], state.unifiedTabsByWorktree?.[wtId])
+export function selectVisibleDocumentWatches(
+  state: DocumentState,
+  sectionTargets: readonly EditorExternalWatchTarget[]
+) {
+  const nextInputs = [
+    state.openFiles,
+    selectWorktreesByRepo(state),
+    state.repos,
+    selectFolderWorkspaces(state),
+    state.projectGroups,
+    state.activeWorktreeId,
+    state.lastVisitedAtByWorktreeId,
+    sectionTargets
+  ]
+  if (!sameInputs(inputs, nextInputs)) {
+    inputs = nextInputs
+    candidates = collectLocalDocumentWatchCandidates(state)
+    if (candidates.length) {
+      eligible = eligibleWatchWorkspaceIds(state, sectionTargets)
+    }
+    owners = [...new Set(candidates.map((candidate) => candidate.worktreeId))]
+    visibility = []
   }
-  return { floatingVisible, buckets }
-}
-
-/** Stage 2: resolve displayed group tabs only for eligible candidate worktrees in O(groups + tabs). */
-export function applyLocalDocumentWatchVisibility(
-  state: EditorExternalWatchTargetState,
-  candidates: readonly LocalDocumentWatchCandidate[],
-  watchEligibleIds: ReadonlySet<string>,
-  floatingVisible: boolean,
-  targetsByKey: Map<string, EditorExternalWatchTarget>,
-  unwatchedKeys: Set<string>
-): void {
-  const displayed = new Map<string, ReadonlySet<string>>()
-  const hidden = new Set<string>()
-  const isDisplayed = (wtId: string, fileId: string): boolean => {
-    let ids = displayed.get(wtId)
+  if (!candidates.length) {
+    if (visible.size) {
+      visible = new Map()
+    }
+    return visible
+  }
+  const floatingVisible = selectFloatingWorkspacePanelVisible(state)
+  const nextVisibility: unknown[] = [floatingVisible]
+  for (const id of owners) {
+    nextVisibility.push(state.groupsByWorktree[id], state.unifiedTabsByWorktree[id])
+  }
+  if (sameInputs(visibility, nextVisibility)) {
+    return visible
+  }
+  visibility = nextVisibility
+  const displayed = new Map<string, Set<string>>()
+  const next = new Map<string, EditorExternalWatchTarget>()
+  for (const { worktreeId, fileId, floating, key, target } of candidates) {
+    if (!(floating ? floatingVisible : eligible.has(worktreeId))) {
+      continue
+    }
+    let ids = displayed.get(worktreeId)
     if (!ids) {
-      const tabs = state.unifiedTabsByWorktree?.[wtId]
-      const groups = state.groupsByWorktree?.[wtId]
-      const nextIds = new Set<string>()
-      if (tabs?.length && groups?.length) {
-        const tabsById = new Map<string, (typeof tabs)[number]>()
-        for (const tab of tabs) {
-          tabsById.set(tab.id, tab)
-        }
-        for (const group of groups) {
-          if (!group.activeTabId) {
-            continue
-          }
-          const tab = tabsById.get(group.activeTabId)
-          if (tab && tab.groupId === group.id) {
-            nextIds.add(tab.entityId)
-          }
+      ids = new Set()
+      const active = new Map(
+        state.groupsByWorktree[worktreeId]?.map((group) => [group.id, group.activeTabId])
+      )
+      for (const tab of state.unifiedTabsByWorktree[worktreeId] ?? []) {
+        if (active.get(tab.groupId) === tab.id) {
+          ids.add(tab.entityId)
         }
       }
-      ids = nextIds
-      displayed.set(wtId, ids)
+      displayed.set(worktreeId, ids)
     }
-    return ids.has(fileId)
-  }
-  for (const candidate of candidates) {
-    if (
-      (candidate.floating ? floatingVisible : watchEligibleIds.has(candidate.worktreeId)) &&
-      isDisplayed(candidate.worktreeId, candidate.fileId)
-    ) {
-      const prev = targetsByKey.get(candidate.key)
-      targetsByKey.set(
-        candidate.key,
-        prev?.access && !candidate.target.access ? prev : candidate.target
-      )
-    } else {
-      hidden.add(candidate.key)
+    if (ids.has(fileId)) {
+      next.set(key, target)
     }
   }
-  for (const key of hidden) {
-    if (!targetsByKey.has(key)) {
-      unwatchedKeys.add(key)
-    }
+  if (next.size !== visible.size || [...next.keys()].some((key) => !visible.has(key))) {
+    visible = next
   }
+  return visible
 }
 
 export const formatLocalAccessScopeKey = (a: LocalFileAccess | undefined): string =>

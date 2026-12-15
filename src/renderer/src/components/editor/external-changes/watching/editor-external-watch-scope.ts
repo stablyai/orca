@@ -1,3 +1,13 @@
+import type {
+  EditorExternalWatchTarget,
+  EditorExternalWatchTargetState
+} from './editor-external-watch-targets'
+import {
+  selectWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 
@@ -64,4 +74,26 @@ export function selectWatchEligibleWorkspaceIds(args: {
     ids.add(id)
   }
   return ids
+}
+
+export function eligibleWatchWorkspaceIds(
+  state: Pick<
+    EditorExternalWatchTargetState,
+    | 'activeWorktreeId'
+    | 'lastVisitedAtByWorktreeId'
+    | 'openFiles'
+    | 'worktreesByRepo'
+    | 'folderWorkspaces'
+  >,
+  sectionTargets: readonly EditorExternalWatchTarget[]
+) {
+  return selectWatchEligibleWorkspaceIds({
+    activeWorktreeId: state.activeWorktreeId,
+    sourceControlWorkspaceIds: sectionTargets.map((target) => target.worktreeId),
+    lastVisitedAtByWorktreeId: state.lastVisitedAtByWorktreeId,
+    openFiles: state.openFiles,
+    exists: (id) =>
+      getIndexedWorktreesById(selectWorktreesByRepo(state), id).length > 0 ||
+      selectFolderWorkspaces(state).some((workspace) => folderWorkspaceKey(workspace.id) === id)
+  })
 }

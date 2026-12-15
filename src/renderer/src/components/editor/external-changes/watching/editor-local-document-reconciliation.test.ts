@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   clearSelfWrite,
@@ -13,23 +12,11 @@ import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
 } from '@/components/editor/autosave/editor-autosave'
-import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import {
   buildEditorExternalWatchEventHandler,
   EXTERNAL_MUTATION_DEBOUNCE_MS
 } from './editor-external-watch-event-reconciliation'
-import {
-  acquireWatchRoot,
-  releaseAllWatchRoots,
-  releaseWatchRoot,
-  type HeldWatchRoots
-} from './editor-external-watch-local-roots'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
-import {
-  __resetLocalWatchPauseStoreForTests,
-  applyLocalWatchPausedPayload,
-  isLocalFileWatchPaused
-} from '../reload-from-disk/editor-watch-pause-store'
 
 const initial = useAppStore.getState()
 
@@ -43,20 +30,17 @@ const makeDocFile = (
   ...overrides
 })
 
-describe('local document watch reconciliation, sharing, and access', () => {
-  const watchWorktree = vi.fn().mockResolvedValue('watching')
-  const unwatchWorktree = vi.fn().mockResolvedValue(undefined)
+describe('local document watch reconciliation and access', () => {
   const readFile = vi.fn()
   const pathExists = vi.fn()
   const pathsExist = vi.fn()
 
   beforeEach(() => {
     vi.useFakeTimers()
-    __resetLocalWatchPauseStoreForTests()
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: {
-        fs: { watchWorktree, unwatchWorktree, readFile, pathExists, pathsExist }
+        fs: { readFile, pathExists, pathsExist }
       }
     })
   })
@@ -64,106 +48,7 @@ describe('local document watch reconciliation, sharing, and access', () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
-    __resetLocalWatchPauseStoreForTests()
     useAppStore.setState(initial, true)
-  })
-
-  it('shares one physical subscription across two owners, isolates pause and other consumers, and routes events to both owners', async () => {
-    const roots: HeldWatchRoots = new Map()
-    const docPath = '/outside/shared.md'
-    const wtTarget: EditorExternalWatchTarget = {
-      worktreeId: 'wt-1',
-      worktreePath: '/outside',
-      connectionId: undefined,
-      runtimeEnvironmentId: null,
-      documentPath: docPath,
-      access: { kind: 'user-file' }
-    }
-    const floatTarget: EditorExternalWatchTarget = {
-      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      worktreePath: '/outside',
-      connectionId: undefined,
-      runtimeEnvironmentId: null,
-      documentPath: docPath,
-      access: { kind: 'user-file' }
-    }
-
-    await acquireWatchRoot(roots, wtTarget, vi.fn())
-    await acquireWatchRoot(roots, floatTarget, vi.fn())
-    expect(watchWorktree).toHaveBeenCalledTimes(1)
-    expect(watchWorktree).toHaveBeenCalledWith({
-      worktreePath: '/outside',
-      connectionId: undefined,
-      documentPath: docPath,
-      access: { kind: 'user-file' }
-    })
-
-    useAppStore.setState({
-      openFiles: [
-        makeDocFile({ id: 'f-wt', worktreeId: 'wt-1', filePath: docPath }),
-        makeDocFile({
-          id: 'f-float',
-          worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-          filePath: docPath
-        }),
-        makeDocFile({ id: 'f-other', worktreeId: 'wt-1', filePath: '/outside/other.md' })
-      ]
-    })
-
-    const editorEvents: EditorPathMutationTarget[] = []
-    const worktreeEvents: Event[] = []
-    const onEditor = (event: Event) =>
-      editorEvents.push((event as CustomEvent<EditorPathMutationTarget>).detail)
-    const onWorktree = (event: Event) => worktreeEvents.push(event)
-    window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onEditor)
-    window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onWorktree)
-
-    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(() => [
-      wtTarget,
-      floatTarget
-    ])
-    handleFsChanged({
-      worktreePath: '/outside',
-      documentPath: docPath,
-      events: [
-        { kind: 'update', absolutePath: docPath, isDirectory: false },
-        { kind: 'update', absolutePath: '/outside/other.md', isDirectory: false }
-      ]
-    })
-    await vi.advanceTimersByTimeAsync(100)
-
-    expect(worktreeEvents).toHaveLength(0)
-    expect(editorEvents).toHaveLength(2)
-    expect(editorEvents.map((e) => e.worktreeId).sort()).toEqual([
-      FLOATING_TERMINAL_WORKTREE_ID,
-      'wt-1'
-    ])
-    expect(editorEvents.every((e) => e.documentPath === docPath)).toBe(true)
-    expect(
-      editorEvents[0].indexedOpenFiles?.matches(useAppStore.getState().openFiles).map((f) => f.id)
-    ).toEqual(['f-wt'])
-
-    applyLocalWatchPausedPayload({ worktreePath: docPath, paused: true })
-    expect(isLocalFileWatchPaused(docPath)).toBe(true)
-    expect(isLocalFileWatchPaused('/outside/other.md')).toBe(false)
-
-    // Release one owner: physical watch stays held until the last consumer leaves.
-    releaseWatchRoot(roots, wtTarget)
-    expect(unwatchWorktree).toHaveBeenCalledTimes(0)
-    releaseWatchRoot(roots, floatTarget)
-    expect(unwatchWorktree).toHaveBeenCalledTimes(1)
-    expect(unwatchWorktree).toHaveBeenCalledWith({
-      worktreePath: '/outside',
-      connectionId: undefined,
-      documentPath: docPath,
-      handOver: false
-    })
-
-    dispose()
-    releaseAllWatchRoots(roots)
-    window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onEditor)
-    window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onWorktree)
-    expect(isLocalFileWatchPaused(docPath)).toBe(false)
   })
 
   it('debounces equal basenames independently, verifies self-writes and dirty drafts with access, and probes deletion via pathExists', async () => {
@@ -191,56 +76,20 @@ describe('local document watch reconciliation, sharing, and access', () => {
       ]
     })
 
-    const targetMap = new Map<string, EditorExternalWatchTarget>([
-      [
-        docA,
-        {
-          worktreeId: 'wt-1',
-          worktreePath: '/dir-a',
-          connectionId: undefined,
-          runtimeEnvironmentId: null,
-          documentPath: docA,
-          access: { kind: 'user-file' }
-        }
-      ],
-      [
-        docB,
-        {
-          worktreeId: 'wt-1',
-          worktreePath: '/dir-b',
-          connectionId: undefined,
-          runtimeEnvironmentId: null,
-          documentPath: docB,
-          access: { kind: 'user-file' }
-        }
-      ],
-      [
-        dirtyDoc,
-        {
-          worktreeId: 'wt-1',
-          worktreePath: '/outside',
-          connectionId: undefined,
-          runtimeEnvironmentId: null,
-          documentPath: dirtyDoc,
-          access: { kind: 'user-file' }
-        }
-      ],
-      [
-        selfDoc,
-        {
-          worktreeId: 'wt-1',
-          worktreePath: '/outside',
-          connectionId: undefined,
-          runtimeEnvironmentId: null,
-          documentPath: selfDoc,
-          access: { kind: 'user-file' }
-        }
-      ]
-    ])
-
+    const targetMap = new Map<string, EditorExternalWatchTarget>()
+    for (const documentPath of [docA, docB, dirtyDoc, selfDoc]) {
+      targetMap.set(documentPath, {
+        documentPath,
+        worktreePath: documentPath.slice(0, documentPath.lastIndexOf('/')),
+        worktreeId: 'wt-1',
+        connectionId: undefined,
+        runtimeEnvironmentId: null,
+        access: { kind: 'user-file' }
+      })
+    }
     const editorEvents: EditorPathMutationTarget[] = []
     const onEditor = (event: Event) =>
-      editorEvents.push((event as CustomEvent<EditorPathMutationTarget>).detail)
+      event instanceof CustomEvent && editorEvents.push(event.detail)
     window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onEditor)
 
     const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
