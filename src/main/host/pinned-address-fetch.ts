@@ -36,7 +36,12 @@ export function fetchWithPinnedAddresses(
   return new Promise((resolve, reject) => {
     const request = client.get(
       target,
-      { agent: false, lookup: pinnedLookup(endpoints), ...(signal ? { signal } : {}) },
+      {
+        agent: false,
+        lookup: pinnedLookup(endpoints),
+        headers: Object.fromEntries(new Headers(init.headers)),
+        ...(signal ? { signal } : {})
+      },
       (response) => {
         try {
           resolve(toResponse(response, request))
