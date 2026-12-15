@@ -21,6 +21,7 @@ import {
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 
 type CardMenuItemProps = {
@@ -81,6 +82,16 @@ export function WorktreeCardDisplayMenuItem({
     'settings',
     (settings) => settings?.worktreeCardDetailsRow !== false
   )
+  const projectBadge = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeCardProjectBadge !== false
+  )
+  const projectName = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeCardProjectName !== false
+  )
+  const notGroupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy !== 'repo')
+  const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -112,14 +123,43 @@ export function WorktreeCardDisplayMenuItem({
           </>
         ) : null}
         {options.map((opt) => (
-          <DropdownMenuCheckboxItem
-            key={opt.id}
-            checked={worktreeCardProperties.includes(opt.id)}
-            onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {opt.label}
-          </DropdownMenuCheckboxItem>
+          <React.Fragment key={opt.id}>
+            {opt.id === 'branch' && notGroupedByProject ? (
+              <>
+                <DropdownMenuCheckboxItem
+                  checked={projectBadge}
+                  onCheckedChange={(checked) =>
+                    void getAppStoreState().updateSettings({
+                      worktreeCardProjectBadge: checked === true
+                    })
+                  }
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {t('sidebar.cardProperties.projectBadge', 'Project badge')}
+                </DropdownMenuCheckboxItem>
+                {multipleProjects ? (
+                  <DropdownMenuCheckboxItem
+                    checked={projectName}
+                    onCheckedChange={(checked) =>
+                      void getAppStoreState().updateSettings({
+                        worktreeCardProjectName: checked === true
+                      })
+                    }
+                    onSelect={(e) => e.preventDefault()}
+                  >
+                    {t('sidebar.cardProperties.projectName', 'Project name')}
+                  </DropdownMenuCheckboxItem>
+                ) : null}
+              </>
+            ) : null}
+            <DropdownMenuCheckboxItem
+              checked={worktreeCardProperties.includes(opt.id)}
+              onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              {opt.label}
+            </DropdownMenuCheckboxItem>
+          </React.Fragment>
         ))}
         <AgentModelProperty />
       </DropdownMenuSubContent>

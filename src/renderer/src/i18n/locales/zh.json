@@ -3173,8 +3173,8 @@
               "cookiesSkipped": "已跳过 {{value0}} 个 Cookie",
               "partitionSkippedCounts": "无法读取网站分区的 Cookie：{{value0}}。同时跳过的相关 Cookie：{{value1}}。再次登录前，请在此配置文件中检查这些网站",
               "partitionSkipped": "由于无法读取站点分区，{{value0}} 个 Cookie 未被导入，请在 Orca 中重新登录这些站点",
-              "locationClientHosted": "已从此设备读取，并存储在此设备上的 {{value0}} 工作区中",
-              "locationRemoteHost": "已从 {{value0}} 上的浏览器读取并存储在该设备上",
+              "locationClientHosted": "已在此设备上为 {{value0}} 保存。",
+              "locationRemoteHost": "已在 {{value0}} 上读取并保存。",
               "googleCookiesSkippedLocal": "未导入 Google Cookie，请在 Orca 中使用此配置文件打开浏览器，然后登录 Google",
               "googleCookiesSkippedClientHosted": "未导入 Google Cookie，请在 {{value0}} 工作区中使用此配置文件打开浏览器标签页（该标签页会在此设备上打开），然后登录 Google",
               "googleCookiesSkippedRemoteWorkspace": "未导入 Google Cookie，请在 {{value0}} 工作区中使用此配置文件打开浏览器标签页，然后登录 Google"
@@ -14897,7 +14897,8 @@
           "submit": "重新配对",
           "success": "已与 {{name}} 重新配对",
           "failed": "重新配对失败",
-          "descriptionShareComputer": "{{name}} 不再接受此电脑，请在 {{name}} 上打开 设置 → 远程 Orca 服务器 → 共享此电脑，为另一个 Orca 创建链接，然后粘贴到这里"
+          "descriptionShareComputer": "{{name}} 不再接受此电脑，请在 {{name}} 上打开 设置 → 远程 Orca 服务器 → 共享此电脑，为另一个 Orca 创建链接，然后粘贴到这里",
+          "accessLinkHelp": "在没有屏幕的服务器上，在那里运行 `orca pair` 以获取链接。"
         },
         "usageCredentialHost": {
           "outdated": "请更新 {{host}} 上的 Orca，才能将此密钥保存在那里",
@@ -21600,7 +21601,9 @@
         "resumedCount_one": "已恢复 {{count}} 个",
         "groupNeedsYou_one": "需要你 · {{count}}",
         "groupResuming_one": "正在恢复 · {{count}}",
-        "groupStopped_one": "已停止 · {{count}}"
+        "groupStopped_one": "已停止 · {{count}}",
+        "didntResumeOn_one": "{{machine}} 上有 {{count}} 个智能体未能恢复。",
+        "didntResumeOn_other": "{{machine}} 上有 {{count}} 个智能体未能恢复。"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",
@@ -21648,6 +21651,12 @@
         "statusErrorTitle": "无法验证组织访问权限",
         "statusErrorDescription": "Orca 无法检查你的组织登录状态。请重试以继续。",
         "retryStatusCheck": "重试"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} 不再接受此计算机。请重新配对以继续。",
+          "repaired": "已与 {{name}} 重新配对。"
+        }
       }
     },
     "i18n": {
@@ -23245,7 +23254,10 @@
         "hostUpdate": "此主机尚无法打开文本附件。请更新该主机上的 Orca，然后重试",
         "hostUnavailable": "附件所在主机不可用。请重新连接后重试",
         "connectionChanged": "连接已更改。请关闭并重新打开此附件",
-        "readFailed": "无法在主机上读取此附件。请重新连接后重试。文件可能已被删除或更改"
+        "readFailed": "无法在主机上读取此附件。请重新连接后重试。文件可能已被删除或更改",
+        "stagedExpired": "此文件在此处已不可用。请重新附加。",
+        "stagedChanged": "此文件在加载时已更改。请重新打开。",
+        "stagedReadFailed": "Orca 无法读取此文件。它可能已被移动或更改。请重新附加。"
       },
       "composerWorkspace": {
         "copyFailed": "复制失败",
@@ -25217,7 +25229,8 @@
         "loadFailed": "无法加载此主机的设置",
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置",
-        "thisComputer": "本机"
+        "thisComputer": "本机",
+        "aRemoteServer": "远程服务器"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} 上的 Git 用户名"
@@ -25287,6 +25300,14 @@
         "styleUnderline": "下划线",
         "styleDim": "变暗",
         "styleNone": "无"
+      },
+      "accounts": {
+        "hostBadgeShowing": "正在显示来自 {{value0}} 的账户。",
+        "hostBadgeLocalUnchanged": "此计算机上的账户保持不变。"
+      },
+      "integrations": {
+        "hostBadgeShowing": "正在显示来自 {{value0}} 的集成。",
+        "hostBadgeLocalUnchanged": "此计算机上的登录状态保持不变。"
       }
     },
     "agentChildRow": {
@@ -25671,7 +25692,12 @@
         "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。",
         "hostUnreachable": "无法从 {{host}} 读取 Jira 访问权限。此处不会改用本机信息替代。"
       },
-      "statusUnavailable": "不可用"
+      "statusUnavailable": "不可用",
+      "bitbucket": {
+        "updateHostToChange": "更新 {{host}} 上的 Orca 即可从此处更改其 Bitbucket 凭据。",
+        "envSource": "环境变量"
+      },
+      "hostUnreachable": "无法连接到 {{host}}。"
     },
     "mobile": {
       "web": {
@@ -26042,7 +26068,7 @@
         "importedCount_one": "已导入 {{countLabel}} 个 Cookie"
       },
       "sshPage": {
-        "stored": "已存储到 {{host}} 的浏览器",
+        "stored": "已为 {{host}} 保存。",
         "googleCookiesSkipped": "未导入 Google Cookie。请打开一个通过 {{host}} 浏览的页面，然后登录 Google"
       },
       "agentPrompt": {
@@ -26619,7 +26645,9 @@
       "agentCount_one": "{{count}} 个智能体"
     },
     "cardProperties": {
-      "agentModel": "智能体模型"
+      "agentModel": "智能体模型",
+      "projectBadge": "项目徽章",
+      "projectName": "项目名称"
     },
     "wslHostOffer": {
       "title": "将 {{distro}} 作为主机运行（推荐）",
@@ -28976,7 +29004,14 @@
       "tab": "清理",
       "workspacesSub": "移除已合并或过时的工作树",
       "workspacesTitle": "工作区"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} 需要更新",
+    "serverNeedsUpdateBody": "更新 {{host}} 上的 Orca 以查看其资源。",
+    "ptysLocalOnly": "PTY 仅显示 {{host}}",
+    "cleanupLocalOnly": "清理仅显示 {{host}}",
+    "showMachine": "显示 {{host}}",
+    "killAllLocalSessionsMenu": "终止所有本地会话…",
+    "unknownValue": "未知"
   },
   "browserExtensions": {
     "permission": {
@@ -31821,7 +31856,8 @@
         "serverPr": "服务器上的工作暂不显示 PR",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "watchingPr": "正在关注 PR #{{number}}"
+        "watchingPr": "正在关注 PR #{{number}}",
+        "fileOpenFailed": "无法打开 {{file}}"
       },
       "menu": {
         "waiting": "等待中…"
