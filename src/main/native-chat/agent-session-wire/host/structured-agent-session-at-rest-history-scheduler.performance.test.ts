@@ -1,5 +1,5 @@
 // Perf contract: opening a chat never waits on external history, and refreshes stay bounded,
-// coalesced and fully cancelled on close or host stop (#703, #37263, #43833).
+// coalesced and fully cancelled on close, hide, or host stop (#703, #37263, #43833, #69397).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
@@ -209,6 +209,34 @@ it('a closed chat frees its permit even while its provider read still hangs', as
     'chat-3',
     'chat-4'
   ])
+})
+
+it('cancelPending cancels a queued permit waiter without blocking later refreshes', async () => {
+  const gates = new Map<string, () => void>()
+  const run = vi.fn(
+    (id: string) =>
+      new Promise<void>((resolve) => {
+        gates.set(id, resolve)
+      })
+  )
+  const { scheduler } = harness(run)
+  for (let i = 0; i < 5; i++) {
+    scheduler.request(`chat-${i}`)
+  }
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(run).toHaveBeenCalledTimes(4)
+
+  // chat-4 is still queued for a permit; hiding its last viewer cancels it before it starts.
+  scheduler.cancelPending('chat-4')
+  gates.get('chat-0')?.()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(run).toHaveBeenCalledTimes(4)
+
+  // Showing chat-4 again later can still run.
+  scheduler.request('chat-4')
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect(run).toHaveBeenCalledTimes(5)
+  expect(run.mock.calls[4]?.[0]).toBe('chat-4')
 })
 
 function makeReadsHarness(sessionIds: readonly string[]) {

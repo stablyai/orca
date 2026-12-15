@@ -15,6 +15,7 @@ type SessionState = {
   unwatch: () => void
   timer?: ReturnType<typeof setTimeout>
   flight?: AbortController
+  waiting?: boolean
   trailing: boolean
   lastEndedAt?: number
 }
@@ -49,10 +50,12 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
     state.timer = undefined
     const flight = new AbortController()
     state.flight = flight
+    state.waiting = true
     void (async () => {
       let release: (() => void) | undefined
       try {
         release = await permits.acquire(0, flight.signal)
+        state.waiting = false
         flight.signal.throwIfAborted()
         // A close frees the permit at once, even while a provider read is still out.
         await waitForPromiseWithSignal(input.run(sessionId, flight.signal), flight.signal)
@@ -66,12 +69,15 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
         }
       } finally {
         release?.()
-        if (state.flight === flight && !flight.signal.aborted) {
-          state.flight = undefined
-          state.lastEndedAt = Date.now()
-          if (state.trailing) {
-            state.trailing = false
-            request(sessionId)
+        if (state.flight === flight) {
+          state.waiting = false
+          if (!flight.signal.aborted) {
+            state.flight = undefined
+            state.lastEndedAt = Date.now()
+            if (state.trailing) {
+              state.trailing = false
+              request(sessionId)
+            }
           }
         }
       }
@@ -113,6 +119,12 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
     clearTimeout(state.timer)
     state.timer = undefined
     state.trailing = false
+    if (state.waiting && state.flight) {
+      const queued = state.flight
+      state.flight = undefined
+      state.waiting = false
+      queued.abort(new Error('session-viewer-hidden'))
+    }
     if (!state.flight && state.lastEndedAt === undefined) {
       forget(sessionId, state)
     }
