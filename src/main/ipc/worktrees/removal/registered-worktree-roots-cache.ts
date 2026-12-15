@@ -260,18 +260,18 @@ export async function resolveRegisteredWorktreePath(
 function refreshRegisteredWorktreeRoots(): void {
   registeredWorktreeRoots.clear()
   for (const owner of registeredOwners.values()) {
-    if (owner.listed) {
-      for (const root of owner.listed) {
+    for (const roots of [owner.listed, owner.recovered, owner.aliases]) {
+      for (const root of roots ?? []) {
         registeredWorktreeRoots.add(root)
       }
     }
-    for (const root of owner.recovered) {
-      registeredWorktreeRoots.add(root)
-    }
-    for (const root of owner.aliases) {
-      registeredWorktreeRoots.add(root)
-    }
   }
+}
+
+export function snapshotRegisteredWorktreeRoots(store: Store): string[] {
+  synchronizeOwners(store)
+  const repos = Array.from(currentOwners.values(), (repo) => resolve(repo.path))
+  return [...registeredWorktreeRoots, ...repos]
 }
 
 export function isRegisteredWorktreePath(targetPath: string, store: Store): Promise<boolean> {

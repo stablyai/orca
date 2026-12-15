@@ -70,7 +70,7 @@ function hasRemoteFolderWorkspaceOwner(
   })
 }
 
-function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): string[] {
+export function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): string[] {
   const scopeStore = store as FolderScopeStore
   // Narrow RuntimeStore doubles may omit additive folder-scope methods.
   const projectGroups = scopeStore.getProjectGroups?.() ?? []

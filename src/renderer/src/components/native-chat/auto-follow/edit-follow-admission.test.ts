@@ -1,41 +1,86 @@
 import { expect, it } from 'vitest'
 import { createEditFollowAdmission, latestConfirmedEdit } from './edit-follow-admission'
 
-it('discards a late result after leaving and returning to the same scope', () => {
-  const follow = createEditFollowAdmission()
-  expect(follow.admit(100, 1)).toBeNull()
-  follow.arm(100)
-  const inA = follow.admit(110, 1)
-  expect(inA?.()).toBe(true)
+const exists = async () => true
+
+it('rejects both pending and replayed edits after a pause and clock rollback', async () => {
+  let latest = 0
+  const follow = createEditFollowAdmission('session', async () => latest)
+  const first = { completedAt: 110, order: 1 }
+  expect(await follow.admit(first, exists)).toBeNull()
+  follow.arm()
+  latest = 1
+  const started = Promise.withResolvers<void>()
+  const file = Promise.withResolvers<boolean>()
+  const pending = follow.admit(first, () => {
+    started.resolve()
+    return file.promise
+  })
+  await started.promise
   follow.pause()
-  follow.arm(120)
-  expect(inA?.()).toBe(false)
-  expect(follow.admit(110, 1)).toBeNull()
-  const next = follow.admit(130, 2)
-  const latest = follow.admit(140, 3)
+  follow.arm()
+  file.resolve(true)
+  expect(await pending).toBeNull()
+  expect(await follow.admit(first, exists)).toBeNull()
+  latest = 2
+  const next = await follow.admit({ completedAt: 95, order: 2 }, exists)
+  expect(next?.()).toBe(true)
+  follow.pause()
+  follow.arm()
   expect(next?.()).toBe(false)
-  expect(latest?.()).toBe(true)
-  expect(follow.admit(140, 3)).toBeNull()
 })
 
-it('follows completion order when the earlier journal row finishes last', () => {
-  const follow = createEditFollowAdmission()
-  follow.arm(100)
+it('rejects a paused batch first delivered after resume, even with a future wall time', async () => {
+  let reserved = 0
+  let latest = 0
+  const follow = createEditFollowAdmission('session', async (id) => (id ? latest : reserved))
+  follow.arm()
+  follow.pause()
+  reserved = 2
+  follow.arm()
+  latest = 2
+  expect(await follow.admit({ completedAt: 120, order: 2 }, exists)).toBeNull()
+  reserved = 4
+  latest = 3
+  expect((await follow.admit({ completedAt: 91, order: 3 }, exists))?.()).toBe(true)
+})
+
+it('rechecks the latest confirmation after path verification before the next batch arrives', async () => {
+  let latest = 0
+  const follow = createEditFollowAdmission('session', async () => latest)
+  follow.arm()
+  latest = 2
+  const stale = await follow.admit({ completedAt: 100, order: 1 }, async () => {
+    throw new Error('Already superseded edits must not probe the filesystem')
+  })
+  expect(stale).toBeNull()
+  const pending = await follow.admit({ completedAt: 110, order: 2 }, async () => {
+    latest = 3
+    return true
+  })
+  expect(pending).toBeNull()
+})
+
+it('follows completion order when the earlier journal row finishes last', async () => {
+  let order = 0
+  const follow = createEditFollowAdmission('session', async () => order)
+  follow.arm()
   const patch = { head: '@@ -1 +1 @@\n-a\n+b', byteLength: 18, digest: 'fixture', truncated: false }
-  const row = (itemId: string, sequence: number, order: number) => ({
+  const row = (itemId: string, sequence: number) => ({
     itemId,
     sequence,
     revision: 2,
     observedAt: 90,
     body: { kind: 'diff' as const, path: `/fixture/${itemId}.txt`, patch },
-    editFollowReceipt: { completedAt: 110, order }
+    editFollowReceipt: { completedAt: 110, order: ++order }
   })
-  const second = row('second-started', 11, 1)
-  const pending = follow.admit(second.editFollowReceipt.completedAt, second.editFollowReceipt.order)
+  const second = row('second-started', 11)
+  const pending = await follow.admit(second.editFollowReceipt, exists)
   expect(pending?.()).toBe(true)
-  const latest = latestConfirmedEdit([row('first-started', 10, 2), second])!
+  const latest = latestConfirmedEdit([row('first-started', 10), second])!
   expect(latest.itemId).toBe('first-started')
-  const update = follow.admit(latest.editFollowReceipt.completedAt, latest.editFollowReceipt.order)
+  const update = await follow.admit(latest.editFollowReceipt, exists)
   expect(update?.()).toBe(true)
   expect(pending?.()).toBe(false)
+  expect(await follow.admit(latest.editFollowReceipt, exists)).toBeNull()
 })

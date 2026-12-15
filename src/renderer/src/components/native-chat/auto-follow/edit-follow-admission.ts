@@ -42,28 +42,38 @@ export function latestConfirmedEdit(
   return latest
 }
 
-export function createEditFollowAdmission() {
-  let generation = 0
-  let threshold = Number.POSITIVE_INFINITY
-  let order = -1
+export function createEditFollowAdmission(
+  sessionId: string,
+  readOrder: (sessionId?: string) => Promise<number>
+) {
+  let barrier: Promise<number> | null = null
+  let order = 0
 
   return {
-    arm(now: number) {
-      generation++
-      threshold = now
-      order = -1
+    arm() {
+      // The main process orders completions before buffering. Wall clocks can move backwards.
+      barrier = readOrder().catch(() => Number.POSITIVE_INFINITY)
     },
     pause() {
-      generation++
-      threshold = Number.POSITIVE_INFINITY
+      barrier = null
     },
-    admit(completedAt: number, receiptOrder: number): (() => boolean) | null {
-      if (!Number.isFinite(completedAt) || completedAt <= threshold || receiptOrder <= order) {
+    async admit(
+      receipt: LiveConfirmedEditReceipt,
+      verifyPath: () => Promise<boolean>
+    ): Promise<(() => boolean) | null> {
+      const armed = barrier
+      if (!armed || receipt.order <= order) {
         return null
       }
-      const admittedGeneration = generation
-      order = receiptOrder
-      return () => admittedGeneration === generation && order === receiptOrder
+      order = receipt.order
+      const current = () => barrier === armed && order === receipt.order
+      // A newer confirmation can still be in transit to this renderer.
+      const latest = async () =>
+        current() && (await readOrder(sessionId)) === receipt.order && current()
+      if (receipt.order <= (await armed) || !(await latest())) {
+        return null
+      }
+      return (await verifyPath()) && (await latest()) ? current : null
     }
   }
 }

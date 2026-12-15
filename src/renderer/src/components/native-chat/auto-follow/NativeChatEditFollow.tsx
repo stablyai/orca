@@ -21,6 +21,8 @@ const DiffBody = lazy(() => import('../tools/diffs/NativeChatDiffCardBody'))
 const enabledWorktrees = new Set<string>()
 
 type EditFollowProps = {
+  sessionId: string
+  readOrder: (sessionId?: string) => Promise<number>
   worktreeId: string
   tabId: string
   groupId: string
@@ -42,7 +44,9 @@ export function NativeChatEditFollow({
   >
 }) {
   const { groupId, tabId, sessionId } = pane
+  const readOrder = window.api.nativeChat.editFollowOrder
   if (
+    !readOrder ||
     !pane.isVisible ||
     !pane.isFocusedGroup ||
     pane.target.kind !== 'local' ||
@@ -57,6 +61,8 @@ export function NativeChatEditFollow({
   return (
     <LocalEditFollow
       sessionKey={JSON.stringify([tabId, sessionId, controller.epoch, controller.fence])}
+      sessionId={sessionId}
+      readOrder={readOrder}
       worktreeId={ownerWorktreeId}
       tabId={tabId}
       groupId={groupId}
@@ -88,6 +94,8 @@ function LocalEditFollow({ sessionKey, ...props }: EditFollowProps & { sessionKe
 }
 
 function EditFollowPreview({
+  sessionId,
+  readOrder,
   worktreeKey,
   worktreeId,
   rootPath,
@@ -100,7 +108,7 @@ function EditFollowPreview({
     enabledWorktrees.has(worktreeKey) ? 'paused' : 'off'
   )
   const [preview, setPreview] = useState<NativeChatEditFile | null>(null)
-  const [admission] = useState(createEditFollowAdmission)
+  const [admission] = useState(() => createEditFollowAdmission(sessionId, readOrder))
   const controls = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -165,14 +173,12 @@ function EditFollowPreview({
       return
     }
     const { body, editFollowReceipt } = edit
-    const current = admission.admit(editFollowReceipt.completedAt, editFollowReceipt.order)
-    if (!current) {
-      return
-    }
-    void window.api.fs
-      .pathExists({ filePath: body.path, withinWorktree: rootPath })
-      .then((exists) => {
-        if (!exists || !current() || !isOrcaWindowForegroundFocused()) {
+    void admission
+      .admit(editFollowReceipt, () =>
+        window.api.fs.pathExists({ filePath: body.path, withinWorktree: rootPath })
+      )
+      .then((current) => {
+        if (!current?.() || !isOrcaWindowForegroundFocused()) {
           return
         }
         const patch = editLinesFromUnifiedPatch(body.patch.head, { implicitFirstHunk: true })
@@ -207,7 +213,7 @@ function EditFollowPreview({
               setMode('off')
             } else {
               enabledWorktrees.add(worktreeKey)
-              admission.arm(Date.now())
+              admission.arm()
               setMode('following')
             }
           }}
@@ -219,7 +225,7 @@ function EditFollowPreview({
             size="xs"
             variant="ghost"
             onClick={() => {
-              admission.arm(Date.now())
+              admission.arm()
               setMode('following')
             }}
           >

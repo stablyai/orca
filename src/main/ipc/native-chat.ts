@@ -13,6 +13,7 @@ import type {
   SubscribeNativeChatTranscriptArgs
 } from '../native-chat/transcript-watching/transcript-watch-contract'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
+import { editFollowOrder } from '../native-chat/agent-session-wire/journal-ingress/live-confirmed-edits'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -281,6 +282,9 @@ export function clearNativeChatSubscriptions(): void {
 }
 
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle('nativeChat:editFollowOrder', (_event, sessionId?: string) =>
+    editFollowOrder(sessionId)
+  )
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
     readSession(args)
   )

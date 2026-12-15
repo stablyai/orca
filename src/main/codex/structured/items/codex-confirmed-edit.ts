@@ -8,8 +8,21 @@ import type {
 } from '../journal/codex-structured-journal-contracts'
 import { codexItemRunState } from './codex-item-run-state'
 import type { CodexThreadItem } from './codex-thread-item-identity'
-import { recordLiveConfirmedEdit } from '../../../native-chat/agent-session-wire/journal-ingress/live-confirmed-edits'
+import {
+  recordLiveConfirmedEdit,
+  reserveEditOrder
+} from '../../../native-chat/agent-session-wire/journal-ingress/live-confirmed-edits'
 import type { StructuredAgentSessionItemCommitted } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+
+// Acquisition and journal retries retain the original params object. Never stamp provider data.
+const completionOrders = new WeakMap<object, number>()
+
+export function stampCodexEditOrder(params: unknown): void {
+  const frame = readRecord(params)
+  if (readRecord(frame.item).type === 'fileChange' && !completionOrders.has(frame)) {
+    completionOrders.set(frame, reserveEditOrder())
+  }
+}
 
 export function codexConfirmedEditCommit(
   event: CodexJournalItemNotification,
@@ -19,10 +32,12 @@ export function codexConfirmedEditCommit(
 ): StructuredAgentSessionItemCommitted | undefined {
   const primaryThreadId = deps.primaryThreadId?.()
   const { sessionId } = deps
-  const editAt = event.observedAt
+  const completedAt = event.observedAt
+  const order = completionOrders.get(readRecord(event.params))
   if (
     !sessionId ||
-    editAt === undefined ||
+    completedAt === undefined ||
+    order === undefined ||
     !deps.localClock ||
     event.method !== 'item/completed' ||
     event.dispatchSequenceAtReceipt === undefined ||
@@ -46,6 +61,6 @@ export function codexConfirmedEditCommit(
     kind.move_path == null &&
     typeof change.diff === 'string' &&
     !splitMoveMarker(change.diff).movedTo
-    ? (row, epoch) => recordLiveConfirmedEdit(sessionId, epoch, row, editAt)
+    ? (row, epoch) => recordLiveConfirmedEdit(sessionId, epoch, row, { completedAt, order })
     : undefined
 }

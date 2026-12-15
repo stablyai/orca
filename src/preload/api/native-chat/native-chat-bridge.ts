@@ -23,6 +23,8 @@ function dispatchNativeChatAppended(
 }
 
 export const nativeChatApi = {
+  editFollowOrder: (sessionId?: string): Promise<number> =>
+    ipcRenderer.invoke('nativeChat:editFollowOrder', sessionId),
   // Acknowledge the in-memory snapshot before guest creation can start its preload.
   publishVisualGuestTheme: (theme: NativeChatVisualTheme): void => {
     ipcRenderer.sendSync(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, theme)

@@ -3,7 +3,7 @@ import { isAbsolute, resolve, sep } from 'node:path'
 import { isWindowsReservedDeviceName } from '../windows-entry-name'
 import { isDescendantOrEqualExact } from './filesystem-path-containment'
 
-function nativeDiskPath(path: unknown): path is string {
+export function nativeDiskPath(path: unknown): path is string {
   return (
     typeof path === 'string' &&
     isAbsolute(path) &&
@@ -19,7 +19,8 @@ function nativeDiskPath(path: unknown): path is string {
 export async function worktreeRegularFileExists(
   root: string,
   file: string,
-  authorize: (path: string) => Promise<string>
+  authorize: (path: string) => Promise<string>,
+  owns: (realRoot: string, realFile: string) => Promise<boolean>
 ): Promise<boolean> {
   if (!nativeDiskPath(root) || !nativeDiskPath(file)) {
     return false
@@ -34,6 +35,7 @@ export async function worktreeRegularFileExists(
     nativeDiskPath(realRoot) &&
     nativeDiskPath(realFile) &&
     realFile.startsWith(realRoot.endsWith(sep) ? realRoot : `${realRoot}${sep}`) &&
-    (await stat(realFile)).isFile()
+    (await stat(realFile)).isFile() &&
+    (await owns(realRoot, realFile))
   )
 }

@@ -1,13 +1,76 @@
-import { worktreeRegularFileExists } from '../../../filesystem/local-file-io/worktree-regular-file-exists'
+import { relative, resolve } from 'node:path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { normalizeExistingPath } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  nativeDiskPath,
+  worktreeRegularFileExists
+} from '../../../filesystem/local-file-io/worktree-regular-file-exists'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { findRegisteredWorktreeRoot } from '../../worktrees/removal/registered-worktree-root-match'
+import {
+  ensureAuthorizedRootsCache,
+  snapshotRegisteredWorktreeRoots
+} from '../../worktrees/removal/registered-worktree-roots-cache'
+import { getLocalFolderScopeRoots } from '../access/filesystem-allowed-roots'
 import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
-import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+import { getLocalTaskFolders } from '../access/local-task-folder-roots'
+
+async function ownsWorktreeFile(
+  root: string,
+  file: string,
+  source: string,
+  store: RuntimeStore
+): Promise<boolean> {
+  await ensureAuthorizedRootsCache(store)
+  const tasks = getLocalTaskFolders(store)
+  const roots = new Set([
+    ...snapshotRegisteredWorktreeRoots(store),
+    ...getLocalFolderScopeRoots(store, store.getRepos()),
+    ...tasks.map((task) => task.root)
+  ])
+
+  // A registered junction can name a nested checkout from outside its parent.
+  const canonical = new Map(
+    await mapWithConcurrency(
+      [...roots].filter(nativeDiskPath),
+      BACKGROUND_WORKTREE_FS_CONCURRENCY,
+      async (path) => [path, await normalizeExistingPath(path)] as const
+    )
+  )
+  const paths = [...canonical.values()].filter(nativeDiskPath)
+  const owner = await findRegisteredWorktreeRoot(file, paths)
+  if (!owner || !paths.includes(root)) {
+    return false
+  }
+  // A link inside another checkout can point back to a file in the active root.
+  const entered = await findRegisteredWorktreeRoot(source, [...paths, ...canonical.keys()])
+  const sourceOwner = entered && (canonical.get(entered) ?? entered)
+  if (sourceOwner !== root && sourceOwner !== owner) {
+    return false
+  }
+  if (owner === root) {
+    return true
+  }
+  // Git lists the member checkouts of a Task Folder as individual worktrees.
+  return tasks.some(
+    (task) =>
+      canonical.get(task.root) === root &&
+      task.members?.some(
+        (member) => member.kind === 'git' && canonical.get(resolve(member.checkoutPath)) === owner
+      )
+  )
+}
 
 export function verifyWorktreeFile(
   worktree: string,
   file: string,
-  store: FilesystemHandlerContext['store']
+  store: RuntimeStore
 ): Promise<boolean> {
-  return worktreeRegularFileExists(worktree, file, (path) =>
-    resolveDesktopAuthorizedPath(path, store)
+  return worktreeRegularFileExists(
+    worktree,
+    file,
+    (path) => resolveDesktopAuthorizedPath(path, store),
+    (root, target) => ownsWorktreeFile(root, target, resolve(root, relative(worktree, file)), store)
   )
 }

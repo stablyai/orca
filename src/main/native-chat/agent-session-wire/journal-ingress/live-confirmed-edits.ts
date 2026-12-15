@@ -17,19 +17,33 @@ const receipts = new Map<
   }
 >()
 
+export function reserveEditOrder(): number {
+  return ++nextReceiptOrder
+}
+
+/** Without a session, fence every completion already received, including uncommitted rows. */
+export function editFollowOrder(sessionId?: string): number {
+  return sessionId === undefined
+    ? nextReceiptOrder
+    : (receipts.get(sessionId)?.confirmation.order ?? 0)
+}
+
 export function recordLiveConfirmedEdit(
   sessionId: string,
   epoch: string,
   item: AgentJournalRenderItem,
-  completedAt: number
+  confirmation: LiveConfirmedEditReceipt
 ): void {
+  if (confirmation.order <= editFollowOrder(sessionId)) {
+    return
+  }
   receipts.delete(sessionId)
   receipts.set(sessionId, {
     epoch,
     itemId: item.itemId,
     sequence: item.sequence,
     revision: item.revision,
-    confirmation: { completedAt, order: ++nextReceiptOrder }
+    confirmation
   })
   if (receipts.size > MAX_RECENT_EDITS) {
     const oldest = receipts.keys().next().value

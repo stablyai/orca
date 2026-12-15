@@ -16,7 +16,13 @@ import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
-import { withLiveConfirmedEdits } from '../../../native-chat/agent-session-wire/journal-ingress/live-confirmed-edits'
+import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+import {
+  editFollowOrder,
+  withLiveConfirmedEdits
+} from '../../../native-chat/agent-session-wire/journal-ingress/live-confirmed-edits'
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()
@@ -90,16 +96,32 @@ it('marks a confirmed primary edit once and excludes replay and child-thread edi
         { path: '/fixture/demo.txt', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-a\n+b' }
       ]
     }
+    const receive = codexAcquisitionNotificationHandler({
+      acquisition: new CodexAcquisitionWindow(),
+      sessionId: 'edit-follow-session',
+      dispatchEchoes: createCodexDispatchEchoes(),
+      primaryThreadId: () => 'primary',
+      now: () => 1234,
+      notificationRetries: {
+        handle: (sessionId, method, params, observedAt) =>
+          translator.handle({
+            type: 'notification',
+            sessionId,
+            threadId,
+            method,
+            params,
+            observedAt,
+            dispatchSequenceAtReceipt: sequence
+          })
+      },
+      deliver: (_acquisition, sessionId, deliver) => {
+        const barrier = editFollowOrder()
+        deliver()
+        expect(editFollowOrder(sessionId)).toBeLessThanOrEqual(barrier)
+      }
+    })
     const notify = (method: string, status: string) =>
-      translator.handle({
-        type: 'notification',
-        sessionId: 'session',
-        threadId,
-        method,
-        params: { threadId, turnId: 'turn', item: { ...item, status } },
-        observedAt: 1234,
-        dispatchSequenceAtReceipt: sequence
-      })
+      receive(method, { threadId, turnId: 'turn', item: { ...item, status } })
     notify('item/started', 'inProgress')
     notify('item/completed', 'completed')
     notify('item/completed', 'completed')
