@@ -198,6 +198,8 @@ describe('cursor and grok unified CLI release sources', () => {
 
 describe('updater limits', () => {
   it.each([
+    ['claude', '/Users/a/.local/bin/claude'],
+    ['claude', '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'],
     ['codex', '/Users/a/.local/bin/codex'],
     ['antigravity', '/Users/a/.local/bin/agy']
   ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
@@ -209,15 +211,12 @@ describe('updater limits', () => {
 
   it('lets an npm install go silent within the usual limit', () => {
     expect(
-      agentCliUpdaterLimits(
-        'claude',
-        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
-      )
+      agentCliUpdaterLimits('grok', '/usr/local/lib/node_modules/@xai-official/grok/bin/grok')
     ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
   })
 
-  it('keeps the idle stop for a native claude install', () => {
-    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
+  it('keeps the idle stop for a non-silent native install', () => {
+    expect(agentCliUpdaterLimits('goose', '/Users/a/.local/bin/goose')).toEqual({
       idleStop: true,
       timeoutMs: UPDATER_MAX_MS
     })

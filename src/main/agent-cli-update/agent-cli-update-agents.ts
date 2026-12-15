@@ -100,6 +100,8 @@ function isUnifiedGrokBinary(realPath: string): boolean {
 // package manager behind the release is caught by the version read after it.
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {
   claude: {
+    // Native `claude update` downloads silently without printing progress.
+    silentDownload: true,
     // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
     latest: (_installed, realPath) => {
       const cask = claudeHomebrewCask(realPath)

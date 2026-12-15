@@ -49,7 +49,7 @@ afterEach(() => {
 })
 
 /**
- * Runs the update through a fake `claude` whose update is `body`; returns the result and fake seconds
+ * Runs the update through a fake `grok` whose update is `body`; returns the result and fake seconds
  * it took. `released` appears once `releaseAfterSeconds` fake seconds have passed.
  */
 async function runFakeUpdater(
@@ -57,7 +57,7 @@ async function runFakeUpdater(
   { realPath, releaseAfterSeconds }: { realPath?: string; releaseAfterSeconds?: number } = {}
 ) {
   dir = mkdtempSync(join(tmpdir(), 'agent-cli-update-timeout-'))
-  const program = join(dir, 'claude')
+  const program = join(dir, 'grok')
   writeFileSync(
     program,
     [
@@ -73,13 +73,13 @@ async function runFakeUpdater(
     program,
     realPath: realPath ?? program,
     env: { PATH: process.env.PATH ?? '' },
-    command: 'claude',
+    command: 'grok',
     version: { prefixArgs: [], env: { PATH: process.env.PATH ?? '' } }
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let settled = false
   let seconds = 0
-  const run = runAgentCliUpdate('claude', {}).finally(() => {
+  const run = runAgentCliUpdate('grok', {}).finally(() => {
     settled = true
   })
   // Steps the fake clock while the real processes answer in between.
@@ -133,7 +133,7 @@ describe('runAgentCliUpdate', () => {
           'echo "2.0.0" > "${0%/*}/version"'
         ].join('\n'),
         {
-          realPath: '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js',
+          realPath: '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
           releaseAfterSeconds: 4 * 60
         }
       )
