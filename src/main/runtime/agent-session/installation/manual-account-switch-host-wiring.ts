@@ -13,7 +13,6 @@ import {
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   isAgentPaneIdlePhase,
-  moveSingleAgentPane,
   type SinglePaneAccountMoveDeps
 } from '../../session-lifecycle/projection/single-pane-account-move'
 import type { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
@@ -103,7 +102,8 @@ export function createHostManualAccountSwitchHandler(
           fence,
           isWorker: host.deps.adapter.holdsDispatch?.(sessionId) === true,
           isAlreadyLimited:
-            rec?.usageLimitContinueCancel === undefined && hasLimitRow(sessionId, provider)
+            rec?.usageLimitContinueCancel === undefined && hasLimitRow(sessionId, provider),
+          isBusy: rt.getAgentStatusRowsForPane(sessionId).some((r) => r.state === 'working')
         })
       }
       return out
@@ -116,23 +116,9 @@ export function createHostManualAccountSwitchHandler(
         host?.agentRunning(id) && host.deps.store.getRecord(id)?.lease.runtimeFence === fence
       )
     },
+    // Rewired to #68245's usage-limited chat wake entry point once it lands.
     recoverAlreadyLimitedChat: async (id) =>
-      (await getStructuredAgentSessionHost()?.releaseOffAccount(id, () => true)) === 'released',
-    recoverAlreadyLimitedPane: async (provider, terminal, pane, targetAccount) => {
-      const outcome = await moveSingleAgentPane(paneMoveDeps, {
-        provider,
-        terminal,
-        pane,
-        targetAccount,
-        continueAfterLimit: true,
-        holders: paneMover.holderStore,
-        stillAllowed: () => terminal.hostAccount() === targetAccount
-      })
-      if (outcome.status === 'deferred') {
-        handler.deferLimitedPane({ provider, terminal, pane, targetAccount })
-      }
-      return outcome.status === 'moved'
-    }
+      (await getStructuredAgentSessionHost()?.releaseOffAccount(id, () => true)) === 'released'
   })
   rt.agentTransitions.subscribe((c) => {
     if (isAgentPaneIdlePhase(c.kind === 'moved' ? c.to : c.phase)) {
