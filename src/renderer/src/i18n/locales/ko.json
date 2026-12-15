@@ -17527,7 +17527,6 @@
           "16a9f0446a": "가져올 Ghostty 설정이 없습니다.",
           "ad19e5c916": "가져오는 중…",
           "906c4373fe": "설정",
-          "moreTerminalOptions": "글꼴, 커서, 팔레트 등 더 많은 터미널 옵션은 <settings>설정 → 터미널</settings>에서 확인하세요",
           "8ca01945f2": "구분선"
         },
         "use": {
@@ -19545,7 +19544,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "첫 번째 에이전트 메시지에서 워크스페이스 자동 이름 지정",
             "731c5573df": "첫 번째 메시지부터 자동 이름 지정"
           },
           "ContextualTourOverlaySurface": {
@@ -19601,15 +19599,15 @@
                     "creation": {
                       "project": {
                         "title": "프로젝트 선택",
-                        "body": "Orca는 각 작업을 기준 브랜치에서 만든 자체 워크트리로 분리합니다."
+                        "body": "각 작업은 자체 워크트리와 브랜치를 갖습니다."
                       },
                       "name": {
-                        "title": "이름을 정하거나 기존 작업에서 시작하기",
-                        "body": "연결된 작업에서 시작하면 짧은 이슈나 PR 이름을 사용합니다. 비워 두면 첫 에이전트 메시지에서 이름이 자동으로 지정됩니다."
+                        "title": "워크스페이스 이름 지정",
+                        "body": "이슈나 PR을 연결하거나 비워 두면 자동으로 이름이 지정됩니다."
                       },
                       "agent": {
-                        "title": "작업을 시작할 에이전트 선택",
-                        "body": "이 워크트리가 생성될 때 열릴 에이전트를 선택하세요."
+                        "title": "에이전트 선택",
+                        "body": "이 워크트리가 생성될 때 열립니다."
                       }
                     }
                   },
@@ -19667,7 +19665,7 @@
                       },
                       "scratchpad": {
                         "title": "메모장처럼 사용하기",
-                        "body": "집중하고 있는 워크트리를 어지럽히지 않고 에이전트, 임시 터미널, 노트, 브라우저 탭을 열 수 있습니다."
+                        "body": "현재 워크스페이스를 어지럽히지 않고 에이전트, 터미널, 메모, 브라우저 탭을 열 수 있습니다."
                       }
                     }
                   },
@@ -20946,22 +20944,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} 두 번 누르기"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "별표를 눌러주셔서 감사합니다!",
-            "githubOpened": "GitHub 열림",
-            "opening": "여는 중…",
-            "starring": "별표 누르는 중…",
-            "openGithub": "GitHub 열기",
-            "starOnGithub": "GitHub에서 별표 누르기",
-            "onboardingCompleted": "온보딩 완료!",
-            "body": "Orca가 마음에 드신다면 GitHub 별표가 다른 개발자가 Orca를 발견하는 데 도움이 됩니다.",
-            "dismiss": "닫기",
-            "later": "나중에"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "복사"
@@ -21837,11 +21819,11 @@
           "title": "에이전트를 어떻게 사용하시겠어요?",
           "pickWhereAgentsOpen": "새 에이전트가 열릴 위치를 선택하세요."
         },
-        "agentChat": {
-          "subtitle": "채팅 UI 에이전트를 선택하세요. 채팅을 지원하지 않는 에이전트는 터미널에서 열립니다."
-        },
         "agentTerminal": {
           "subtitle": "Orca는 모든 CLI 에이전트와 함께 작동합니다. 가장 자주 사용할 에이전트를 선택하세요."
+        },
+        "agentChat": {
+          "subtitleShort": "새 에이전트는 이 에이전트로 시작합니다. 설정에서 언제든지 변경할 수 있습니다."
         }
       },
       "skipConfirmation": {
@@ -21856,25 +21838,21 @@
         },
         "looks": {
           "activeNow": "현재",
-          "browsePlugins": "플러그인 둘러보기",
           "browseThemePlugins": "테마 플러그인 둘러보기",
           "colorMode": "색상 모드",
           "darkLook": "다크 룩",
           "darkLooks": "다크 룩",
           "lightLook": "라이트 룩",
           "lightLooks": "라이트 룩",
-          "moreThemes": "더 많은 테마",
           "next": "더 많은 룩",
           "orcaDark": "Orca 다크",
           "orcaLight": "Orca 라이트",
-          "pluginsHint": "더 많은 테마를 플러그인으로 사용할 수 있습니다.",
           "previous": "이전 룩",
           "showsWhenDark": "시스템이 다크 모드일 때 표시",
           "showsWhenLight": "시스템이 라이트 모드일 때 표시",
           "slotLabel": "편집할 룩",
           "sourceBuiltIn": "기본 제공",
-          "sourceCommunity": "터미널 팔레트",
-          "themes": "테마"
+          "sourceCommunity": "터미널 팔레트"
         },
         "changeAnyTime": "설정에서 언제든지 변경할 수 있습니다."
       },
@@ -21892,13 +21870,12 @@
         "useAgentOwnSettings": "{{agent}}의 자체 설정 사용",
         "useOwnSettings": "자체 설정 사용",
         "saveError": "권한을 변경할 수 없습니다. 다시 시도하세요.",
+        "overridePrecedence": "개별 에이전트 권한이 이 스위치보다 우선할 수 있습니다.",
         "ownSettingsDescription": "끄면 각 에이전트의 자체 설정을 사용합니다. 개별 에이전트 권한이 이 스위치보다 우선할 수 있습니다."
       },
       "agentStep": {
         "worksInChat": "채팅 UI에서 작동",
-        "chatAgents": "채팅 UI 에이전트",
         "terminalAgents": "터미널 에이전트로 사용 가능",
-        "terminalAgentsHint": "채팅 UI를 지원하지 않아 터미널로 대체됩니다.",
         "chatAvailable": "채팅 사용 가능",
         "agentsOpenIn": "에이전트 열기 위치",
         "terminalUi": "터미널 UI",
@@ -21911,7 +21888,9 @@
         "terminalTipWeb": "<em>설정 → 온보딩 체크리스트</em>에서 언제든지 되돌릴 수 있습니다. <em>+</em> 메뉴에서 어떤 에이전트든 터미널로 시작할 수도 있습니다.",
         "terminalTipCaption": "탭 표시줄에서 <em>+</em>를 클릭한 뒤 <em>(CLI)</em>로 표시된 에이전트를 선택하세요. 채팅 에이전트의 CLI가 설치되어 있으면 해당 행에 마우스를 올리고 터미널 아이콘을 클릭해 CLI를 사용하세요.",
         "chatTip": "채팅도 사용하고 싶으신가요? <em>설정 → 채팅 UI</em>에서 언제든지 켤 수 있습니다.",
-        "turnOnChat": "지금 켜기"
+        "turnOnChat": "지금 켜기",
+        "opensInTerminal": "터미널에서 열림",
+        "notInstalled": "설치되지 않음"
       },
       "agentSurface": {
         "chat": {
@@ -25556,6 +25535,9 @@
         "splitChatPane": {
           "title": "채팅 옆에 창 열기",
           "action": "창 분할"
+        },
+        "parallel": {
+          "folderBody": "다른 워크스페이스를 열어 병렬 작업을 분리할 수 있습니다."
         }
       },
       "badgeNew": "새 기능",
@@ -25570,6 +25552,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "이제 원격 브라우저 탭이 이 기기에서 렌더링됩니다. localhost 페이지는 공유 호스트를 거치고, 다른 사이트는 내 네트워크에서 로드됩니다."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "이 작업 공간의 프로젝트를 선택하세요."
+        },
+        "name": {
+          "folderBody": "비워 두면 자동으로 이름이 지정됩니다."
+        },
+        "agent": {
+          "folderBody": "이 워크스페이스가 생성될 때 열립니다."
         }
       }
     },

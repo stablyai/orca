@@ -1,5 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store'
+import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
 import type { StarNagMode } from './StarNagCardBody'
 
 const ORCA_REPO_URL = 'https://github.com/stablyai/orca'
@@ -19,11 +21,6 @@ export function StarNagCard(): React.JSX.Element | null {
 
   useEffect(() => {
     const unsubscribeShow = window.api.starNag.onShow((payload) => {
-      if (payload?.surface && payload.surface !== 'card') {
-        setBusy(false)
-        setVisible(false)
-        return
-      }
       setMode(payload?.mode === 'web' ? 'web' : 'gh')
       setVisible(true)
     })
@@ -37,7 +34,9 @@ export function StarNagCard(): React.JSX.Element | null {
     }
   }, [])
 
-  if (!visible) {
+  // Threshold prompts can arrive independently of the agent completion observer.
+  const blocked = useAppStore((s) => visible && selectProactiveSurfaceBusy(s))
+  if (!visible || (blocked && !busy)) {
     return null
   }
 

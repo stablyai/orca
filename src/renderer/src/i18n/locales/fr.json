@@ -18425,7 +18425,6 @@
           "16a9f0446a": "Aucun réglage Ghostty à importer",
           "ad19e5c916": "Importation…",
           "906c4373fe": "paramètres",
-          "moreTerminalOptions": "Plus d'options du terminal, dont la police, le curseur et la palette, dans <settings>Paramètres → Terminal</settings>",
           "8ca01945f2": "Séparateurs"
         },
         "use": {
@@ -20458,7 +20457,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Nommer automatiquement l'espace de travail d'après le premier message de l'agent",
             "731c5573df": "Nom automatique d'après le premier message"
           },
           "ContextualTourOverlaySurface": {
@@ -20514,15 +20512,15 @@
                     "creation": {
                       "project": {
                         "title": "Choisissez un projet",
-                        "body": "Orca isole chaque tâche dans son propre worktree, créé à partir de votre branche de base."
+                        "body": "Chaque tâche dispose de son propre worktree et de sa propre branche."
                       },
                       "name": {
-                        "title": "Nommez-le, ou partez d’un travail existant",
-                        "body": "Partez d’une tâche liée pour obtenir un nom court d’issue ou de PR. Ou laissez le champ vide pour le nommer automatiquement à partir de votre premier message à l’agent."
+                        "title": "Nommez votre espace de travail",
+                        "body": "Liez une issue ou une PR, ou laissez vide pour le nommer automatiquement."
                       },
                       "agent": {
-                        "title": "Choisissez l’agent qui démarre le travail",
-                        "body": "Choisissez l’agent à ouvrir lors de la création de ce worktree."
+                        "title": "Choisir un agent",
+                        "body": "S’ouvre à la création de ce worktree."
                       }
                     }
                   },
@@ -20580,7 +20578,7 @@
                       },
                       "scratchpad": {
                         "title": "Ou utilisez-le comme brouillon",
-                        "body": "Ouvrez des agents, des terminaux temporaires, des notes et des onglets de navigateur sans encombrer le worktree sur lequel vous êtes concentré."
+                        "body": "Ouvrez des agents, terminaux, notes et onglets de navigateur sans encombrer votre espace de travail actuel."
                       }
                     }
                   },
@@ -21890,22 +21888,6 @@
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Appuyez deux fois sur {{value0}}"
-      },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Étoile ajoutée — merci !",
-            "githubOpened": "GitHub ouvert",
-            "opening": "Ouverture…",
-            "starring": "Ajout de l'étoile…",
-            "openGithub": "Ouvrir GitHub",
-            "starOnGithub": "Mettre une étoile sur GitHub",
-            "onboardingCompleted": "Prise en main terminée !",
-            "body": "Si Orca vous plaît jusqu'ici, une étoile GitHub aide d'autres développeurs à le découvrir.",
-            "dismiss": "Ignorer",
-            "later": "Plus tard"
-          }
-        }
       },
       "nativeChat": {
         "contextMenu": {
@@ -25449,11 +25431,11 @@
           "title": "Comment voulez-vous travailler avec les agents ?",
           "pickWhereAgentsOpen": "Choisissez où s'ouvrent les nouveaux agents."
         },
-        "agentChat": {
-          "subtitle": "Choisissez un agent pour l'interface de chat. Les agents sans prise en charge du chat s'ouvrent plutôt dans un terminal."
-        },
         "agentTerminal": {
           "subtitle": "Orca fonctionne avec tous les agents CLI. Choisissez celui que vous utiliserez le plus."
+        },
+        "agentChat": {
+          "subtitleShort": "Les nouveaux agents démarrent avec celui-ci. Modifiez-le à tout moment dans Paramètres."
         }
       },
       "skipConfirmation": {
@@ -25468,25 +25450,21 @@
         },
         "looks": {
           "activeNow": "actuel",
-          "browsePlugins": "Parcourir les plugins",
           "browseThemePlugins": "Parcourir les plugins de thèmes",
           "colorMode": "Mode de couleur",
           "darkLook": "Style sombre",
           "darkLooks": "Styles sombres",
           "lightLook": "Style clair",
           "lightLooks": "Styles clairs",
-          "moreThemes": "Plus de thèmes",
           "next": "Plus de styles",
           "orcaDark": "Orca sombre",
           "orcaLight": "Orca clair",
-          "pluginsHint": "D’autres thèmes sont disponibles sous forme de plugins.",
           "previous": "Styles précédents",
           "showsWhenDark": "Affiché quand votre système est en mode sombre",
           "showsWhenLight": "Affiché quand votre système est en mode clair",
           "slotLabel": "Style à modifier",
           "sourceBuiltIn": "Intégré",
-          "sourceCommunity": "Palette de terminal",
-          "themes": "Thème"
+          "sourceCommunity": "Palette de terminal"
         },
         "changeAnyTime": "Modifiable à tout moment dans les Paramètres."
       },
@@ -25504,13 +25482,12 @@
         "useAgentOwnSettings": "Utiliser les réglages propres à {{agent}}",
         "useOwnSettings": "Utiliser ses propres réglages",
         "saveError": "Impossible de modifier les autorisations. Réessayez.",
+        "overridePrecedence": "Les autorisations individuelles des agents peuvent primer sur ce réglage.",
         "ownSettingsDescription": "Lorsque le mode Yolo est désactivé, chaque agent utilise ses propres réglages. Les autorisations individuelles des agents peuvent primer sur ce réglage."
       },
       "agentStep": {
         "worksInChat": "Fonctionne dans l'interface de chat",
-        "chatAgents": "Agents de l'interface de chat",
         "terminalAgents": "Disponibles comme agents de terminal",
-        "terminalAgentsHint": "Pas de prise en charge de l'interface de chat, ces agents s'ouvrent donc dans un terminal.",
         "chatAvailable": "Chat disponible",
         "agentsOpenIn": "Mode d'ouverture des agents",
         "terminalUi": "Interface du terminal",
@@ -25523,7 +25500,9 @@
         "terminalTipWeb": "Revenez en arrière à tout moment dans <em>Paramètres → Checklist d'intégration</em>. Vous pouvez aussi démarrer n'importe quel agent dans un terminal depuis le menu <em>+</em>.",
         "terminalTipCaption": "Cliquez sur <em>+</em> dans la barre d'onglets, puis choisissez un agent marqué <em>(CLI)</em>. Si le CLI d'un agent de chat est installé, survolez sa ligne et cliquez sur l'icône de terminal pour utiliser le CLI.",
         "chatTip": "Vous voulez aussi le chat ? Activez-le à tout moment dans <em>Paramètres → Interface de chat</em>.",
-        "turnOnChat": "Activer maintenant"
+        "turnOnChat": "Activer maintenant",
+        "opensInTerminal": "S’ouvre dans un terminal",
+        "notInstalled": "Non installés"
       },
       "agentSurface": {
         "chat": {
@@ -26577,6 +26556,9 @@
         "splitChatPane": {
           "title": "Ouvrir un volet à côté du chat",
           "action": "Diviser le volet"
+        },
+        "parallel": {
+          "folderBody": "Ouvrez un autre espace de travail pour séparer les tâches en parallèle."
         }
       },
       "badgeNew": "Nouveau",
@@ -26591,6 +26573,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "Les onglets du navigateur distant s'affichent désormais sur cet appareil. Les pages localhost passent par l'hôte partagé ; les autres sites se chargent depuis votre réseau."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Choisissez le projet de cet espace de travail."
+        },
+        "name": {
+          "folderBody": "Laissez vide pour le nommer automatiquement."
+        },
+        "agent": {
+          "folderBody": "S’ouvre à la création de cet espace de travail."
         }
       }
     },
