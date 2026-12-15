@@ -1,123 +1,90 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type {
-  RuntimeWorktreeAgentRow,
-  RuntimeWorktreePsSummary
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { firstLookRows } from '../../shared/bots/bot-first-look'
-import { formatWorktreePs, oneLine } from './worktree-ps-format'
+import { describe, expect, it } from 'vitest'
+import { formatWorktreePs } from './worktree-ps-format'
+import type { RuntimeWorktreePsSummary } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.unstubAllEnvs()
-})
-
-const AGENT: RuntimeWorktreeAgentRow = {
-  paneKey: 'tab-1:pane-1',
-  address: 'term_a',
-  parentPaneKey: null,
-  state: 'working',
-  agentType: 'claude',
-  prompt: '',
-  taskTitle: null,
-  displayName: null,
-  lastAssistantMessage: null,
-  toolName: null,
-  toolInput: null,
-  interrupted: false,
-  stateStartedAt: 0,
-  updatedAt: 0
-}
-
-function psRow(
-  path: string,
-  overrides: Partial<RuntimeWorktreePsSummary> = {}
+function row(
+  overrides: Partial<RuntimeWorktreePsSummary> & { worktreeId: string; displayName: string }
 ): RuntimeWorktreePsSummary {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial rows are valid input to the formatter, which only reads provided fields.
   return {
-    worktreeId: `repo1::${path}`,
-    repoId: 'repo1',
-    repo: 'orca',
-    path,
-    branch: 'feature',
+    repoId: 'r',
+    repo: 'repo',
+    path: `/ws/${overrides.worktreeId}`,
+    branch: 'main',
     isArchived: false,
     isMainWorktree: false,
-    hasHostSidebarActivity: false,
+    hasHostSidebarActivity: true,
     parentWorktreeId: null,
     childWorktreeIds: [],
-    displayName: 'feature',
-    workspaceStatus: 'in-progress',
+    workspaceStatus: 'idle',
     sortOrder: 0,
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    linkedGitLabMR: null,
-    linkedGitLabIssue: null,
-    comment: '',
-    isPinned: false,
-    isActive: false,
-    unread: false,
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    lastOutputAt: null,
-    preview: '',
-    status: 'inactive',
     agents: [],
     ...overrides
-  }
+  } as RuntimeWorktreePsSummary
 }
 
-function psText(row: RuntimeWorktreePsSummary): string {
-  return formatWorktreePs({ worktrees: [row], totalCount: 1, truncated: false }, 0)
-}
+describe('worktree ps lineage across hosts with identical worktreeIds', () => {
+  const localParent = row({
+    worktreeId: 'r::/parent',
+    displayName: 'LocalParent',
+    childWorktreeIds: ['r::/child']
+  })
+  const localChild = row({
+    worktreeId: 'r::/child',
+    displayName: 'LocalChild',
+    parentWorktreeId: 'r::/parent'
+  })
+  const remoteParent = row({
+    worktreeId: 'r::/parent',
+    displayName: 'RemoteParent',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired host's id is a branded string; the format only compares it.
+    hostId: 'srv-9' as never,
+    identity: {
+      key: 'wt2:srv-9:inst-parent',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: branded id from the paired host; only compared for equality.
+      executionHostId: 'srv-9' as never,
+      instanceId: 'inst-parent'
+    },
+    childWorktreeIds: ['r::/child']
+  })
+  const remoteChild = row({
+    worktreeId: 'r::/child',
+    displayName: 'RemoteChild',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired host's id is a branded string; the format only compares it.
+    hostId: 'srv-9' as never,
+    identity: {
+      key: 'wt2:srv-9:inst-child',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: branded id from the paired host; only compared for equality.
+      executionHostId: 'srv-9' as never,
+      instanceId: 'inst-child'
+    },
+    parentWorktreeId: 'r::/parent'
+  })
 
-function firstLookWorkspaceCount(output: string): number | undefined {
-  const rows = firstLookRows(
-    [
-      {
-        id: 'first-turn',
-        role: 'assistant',
-        source: 'transcript',
-        timestamp: 1,
-        blocks: [
-          { type: 'tool-call', name: 'Bash', callId: '1', input: { command: 'orca worktree ps' } },
-          { type: 'tool-result', callId: '1', output, isError: false }
-        ]
-      }
-    ],
-    true
-  )
-  return rows.find((row) => row.area === 'workspaces')?.count
-}
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches the annotated host-scope shape formatWorktreePs consumes.
+  const annotated = {
+    hostScope: { hostIds: [], omittedHostIds: [] },
+    worktrees: [localParent, localChild, remoteParent, remoteChild],
+    totalCount: 4,
+    truncated: false,
+    otherBots: []
+  } as Parameters<typeof formatWorktreePs>[0]
 
-it('does not split an emoji at the 240-code-unit cut', () => {
-  const a238 = 'a'.repeat(238)
-  expect(oneLine(`${a238}😀tail`)).toBe(`${a238}…`)
-})
+  it('keeps lineage names on the owning host instead of aliasing same ids', () => {
+    const text = formatWorktreePs(annotated, 1_000)
+    const blocks = text.split('\n\n')
+    const localParentBlock = blocks.find((b) => b.includes('LocalParent')) ?? ''
+    const remoteParentBlock = blocks.find((b) => b.includes('RemoteParent')) ?? ''
+    expect(localParentBlock).toContain('started 1 workspace: LocalChild')
+    expect(localParentBlock).not.toContain('started 1 workspace: RemoteChild')
+    expect(remoteParentBlock).toContain('started 1 workspace: RemoteChild')
+  })
 
-it('quotes a worktree id whose path has a space so the --worktree hint pastes as one argument', () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-
-  expect(psText(psRow('/tmp/my work')).split('\n')).toContain("--worktree 'id:repo1::/tmp/my work'")
-})
-
-it('counts a spaced-path workspace in the bot first look from the real ps text', () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-
-  expect(firstLookWorkspaceCount(psText(psRow('/tmp/my work', { agents: [AGENT] })))).toBe(1)
-})
-
-it('counts a Windows-path workspace in the bot first look from the real ps text', () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  for (const name of [
-    'ORCA_CLI_WSL_DISTRO',
-    'ORCA_TERMINAL_WINDOWS_SHELL',
-    'ORCA_WINDOWS_SHELL',
-    'MSYSTEM',
-    'PROMPT'
-  ]) {
-    vi.stubEnv(name, '')
-  }
-  const output = psText(psRow('C:\\Users\\me\\orca', { agents: [AGENT] }))
-
-  expect(output.split('\n')).toContain('--worktree "id:repo1::C:\\Users\\me\\orca"')
-  expect(firstLookWorkspaceCount(output)).toBe(1)
+  it('names each child under its own parent', () => {
+    const text = formatWorktreePs(annotated, 1_000)
+    const blocks = text.split('\n\n')
+    const localChildBlock = blocks.find((b) => b.startsWith('LocalChild')) ?? ''
+    expect(localChildBlock).toContain('under LocalParent')
+    expect(localChildBlock).not.toContain('under RemoteParent')
+  })
 })

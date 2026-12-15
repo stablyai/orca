@@ -16,6 +16,7 @@ import { formatWorktreePsProgramStatus } from './worktree-ps-program-status'
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
 import { workspaceAnnotationOf } from './workspace-format'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { composeWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 
 type PsRow = RuntimeWorktreePsSummary & Partial<WorkspaceAnnotation>
 
@@ -111,16 +112,35 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
 }
 
 // Which workspace started which: a coordinator's own exchanges rarely say what its children work on.
-function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, string>): string[] {
-  // The sidebar's precedence: worktree, then folder workspace, then another machine.
+// Key by host-qualified identity so same worktreeIds on different hosts never alias each other.
+function lineageLines(
+  row: RuntimeWorktreePsSummary,
+  keyOf: (row: RuntimeWorktreePsSummary) => string,
+  byWorktreeId: ReadonlyMap<string, readonly RuntimeWorktreePsSummary[]>,
+  names: ReadonlyMap<string, string>
+): string[] {
+  // Lineage ids reference rows on the row's own host; resolve without aliasing same ids elsewhere.
+  const sameHost = (id: string): RuntimeWorktreePsSummary | undefined => {
+    const rows = byWorktreeId.get(id)
+    if (!rows || rows.length === 0) {
+      return undefined
+    }
+    return rows.find((candidate) => candidate.hostId === row.hostId) ?? rows[0]
+  }
+  const parentRow = row.parentWorktreeId ? sameHost(row.parentWorktreeId) : undefined
   const parent =
-    (row.parentWorktreeId ? names.get(row.parentWorktreeId) : undefined) ??
+    (parentRow ? names.get(keyOf(parentRow)) : undefined) ??
     row.workspaceLineage?.parentWorkspaceKey ??
     (row.crossStoreParent
       ? `${row.crossStoreParent.parent.workspaceKey} on another machine`
       : undefined)
   const children = row.childWorktreeIds ?? []
-  const named = children.flatMap((id) => names.get(id) ?? []).slice(0, CHILDREN_NAMED)
+  const named = children
+    .flatMap((id) => {
+      const childRow = sameHost(id)
+      return childRow ? (names.get(keyOf(childRow)) ?? []) : []
+    })
+    .slice(0, CHILDREN_NAMED)
   const more = children.length - named.length
   const list = named.length ? `: ${named.join(', ')}${more ? ` and ${more} more` : ''}` : ''
   return [
@@ -131,7 +151,13 @@ function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, 
   ]
 }
 
-function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>): string {
+function formatRow(
+  row: PsRow,
+  now: number,
+  keyOf: (row: RuntimeWorktreePsSummary) => string,
+  byWorktreeId: ReadonlyMap<string, readonly RuntimeWorktreePsSummary[]>,
+  names: ReadonlyMap<string, string>
+): string {
   const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
   const active = ago(worktreePsLastActive(row), now)
   const header = [
@@ -147,7 +173,7 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
   return [
     header,
     `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
-    ...lineageLines(row, names),
+    ...lineageLines(row, keyOf, byWorktreeId, names),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
     ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : ['no agent open']),
     ...(links ? [links] : []),
@@ -177,11 +203,17 @@ export function formatWorktreePs(
   if (result.worktrees.length === 0) {
     return `No worktrees found.\n${scope}`
   }
-  const names = new Map(
-    result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
-  )
+  const keyOf = (row: RuntimeWorktreePsSummary): string =>
+    row.identity?.key ?? composeWorktreeHostIdentity(row.hostId, row.worktreeId)
+  const byWorktreeId = new Map<string, RuntimeWorktreePsSummary[]>()
+  for (const row of result.worktrees) {
+    const rows = byWorktreeId.get(row.worktreeId) ?? []
+    rows.push(row)
+    byWorktreeId.set(row.worktreeId, rows)
+  }
+  const names = new Map(result.worktrees.map((row) => [keyOf(row), row.displayName || row.branch]))
   const body = [
-    ...result.worktrees.map((row) => formatRow(row, now, names)),
+    ...result.worktrees.map((row) => formatRow(row, now, keyOf, byWorktreeId, names)),
     ...(otherBots.length ? [formatOtherBots(otherBots)] : [])
   ].join('\n\n')
   const bodyWithScope = `${body}\n\n${scope}`
