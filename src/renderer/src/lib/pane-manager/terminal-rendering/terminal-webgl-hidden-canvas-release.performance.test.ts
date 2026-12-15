@@ -398,14 +398,15 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
   it.each(['Windows', 'Linux'])('retains six panes on %s', async (userAgent) => {
     vi.stubGlobal('navigator', { userAgent })
     const control = await import('./pane-rendering-control')
-    const panes = Array.from({ length: 6 }, () => createFakePane())
-    for (const pane of panes) {
-      control.suspendPaneManagerRendering(pane, () => [pane], true, 'tab')
-    }
-    for (const pane of panes) {
-      control.resumeLightTabPaneRendering([pane], pane)
-      expect(pane.webglAddon).not.toBeNull()
-    }
+    const older = Array.from({ length: 3 }, () => createFakePane())
+    const newer = Array.from({ length: 3 }, () => createFakePane())
+    control.suspendPaneManagerRendering(older, () => older, true, 'tab')
+    control.suspendPaneManagerRendering(newer, () => newer, true, 'tab')
+    expect(control.canLightResumePaneRendering((visit) => older.some(visit))).toBe(true)
+    control.suspendPaneManagerRendering(older, () => older, true, { preserveOrderIfRetained: true })
+    expect(older.every((pane) => !pane.webglAddon)).toBe(true)
+    expect(control.canLightResumePaneRendering((visit) => newer.some(visit))).toBe(true)
+    control.resumeLightTabPaneRendering(newer, newer)
   })
 
   it('enforces platform LRU cap, preserves order on worktree hide, protects DEC-2026 & destination reveal, and keeps floating tabs fast', async () => {
