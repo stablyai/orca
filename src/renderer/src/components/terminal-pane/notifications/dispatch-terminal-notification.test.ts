@@ -6,6 +6,8 @@ import { liveTabTitleStoreFor } from '../../../store/keyed-subscriptions/live-ta
 import { dispatchTerminalNotification } from './dispatch-terminal-notification'
 
 const delivered = vi.hoisted((): NotificationDispatchRequest[] => [])
+const rpcMock = vi.hoisted(() => vi.fn())
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpcMock }))
 vi.mock('@/attention/agent-attention-notification-delivery', () => ({
   deliverAgentAttentionNotification: (request: NotificationDispatchRequest) => {
     delivered.push(request)
@@ -28,6 +30,7 @@ const NOW = 1_800_000_000_000
 
 beforeEach(() => {
   delivered.length = 0
+  rpcMock.mockReset()
   vi.useFakeTimers()
   vi.setSystemTime(NOW)
 })
@@ -142,4 +145,59 @@ it('resolves sparse numeric pane slots via PTY bindings and live pane-title stor
       runtimePaneTitlesByTabId: prevState.runtimePaneTitlesByTabId
     })
   }
+})
+
+it('queries owning runtime for paired supported failures, respects mobileDeliveredByHost and older hosts, and keeps non-limit paths synchronous', async () => {
+  const { RuntimeRpcCallError } = await import('@/runtime/rpc/calls/runtime-rpc-result')
+  const failSnap: AgentCompletionStatusSnapshot = {
+    state: 'done',
+    agentType: 'claude',
+    prompt: '',
+    stateStartedAt: NOW - 1_000,
+    mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1_000 }
+  }
+  const fire = (extra: Partial<Parameters<typeof dispatchTerminalNotification>[1]> = {}) =>
+    dispatchTerminalNotification('wt-1', {
+      source: 'agent-task-complete',
+      paneKey,
+      workspaceOwner: { executionHostId: null, runtimeEnvironmentId: 'env-1' },
+      agentStatusSnapshot: failSnap,
+      ...extra
+    })
+
+  rpcMock.mockResolvedValueOnce({ status: 'suppressed' })
+  const results: unknown[] = []
+  fire({ onDispatchResult: (r) => results.push(r) })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(delivered).toHaveLength(0)
+  expect(results).toEqual([{ delivered: false, reason: 'suppressed-switch' }])
+
+  rpcMock.mockResolvedValueOnce({
+    status: 'deliver',
+    failure: { kind: 'usageLimitReached' },
+    reasonText: 'All saved Claude accounts are out of usage.',
+    mobileDeliveredByHost: true
+  })
+  fire()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(delivered[0]).toMatchObject({
+    agentFailure: { kind: 'usageLimitReached' },
+    agentFailureReason: 'All saved Claude accounts are out of usage.',
+    mobileDeliveredByHost: true
+  })
+
+  rpcMock.mockRejectedValueOnce(
+    new RuntimeRpcCallError(
+      { id: '1', ok: false, error: { code: 'method_not_found', message: 'old' } },
+      { kind: 'environment', environmentId: 'env-1' }
+    )
+  )
+  fire()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(delivered).toHaveLength(2)
+
+  rpcMock.mockClear()
+  fire({ agentStatusSnapshot: { ...failSnap, agentType: 'copilot' } })
+  expect(rpcMock).not.toHaveBeenCalled()
+  expect(delivered).toHaveLength(3)
 })

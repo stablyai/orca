@@ -38,6 +38,11 @@ import type {
   AgentCompletionStatusSnapshot
 } from '../agent-completion/agent-completion-coordinator-types'
 import type { NotificationDispatchResult } from '../../../../../shared/notifications/notification-settings-types'
+import { getPtyIdForPaneKey } from '../../../lib/pane-manager/pane-layout/pane-key-pty-id'
+import {
+  queryPairedTerminalLimit,
+  type PairedLimitDeliver
+} from './paired-terminal-limit-notification'
 import { getNotificationWorkspaceLabels } from '../../../attention/notification-workspace-labels'
 import { createTerminalAttentionSurface } from './terminal-attention-surface'
 import {
@@ -176,6 +181,10 @@ export function dispatchTerminalNotification(
   }
   const agentNotificationStateStartedAt =
     eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
+  const agentTurnEndedAt =
+    eventAgentStatusSnapshot?.turnEndedAt ?? freshStoredAgentStatus?.turnEndedAt
+  const agentPtyId =
+    event.ptyId ?? (event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ?? undefined
   const turnState = completionTurnState(event, agentStatus)
   const readOrchestration = () =>
     event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
@@ -244,27 +253,61 @@ export function dispatchTerminalNotification(
       : null
 
   let requested = false
-  const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
+  const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
+  const executionHost = notificationExecutionHostForOwner(owner)
+  const requestDelivery = (
+    request: AgentAttentionDeliveryRequest,
+    paired?: PairedLimitDeliver | null
+  ): void => {
     requested = true
-    const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
-    const executionHost = notificationExecutionHostForOwner(owner)
+    const s = paired !== undefined ? useAppStore.getState() : state
+    const o = paired !== undefined ? resolveTerminalNotificationOwner(s, worktreeId, event) : owner
+    const host = paired !== undefined ? notificationExecutionHostForOwner(o) : executionHost
     deliverAgentAttentionNotification(
       {
         source: event.source,
         ...(notificationId ? { notificationId } : {}),
         worktreeId: request.workspaceId,
-        workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
-        ...(executionHost ? { executionHost } : {}),
+        workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(o),
+        ...(host ? { executionHost: host } : {}),
         paneKey: request.subjectKey ?? undefined,
-        ...getNotificationWorkspaceLabels(state, request.workspaceId, terminalTitle ?? undefined),
-        notificationSourceId: notificationSourceForOwner(owner, state),
+        ...getNotificationWorkspaceLabels(s, request.workspaceId, terminalTitle ?? undefined),
+        notificationSourceId: notificationSourceForOwner(o, s),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
-        ...agentSnapshot
+        agentStateStartedAt: agentNotificationStateStartedAt,
+        agentTurnEndedAt,
+        agentPtyId,
+        ...agentSnapshot,
+        ...(paired && {
+          agentFailure: paired.failure,
+          agentFailureReason: paired.reasonText,
+          mobileDeliveredByHost: paired.mobileDeliveredByHost
+        })
       },
-      sound,
+      s === state ? sound : readAgentAttentionNotificationSound(s.settings ?? {}),
       event.onDispatchResult
     )
+  }
+  if (
+    queryPairedTerminalLimit(
+      owner?.runtimeEnvironmentId,
+      event,
+      {
+        worktreeId,
+        executionHost,
+        paneKey: event.paneKey,
+        agentState: turnState,
+        agentStateStartedAt: agentNotificationStateStartedAt,
+        agentTurnEndedAt,
+        agentPtyId,
+        ...agentSnapshot
+      },
+      attentionDecision,
+      requestDelivery
+    )
+  ) {
+    return true
   }
 
   // Why: per-worktree mute stops at the interruptions (OS banner, sound, mobile

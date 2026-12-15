@@ -7,10 +7,7 @@ import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/
 import { botChatTakingMail } from '../rpc/methods/bots-chats'
 import { watchMovedWorkerResumeSessions } from '../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 import { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
-import {
-  followAgentPhasesForBots,
-  followWorktreeLifecycleForBots
-} from '../../bots/bot-change-notices'
+import * as botNotices from '../../bots/bot-change-notices'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
@@ -59,6 +56,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
     hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    readPtyIdentity: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
     setTimer: unrefTimer,
@@ -66,21 +64,18 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   })
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
-    hasWindow: () =>
-      this.authoritativeWindowId === null
-        ? this.rendererGraphEpoch === 0
-        : this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID,
+    hasWindow: () => this.hasAuthoritativeDesktopWindow(),
     readNotificationSettings: () => this.store?.getSettings().notifications,
-    readWorkspaceLabels: (worktreeId, paneKey) =>
-      this.readTerminalAgentWorkspaceLabels(worktreeId, paneKey),
+    readWorkspaceLabels: (w, k) => this.readTerminalAgentWorkspaceLabels(w, k),
     isWorkspaceMuted: (worktreeId) => this.isWorkspaceNotificationMuted(worktreeId),
     readBotWorkspacePlace: (id, host) => this.readBotWorkspacePlace(id, host),
     readOrchestration: (paneKey) => this.getAgentStatusOrchestrationContextForPaneKey(paneKey),
-    readTerminalTitle: (paneKey) => {
-      const pty = this.getPtyRecordForPaneKey(paneKey)
-      return pty?.titleDisplayClear?.title ?? pty?.lastOscTitle ?? null
-    },
+    readTerminalTitle: (k) =>
+      this.getPtyRecordForPaneKey(k)?.titleDisplayClear?.title ??
+      this.getPtyRecordForPaneKey(k)?.lastOscTitle ??
+      null,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    lookupLimitVerdict: (key) => this.terminalUsageLimit.lookupLimitVerdict(key, true),
     translate: (key, fallback) =>
       getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
     dispatch: (event) => this.mobileNotifications.dispatch(event),
@@ -109,8 +104,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     ...this.workerTurnStopReportDeps,
     ...this.terminalWorkerResolution,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
-    awaitLimitSwitch: (paneKey, stateStartedAt) =>
-      this.terminalUsageLimit.awaitLimitSwitch(paneKey, stateStartedAt),
+    lookupLimitVerdict: (key) => this.terminalUsageLimit.lookupLimitVerdict(key, true),
     classifyLimit: (row, now) => this.terminalUsageLimit.classifyLimit(row, now),
     setTimer: unrefTimer,
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
@@ -126,6 +120,13 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     ? null
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
 
+  readonly hasAuthoritativeDesktopWindow = (): boolean =>
+    this.authoritativeWindowId === null
+      ? this.rendererGraphEpoch === 0
+      : this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID
+  readonly lookupTerminalLimitVerdict = (
+    key: Parameters<TerminalUsageLimit['lookupLimitVerdict']>[0]
+  ) => this.terminalUsageLimit.lookupLimitVerdict(key)
   protected override hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
@@ -219,7 +220,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )
-    followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
+    botNotices.followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
       botOfPane: (paneKey) => {
@@ -241,7 +242,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.orchestrationEnvironmentTransport?.onEnvironmentVerified?.((environmentId) =>
       forgetPairedReads(this, environmentId)
     )
-    followWorktreeLifecycleForBots(
+    botNotices.followWorktreeLifecycleForBots(
       (listener) => this.onWorktreeLifecycle(listener),
       this.botChangeNotices,
       (worktreeId) => {

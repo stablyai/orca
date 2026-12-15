@@ -36,6 +36,7 @@ import type { MobileNotificationDispatchEvent } from './runtime-mobile-notificat
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-hookless-news'
+import type * as limitVerdict from '../../terminal/recovery/terminal-limit-verdict'
 
 export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -51,7 +52,10 @@ type PaneNews = {
   terminalTitle?: string
 }
 
-type TurnNews = PaneNews & { row: AgentStatusIpcPayload }
+type TurnNews = PaneNews & {
+  row: AgentStatusIpcPayload
+  limitVerdict?: limitVerdict.TerminalLimitVerdictHandle
+}
 
 export type TerminalAgentPhonePushDeps = {
   /** A desktop window owns this host and pushes its phones itself. */
@@ -67,6 +71,9 @@ export type TerminalAgentPhonePushDeps = {
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   readTerminalTitle: (paneKey: string) => string | null
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+  lookupLimitVerdict?: (
+    k: limitVerdict.TerminalLimitVerdictKey
+  ) => limitVerdict.TerminalLimitVerdictHandle | null
   translate?: (key: string, fallback: string) => string
   dispatch: (event: MobileNotificationDispatchEvent) => void
   /** Title edges and bells reach a window as facts; without one, this lane tells the phones. */
@@ -92,7 +99,17 @@ export class TerminalAgentPhonePush {
           ? getConnectionExecutionHostId(row.connectionId)
           : null,
         labels: this.readLabels(worktreeId, paneKey),
-        row
+        row,
+        limitVerdict:
+          deps.lookupLimitVerdict?.({
+            executionHostId: row.connectionId
+              ? getConnectionExecutionHostId(row.connectionId)
+              : null,
+            worktreeId,
+            paneKey,
+            stateStartedAt: row.stateStartedAt,
+            turnEndedAt: row.mainAgent?.stateStartedAt ?? row.turnEndedAt
+          }) ?? undefined
       }),
       deliver: (news, row) => {
         this.hooklessNews.noteFinish(news.paneKey)
@@ -100,7 +117,18 @@ export class TerminalAgentPhonePush {
         // A row without one (a /clear's new session) keeps the reply already captured.
         const replied =
           !!row.lastAssistantMessage && row.lastAssistantMessage !== news.row.lastAssistantMessage
-        this.send(replied ? { ...news, row } : news)
+        const item = replied ? { ...news, row } : news
+        if (item.limitVerdict) {
+          void item.limitVerdict
+            .awaitVerdict()
+            .then(
+              (v) =>
+                v.disposition === 'deliver' &&
+                this.send(item, v, item.limitVerdict!.claimAlertDelivery)
+            )
+          return
+        }
+        this.send(item)
       },
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs)
     })
@@ -175,7 +203,8 @@ export class TerminalAgentPhonePush {
   private buildRequest(
     news: PaneNews,
     turnState: AgentStatusState | undefined,
-    liveTitle: string | null
+    liveTitle: string | null,
+    verdict?: limitVerdict.TerminalLimitVerdict
   ): NotificationDispatchRequest {
     const { source, worktreeId, paneKey, row } = news
     const request: NotificationDispatchRequest = {
@@ -194,11 +223,17 @@ export class TerminalAgentPhonePush {
         row,
         turnState,
         liveTitle ? resolveExplicitTerminalTitleAgentType(liveTitle) : null
-      )
+      ),
+      ...(verdict?.failure ? { agentFailure: verdict.failure } : {}),
+      ...(verdict?.reasonText ? { agentFailureReason: verdict.reasonText } : {})
     }
   }
 
-  private send(news: PaneNews): void {
+  private send(
+    news: PaneNews,
+    verdict?: limitVerdict.TerminalLimitVerdict,
+    claim?: () => boolean
+  ): void {
     const { source, worktreeId, paneKey, row, workspaceExecutionHostId } = news
     const liveTitle = this.deps.readTerminalTitle(paneKey)
     const turnState = withApprovalTitle(row?.state, liveTitle)
@@ -220,8 +255,11 @@ export class TerminalAgentPhonePush {
     ) {
       return
     }
+    if (claim && !claim()) {
+      return
+    }
     // The gate, alert kind and wording follow the state the mutes used, as the window's request does.
-    const request = this.buildRequest(news, turnState, liveTitle)
+    const request = this.buildRequest(news, turnState, liveTitle, verdict)
     const { agentState } = request
     const settings = this.deps.readNotificationSettings()
     // The window's own fan-out gates the phone on these same preferences.

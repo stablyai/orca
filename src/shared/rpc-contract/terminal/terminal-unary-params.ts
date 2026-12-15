@@ -127,3 +127,14 @@ export const AgentTeamsPrepareLaunch = lazyZodSchema(() =>
     prepareAuth: z.boolean().optional()
   })
 )
+
+export const TerminalLimitSwitchStatus = lazyZodSchema(() =>
+  z.object({
+    worktreeId: OptionalString,
+    paneKey: requiredString('Missing pane key'),
+    ptyId: OptionalString,
+    incarnationId: OptionalString,
+    stateStartedAt: z.number().finite().optional(),
+    turnEndedAt: z.number().finite().optional()
+  })
+)

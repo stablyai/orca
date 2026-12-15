@@ -12,10 +12,7 @@ import type {
 import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
-import {
-  findNotificationTargetWindow,
-  scopeNotificationRequestToOwner
-} from './notification-owner-routing'
+import { findNotificationTargetWindow } from './notification-owner-routing'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
@@ -27,6 +24,7 @@ import {
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isStructuredAttentionRead } from '../../../shared/agent-session/view/agent-session-attention'
 import { registerStructuredPromptSettleHandlers } from './structured-prompt-settle-ipc'
+import * as limitGateMod from './terminal-limit-notification-gate'
 
 const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
   'notifications:openSystemSettings',
@@ -96,12 +94,16 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     return dismissed
   }
 
+  const limitGate = limitGateMod.createTerminalLimitGateState()
   const acknowledge = (
     acknowledgement: NotificationAttentionAcknowledgement,
     executionHost?: NotificationDispatchRequest['executionHost']
   ): NotificationDismissResult => {
     if (!isNotificationAttentionAcknowledgement(acknowledgement)) {
       return { dismissed: 0 }
+    }
+    if (acknowledgement.worktree) {
+      limitGate.readWaiters.forEach((fn) => fn(acknowledgement.worktree!.workspaceId))
     }
     const retired = announced.takeAcknowledged(acknowledgement, executionHost)
     if (executionHost) {
@@ -158,6 +160,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         if (typeof paneKey !== 'string') {
           continue
         }
+        limitGate.readWaiters.forEach((fn) => fn(paneKey))
         const read = Array.isArray(reads)
           ? reads.find((item) => isStructuredAttentionRead(item) && item.paneKey === paneKey)
           : undefined
@@ -288,8 +291,14 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   ipcMain.handle(
     'notifications:dispatch',
     async (event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
-      const deliveryService = await getDeliveryService()
-      return deliveryService.dispatch(scopeNotificationRequestToOwner(event.sender, args, runtime))
+      const gated = await limitGateMod.gateTerminalLimitNotification(
+        event.sender,
+        args,
+        runtime,
+        announced,
+        limitGate
+      )
+      return gated.proceed ? (await getDeliveryService()).dispatch(gated.request) : gated.result
     }
   )
 
