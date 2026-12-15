@@ -55,6 +55,7 @@ vi.mock('../worktree/execution-hosts/relay-hosts-feed', () => ({
   })
 }))
 
+import { readHostPairing } from './mobile-paired-server-pairing-cache'
 import {
   fingerprintPublicKeyB64,
   resetMobilePairedServerMentionsCacheForTests,
@@ -180,6 +181,9 @@ afterEach(() => {
   }
 })
 
+const publishBots = (pairedHostId: string, execHost: string, bots: PhoneBot[]) =>
+  publishHostBots(hostBotsKey(pairedHostId, execHost), { bots, hideBotCreated: false })
+
 describe('useMobilePairedServerMentions', () => {
   it('does zero RPC work while @ is closed and emits outbound relayed servers (including dimmed offline ones) on open', async () => {
     const { client, calls } = makeFakeClient((method, _params, execHost) => {
@@ -211,47 +215,27 @@ describe('useMobilePairedServerMentions', () => {
         installationId: 'inst-sleepy'
       }
     ]
+    publishBots('mac-1', 'runtime:env-online', [makePhoneBot('srv-1', 'Cloud Bot')])
+    publishBots('mac-1', 'runtime:env-offline', [makePhoneBot('srv-2', 'Offline Bot')])
 
-    publishHostBots(hostBotsKey('mac-1', 'runtime:env-online'), {
-      bots: [makePhoneBot('srv-1', 'Cloud Bot')],
-      hideBotCreated: false
-    })
-    publishHostBots(hostBotsKey('mac-1', 'runtime:env-offline'), {
-      bots: [makePhoneBot('srv-2', 'Offline Bot')],
-      hideBotCreated: false
-    })
-
-    const mounted = mountHook({
-      open: false,
+    const base = {
       enabled: true,
       client,
       hostKey: hostBotsKey('mac-1', 'local'),
       pairedHostId: 'mac-1'
-    })
+    }
+    const mounted = mountHook({ ...base, open: false })
     await flushMicrotasks()
     expect(calls).toEqual([])
     expect(mockState.relayHostsHookCalls).toEqual([null])
     expect(mounted.value()).toEqual([])
 
-    // Publishing host-bot updates while `@` is closed must not trigger a re-render.
     const rendersBeforePublish = mounted.renders()
-    act(() => {
-      publishHostBots(hostBotsKey('other-host', 'local'), {
-        bots: [makePhoneBot('unrelated', 'Unrelated')],
-        hideBotCreated: false
-      })
-    })
+    act(() => publishBots('other-host', 'local', [makePhoneBot('unrelated', 'Unrelated')]))
     expect(mounted.renders()).toBe(rendersBeforePublish)
 
-    mounted.update({
-      open: true,
-      enabled: true,
-      client,
-      hostKey: hostBotsKey('mac-1', 'local'),
-      pairedHostId: 'mac-1'
-    })
+    mounted.update({ ...base, open: true })
     await flushMicrotasks()
-
     expect(mounted.value()).toEqual([
       expect.objectContaining({
         key: `${hostBotsKey('mac-1', 'runtime:env-online')}\0srv-1`,
@@ -283,9 +267,7 @@ describe('useMobilePairedServerMentions', () => {
         })
       }
       if (method === 'pairedServerAsks.servers') {
-        return ok({
-          servers: execHost ? [] : [serverItem('env-s', 'key-server', true)]
-        })
+        return ok({ servers: execHost ? [] : [serverItem('env-s', 'key-server', true)] })
       }
       if (method === 'bots.roster') {
         return ok({ bots: [{ id: 'mac-bot', specialty: 'Devex helper' }] })
@@ -295,10 +277,7 @@ describe('useMobilePairedServerMentions', () => {
 
     mockState.allClients = [{ hostId: 'mac-1', client: desktopClient }]
     mockState.catalog = [{ id: 'mac-1', name: 'Local Mac', publicKeyB64: '' }]
-    publishHostBots(hostBotsKey('mac-1', 'local'), {
-      bots: [makePhoneBot('mac-bot', 'Brennan devex')],
-      hideBotCreated: false
-    })
+    publishBots('mac-1', 'local', [makePhoneBot('mac-bot', 'Devex Helper')])
 
     const serverClient: RpcClient = {
       ...desktopClient,
@@ -309,86 +288,56 @@ describe('useMobilePairedServerMentions', () => {
           envelope: { ...options?.envelope, executionHost: 'runtime:env-s' }
         })
     }
-
-    const mounted = mountHook({
-      open: true,
+    const base = {
       enabled: true,
       client: serverClient,
       hostKey: hostBotsKey('mac-1', 'runtime:env-s'),
       pairedHostId: 'mac-1',
-      executionHost: 'runtime:env-s'
-    })
+      executionHost: 'runtime:env-s' as const
+    }
+    const mounted = mountHook({ ...base, open: true })
     await flushMicrotasks()
-
     expect(mounted.value()).toEqual([
       expect.objectContaining({
         key: `${hostBotsKey('mac-1', 'local')}\0mac-bot`,
         id: 'mac-bot',
-        name: 'Brennan devex',
+        name: 'Devex Helper',
         client: 'inst-mac',
         hostLabel: 'Local Mac',
         purpose: 'Devex helper'
       })
     ])
-
     const pairingCallsFirst = calls.filter((c) => c.method === 'pairedServerAsks.servers').length
     expect(pairingCallsFirst).toBe(1)
 
-    // Reopening within 60s reuses the module-level TTL cache (no new pairedServerAsks.servers RPC).
-    mounted.update({
-      open: false,
-      enabled: true,
-      client: serverClient,
-      hostKey: hostBotsKey('mac-1', 'runtime:env-s'),
-      pairedHostId: 'mac-1',
-      executionHost: 'runtime:env-s'
-    })
-    mounted.update({
-      open: true,
-      enabled: true,
-      client: serverClient,
-      hostKey: hostBotsKey('mac-1', 'runtime:env-s'),
-      pairedHostId: 'mac-1',
-      executionHost: 'runtime:env-s'
-    })
+    mounted.update({ ...base, open: false })
+    mounted.update({ ...base, open: true })
     await flushMicrotasks()
-
-    const pairingCallsSecond = calls.filter((c) => c.method === 'pairedServerAsks.servers').length
-    expect(pairingCallsSecond).toBe(pairingCallsFirst)
+    expect(calls.filter((c) => c.method === 'pairedServerAsks.servers').length).toBe(
+      pairingCallsFirst
+    )
   })
 
   it('degrades cleanly to [] when an older host returns method_not_found for pairedServerAsks.servers', async () => {
-    const { client: oldDesktop } = makeFakeClient((method) => {
-      if (method === 'status.get') {
-        return ok({ hostDescriptor: { installationId: 'inst-old-mac' }, machineName: 'Old Mac' })
-      }
-      if (method === 'pairedServerAsks.servers') {
-        return methodNotFound()
-      }
-      return methodNotFound()
-    })
-
+    const { client: oldDesktop } = makeFakeClient((method) =>
+      method === 'status.get'
+        ? ok({ hostDescriptor: { installationId: 'inst-old-mac' }, machineName: 'Old Mac' })
+        : methodNotFound()
+    )
     mockState.allClients = [{ hostId: 'old-mac', client: oldDesktop }]
-    publishHostBots(hostBotsKey('old-mac', 'local'), {
-      bots: [makePhoneBot('b1', 'Old Bot')],
-      hideBotCreated: false
-    })
-
-    const serverClient: RpcClient = {
-      ...oldDesktop,
-      requestRoute: () => ({ client: oldDesktop, intermediary: oldDesktop })
-    }
-
+    publishBots('old-mac', 'local', [makePhoneBot('b1', 'Old Bot')])
     const mounted = mountHook({
       open: true,
       enabled: true,
-      client: serverClient,
+      client: {
+        ...oldDesktop,
+        requestRoute: () => ({ client: oldDesktop, intermediary: oldDesktop })
+      },
       hostKey: hostBotsKey('old-mac', 'runtime:env-s'),
       pairedHostId: 'old-mac',
       executionHost: 'runtime:env-s'
     })
     await flushMicrotasks()
-
     expect(mounted.value()).toEqual([])
   })
 
@@ -466,5 +415,42 @@ describe('useMobilePairedServerMentions', () => {
     expect(mounted.value().map((b) => [b.id, b.client, b.hostLabel])).toEqual([
       ['b-mac', 'inst-mac-a', 'Mac A']
     ])
+  })
+
+  it('does not negatively cache { ok: false } status.get or transient pairedServerAsks.servers failures', async () => {
+    let phase = 0
+    const timeoutErr: RpcResponse = {
+      id: '1',
+      ok: false,
+      error: { code: 'timeout', message: 'timed out' }
+    }
+    const { client, calls } = makeFakeClient((method) => {
+      if (method === 'status.get') {
+        return phase === 0
+          ? timeoutErr
+          : ok({ hostDescriptor: { installationId: 'inst-mac' }, machineName: 'Local Mac' })
+      }
+      if (method === 'pairedServerAsks.servers') {
+        return phase === 1 ? timeoutErr : ok({ servers: [serverItem('env-s', 'key-s', true)] })
+      }
+      return methodNotFound()
+    })
+    // Phase 0: status.get returns { ok: false } — must not cache poisoned null installationId.
+    const r0 = await readHostPairing('mac\nlocal', client)
+    expect(r0?.read.installationId).toBeNull()
+    // Phase 1: servers times out — retries status.get (succeeds) and must not cache servers: [].
+    phase = 1
+    const r1 = await readHostPairing('mac\nlocal', client)
+    expect(r1?.read).toEqual({ installationId: 'inst-mac', servers: [] })
+    // Phase 2: both halves succeed — retries and caches for 60s.
+    phase = 2
+    const r2 = await readHostPairing('mac\nlocal', client)
+    expect(r2?.read).toEqual({
+      installationId: 'inst-mac',
+      servers: [serverItem('env-s', 'key-s', true)]
+    })
+    const callsAfterCache = calls.length
+    expect(await readHostPairing('mac\nlocal', client)).toBe(r2)
+    expect(calls.length).toBe(callsAfterCache)
   })
 })

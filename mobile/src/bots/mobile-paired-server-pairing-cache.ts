@@ -116,29 +116,31 @@ export async function readHostPairing(
         return interpreted.accepted ? interpreted.value.servers : null
       })
     ])
+    const status = statusHalf.status === 'fulfilled' ? statusHalf.value : null
+    const statusOk = status !== null
     const servers = serversHalf.status === 'fulfilled' ? serversHalf.value : null
-    if (statusHalf.status === 'rejected' && servers === null) {
+    if (!statusOk && servers === null) {
       return cached ?? null
     }
-    const status = statusHalf.status === 'fulfilled' ? statusHalf.value : null
     const read: PairedServerHostRead = {
-      installationId:
-        statusHalf.status === 'fulfilled'
-          ? (status?.hostDescriptor?.installationId ?? null)
-          : (cached?.read.installationId ?? null),
+      installationId: statusOk
+        ? (status.hostDescriptor?.installationId ?? null)
+        : (cached?.read.installationId ?? null),
       servers: servers ?? cached?.read.servers ?? []
     }
     const entry: PairingCacheEntry = {
       read,
-      machineName:
-        statusHalf.status === 'fulfilled'
-          ? (status?.machineName ?? null)
-          : (cached?.machineName ?? null),
+      machineName: statusOk ? (status.machineName ?? null) : (cached?.machineName ?? null),
       at: Date.now(),
       epoch,
       hasUnknownSupport: read.servers.some((server) => server.supported === null)
     }
-    if (client.getState() === 'connected' && clientEpoch(client) === epoch) {
+    if (
+      statusOk &&
+      servers !== null &&
+      client.getState() === 'connected' &&
+      clientEpoch(client) === epoch
+    ) {
       pairingCache.set(cacheKey, entry)
     }
     return entry
