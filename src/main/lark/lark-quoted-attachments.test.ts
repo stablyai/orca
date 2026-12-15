@@ -24,7 +24,8 @@ const json = (body: unknown) => Buffer.from(JSON.stringify(body))
 const fileMessage = (
   messageId: string,
   chatId: string,
-  sender: { id: string; type?: 'user' | 'app' }
+  sender: { id: string; type?: 'user' | 'app' },
+  overrides: Record<string, unknown> = {}
 ) => ({
   bytes: json({
     code: 0,
@@ -38,7 +39,8 @@ const fileMessage = (
           body: {
             content: JSON.stringify({ file_key: `file_${messageId}`, file_name: 'notes.txt' })
           },
-          sender: { id: sender.id, id_type: 'open_id', sender_type: sender.type ?? 'user' }
+          sender: { id: sender.id, id_type: 'open_id', sender_type: sender.type ?? 'user' },
+          ...overrides
         }
       ]
     }
@@ -106,6 +108,12 @@ describe('Lark quoted-reply attachments', () => {
       name: 'Scout',
       members: [{ id: 'ou_member_kai', name: 'Kai', source: 'lark', workspaceId: APP }]
     })
+    // The same app can be rebound to this bot, whose members differ.
+    const relay = makeTestBot({
+      id: 'bot-relay',
+      name: 'Relay',
+      members: [{ id: 'ou_stranger_eve', name: 'Eve', source: 'lark', workspaceId: APP }]
+    })
     const deliveries: { text: string; images?: readonly string[] }[] = []
     const record = (text: string, images?: readonly string[]) => {
       deliveries.push({ text, images })
@@ -134,18 +142,23 @@ describe('Lark quoted-reply attachments', () => {
       seam: () => seam,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat host is unused once the store exists.
       host: () => ({ chat: undefined }) as never,
-      getBots: () => [bot],
+      getBots: () => [bot, relay],
       isEnabled: () => true
     })
-    await service.credentialStore.saveApp({
-      botId: bot.id,
+    const svc = service
+    const credential = {
       appId: APP,
       appSecret: 'sec_lark_attach_1',
-      region: 'feishu',
+      region: 'feishu' as const,
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
       ownerOpenId: 'ou_owner_lin'
-    })
+    }
+    await svc.credentialStore.saveApp({ ...credential, botId: bot.id })
+    const rebind = async (botId: string) => {
+      await svc.disconnectApp(APP, { deleteCredentials: true })
+      await svc.connectApp(await svc.credentialStore.saveApp({ ...credential, botId }))
+    }
     await service.start()
     await server.waitForClient(APP)
     const srv = server
@@ -158,7 +171,7 @@ describe('Lark quoted-reply attachments', () => {
       srv.resourceRequests.filter((r) => !r.fileKey === lookups).map((r) => r.messageId)
     const notices = (messageId: string) =>
       srv.ops.filter((op) => op.kind === 'reply' && op.targetId === messageId)
-    return { srv, bot, deliveries, push, notices, reads }
+    return { srv, bot, deliveries, push, notices, reads, rebind }
   }
 
   it('reads a DM quote of your own file, skips a DM thread root, and refuses a bot file', async () => {
@@ -204,15 +217,48 @@ describe('Lark quoted-reply attachments', () => {
     await vi.waitFor(() => expect(deliveries).toHaveLength(3))
     expect(deliveries[2]!.text).toBe('Read it')
     expect(notices('om_ask_bot')[0]!.content).toContain('quoted files sent by a bot')
-    expect(reads(false)).toHaveLength(1)
+
+    // Someone else's file, another chat's message, and a recalled file are never downloaded.
+    const refused = [
+      ['om_kai_dm', { id: 'ou_member_kai' }, {}, 'Only attachments you sent'],
+      ['om_far', { id: 'ou_owner_lin' }, { chat_id: 'oc_other' }, 'Could not verify'],
+      ['om_gone', { id: 'ou_owner_lin' }, { deleted: true }, 'quoted attachment is unavailable']
+    ] as const
+    for (const [parentId, sender, overrides, notice] of refused) {
+      srv.addResource(parentId, '', fileMessage(parentId, 'oc_dm_lin', sender, overrides))
+      srv.addResource(parentId, `file_${parentId}`, { bytes: NOTES })
+      const count = deliveries.length
+      await push({
+        message_id: `ask_${parentId}`,
+        chat_id: 'oc_dm_lin',
+        chat_type: 'p2p',
+        parent_id: parentId,
+        content: JSON.stringify({ text: 'Read it' })
+      })
+      await vi.waitFor(() => expect(deliveries).toHaveLength(count + 1))
+      expect(deliveries.at(-1)!.text).toBe('Read it')
+      expect(notices(`ask_${parentId}`)[0]!.content).toContain(notice)
+    }
+    expect(reads(false)).toEqual(['om_mine'])
   })
 
   it('drops a group quote whose author cannot ask, before download and again before sending', async () => {
     const { srv, bot, deliveries, push, notices, reads } = await boot()
     srv.addResource('om_eve', '', fileMessage('om_eve', 'oc_grp', { id: 'ou_stranger_eve' }))
-    srv.addResource('om_kai', '', fileMessage('om_kai', 'oc_grp', { id: 'ou_member_kai' }))
-    srv.addResource('om_kai', 'file_om_kai', { bytes: NOTES })
+    const image = { msg_type: 'image', body: { content: JSON.stringify({ image_key: 'img_kai' }) } }
+    srv.addResource('om_kai', '', fileMessage('om_kai', 'oc_grp', { id: 'ou_member_kai' }, image))
+    srv.addResource('om_kai', 'img_kai', { bytes: PNG, contentType: 'image/png' })
     const group = { chat_id: 'oc_grp', chat_type: 'group', mentions: BOT_MENTION }
+
+    // A bare mention whose quote is refused leaves nothing to ask: notice only, no thread or turn.
+    await push({
+      ...group,
+      message_id: 'om_bare',
+      parent_id: 'om_eve',
+      content: JSON.stringify({ text: '@_user_1' })
+    })
+    await vi.waitFor(() => expect(notices('om_bare')).toHaveLength(1))
+    expect(notices('om_bare')[0]!.content).toContain(QUOTED_AUTHOR_DENIED)
 
     await push({
       ...group,
@@ -222,6 +268,7 @@ describe('Lark quoted-reply attachments', () => {
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
     expect(deliveries[0]!.text).toBe('read this')
+    expect(srv.ops.filter((op) => op.targetId === 'om_bare')).toHaveLength(1)
     expect(notices('om_ask_eve').some((op) => op.content?.includes(QUOTED_AUTHOR_DENIED))).toBe(
       true
     )
@@ -246,12 +293,49 @@ describe('Lark quoted-reply attachments', () => {
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(2))
     expect(reads(false)).toEqual(['om_kai'])
-    expect(deliveries[1]!.text).toBe('read this too')
+    expect(deliveries[1]).toEqual({ text: 'read this too', images: undefined })
     await vi.waitFor(() =>
       expect(notices('om_ask_kai').some((op) => op.content?.includes(QUOTED_AUTHOR_DENIED))).toBe(
         true
       )
     )
+  })
+
+  it('judges a quoted author by the bot the turn goes to when the app is rebound mid-lookup', async () => {
+    const { srv, deliveries, push, notices, reads, rebind } = await boot()
+    srv.addResource('om_eve', '', fileMessage('om_eve', 'oc_grp', { id: 'ou_stranger_eve' }))
+    srv.addResource('om_eve', 'file_om_eve', { bytes: NOTES })
+    // Eve can ask only the bot the app is rebound to while the turn for Scout looks her file up.
+    const get = LarkRestClient.prototype.authedGet
+    const acked = Promise.withResolvers<void>()
+    vi.spyOn(LarkRestClient.prototype, 'authedGet').mockImplementation(async function (
+      this: LarkRestClient,
+      path,
+      signal
+    ) {
+      if (path.includes('om_eve')) {
+        // Let the socket ACK the event before the rebind closes it.
+        await acked.promise
+        await rebind('bot-relay')
+      }
+      return get.call(this, path, signal)
+    })
+    await push({
+      chat_id: 'oc_grp',
+      chat_type: 'group',
+      mentions: BOT_MENTION,
+      message_id: 'om_ask_rebind',
+      parent_id: 'om_eve',
+      content: JSON.stringify({ text: '@_user_1 read this' })
+    })
+    acked.resolve()
+    await vi.waitFor(() =>
+      expect(
+        notices('om_ask_rebind').some((op) => op.content?.includes(QUOTED_AUTHOR_DENIED))
+      ).toBe(true)
+    )
+    expect(reads(false)).toHaveLength(0)
+    expect(deliveries.every((d) => !d.text.includes('[quoted'))).toBe(true)
   })
 
   it('keeps time for the message image when the quote lookup is rate limited', async () => {

@@ -41,8 +41,8 @@ export type LarkBridgeDeps = {
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
   resolveActorName?: (appId: string, openId: string) => string
-  /** Whether this person may still ask the app's bot; gates quoted attachments. */
-  canAsk?: (appId: string, openId: string) => boolean
+  /** Whether the app is still bound to this bot and the person may ask it; gates quoted attachments. */
+  canAsk?: (appId: string, botId: string, openId: string) => boolean
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number

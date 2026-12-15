@@ -95,7 +95,7 @@ export async function prepareLarkInboundMessage(input: {
   ensureChat?: () => Promise<unknown> | undefined
   /** Set to also read the attachments of the message this one replies to. */
   canAsk?: (openId: string) => boolean
-}): Promise<LarkPreparedMessage> {
+}): Promise<LarkPreparedMessage | null> {
   const { client, event, canAsk } = input
   const quote = canAsk
     ? await lookupLarkQuote({ client, event, canAsk, list: listLarkMessageAttachments })
@@ -134,6 +134,10 @@ export async function prepareLarkInboundMessage(input: {
     images
   })
   const prepared = compose(resolved.promptLines, resolved.inlineImagePaths)
+  // Nothing readable is left, so open no thread for an empty prompt; the notice already went out.
+  if (!prepared.text && (own.length || quote.items.length || quote.notice)) {
+    return null
+  }
   const { author } = quote
   const quotedLines = resolved.promptLines.filter((line) => line.startsWith('[quoted '))
   if (!author || !canAsk || !quotedLines.length) {
@@ -155,13 +159,13 @@ export async function prepareLarkInboundMessage(input: {
   return { ...prepared, recheckQuote }
 }
 
-/** Null when the message carried only attachments and none could be read. */
+/** Null when the message had attachments or a quote and nothing readable is left. */
 export async function prepareLarkRoutedMessage(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
   deps: {
     ensureChat: () => Promise<unknown> | undefined
-    canAsk?: (appId: string, openId: string) => boolean
+    canAsk?: (appId: string, botId: string, openId: string) => boolean
   }
 ): Promise<LarkPreparedMessage | null> {
   const { event, text } = routed
@@ -171,13 +175,14 @@ export async function prepareLarkRoutedMessage(
   if (!hasAttachments && !canAsk) {
     return { text, images: [] }
   }
-  const prepared = await prepareLarkInboundMessage({
+  return prepareLarkInboundMessage({
     client,
     event,
     text,
     agent: routed.bot.agent,
     ensureChat: deps.ensureChat,
-    ...(canAsk ? { canAsk: (openId: string) => canAsk(routed.app.appId, openId) } : {})
+    ...(canAsk
+      ? { canAsk: (openId: string) => canAsk(routed.app.appId, routed.bot.id, openId) }
+      : {})
   })
-  return prepared.text || !hasAttachments ? prepared : null
 }

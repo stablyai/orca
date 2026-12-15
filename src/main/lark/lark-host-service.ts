@@ -53,9 +53,10 @@ export class LarkHostService {
       host: deps.host,
       stateStore: this.stateStore,
       getClient: (appId) => this.clients.get(appId) ?? null,
-      canAsk: (appId, openId) => {
+      canAsk: (appId, botId, openId) => {
         const app = this.appsCache.get(appId)
-        const bot = app && this.deps.getBots().find((b) => b.id === app.botId)
+        // A rebind hands the app to another bot while this turn still targets the first one.
+        const bot = app?.botId === botId && this.deps.getBots().find((b) => b.id === botId)
         return Boolean(bot && localSenderRole(bot, 'lark', appId, app.ownerOpenId, openId))
       },
       listConnectedAppIds: () => [...this.clients.keys()],
