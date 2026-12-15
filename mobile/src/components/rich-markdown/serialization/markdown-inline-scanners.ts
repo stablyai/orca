@@ -16,11 +16,13 @@ const MAX_DESTINATION_DEPTH = 32
 
 /**
  * Closes a destination at its balanced `)`; a `"title"` after a space may hold any paren when `)` follows it.
- * Without a balanced close it falls back to the first `)`, which hrefs saved with a raw `\` or `(` rely on.
+ * A lone `(` falls back to the first `)`, as hrefs the writer saves raw (`a(b`, `C:\dir\`) need.
  */
 export function createParenCloseLookup(text: string): ParenCloseLookup {
   let noQuoteFrom = text.length
   let noParenFrom = text.length
+  let lastFrom = -1
+  let lastFound = -1
   const closingQuote = (from: number): number => {
     if (from >= noQuoteFrom) {
       return -1
@@ -47,26 +49,25 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     }
     return text.charCodeAt(i) === 41 /* ) */ ? i : -1
   }
-  const balancedClose = (openParen: number): number | null => {
+  // No backslash escapes: the reader never unescapes an href, and the writer never escapes one.
+  const balancedClose = (openParen: number): { at: number; title: boolean } | null => {
     let depth = 0
     for (let i = openParen + 1; i < text.length; i++) {
       const code = text.charCodeAt(i)
-      if (code === 92 /* \ */) {
-        i += 1
-      } else if (code === 40 /* ( */) {
+      if (code === 40 /* ( */) {
         depth += 1
         if (depth > MAX_DESTINATION_DEPTH) {
           return null
         }
       } else if (code === 41 /* ) */) {
         if (depth === 0) {
-          return i
+          return { at: i, title: false }
         }
         depth -= 1
       } else if (code === 34 /* " */ && depth === 0 && isSpaceCode(text.charCodeAt(i - 1))) {
         const end = titleEnd(i)
         if (end !== -1) {
-          return end
+          return { at: end, title: true }
         }
       }
     }
@@ -76,14 +77,28 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     if (from >= noParenFrom) {
       return null
     }
+    // The first `)` after any start between a past search and its hit is that same hit.
+    if (from >= lastFrom && from <= lastFound) {
+      return lastFound
+    }
     const close = text.indexOf(')', from)
     if (close === -1) {
       noParenFrom = from
       return null
     }
+    lastFrom = from
+    lastFound = close
     return close
   }
-  return (openParen) => balancedClose(openParen) ?? firstClose(openParen + 1)
+  return (openParen) => {
+    const balanced = balancedClose(openParen)
+    const first = balanced?.title ? null : firstClose(openParen + 1)
+    if (!balanced || first === null) {
+      return balanced?.at ?? first
+    }
+    // Balanced parens are part of an address, but not when words follow the first `)`: that `(` stood alone.
+    return /\s/.test(text.slice(first, balanced.at)) ? first : balanced.at
+  }
 }
 
 function nextCharPos(text: string, ch: string, from: number, cursor: SearchCursor): number {
