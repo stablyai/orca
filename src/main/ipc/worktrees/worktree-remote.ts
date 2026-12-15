@@ -16,7 +16,6 @@ import {
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { preflightMemberOverrides } from '../../runtime/workspaces/task-folder/member-base-refs'
-import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
@@ -1120,9 +1119,8 @@ async function performLocalWorktreeCreate(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
-  await preflightMemberOverrides(anchorMemberPlan, args.memberBaseBranches)
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
-    anchorMemberPlan?.anchor,
+  const { anchorOverrideBase, anchorDefaultBase } = await preflightMemberOverrides(
+    anchorMemberPlan,
     args.memberBaseBranches
   )
   const resolvedTrackingBaseProbes = new Map<string, RemoteTrackingBase>()

@@ -22,24 +22,32 @@ async function verifyOverride(
   plan: ProjectMultiMemberWorktreePlan,
   member: ResolvedWorktreeMember,
   ref: string
-): Promise<void> {
+): Promise<string | undefined> {
   if (member === plan.anchor) {
     const { anchorOverrideBase } = taskFolderAnchorBases(member, { [member.memberId]: ref })
     const base = assertSafeGitArg(anchorOverrideBase ?? '', 'base')
-    try {
-      await runTaskFolderGit(member.sourcePath, [
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        '--end-of-options',
-        `${base}^{commit}`
-      ])
-    } catch {
-      throw new Error(
-        `Base branch "${ref}" was not found in project member "${member.displayName}"`
-      )
+    const candidates = [base]
+    if (base !== ref && isSafeGitRefName(`refs/tags/${ref}`)) {
+      candidates.push(`refs/tags/${ref}`)
+      if (/^[a-f0-9]{4,64}$/i.test(ref)) {
+        candidates.push(ref)
+      }
     }
-    return
+    for (const candidate of candidates) {
+      try {
+        await runTaskFolderGit(member.sourcePath, [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          '--end-of-options',
+          `${candidate}^{commit}`
+        ])
+        return candidate
+      } catch {
+        continue
+      }
+    }
+    throw new Error(`Base branch "${ref}" was not found in project member "${member.displayName}"`)
   }
   await resolveTaskFolderMemberBaseRef({
     repoPath: member.sourcePath,
@@ -47,15 +55,17 @@ async function verifyOverride(
     memberDefaultRemote: member.defaultRemote,
     memberOverrideBase: ref
   })
+  return undefined
 }
 
 // A later rollback cannot undo post-checkout hooks run in earlier repositories.
 export async function preflightMemberOverrides(
   plan: ProjectMultiMemberWorktreePlan | null,
   overrides: Record<string, string> | undefined
-): Promise<void> {
+): Promise<ReturnType<typeof taskFolderAnchorBases>> {
+  const bases = taskFolderAnchorBases(plan?.anchor, undefined)
   if (!overrides) {
-    return
+    return bases
   }
   const members = plan && [plan.anchor, ...plan.companions]
   for (const [id, ref] of Object.entries(overrides)) {
@@ -66,8 +76,12 @@ export async function preflightMemberOverrides(
     if (!plan || !member) {
       throw new Error('The project repositories changed. Choose your base branches again.')
     }
-    await verifyOverride(plan, member, ref.trim())
+    const verified = await verifyOverride(plan, member, ref.trim())
+    if (member === plan.anchor) {
+      bases.anchorOverrideBase = verified
+    }
   }
+  return bases
 }
 
 export async function searchMemberBaseRefs(

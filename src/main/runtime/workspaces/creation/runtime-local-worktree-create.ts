@@ -2,7 +2,6 @@ import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
 import { preflightMemberOverrides } from '../task-folder/member-base-refs'
-import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -130,9 +129,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  await preflightMemberOverrides(anchorMemberPlan, request.memberBaseBranches)
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
-    anchorMemberPlan?.anchor,
+  const { anchorOverrideBase, anchorDefaultBase } = await preflightMemberOverrides(
+    anchorMemberPlan,
     request.memberBaseBranches
   )
   const resolvedTrackingBaseProbes = new Map<
