@@ -8,16 +8,46 @@ import { BotLookAroundStore } from './bot-look-around-store'
 import { toolFreeSession } from './bot-look-around-policy'
 import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
 
-const mocks = vi.hoisted(() => ({
-  home: '',
-  startConversation: vi.fn(),
-  messagesSince: vi.fn(async (): Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>> => ({
-    items: [],
+const mocks = vi.hoisted(() => {
+  let reviewGate: Promise<{ outcome: 'success'; message: string }> | null = null
+  const journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'> = {
+    cursor: { epoch: 'source-epoch', sequence: 1 },
+    items: [
+      {
+        itemId: 'owner-message-1',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'Please keep replies concise.' }]
+        }
+      }
+    ],
     submissions: []
-  })),
-  host: { deps: { store: { getConversation: vi.fn() } } },
-  records: { getRecord: vi.fn(), listRecordsInWorkspace: vi.fn() }
-}))
+  }
+  return {
+    home: '',
+    startConversation: vi.fn(),
+    ownerLines: [{ by: 'owner' as const, text: 'Please keep replies concise.' }],
+    reply: '{"guidance":["Prefers concise replies."]}',
+    setReviewGate: (gate: Promise<{ outcome: 'success'; message: string }> | null) => {
+      reviewGate = gate
+    },
+    nextReview: () => reviewGate ?? { outcome: 'success' as const, message: mocks.reply },
+    journal,
+    messagesSince: vi.fn(
+      async (): Promise<Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>> => ({
+        ...mocks.journal,
+        items: mocks.journal.items,
+        submissions: mocks.journal.submissions
+      })
+    ),
+    host: { deps: { store: { getConversation: vi.fn() } } },
+    records: { getRecord: vi.fn(), listRecordsInWorkspace: vi.fn() }
+  }
+})
 
 vi.mock('./bot-home', async () => ({
   ...(await vi.importActual<typeof BotHome>('./bot-home')),
@@ -27,7 +57,7 @@ vi.mock('./bot-chat-reads', () => ({
   botChatReads: () => ({ messagesSince: mocks.messagesSince })
 }))
 vi.mock('./bot-memory-tidy-up', () => ({
-  ownerChatLines: () => [{ by: 'owner', text: 'Please keep replies concise.' }]
+  ownerChatLines: () => mocks.ownerLines
 }))
 vi.mock('./bot-memory-ops-pilot', () => ({ ownerTypedSegments: (text: string) => [text] }))
 vi.mock('./bot-automation-sessions', () => ({
@@ -36,10 +66,7 @@ vi.mock('./bot-automation-sessions', () => ({
 }))
 vi.mock('./bot-run-turn-watch', () => ({
   watchBotTurnEnds: () => ({
-    next: async () => ({
-      outcome: 'success',
-      message: '{"guidance":["Prefers concise replies."]}'
-    }),
+    next: async () => mocks.nextReview(),
     dispose: vi.fn()
   })
 }))
@@ -73,7 +100,9 @@ it('reviews only the owner chat, applies guidance, and does not rerun on duplica
   mocks.records.getRecord.mockReturnValue(conversation)
   mocks.records.listRecordsInWorkspace.mockReturnValue([{ sessionId: 'source-chat' }])
   const store = new BotLookAroundStore({ read: () => null, write: async () => {} }, () => {})
-  mocks.startConversation.mockResolvedValue({ sessionId: 'review-chat' })
+  mocks.startConversation.mockImplementation(async () => ({
+    sessionId: `review-chat-${mocks.startConversation.mock.calls.length}`
+  }))
   const runtimeValue = {
     requireStore: () => ({ getSettings: () => ({ learnFromClosedBotChats: true }) }),
     bots: { enabled: () => true, list: () => [bot] },
@@ -83,15 +112,64 @@ it('reviews only the owner chat, applies guidance, and does not rerun on duplica
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test mocks all runtime members used by this runner.
   const runtime = runtimeValue as unknown as OrcaRuntimeService
 
-  await reviewClosedBotChat(runtime, 'source-chat')
-  await reviewClosedBotChat(runtime, 'source-chat')
-
-  expect(mocks.startConversation).toHaveBeenCalledTimes(1)
+  let finishFirstReview!: (value: { outcome: 'success'; message: string }) => void
+  mocks.setReviewGate(
+    new Promise((resolve) => {
+      finishFirstReview = resolve
+    })
+  )
+  const firstReview = reviewClosedBotChat(runtime, 'source-chat')
+  await vi.waitFor(() => expect(mocks.startConversation).toHaveBeenCalledTimes(1))
   expect(mocks.startConversation.mock.calls[0]?.[1].text).toContain('Please keep replies concise.')
-  expect(await readFile(join(folder, 'SOUL.md'), 'utf8')).toContain('- Prefers concise replies.')
-  expect(await readFile(join(folder, 'SOUL.md'), 'utf8')).toContain('Existing manual text.')
-  const reviewSession = store.get('bot-a').closeReviews?.[0]?.sessionId
-  expect(reviewSession).toBeDefined()
-  expect(store.botOfCloseReview(reviewSession!)).toBe('bot-a')
+  const firstReviewSession = store.get('bot-a').closeReviews?.[0]?.sessionId
+  expect(firstReviewSession).toBeDefined()
+  expect(store.botOfCloseReview(firstReviewSession!)).toBe('bot-a')
+
+  const secondOwnerMessage: AgentJournalSnapshot['items'][number] = {
+    itemId: 'owner-message-2',
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Always include one concrete example.' }]
+    }
+  }
+  mocks.journal = {
+    cursor: { epoch: 'source-epoch', sequence: 2 },
+    items: [...mocks.journal.items, secondOwnerMessage],
+    submissions: []
+  }
+  mocks.ownerLines = [
+    { by: 'owner', text: 'Please keep replies concise.' },
+    { by: 'owner', text: 'Always include one concrete example.' }
+  ]
+  mocks.reply = '{"guidance":["Prefers concise replies.","Include one concrete example."]}'
+
+  const secondReview = reviewClosedBotChat(runtime, 'source-chat')
+  await Promise.resolve()
+  expect(mocks.startConversation).toHaveBeenCalledTimes(1)
+  mocks.setReviewGate(null)
+  finishFirstReview({ outcome: 'success', message: '{"guidance":["Prefers concise replies."]}' })
+  await firstReview
+  await secondReview
+  const duplicateClose = reviewClosedBotChat(runtime, 'source-chat')
+  await duplicateClose
+
+  expect(mocks.startConversation).toHaveBeenCalledTimes(2)
+  const soul = await readFile(join(folder, 'SOUL.md'), 'utf8')
+  expect(soul).toContain('- Prefers concise replies.')
+  expect(soul).toContain('- Include one concrete example.')
+  expect(store.get('bot-a').closeReviews).toHaveLength(1)
+  expect(store.get('bot-a').closeReviews?.[0]).toMatchObject({
+    sourceSessionId: 'source-chat',
+    inputVersion: expect.any(String),
+    settled: true
+  })
+  expect(store.botOfCloseReview(firstReviewSession!)).toBeNull()
+  const latestReviewSession = store.get('bot-a').closeReviews?.[0]?.sessionId
+  expect(latestReviewSession).toBeDefined()
+  expect(store.botOfCloseReview(latestReviewSession!)).toBe('bot-a')
   expect(toolFreeSession('close-review')).toBe(true)
 })

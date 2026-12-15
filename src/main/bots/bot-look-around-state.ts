@@ -57,7 +57,10 @@ export type BotLookState = BackgroundRuns & {
   /** When the owner last saw Up next; suggestions made after it count as new. */
   seenAt?: number
   tidyUp?: BotTidyUpState
-  closeReviews?: { sourceSessionId: string; sessionId: string; startedAt: number }[]
+  closeReviews?: ({ sourceSessionId: string; sessionId: string; startedAt: number } & {
+    inputVersion?: string
+    settled?: boolean
+  })[]
 }
 
 /** `key` is the suggestion's key (see `suggestionKey`); absent in a record from before links keyed it. */
