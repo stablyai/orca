@@ -1,3 +1,9 @@
+import {
+  readCodexErrorAdditionalDetails,
+  readCodexErrorInfo,
+  readCodexErrorMessage,
+  readCodexErrorWillRetry
+} from '../../../codex/app-server/codex-structured-thread-facts'
 import type {
   AgentSessionTurnRetryActivity,
   AgentSessionTurnRetryKind
@@ -144,4 +150,56 @@ export function mapProviderRetryTurnActivity(
     text: formatNativeChatRetryLabel(retry),
     retry
   }
+}
+
+export function codexRetryActivity(
+  payload: unknown,
+  observedAt?: number
+): ProviderRetryActivityResult | null {
+  if (!readCodexErrorWillRetry(payload)) {
+    return null
+  }
+  const message = readCodexErrorMessage(payload)
+  const additionalDetails = readCodexErrorAdditionalDetails(payload)
+  const info = readCodexErrorInfo(payload)
+  const hasStatus =
+    typeof info?.status === 'number' && Number.isInteger(info.status) && info.status > 0
+  const attempts = parseRetryAttemptRatio(message)
+  return mapProviderRetryTurnActivity({
+    status: info?.status,
+    error: info?.error,
+    attempt: attempts?.attempt,
+    maxAttempts: attempts?.maxAttempts,
+    observedAt,
+    rawMessage: additionalDetails ?? (hasStatus ? undefined : message)
+  })
+}
+
+const CODEX_MODEL_STARTS = new Set([
+  'agentMessage',
+  'reasoning',
+  'plan',
+  'commandExecution',
+  'fileChange',
+  'mcpToolCall',
+  'dynamicToolCall',
+  'collabAgentToolCall',
+  'webSearch',
+  'imageView',
+  'imageGeneration',
+  'sleep'
+])
+
+export function isCodexModelActivity(method: string, type: string | null, delta: unknown): boolean {
+  if (method === 'item/started') {
+    return type !== null && CODEX_MODEL_STARTS.has(type)
+  }
+  return (
+    (method === 'item/agentMessage/delta' ||
+      method === 'item/plan/delta' ||
+      method === 'item/reasoning/textDelta' ||
+      method === 'item/reasoning/summaryTextDelta') &&
+    typeof delta === 'string' &&
+    delta.trim().length > 0
+  )
 }

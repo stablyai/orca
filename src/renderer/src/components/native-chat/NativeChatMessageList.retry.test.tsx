@@ -74,7 +74,7 @@ function wireActivity(
     { type: 'event', event: snapshot },
     receivedAt
   )
-  return selectStructuredAgentTurnActivity(state.items, TURN_ID, state.activity, state.hostClock)
+  return selectStructuredAgentTurnActivity(TURN_ID, state.activity, state.hostClock)
 }
 
 function renderList(

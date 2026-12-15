@@ -144,6 +144,10 @@ export class CodexJournalRecentTurns {
     return `${encodeURIComponent(threadId)}:${encodeURIComponent(turnId)}`
   }
 
+  has(threadId: string, turnId: string): boolean {
+    return this.turns.has(this.turnKey(threadId, turnId))
+  }
+
   remember(
     threadId: string,
     lifecycle: AgentJournalTurnLifecycle,
