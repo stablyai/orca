@@ -29,6 +29,10 @@ function makeEnvelope(
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function createBackpressuredHarness(): {
   dispatcher: RelayDispatcher
   delivered: Record<string, unknown>[]
@@ -39,7 +43,10 @@ function createBackpressuredHarness(): {
   const delivered: Record<string, unknown>[] = []
   const decoder = new FrameDecoder((frame) => {
     if (frame.type === MessageType.Regular) {
-      delivered.push(JSON.parse(frame.payload.toString('utf8')) as Record<string, unknown>)
+      const parsed: unknown = JSON.parse(frame.payload.toString('utf8'))
+      if (isRecord(parsed)) {
+        delivered.push(parsed)
+      }
     }
   })
   const pendingWrites: { data: Buffer; onSettled: (r: { ok: true }) => void }[] = []
@@ -176,7 +183,8 @@ describe('agent-hook replay delivery barrier', () => {
       const hookIndex = delivered.findIndex(
         (m) =>
           m.method === AGENT_HOOK_NOTIFICATION_METHOD &&
-          (m.params as { paneKey?: string } | undefined)?.paneKey === 'pane-retry'
+          isRecord(m.params) &&
+          m.params.paneKey === 'pane-retry'
       )
       const responseIndex = delivered.findIndex((m) => m.id === 2)
       expect(hookIndex).toBeGreaterThanOrEqual(0)
