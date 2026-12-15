@@ -16,6 +16,35 @@ vi.mock('electron', async () => {
   }
 })
 
+function open(id: number, kind: 'main' | 'workspace' | 'dashboard') {
+  let visible = true
+  const window = Object.assign(new EventEmitter(), {
+    isVisible: () => visible,
+    isDestroyed: () => false,
+    webContents: Object.assign(new EventEmitter(), { id, isDestroyed: () => false })
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry and visibility use only the supplied lifetime and visibility methods.
+  const entry = registerAppWindow(window as unknown as BrowserWindow, {
+    kind,
+    restore: 'none',
+    windowKey: kind
+  })
+  return {
+    sender: entry.window.webContents,
+    show() {
+      visible = true
+      window.emit('show')
+    },
+    hide() {
+      visible = false
+      window.emit('hide')
+    },
+    close() {
+      window.emit('closed')
+    }
+  }
+}
+
 it('only full windows own worktrees or keep watchers visible across reconnects', () => {
   const states: unknown[] = []
   const bridge = installBackendWorktreeVisibility({
@@ -23,30 +52,6 @@ it('only full windows own worktrees or keep watchers visible across reconnects',
       states.push(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params).args[0])
     }
   })
-  function open(id: number, kind: 'main' | 'workspace' | 'dashboard') {
-    let visible = true
-    const window = Object.assign(new EventEmitter(), {
-      isVisible: () => visible,
-      isDestroyed: () => false,
-      webContents: Object.assign(new EventEmitter(), { id, isDestroyed: () => false })
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry and visibility use only the supplied lifetime and visibility methods.
-    const entry = registerAppWindow(window as unknown as BrowserWindow, {
-      kind,
-      restore: 'none',
-      windowKey: kind
-    })
-    return {
-      sender: entry.window.webContents,
-      hide() {
-        visible = false
-        window.emit('hide')
-      },
-      close() {
-        window.emit('closed')
-      }
-    }
-  }
   const main = open(1, 'main')
   const secondary = open(2, 'workspace')
   const companion = open(3, 'dashboard')
@@ -57,6 +62,7 @@ it('only full windows own worktrees or keep watchers visible across reconnects',
     })
     expect(() => worktreeSenderWindow(companion.sender)).toThrow('full window')
     bridge.connectionChanged(true)
+    secondary.show()
     main.hide()
     expect(states.at(-1)).toMatchObject({ live: true, visible: true })
     bridge.connectionChanged(false)
@@ -72,5 +78,29 @@ it('only full windows own worktrees or keep watchers visible across reconnects',
     main.close()
     secondary.close()
     companion.close()
+  }
+})
+
+it('parks a never-shown window even if the OS reports it visible across reconnect', () => {
+  const visible: unknown[] = []
+  const bridge = installBackendWorktreeVisibility({
+    async callRuntimeControl(_, params) {
+      const state = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params).args[0]
+      if (state && typeof state === 'object' && 'visible' in state) {
+        visible.push(state.visible)
+      }
+    }
+  })
+  const main = open(5, 'main')
+  try {
+    bridge.connectionChanged(true)
+    bridge.connectionChanged(false)
+    bridge.connectionChanged(true)
+    main.show()
+    main.hide()
+    expect(visible).toEqual([false, false, true, false])
+  } finally {
+    main.close()
+    bridge.dispose()
   }
 })

@@ -2,6 +2,7 @@ import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
 import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
 import {
   fullAppWindows,
+  isAppWindowRendererCrashed,
   onAppWindowsChanged,
   windowOfSender,
   isFullAppWindowKind
@@ -18,12 +19,14 @@ export function worktreeSenderWindow(sender: WebContents) {
 }
 
 export function installBackendWorktreeVisibility(backend: BackendRuntimeControlClient) {
+  const shown = new WeakSet<BrowserWindow>()
+  const contents = new WeakMap<BrowserWindow, WebContents>()
   let connected = false
-  const publish = (focused = false): void => {
+  const publish = (focused = false, reconnected = false): void => {
     if (!connected) {
       return
     }
-    const windows = fullAppWindows()
+    const windows = fullAppWindows().filter((entry) => !isAppWindowRendererCrashed(entry))
     let battery = false
     try {
       battery = powerMonitor.isOnBatteryPower()
@@ -32,7 +35,11 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     }
     const state = {
       live: windows.length > 0,
-      visible: windows.some(({ window }) => isMainWindowVisible(window)),
+      visible: windows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
+      workspaceKeys: windows
+        .filter((entry) => entry.kind === 'workspace')
+        .map((entry) => entry.windowKey),
+      reconnected,
       focused,
       battery
     }
@@ -45,20 +52,32 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
       .catch(() => {})
   }
   const refresh = () => publish()
-  const focus = () => publish(true)
+  function reveal(this: BrowserWindow) {
+    shown.add(this)
+    refresh()
+  }
+  function focus(this: BrowserWindow) {
+    shown.add(this)
+    publish(true)
+  }
   function watch(window: BrowserWindow) {
-    window.on('show', refresh)
-    window.on('restore', refresh)
+    window.on('show', reveal)
+    window.on('restore', reveal)
     window.on('hide', refresh)
     window.on('minimize', refresh)
     window.on('focus', focus)
+    contents.set(window, window.webContents)
+    window.webContents.on('render-process-gone', refresh)
+    window.webContents.on('did-finish-load', refresh)
   }
   function unwatch(window: BrowserWindow) {
-    window.off('show', refresh)
-    window.off('restore', refresh)
+    window.off('show', reveal)
+    window.off('restore', reveal)
     window.off('hide', refresh)
     window.off('minimize', refresh)
     window.off('focus', focus)
+    contents.get(window)?.off('render-process-gone', refresh)
+    contents.get(window)?.off('did-finish-load', refresh)
   }
   for (const { window } of fullAppWindows()) {
     watch(window)
@@ -77,9 +96,9 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
   powerMonitor.on('on-battery', refresh)
   powerMonitor.on('on-ac', refresh)
   return {
-    connectionChanged(next: boolean) {
+    connectionChanged(next: boolean, reconnected = false) {
       connected = next
-      refresh()
+      publish(false, reconnected)
     },
     dispose() {
       connected = false

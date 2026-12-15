@@ -143,10 +143,12 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   }
   const visibility = installBackendWorktreeVisibility(backend)
-  visibility.connectionChanged(backend.getConnectionState().connected)
+  const publishConnection = (connected: boolean) => {
+    visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
+  }
+  publishConnection(backend.getConnectionState().connected)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
-    visibility.connectionChanged(next.connected)
-    forwarder.onCatalogConnectionChanged(next.connected)
+    publishConnection(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()

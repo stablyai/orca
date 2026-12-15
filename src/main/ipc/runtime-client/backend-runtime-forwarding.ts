@@ -1,3 +1,4 @@
+import { worktreeSenderWindow } from './backend-worktree-visibility'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 import {
@@ -35,7 +36,7 @@ export type BackendRuntimeControlClient = {
 
 export type BackendRuntimeForwarder = {
   register(): void
-  onCatalogConnectionChanged(connected: boolean): void
+  onCatalogConnectionChanged(connected: boolean): boolean
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
   noteAiVaultScanProgress(scanKey: string, active: boolean): void
   clearActiveAiVaultScanProgress(): void
@@ -138,6 +139,8 @@ export function createBackendRuntimeForwarder(
           }
           const sender = event.sender
           const { subscriptionId } = args
+          const windowKey =
+            args.method === 'layout.subscribe' ? worktreeSenderWindow(sender).windowKey : undefined
           const senderSubscriptions = senders.subscriptionsFor(sender)
           const connectionId = senders.connectionIdFor(sender)
           const streamKey = `${connectionId}:${subscriptionId}`
@@ -167,6 +170,7 @@ export function createBackendRuntimeForwarder(
               BACKEND_RUNTIME_SUBSCRIBE_METHOD,
               {
                 subscriptionId,
+                windowKey,
                 method: args.method,
                 params: args.params,
                 connectionId
@@ -180,9 +184,7 @@ export function createBackendRuntimeForwarder(
                 deliver(backendRuntimeUnavailableResponse(subscriptionId, disconnectedMessage))
               }
             })
-            .finally(() => {
-              releaseStream(streamKey, subscriptionId, entry, senderSubscriptions)
-            })
+            .finally(() => releaseStream(streamKey, subscriptionId, entry, senderSubscriptions))
           return { subscribed: true }
         }
       )
@@ -269,12 +271,14 @@ export function createBackendRuntimeForwarder(
     },
 
     onCatalogConnectionChanged(connected) {
-      if (connected && catalogConnected === false) {
-        sendToAllFullWindows('repos:changed')
-      }
+      const reconnect = connected && catalogConnected === false
       if (connected || catalogConnected !== undefined) {
         catalogConnected = connected
       }
+      if (reconnect) {
+        sendToAllFullWindows('repos:changed')
+      }
+      return reconnect
     },
     noteAiVaultScanProgress,
 

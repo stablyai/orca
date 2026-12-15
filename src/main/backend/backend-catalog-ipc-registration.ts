@@ -1,3 +1,8 @@
+import { visibleRepos } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
 import { registerWorktreeIpc } from '../ipc/worktrees'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-context'
@@ -69,7 +74,24 @@ export function registerBackendCatalogIpcHandlers(options: {
   ) => Promise<void>
 }): () => Promise<void> {
   const { registrar, store, runtime, hostSend } = options
-  const watchers = installBackendWorktreeWatchers(store, registrar, options.rewatchMountedPaths)
+  let shutdown: Promise<void> | undefined
+  const reconcile = async () => {
+    for (const repo of visibleRepos(store, () => options.userDataPath)) {
+      if (shutdown) {
+        return
+      }
+      if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+        await hostSend(null, 'worktrees:changed', [{ repoId: repo.id }])
+      }
+    }
+  }
+  const watchers = installBackendWorktreeWatchers(
+    store,
+    runtime,
+    reconcile,
+    registrar,
+    options.rewatchMountedPaths
+  )
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
@@ -116,7 +138,6 @@ export function registerBackendCatalogIpcHandlers(options: {
   registerCatalogHandlers(null, store, runtime, registrar, (channels, load) =>
     registerLazyBackendIpcGroup(registrar, channels, load)
   )
-  let shutdown: Promise<void> | undefined
   return () => {
     if (shutdown) {
       return shutdown

@@ -59,6 +59,7 @@ export const WORKTREE_HANDLER_CHANNELS = [
 export const CATALOG_BROADCASTS = [
   'repos:changed',
   'sparsePresets:changed',
+  'ownership:changed',
   'worktrees:changed',
   'worktrees:gitStatusMetadataChanged',
   'worktrees:headIdentitiesChanged',

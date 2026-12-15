@@ -1,3 +1,6 @@
+import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { broadcastToFullWindowsOrFallback } from '../host/full-window-broadcast-port'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
@@ -23,6 +26,8 @@ import {
 const windowState = lazyZodSchema(() =>
   z.object({
     live: z.boolean(),
+    workspaceKeys: z.array(z.string()).default([]),
+    reconnected: z.boolean().optional(),
     visible: z.boolean(),
     focused: z.boolean(),
     battery: z.boolean()
@@ -31,9 +36,48 @@ const windowState = lazyZodSchema(() =>
 
 export function installBackendWorktreeWatchers(
   store: Store,
+  runtime: OrcaRuntimeService,
+  reconcile: () => Promise<void>,
   registrar: AgentHookIpcRegistrar,
   rewatchMountedPaths: (paths: ReadonlySet<string>) => void
 ) {
+  let workspaceKeys = new Set<string>()
+  const defaults = createNoopWindowOwnershipPorts().windows
+  const isLive = (key: string) => defaults.isLive(key) || workspaceKeys.has(key)
+  const waiting = new Map<string, () => void>()
+  runtime.windowOwnership.setPorts({
+    windows: {
+      ...defaults,
+      isLive,
+      isReady: (key) =>
+        defaults.isReady(key) || (workspaceKeys.has(key) && runtime.hasLayoutSubscription(key)),
+      listRegisteredWindowKeys: () => [...defaults.listRegisteredWindowKeys(), ...workspaceKeys],
+      broadcastChanged: (snapshot) => {
+        broadcastToFullWindowsOrFallback(null, 'ownership:changed', snapshot)
+      },
+      waitUntilReady: (key, timeout) =>
+        new Promise<boolean>((resolve) => {
+          if (!isLive(key)) {
+            resolve(false)
+            return
+          }
+          const finish = (ready: boolean) => {
+            clearTimeout(timer)
+            unsubscribe()
+            waiting.delete(key)
+            resolve(ready)
+          }
+          const unsubscribe = runtime.onLayoutSubscriptionReady((ready) => {
+            if (ready === key) {
+              finish(isLive(key))
+            }
+          })
+          const timer = setTimeout(() => finish(false), timeout)
+          timer.unref?.()
+          waiting.set(key, () => finish(false))
+        })
+    }
+  })
   let live = false
   let visible = false
   let battery = true
@@ -54,7 +98,7 @@ export function installBackendWorktreeWatchers(
     }
   })
   const stopMaintenance = installRepoMaintenanceIdleGate({
-    isQuitting: () => disposed || !live,
+    isQuitting: () => disposed || !visible,
     isOnBatteryPower: () => battery,
     subscribeBattery(listener) {
       postpone = listener
@@ -68,6 +112,19 @@ export function installBackendWorktreeWatchers(
   })
   registrar.on('window:visibility', (_event, payload: unknown) => {
     const next = windowState.parse(payload)
+    const previous = workspaceKeys
+    workspaceKeys = new Set(next.workspaceKeys)
+    for (const key of previous) {
+      if (!workspaceKeys.has(key)) {
+        waiting.get(key)?.()
+        void runtime.windowOwnership
+          .handleWindowUnregistered(key)
+          .catch((error) => console.warn('[worktrees] Window release failed', error))
+      }
+    }
+    if (next.reconnected && next.live) {
+      void reconcile().catch((error) => console.warn('[worktrees] Reconnect refresh failed', error))
+    }
     const first = next.live && !live
     const closed = live && !next.live
     live = next.live
@@ -103,6 +160,11 @@ export function installBackendWorktreeWatchers(
     hasLiveWindow: () => live,
     async dispose() {
       disposed = true
+      workspaceKeys.clear()
+      for (const cancel of waiting.values()) {
+        cancel()
+      }
+      runtime.windowOwnership.setPorts({ windows: defaults })
       live = false
       registrar.removeAllListeners?.('window:visibility')
       stopAgentActivity()

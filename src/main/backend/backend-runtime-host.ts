@@ -273,7 +273,7 @@ export async function startDesktopBackendRuntimeHost(args: {
               } catch {}
             })
           },
-          desktopRuntimeDispatchOptions(rpc.connectionId, signal)
+          { ...desktopRuntimeDispatchOptions(rpc.connectionId, signal), windowKey: rpc.windowKey }
         )
         if (emittedError) {
           await eventTail

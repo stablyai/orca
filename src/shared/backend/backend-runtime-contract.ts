@@ -158,6 +158,7 @@ export const BackendRuntimeSubscribeParamsSchema = lazyZodSchema(() =>
   z
     .object({
       subscriptionId: z.string().min(1).max(256),
+      windowKey: z.string().min(1).optional(),
       method: z.string().min(1).max(256),
       params: z.unknown().optional(),
       connectionId: z.string().min(1).max(256)
