@@ -684,6 +684,7 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
     return { result, writes }
   }
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recorded agy v1.4.3 fixture matches ACP session response shape.
   const dualField = antigravityOptionsFixture.session as unknown as Parameters<
     typeof AGY_CONVERSATION_BACKEND.record
   >[1]
