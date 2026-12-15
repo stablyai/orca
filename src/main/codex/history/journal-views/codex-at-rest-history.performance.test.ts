@@ -1,10 +1,11 @@
 // Perf contract: warm unchanged Codex at-rest reopen costs 1 async fs.stat() with 0 readdir,
 // 0 file opens/reads, 0 SQLite writes and 0 spawns; ENOENT holds a 30 s negative cooldown;
-// close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; decoded zstd/record bounds hold (#37263, #39805, #43833).
+// close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; cold .zst avoids cross-home sync fs (#37263, #39805, #43833).
 
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, unlink } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { configureHostReadableTranscriptPathSources } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { createCodexAtRestHistoryReconciler } from './codex-at-rest-history'
 import * as f from './codex-at-rest-history.test-fixture'
 
@@ -30,129 +31,119 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     readFile: count('readFile', actual.readFile)
   }
 })
-const resetCounts = () => Object.assign(fsCalls, ZERO_FS)
-const runInput = (c: Awaited<ReturnType<typeof f.setupHarness>>, signal?: AbortSignal) => ({
-  record: c.view,
-  journal: c.journal,
-  logger: c.logger,
-  ...(signal ? { signal } : {})
-})
-const WITH_EXT = [
-  ...f.BASE_ROWS,
-  ...f.codexTurnRows('turn-1', 10, 'Terminal follow-up', 'Terminal reply')
-]
+const reset = () => Object.assign(fsCalls, ZERO_FS)
 
 beforeEach(() => {
-  resetCounts()
+  reset()
   fsHang.stat = fsHang.open = false
 })
 afterEach(async () => {
   vi.useRealTimers()
-  await f.cleanupHarnesses()
+  await f.cleanup()
 })
 
 it('reopens unchanged Codex chat with 1 async stat and 0 readdir, opens, reads or writes', async () => {
-  const chat = await f.setupHarness({ rows: WITH_EXT })
-  const reconciler = createCodexAtRestHistoryReconciler()
-  await reconciler.reconcile(runInput(chat))
-  expect(await f.readTexts(chat.journal)).toContain('Terminal reply')
-  const cursorAfterSync = chat.journal.cursor()
-  const appendSpy = vi.spyOn(chat.journal, 'appendSteps')
+  const chat = await f.setup({ rows: f.EXT })
+  const rec = createCodexAtRestHistoryReconciler()
+  await f.sync(chat, rec)
+  expect(await f.texts(chat.journal)).toContain('Ext reply')
+  const cur = chat.journal.cursor()
+  const spy = vi.spyOn(chat.journal, 'appendSteps')
 
-  resetCounts()
-  await reconciler.reconcile(runInput(chat))
+  reset()
+  await f.sync(chat, rec)
   expect(fsCalls).toEqual(ONE_STAT)
-  expect(appendSpy).not.toHaveBeenCalled()
-  expect(chat.journal.cursor()).toEqual(cursorAfterSync)
-  reconciler.forget(chat.view.sessionId)
-  expect(reconciler.cacheSize).toBe(0)
+  expect(spy).not.toHaveBeenCalled()
+  expect(chat.journal.cursor()).toEqual(cur)
+  rec.forget(chat.view.sessionId)
+  expect(rec.cacheSize).toBe(0)
 })
 
 it('holds ENOENT negative-lookup cooldown for 30 s before re-resolving on demand', async () => {
-  let clock = f.TEST_NOW
-  const chat = await f.setupHarness({ sessionId: 'codex-perf-enoent', writeTranscript: false })
-  const reconciler = createCodexAtRestHistoryReconciler({ now: () => clock })
-  await reconciler.reconcile(runInput(chat))
-  expect(reconciler.cacheSize).toBe(1)
+  let clock = f.NOW
+  const chat = await f.setup({ sid: 'codex-perf-enoent', write: false })
+  const rec = createCodexAtRestHistoryReconciler({ now: () => clock })
+  await f.sync(chat, rec)
+  expect(rec.cacheSize).toBe(1)
 
   await mkdir(chat.dayDir, { recursive: true })
-  await f.writeRows(chat.transcriptPath, [
-    ...f.BASE_ROWS,
-    ...f.codexTurnRows('turn-1', 10, 'After cooldown', 'Caught up')
-  ])
+  await f.writeRows(chat.file, [...f.BASE, ...f.turn('turn-1', 10, 'After', 'Caught up')])
   clock += 29_999
-  resetCounts()
-  await reconciler.reconcile(runInput(chat))
+  reset()
+  await f.sync(chat, rec)
   expect(fsCalls).toEqual(ZERO_FS)
 
   clock += 1
-  await reconciler.reconcile(runInput(chat))
-  expect(await f.readTexts(chat.journal)).toContain('Caught up')
+  await f.sync(chat, rec)
+  expect(await f.texts(chat.journal)).toContain('Caught up')
 })
 
 it('aborts mid-open and mid-stat on close without writing a stale cache entry', async () => {
-  const chat = await f.setupHarness({ sessionId: 'codex-perf-abort', rows: WITH_EXT })
-  const reconciler = createCodexAtRestHistoryReconciler()
-  const initialCursor = chat.journal.cursor()
-  const abort = async (hang: 'open' | 'stat', expectReject: boolean) => {
+  const chat = await f.setup({ sid: 'codex-perf-abort', rows: f.EXT })
+  const rec = createCodexAtRestHistoryReconciler()
+  const initCur = chat.journal.cursor()
+  const abort = async (hang: 'open' | 'stat', reject: boolean) => {
     fsHang[hang] = true
-    resetCounts()
+    reset()
     const ctrl = new AbortController()
-    const flight = reconciler.reconcile(runInput(chat, ctrl.signal))
+    const flight = f.sync(chat, rec, ctrl.signal)
     await vi.waitFor(() => expect(fsCalls[hang]).toBe(1))
-    reconciler.forget(chat.view.sessionId)
+    rec.forget(chat.view.sessionId)
     ctrl.abort(new Error('session-closed-or-replaced'))
-    await (expectReject ? expect(flight).rejects.toThrow('session-closed-or-replaced') : flight)
+    await (reject ? expect(flight).rejects.toThrow('session-closed-or-replaced') : flight)
     fsHang[hang] = false
-    expect(reconciler.cacheSize).toBe(0)
+    expect(rec.cacheSize).toBe(0)
   }
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   await abort('open', false)
   vi.useRealTimers()
-  expect(chat.journal.cursor()).toEqual(initialCursor)
-  await reconciler.reconcile(runInput(chat))
+  expect(chat.journal.cursor()).toEqual(initCur)
+  await f.sync(chat, rec)
   await abort('stat', true)
   expect(fsCalls).toEqual(ONE_STAT)
 })
 
-it('caches deterministic declines (in-progress, zstd cap, and regressed proof) against unchanged proof', async () => {
-  let clock = f.TEST_NOW
-  const chat = await f.setupHarness({
-    sessionId: 'codex-perf-declined',
-    rows: [
-      ...f.BASE_ROWS,
-      ...f.codexTurnRows('turn-1', 10, 'In progress', 'Partial', { complete: false })
-    ]
+it('caches deterministic declines and keeps cold .zst lookup single-home without cross-home sync fs', async () => {
+  let clock = f.NOW
+  const chat = await f.setup({
+    sid: 'codex-perf-declined',
+    rows: [...f.BASE, ...f.turn('turn-1', 10, 'In progress', 'Partial', { complete: false })]
   })
-  const reconciler = createCodexAtRestHistoryReconciler({ now: () => clock })
-  await reconciler.reconcile(runInput(chat))
-  resetCounts()
-  await reconciler.reconcile(runInput(chat))
+  const rec = createCodexAtRestHistoryReconciler({ now: () => clock })
+  await f.sync(chat, rec)
+  reset()
+  await f.sync(chat, rec)
   expect(fsCalls).toEqual(ONE_STAT)
 
-  await f.writeRows(chat.transcriptPath, WITH_EXT)
-  await reconciler.reconcile(runInput(chat))
-  expect(await f.readTexts(chat.journal)).toContain('Terminal reply')
+  await f.writeRows(chat.file, f.EXT)
+  await f.sync(chat, rec)
+  expect(await f.texts(chat.journal)).toContain('Ext reply')
 
-  // ENOENT -> 30 s -> truncated regressed proof is declined and cached at 1 stat.
-  await unlink(chat.transcriptPath)
-  await reconciler.reconcile(runInput(chat))
+  await unlink(chat.file)
+  await f.sync(chat, rec)
   clock += 30_000
-  await f.writeRows(chat.transcriptPath, [f.metaRow()])
-  await reconciler.reconcile(runInput(chat))
-  resetCounts()
-  await reconciler.reconcile(runInput(chat))
+  await f.writeRows(chat.file, [f.meta()])
+  await f.sync(chat, rec)
+  reset()
+  await f.sync(chat, rec)
   expect(fsCalls).toEqual(ONE_STAT)
 
-  const zstCap = await f.setupHarness({
-    sessionId: 'codex-perf-zst-cap',
-    compressed: true,
-    rows: [...f.BASE_ROWS, ...f.codexTurnRows('turn-1', 10, 'Big', 'A'.repeat(2048))]
+  const zstCap = await f.setup({
+    sid: 'codex-perf-zst-cap',
+    zst: true,
+    rows: [...f.BASE, ...f.turn('turn-1', 10, 'Big', 'A'.repeat(2048))]
   })
-  const bounded = createCodexAtRestHistoryReconciler({ maxBytes: 1024 })
-  await bounded.reconcile(runInput(zstCap))
-  expect(await f.readTexts(zstCap.journal)).toEqual(['Initial prompt', 'Initial reply'])
-  resetCounts()
-  await bounded.reconcile(runInput(zstCap))
-  expect(fsCalls).toEqual(ONE_STAT)
+  const extraHomes = vi.fn(() => [])
+  configureHostReadableTranscriptPathSources({ getAdditionalCodexHomePaths: extraHomes })
+  try {
+    const bounded = createCodexAtRestHistoryReconciler({ maxBytes: 1024 })
+    await f.sync(zstCap, bounded)
+    expect(extraHomes).not.toHaveBeenCalled()
+    expect(await f.texts(zstCap.journal)).toEqual(['Initial prompt', 'Initial reply'])
+    reset()
+    await f.sync(zstCap, bounded)
+    expect(fsCalls).toEqual({ ...ONE_STAT, stat: 2 })
+  } finally {
+    configureHostReadableTranscriptPathSources({})
+  }
 })

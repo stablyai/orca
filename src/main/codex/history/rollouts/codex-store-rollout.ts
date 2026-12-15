@@ -15,7 +15,12 @@ import { COMPRESSED_ROLLOUT_SUFFIX, plainWins } from './codex-rollout-compressed
 export async function findCodexStoreRollout(
   sessionsDir: string,
   threadId: string,
-  options: { strictErrors?: boolean; assertCurrent?: () => void; signal?: AbortSignal } = {}
+  options: {
+    strictErrors?: boolean
+    assertCurrent?: () => void
+    signal?: AbortSignal
+    singleHome?: boolean
+  } = {}
 ): Promise<string | null> {
   const { signal } = options
   const found = await resolveSessionFilePath(
@@ -29,7 +34,7 @@ export async function findCodexStoreRollout(
     },
     signal
   )
-  if (!found?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+  if (options.singleHome || !found?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
     return found
   }
   // Codex compresses without checking for hard links, so a home a chat moved out of can hold a

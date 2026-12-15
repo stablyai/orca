@@ -146,17 +146,18 @@ export async function readCodexAtRestRolloutTurns(input: {
     if (record.type === 'response_item' && payload.type === 'image_generation_call') {
       const id = readString(payload, 'id')
       const pass = readRecord(payload.internal_chat_message_metadata_passthrough)
-      const turn =
-        (readString(pass, 'turn_id') ?? activeTurnId)
-          ? turns.get((readString(pass, 'turn_id') ?? activeTurnId)!)
-          : undefined
+      const turnId = readString(pass, 'turn_id') ?? activeTurnId
+      const turn = turnId ? turns.get(turnId) : undefined
+      const existing = id && turn ? turn.items.get(id) : undefined
       const item =
-        id && turn && !turn.items.has(id)
+        id && turn && (!existing || isRunningItem(existing.status))
           ? codexRolloutItem({ ...payload, type: 'ImageGeneration' })
           : null
       if (item && turn) {
         if (isRunningItem(item.status)) {
           turn.runningItemIds.add(item.id)
+        } else {
+          turn.runningItemIds.delete(item.id)
         }
         turn.items.set(item.id, item)
       }
@@ -190,12 +191,17 @@ export async function readCodexAtRestRolloutTurns(input: {
   return order.map((id) => turns.get(id)!)
 }
 
+const hasMissingAnswer = (t: CodexAtRestRolloutTurn, view: CodexHistoryJournalView) =>
+  view.known.has(t.id) &&
+  !view.assistants?.has(t.id) &&
+  [...t.items.values()].some((item) => item.type === 'agentMessage')
+
 export function selectCodexAtRestSuffixTurns(
   turns: readonly CodexAtRestRolloutTurn[],
   view: CodexHistoryJournalView
 ): readonly CodexAtRestRolloutTurn[] | null {
   const last = turns.at(-1)
-  if (last && !isComplete(last)) {
+  if ((last && !isComplete(last)) || turns.some((t) => hasMissingAnswer(t, view))) {
     return null
   }
   if (view.latest !== null) {
