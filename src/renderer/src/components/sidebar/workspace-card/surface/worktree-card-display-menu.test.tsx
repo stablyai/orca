@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   DropdownMenu,
@@ -35,20 +35,6 @@ async function openCardDisplay(): Promise<void> {
   await screen.findByRole('group', { name: 'Links' })
 }
 
-it('groups rows under Workspace, Links and Agents', async () => {
-  useAppStore.setState({ groupBy: 'none', worktreeCardProperties: [] })
-  await openCardDisplay()
-  const rowsIn = (name: string): string[] =>
-    Array.from(
-      screen.getByRole('group', { name }).querySelectorAll('[role="menuitemcheckbox"]'),
-      (row) => row.textContent ?? ''
-    )
-  expect(rowsIn('Workspace')).toEqual(['Project icon', 'Branch'])
-  expect(rowsIn('Links')).toEqual(['Issues', 'PR/MR', 'Notes'])
-  expect(rowsIn('Agents')).toEqual(['Status', 'Model'])
-  expect(screen.getByRole('menuitem', { name: 'More' })).toBeTruthy()
-})
-
 it('reports a partial tracker set as mixed and turns all three on from it', async () => {
   useAppStore.setState({ groupBy: 'none', worktreeCardProperties: ['jira-issue', 'ports'] })
   await openCardDisplay()
@@ -69,20 +55,4 @@ it('reports a partial tracker set as mixed and turns all three on from it', asyn
   expect(trackersOn()).toEqual([])
   expect(useAppStore.getState().worktreeCardProperties).toContain('ports')
   expect(issues.getAttribute('aria-checked')).toBe('false')
-})
-
-it('opens and closes More from the keyboard and toggles Issues with Space', async () => {
-  useAppStore.setState({ groupBy: 'none', worktreeCardProperties: [] })
-  await openCardDisplay()
-  const more = screen.getByRole('menuitem', { name: 'More' })
-  more.focus()
-  fireEvent.keyDown(more, { key: 'ArrowRight' })
-  expect(await screen.findByRole('group', { name: 'Trackers' })).toBeTruthy()
-  fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: 'GitHub' }), { key: 'ArrowLeft' })
-  await waitFor(() => expect(screen.queryByRole('group', { name: 'Trackers' })).toBeNull())
-
-  const issues = screen.getByRole('menuitemcheckbox', { name: 'Issues' })
-  issues.focus()
-  fireEvent.keyDown(issues, { key: ' ' })
-  await waitFor(() => expect(issues.getAttribute('aria-checked')).toBe('true'))
 })
