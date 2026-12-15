@@ -1,10 +1,12 @@
 import React, { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type {
-  UsageTrendSample,
-  UsageWindowTrend
+import {
+  usageEvenPaceAt,
+  type UsageTrendSample,
+  type UsageWindowTrend
 } from '../../../../../shared/agent-usage/display/usage-trend'
+import { UsageTrendAxisLabels } from './UsageTrendAxisLabels'
 
 const VB_H = 120
 const PAD_L = 28
@@ -119,6 +121,14 @@ export function UsageTrendChart({
   const projPath =
     lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const nowX = xOf(trend.nowMs)
+  const windowMs = trend.windowMinutes * 60_000
+  const paceKneeMs = Math.max(trend.startMs, Math.min(trend.endMs, trend.evenPaceStartMs))
+  const pacePath = [trend.startMs, paceKneeMs, trend.endMs]
+    .map(
+      (tMs, i) =>
+        `${i === 0 ? 'M' : 'L'}${xOf(tMs)} ${yOf(usageEvenPaceAt(tMs, trend.evenPaceStartMs, windowMs, display))}`
+    )
+    .join(' ')
   const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
   const hoveredX = hovered ? xOf(hovered.tMs) : null
   const unit =
@@ -165,11 +175,9 @@ export function UsageTrendChart({
           </linearGradient>
         </defs>
         <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
-        <line
-          x1={PAD_L}
-          y1={yOf(display === 'remaining' ? 100 : 0)}
-          x2={vbW - PAD_R}
-          y2={yOf(display === 'remaining' ? 0 : 100)}
+        <path
+          d={pacePath}
+          fill="none"
           strokeWidth={1}
           strokeDasharray="3 3"
           className="stroke-muted-foreground/50"
@@ -264,27 +272,15 @@ export function UsageTrendChart({
             />
           </>
         ) : null}
-        <text
-          x={PAD_L}
+        <UsageTrendAxisLabels
+          startLabel={fmtUsageAxisTime(trend.startMs, trend.windowMinutes)}
+          nowLabel={t('auto.components.status.bar.UsageDetails.axisNow', 'Now')}
+          endLabel={fmtUsageAxisTime(trend.endMs, trend.windowMinutes)}
+          left={PAD_L}
+          nowX={nowX}
+          right={vbW - PAD_R}
           y={VB_H - 4}
-          textAnchor="start"
-          fontSize={9}
-          className="fill-muted-foreground"
-        >
-          {fmtUsageAxisTime(trend.startMs, trend.windowMinutes)}
-        </text>
-        <text x={nowX} y={VB_H - 4} textAnchor="middle" fontSize={9} className="fill-foreground">
-          {t('auto.components.status.bar.UsageDetails.axisNow', 'Now')}
-        </text>
-        <text
-          x={vbW - PAD_R}
-          y={VB_H - 4}
-          textAnchor="end"
-          fontSize={9}
-          className="fill-muted-foreground"
-        >
-          {fmtUsageAxisTime(trend.endMs, trend.windowMinutes)}
-        </text>
+        />
       </svg>
 
       {hovered ? (
