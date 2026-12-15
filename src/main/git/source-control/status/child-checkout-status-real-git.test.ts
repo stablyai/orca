@@ -48,8 +48,9 @@ it('keeps status inside the requested checkout and excludes committed gitlink ra
   }
   if (process.platform !== 'win32') {
     const cwd = 'C:\\fixture\\child'
-    recordHostAutocrlf(wslWindowsCheckoutKey(cwd, 'Fixture'), 'true', Date.now())
-    const route = (args: string[]) => withWslWindowsCheckoutGitConfig(args, cwd, 'Fixture', 'win32')
+    recordHostAutocrlf(wslWindowsCheckoutKey(cwd, 'Fixture'), 'true', 0)
+    const route = (args: string[]) =>
+      withWslWindowsCheckoutGitConfig(args, cwd, 'Fixture', 'win32', 0)
     const tracked = join(source, 'tracked')
     const replacement = join(source, 'tracked.next')
     const past = new Date('2020-01-01')
