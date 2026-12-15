@@ -310,8 +310,8 @@ export type StructuredAgentSessionHostDeps = {
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
   modelCatalog?: AgentModelCatalogService
-  /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
-  toolFreeSession?: (sessionId: string) => boolean
+  /** A bot's look-around or tidy-up launches and runs its turns asking, whatever its chat chose. */
+  isReadOnlySession?: (sessionId: string) => boolean
   /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
   ephemeralSession?: (sessionId: string) => boolean
   /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */
