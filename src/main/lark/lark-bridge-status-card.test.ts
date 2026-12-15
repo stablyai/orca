@@ -5,9 +5,9 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
+import { LocalTurnUi } from '../local-connectors/turn-ui'
 import { LarkBridge } from './lark-bridge'
-import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
-import { recallAnsweredTurnCards } from './lark-status-cards'
+import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import { larkReplyAccount } from './lark-reply-drainer'
@@ -24,6 +24,7 @@ function fakeClient(opts: { failChat?: string } = {}) {
   const replies: { messageId: string; replyInThread: boolean }[] = []
   const client = {
     addReaction: vi.fn(async () => ({ reactionId: 'r' })),
+    deleteReaction: vi.fn(async () => {}),
     sendMessage: vi.fn(async (input: { receiveId: string }) => {
       if (opts.failChat && input.receiveId === opts.failChat) {
         throw new LarkApiError({
@@ -293,25 +294,30 @@ describe('LarkBridge status card recall', () => {
     const deleting = Promise.withResolvers<void>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recallAnsweredTurnCards only calls deleteMessage
     const client = { deleteMessage: () => deleting.promise } as unknown as LarkRestClient
-    const turn: ActiveLarkTurnUi = {
-      appId: APP,
-      botName: 'Scout',
-      chatId: 'oc_dm',
-      isGroup: false,
-      deliveryIds: ['om_msg_0001'],
-      statusMessageId: 'om_card_a',
-      lastPatchedAt: 0,
-      startedAt: 0
-    }
-    const turns = new Map([['ext', [turn]]])
+    const turnUi = new LocalTurnUi<LarkTurnContext, string>({
+      removeStatus: async () => undefined
+    })
+    const slot = await turnUi.open({
+      accountId: APP,
+      externalId: 'ext',
+      deliveryId: 'om_msg_0001',
+      existingStatusRef: 'om_card_a',
+      meta: {
+        appId: APP,
+        botName: 'Scout',
+        chatId: 'oc_dm',
+        isGroup: false,
+        inboundMessageId: 'om_msg_0001'
+      }
+    })
 
-    const recalling = recallAnsweredTurnCards(turns, client, 'ext', ['om_msg_0001'])
+    const recalling = recallAnsweredTurnCards(turnUi, client, 'ext', ['om_msg_0001'])
     // A merged message moves its own card into the slot while card A is still being deleted.
-    turn.statusMessageId = 'om_card_b'
+    slot.statusRef = 'om_card_b'
     deleting.resolve()
     await recalling
 
-    expect(turn.statusMessageId).toBe('om_card_b')
+    expect(slot.statusRef).toBe('om_card_b')
   })
 
   it('updates a status card in place once without recall when drainReplies and turn-ended race concurrently', async () => {
@@ -408,6 +414,30 @@ describe('LarkBridge status card recall', () => {
         })
       })
     )
+    close()
+  })
+
+  it('locks the claimed card synchronously before reaction removal settles so a concurrent follow-up cannot delete it', async () => {
+    const { bridge, routed, owed, deleted, raw, close } = setup({ outcome: 'accepted' })
+    const deleteRxGate = Promise.withResolvers<void>()
+    vi.spyOn(raw, 'deleteReaction').mockImplementation(() => deleteRxGate.promise)
+    const patchGate = Promise.withResolvers<void>()
+    vi.spyOn(raw, 'patchCardMessage').mockImplementation(() => patchGate.promise)
+
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    const drainPromise = bridge.drainReplies(APP)
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    // Even with deleteReaction still pending, om_card_1 is already locked and patched without waiting.
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+
+    patchGate.resolve()
+    await drainPromise
+    expect(deleted).toEqual([])
+    expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r')
+    deleteRxGate.resolve()
     close()
   })
 })

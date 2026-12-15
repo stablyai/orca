@@ -210,8 +210,6 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
-    telegramMirror: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)

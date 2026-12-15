@@ -1,176 +1,137 @@
-// Per-conversation active turn slot manager (typing refresh via chained setTimeout, status message & Stop index).
-import { randomBytes } from 'node:crypto'
+// Telegram adapter over shared LocalTurnUi: typing refresh, status message, 👀 ack removal, Stop, and orphan sweep.
+import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import type { TelegramConversationTarget } from './telegram-addressing'
+import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard } from './telegram-bridge-delivery'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const MAX_SLOT_TTL_MS = 10 * 60_000
-const TYPING_REFRESH_MS = 4_500
-
-export type TurnSlot = {
-  shortTurnId: string
+export type TelegramStatusRef = { chatId: number; messageId: number }
+export type TelegramSlotMeta = {
+  client: TelegramBotApiClient
   target: TelegramConversationTarget
   replyToMessageId: number
-  statusMessageId?: number
-  lastEditedAt: number
-  startedAt: number
   typingTimer?: ReturnType<typeof setTimeout>
-  active: boolean
 }
+export type TelegramTurnSlot = ActiveTurnSlot<TelegramSlotMeta, TelegramStatusRef>
+export type TelegramTurnUi = LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>
 
-export class TelegramTurnSlots {
-  readonly turns = new Map<string, TurnSlot[]>()
-  readonly stopIndex = new Map<string, string>()
-  private readonly opening = new Set<TurnSlot>()
+const isTransientDeleteErr = (err: unknown): boolean =>
+  !(err instanceof TelegramApiError) || err.kind === 'rate_limit' || err.kind === 'network'
 
-  constructor(
-    private readonly stateStore: TelegramStateStore,
-    private readonly now: () => number
-  ) {}
-
-  async open(
-    client: TelegramBotApiClient,
-    target: TelegramConversationTarget,
-    externalId: string,
-    msgId: number
-  ): Promise<TurnSlot> {
-    const threadId = target.kind === 'topic' ? target.threadId : undefined
-    void client
-      .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
-      .catch(() => undefined)
-    const sendTyping = () =>
-      void client
-        .sendChatAction({ chatId: target.chatId, action: 'typing', messageThreadId: threadId })
-        .catch(() => undefined)
-    sendTyping()
-    const now = this.now()
-    const slot: TurnSlot = {
-      shortTurnId: randomBytes(4).toString('hex'),
-      target,
-      replyToMessageId: msgId,
-      lastEditedAt: now,
-      startedAt: now,
-      active: true
-    }
-    this.opening.add(slot)
-    const tick = (): void => {
-      if (!slot.active) {
-        return
-      }
-      if (this.now() - slot.startedAt >= MAX_SLOT_TTL_MS) {
-        void this.finish(client, externalId, slot)
-        return
-      }
-      slot.typingTimer = setTimeout(() => {
-        if (slot.active) {
-          sendTyping()
-          tick()
+export function createTelegramTurnUi(p: {
+  stateStore: TelegramStateStore
+  now: () => number
+  getClient?: (id: string) => TelegramBotApiClient | null
+  statusThrottleMs?: number
+}): TelegramTurnUi {
+  const { stateStore, now, getClient, statusThrottleMs } = p
+  const topicOf = (t: TelegramConversationTarget) => (t.kind === 'topic' ? t.threadId : undefined)
+  const ui: TelegramTurnUi = new LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>({
+    now,
+    activityThrottleMs: statusThrottleMs ?? 3_000,
+    statusKey: (botId, ref) => `${botId}:${ref.chatId}:${ref.messageId}`,
+    ackOn: async ({ client, target, replyToMessageId: messageId }) => {
+      await client.setMessageReaction({ chatId: target.chatId, messageId, emoji: '👀' })
+      return () =>
+        client.setMessageReaction({ chatId: target.chatId, messageId }).then(() => undefined)
+    },
+    onSlotStart: (slot) => {
+      const { client, target } = slot.meta
+      const tick = (): void => {
+        if (!slot.active) {
+          return
         }
-      }, TYPING_REFRESH_MS)
-      slot.typingTimer.unref?.()
-    }
-    tick()
-    try {
-      const statusMsg = await client
+        if (now() - slot.startedAt >= 10 * 60_000) {
+          return void ui.finishSlot(slot.externalId, slot)
+        }
+        void client
+          .sendChatAction({
+            chatId: target.chatId,
+            action: 'typing',
+            messageThreadId: topicOf(target)
+          })
+          .catch(() => undefined)
+        slot.meta.typingTimer = setTimeout(tick, 4_500)
+        slot.meta.typingTimer.unref?.()
+      }
+      tick()
+    },
+    onSlotStop: (s) => {
+      clearTimeout(s.meta.typingTimer)
+      s.meta.typingTimer = undefined
+    },
+    postStatus: async (s) => {
+      const { client, target, replyToMessageId } = s.meta
+      const msg = await client
         .sendMessage({
           chatId: target.chatId,
           text: 'Working on it…',
-          messageThreadId: threadId,
-          replyToMessageId: msgId,
-          replyMarkup: buildStopKeyboard(slot.shortTurnId)
+          messageThreadId: topicOf(target),
+          replyToMessageId,
+          replyMarkup: buildStopKeyboard(s.stopToken)
         })
         .catch(() => null)
-      if (statusMsg) {
-        slot.statusMessageId = statusMsg.message_id
-        if (slot.active) {
-          await this.stateStore.addMessageToThread(
-            target.telegramBotId,
-            externalId,
-            statusMsg.message_id
-          )
+      if (!msg) {
+        return undefined
+      }
+      const ref = { chatId: target.chatId, messageId: msg.message_id }
+      s.statusRef = ref
+      if (s.active) {
+        await stateStore.addMessageToThread(s.accountId, s.externalId, msg.message_id)
+      }
+      return ref
+    },
+    updateStatus: async (s, text) => {
+      if (s.statusRef) {
+        await s.meta.client
+          .editMessageText({
+            ...s.statusRef,
+            text,
+            replyMarkup: buildStopKeyboard(s.stopToken)
+          })
+          .catch(() => undefined)
+      }
+    },
+    removeStatus: async (botId, ref, meta) => {
+      const client = meta?.client ?? getClient?.(botId) ?? null
+      if (!client) {
+        return
+      }
+      try {
+        await client.deleteMessage(ref)
+      } catch (error) {
+        if (isTransientDeleteErr(error)) {
+          return
         }
       }
-    } catch (error) {
-      await this.retire(client, slot)
-      throw error
-    } finally {
-      this.opening.delete(slot)
-    }
-    if (!slot.active) {
-      await this.retire(client, slot)
-      return slot
-    }
-    this.turns.set(externalId, [...(this.turns.get(externalId) ?? []), slot])
-    this.stopIndex.set(slot.shortTurnId, externalId)
-    return slot
-  }
+      await stateStore.removePendingStatusMessage(botId, ref.messageId).catch(() => undefined)
+    },
+    persistStatus: (s, ref) =>
+      stateStore
+        .savePendingStatusMessage(s.accountId, {
+          externalId: s.externalId,
+          ...ref,
+          deliveryIds: [...s.deliveryIds],
+          createdAt: s.startedAt
+        })
+        .catch(() => undefined),
+    listPersistedStatuses: (botId) =>
+      stateStore
+        .listPendingStatusMessages(botId)
+        .map((e) => ({ statusRef: e, deliveryIds: e.deliveryIds }))
+  })
+  return ui
+}
 
-  /** Closes the conversation's oldest slot, or exactly `only` when given. */
-  async finish(
-    client: TelegramBotApiClient,
-    externalId: string,
-    only?: TurnSlot
-  ): Promise<TurnSlot | undefined> {
-    const queue = this.turns.get(externalId)
-    const slot = only ? queue?.find((s) => s === only) : queue?.[0]
-    if (!queue || !slot) {
-      return undefined
-    }
-    queue.splice(queue.indexOf(slot), 1)
-    if (!queue?.length) {
-      this.turns.delete(externalId)
-    }
-    this.stopIndex.delete(slot.shortTurnId)
-    await this.retire(client, slot)
-    return slot
+export async function finishTelegramTurns(
+  ui: TelegramTurnUi,
+  externalId: string,
+  count: number
+): Promise<TelegramTurnSlot | undefined> {
+  const first = await ui.finishSlot(externalId)
+  for (let i = 1; i < count; i += 1) {
+    await ui.finishSlot(externalId)
   }
-
-  /** Closes one slot per message an answer covers; the first, which carries the reply target. */
-  async finishOldest(
-    client: TelegramBotApiClient,
-    externalId: string,
-    count: number
-  ): Promise<TurnSlot | undefined> {
-    const first = await this.finish(client, externalId)
-    for (let i = 1; i < count; i += 1) {
-      await this.finish(client, externalId)
-    }
-    return first
-  }
-
-  clearBot(id?: string): void {
-    const prefix = id ? `telegram:${id}:` : ''
-    for (const s of this.opening) {
-      if (id && s.target.telegramBotId !== id) {
-        continue
-      }
-      this.stopSlot(s)
-    }
-    for (const [key, q] of this.turns.entries()) {
-      if (prefix && !key.startsWith(prefix)) {
-        continue
-      }
-      for (const s of q) {
-        this.stopSlot(s)
-        this.stopIndex.delete(s.shortTurnId)
-      }
-      this.turns.delete(key)
-    }
-  }
-
-  private async retire(client: TelegramBotApiClient, slot: TurnSlot): Promise<void> {
-    this.stopSlot(slot)
-    if (slot.statusMessageId !== undefined) {
-      await client
-        .deleteMessage({ chatId: slot.target.chatId, messageId: slot.statusMessageId })
-        .catch(() => undefined)
-    }
-  }
-
-  private stopSlot(slot: TurnSlot): void {
-    slot.active = false
-    clearTimeout(slot.typingTimer)
-    slot.typingTimer = undefined
-  }
+  return first
 }

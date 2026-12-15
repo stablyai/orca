@@ -9,6 +9,7 @@ import type {
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import { canActOnLocalConversation } from '../local-connectors/admission'
+import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
   type TelegramConversationTarget,
@@ -127,11 +128,11 @@ export async function resolveTelegramCallback(params: {
   client: TelegramBotApiClient
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
-  stopIndex: Map<string, string>
+  resolveStop: (token: string) => StopTarget | undefined
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
 }): Promise<void> {
-  const { cb, client, seam, host, stopIndex, prompts, answering } = params
+  const { cb, client, seam, host, resolveStop, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   const allowed = canActOnLocalConversation(
@@ -147,9 +148,10 @@ export async function resolveTelegramCallback(params: {
       return
     }
     await answer('Stopping…')
-    const externalId = stopIndex.get(cb.token)
-    if (externalId && seam) {
-      await seam.cancel(host(), { source: 'telegram', externalId }, `tg-stop:${cb.query.id}`)
+    const target = resolveStop(cb.token)
+    if (target && seam) {
+      const key = { source: 'telegram' as const, externalId: target.externalId }
+      await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
     }
     return
   }
@@ -186,14 +188,8 @@ export async function resolveTelegramCallback(params: {
   prompts.drop(pending)
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
   const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
-  await client
-    .editMessageText({
-      chatId: pending.chatId,
-      messageId: pending.messageId,
-      text,
-      parseMode: 'HTML'
-    })
-    .catch(() => undefined)
+  const { chatId, messageId } = pending
+  await client.editMessageText({ chatId, messageId, text, parseMode: 'HTML' }).catch(() => {})
 }
 
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */

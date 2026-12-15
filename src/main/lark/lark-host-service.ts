@@ -89,7 +89,8 @@ export class LarkHostService {
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
         this.bridge.answerPrompt(prompt, optionId, actorOpenId),
-      onStopRequested: (appId, externalId) => this.bridge.cancelConversation(appId, externalId),
+      onStopRequested: (appId, externalId, openMessageId) =>
+        this.bridge.cancelConversation(appId, externalId, openMessageId),
       now: deps.now
     })
     this.wsManager = new LarkWsManager({

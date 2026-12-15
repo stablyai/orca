@@ -8,7 +8,7 @@ import {
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramTurnSlots } from './telegram-bridge-slots'
+import { createTelegramTurnUi } from './telegram-bridge-slots'
 import { TelegramStateStore } from './telegram-state-store'
 
 const BOT_ID = '100001001'
@@ -45,7 +45,7 @@ describe('TelegramTurnSlots', () => {
     dirs.push(dir)
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
     const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
-    const slots = new TelegramTurnSlots(stateStore, () => 1_000)
+    const slots = createTelegramTurnUi({ stateStore, now: () => 1_000 })
     // The clock keeps advancing in real time so fetch's own socket timers still fire against the
     // fake server; tests jump past the 4.5s typing refresh explicitly.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
@@ -64,15 +64,20 @@ describe('TelegramTurnSlots', () => {
       await createHarness()
     const sendMessage = vi.spyOn(client, 'sendMessage')
 
-    const opening = slots.open(client, TARGET, EXTERNAL_ID, 10)
+    const opening = slots.open({
+      accountId: BOT_ID,
+      externalId: EXTERNAL_ID,
+      deliveryId: 'd-10',
+      meta: { client, target: TARGET, replyToMessageId: 10 }
+    })
     expect(sendChatAction).toHaveBeenCalledTimes(1)
-    slots.clearBot(BOT_ID)
+    slots.clearAccount(BOT_ID)
     const slot = await opening
 
     expect(slot.active).toBe(false)
-    expect(slot.typingTimer).toBeUndefined()
+    expect(slot.meta.typingTimer).toBeUndefined()
     expect(slots.turns.size).toBe(0)
-    expect(slots.stopIndex.size).toBe(0)
+    expect(slots.stops.size).toBe(0)
     expect(addMessageToThread).not.toHaveBeenCalled()
     const status = await sendMessage.mock.results[0]!.value
     expect(deleteMessage).toHaveBeenCalledWith({ chatId: 100, messageId: status.message_id })
@@ -89,16 +94,21 @@ describe('TelegramTurnSlots', () => {
     vi.spyOn(client, 'sendMessage').mockImplementation(async (params) => {
       const message = await send(params)
       statusMessageId = message.message_id
-      slots.clearBot(BOT_ID)
+      slots.clearAccount(BOT_ID)
       return message
     })
 
-    const slot = await slots.open(client, TARGET, EXTERNAL_ID, 10)
+    const slot = await slots.open({
+      accountId: BOT_ID,
+      externalId: EXTERNAL_ID,
+      deliveryId: 'd-10',
+      meta: { client, target: TARGET, replyToMessageId: 10 }
+    })
 
     expect(slot.active).toBe(false)
-    expect(slot.statusMessageId).toBe(statusMessageId)
+    expect(slot.statusRef).toBeUndefined()
     expect(slots.turns.size).toBe(0)
-    expect(slots.stopIndex.size).toBe(0)
+    expect(slots.stops.size).toBe(0)
     expect(addMessageToThread).not.toHaveBeenCalled()
     expect(deleteMessage).toHaveBeenCalledWith({ chatId: 100, messageId: statusMessageId })
 
@@ -109,16 +119,21 @@ describe('TelegramTurnSlots', () => {
   it('does not cancel another bot opening slot when clearBot targets a different bot', async () => {
     const { client, slots, deleteMessage } = await createHarness()
 
-    const opening = slots.open(client, TARGET, EXTERNAL_ID, 10)
-    slots.clearBot('200002002')
+    const opening = slots.open({
+      accountId: BOT_ID,
+      externalId: EXTERNAL_ID,
+      deliveryId: 'd-10',
+      meta: { client, target: TARGET, replyToMessageId: 10 }
+    })
+    slots.clearAccount('200002002')
     const slot = await opening
 
     expect(slot.active).toBe(true)
     expect(slots.turns.get(EXTERNAL_ID)).toEqual([slot])
-    expect(slots.stopIndex.get(slot.shortTurnId)).toBe(EXTERNAL_ID)
+    expect(slots.stops.get(`t:${slot.stopToken}`)?.externalId).toBe(EXTERNAL_ID)
     expect(deleteMessage).not.toHaveBeenCalled()
 
-    slots.clearBot()
+    slots.clearAccount()
   })
 
   it('retires the slot if addMessageToThread throws during open', async () => {
@@ -127,9 +142,16 @@ describe('TelegramTurnSlots', () => {
     const sendMessage = vi.spyOn(client, 'sendMessage')
     addMessageToThread.mockRejectedValue(new Error('disk full'))
 
-    await expect(slots.open(client, TARGET, EXTERNAL_ID, 10)).rejects.toThrow('disk full')
+    await expect(
+      slots.open({
+        accountId: BOT_ID,
+        externalId: EXTERNAL_ID,
+        deliveryId: 'd-10',
+        meta: { client, target: TARGET, replyToMessageId: 10 }
+      })
+    ).rejects.toThrow('disk full')
     expect(slots.turns.size).toBe(0)
-    expect(slots.stopIndex.size).toBe(0)
+    expect(slots.stops.size).toBe(0)
     const status = await sendMessage.mock.results[0]!.value
     expect(deleteMessage).toHaveBeenCalledWith({ chatId: 100, messageId: status.message_id })
 

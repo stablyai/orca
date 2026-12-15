@@ -234,4 +234,83 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-1')).toBeUndefined()
     expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-2')?.posted).toBe(true)
   })
+
+  it('persists pendingStatusMessages with v1 upgrade and downgrade compatibility', async () => {
+    const filePath = makeStatePath()
+    // Upgrade: current-release v1 state file without pendingStatusMessages loads cleanly.
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        bots: {
+          '100001001': {
+            updateOffset: 55,
+            threads: {},
+            seenPeople: {},
+            seenMessages: { 'm:10:1': 1_700_000_000_000 },
+            knownGroupChatIds: [-1001],
+            sentAnswers: {}
+          }
+        }
+      }),
+      'utf8'
+    )
+    const store = new TelegramStateStore(filePath)
+    await store.load()
+    expect(store.listPendingStatusMessages('100001001')).toEqual([])
+
+    const t0 = 1_700_000_000_000
+    await store.savePendingStatusMessage('100001001', {
+      externalId: 'telegram:100001001:-1001:chain:10',
+      chatId: -1001,
+      messageId: 700,
+      deliveryIds: ['tg:100001001:-1001:10'],
+      createdAt: t0
+    })
+    await store.flush()
+
+    // Downgrade: written JSON stays version 1 with all legacy fields intact; an older v1 reader
+    // ignoring unknown bot keys recovers offset, seenMessages, knownGroupChatIds, and sentAnswers.
+    const rawOnDisk: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+    expect(rawOnDisk).toMatchObject({
+      version: 1,
+      bots: {
+        '100001001': {
+          updateOffset: 55,
+          threads: {},
+          seenPeople: {},
+          seenMessages: { 'm:10:1': 1_700_000_000_000 },
+          knownGroupChatIds: [-1001],
+          sentAnswers: {},
+          pendingStatusMessages: [
+            {
+              externalId: 'telegram:100001001:-1001:chain:10',
+              chatId: -1001,
+              messageId: 700,
+              deliveryIds: ['tg:100001001:-1001:10'],
+              createdAt: t0
+            }
+          ]
+        }
+      }
+    })
+
+    // Reloading reads the saved status ref, and removing it empties the list cleanly.
+    const reloaded = new TelegramStateStore(filePath)
+    await reloaded.load()
+    expect(reloaded.listPendingStatusMessages('100001001')).toEqual([
+      {
+        externalId: 'telegram:100001001:-1001:chain:10',
+        chatId: -1001,
+        messageId: 700,
+        deliveryIds: ['tg:100001001:-1001:10'],
+        createdAt: t0
+      }
+    ])
+    await reloaded.removePendingStatusMessage('100001001', 700)
+    await reloaded.flush()
+    const afterRemove = new TelegramStateStore(filePath)
+    await afterRemove.load()
+    expect(afterRemove.listPendingStatusMessages('100001001')).toEqual([])
+  })
 })

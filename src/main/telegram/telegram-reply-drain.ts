@@ -16,7 +16,7 @@ import {
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
-import type { TurnSlot } from './telegram-bridge-slots'
+export type TelegramFinishedSlot = { startedAt: number; meta: { replyToMessageId: number } }
 import type { TelegramStateStore } from './telegram-state-store'
 
 const PAGE_ROWS = 50
@@ -29,7 +29,7 @@ const SILENT_OUTCOMES = new Set(['quiet', 'unattributed', 'stop_covered'])
  *  closes another message's status. */
 type AnswerProgress = {
   rows: Set<string>
-  slot?: TurnSlot
+  slot?: TelegramFinishedSlot
   chunksSent: number
   posted: boolean
 }
@@ -77,13 +77,14 @@ export type DrainTelegramOutboxParams = {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
-  finishSlot: (id: string, count: number) => Promise<TurnSlot | undefined>
+  finishSlot: (id: string, count: number) => Promise<TelegramFinishedSlot | undefined>
+  sweepOrphans?: () => Promise<void>
   progress: TelegramAnswerProgress
   onRetryAfter?: (delayMs: number) => void
   now: () => number
 }
 
-/** Delivers read-only fallback or mirrored Telegram turn-end replies; durable reports use the outbox. */
+/** Delivers read-only fallback Telegram turn-end replies; durable reports use the outbox. */
 export async function handleTelegramTurnEndReply(input: {
   client: TelegramBotApiClient | null
   stateStore: TelegramStateStore
@@ -105,17 +106,6 @@ export async function handleTelegramTurnEndReply(input: {
       target,
       markdown: ownedReply,
       botName: bot?.name ?? 'Orca'
-    }).catch(() => undefined)
-    return
-  }
-  if (event.origin === 'local' && bot?.telegramMirror && event.lastAssistantMessage?.trim()) {
-    await deliverTelegramAnswer({
-      client,
-      stateStore,
-      externalId,
-      target,
-      markdown: event.lastAssistantMessage,
-      botName: bot.name
     }).catch(() => undefined)
   }
 }
@@ -147,6 +137,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       }
     }
     if (page.length < PAGE_ROWS) {
+      await p.sweepOrphans?.().catch(() => undefined)
       return true
     }
   }
@@ -201,7 +192,7 @@ async function drainAnswer(
         target,
         markdown: !prose && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
         botName,
-        replyToMessageId: progress.slot?.replyToMessageId,
+        replyToMessageId: progress.slot?.meta.replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
         onChunkSent: async () => {

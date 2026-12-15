@@ -173,7 +173,7 @@ export class LarkRouter {
       if (!externalId || !parsed || parsed.appId !== app.appId) {
         return toast('warning', 'This stop button does not belong to this bot.')
       }
-      const stopped = await this.deps.onStopRequested?.(app.appId, externalId)
+      const stopped = await this.deps.onStopRequested?.(app.appId, externalId, event.openMessageId)
       return stopped ? toast('info', 'Stopping…') : toast('info', 'No active turn to stop.')
     }
     if (action !== 'answer') {
