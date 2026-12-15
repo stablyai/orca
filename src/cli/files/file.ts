@@ -1,5 +1,5 @@
 import { getFileOpenPosition } from './file-open-position'
-import type { GitStatusEntry, GitStatusResult } from '../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '../../shared/git/status/git-status-types'
 import { isRuntimePathAbsolute } from '../../shared/file-access/cross-platform-path'
 import { stagedRenameSource } from '../../shared/git/status/git-status-staged-rename-source'
 import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
@@ -8,6 +8,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { readFileChanges } from './file-change-entries'
 import { callFileOpen } from './file-open-call'
 import {
   resolveAbsoluteFileOpenWithoutCwdWorktree,
@@ -187,8 +188,8 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   },
   'file open-changed': async (ctx) => {
     const mode = getOpenChangedMode(ctx.flags)
-    const worktree = await getFileWorktreeSelector(ctx)
-    const status = await ctx.client.call<GitStatusResult>('git.status', { worktree })
+    const selector = await getFileWorktreeSelector(ctx)
+    const { worktree, status } = await readFileChanges(ctx.client, selector)
     const opened: FileOpenRecord[] = []
     const skipped: FileOpenRecord[] = []
     const openedEditPaths = new Set<string>()
@@ -250,7 +251,7 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
       {
         ...status,
         result: {
-          worktree,
+          worktree: selector,
           mode,
           opened,
           skipped,

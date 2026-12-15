@@ -108,7 +108,9 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   // Not state changes: Orca's own move waiting for the user (once a day), and its notice.
   'away_wait',
   'notice_shown',
-  'notice_seen'
+  'notice_seen',
+  // Its re-check could not tell whether the distro runs (once a day while that lasts).
+  'host_unverified'
 ] as const
 
 /** Why Orca's own move waited: input with the window shown, no idle time, or a fresh wake. */

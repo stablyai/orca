@@ -34,6 +34,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - Font family for UI; editor font is opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - Editor minimap toggle.
+- **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 - Status bar toggles, including **Resource Manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
 - **Usage percentages** — show provider limits as **% used** or **% remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
@@ -211,8 +212,8 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 ## Plugins
 
 - Open **Settings → Plugins**, use the status bar's right-click menu, or press `Cmd-Option-X` (macOS) / `Ctrl-Shift-Y` (Windows / Linux) outside text fields. Browse the catalog, filter by category or install state, and enable or disable installed plugins.
-- Plugins can add themes, icon themes, syntax highlighting, custom editors, panels, commands, language packs, VM recipes, and other capabilities. You can also add a git marketplace source and manage, update, or roll back installed versions.
-- The plugin system is on by default. Installing a plugin, including through an `orca://plugins` link, opens a review screen. Plugins that run code require your consent before installation and, once approved, have full access to your computer. Install only plugins you trust. Plugin workers run on this computer; SSH workspace actions still route through Orca.
+- [Install and manage plugins](/docs/plugins/overview) from the browser, a Git URL, or a folder. Under **⋯ → Catalog sources…**, you can [add a custom catalog](/docs/plugins/catalogs). Use **Update plugins automatically** in the same menu to control catalog updates.
+- The plugin system is on by default. An install link opens a plugin for review. Check the publisher and [requested access](/docs/plugins/overview#review-plugin-access) before installing. Plugin workers have full access to this computer. SSH workspace actions still route through Orca.
 
 ## Experimental
 

@@ -256,6 +256,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
+  /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
+  reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
@@ -269,6 +271,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     executionOptions?: AgentSessionExecutionOptions
   }): boolean
+  /** The live child runs an older CLI binary or version than the currently installed one;
+   *  `'pending'` means a reattached replay must finish acking before replacement. */
+  requiresCliUpgradeRestart?(
+    sessionId: string,
+    fence: number,
+    owesWork: () => Promise<boolean>
+  ): Promise<boolean | 'pending'> | boolean
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string

@@ -1,5 +1,6 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
 import {
   PR_REFRESH_BACKEND_INCARNATION,
@@ -91,8 +92,7 @@ export const ghPullRequestsAndWorkItemsApi = {
   onPRRefreshEvent: (callback: (event: GitHubPRRefreshEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, event: GitHubPRRefreshEvent): void =>
       callback(event)
-    ipcRenderer.on('gh:prRefreshEvent', listener)
-    return () => ipcRenderer.removeListener('gh:prRefreshEvent', listener)
+    return subscribeToIpc('gh:prRefreshEvent', listener)
   },
   issue: (args: {
     repoPath: string

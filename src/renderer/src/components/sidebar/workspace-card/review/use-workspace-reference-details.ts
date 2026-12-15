@@ -1,10 +1,14 @@
 import { useEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import {
+  getReadonlyWorkspaceAttachments,
+  hasWorkspaceAttachments
+} from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
 import { useWslHostOffForRepo } from './use-wsl-host-off-review'
@@ -16,7 +20,8 @@ import {
 } from './workspace-reference-details'
 import {
   getWorkspaceReferenceLookup,
-  readWorkspaceReferenceDetails
+  readWorkspaceReferenceDetails,
+  WORKSPACE_REFERENCE_CACHES
 } from './workspace-reference-detail-read'
 
 type ReferenceRequest = ReturnType<typeof getWorkspaceReferenceRequest> & {
@@ -37,9 +42,10 @@ export function useWorkspaceReferenceDetails(
   review: WorktreeCardPrDisplay | null,
   hoverOpen: boolean
 ): WorkspaceReferenceDetailsMap {
-  const runtimeVersion = getWorkspaceReferenceRuntimeVersion(workspace, repo)
+  const hasReferences = hasWorkspaceAttachments(workspace)
+  const runtimeVersion = hasReferences ? getWorkspaceReferenceRuntimeVersion(workspace, repo) : ''
   // Its WSL host is off: show what is cached as last known, and don't ask the host.
-  const hostOff = useWslHostOffForRepo(repo)
+  const hostOff = useWslHostOffForRepo(hasReferences ? repo : undefined)
   const requests = useMemo((): readonly ReferenceRequest[] => {
     const attachments = getReadonlyWorkspaceAttachments(workspace)
     if (attachments.length === 0) {
@@ -58,10 +64,11 @@ export function useWorkspaceReferenceDetails(
     const state = getAppStoreState()
     return requests.map((request) => getWorkspaceReferenceLookup(request, state)?.getRawEntry)
   }, [requests])
-  useAppStore(
-    useShallow((state) =>
-      cacheReads.length === 0 ? EMPTY_CACHE_VALUES : cacheReads.map((read) => read?.(state))
-    )
+  const cacheValues = useAppStoreFieldsWhen(
+    cacheReads.length > 0,
+    WORKSPACE_REFERENCE_CACHES,
+    useShallow((state) => cacheReads.map((read) => read?.(state))),
+    EMPTY_CACHE_VALUES
   )
   useEffect(() => {
     if (!hoverOpen || hostOff || requests.length === 0) {
@@ -92,10 +99,11 @@ export function useWorkspaceReferenceDetails(
       }
     }
   }
-  const state = getAppStoreState()
   const result: Record<string, WorkspaceReferenceDetailsMap[string]> = {}
-  for (const request of requests) {
-    const entry = getWorkspaceReferenceLookup(request, state)?.getEntry()
+  for (const [index, request] of requests.entries()) {
+    const entry = cacheValues[index]
+      ? getWorkspaceReferenceLookup(request, getAppStoreState())?.getEntry()
+      : undefined
     const primary =
       singleMatch === request && review?.url && review.state
         ? { title: review.title, url: review.url, review, stale: true }

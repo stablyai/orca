@@ -132,7 +132,7 @@ export async function resolveFilePath(
     !ctx.client.isRemote &&
     getCallerExecutionHostId() === LOCAL_EXECUTION_HOST_ID &&
     isOnCallerFilesystem(result.result.worktree)
-  const storedRoot = result.result.worktree.path
+  const storedRoot = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
   const rootPath = normalizeFileOpenPath(storedRoot, storedRoot, local)
   const candidate = normalizeFileOpenPath(
     rootPath,

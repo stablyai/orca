@@ -333,6 +333,8 @@ export type ProviderRelayExit = {
   capStopped?: true
   /** The agent's last stderr, so the chat can say why it ended (absent from older daemons). */
   stderrTail?: string
+  /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
+  ownerLost?: true
 }
 
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */

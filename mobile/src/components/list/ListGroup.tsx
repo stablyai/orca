@@ -163,6 +163,7 @@ export function SectionHeader({
       <Pressable
         onPress={onToggle}
         accessible={false}
+        tabIndex={-1}
         importantForAccessibility="no-hide-descendants"
         style={({ pressed }) => [...band, pressed && s.pressed]}
       >
