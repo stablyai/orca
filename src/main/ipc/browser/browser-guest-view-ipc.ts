@@ -1,5 +1,6 @@
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { updateBrowserSplitFocusEligibility } from '../../browser/guest-lifecycle/input/shortcuts/browser-split-focus-eligibility'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
@@ -50,6 +51,7 @@ export function registerBrowserGuestViewHandlers(): void {
   ipcMain.removeHandler('browser:copyImageAt')
   ipcMain.removeHandler('browser:setViewportOverride')
   ipcMain.removeAllListeners?.('browser:reportViewportScrollState')
+  ipcMain.removeAllListeners?.('browser:reportSplitFocusEligibility')
   ipcMain.removeHandler('browser:setAnnotationViewportBridge')
   ipcMain.removeHandler('browser:acceptDownload')
   ipcMain.removeHandler('browser:cancelDownload')
@@ -199,6 +201,16 @@ export function registerBrowserGuestViewHandlers(): void {
         maxScrollLeft: Number(state.maxScrollLeft),
         maxScrollTop: Number(state.maxScrollTop)
       })
+    }
+  )
+
+  ipcMain.on?.(
+    'browser:reportSplitFocusEligibility',
+    (event, eligibilityByWorkspaceId: unknown) => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return
+      }
+      updateBrowserSplitFocusEligibility(event.sender, eligibilityByWorkspaceId)
     }
   )
 

@@ -8,7 +8,10 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import type { BrowserFindTarget } from '../../../../../shared/browser/guest-lifecycle/browser-find-source'
-import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import type {
+  BrowserPageTabShortcut,
+  BrowserSplitFocusEligibility
+} from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import {
   matchesGuestTabShortcut,
@@ -36,6 +39,8 @@ export type GuestShortcutForwardContext = {
   getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
+  /** Read per key; absent or false leaves split-focus chords with the page. */
+  getSplitFocusEligibility?: (browserTabId: string) => BrowserSplitFocusEligibility | null
   forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => void
   /** False for plugin frames: no address bar, history, find or page zoom, so zoom and the
    *  right sidebar chord go to Orca, and Close closes the active tab rather than a browser source. */
@@ -61,6 +66,7 @@ export function forwardGuestShortcutInput(
     getKeybindings,
     resolveWorktreeId,
     resolveWorkspaceId,
+    getSplitFocusEligibility,
     forwardBrowserPageZoom
   } = ctx
   const page = ctx.browserPage !== false
@@ -97,11 +103,26 @@ export function forwardGuestShortcutInput(
     forwardBrowserPageZoom(event, action.direction)
     return true
   }
+  const splitFocusDirection = keybindingMatchesAction(
+    'tab.focusLeftSplit',
+    input,
+    process.platform,
+    keybindings
+  )
+    ? 'left'
+    : keybindingMatchesAction('tab.focusRightSplit', input, process.platform, keybindings)
+      ? 'right'
+      : null
+  const splitFocusEligibility = splitFocusDirection
+    ? (getSplitFocusEligibility?.(browserTabId) ?? null)
+    : null
+  const claimsSplitFocus = splitFocusEligibility?.hasHorizontalSplit === true
   if (input.isAutoRepeat) {
     if (
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
+      claimsSplitFocus ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
@@ -251,6 +272,30 @@ export function forwardGuestShortcutInput(
       return false
     }
     renderer.send('ui:dictationKeyDown')
+  } else if (claimsSplitFocus && splitFocusDirection !== null) {
+    const canFocusInDirection =
+      splitFocusDirection === 'left'
+        ? splitFocusEligibility.canFocusLeft
+        : splitFocusEligibility.canFocusRight
+    // Claim the chord at the outer horizontal edge without transferring WebContents focus off the guest.
+    if (canFocusInDirection) {
+      // Transfer WebContents focus off the guest so the target split's host surface can receive typing.
+      if (typeof renderer.focus === 'function') {
+        renderer.focus()
+      }
+      const { key, code, alt, meta, control, shift, doubleTapModifier } = input
+      const shortcut: BrowserPageTabShortcut = {
+        key,
+        code,
+        alt,
+        meta,
+        control,
+        shift,
+        doubleTapModifier,
+        ...(page ? { sourceBrowserPageId: browserTabId } : {})
+      }
+      renderer.send('ui:browserPageTabShortcut', shortcut)
+    }
   } else if (
     matchesPlugins ||
     matchesGuestTabShortcut(
@@ -262,15 +307,6 @@ export function forwardGuestShortcutInput(
     matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
   ) {
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
-    if (
-      keybindingMatchesAction('tab.focusLeftSplit', input, process.platform, keybindings) ||
-      keybindingMatchesAction('tab.focusRightSplit', input, process.platform, keybindings)
-    ) {
-      // Transfer WebContents focus off the guest so the target split's host surface can receive typing.
-      if (typeof renderer.focus === 'function') {
-        renderer.focus()
-      }
-    }
     const { key, code, alt, meta, control, shift, doubleTapModifier } = input
     const shortcut: BrowserPageTabShortcut = {
       key,

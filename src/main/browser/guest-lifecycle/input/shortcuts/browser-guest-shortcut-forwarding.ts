@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/keybindings/window-shortcut-policy'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserSplitFocusEligibility } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
@@ -35,6 +36,7 @@ export function setupGuestShortcutForwarding(args: {
   getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
+  getSplitFocusEligibility?: (browserTabId: string) => BrowserSplitFocusEligibility | null
   /** False for plugin frames (see GuestShortcutForwardContext). */
   browserPage?: boolean
   /** Resolves the zoom target id for a non-browser-page guest that still owns page zoom. */
@@ -51,6 +53,7 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
+    getSplitFocusEligibility,
     browserPage,
     pageZoomId
   } = args
@@ -70,6 +73,7 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
+    getSplitFocusEligibility,
     forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
       event.preventDefault()
       const targetPageId = pageZoomId ? pageZoomId() : browserTabId

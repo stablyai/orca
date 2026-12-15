@@ -8,159 +8,56 @@ import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { useAppStore } from '@/store/index'
+import type { BrowserSplitFocusEligibility } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
-  toVisibleTabType,
-  type TabGroup,
-  type TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+  hasHorizontalSplit,
+  pruneLiveLayout,
+  resolveHorizontalSplitFocusEligibility,
+  resolveHorizontalTabGroupId,
+  type ResolveHorizontalTabGroupInput,
+  type TabGroupFocusDirection
+} from './tab-group-focus-layout'
+
+export {
+  resolveHorizontalSplitFocusEligibility,
+  resolveHorizontalTabGroupId,
+  type ResolveHorizontalTabGroupInput,
+  type TabGroupFocusDirection
+}
 
 const EDITOR_INPUT_SELECTOR =
   '.monaco-editor textarea.inputarea, textarea.inputarea, .ProseMirror[contenteditable="true"], [contenteditable="true"]'
-const EPSILON = 1e-6
+let focusNavigationSeq = 0
 
-export type TabGroupFocusDirection = 'left' | 'right'
-
-export type ResolveHorizontalTabGroupInput = {
-  layout: TabGroupLayoutNode | null | undefined
-  groups: readonly Pick<TabGroup, 'id'>[]
-  activeGroupId: string | null | undefined
-  direction: TabGroupFocusDirection
-}
-
-type LeafRect = {
-  groupId: string
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-
-function pruneLiveLayout(
-  node: TabGroupLayoutNode | null | undefined,
-  liveGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!node) {
-    return null
-  }
-  if (node.type === 'leaf') {
-    return liveGroupIds.has(node.groupId) ? node : null
-  }
-  const first = pruneLiveLayout(node.first, liveGroupIds)
-  const second = pruneLiveLayout(node.second, liveGroupIds)
-  if (!first) {
-    return second
-  }
-  if (!second) {
-    return first
-  }
-  return { ...node, first, second }
-}
-
-function hasHorizontalSplit(node: TabGroupLayoutNode | null): boolean {
-  if (!node || node.type === 'leaf') {
-    return false
-  }
-  return (
-    node.direction === 'horizontal' ||
-    hasHorizontalSplit(node.first) ||
-    hasHorizontalSplit(node.second)
-  )
-}
-
-function collectLeafRects(
-  node: TabGroupLayoutNode,
-  rect: Omit<LeafRect, 'groupId'>,
-  out: LeafRect[]
-): void {
-  if (node.type === 'leaf') {
-    out.push({ groupId: node.groupId, ...rect })
-    return
-  }
-  const rawRatio = typeof node.ratio === 'number' && Number.isFinite(node.ratio) ? node.ratio : 0.5
-  const ratio = Math.min(0.95, Math.max(0.05, rawRatio))
-  if (node.direction === 'horizontal') {
-    const mid = rect.left + (rect.right - rect.left) * ratio
-    collectLeafRects(node.first, { ...rect, right: mid }, out)
-    collectLeafRects(node.second, { ...rect, left: mid }, out)
-    return
-  }
-  const mid = rect.top + (rect.bottom - rect.top) * ratio
-  collectLeafRects(node.first, { ...rect, bottom: mid }, out)
-  collectLeafRects(node.second, { ...rect, top: mid }, out)
-}
-
-function verticalOverlap(a: LeafRect, b: LeafRect): number {
-  return Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
-}
-
-function verticalCenter(rect: LeafRect): number {
-  return (rect.top + rect.bottom) / 2
-}
-
-/** Resolve the nearest split group visually to the left or right; stops at the outer edge. */
-export function resolveHorizontalTabGroupId({
-  layout,
-  groups,
-  activeGroupId,
-  direction
-}: ResolveHorizontalTabGroupInput): string | null {
-  const liveGroupIds = new Set(groups.map((group) => group.id))
-  if (liveGroupIds.size < 2) {
-    return null
-  }
-  const pruned = pruneLiveLayout(layout, liveGroupIds)
-  if (!pruned) {
-    return null
-  }
-  const leafRects: LeafRect[] = []
-  collectLeafRects(pruned, { left: 0, right: 1, top: 0, bottom: 1 }, leafRects)
-  if (leafRects.length < 2) {
-    return null
-  }
-
-  const current = activeGroupId
-    ? leafRects.find((entry) => entry.groupId === activeGroupId)
-    : undefined
-  if (!current) {
-    const sorted = [...leafRects].sort((a, b) => {
-      const edgeDiff = direction === 'left' ? a.left - b.left : b.right - a.right
-      if (Math.abs(edgeDiff) > EPSILON) {
-        return edgeDiff
-      }
-      return a.top - b.top
-    })
-    return sorted[0]?.groupId ?? null
-  }
-
-  const candidates = leafRects.filter((candidate) =>
-    direction === 'left'
-      ? candidate.right <= current.left + EPSILON
-      : candidate.left >= current.right - EPSILON
-  )
-  if (candidates.length === 0) {
-    return null
-  }
-
-  const currentCenterY = verticalCenter(current)
-  candidates.sort((a, b) => {
-    const gapA = direction === 'left' ? current.left - a.right : a.left - current.right
-    const gapB = direction === 'left' ? current.left - b.right : b.left - current.right
-    if (Math.abs(gapA - gapB) > EPSILON) {
-      return gapA - gapB
+export function computeBrowserSplitFocusEligibilityByWorkspace(
+  state: Pick<
+    ReturnType<typeof useAppStore.getState>,
+    'layoutByWorktree' | 'groupsByWorktree' | 'activeGroupIdByWorktree' | 'unifiedTabsByWorktree'
+  >
+): Record<string, BrowserSplitFocusEligibility> {
+  const result: Record<string, BrowserSplitFocusEligibility> = {}
+  for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+    const browserTabs = tabs.filter((tab) => tab.contentType === 'browser')
+    if (browserTabs.length === 0) {
+      continue
     }
-    const overlapDiff = verticalOverlap(current, b) - verticalOverlap(current, a)
-    if (Math.abs(overlapDiff) > EPSILON) {
-      return overlapDiff
+    const groups = state.groupsByWorktree[worktreeId] ?? []
+    const layout = getEffectiveLayoutForWorktree(
+      worktreeId,
+      state.layoutByWorktree,
+      state.groupsByWorktree,
+      state.activeGroupIdByWorktree
+    )
+    for (const tab of browserTabs) {
+      result[tab.entityId] = resolveHorizontalSplitFocusEligibility({
+        layout,
+        groups,
+        activeGroupId: tab.groupId
+      })
     }
-    const centerDiff =
-      Math.abs(verticalCenter(a) - currentCenterY) - Math.abs(verticalCenter(b) - currentCenterY)
-    if (Math.abs(centerDiff) > EPSILON) {
-      return centerDiff
-    }
-    return a.top - b.top
-  })
-
-  return candidates[0]?.groupId ?? null
+  }
+  return result
 }
 
 function blurActiveElement(): void {
@@ -169,7 +66,7 @@ function blurActiveElement(): void {
   }
 }
 
-function focusTabGroupSurface(worktreeId: string, groupId: string): void {
+function focusTabGroupSurface(worktreeId: string, groupId: string, navigationSeq: number): void {
   const state = useAppStore.getState()
   const group = (state.groupsByWorktree[worktreeId] ?? []).find(
     (candidate) => candidate.id === groupId
@@ -184,12 +81,31 @@ function focusTabGroupSurface(worktreeId: string, groupId: string): void {
   }
 
   if (activeTab.contentType === 'terminal') {
+    const targetTabId = activeTab.id
     const activeLeafId = state.terminalLayoutsByTabId[activeTab.entityId]?.activeLeafId ?? null
-    focusTerminalTabSurface(activeTab.entityId, activeLeafId)
+    // Release an active editor/input before deferred focus so Terminal Chat UI composer can claim focus.
+    blurActiveElement()
+    focusTerminalTabSurface(activeTab.entityId, activeLeafId, {
+      shouldFocus: () => {
+        if (navigationSeq !== focusNavigationSeq) {
+          return false
+        }
+        const latest = useAppStore.getState()
+        if (latest.activeGroupIdByWorktree[worktreeId] !== groupId) {
+          return false
+        }
+        const latestGroup = (latest.groupsByWorktree[worktreeId] ?? []).find(
+          (candidate) => candidate.id === groupId
+        )
+        return latestGroup?.activeTabId === targetTabId
+      }
+    })
     return
   }
 
   if (activeTab.contentType === 'agent-session' || activeTab.contentType === 'room') {
+    // Release an active editor/input so native chat composer reveal focus does not preserve the previous split's editor.
+    blurActiveElement()
     requestNativeChatComposerFocus(activeTab.id)
     return
   }
@@ -280,12 +196,16 @@ export function focusTabGroupInDirection(
   })
   if (!targetGroupId) {
     // Still claim the chord at the outer horizontal edge so Terminal/Chat/Editor do not receive stray input.
+    if (options.sourceBrowserPageId) {
+      requestBrowserFocus({ pageId: options.sourceBrowserPageId, target: 'webview' })
+    }
     return true
   }
 
+  const navigationSeq = ++focusNavigationSeq
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   state.focusGroup(resolvedWorktreeId, targetGroupId)
-  focusTabGroupSurface(resolvedWorktreeId, targetGroupId)
+  focusTabGroupSurface(resolvedWorktreeId, targetGroupId, navigationSeq)
   return true
 }

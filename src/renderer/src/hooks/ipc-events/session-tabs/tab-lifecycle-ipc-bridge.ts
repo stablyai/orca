@@ -1,10 +1,66 @@
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { computeBrowserSplitFocusEligibilityByWorkspace } from '@/lib/workspace/tabs/tab-group-focus'
 import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { BrowserSplitFocusEligibility } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { useAppStore } from '@/store/index'
+
+function splitFocusEligibilityMapsEqual(
+  a: Record<string, BrowserSplitFocusEligibility> | null,
+  b: Record<string, BrowserSplitFocusEligibility>
+): boolean {
+  if (!a) {
+    return false
+  }
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+  if (aKeys.length !== bKeys.length) {
+    return false
+  }
+  for (const key of bKeys) {
+    const prev = a[key]
+    const next = b[key]
+    if (
+      !prev ||
+      prev.hasHorizontalSplit !== next.hasHorizontalSplit ||
+      prev.canFocusLeft !== next.canFocusLeft ||
+      prev.canFocusRight !== next.canFocusRight
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
+  let lastReportedSplitFocus: Record<string, BrowserSplitFocusEligibility> | null = null
+  const publishSplitFocusEligibility = (state: ReturnType<typeof useAppStore.getState>): void => {
+    const report = window.api?.browser?.reportSplitFocusEligibility
+    if (!report) {
+      return
+    }
+    const next = computeBrowserSplitFocusEligibilityByWorkspace(state)
+    if (splitFocusEligibilityMapsEqual(lastReportedSplitFocus, next)) {
+      return
+    }
+    lastReportedSplitFocus = next
+    report(next)
+  }
+  publishSplitFocusEligibility(useAppStore.getState())
+  unsubs.push(
+    useAppStore.subscribe((state, prevState) => {
+      if (
+        state.layoutByWorktree === prevState.layoutByWorktree &&
+        state.groupsByWorktree === prevState.groupsByWorktree &&
+        state.unifiedTabsByWorktree === prevState.unifiedTabsByWorktree
+      ) {
+        return
+      }
+      publishSplitFocusEligibility(state)
+    })
+  )
   unsubs.push(
     // Why: a focused page is its own process, so main hands its tab chords back to run through
     // the same app shortcut owners a key pressed in Orca's own UI reaches.

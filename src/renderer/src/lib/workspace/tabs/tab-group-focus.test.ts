@@ -1,6 +1,51 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { resolveHorizontalTabGroupId } from './tab-group-focus'
+
+const {
+  mockRequestBrowserFocus,
+  mockRequestNativeChatComposerFocus,
+  mockFocusTerminalTabSurface,
+  mockGetTabGroupBodyElement,
+  mockStoreState
+} = vi.hoisted(() => ({
+  mockRequestBrowserFocus: vi.fn(),
+  mockRequestNativeChatComposerFocus: vi.fn(),
+  mockFocusTerminalTabSurface: vi.fn(),
+  mockGetTabGroupBodyElement: vi.fn(),
+  mockStoreState: {
+    current: {} as Record<string, unknown>
+  }
+}))
+
+vi.mock('@/components/browser-pane/host-guest/input/browser-focus', () => ({
+  requestBrowserFocus: mockRequestBrowserFocus
+}))
+vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-intent', () => ({
+  requestNativeChatComposerFocus: mockRequestNativeChatComposerFocus
+}))
+vi.mock('@/components/terminal-pane/input/focus/focus-terminal-tab-surface', () => ({
+  focusTerminalTabSurface: mockFocusTerminalTabSurface
+}))
+vi.mock('@/components/tab-group/drag/tab-group-panel-split-target', () => ({
+  getTabGroupBodyElement: mockGetTabGroupBodyElement
+}))
+vi.mock('@/lib/agent-session/open/bot-thread-open-lifecycle', () => ({
+  cancelPendingBotThreadOpen: vi.fn()
+}))
+vi.mock('@/lib/agent-session/open/chat-open-intent', () => ({
+  cancelPendingChatOpen: vi.fn()
+}))
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => mockStoreState.current
+  }
+}))
+
+import {
+  focusTabGroupInDirection,
+  resolveHorizontalSplitFocusEligibility,
+  resolveHorizontalTabGroupId
+} from './tab-group-focus'
 
 const groups = (...ids: string[]) => ids.map((id) => ({ id }))
 
@@ -235,5 +280,250 @@ describe('resolveHorizontalTabGroupId', () => {
         direction: 'right'
       })
     ).toBe('right')
+  })
+})
+
+describe('resolveHorizontalSplitFocusEligibility', () => {
+  it('reports false for single-group and vertical-only layouts, and directional eligibility for horizontal splits', () => {
+    expect(
+      resolveHorizontalSplitFocusEligibility({
+        layout: { type: 'leaf', groupId: 'g1' },
+        groups: groups('g1'),
+        activeGroupId: 'g1'
+      })
+    ).toEqual({ hasHorizontalSplit: false, canFocusLeft: false, canFocusRight: false })
+
+    expect(
+      resolveHorizontalSplitFocusEligibility({
+        layout: {
+          type: 'split',
+          direction: 'vertical',
+          first: { type: 'leaf', groupId: 'top' },
+          second: { type: 'leaf', groupId: 'bottom' }
+        },
+        groups: groups('top', 'bottom'),
+        activeGroupId: 'top'
+      })
+    ).toEqual({ hasHorizontalSplit: false, canFocusLeft: false, canFocusRight: false })
+
+    const threeColumn: TabGroupLayoutNode = {
+      type: 'split',
+      direction: 'horizontal',
+      first: { type: 'leaf', groupId: 'left' },
+      second: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: 'middle' },
+        second: { type: 'leaf', groupId: 'right' }
+      }
+    }
+    const live = groups('left', 'middle', 'right')
+
+    expect(
+      resolveHorizontalSplitFocusEligibility({
+        layout: threeColumn,
+        groups: live,
+        activeGroupId: 'left'
+      })
+    ).toEqual({ hasHorizontalSplit: true, canFocusLeft: false, canFocusRight: true })
+    expect(
+      resolveHorizontalSplitFocusEligibility({
+        layout: threeColumn,
+        groups: live,
+        activeGroupId: 'middle'
+      })
+    ).toEqual({ hasHorizontalSplit: true, canFocusLeft: true, canFocusRight: true })
+    expect(
+      resolveHorizontalSplitFocusEligibility({
+        layout: threeColumn,
+        groups: live,
+        activeGroupId: 'right'
+      })
+    ).toEqual({ hasHorizontalSplit: true, canFocusLeft: true, canFocusRight: false })
+  })
+})
+
+describe('focusTabGroupInDirection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetTabGroupBodyElement.mockReturnValue(null)
+  })
+
+  function installFakeDocument(): {
+    blurSpy: ReturnType<typeof vi.fn<() => void>>
+    restore: () => void
+  } {
+    const previousDocument = globalThis.document
+    const previousHTMLElement = globalThis.HTMLElement
+    const blurSpy = vi.fn<() => void>()
+    class FakeHTMLElement {
+      blur = blurSpy
+      focus = vi.fn<() => void>()
+    }
+    if (previousHTMLElement === undefined) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HTMLElement stub for node test environment.
+      globalThis.HTMLElement = FakeHTMLElement as unknown as typeof HTMLElement
+    }
+    const activeEditor = Object.create(globalThis.HTMLElement.prototype)
+    activeEditor.blur = blurSpy
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal document stub exposing only activeElement.
+    globalThis.document = { activeElement: activeEditor } as unknown as Document
+    return {
+      blurSpy,
+      restore: () => {
+        globalThis.document = previousDocument
+        globalThis.HTMLElement = previousHTMLElement
+      }
+    }
+  }
+
+  it('blurs the active editor element before requesting native chat composer focus', () => {
+    const callOrder: string[] = []
+    const { blurSpy, restore } = installFakeDocument()
+    blurSpy.mockImplementation(() => callOrder.push('editor.blur'))
+    mockRequestNativeChatComposerFocus.mockImplementation((tabId: string) =>
+      callOrder.push(`composer.focus:${tabId}`)
+    )
+
+    try {
+      const state = {
+        activeGroupIdByWorktree: { wt1: 'g-editor' } as Record<string, string>,
+        groupsByWorktree: {
+          wt1: [
+            { id: 'g-editor', activeTabId: 'tab-editor' },
+            { id: 'g-chat', activeTabId: 'tab-chat' }
+          ]
+        },
+        layoutByWorktree: {
+          wt1: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'g-editor' },
+            second: { type: 'leaf', groupId: 'g-chat' }
+          }
+        },
+        unifiedTabsByWorktree: {
+          wt1: [
+            { id: 'tab-editor', groupId: 'g-editor', contentType: 'editor', entityId: 'file-1' },
+            { id: 'tab-chat', groupId: 'g-chat', contentType: 'agent-session', entityId: 'chat-1' }
+          ]
+        },
+        terminalLayoutsByTabId: {},
+        focusGroup: vi.fn((wt: string, groupId: string) => {
+          state.activeGroupIdByWorktree[wt] = groupId
+        })
+      }
+      mockStoreState.current = state
+
+      expect(focusTabGroupInDirection('wt1', 'right')).toBe(true)
+      expect(callOrder).toEqual(['editor.blur', 'composer.focus:tab-chat'])
+    } finally {
+      restore()
+    }
+  })
+
+  it('blurs the active editor before focusing a terminal tab and guards deferred terminal focus against newer navigation', () => {
+    const callOrder: string[] = []
+    const { blurSpy, restore } = installFakeDocument()
+    blurSpy.mockImplementation(() => callOrder.push('editor.blur'))
+    const capturedOptions: { shouldFocus?: () => boolean }[] = []
+    mockFocusTerminalTabSurface.mockImplementation(
+      (entityId: string, _leafId: string | null, opts?: { shouldFocus?: () => boolean }) => {
+        callOrder.push(`terminal.focus:${entityId}`)
+        capturedOptions.push(opts ?? {})
+      }
+    )
+
+    try {
+      const state = {
+        activeGroupIdByWorktree: { wt1: 'g-a' } as Record<string, string>,
+        groupsByWorktree: {
+          wt1: [
+            { id: 'g-a', activeTabId: 'tab-a' },
+            { id: 'g-term', activeTabId: 'tab-term' },
+            { id: 'g-c', activeTabId: 'tab-c' }
+          ]
+        },
+        layoutByWorktree: {
+          wt1: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'g-a' },
+            second: {
+              type: 'split',
+              direction: 'horizontal',
+              first: { type: 'leaf', groupId: 'g-term' },
+              second: { type: 'leaf', groupId: 'g-c' }
+            }
+          }
+        },
+        unifiedTabsByWorktree: {
+          wt1: [
+            { id: 'tab-a', groupId: 'g-a', contentType: 'editor', entityId: 'file-a' },
+            { id: 'tab-term', groupId: 'g-term', contentType: 'terminal', entityId: 'term-1' },
+            { id: 'tab-c', groupId: 'g-c', contentType: 'editor', entityId: 'file-c' }
+          ]
+        },
+        terminalLayoutsByTabId: { 'term-1': { activeLeafId: 'leaf-1' } },
+        focusGroup: vi.fn((wt: string, groupId: string) => {
+          state.activeGroupIdByWorktree[wt] = groupId
+        })
+      }
+      mockStoreState.current = state
+
+      // First press: A -> terminal B.
+      expect(focusTabGroupInDirection('wt1', 'right')).toBe(true)
+      expect(callOrder).toEqual(['editor.blur', 'terminal.focus:term-1'])
+      expect(capturedOptions[0]?.shouldFocus?.()).toBe(true)
+
+      // Rapid second press before terminal B's deferred rAF finishes: B -> editor C.
+      expect(focusTabGroupInDirection('wt1', 'right')).toBe(true)
+      expect(state.activeGroupIdByWorktree.wt1).toBe('g-c')
+      expect(capturedOptions[0]?.shouldFocus?.()).toBe(false)
+    } finally {
+      restore()
+    }
+  })
+
+  it('restores browser webview focus when a browser-sourced shortcut hits the outer horizontal edge', () => {
+    const state = {
+      activeGroupIdByWorktree: { wt1: 'g-right' } as Record<string, string>,
+      groupsByWorktree: {
+        wt1: [
+          { id: 'g-left', activeTabId: 'tab-left' },
+          { id: 'g-right', activeTabId: 'tab-browser' }
+        ]
+      },
+      layoutByWorktree: {
+        wt1: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'g-left' },
+          second: { type: 'leaf', groupId: 'g-right' }
+        }
+      },
+      unifiedTabsByWorktree: {
+        wt1: [
+          { id: 'tab-left', groupId: 'g-left', contentType: 'terminal', entityId: 'term-1' },
+          { id: 'tab-browser', groupId: 'g-right', contentType: 'browser', entityId: 'bw-1' }
+        ]
+      },
+      browserTabsByWorktree: {
+        wt1: [{ id: 'bw-1', activePageId: 'page-9' }]
+      },
+      browserPagesByWorkspace: {
+        'bw-1': [{ id: 'page-9', url: 'https://example.com' }]
+      },
+      terminalLayoutsByTabId: {},
+      focusGroup: vi.fn()
+    }
+    mockStoreState.current = state
+
+    expect(focusTabGroupInDirection('wt1', 'right', { sourceBrowserPageId: 'page-9' })).toBe(true)
+    expect(state.focusGroup).not.toHaveBeenCalled()
+    expect(mockRequestBrowserFocus).toHaveBeenCalledWith({
+      pageId: 'page-9',
+      target: 'webview'
+    })
   })
 })

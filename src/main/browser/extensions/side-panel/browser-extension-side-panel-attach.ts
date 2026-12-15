@@ -7,6 +7,7 @@ import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { setupGuestShortcutForwarding } from '../../guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding'
+import { getBrowserSplitFocusEligibility } from '../../guest-lifecycle/input/shortcuts/browser-split-focus-eligibility'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { forwardGuestMousePress } from '../../guest-lifecycle/input/browser-guest-mouse-press'
 import { startBrowserExtensionDocument } from '../tabs-and-windows/browser-extension-document-ids'
@@ -83,7 +84,9 @@ export function startBrowserExtensionSidePanelGuest(guest: Electron.WebContents)
     getKeybindings: () => browserManager.getKeybindingOverrides(),
     getFloatingWorkspaceShortcutsActive: () => browserManager.getFloatingWorkspaceShortcutsActive(),
     resolveWorktreeId: (pageId) => browserManager.getWorktreeIdForTab(pageId) ?? null,
-    resolveWorkspaceId: (pageId) => browserManager.getWorkspaceIdForPage(pageId)
+    resolveWorkspaceId: (pageId) => browserManager.getWorkspaceIdForPage(pageId),
+    getSplitFocusEligibility: (pageId) =>
+      getBrowserSplitFocusEligibility(host?.id, browserManager.getWorkspaceIdForPage(pageId))
   })
   guest.once('destroyed', stopShortcuts)
   guest.on('before-mouse-event', (_event, mouse) => {

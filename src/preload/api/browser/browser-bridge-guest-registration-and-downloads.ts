@@ -1,5 +1,6 @@
 import type { BrowserPageAudioMuteArgs } from './browser-tab-audio-api'
 import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
+import type { BrowserSplitFocusEligibility } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
@@ -135,6 +136,9 @@ export const browserGuestRegistrationAndDownloadsApi = {
       maxScrollTop: number
     }
   }): void => ipcRenderer.send('browser:reportViewportScrollState', args),
+  reportSplitFocusEligibility: (
+    eligibilityByWorkspaceId: Record<string, BrowserSplitFocusEligibility>
+  ): void => ipcRenderer.send('browser:reportSplitFocusEligibility', eligibilityByWorkspaceId),
   setAnnotationViewportBridge: (args): Promise<boolean> =>
     ipcRenderer.invoke('browser:setAnnotationViewportBridge', args),
   publishClientPageMetadata: (args) =>

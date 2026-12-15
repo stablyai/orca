@@ -5,6 +5,7 @@ import { setupGuestContextMenu } from '../input/browser-guest-context-menu'
 import { setupGrabShortcutForwarding } from '../input/shortcuts/browser-guest-grab-shortcuts'
 import { setupGuestMouseWheelZoomForwarding } from '../input/browser-guest-wheel-zoom'
 import { setupGuestShortcutForwarding } from '../input/shortcuts/browser-guest-shortcut-forwarding'
+import { getBrowserSplitFocusEligibility } from '../input/shortcuts/browser-split-focus-eligibility'
 import { setupGuestTargetUrlForwarding } from '../input/browser-guest-target-url'
 import {
   canHistorySwipeNavigate,
@@ -70,7 +71,12 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
       getKeybindings: () => this.settingsResolver?.().keybindings,
       getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
       resolveWorktreeId: (tabId) => this.worktreeIdByTabId.get(tabId) ?? null,
-      resolveWorkspaceId: (tabId) => this.workspaceIdByPageId.get(tabId) ?? null
+      resolveWorkspaceId: (tabId) => this.workspaceIdByPageId.get(tabId) ?? null,
+      getSplitFocusEligibility: (tabId) =>
+        getBrowserSplitFocusEligibility(
+          this.rendererWebContentsIdByTabId.get(tabId),
+          this.workspaceIdByPageId.get(tabId)
+        )
     })
     const cleanupHistorySwipe = trackHistorySwipe({
       contents: guest,

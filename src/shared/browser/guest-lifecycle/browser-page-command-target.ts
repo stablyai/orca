@@ -17,3 +17,16 @@ export type BrowserPageTabShortcut = Pick<
   /** Originating browser page ID so split-group navigation starts from the focused guest even if renderer group focus lagged. */
   sourceBrowserPageId?: string
 }
+
+/** Whether a browser workspace sits in a horizontal split and has a neighbor to its left or right. */
+export type BrowserSplitFocusEligibility = {
+  hasHorizontalSplit: boolean
+  canFocusLeft: boolean
+  canFocusRight: boolean
+}
+
+export type BrowserSplitFocusApi = {
+  reportSplitFocusEligibility?: (
+    eligibilityByWorkspaceId: Record<string, BrowserSplitFocusEligibility>
+  ) => void
+}
