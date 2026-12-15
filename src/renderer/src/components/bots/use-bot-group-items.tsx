@@ -14,7 +14,11 @@ import {
   type BotItemGroups
 } from '../../../../shared/bots/bot-item-groups'
 import { isOpenBotItemStatus } from '../../../../shared/bots/bot-items'
-import { useScopedMemberNow, type ResolvedNeedChat } from './bot-group-items-scope'
+import {
+  useGroupPagedClosedItems,
+  useScopedMemberNow,
+  type ResolvedNeedChat
+} from './bot-group-items-scope'
 import type { BotNeedView } from './use-bot-now'
 import type { BotHostReadState } from './use-bot-host-read'
 import type { StoppedForSignIn } from './BotNeedRow'
@@ -24,7 +28,6 @@ import {
   botItemsShownReadState,
   useBotItemsShownGroups,
   useBotItemsShownRead,
-  type BotItemsClosedPage,
   type BotItemsShownList
 } from './items/use-bot-items-shown-list'
 import type { BotItemWalkList } from './items/use-bot-item-walk'
@@ -314,50 +317,19 @@ export function useBotGroupItems(
     )
     return { ...grouped, closed: grouped.closed.filter((item) => settled.has(item.uid)) }
   }, [shownReads, now])
-  // Whose each paged item is, before its member's read reports it: the walk opens it at once.
-  const pagedOwners = useRef(new Map<string, Bot>())
-  const loadMoreClosed = useMemo(() => {
-    if (!shownReads.some((read) => read.list.loadMoreClosed)) {
-      return null
-    }
-    // One page from each member with more, then what time order settles of everything loaded: the
-    // walk takes the members it hasn't seen in that order, so Next steps back in time.
-    return async (): Promise<BotItemsClosedPage> => {
-      const members = await Promise.all(
-        shownReads.map(async (read) => {
-          const closed = memberClosed(read)
-          if (!read.list.loadMoreClosed) {
-            return { ...closed, bot: read.bot }
-          }
-          const page = await read.list.loadMoreClosed()
-          return {
-            closed: [...closed.closed, ...page.items],
-            more: page.more,
-            endAt: null,
-            bot: read.bot
-          }
-        })
-      )
-      for (const member of members) {
-        for (const item of member.closed) {
-          pagedOwners.current.set(item.uid, member.bot)
-        }
-      }
-      return {
-        items: botItemsClosedInTimeOrder(members),
-        more: members.some((member) => member.more)
-      }
-    }
-  }, [shownReads])
   const botByUid = useMemo(() => {
     const map = new Map<string, Bot>()
     for (const read of reads) {
-      for (const item of read.list.items) {
-        map.set(item.uid, read.bot)
-      }
+      read.list.items.forEach((item) => map.set(item.uid, read.bot))
     }
     return map
   }, [reads])
+  const { loadMoreClosed, botOfUid } = useGroupPagedClosedItems(
+    shownReads,
+    members,
+    botByUid,
+    memberClosed
+  )
   const botById = useMemo(() => new Map(members.map((bot) => [bot.id, bot])), [members])
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
   const needReads = useMemo(
@@ -421,7 +393,7 @@ export function useBotGroupItems(
     needBot,
     needChatOf,
     botOf,
-    botOfUid: (uid) => botByUid.get(uid) ?? pagedOwners.current.get(uid) ?? null,
+    botOfUid,
     seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),
     working: reads.reduce((sum, read) => sum + read.working, 0),
