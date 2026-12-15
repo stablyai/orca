@@ -31227,7 +31227,7 @@
         "failed": "{{agent}} não conseguiu gerar uma imagem. Tente de novo.",
         "face": "Gerar uma imagem",
         "agent": "Gerar com {{agent}}",
-        "needsAgent": "Requer login no Codex ou Grok."
+        "setupAgents": "Configure o Codex, o Grok ou o Antigravity para gerar imagens."
       },
       "intake": {
         "tooBig": "Essa imagem tem mais de 10 MB.",
@@ -33245,10 +33245,7 @@
       "updateDraft": "Traga tudo o que houver de novo em {{name}} no {{app}}.",
       "title": "Importar de outro app",
       "description": "Seu novo bot lê o antigo e se configura sozinho.",
-      "exportDescription": "Peça ao seu bot antigo uma cópia de si mesmo, depois entregue a cópia ao seu novo bot.",
-      "importedBefore": "{{bot}} veio deste bot",
       "back": "Voltar",
-      "update": "Atualizar {{bot}}",
       "copyMessage": "Copiar mensagem",
       "copyFailed": "Falha ao copiar a mensagem",
       "dropHint": "Solte aqui, ou",
@@ -33258,20 +33255,25 @@
       "defaultProfile": "perfil padrão",
       "profile": "perfil",
       "agent": "agente",
-      "noneFoundNote": "Nenhum bot encontrado no OpenClaw (~/.openclaw), Hermes (~/.hermes) ou OpenBot.",
-      "exportNotOnServer": "Pastas de exportação neste computador ainda não podem ir para {{host}}. Copie a pasta para {{host}}, ou crie o bot aqui.",
       "nameAnother": "Nomeie um novo bot",
       "removePath": "Remover {{name}}",
       "sendStep": "Envie esta mensagem ao seu bot antigo",
       "copied": "Copiado",
-      "seeMessage": "Ver a mensagem",
       "addStep": "Adicionar a pasta que ele criou",
       "replyLabel": "Resposta dele",
       "rowDetail": "{{app}} {{kind}}",
       "titleFrom": "Importar de {{source}}",
       "import": "Importar",
-      "importing": "Importando…",
-      "fromExport": "Usar uma exportação"
+      "fromExport": "Usar uma exportação",
+      "exportLocalHost": "Escolha este computador como host para importar uma pasta local. {{host}} não consegue ler a pasta.",
+      "chatFailed": "Não foi possível abrir o chat com {{bot}}.",
+      "updateInChat": "Escreva um pedido de atualização no chat de {{bot}} ou digite outro nome para criar um bot separado.",
+      "sourcesFailed": "Não foi possível buscar bots. Reabra a janela para tentar de novo ou use uma exportação.",
+      "noneFoundExport": "Nenhum bot encontrado no OpenClaw, no Hermes ou no OpenBot. Use uma exportação.",
+      "exportSetup": "Use uma pasta do bot anterior para configurar um novo bot.",
+      "checking": "Buscando bots…",
+      "openChat": "Abrir chat",
+      "preview": "Prévia"
     },
     "composio": {
       "key": {

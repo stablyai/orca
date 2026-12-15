@@ -33322,10 +33322,7 @@
       "updateDraft": "把 {{name}} 在 {{app}} 中的新内容都迁移过来",
       "title": "从其他应用导入",
       "description": "新 bot 会读取旧 bot，并自行完成设置",
-      "exportDescription": "让旧 bot 生成一份自己的副本，再把副本交给新 bot",
-      "importedBefore": "{{bot}} 源自此 bot",
       "back": "返回",
-      "update": "更新 {{bot}}",
       "copyMessage": "复制消息",
       "copyFailed": "复制消息失败",
       "dropHint": "拖放到这里，或",
@@ -33335,21 +33332,26 @@
       "defaultProfile": "默认配置文件",
       "profile": "配置文件",
       "agent": "智能体",
-      "noneFoundNote": "在 OpenClaw（~/.openclaw）、Hermes（~/.hermes）或 OpenBot 中未找到 bots",
       "menu": "从其他应用导入…",
-      "exportNotOnServer": "此电脑上的导出文件夹暂时无法传到 {{host}}。请将文件夹复制到 {{host}}，或在此电脑上创建 bot",
       "nameAnother": "为新 bot 命名",
       "removePath": "移除 {{name}}",
       "sendStep": "把这条消息发给旧 bot",
       "copied": "已复制",
-      "seeMessage": "查看消息",
       "addStep": "添加它生成的文件夹",
       "replyLabel": "它的回复",
       "rowDetail": "{{app}} {{kind}}",
       "titleFrom": "从 {{source}} 导入",
       "import": "导入",
-      "importing": "导入中…",
-      "fromExport": "使用导出副本"
+      "fromExport": "使用导出副本",
+      "exportLocalHost": "要导入本地文件夹，请选择此电脑作为主机。{{host}} 无法读取该文件夹。",
+      "chatFailed": "无法打开与 {{bot}} 的聊天。",
+      "updateInChat": "在 {{bot}} 的聊天中起草更新请求，或输入新名称以创建另一个 bot。",
+      "sourcesFailed": "无法查找 bot。请重新打开窗口重试，或使用导出的数据。",
+      "noneFoundExport": "在 OpenClaw、Hermes 和 OpenBot 中均未找到 bot。请使用导出的数据。",
+      "exportSetup": "使用旧 bot 的文件夹设置新 bot。",
+      "checking": "正在查找 bot…",
+      "openChat": "打开聊天",
+      "preview": "预览"
     },
     "avatar": {
       "intake": {
@@ -33381,7 +33383,7 @@
         "agent": "使用 {{agent}} 生成",
         "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
-        "needsAgent": "需要登录 Codex 或 Grok。"
+        "setupAgents": "请设置 Codex、Grok 或 Antigravity 以生成图片。"
       }
     },
     "section": {

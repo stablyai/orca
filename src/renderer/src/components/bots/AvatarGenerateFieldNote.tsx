@@ -15,7 +15,7 @@ import { getUsageProviderAccountsSectionId } from '@/components/status-bar/usage
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
@@ -29,15 +29,14 @@ export function openAvatarAgentSignInSettings(agent: AvatarImageAgent): void {
     return
   }
   const sectionId = getUsageProviderAccountsSectionId(agent)
-  const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-  openSettingsTarget({
+  appStoreActions.openSettingsTarget({
     pane: 'accounts',
     repoId: null,
     hostScope: host,
     intent: 'native-accounts',
     ...(sectionId ? { sectionId } : {})
   })
-  openSettingsPage()
+  appStoreActions.openSettingsPage()
 }
 
 function useFailureMessage(): (failure: AvatarGenerationFailure, agent: string) => string {
@@ -136,7 +135,12 @@ export function AvatarGenerateAgentMenu({
   // One ready agent needs no choice; one signed-out agent gets a direct regular Sign in button.
   if (agents.length < 2) {
     if (agent) {
-      return <span />
+      return (
+        <span className="inline-flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground">
+          <AgentIcon agent={agent} size={14} />
+          <span className="truncate">{getAgentLabel(agent)}</span>
+        </span>
+      )
     }
     const onlyAgent = agents[0].agent
     const onlyLabel = getAgentLabel(onlyAgent)
@@ -149,7 +153,6 @@ export function AvatarGenerateAgentMenu({
         aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
           agent: onlyLabel
         })}
-        className="ml-1"
         onClick={() => onSignIn(onlyAgent)}
       >
         {t('bots.avatar.generate.signIn', 'Sign in')}
@@ -181,13 +184,7 @@ export function AvatarGenerateAgentMenu({
             <ChevronDown className="size-3 shrink-0 opacity-70" />
           </Button>
         ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={disabled}
-            className="ml-1 min-w-0 shrink"
-          >
+          <Button type="button" variant="outline" size="xs" disabled={disabled} className="min-w-0">
             <span className="truncate">{t('bots.avatar.generate.signIn', 'Sign in')}</span>
             <ChevronDown className="size-3 shrink-0 opacity-70" />
           </Button>

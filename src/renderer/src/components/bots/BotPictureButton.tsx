@@ -81,7 +81,7 @@ export function BotPictureButton({
   )
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip open={generating && tipOpen} onOpenChange={setTipOpen}>
+      <Tooltip open={!open && tipOpen} onOpenChange={setTipOpen}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
@@ -110,20 +110,24 @@ export function BotPictureButton({
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
-          {t('bots.avatar.generate.generating', 'Generating…')}
+          {generating
+            ? t('bots.avatar.generate.generating', 'Generating…')
+            : t('settings.bots.editPicture', 'Edit bot picture')}
         </TooltipContent>
       </Tooltip>
       <PopoverContent
+        tone="panel"
         // A window too short for the open picker scrolls the card; any other fits it whole.
         wheelScroll
-        className="flex w-80 flex-col"
+        collisionPadding={12}
+        className="flex w-[min(20rem,var(--radix-popover-content-available-width))] flex-col"
       >
         {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged;
             the padding keeps the picture and caption clear of its edges. */}
         <div
           className={cn(
             BOT_PICTURE_DROP_OUTLINE,
-            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4'
+            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-3 pb-2.5'
           )}
         >
           <BotPicturePicker

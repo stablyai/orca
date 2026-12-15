@@ -29,7 +29,7 @@ export type BotPictureFace =
   | { key: string; render: (current: boolean) => React.ReactNode; label: string }
 
 // Keep the size unitless so the transform also works without CSS typed division.
-const NEIGHBOUR_SIZE = 'var(--picture-neighbour-size, 48)'
+const NEIGHBOUR_SIZE = 'var(--picture-neighbour-size, 32)'
 const NEIGHBOUR_OFFSET = `calc((112 + ${NEIGHBOUR_SIZE}) * 0.5px + 8px)`
 const NEIGHBOUR_SCALE = `calc(${NEIGHBOUR_SIZE} / 112)`
 
@@ -124,7 +124,7 @@ export function BotPictureCarousel({
   }
   const faceClass = cn(
     FACE_CLASS,
-    '@min-[240px]:[--picture-neighbour-size:56]',
+    '@max-[192px]:data-[position=neighbour]:invisible @min-[208px]:[--picture-neighbour-size:40] @min-[224px]:[--picture-neighbour-size:48] @min-[240px]:[--picture-neighbour-size:56]',
     sliding ? 'will-change-[transform,opacity]' : 'transition-none'
   )
   return (
@@ -133,7 +133,7 @@ export function BotPictureCarousel({
       aria-roledescription="carousel"
       aria-label={t('bots.new.picture', 'Picture')}
       tabIndex={0}
-      className="group relative grid h-30 grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-1 outline-none"
+      className="group relative grid h-30 grid-cols-[2rem_minmax(0,1fr)_2rem] items-center outline-none"
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()

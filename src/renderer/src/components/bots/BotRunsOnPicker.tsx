@@ -1,6 +1,11 @@
-// Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
+// Where a new bot runs, shared by New bot and Import from another app.
 import React, { useEffect, useId, useRef } from 'react'
+import { Settings2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { botHostTarget } from '@/lib/bot-hosts'
+import { appStoreActions } from '@/store/actions'
 import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -47,6 +52,7 @@ export function BotRunsOnPicker({
   keptPermission,
   onAddHost,
   onManageHosts,
+  onLeaveForSettings,
   showSubmitFeedback = false,
   chatDefault,
   agentAsked,
@@ -65,6 +71,7 @@ export function BotRunsOnPicker({
   keptPermission?: BotPermissionIntent
   onAddHost?: (mode: 'ssh' | 'server') => void
   onManageHosts?: () => void
+  onLeaveForSettings?: (afterClose: () => void) => void
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
   chatDefault?: BotAgentChatDefault
@@ -112,6 +119,7 @@ export function BotRunsOnPicker({
   // A sleeping, waking or unreachable host's agents are unknown, not missing.
   const hostWaking = Boolean(host.sleeping || host.waking)
   const wslNoAgent = noAgents && !settingUp && !hostWaking && !host.blocked && wslDistro !== null
+  const canConfigure = noAgents && !settingUp && !hostWaking && !host.blocked && !wslDistro
   const agentInvalid = showSubmitFeedback && !host.blocked && noAgents && !settingUp
   const findingAgents = showSubmitFeedback && !host.blocked && model.state === 'loading'
   const agentLabel = t('bots.new.agent', 'Agent')
@@ -132,7 +140,10 @@ export function BotRunsOnPicker({
           <p
             id={computerError ? computerErrorId : undefined}
             role={computerError ? 'alert' : undefined}
-            className={cn('text-2xs', computerError ? 'text-destructive' : 'text-muted-foreground')}
+            className={cn(
+              'text-xs [overflow-wrap:anywhere]',
+              computerError ? 'text-destructive' : 'text-muted-foreground'
+            )}
           >
             {computerHint}
           </p>
@@ -146,15 +157,26 @@ export function BotRunsOnPicker({
           aria-label={agentLabel}
           aria-invalid={agentInvalid || undefined}
           aria-describedby={agentInvalid ? agentErrorId : undefined}
-          className="group/agent rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:aria-invalid:ring-destructive/20 dark:focus-visible:aria-invalid:ring-destructive/40"
+          className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:outline-solid aria-invalid:outline-1 aria-invalid:outline-destructive focus-visible:aria-invalid:ring-destructive/20 dark:focus-visible:aria-invalid:ring-destructive/40"
         >
-          {settingUp || noAgents || (hostWaking && wslDistro) ? (
-            <div
-              className={cn(
-                COMBOBOX_FIELD_SHELL,
-                'text-sm text-muted-foreground group-aria-invalid/agent:border-destructive'
-              )}
+          {canConfigure && onLeaveForSettings ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-9 w-full justify-start whitespace-normal text-left"
+              disabled={disabled}
+              onClick={() =>
+                onLeaveForSettings(() => {
+                  appStoreActions.closeModal()
+                  openAgentSettingsAction(botHostTarget(host.hostId), t).onClick()
+                })
+              }
             >
+              <Settings2 aria-hidden className="size-3.5 text-muted-foreground" />
+              {t('auto.components.NewWorkspaceComposerCard.ba64270bdb', 'Configure agents')}
+            </Button>
+          ) : settingUp || noAgents || (hostWaking && wslDistro) ? (
+            <div className={cn(COMBOBOX_FIELD_SHELL, 'text-sm text-muted-foreground')}>
               <span className="truncate">
                 {settingUp
                   ? t('bots.new.wslSetup.waiting', 'Waiting for {{distro}}…', {
@@ -180,23 +202,24 @@ export function BotRunsOnPicker({
               keptPermission={keptPermission}
               showChatDefaultHint={false}
               chatDefault={chatDefault}
+              disabled={disabled}
             />
           )}
         </div>
         {agentInvalid ? (
-          <p id={agentErrorId} role="alert" className="text-2xs text-destructive">
+          <p id={agentErrorId} role="alert" className="text-xs text-destructive">
             {t('bots.new.validation.noAgentsAvailable', 'No agents available')}
           </p>
         ) : null}
         {findingAgents ? (
-          <p role="status" className="text-2xs text-muted-foreground">
+          <p role="status" className="text-xs text-muted-foreground">
             {t('bots.new.validation.findingAgents', 'Finding agents…')}
           </p>
         ) : null}
         {agentAsked && !agentInvalid && !findingAgents ? (
           <p
             className={cn(
-              'text-2xs',
+              'text-xs [overflow-wrap:anywhere]',
               agentAsked.on === 'swapped' ? 'text-status-warning-text' : 'text-muted-foreground'
             )}
           >
@@ -216,8 +239,8 @@ export function BotRunsOnPicker({
     </>
   )
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">{controls}</div>
+    <div className={cn('@container/bot-host', (settingUp || wslNoAgent) && 'space-y-2')}>
+      <div className="grid grid-cols-1 gap-4 @min-[24rem]/bot-host:grid-cols-2">{controls}</div>
       <BotWslSetupCard
         state={setupState}
         onCancel={wslSetup.cancel}

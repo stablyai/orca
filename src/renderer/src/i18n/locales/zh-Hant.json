@@ -30706,7 +30706,7 @@
         "failed": "{{agent}} 無法產生圖片。請再試一次。",
         "face": "產生圖片",
         "agent": "使用 {{agent}} 產生",
-        "needsAgent": "需要登入 Codex 或 Grok。"
+        "setupAgents": "設定 Codex、Grok 或 Antigravity 以產生圖片。"
       }
     },
     "linear": {
@@ -33107,9 +33107,6 @@
       "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "title": "從其他應用程式匯入",
       "description": "你的新機器人會讀取舊機器人，並自行完成設定。",
-      "exportDescription": "請舊機器人提供它自己的副本，再把副本交給新機器人。",
-      "importedBefore": "{{bot}} 來自這個機器人",
-      "update": "更新 {{bot}}",
       "copyMessage": "複製訊息",
       "copyFailed": "複製訊息失敗",
       "dropHint": "拖放到這裡，或",
@@ -33119,22 +33116,27 @@
       "defaultProfile": "預設設定檔",
       "profile": "設定檔",
       "agent": "代理程式",
-      "noneFoundNote": "在 OpenClaw（~/.openclaw）、Hermes（~/.hermes）或 OpenBot 中沒有找到機器人。",
       "menu": "從其他應用程式匯入…",
-      "exportNotOnServer": "這台電腦上的匯出資料夾目前還無法傳到 {{host}}。請將資料夾複製到 {{host}}，或在這裡建立機器人。",
       "nameAnother": "為新機器人命名",
       "removePath": "移除 {{name}}",
       "sendStep": "把這則訊息傳給舊機器人",
       "copied": "已複製",
-      "seeMessage": "檢視訊息",
       "addStep": "加入它建立的資料夾",
       "replyLabel": "它的回覆",
       "rowDetail": "{{app}} {{kind}}",
       "titleFrom": "從 {{source}} 匯入",
       "import": "匯入",
-      "importing": "匯入中…",
       "fromExport": "使用匯出資料",
-      "back": "返回"
+      "back": "返回",
+      "exportLocalHost": "若要匯入本機資料夾，請選擇這台電腦作為主機。{{host}} 無法讀取該資料夾。",
+      "chatFailed": "無法開啟與 {{bot}} 的聊天。",
+      "updateInChat": "在 {{bot}} 的聊天中草擬更新要求，或輸入新名稱來建立另一個機器人。",
+      "sourcesFailed": "無法搜尋機器人。請重新開啟視窗以重試，或使用匯出資料。",
+      "noneFoundExport": "在 OpenClaw、Hermes 和 OpenBot 中都找不到機器人。請改用匯出資料。",
+      "exportSetup": "使用舊機器人的資料夾來設定新機器人。",
+      "checking": "正在搜尋機器人…",
+      "openChat": "開啟聊天",
+      "preview": "預覽"
     },
     "composio": {
       "connectedAs": "已以 {{label}} 身分連線",
