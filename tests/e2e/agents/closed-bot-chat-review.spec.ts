@@ -7,20 +7,23 @@ import { expect } from '@stablyai/playwright-test'
 
 const fakeAgy = String.raw`#!/usr/bin/env node
 const fs = require('node:fs')
-const path = require('node:path')
 if (process.argv.includes('--version')) {
   process.stdout.write('agy 1.5.17\n')
   process.exit(0)
 }
 let buffer = ''
 let sessionNumber = 0
+const rulesFile = process.env.ORCA_E2E_FAKE_ACP_LOG + '.rules'
+function savedRules() {
+  try { return JSON.parse(fs.readFileSync(rulesFile, 'utf8')) } catch { return {} }
+}
 function emit(value) { process.stdout.write(JSON.stringify(value) + '\n') }
 function record(value) {
   const file = process.env.ORCA_E2E_FAKE_ACP_LOG
   if (file) fs.appendFileSync(file, JSON.stringify(value) + '\n')
 }
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', chunk => {
+process.stdin.on('data', async chunk => {
   buffer += chunk
   for (;;) {
     const at = buffer.indexOf('\n')
@@ -42,11 +45,17 @@ process.stdin.on('data', chunk => {
       emit({ jsonrpc: '2.0', id, result: { sessions: [] } })
     } else if (method === 'session/new') {
       sessionNumber += 1
-      let soul = ''
-      try { soul = fs.readFileSync(path.join(process.cwd(), 'SOUL.md'), 'utf8') } catch {}
-      record({ method: 'session/new-readback', cwd: process.cwd(), learnedRuleLoaded: soul.includes('Owner prefers concise answers.'), exampleRuleLoaded: soul.includes('Include one concrete example.') })
+      const systemPrompt = params._meta?.antigravity?.systemPrompt?.append ?? ''
+      const sessionId = 'orca-e2e-session-' + sessionNumber
+      const rules = savedRules()
+      rules[sessionId] = {
+        concise: systemPrompt.includes('Owner prefers concise answers.'),
+        example: systemPrompt.includes('Include one concrete example.')
+      }
+      fs.writeFileSync(rulesFile, JSON.stringify(rules))
+      record({ method: 'session/new-readback', cwd: process.cwd(), receivedOwnerRules: systemPrompt.includes('Owner prefers concise answers.') && systemPrompt.includes('Include one concrete example.') })
       emit({ jsonrpc: '2.0', id, result: {
-        sessionId: 'orca-e2e-session-' + sessionNumber,
+        sessionId,
         configOptions: [
           { id: 'mode', name: 'Permission mode', type: 'select', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] },
           { id: 'model', name: 'Model', type: 'select', category: 'model', currentValue: 'synthetic-model', options: [{ value: 'synthetic-model', name: 'Synthetic model' }] }
@@ -56,7 +65,16 @@ process.stdin.on('data', chunk => {
     } else if (method === 'session/prompt') {
       const text = JSON.stringify(params)
       const review = text.includes('Review the owner-authored chat messages below')
-      record({ method: 'session/prompt-classification', review, ownerPreferenceSeen: text.includes('I prefer concise answers.'), examplePreferenceSeen: text.includes('Always include one concrete example.') })
+      record({ method: 'session/prompt-classification', sessionId: params.sessionId, knownSessions: Object.keys(savedRules()), review, ownerPreferenceSeen: text.includes('I prefer concise answers.'), examplePreferenceSeen: text.includes('Always include one concrete example.') })
+      const reviewGate = process.env.ORCA_E2E_FAKE_ACP_GATE
+      if (review && reviewGate && fs.existsSync(reviewGate)) {
+        record({ method: 'review-held' })
+        await new Promise(resolve => {
+          const timer = setInterval(() => {
+            if (!fs.existsSync(reviewGate)) { clearInterval(timer); resolve() }
+          }, 25)
+        })
+      }
       const concise = text.includes('I prefer concise answers.')
       const example = text.includes('Always include one concrete example.')
       const response = review
@@ -65,10 +83,10 @@ process.stdin.on('data', chunk => {
             ...(example ? ['Include one concrete example.'] : [])
           ] })
         : (() => {
-            const soul = fs.readFileSync(path.join(process.cwd(), 'SOUL.md'), 'utf8')
-            return soul.includes('Owner prefers concise answers.') && soul.includes('Include one concrete example.')
+            const rules = savedRules()[params.sessionId] ?? {}
+            return rules.concise && rules.example
               ? 'I will keep replies concise and include one concrete example.'
-              : soul.includes('Owner prefers concise answers.')
+              : rules.concise
                 ? 'I will keep replies concise.'
                 : 'Synthetic provider received the owner message.'
           })()
@@ -102,7 +120,8 @@ const test = appTest.extend({
     try {
       await provideFixture({
         PATH: `${bin}:${process.env.PATH ?? ''}`,
-        ORCA_E2E_FAKE_ACP_LOG: trace
+        ORCA_E2E_FAKE_ACP_LOG: trace,
+        ORCA_E2E_FAKE_ACP_GATE: join(testInfo.outputDir, 'hold-review')
       })
     } finally {
       rmSync(bin, { recursive: true, force: true })
@@ -201,8 +220,10 @@ async function closeSessionTab(page: Page, sessionId: string): Promise<void> {
     .locator(`[data-tab-id="${targetTab.id}"] [data-tab-close-button="true"]`)
     .filter({ visible: true })
     .first()
+  const tab = page.locator(`[data-tab-id="${targetTab.id}"]`)
   await expect(close).toBeVisible()
   await close.click()
+  await expect(tab).toHaveCount(0)
   await expect
     .poll(() =>
       page.evaluate(
@@ -215,6 +236,8 @@ async function closeSessionTab(page: Page, sessionId: string): Promise<void> {
     )
     .toBe(false)
 }
+
+test.skip(process.platform === 'win32', 'The synthetic ACP fixture uses a POSIX launcher')
 
 test('native × close reviews owner side chats once per new input, then loads guidance in the next chat', async ({
   electronApp,
@@ -285,9 +308,13 @@ test('native × close reviews owner side chats once per new input, then loads gu
     orcaPage.getByText('Synthetic provider received the owner message.', { exact: true })
   ).toBeVisible({ timeout: 30_000 })
 
-  const started = Date.now()
+  const reviewGate = join(test.info().outputDir, 'hold-review')
+  writeFileSync(reviewGate, 'pending')
   await closeSessionTab(orcaPage, sourceSessionId)
-  expect(Date.now() - started).toBeLessThan(2_000)
+  await expect
+    .poll(() => readFileSync(tracePath, 'utf8').includes('"method":"review-held"'))
+    .toBe(true)
+  rmSync(reviewGate, { force: true })
   await expect
     .poll(() => readFileSync(soulPath, 'utf8'))
     .toContain('Owner prefers concise answers.')
@@ -368,8 +395,7 @@ test('native × close reviews owner side chats once per new input, then loads gu
         entry.method === 'session/new-readback' &&
         typeof entry.cwd === 'string' &&
         entry.cwd.endsWith(`/bots/${reviewBot.bot.folder}`) &&
-        entry.learnedRuleLoaded === true &&
-        entry.exampleRuleLoaded === true
+        entry.receivedOwnerRules === true
     )
   ).toBe(true)
 })

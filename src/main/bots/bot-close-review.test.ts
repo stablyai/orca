@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { BotLookAroundStore } from './bot-look-around-store'
-import { applyClosedChatGuidance } from './bot-close-review'
+import { applyClosedChatGuidance } from './bot-close-review-guidance'
 
 let folder: string | undefined
 
