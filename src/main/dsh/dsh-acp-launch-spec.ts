@@ -72,6 +72,18 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
 }
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
+const DSH_ACP_COMMAND_ENV = 'ORCA_DSH_ACP_COMMAND'
+
+/** Optional PATH command name (e.g. `dsh-orca-adapter`) instead of `dsh`; path values are ignored. */
+export function dshAcpCommand(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
+  const override = env[DSH_ACP_COMMAND_ENV]?.trim()
+  if (!override || /[\\/]/.test(override)) {
+    return ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.command
+  }
+  return override
+}
 
 // DSH reads this for its sandbox and approval policy; Chat permissions come from Orca.
 export function scrubDshAcpEnvironment(
@@ -103,7 +115,7 @@ export function scrubDshAcpEnvironment(
 
 export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'dsh',
-  command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.command,
+  command: dshAcpCommand(),
   // The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.
   ignoreAgentCommandSetting: true,
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
