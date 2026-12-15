@@ -1,6 +1,5 @@
 import {
   cutCooldownResetAt,
-  formatHandledSwitchWalkEntry,
   mergeAutomaticAccountSwitchHandledCuts,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
@@ -66,7 +65,7 @@ export async function switchAntigravityAfterLimit(
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
     const now = deps.now()
-    const { cuts: eligibleCuts, handled } = quotaCuts.readAgySwitchCuts(input, settings, now)
+    const { cuts: eligibleCuts } = quotaCuts.readAgySwitchCuts(input, settings, now)
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
       sameAutomaticSwitchSettings('antigravity', settings, latest) &&
@@ -126,12 +125,20 @@ export async function switchAntigravityAfterLimit(
       ) {
         continue
       }
+      const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
       const onwardState = await prepareAgyOnwardCut(
         { trigger, cutId, source, handled, snapshot, service, stillValid },
-        { ...deps, flushState: () => bound(deps.flushState()).then(() => {}) },
+        {
+          ...deps,
+          flushState: () =>
+            boundedSwitchAwait(deps.flushState(), entryDeadlineAt, deps.now).catch(() => {})
+        },
         () => (settings = deps.settings()),
         reasons
       )
+      if (!stillValid()) {
+        return run.settle()
+      }
       if (onwardState.skip) {
         continue
       }
@@ -189,7 +196,7 @@ export async function switchAntigravityAfterLimit(
         : cut.switchOnly
           ? 0
           : cutCooldownResetAt(cut, now)
-      const { resetAt, handledIds, groupResets } = collectAgyGroupResets(
+      const { resetAt, handledIds, walkIds, groupResets } = collectAgyGroupResets(
         eligibleCuts,
         source,
         group,
@@ -199,6 +206,8 @@ export async function switchAntigravityAfterLimit(
         {
           isCurrent: input.isCurrent,
           handled,
+          reasons,
+          accountCount: snapshot.accountCount,
           candidateAccountId: candidate.accountId
         }
       )
@@ -211,6 +220,7 @@ export async function switchAntigravityAfterLimit(
         chosen: snapshot.backups.find((b) => b.account.id === candidate.accountId),
         resetAt,
         handledIds,
+        walkIds,
         groupResets,
         eligibleCuts,
         reasons,
@@ -238,7 +248,7 @@ export async function switchAntigravityAfterLimit(
 }
 
 async function saveLateAgyCooldowns(
-  waiting: Parameters<typeof quotaCuts.queuedAgyCooldowns>[0],
+  waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0],
   source: string,
   home: HostAutomaticAccountSwitchRequest['cuts'][number]['home'],
   deps: {
@@ -253,21 +263,8 @@ async function saveLateAgyCooldowns(
     seen = waiting.size
     const settings = deps.settings()
     const now = deps.now()
-    const resets = quotaCuts.queuedAgyCooldowns(waiting, source, home, settings, now)
+    const { resets, walkUpdates } = quotaCuts.queuedAgyChanges(waiting, source, home, settings, now)
     const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
-    const walkUpdates: string[] = []
-    for (const { cuts, isCurrent } of waiting) {
-      for (const { trigger, cutId, source: account } of cuts) {
-        if (
-          account === source &&
-          sameAccountHome(home, trigger.home) &&
-          isCurrent(trigger) &&
-          !readHandledSwitchRoot(handled, cutId).visited.has(source)
-        ) {
-          walkUpdates.push(formatHandledSwitchWalkEntry(cutId, [source]))
-        }
-      }
-    }
     if (!Object.keys(resets).length && !walkUpdates.length) {
       return
     }

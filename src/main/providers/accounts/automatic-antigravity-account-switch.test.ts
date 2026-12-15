@@ -335,6 +335,13 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
     reasons: [{ cut: cutNoHistory, reason: 'history-cannot-move' }]
   })
 
+  const denied = { ...cutNoHistory, cut: { ...cutNoHistory.cut, switchOnly: true as const } }
+  const next = await noHistory.makeCut('other-chat', 'a', 'gemini-4-neon-high')
+  expect(await noHistory.runSwitch([denied, next])).toMatchObject({
+    handled: [next],
+    skippedReasons: [{ cut: denied, reason: 'history-cannot-move' }]
+  })
+
   // A skipped Gemini cut's reason is preserved alongside a later 3p cut that switches to b.
   const mixed = await createAgyHarness({
     accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
@@ -382,9 +389,14 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
   const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
   const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'claude-opus-5-5-high', RESET + 60_000)
   let cooldownsAtSwitch: ReturnType<typeof h.settings>['accountCooldowns']
+  let queuedAtPublish = false
   let lateCut: ReturnType<typeof h.runSwitch> | undefined
   onSwitched.mockImplementationOnce(() => {
     cooldownsAtSwitch = h.settings().accountCooldowns
+    queuedAtPublish = readHandledSwitchRoot(
+      readAutomaticAccountSwitchHandledCuts(h.settings(), 'antigravity'),
+      automaticSwitchCutIdentity(paneCutOnA.id, paneCutOnA.cut)
+    ).visited.has('a')
     lateCut = h.runSwitch([
       makeTerminalCut('tab-1:leaf-3', 'a', 'claude-opus-5-5-high', RESET + 120_000)
     ])
@@ -404,6 +416,7 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
   ).toBe('b@example.invalid')
   expect(h.vault().selectedAccountId).toBe('b')
   expect(await h.tokenContents()).toBe(DESTINATION)
+  expect(queuedAtPublish).toBe(true)
   expect(cooldownsAtSwitch?.antigravity).toEqual({ 'a:gemini': RESET, 'a:3p': RESET + 60_000 })
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'a:gemini': RESET,
@@ -629,7 +642,9 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
       switchOnly: true as const
     }
   }
-  const coalesced = await h2.runSwitch([c1, c2])
+  const thirdGroup = makeTerminalCut('different-group', 'a', 'claude-opus-5-5-high', null)
+  const c3 = { ...thirdGroup, cut: { ...thirdGroup.cut, switchOnly: true as const } }
+  const coalesced = await h2.runSwitch([c1, c2, c3])
   expect(coalesced && !('reasons' in coalesced) ? coalesced.handled?.map((x) => x.id) : []).toEqual(
     ['chat-c1', 'chat-c2']
   )
@@ -657,7 +672,10 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
       resetsAt: NOW + 90_000
     }
   }
-  const onwardMoved = await h2.runSwitch([onwardB1, onwardB2], NOW + 1_000)
+  const onwardMoved = await h2.runSwitch(
+    [onwardB1, onwardB2, { ...c3, onward: onwardB1.onward }],
+    NOW + 1_000
+  )
   expect(
     onwardMoved && !('reasons' in onwardMoved) ? onwardMoved.handled?.map((x) => x.id) : []
   ).toEqual(['chat-c1', 'chat-c2'])
@@ -667,6 +685,9 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
     readHandledSwitchRoot(afterB, automaticSwitchCutIdentity(c2.id, c2.cut)).visited.has('b')
   ).toBe(true)
 
+  expect([
+    ...readHandledSwitchRoot(afterB, automaticSwitchCutIdentity(c3.id, c3.cut)).visited
+  ]).toEqual(['a', 'b'])
   const pick = createAgyCandidatePicker(
     [{ account: storedAccount('b', DESTINATION) }, { account: storedAccount('c', THIRD) }],
     undefined,

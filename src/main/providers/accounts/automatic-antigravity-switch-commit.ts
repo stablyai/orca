@@ -47,18 +47,28 @@ export function collectAgyGroupResets(
   deps: {
     isCurrent: HostAutomaticAccountSwitchRequest['isCurrent']
     handled: ReadonlySet<string>
+    reasons: readonly AutomaticAccountSwitchSkip[]
+    accountCount: number
     candidateAccountId: string
   }
 ) {
   const groupResets: Record<string, number> = {}
   const seenCuts = new Set([cutId])
+  const departed = new Set([cutId])
+  const skipped = new Set(deps.reasons.map((r) => r.cut))
   for (const { trigger: other, source: account, group: otherGroup, cutId: otherId } of cuts) {
     if (account !== source || !deps.isCurrent(other)) {
       continue
     }
     const root = readHandledSwitchRoot(deps.handled, otherId)
+    const auth = other.onward && (other.onward.cause ?? 'signed-out') === 'signed-out'
+    const eligible =
+      !root.stopped && !root.visited.has(source) && root.present === !!other.onward && !auth
     const canJoin =
-      !root.stopped && !root.visited.has(source) && !root.visited.has(deps.candidateAccountId)
+      eligible &&
+      !skipped.has(other) &&
+      !root.visited.has(deps.candidateAccountId) &&
+      root.visited.size < deps.accountCount - 1
     const quotaInput = other.onward
       ? other.onward.cause === 'quota'
         ? { resetsAt: other.onward.resetsAt, turnEndedAt: other.onward.signedOutAt }
@@ -69,6 +79,9 @@ export function collectAgyGroupResets(
     const otherReset = quotaInput ? cutCooldownResetAt(quotaInput, now) : 0
     if (quotaInput && otherReset <= now && !other.onward) {
       continue
+    }
+    if (eligible) {
+      departed.add(otherId)
     }
     if (otherGroup === group) {
       if (otherReset > now) {
@@ -82,8 +95,8 @@ export function collectAgyGroupResets(
       groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
     }
   }
-  const handledIds = [...seenCuts].map((id) => formatHandledSwitchWalkEntry(id, [source]))
-  return { resetAt, handledIds, groupResets }
+  const walkIds = [...departed].map((id) => formatHandledSwitchWalkEntry(id, [source]))
+  return { resetAt, handledIds: [...seenCuts], walkIds, groupResets }
 }
 
 export async function recordAgySwitchOnlyStop(
@@ -102,8 +115,9 @@ export async function recordAgySwitchOnlyStop(
       formatHandledSwitchWalkEntry(cutId, [source], true)
     ])
   )
+  const saved = deps.settings()
   await boundedSwitchAwait(deps.flushState(), deadlineAt, deps.now).catch(() => {})
-  return deps.settings()
+  return saved
 }
 
 export function commitAgySwitchSelection(args: {
@@ -114,12 +128,13 @@ export function commitAgySwitchSelection(args: {
   candidate: { accountId: string; label: string }
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
+  walkIds: readonly string[]
   handledIds: readonly string[]
   groupResets: Record<string, number> | undefined
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
   onwardMeta: { label?: string; hop?: number } | undefined
-  waiting: Parameters<typeof quotaCuts.queuedAgyCooldowns>[0]
+  waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0]
   homePath: string
   entryDeadlineAt: number
   current: () => boolean
@@ -135,29 +150,8 @@ export function commitAgySwitchSelection(args: {
     now: () => number
   }
 }): Promise<AutomaticAccountSwitchResult | undefined> {
-  const {
-    trigger,
-    cutId,
-    source,
-    group,
-    candidate,
-    chosen,
-    resetAt,
-    handledIds,
-    groupResets,
-    eligibleCuts,
-    reasons,
-    onwardMeta,
-    waiting,
-    homePath,
-    entryDeadlineAt,
-    current,
-    swallows,
-    service,
-    commitAtCut,
-    onSettingsUpdated,
-    deps
-  } = args
+  const { trigger, cutId, source, group, candidate, chosen, resetAt, deps } = args
+  const { entryDeadlineAt, current, service, commitAtCut, waiting, groupResets } = args
   const { cut, home, onward } = trigger
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
   return commitAtCut(trigger, async () => {
@@ -201,17 +195,25 @@ export function commitAgySwitchSelection(args: {
             ) {
               return undefined
             }
+            const queued = quotaCuts.queuedAgyChanges(
+              waiting,
+              source,
+              home,
+              beforeState,
+              at,
+              groupResets
+            )
             recorded = nextAutomaticAccountSwitchState(
               beforeState,
               'antigravity',
               resetAt > at ? agyCooldownKey(source, group) : undefined,
               resetAt,
-              handledIds,
+              [...queued.walkUpdates, ...args.walkIds],
               at,
-              quotaCuts.queuedAgyCooldowns(waiting, source, home, beforeState, at, groupResets)
+              queued.resets
             )
             deps.saveState(recorded)
-            onSettingsUpdated(deps.settings())
+            args.onSettingsUpdated(deps.settings())
             await boundedSwitchAwait(
               deps.flushState(),
               entryDeadlineAt,
@@ -219,7 +221,7 @@ export function commitAgySwitchSelection(args: {
               new AntigravitySelectionSuperseded()
             )
             const personal = await boundedSwitchAwait(
-              agySignsInWithPersonalGoogle(homePath),
+              agySignsInWithPersonalGoogle(args.homePath),
               entryDeadlineAt,
               deps.now,
               new AntigravitySelectionSuperseded()
@@ -243,10 +245,10 @@ export function commitAgySwitchSelection(args: {
         ? quotaCuts.buildAgySwitchOutcome(
             trigger,
             candidate.label,
-            handledIds,
-            reasons,
-            eligibleCuts,
-            onwardMeta
+            args.handledIds,
+            args.reasons,
+            args.eligibleCuts,
+            args.onwardMeta
           )
         : undefined
     } catch (error) {
@@ -262,7 +264,7 @@ export function commitAgySwitchSelection(args: {
       }
       settled = true
       definiteUnpublished = isDefinitePrePublishFailure(error)
-      if (!swallows(error, definiteUnpublished && !releaseWrite)) {
+      if (!args.swallows(error, definiteUnpublished && !releaseWrite)) {
         throw error
       }
       return undefined
@@ -274,7 +276,11 @@ export function commitAgySwitchSelection(args: {
         {
           ...deps,
           flushState: () =>
-            boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
+            boundedSwitchAwait(
+              deps.flushState(),
+              deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS,
+              deps.now
+            ).catch(() => {})
         },
         beforeState,
         recorded,
