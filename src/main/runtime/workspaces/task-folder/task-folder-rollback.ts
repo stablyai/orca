@@ -5,7 +5,9 @@ import { resolveExpectedBranchOid } from '../../../git/worktrees/creation/worktr
 import { findRegisteredWorktreeAtPath } from '../../../git/worktrees/creation/worktree-registered-at-path'
 import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operation-options'
-import { runTaskFolderGit } from './task-folder-git'
+import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
+import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 export type GitRollback = {
@@ -15,11 +17,24 @@ export type GitRollback = {
   createdBranch: string
   base?: string
   failedAddCode?: string
+  checkedOut?: string
 }
 
 export type TaskFolderRollbackItem =
   | GitRollback
-  | { kind: 'folder' | 'directory'; checkoutPath: string }
+  | { kind: 'directory'; checkoutPath: string }
+  | { kind: 'folder'; checkoutPath: string; sourcePath: string; dev: number; ino: number }
+
+export async function rollbackTaskAnchor(
+  repoPath: string,
+  checkoutPath: string,
+  deleteBranch: boolean,
+  options: LocalGitExecOptions
+): Promise<void> {
+  if (!(await isTaskFolderGitDirty(checkoutPath, true))) {
+    await removeWorktree(repoPath, checkoutPath, false, { ...options, deleteBranch })
+  }
+}
 
 async function rollbackGitMember(item: GitRollback): Promise<void> {
   const { sourcePath, checkoutPath, createdBranch, base } = item
@@ -32,7 +47,7 @@ async function rollbackGitMember(item: GitRollback): Promise<void> {
     undefined,
     options
   )
-  if (!oid) {
+  if (!oid || (item.checkedOut && !oid.startsWith(item.checkedOut))) {
     return
   }
   const registered = await findRegisteredWorktreeAtPath(sourcePath, checkoutPath, options)
@@ -41,15 +56,7 @@ async function rollbackGitMember(item: GitRollback): Promise<void> {
       return
     }
     // Hooks may have left valuable files even if their checkout failed.
-    if (
-      await runTaskFolderGit(checkoutPath, [
-        'status',
-        '--porcelain',
-        '--untracked-files=normal',
-        '--ignored',
-        '--ignore-submodules=none'
-      ])
-    ) {
+    if (await isTaskFolderGitDirty(checkoutPath, true)) {
       return
     }
     await runTaskFolderGit(sourcePath, ['worktree', 'remove', '--', checkoutPath])
@@ -71,6 +78,15 @@ export async function rollbackTaskFolderItems(
       } else if (item.kind === 'directory') {
         await fs.rmdir(item.checkoutPath)
       } else {
+        const stat = await fs.lstat(item.checkoutPath)
+        if (
+          !stat.isSymbolicLink() ||
+          stat.dev !== item.dev ||
+          stat.ino !== item.ino ||
+          path.resolve(await fs.readlink(item.checkoutPath)) !== path.resolve(item.sourcePath)
+        ) {
+          continue
+        }
         await removeSymlinkOrJunction(item.checkoutPath)
       }
       if (normalizedRoot) {

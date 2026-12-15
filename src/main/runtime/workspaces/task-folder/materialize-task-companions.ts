@@ -48,7 +48,8 @@ export async function materializeTaskCompanions(args: {
           checkoutPath,
           process.platform === 'win32' ? 'junction' : 'dir'
         )
-        rollbacks.push({ kind: 'folder', checkoutPath })
+        const { dev, ino } = await fs.lstat(checkoutPath)
+        rollbacks.push({ kind: 'folder', checkoutPath, sourcePath, dev, ino })
       } catch {
         member.checkoutPath = sourcePath
       }

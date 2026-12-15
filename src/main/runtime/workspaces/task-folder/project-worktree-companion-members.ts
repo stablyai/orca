@@ -212,7 +212,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     await fs.writeFile(
       path.join(taskRootPath, '.orca-task-folder.json'),
       JSON.stringify(record, null, 2),
-      'utf8'
+      { encoding: 'utf8', flag: 'wx' }
     )
     return {
       ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),

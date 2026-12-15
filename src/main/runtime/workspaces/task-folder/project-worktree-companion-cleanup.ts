@@ -23,7 +23,7 @@ import {
   readCompanionRemovalBlocker,
   removeCompanionCheckout
 } from './companion-checkout-removal'
-import { runTaskFolderGit } from './task-folder-git'
+import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
@@ -150,6 +150,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   anchorCheckoutPath: string
   force?: boolean
   forceBranchDelete?: boolean
+  preserveHookOutput?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
@@ -209,6 +210,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
           checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
+          if (args.preserveHookOutput && (await isTaskFolderGitDirty(member.checkoutPath, true))) {
+            throw new Error('Preserving checkout hook output')
+          }
           await removeCompanionCheckout(member, args.force === true)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.

@@ -45,7 +45,7 @@ import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
-import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
+import { rollbackTaskAnchor } from '../../runtime/workspaces/task-folder/task-folder-rollback'
 import type {
   AddWorktreeOptions,
   VerifiedWorktreeBase,
@@ -1920,12 +1920,12 @@ async function performLocalWorktreeCreate(
         memberBaseBranches: args.memberBaseBranches
       })
     } catch (error) {
-      // Roll back the anchor worktree so failed companion creation never orphans it on disk.
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
+      await rollbackTaskAnchor(
+        repo.path,
+        created.path,
+        !checkoutExistingBranch,
+        localWorktreeGitOptions
+      ).catch(() => undefined)
       await rmdir(taskFolderRootPath).catch(() => undefined)
       throw error
     }
@@ -2012,17 +2012,17 @@ async function performLocalWorktreeCreate(
     worktree = persisted.worktree
   } catch (error) {
     if (materializedTaskFolder) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
+      await rollbackTaskAnchor(
+        repo.path,
+        created.path,
+        !checkoutExistingBranch,
+        localWorktreeGitOptions
+      ).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
-        force: true,
-        forceBranchDelete: !checkoutExistingBranch,
+        preserveHookOutput: true,
         deleteBranch: !checkoutExistingBranch
       }).catch(() => undefined)
     }

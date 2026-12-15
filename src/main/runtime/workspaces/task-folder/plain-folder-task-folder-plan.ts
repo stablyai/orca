@@ -151,15 +151,14 @@ export async function persistWithTaskFolderRollback<T>(
   persist: () => T
 ): Promise<T> {
   try {
-    return persist()
+    return await persist()
   } catch (error) {
     if (materialized) {
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: materialized.taskFolderRoot,
         members: materialized.members,
         anchorCheckoutPath: '',
-        force: true,
-        forceBranchDelete: true,
+        preserveHookOutput: true,
         deleteBranch: true
       }).catch(() => undefined)
     }

@@ -24,11 +24,15 @@ export async function runTaskFolderGit(cwd: string, args: readonly string[]): Pr
   return result.stdout.trim()
 }
 
-export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolean> {
+export async function isTaskFolderGitDirty(
+  checkoutPath: string,
+  includeIgnored = false
+): Promise<boolean> {
   const status = await runTaskFolderGit(checkoutPath, [
     'status',
     '--porcelain',
-    '--untracked-files=normal'
+    '--untracked-files=normal',
+    ...(includeIgnored ? ['--ignored', '--ignore-submodules=none'] : [])
   ])
   return status.length > 0
 }
@@ -267,9 +271,12 @@ export async function addTaskFolderGitMember(
     ])
   } catch (error) {
     const code = getErrorCode(error)
-    // A branch collision (255) predates checkout and must never trigger cleanup.
-    if (code && code !== '255') {
-      args.rollbacks.push({ ...rollback, failedAddCode: code })
+    // Exit 255 can be a branch collision or a hook failure after Git checked out HEAD.
+    const stdout =
+      error && typeof error === 'object' && 'stdout' in error ? String(error.stdout) : ''
+    const checkedOut = /^HEAD is now at ([a-f0-9]+)\b/m.exec(stdout)?.[1]
+    if (code && (code !== '255' || checkedOut)) {
+      args.rollbacks.push({ ...rollback, failedAddCode: code, checkedOut })
     }
     throw error
   }
