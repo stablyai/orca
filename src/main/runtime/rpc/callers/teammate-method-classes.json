@@ -716,6 +716,7 @@
     "agentCliUpdate.consentSet",
     "agentCliUpdate.run",
     "agentCliUpdate.subscribe",
+    "agentHooks.getClaudeSideloadPolicy",
     "customAcpAgent.check",
     "customAcpAgent.health",
     "customAcpAgent.signIn",

@@ -181,7 +181,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
   },
   {
     path: ['pdf'],
-    summary: 'Export the active browser tab as PDF',
+    summary: 'Save the active browser tab as a PDF and print its path',
     usage: 'orca pdf [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },

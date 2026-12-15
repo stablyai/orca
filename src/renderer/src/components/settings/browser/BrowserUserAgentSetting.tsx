@@ -66,7 +66,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
         } else if (!result.ok) {
           setError(result.error.message)
         } else {
-          setStatus({ identity: result.identity, migrationNotice: null })
+          setStatus({ identity: result.identity })
         }
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))

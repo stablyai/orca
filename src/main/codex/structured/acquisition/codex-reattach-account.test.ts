@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { acquireCodexStructuredSession } from './codex-structured-session-acquire'
+import {
+  CodexAcquisitionRegistry,
+  type CodexSession
+} from '../session-lifecycle/codex-structured-session-state'
+import { createCodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
+import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+
+const HOME_A = '/profiles/codex-a'
+const HOME_B = '/profiles/codex-b'
+
+function fakeConnection(
+  relay?: Partial<NonNullable<CodexAppServerConnection['relay']>>
+): CodexAppServerConnection {
+  return {
+    pid: 4242,
+    closed: false,
+    request: vi.fn(async (method: string) => {
+      if (method === 'thread/resume' || method === 'thread/start') {
+        return { thread: { id: 'thread-1', turns: [] }, model: 'gpt-5', serviceTier: null }
+      }
+      return {}
+    }),
+    notify: vi.fn(),
+    respond: vi.fn(() => true),
+    respondWithError: vi.fn(),
+    close: vi.fn(async () => true),
+    ...(relay
+      ? {
+          relay: {
+            reattached: false,
+            ownServer: true,
+            releaseOutput: vi.fn(),
+            endedWork: () => undefined,
+            openWork: () => undefined,
+            ...relay
+          }
+        }
+      : {})
+  }
+}
+
+async function runCodexAcquire(relay?: Partial<NonNullable<CodexAppServerConnection['relay']>>) {
+  const acquisitions = new CodexAcquisitionRegistry()
+  const sessions = new Map<string, CodexSession>()
+  const notificationRetries = createCodexStructuredNotificationRetry({
+    sessionFor: (id) => sessions.get(id),
+    translate: () => ({ accepted: true })
+  })
+  const connection = fakeConnection(relay)
+  const acquisition = await acquireCodexStructuredSession({
+    input: {
+      identity: {
+        sessionId: 'session-codex',
+        workspaceId: 'ws-1',
+        hostId: 'local',
+        agent: 'codex',
+        providerHandle: null
+      },
+      fence: 3,
+      spawnToken: 'spawn-3'
+    },
+    deps: {
+      modelCatalog: new AgentModelCatalogStore(),
+      resolveLaunch: async () => ({
+        command: 'codex',
+        args: ['app-server'],
+        cwd: '/work',
+        codexHome: HOME_B,
+        resumeThreadId: 'thread-1'
+      }),
+      openConnection: async (_launch, handlers) => {
+        await handlers?.onSpawned?.(4242)
+        return connection
+      },
+      readProcessStartTime: async () => 1_000,
+      mintAcquisitionGeneration: () => 'gen-3',
+      resolveAccountKind: (home) => (home === HOME_A ? 'managed' : 'system')
+    },
+    sessions,
+    acquisitions,
+    notificationRetries,
+    deliver: (_window, _sessionId, event) => event(),
+    handleServerRequest: vi.fn(),
+    handleUnhandledFrame: vi.fn(),
+    forceCloseUnexpected: vi.fn(async () => true)
+  })
+  return { acquisition, acquisitions, sessions }
+}
+
+describe('Codex reattach account attribution', () => {
+  it.each([
+    ['dedicated', { reattached: true }, HOME_A],
+    ['pooled', { rebuilt: true, ownServer: false }, HOME_A],
+    ['unknown', { reattached: true }, null],
+    ['fresh relay', { reattached: false }, HOME_B],
+    ['direct', undefined, HOME_B]
+  ] as const)('opens the %s session under its proved account', async (_, relay, home) => {
+    const { acquisition, acquisitions, sessions } = await runCodexAcquire(relay)
+    expect(acquisition.reattached).toBe(home === HOME_B ? undefined : true)
+    expect(acquisition.accountHome).toEqual(
+      home === HOME_B ? { variable: 'CODEX_HOME', path: HOME_B } : undefined
+    )
+    const id = 'session-codex'
+    await acquisitions.get(id)!.open!({
+      sessionId: id,
+      fence: 3,
+      acquisitionGeneration: acquisition.acquisitionGeneration,
+      signal: new AbortController().signal,
+      ...(home ? { accountHome: { variable: 'CODEX_HOME', path: home } } : {})
+    })
+    const session = sessions.get(id)
+    expect(session?.codexHome).toBe(home)
+    expect(session?.account).toBe(home === HOME_A ? 'managed' : home ? 'system' : undefined)
+    expect(session?.catalogAccess?.accountHomePath).toBe(home ?? undefined)
+  })
+})

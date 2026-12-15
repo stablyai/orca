@@ -418,6 +418,7 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       '/repo',
       'src/app.php',
       `<?php require_once '/etc/passwd.php';`,
+      '',
       'fn',
       host.readFile
     )
@@ -426,21 +427,87 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       '/repo',
       'src/app.php',
       `<?php require_once __DIR__ . '/helpers.php';`,
+      '',
       'fn',
       host.readFile
     )
     expect(allowedDir?.candidates).toEqual(['src/helpers.php'])
 
     // PHP 7+ group use (`use App\Services\{InvoiceService, PaymentService as Pay};`) resolves cleanly.
+    const groupUseSource = `<?php\nuse App\\Services\\{InvoiceService, PaymentService as Pay};\n`
     const groupUse = await findPhpLocalSymbolImport(
       '/repo',
       'src/app.php',
-      `<?php\nuse App\\Services\\{InvoiceService, PaymentService as Pay};\n`,
+      groupUseSource,
+      groupUseSource,
       'Pay',
       host.readFile
     )
     expect(groupUse?.importedName).toBe('PaymentService')
     expect(groupUse?.candidates).toContain('src/Services/PaymentService.php')
+  })
+
+  describe('PHP use imports read from the syntax tree', () => {
+    const phpFiles = {
+      '/repo/composer.json': JSON.stringify({ autoload: { 'psr-4': { 'App\\': 'src/' } } }),
+      '/repo/src/V1/Models/User.php': `<?php\nclass User {}\n`,
+      '/repo/src/V2/Models/User.php': `<?php\nclass User {}\n`,
+      '/repo/src/Traits/HasRoles.php': `<?php\ntrait HasRoles {}\n`,
+      '/repo/src/Models/User.php': `<?php\nclass User {}\n`
+    }
+    const resolveIn = (
+      sourceText: string,
+      cursorLineMarker: string,
+      symbolName = 'User',
+      relativePath = 'src/index.php'
+    ) => {
+      const lines = sourceText.split('\n')
+      const lineNumber = lines.findIndex((line) => line.includes(cursorLineMarker))
+      return resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: `/repo/${relativePath}`,
+          relativePath,
+          languageId: 'php',
+          sourceText,
+          lineText: lines[lineNumber],
+          lineNumber: lineNumber + 1,
+          column: lines[lineNumber].lastIndexOf(symbolName) + 1,
+          symbolName
+        },
+        createInMemoryHost(phpFiles)
+      )
+    }
+    const commentedOutV1 = `<?php\n/*\nuse App\\V1\\Models\\User;\n*/\nuse App\\V2\\Models\\User;\n$u = new User();\n`
+
+    it('ignores a use import inside a block comment', async () => {
+      const targets = await resolveIn(commentedOutV1, 'new User')
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/V2/Models/User.php'])
+    })
+
+    it('ignores a commented-out use import when the cursor is on the live use line', async () => {
+      const targets = await resolveIn(commentedOutV1, 'use App\\V2')
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/V2/Models/User.php'])
+    })
+
+    it('resolves a trait imported by a class-body use', async () => {
+      const targets = await resolveIn(
+        `<?php\nclass Account {\n  use App\\Traits\\HasRoles;\n  public $t = HasRoles::class;\n}\n`,
+        'HasRoles::class',
+        'HasRoles'
+      )
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Traits/HasRoles.php'])
+    })
+
+    it('resolves a use import inside a multi-line Blade @php block', async () => {
+      const targets = await resolveIn(
+        `@php\n    use App\\Models\\User;\n@endphp\n<p>{{ User::count() }}</p>\n`,
+        'User::count',
+        'User',
+        'resources/views/users.blade.php'
+      )
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Models/User.php'])
+    })
   })
 
   it('resolves Go same-package sibling files via listDir without ripgrep (enabling Go Hover)', async () => {
