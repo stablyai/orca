@@ -65,6 +65,7 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   const contextUsage = new CodexContextUsageTracker(deps.sink)
   let readActivity = createCodexProviderActivityReader()
   let owner: string | null = null
+  let awaitingConfirmation: string | null = null
   const clearActivity = (): void => {
     owner = null
     readActivity = createCodexProviderActivityReader()
@@ -101,9 +102,17 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   }
   const activity = {
     start(threadId: string, turnId: string, dispatched: boolean) {
-      if (threadId !== primaryThreadId() || activeTurns.has(threadId, turnId)) {
+      if (threadId !== primaryThreadId()) {
         return
       }
+      // Only the latest ambiguous start can be confirmed after admission.
+      if (
+        activeTurns.has(threadId, turnId) &&
+        (!dispatched || awaitingConfirmation !== turnId || activeTurn(threadId) !== turnId)
+      ) {
+        return
+      }
+      awaitingConfirmation = null
       if (owner === turnId) {
         const retry = readActivity.retry()
         const journalId = commands.journalTurnId(threadId, turnId)
@@ -119,11 +128,16 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
       ) {
         clearActivity()
         owner = turnId
+      } else {
+        awaitingConfirmation = turnId
       }
     },
     end(threadId: string, turnId: string) {
       if (threadId === primaryThreadId()) {
         recentTurns.recordSettlement(turnId)
+        if (awaitingConfirmation === turnId) {
+          awaitingConfirmation = null
+        }
         if (turnId === owner) {
           clearActivity()
         }
@@ -161,7 +175,10 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     if (!admission.accepted || !turnId) {
       return admission
     }
-    owner = turnId
+    if (owner !== turnId) {
+      awaitingConfirmation = null
+      owner = turnId
+    }
     const update = readActivity(event.method, event.params, event.observedAt)
     if (update !== undefined) {
       // A command's activity belongs to its journal turn, such as a /compact's.

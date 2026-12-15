@@ -1,4 +1,9 @@
-import { createHash } from 'node:crypto'
+// MurmurHash3's fmix32 spreads the input bits before masking into the filter.
+function mix32(value: number): number {
+  value = Math.imul(value ^ (value >>> 16), 0x85ebca6b)
+  value = Math.imul(value ^ (value >>> 13), 0xc2b2ae35)
+  return value ^ (value >>> 16)
+}
 
 // Keep at most 256 IDs or 16 KiB of UTF-8. On overflow replace them with a 64 KiB Bloom filter.
 // A collision can suppress a new hint under pressure, but no completed ID is forgotten.
@@ -31,11 +36,21 @@ export class CodexActivityReplayGuard {
   }
 
   private probe(filter: Uint32Array, id: string, write: boolean): boolean {
-    const digest = createHash('sha256').update(id).digest()
-    for (let offset = 0; offset < digest.length; offset += 4) {
-      const hash = digest.readUInt32LE(offset)
-      const index = (hash >>> 5) % filter.length
-      const mask = 1 << (hash & 31)
+    let first = 0x811c9dc5
+    let second = 0x9e3779b9
+    for (let i = 0; i < id.length; i++) {
+      const code = id.charCodeAt(i)
+      first = Math.imul(first ^ code, 0x01000193)
+      second = Math.imul(second ^ code, 0x5bd1e995) ^ (second >>> 15)
+    }
+    const base = mix32(first)
+    // An odd step visits distinct positions in the power-of-two bit array.
+    const step = mix32(second) | 1
+    const bitMask = filter.length * 32 - 1
+    for (let i = 0; i < 8; i++) {
+      const bit = (base + Math.imul(i, step)) & bitMask
+      const index = bit >>> 5
+      const mask = 1 << (bit & 31)
       if (write) {
         filter[index] |= mask
       } else if (!(filter[index] & mask)) {

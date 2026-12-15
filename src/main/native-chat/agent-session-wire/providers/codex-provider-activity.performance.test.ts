@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { createCodexProviderActivityReader } from './provider-frame-activity'
 
@@ -48,6 +49,37 @@ it.each([1000, 10000])('bounds replay protection across %i serial completions', 
   expect(peak).toBeLessThanOrEqual(256)
   expect(bytes).toBeLessThanOrEqual(16384)
 })
+
+vi.mock('node:crypto', async (original) => {
+  const actual = await original<typeof crypto>()
+  return { ...actual, createHash: vi.fn(actual.createHash) }
+})
+
+it.each([1000, 10000])(
+  'allocates no hashes or digest buffers after overflow across %i completions',
+  (count) => {
+    const read = createCodexProviderActivityReader()
+    const complete = (id: string) =>
+      read('item/completed', { item: { type: 'commandExecution', id } })
+    for (let i = 0; i < 257; i++) {
+      complete(`warm-${i}`)
+    }
+    vi.mocked(crypto.createHash).mockClear()
+    const digest = vi.spyOn(crypto.Hash.prototype, 'digest')
+    try {
+      for (let i = 0; i < count; i++) {
+        complete(`command-${i}`)
+      }
+      expect(read(progress, { itemId: 'command-0', message: 'Late' })).toBeUndefined()
+      expect(read(progress, { itemId: 'fresh', message: 'Fresh' })).toEqual({ text: 'Fresh' })
+      expect([vi.mocked(crypto.createHash).mock.calls.length, digest.mock.calls.length]).toEqual([
+        0, 0
+      ])
+    } finally {
+      digest.mockRestore()
+    }
+  }
+)
 
 it.each([26, 256])(
   'avoids scanning %i candidates for older completions and equal labels',

@@ -169,6 +169,7 @@ export class CodexJournalTurnBoundaries {
     })
     if (admission.accepted) {
       if (activeRevision) {
+        this.deps.activity.start(input.threadId, input.turnId, true)
         this.deps.activeTurns.rememberRequestOrigin(input.threadId, input.turnId, requestOrigin)
       } else if (settledRevision) {
         this.deps.recentTurns.remember(input.threadId, settledRevision, requestOrigin)

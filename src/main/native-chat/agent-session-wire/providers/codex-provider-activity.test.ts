@@ -8,6 +8,8 @@ import {
   createCodexHistoryTranslator,
   createCodexJournalTranslator
 } from '../../../codex/structured/journal/codex-structured-journal-translation'
+import { CodexJournalTurnBoundaries } from '../../../codex/structured/journal/codex-structured-journal-translation-turn-boundaries'
+import { createCodexJournalTranslatorWriters } from '../../../codex/structured/journal/codex-structured-journal-translation-writers'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import { createCodexProviderActivityReader } from './provider-frame-activity'
 
@@ -274,6 +276,69 @@ describe('Codex live activity ownership', () => {
       text: 'Waiting for 5s'
     })
   })
+
+  it('accepts dispatch proof before or after an ambiguous start only for the foreground turn', () => {
+    const { deps, activities } = session()
+    const writers = createCodexJournalTranslatorWriters(deps)
+    const { recentTurns, publishActivity, activity } = writers
+    for (let i = 0; i < 40000; i++) {
+      recentTurns.recordSettlement(`settled-${i}`)
+    }
+    // Find real false positives without coupling the fixture to the hash function.
+    const collisions: string[] = []
+    for (let i = 0; i < 10000 && collisions.length < 4; i++) {
+      const id = `fresh-${i}`
+      if (recentTurns.wasSettled(id)) {
+        collisions.push(id)
+      }
+    }
+    expect(collisions).toHaveLength(4)
+    const [early, late, repeated, stale] = collisions
+    const send = { clientMessageId: 'send', requestOrigin: { sequence: 1, requestedAt: 1 } }
+    let confirmed = early
+    const boundaries = new CodexJournalTurnBoundaries({
+      ...writers,
+      ...deps,
+      pendingPrompts: writers.prompts.pending,
+      flushSuppression: () => writers.genericFrames.flush(),
+      turnOpener: (_, id) => (id === confirmed ? send : null)
+    })
+    const event = { sessionId: 's', threadId: 'root' }
+    const start = (turnId: string) => boundaries.start({ ...event, params: { turnId } })
+    const echo = (turnId: string) => boundaries.attributeRequest({ ...event, ...send, turnId })
+    const update = (turnId: string) =>
+      publishActivity(
+        { threadId: 'root', method: progress, params: { turnId, itemId: 'x', message: 'Fresh' } },
+        { accepted: true }
+      )
+    for (const turnId of [early, late, repeated]) {
+      start(turnId)
+      if (turnId !== early) {
+        const previous = activities.at(-1)
+        update(turnId)
+        expect(activities.at(-1)).toBe(previous)
+        if (turnId === late) {
+          echo(turnId)
+        } else {
+          confirmed = turnId
+          start(turnId)
+        }
+      }
+      update(turnId)
+      expect(activities.at(-1)).toEqual({ turnId, text: 'Fresh' })
+      const error = { threadId: 'root', method: 'error', params: { turnId, ...retry } }
+      publishActivity(error, { accepted: true }, activity.retryTurn(error))
+      expect(activities.at(-1)).toMatchObject({ turnId, retry: { attempt: 1 } })
+    }
+    start(stale)
+    confirmed = 'newer'
+    start('newer')
+    update('newer')
+    echo(stale)
+    update(stale)
+    expect(activities.at(-1)).toEqual({ turnId: 'newer', text: 'Fresh' })
+  })
+
   it('normalizes live progress even when it contains a tool preview and scopes it to its turn', () => {
     const activity = { turnId: 'live', text: 'Earlier\n  Checking pnpm test results  ' }
     expect(selectStructuredAgentTurnActivity('live', activity)?.text).toBe(
