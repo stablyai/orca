@@ -58,6 +58,7 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     autoMoveEnabled: () => true,
     // The orchestrator's own moves are Stage 2 behaviour, which these tests drive.
     autoMovesBridgeProjects: () => true,
+    hasBridgeProject: () => true,
     prepareHost: vi.fn(async () => 'ready' as const),
     isHostReady: vi.fn(() => true),
     // Orca's own moves wait for the user to step away; these tests take them as away.
