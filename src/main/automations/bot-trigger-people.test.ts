@@ -207,26 +207,21 @@ describe('Slack bots and apps in from= and except=', () => {
     })
   })
 
-  it('resolves @Some App to the Slack app labeled "Some App (app)" and bots labeled "(bot)"', async () => {
+  it('resolves @Some App to the Slack app labeled "Some App (app)"', async () => {
     const search: TriggerPeopleSearch = async (_source, query) => {
       if (query === 'Some App' || query === 'Some App (app)') {
         return [{ id: 'U0123APP', name: 'Some App (app)' }]
-      }
-      if (query === 'Triage Helper') {
-        return [{ id: 'U0456BOT', name: 'Triage Helper (bot)' }]
       }
       return []
     }
     const rules: AutomationEventTrigger[] = [
       { id: 'r1', source: 'slack', event: 'mentioned', from: ['@Some App'] },
-      { id: 'r2', source: 'slack', event: 'mentioned', from: ['@Some App (app)'] },
-      { id: 'r3', source: 'slack', event: 'message', from: ['@Triage Helper'] }
+      { id: 'r2', source: 'slack', event: 'mentioned', from: ['@Some App (app)'] }
     ]
     const resolved = await withTriggerPeople(search, rules)
     expect(resolved).toMatchObject([
       { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } },
-      { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } },
-      { from: ['U0456BOT'], names: { U0456BOT: 'Triage Helper (bot)' } }
+      { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } }
     ])
   })
 

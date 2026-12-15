@@ -27,8 +27,8 @@ const PERSON_ID: Record<AutomationConnectorEventTrigger['source'], RegExp> = {
   linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 }
 
-// Slack member search labels apps and bots with a trailing "(app)" or "(bot)" suffix.
-const SLACK_APP_NAME_SUFFIX = /\s+\((?:app|bot)\)$/i
+// Slack member search labels apps with a trailing "(app)" suffix.
+const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
 
 function matchesPersonName(
   source: AutomationConnectorEventTrigger['source'],
