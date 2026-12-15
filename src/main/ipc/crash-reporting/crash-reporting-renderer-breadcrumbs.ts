@@ -17,8 +17,6 @@ import {
   isExpectedAgentFinishDropCause
 } from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
-import { describeFocusedTarget } from '../../diagnostics/focused-target-snapshot'
-import { describeStalledInFlightRpcCalls } from '../../observability/slow-rpc-trace'
 
 function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbData | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -43,28 +41,6 @@ export type RendererBreadcrumbSenderMeta = {
   readonly windowKind?: WindowWriteAttribution['windowKind']
 }
 
-function enrichTraceBreadcrumbData(
-  name: string,
-  data: CrashReportBreadcrumbData | undefined
-): CrashReportBreadcrumbData | undefined {
-  if (name === RENDERER_INPUT_STALL_BREADCRUMB) {
-    const enriched = {
-      ...describeFocusedTarget(),
-      ...describeStalledInFlightRpcCalls(),
-      ...data
-    }
-    return Object.keys(enriched).length > 0 ? enriched : undefined
-  }
-  if (name === 'renderer_memory') {
-    const enriched = {
-      ...describeFocusedTarget(),
-      ...data
-    }
-    return Object.keys(enriched).length > 0 ? enriched : undefined
-  }
-  return data
-}
-
 function recordRendererBreadcrumbTrace(
   name: string,
   data: CrashReportBreadcrumbData | undefined,
@@ -79,14 +55,13 @@ function recordRendererBreadcrumbTrace(
     : sender?.webContentsId !== undefined
       ? { 'renderer.webContentsId': sender.webContentsId }
       : {}
-  const traceData = enrichTraceBreadcrumbData(name, data)
   const span = startSpan('renderer.breadcrumb', {
     attributes: {
       kind: 'crash-breadcrumb',
       'breadcrumb.name': sanitizeCrashReportString(name),
       ...(sender?.origin ? { 'breadcrumb.origin': sender.origin } : {}),
       ...windowAttributes,
-      ...(traceData ? { 'breadcrumb.data': traceData } : {})
+      ...(data ? { 'breadcrumb.data': data } : {})
     }
   })
   // Persist pre-crash context because native crashes cannot retain memory-only breadcrumbs.

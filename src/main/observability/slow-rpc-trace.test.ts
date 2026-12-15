@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   beginTrackedRpcCall,
-  describeStalledInFlightRpcCalls,
-  MAX_IN_FLIGHT_RPC_ENTRIES,
   MAX_SLOW_RPC_RATE_LIMIT_ENTRIES,
   resetSlowRpcTraceStateForTests,
   SLOW_RPC_RATE_LIMIT_MS,
@@ -124,54 +122,7 @@ describe('slow-rpc-trace', () => {
     expect(spans).toHaveLength(MAX_SLOW_RPC_RATE_LIMIT_ENTRIES + 2)
   })
 
-  it('tracks stalled in-flight calls older than 2 s, caps at 64, and removes them on settle', () => {
-    let now = 10_000
-    const clock = () => now
-
-    const finishA = beginTrackedRpcCall({ scope: 'remote', method: 'a.call' }, clock)
-    now += 500
-    const finishB = beginTrackedRpcCall({ scope: 'local', method: 'b.call' }, clock)
-    now += 500
-    const finishC = beginTrackedRpcCall({ scope: 'remote', method: 'c.call' }, clock)
-    now += 500
-    const finishD = beginTrackedRpcCall({ scope: 'remote', method: 'd.call' }, clock)
-
-    // Before any call is >= 2 s old, nothing is reported.
-    expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
-
-    // Advance so all 4 are >= 2 s old; only the 3 oldest are named, count is 4.
-    now += 2_000
-    expect(describeStalledInFlightRpcCalls(clock)).toEqual({
-      stalledRpcCount: 4,
-      stalledRpc0: 'remote:a.call:3500ms',
-      stalledRpc1: 'local:b.call:3000ms',
-      stalledRpc2: 'remote:c.call:2500ms'
-    })
-
-    // Settling a.call removes it so d.call shifts into the top 3.
-    finishA('ok')
-    expect(describeStalledInFlightRpcCalls(clock)).toEqual({
-      stalledRpcCount: 3,
-      stalledRpc0: 'local:b.call:3000ms',
-      stalledRpc1: 'remote:c.call:2500ms',
-      stalledRpc2: 'remote:d.call:2000ms'
-    })
-
-    // Fill past cap of 64; in-flight count must stay bounded at 64.
-    const finishers = [finishB, finishC, finishD]
-    for (let i = 0; i < MAX_IN_FLIGHT_RPC_ENTRIES + 10; i++) {
-      finishers.push(beginTrackedRpcCall({ scope: 'local', method: `extra.${i}` }, clock))
-    }
-    now += SLOW_RPC_THRESHOLD_MS
-    expect(describeStalledInFlightRpcCalls(clock).stalledRpcCount).toBe(MAX_IN_FLIGHT_RPC_ENTRIES)
-
-    for (const finish of finishers) {
-      finish('ok')
-    }
-    expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
-  })
-
-  it('counts waits as slow or stalled only past the wait they requested', () => {
+  it('counts waits as slow only past the wait they requested', () => {
     let now = 0
     const clock = () => now
     const params = { waitMs: 20_000 }
@@ -180,7 +131,6 @@ describe('slow-rpc-trace', () => {
       clock
     )
     now += 20_000 + SLOW_RPC_THRESHOLD_MS - 1
-    expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
     finishPoll('ok')
     expect(spans).toHaveLength(0)
 
@@ -189,7 +139,6 @@ describe('slow-rpc-trace', () => {
       clock
     )
     now += 5_000 + SLOW_RPC_THRESHOLD_MS
-    expect(describeStalledInFlightRpcCalls(clock).stalledRpc0).toBe('local:terminal.wait:7000ms')
     finishStuck('ok')
     expect(spans).toHaveLength(1)
 
@@ -198,7 +147,6 @@ describe('slow-rpc-trace', () => {
       clock
     )
     now += 600_000
-    expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
     finishOpenWait('ok')
     expect(spans).toHaveLength(1)
   })

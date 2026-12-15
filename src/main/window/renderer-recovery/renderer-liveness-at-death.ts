@@ -5,8 +5,6 @@ import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
 } from '../../crash-reporting/memory/pre-gone-pty-tree-memory'
-import { describeFocusedTarget } from '../../diagnostics/focused-target-snapshot'
-import { describeStalledInFlightRpcCalls } from '../../observability/slow-rpc-trace'
 import { UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS } from './unresponsive-transition-trace'
 
 /** Windows killed/exit1 cannot identify Task Manager, EDR or Orca as the cause. Retain prior hang/load state to distinguish users terminating a frozen app from unexplained external kills. */
@@ -105,10 +103,6 @@ export function trackRendererLivenessAtDeath(
     }
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_unresponsive',
-      data: {
-        ...describeFocusedTarget(),
-        ...describeStalledInFlightRpcCalls()
-      },
       coalesceKey: 'main-window-renderer-unresponsive',
       minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
     })
@@ -123,10 +117,7 @@ export function trackRendererLivenessAtDeath(
     unresponsiveSince = null
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_responsive',
-      data: {
-        hungForMs,
-        ...describeFocusedTarget()
-      },
+      data: { hungForMs },
       coalesceKey: 'main-window-renderer-responsive',
       minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
     })

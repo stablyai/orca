@@ -74,8 +74,6 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   state.unsubscribeSystemResumeBroadcast = null
   state.unsubscribeWakeSignalClock?.()
   state.unsubscribeWakeSignalClock = null
-  state.unsubscribeFocusedTargetObserver?.()
-  state.unsubscribeFocusedTargetObserver = null
   state.stopDesktopPresenceReporter?.()
   state.stopDesktopPresenceReporter = null
   // Keep log-stream diagnostics alive through renderer quit vetoes.
