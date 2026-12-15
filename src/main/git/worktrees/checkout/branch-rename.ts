@@ -1,4 +1,7 @@
-import { getBranchConflictKindViaExec } from '../../refs/resolution/repo-branch-conflict'
+import {
+  BranchNamespaceConflictError,
+  getBranchConflictKindViaExec
+} from '../../refs/resolution/repo-branch-conflict'
 import {
   isNoUpstreamError,
   stripCredentialsFromMessage
@@ -45,9 +48,13 @@ async function localBranchExists(exec: GitExec, branch: string): Promise<boolean
 export async function publishableBranchNameTaken(exec: GitExec, branch: string): Promise<boolean> {
   try {
     return (await getBranchConflictKindViaExec(exec, branch)) !== null
-  } catch {
+  } catch (error) {
     // A namespace clash (e.g. `fix` beside `fix/x`) makes the name uncreatable or unpushable.
-    return true
+    if (error instanceof BranchNamespaceConflictError) {
+      return true
+    }
+    // Why: a failed probe proves nothing; calling every name taken would settle the rename as no-distinct-name.
+    throw error
   }
 }
 

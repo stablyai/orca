@@ -138,6 +138,15 @@ describe('first-work branch rename against fetched remote branches', () => {
     await expect(gitPush(repo.user)).resolves.toBeUndefined()
   })
 
+  it('adds a suffix when a pushed branch uses the name as a folder', async () => {
+    const repo = await setUp()
+    await repo.teammatePublishes('fix-login-redirect/part-1')
+
+    await repo.rename()
+
+    expect(repo.branch()).toBe('fix-login-redirect-2')
+  })
+
   it('still adds a suffix for a local branch of the name', async () => {
     const repo = await setUp()
     git(repo.user, 'branch', 'fix-login-redirect', 'origin/main')
