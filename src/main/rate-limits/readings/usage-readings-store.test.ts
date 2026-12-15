@@ -9,6 +9,7 @@ import {
   hasUsageReadingResetChanged,
   MAX_POINTS_PER_SERIES,
   parseUsageReadingsSnapshot,
+  thinUsageReadingPoints,
   USAGE_READINGS_RETENTION_SEC,
   type UsageReadingPoint
 } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
@@ -396,6 +397,39 @@ describe('UsageReadingsStore', () => {
     expect(thinned.length).toBeLessThan(MAX_POINTS_PER_SERIES)
     expect(thinned[0]).toEqual(blinking[0])
     expect(thinned.at(-1)).toEqual(blinking.at(-1))
+  })
+
+  it('thins unchanged usage across a disappearing reset timestamp', () => {
+    const start = 1_800_000_000
+    const points: UsageReadingPoint[] = [
+      [start, 50, null],
+      [start + 60, 50, start + 90],
+      [start + 120, 50, null],
+      [start + 121, 50, null],
+      ...Array.from({ length: 397 }, (_, i): UsageReadingPoint => [start + 300 + i * 180, 50, null])
+    ]
+
+    expect(thinUsageReadingPoints(points).slice(0, 2)).toEqual([
+      [start, 50, null],
+      [start + 121, 50, null]
+    ])
+  })
+
+  it('keeps both sides of a usage drop when the recent boundary repeats a timestamp', () => {
+    const start = 1_800_000_000
+    const points = Array.from({ length: 401 }, (_, i): UsageReadingPoint => {
+      const offset = i <= 300 ? Math.max(i, 4 * (i - 3)) : 1188 + i - 301
+      return [start + offset, i <= 1 ? 70 : 0, null]
+    })
+
+    const kept = thinUsageReadingPoints(points)
+
+    expect(kept).toHaveLength(400)
+    expect(kept.slice(0, 3)).toEqual([
+      [start, 70, null],
+      [start + 1, 70, null],
+      [start + 2, 0, null]
+    ])
   })
 
   it('never leaves a removed account on disk when the app quits before the first load', () => {
