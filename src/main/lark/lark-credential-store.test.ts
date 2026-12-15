@@ -573,4 +573,71 @@ describe('LarkCredentialStore', () => {
       service.stop()
     }
   })
+
+  it('keeps saved pending status when recheckLarkApproval gets an inconclusive unknown probe, and applies confirmed results', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-unknown-recheck-'))
+    dirs.push(dir)
+    const service = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      const appId = 'cli_a1b2c3d4e5f60077'
+      const saved = await service.credentialStore.saveApp({
+        appId,
+        appSecret: 'sec_unknown_1',
+        region: 'lark',
+        botId: 'bot-scout',
+        ownerOpenId: 'ou_owner_maya',
+        groupMsgStatus: 'pending_admin',
+        appEnabled: false
+      })
+      let probeResult: {
+        status: 'connected'
+        groupMsgStatus: 'unknown' | 'active'
+        appEnabled: boolean
+      } = {
+        status: 'connected',
+        groupMsgStatus: 'unknown',
+        appEnabled: true
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal LarkRestClient stub for inconclusive probe test.
+      const stubClient = {
+        probeAccess: async () => probeResult
+      } as unknown as ReturnType<LarkHostService['getRestClient']>
+      const hostStub = {
+        getRestClient: () => stubClient,
+        updateAppMetadata: (
+          id: string,
+          patch: Parameters<LarkHostService['updateAppMetadata']>[1],
+          expected?: Parameters<LarkHostService['updateAppMetadata']>[2]
+        ) => service.updateAppMetadata(id, patch, expected)
+      }
+
+      await recheckLarkApproval(hostStub, saved, {
+        lastCheckedAt: new Map(),
+        now: 1_700_000_000_000
+      })
+      expect(await service.credentialStore.getApp(appId)).toMatchObject({
+        groupMsgStatus: 'pending_admin',
+        appEnabled: false
+      })
+
+      // Confirmed result still applies once the probe succeeds.
+      probeResult = { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+      await recheckLarkApproval(hostStub, saved, {
+        lastCheckedAt: new Map(),
+        now: 1_700_000_000_000
+      })
+      expect(await service.credentialStore.getApp(appId)).toMatchObject({
+        groupMsgStatus: 'active',
+        appEnabled: true
+      })
+    } finally {
+      service.stop()
+    }
+  })
 })

@@ -32,6 +32,7 @@ export async function recheckLarkApproval(
     const changed =
       probe &&
       probe.status !== 'auth_error' &&
+      probe.groupMsgStatus !== 'unknown' &&
       (probe.groupMsgStatus !== app.groupMsgStatus ||
         (probe.appEnabled !== undefined && probe.appEnabled !== app.appEnabled))
     if (changed && host.getRestClient(appId)) {
