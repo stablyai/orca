@@ -55,7 +55,7 @@ async function readRegularFileBounded(
       n = (await handle.read(buf, offset, MAX_SESSION_FILE_BYTES - offset, offset)).bytesRead
     }
     return offset > 0 && offset < MAX_SESSION_FILE_BYTES
-      ? { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: st.mtimeMs, identity }
+      ? { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: Number(st.mtimeMs), identity }
       : null
   } catch {
     return null
