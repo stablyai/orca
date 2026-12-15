@@ -61,6 +61,9 @@ export function useNativeDeviceVerbs(
   useEffect(() => () => speech.dispose(), [speech])
   return useMemo(
     () => (verb, params) => {
+      if (verb === 'native.terminal.secret') {
+        return Promise.reject(new Error('Secret keys require a bound session'))
+      }
       if (verb === 'native.clipboard.write' || verb === 'native.clipboard.read') {
         return serveNativeClipboardVerb(verb, params)
       }

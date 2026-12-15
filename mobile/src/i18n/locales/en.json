@@ -1473,7 +1473,19 @@
       "keyCombo": "Key combo",
       "text": "Text",
       "name": "Name on the key",
-      "labelPlaceholder": "e.g. Build"
+      "labelPlaceholder": "e.g. Build",
+      "secretPrompt": "Unlock “{{label}}”",
+      "secretInvalidated": "This secret can no longer be unlocked (biometrics changed?). Delete the key and add it again.",
+      "secretUnavailable": "Set up a fingerprint, face unlock, or screen lock to use secret keys.",
+      "secretCleanupFailed": "Could not remove the encrypted secret from this device.",
+      "secretRelayUnsupported": "Update Orca on the paired computer to use secret keys on this server.",
+      "secretSendFailed": "Could not confirm delivery. Check the terminal before trying again.",
+      "secretFailed": "Authentication failed, so nothing was sent.",
+      "secretStoreFailed": "Could not store the secret. Nothing was saved.",
+      "secret": "Secret",
+      "secretLabelPlaceholder": "e.g. sudo",
+      "secretPlaceholder": "Typed only after authentication",
+      "secretNote": "Encrypted on this device; authentication is required every time it is sent."
     },
     "dragReorderRow": {
       "dragToReorder": "Drag to reorder",

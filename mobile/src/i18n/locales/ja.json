@@ -1706,7 +1706,19 @@
       "keyCombo": "キーの組み合わせ",
       "text": "テキスト",
       "name": "キーに表示する名前",
-      "labelPlaceholder": "例：ビルド"
+      "labelPlaceholder": "例：ビルド",
+      "secretPrompt": "「{{label}}」のロックを解除",
+      "secretInvalidated": "このシークレットを解除できません。生体認証の登録が変わった可能性があります。キーを削除して追加し直してください。",
+      "secretUnavailable": "シークレットを使うには、指紋認証、顔認証、または画面ロックを設定してください。",
+      "secretCleanupFailed": "この端末から暗号化されたシークレットを削除できませんでした。",
+      "secretRelayUnsupported": "このサーバーでシークレットキーを使うには、ペアリングしたパソコンの Orca を更新してください。",
+      "secretSendFailed": "送信を確認できませんでした。再試行する前にターミナルを確認してください。",
+      "secretFailed": "認証に失敗したため、何も送信しませんでした。",
+      "secretStoreFailed": "シークレットを保存できませんでした。",
+      "secret": "シークレット",
+      "secretLabelPlaceholder": "例：sudo",
+      "secretPlaceholder": "認証後に入力する文字列",
+      "secretNote": "この端末に暗号化して保存します。送信するたびに認証が必要です。"
     },
     "dictationSetupSheet": {
       "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータでディクテーションを有効にできます。",

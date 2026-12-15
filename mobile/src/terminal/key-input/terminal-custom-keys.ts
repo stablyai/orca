@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
+import { deleteSecretKey } from './terminal-secret-keys'
+import { persistMirroredReadBack, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
 import {
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT
@@ -10,9 +11,11 @@ const CUSTOM_ACCESSORY_KEYS_STORAGE_KEY = 'orca:custom-accessory-keys'
 export type CustomKey = {
   id: string
   label: string
+  // Empty for secret keys: their text lives only in the auth-bound native store.
   bytes: string
   enter: boolean
   visible?: boolean
+  secret?: boolean
 }
 
 function isCustomKey(value: unknown): value is CustomKey {
@@ -27,7 +30,8 @@ function isCustomKey(value: unknown): value is CustomKey {
     typeof value.bytes === 'string' &&
     'enter' in value &&
     typeof value.enter === 'boolean' &&
-    (!('visible' in value) || typeof value.visible === 'boolean')
+    (!('visible' in value) || typeof value.visible === 'boolean') &&
+    (!('secret' in value) || typeof value.secret === 'boolean')
   )
 }
 
@@ -53,7 +57,7 @@ function parseStoredCustomKeys(raw: string | null): CustomKey[] {
 }
 
 // Propagate read failures so writes cannot invent an empty baseline; malformed stored keys may be replaced.
-async function readStoredCustomKeys(): Promise<CustomKey[]> {
+export async function readStoredCustomKeys(): Promise<CustomKey[]> {
   return parseStoredCustomKeys(await AsyncStorage.getItem(CUSTOM_ACCESSORY_KEYS_STORAGE_KEY))
 }
 
@@ -68,9 +72,13 @@ export function loadCustomKeys(fallback: CustomKey[] = []): Promise<CustomKey[]>
   return readStoredCustomKeys().catch(() => fallback)
 }
 
-function writeCustomKeys(keys: CustomKey[]): Promise<void> {
+async function writeCustomKeys(keys: CustomKey[]): Promise<void> {
   // Persist before mirroring; page refusals must never update the accepted-value cache.
-  return persistMirrored(CUSTOM_ACCESSORY_KEYS_STORAGE_KEY, JSON.stringify(keys))
+  const serialized = JSON.stringify(keys)
+  const stored = await persistMirroredReadBack(CUSTOM_ACCESSORY_KEYS_STORAGE_KEY, serialized)
+  if (stored !== serialized) {
+    throw new Error('Custom key changes were not persisted')
+  }
 }
 
 // Serialize all list mutations so add/remove read the last accepted write.
@@ -82,8 +90,26 @@ function inCustomKeysWriteTurn<T>(write: () => Promise<T>): Promise<T> {
   return run
 }
 
-export function saveCustomKeys(keys: CustomKey[]): Promise<void> {
-  return inCustomKeysWriteTurn(() => writeCustomKeys(keys))
+export type CustomKeySettingsChange = CustomKey[] | { removeId: string }
+
+export async function saveCustomKeys(change: CustomKeySettingsChange): Promise<void> {
+  if (!Array.isArray(change)) {
+    await removeCustomKey(change.removeId)
+    return
+  }
+  // A layout snapshot owns order and visibility only. The modal may have added a key since.
+  await updateStoredCustomKeys((current) => {
+    const byId = new Map(current.map((key) => [key.id, key]))
+    const ordered: CustomKey[] = []
+    for (const { id, visible } of change) {
+      const key = byId.get(id)
+      if (key) {
+        ordered.push({ ...key, visible })
+        byId.delete(id)
+      }
+    }
+    return [...ordered, ...byId.values()]
+  })
 }
 
 export function updateStoredCustomKeys(
@@ -96,7 +122,14 @@ export function updateStoredCustomKeys(
   })
 }
 
-// Resolve only after persistence so refused deletes cannot remove rows that reappear on reload.
 export function removeCustomKey(id: string): Promise<CustomKey[]> {
-  return updateStoredCustomKeys((keys) => keys.filter((key) => key.id !== id))
+  return inCustomKeysWriteTurn(async () => {
+    const keys = await readStoredCustomKeys()
+    const updated = keys.filter((key) => key.id !== id)
+    await writeCustomKeys(updated)
+    if (keys.some((key) => key.id === id && key.secret)) {
+      await deleteSecretKey(id)
+    }
+    return updated
+  })
 }

@@ -1,0 +1,4 @@
+{
+  "android": { "modules": ["expo.modules.orcasecretkeys.OrcaSecretKeysModule"] },
+  "platforms": ["android"]
+}

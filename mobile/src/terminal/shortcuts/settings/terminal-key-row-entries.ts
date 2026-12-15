@@ -9,7 +9,7 @@ export function keyName(key: TerminalAccessoryKey): { title: string; glyph?: str
 }
 
 export function customKeyBytes(key: CustomKey): string {
-  return key.bytes.replace(/\r/g, ' ↵')
+  return key.secret ? '••••••' : key.bytes.replace(/\r/g, ' ↵')
 }
 
 /** `order` with the visible keys swapped into `visibleOrder`, so hidden keys keep their places. */

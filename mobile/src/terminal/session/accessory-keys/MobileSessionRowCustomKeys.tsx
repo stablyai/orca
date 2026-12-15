@@ -1,3 +1,4 @@
+import { createCustomKeyInput } from '../../live-input/terminal-live-accessory-input'
 import { Pressable, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -29,7 +30,7 @@ export function MobileSessionRowCustomKeys({
         hitSlop={TERMINAL_KEY_HIT_SLOP}
         onPressIn={() => touch.arm(key.id)}
         onPress={(event) =>
-          touch.fire(key.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
+          touch.fire(key.id, event, () => void handleAccessoryKey(createCustomKeyInput(key)))
         }
         onLongPress={() => {
           triggerMediumImpact()

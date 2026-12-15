@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Text, Pressable, Alert } from 'react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../../components/composer-input/TextField'
 import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
@@ -20,11 +20,16 @@ import {
 import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
 import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
+import {
+  useSecretKeyAvailability,
+  deleteSecretKey,
+  storeSecretKey
+} from '../../key-input/terminal-secret-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
-type Kind = 'combo' | 'text'
+type Kind = 'combo' | 'text' | 'secret'
 
 // Alt/Option sends the ESC prefix a terminal reads; Cmd is absent because macOS takes it before the shell.
 const SHORTCUT_MODIFIERS: { id: TerminalShortcutModifier; label: string }[] = [
@@ -82,6 +87,10 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
   const [macroLabel, setMacroLabel] = useState('')
   const [macroText, setMacroText] = useState('')
   const [macroEnter, setMacroEnter] = useState(true)
+  const [secretLabel, setSecretLabel] = useState('')
+  const [secretText, setSecretText] = useState('')
+  const [secretEnter, setSecretEnter] = useState(true)
+  const secretAvailable = useSecretKeyAvailability(visible)
   const [previousVisible, setPreviousVisible] = useState(visible)
 
   // Reset the draft as it opens, not as it closes, so the slide-out keeps what it showed.
@@ -95,22 +104,26 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
       setMacroLabel('')
       setMacroText('')
       setMacroEnter(true)
+      setSecretLabel('')
+      setSecretText('')
+      setSecretEnter(true)
     }
   }
 
   const addKey = useCallback(
-    async (key: Omit<CustomKey, 'id'>) => {
-      const newKey: CustomKey = { ...key, id: `custom-${Date.now()}` }
+    async (key: Omit<CustomKey, 'id'>, presetId?: string): Promise<boolean> => {
+      const newKey: CustomKey = { ...key, id: presetId ?? `custom-${Date.now()}` }
       let updated: CustomKey[]
       // Page storage can refuse a write (size, unseeded key); keep the sheet open rather than claim it saved.
       try {
         updated = await updateStoredCustomKeys((keys) => [...keys, newKey])
       } catch (error) {
         console.warn('[custom-keys] the store would not take this key', error)
-        return
+        return false
       }
       onKeysChanged(updated)
       onClose()
+      return true
     },
     [onClose, onKeysChanged]
   )
@@ -121,13 +134,44 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
   )
   const macroFallbackName = sliceAtCodeUnitLimit(macroText.trim(), 12)
   const macroName = macroLabel.trim() || macroFallbackName
-  const canAdd = kind === 'combo' ? shortcut !== null : macroText.trim().length > 0
+  const canAdd =
+    kind === 'combo'
+      ? shortcut !== null
+      : kind === 'secret'
+        ? secretAvailable && secretLabel.trim().length > 0 && secretText.length > 0
+        : macroText.trim().length > 0
 
   const add = () => {
     if (kind === 'combo') {
       if (shortcut) {
         void addKey({ label: shortcut.label, bytes: shortcut.bytes, enter: false })
       }
+      return
+    }
+    if (kind === 'secret') {
+      const label = secretLabel.trim()
+      const id = `custom-${Date.now()}`
+      // Authenticate + encrypt first; the key row itself only ever holds the label.
+      void storeSecretKey(id, label, secretText)
+        .then(async () => {
+          const saved = await addKey({ label, bytes: '', enter: secretEnter, secret: true }, id)
+          if (!saved) {
+            await deleteSecretKey(id)
+          }
+        })
+        .catch((error: unknown) => {
+          const code =
+            typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+          if (code !== 'ERR_AUTH_CANCELLED') {
+            Alert.alert(
+              label,
+              t(
+                'components.customKeyModal.secretStoreFailed',
+                'Could not store the secret. Nothing was saved.'
+              )
+            )
+          }
+        })
       return
     }
     if (macroName && macroText) {
@@ -220,7 +264,13 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
           <SheetHeader
             title={t('components.customKeyModal.title', 'Add a key')}
             // What the new key will read, kept as a line even when empty so switching kinds doesn't move the title.
-            subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
+            subtitle={
+              kind === 'combo'
+                ? (shortcut?.label ?? '')
+                : kind === 'secret'
+                  ? secretLabel.trim()
+                  : macroName
+            }
             leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
             trailing={{
               label: t('components.customKeyModal.add', 'Add'),
@@ -231,7 +281,15 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
           <MobileSegmentedControl
             segments={[
               { value: 'combo', label: t('components.customKeyModal.keyCombo', 'Key combo') },
-              { value: 'text', label: t('components.customKeyModal.text', 'Text') }
+              { value: 'text', label: t('components.customKeyModal.text', 'Text') },
+              ...(secretAvailable
+                ? [
+                    {
+                      value: 'secret' as const,
+                      label: t('components.customKeyModal.secret', 'Secret')
+                    }
+                  ]
+                : [])
             ]}
             selected={kind}
             onSelect={setKind}
@@ -264,6 +322,59 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
                 />
               ]}
             </ListGroup>
+          ) : kind === 'secret' ? (
+            <>
+              <SectionHeader title={t('components.customKeyModal.name', 'Name on the key')} first />
+              <TextField
+                value={secretLabel}
+                onChangeText={setSecretLabel}
+                placeholder={t('components.customKeyModal.secretLabelPlaceholder', 'e.g. sudo')}
+                accessibilityLabel={t('components.customKeyModal.name', 'Name on the key')}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <SectionHeader title={t('components.customKeyModal.secret', 'Secret')} />
+              <TextField
+                monospace
+                secureTextEntry
+                value={secretText}
+                onChangeText={setSecretText}
+                placeholder={t(
+                  'components.customKeyModal.secretPlaceholder',
+                  'Typed only after authentication'
+                )}
+                accessibilityLabel={t('components.customKeyModal.secret', 'Secret')}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                importantForAutofill="no"
+              />
+              <ListGroup style={styles.enterGroup}>
+                <ListRow
+                  title={t('components.customKeyModal.pressEnter', 'Press Enter')}
+                  accessory={
+                    <MobileSwitch
+                      accessibilityLabel={t('components.customKeyModal.pressEnter', 'Press Enter')}
+                      value={secretEnter}
+                      onValueChange={setSecretEnter}
+                    />
+                  }
+                />
+                <ListRow
+                  title={
+                    secretAvailable
+                      ? t(
+                          'components.customKeyModal.secretNote',
+                          'Encrypted on this device; authentication is required every time it is sent.'
+                        )
+                      : t(
+                          'components.customKeyModal.secretUnavailable',
+                          'Set up a fingerprint, face unlock, or screen lock to use secret keys.'
+                        )
+                  }
+                />
+              </ListGroup>
+            </>
           ) : (
             <>
               <SectionHeader title={t('components.customKeyModal.text', 'Text')} first />

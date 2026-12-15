@@ -11,6 +11,7 @@ import { SettingsSection } from '../../../settings/settings-screen-frame'
 import {
   loadCustomKeys,
   saveCustomKeys,
+  type CustomKeySettingsChange,
   type CustomKey
 } from '../../key-input/terminal-custom-keys'
 import { DragReorderList } from '../../../components/reorder/DragReorderList'
@@ -57,7 +58,11 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
     persist: persistCustomKeys,
     refresh: refreshCustomKeys,
     adoptStored: adoptStoredCustomKeys
-  } = useSerializedStoredState<CustomKey[]>([], loadCustomKeys, saveCustomKeys)
+  } = useSerializedStoredState<CustomKey[], CustomKeySettingsChange>(
+    [],
+    loadCustomKeys,
+    saveCustomKeys
+  )
   const [showCustomKeyModal, setShowCustomKeyModal] = useState(false)
   const [addPickerOpen, setAddPickerOpen] = useState(false)
   // A new key's sheet waits for the picker to finish closing: iOS presents one sheet at a time.
@@ -330,8 +335,10 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
                     icon: Trash2,
                     background: colors.statusRed,
                     foreground: colors.onStatusRed,
-                    onPress: () =>
-                      updateCustomKeys((current) => current.filter((k) => k.id !== key.id))
+                    onPress: () => {
+                      setCustomKeys((current) => current.filter((k) => k.id !== key.id))
+                      persistCustomKeys({ removeId: key.id })
+                    }
                   }
                 ]}
               >

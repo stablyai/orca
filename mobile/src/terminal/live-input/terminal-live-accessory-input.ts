@@ -1,8 +1,12 @@
+import type { CustomKey } from '../key-input/terminal-custom-keys'
 import type { TerminalLiveAccessoryLocalEdit } from './terminal-live-text-commit'
 
 export type TerminalLiveAccessoryInput = {
   readonly bytes: string
   readonly localEdit?: TerminalLiveAccessoryLocalEdit
+  // Auth-unlocked secret: never show it in predictive echo.
+  readonly secret?: boolean
+  readonly secretKey?: CustomKey
 }
 
 type TerminalLiveAccessoryKey = {
@@ -18,4 +22,8 @@ export function createTerminalLiveAccessoryInput(
   }
 
   return { bytes: key.bytes }
+}
+
+export function createCustomKeyInput(key: CustomKey): TerminalLiveAccessoryInput {
+  return key.secret ? { bytes: '', secretKey: key } : { bytes: key.bytes }
 }

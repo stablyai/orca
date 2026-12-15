@@ -1,3 +1,4 @@
+import { createCustomKeyInput } from '../../live-input/terminal-live-accessory-input'
 import { useCallback, useMemo, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
@@ -302,7 +303,10 @@ export function MobileTerminalPhoneDockKeys({
                     !canSend && styles.disabled
                   ]}
                   disabled={!canSend}
-                  {...once(id, () => void prepareAccessoryPress({ bytes: custom.bytes }).tap())}
+                  {...once(
+                    id,
+                    () => void prepareAccessoryPress(createCustomKeyInput(custom)).tap()
+                  )}
                   onLongPress={() => {
                     if (touch.stillArmed(id)) {
                       triggerMediumImpact()

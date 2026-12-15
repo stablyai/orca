@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { useTerminalSecretKeySender } from './send-terminal-secret-key'
 import { Keyboard } from 'react-native'
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
@@ -25,6 +26,7 @@ import { useOptionalHostProtocolGates } from '../../../components/host-connectio
 import { classifyPredictiveInput } from '../../../../../src/shared/terminal/predictive-echo/policy'
 
 export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminalWebviewModel) {
+  const sendTerminalSecretKey = useTerminalSecretKeySender(scope)
   const {
     client,
     sendTerminalOrderedInput,
@@ -111,6 +113,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     ) {
       return false
     }
+    if (input.secretKey) {
+      return sendTerminalSecretKey(input.secretKey, targetHandle, isDeliveryTargetCurrent)
+    }
     // Encode first so the live-input commit sees the bytes the PTY will receive.
     const encoded = {
       ...input,
@@ -137,7 +142,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       if (terminalScrollOnUserInput) {
         terminalRef?.scrollToBottom()
       }
-      if (classifyPredictiveInput(encoded.bytes).kind !== 'boundary') {
+      if (!input.secret && classifyPredictiveInput(encoded.bytes).kind !== 'boundary') {
         accessorySeq = ++predictiveSeqRef.current
         terminalRef?.notifyPredictiveInput?.(encoded.bytes, accessorySeq)
       } else {

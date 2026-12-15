@@ -2,6 +2,7 @@
 // Must stay the first import: later modules use built-ins older WebViews lack.
 import './install-older-webview-polyfills'
 import { useEffect, type PropsWithChildren } from 'react'
+import { installSecretKeyBridge } from '../src/terminal/key-input/terminal-secret-store.web'
 import { createRoot } from 'react-dom/client'
 import type { QueryClient } from '@tanstack/react-query'
 import { ExpoRoot } from 'expo-router'
@@ -188,6 +189,7 @@ bootstrapShellPage({
     // Apply before the first render so no component paints the default dark palette first.
     applyMobileColorScheme(session.colorScheme)
     client.onColorSchemeUpdate(applyMobileColorScheme)
+    installSecretKeyBridge(client)
     const deviceStore = createPageDeviceStore(client)
     publishPageDeviceStore(deviceStore)
     // A shell that skipped the catalog chunks has the page read its catalog from the desktop; before the first load.
