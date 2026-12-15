@@ -6,6 +6,7 @@ import type { TerminalPaneContextController } from './use-terminal-pane-context-
 export function useTerminalPaneMobileActions(controller: TerminalPaneContextController) {
   const {
     cwd,
+    expandedPaneIdRef,
     isVisibleRef,
     managerRef,
     paneCwdRef,
@@ -14,6 +15,7 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
     setTerminalError,
     settingsRef,
     tabId,
+    toggleExpandPane,
     worktreeId
   } = controller
   const { restorePaneTerminalFit, restoreAllTerminalFits } = useMobileTerminalFitActions({
@@ -41,7 +43,9 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       paneCwdRef,
       cwd,
       worktreeId,
-      tabId
+      tabId,
+      expandedPaneIdRef,
+      toggleExpandPane
     })
 
   return {

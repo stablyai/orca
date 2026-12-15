@@ -19,6 +19,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
@@ -114,7 +115,7 @@ export function MobileBotToolAddedCard({
   return (
     <View testID={`bot-tool-added-card:${tool.name}`}>
       <MobileNativeChatEventRow
-        icon={<Wrench size={14} color={colors.textMuted} strokeWidth={2} />}
+        icon={<Wrench size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
         label={[`${view.lead} ${title}`, ...view.after].join(' · ')}
         timestamp={timestamp}
         fontScale={fontScale}

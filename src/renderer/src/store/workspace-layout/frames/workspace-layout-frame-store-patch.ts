@@ -27,8 +27,16 @@ import {
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+import {
+  buildLayoutFrameEditorDraftPatch,
+  type FrameEditorDraftStoreState
+} from './frame-editor-draft-patch'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
-import { shownOutside } from './frame-records-shown-outside'
+import {
+  advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntityOutside,
+  shownOutside
+} from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
 
@@ -51,7 +59,8 @@ export type LayoutFrameStoreState = Pick<
   | 'openFiles'
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
->
+> &
+  FrameEditorDraftStoreState
 
 /**
  * The store patch that shows `built` for `keys`; slices of other workspaces are untouched.
@@ -68,6 +77,7 @@ export function buildLayoutFrameStorePatch(
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
   held: HeldDrawnTabs = NO_HELD_TABS
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
+  advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
   const patch: Partial<LayoutFrameStoreState & DroppedTabRecordsState> = {}
   const keyedThrough = <V>(
@@ -151,7 +161,6 @@ export function buildLayoutFrameStorePatch(
     )
   )
 
-  const keySet = new Set(keys)
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
@@ -166,16 +175,7 @@ export function buildLayoutFrameStorePatch(
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
   const pendingEntities = pendingEditorEntityIds()
-  // Only scan other workspaces when a file in `openFiles` actually dropped from framed workspaces.
-  let unframedEntities: Set<string> | null = null
-  const getUnframedEntities = (): Set<string> =>
-    (unframedEntities ??= new Set(
-      Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
-        keySet.has(key)
-          ? []
-          : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
-      )
-    ))
+  const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
     return (
@@ -183,13 +183,35 @@ export function buildLayoutFrameStorePatch(
       stillShown.has(entity) ||
       !shown.has(entity) ||
       pendingEntities.has(entity) ||
-      getUnframedEntities().has(entity)
+      editorEntityElsewhere(entity)
     )
   }
-  const files = [
-    ...state.openFiles.filter(keeps),
-    ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  ]
+  let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
+  const keptFiles: AppState['openFiles'] = []
+  const droppedFileIds: string[] = []
+  for (const file of state.openFiles) {
+    if (keeps(file)) {
+      if (file.isUntitled === true && built.openFiles.length > 0) {
+        builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
+        const builtFile = builtFileById.get(file.id)
+        if (builtFile !== undefined && builtFile.isUntitled !== true) {
+          keptFiles.push({ ...file, isUntitled: undefined, deleteUntouchedOnClose: undefined })
+          continue
+        }
+      }
+      keptFiles.push(file)
+    } else {
+      droppedFileIds.push(file.id)
+    }
+  }
+  const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
+  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
+    state,
+    built,
+    keptFiles,
+    addedFiles,
+    droppedFileIds
+  })
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
   }
@@ -199,6 +221,7 @@ export function buildLayoutFrameStorePatch(
   ) {
     patch.openFiles = files
   }
+  Object.assign(patch, editorPatch)
 
   // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
   // those of a tab main closed.

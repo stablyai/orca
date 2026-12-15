@@ -178,7 +178,10 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
-    metadataUpdates.botOwner = { ...handedOverBotOwner, how: 'handed-over' }
+    const { installationId, botId } = handedOverBotOwner
+    metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
+  } else if (lineage?.noParent === true) {
+    metadataUpdates.botOwner = undefined
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {

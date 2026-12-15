@@ -36,6 +36,10 @@ export function BrowserToolbarProfileDialogs({
   onCancelNewProfile
 }: BrowserToolbarProfileDialogsProps): React.JSX.Element {
   const t = useTranslate()
+  const profileNameLabel = t(
+    'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
+    'Profile name'
+  )
   return (
     <>
       <Dialog
@@ -86,12 +90,10 @@ export function BrowserToolbarProfileDialogs({
             }}
           >
             <Input
+              aria-label={profileNameLabel}
               value={newProfileName}
               onChange={(e) => onNewProfileNameChange(e.target.value)}
-              placeholder={t(
-                'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
-                'Profile name'
-              )}
+              placeholder={profileNameLabel}
               autoFocus
               maxLength={50}
               className="mb-3"

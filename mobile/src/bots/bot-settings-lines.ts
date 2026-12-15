@@ -6,7 +6,7 @@ import {
   botTidyUpLine,
   type BotSettingsLineWords
 } from '../../../src/shared/bots/bot-settings-row-lines'
-import type { BotTidyUp } from '../../../src/shared/bots/bot-tidy-up'
+import { formatTidyUpTime, type BotTidyUp } from '../../../src/shared/bots/bot-tidy-up'
 import {
   CONNECTOR_SOURCE_NAMES,
   CONNECTOR_SOURCES
@@ -27,19 +27,24 @@ export function lookAroundLine(
   return botLookAroundLine(setting, lastLookedAt, lineWords(t, intlLocale))
 }
 
-/** "Each night after 3 AM · last tidied today". */
+/** "Every day after 3:00 AM · last tidied today". */
 export function tidyUpLine(
   setting: BotTidyUp,
   lastTidiedAt: number | undefined,
   t: Translate,
   intlLocale: string
 ): string {
+  const words = lineWords(t, intlLocale)
   return botTidyUpLine(setting, lastTidiedAt, {
-    ...lineWords(t, intlLocale),
-    tidyEvery: (every) =>
-      every === 'night'
-        ? t('bots.settings.tidyNightLine', 'Each night after 3 AM')
-        : t('bots.settings.tidyWeekLine', 'Once a week, after 3 AM')
+    ...words,
+    tidyEvery: (current) => {
+      const time = formatTidyUpTime(current.at, (date, options) =>
+        words.format(date.getTime(), options)
+      )
+      return current.every === 'night'
+        ? t('bots.settings.tidyEveryDayLine', 'Every day after {{time}}', { time })
+        : t('bots.settings.tidyEveryWeekLine', 'Every 7 days after {{time}}', { time })
+    }
   })
 }
 

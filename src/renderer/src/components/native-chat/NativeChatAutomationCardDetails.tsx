@@ -8,9 +8,13 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
-import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { botResultsPlace } from '../../../../shared/automation-bot-target'
-import { botTargetChatTitle } from '@/components/automations/authoring/automation-bot-runs-in-chat'
+import {
+  automationAgentLabel,
+  botRunsInChatLabel
+} from '@/components/automations/authoring/automation-bot-runs-in-chat'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { eventTriggerLine } from '@/components/automations/authoring/AutomationBotEventsField'
 import { formatUiAutomationScheduleDescriptor } from '@/components/automations/details/automation-schedule-label'
 import {
@@ -18,7 +22,6 @@ import {
   updateAutomationForTarget,
   type AutomationHostTarget
 } from '@/components/automations/hosts/automation-host-client'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
 import type {
   Automation,
@@ -52,13 +55,6 @@ function resultsPlace(resultsTo: AutomationBotResultsTo | undefined): string {
     return translate('automations.botTarget.resultsToNone', 'Nowhere')
   }
   return botResultsPlace(resultsTo)
-}
-
-function agentLabel(automation: Automation): string {
-  return automation.bot
-    ? botAgentLabel(automation.agentId)
-    : (getAgentCatalog().find((agent) => agent.id === automation.agentId)?.label ??
-        automation.agentId)
 }
 
 /** One label/value row of a card's opened details, inside a two-column `dl`. */
@@ -136,6 +132,10 @@ function ReadyDetails({
   onRan: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const botName = useBots(useBotsEnabled() && automation.bot !== undefined).find(
+    (bot) => bot.id === automation.bot?.botId
+  )?.name
+  const runsIn = automation.bot ? botRunsInChatLabel(automation.bot, botName) : null
   // Kept with the chat tab: a card released mid-request returns still disabled.
   const [saving, setSaving] = useNativeChatViewGuard(`automation-save:${automation.id}`, false)
   const [running, setRunning] = useNativeChatViewGuard(`automation-run:${automation.id}`, false)
@@ -168,9 +168,9 @@ function ReadyDetails({
               <div key={line}>{line}</div>
             ))}
           </NativeChatCardFact>
-          {automation.bot?.chat ? (
+          {runsIn ? (
             <NativeChatCardFact label={t('automations.botTarget.runsIn', 'Runs in')}>
-              {botTargetChatTitle(automation.bot.chat)}
+              {runsIn}
             </NativeChatCardFact>
           ) : null}
           <NativeChatCardFact
@@ -179,7 +179,7 @@ function ReadyDetails({
             {resultsPlace(automation.bot?.resultsTo)}
           </NativeChatCardFact>
           <NativeChatCardFact label={t('components.native-chat.automationSaved.agent', 'Agent')}>
-            {agentLabel(automation)}
+            {automationAgentLabel(automation)}
           </NativeChatCardFact>
         </dl>
         <RecentRuns

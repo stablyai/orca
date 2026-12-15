@@ -9,7 +9,136 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_RECONNECT_BUFFER_BYTES: usize = 4 * 1024 * 1024;
+pub const REPLAY_RING_BUFFER_BYTES: usize = 512 * 1024;
 const UNACKED_EXIT_ORPHAN_TTL: Duration = Duration::from_secs(300);
+const WRITER_BUF_BYTES: usize = 64 * 1024 + 64;
+
+struct ReplayRingBuffer {
+    buf: Vec<u8>,
+    write_pos: usize,
+    full: bool,
+    cap: usize,
+    truncated: bool,
+}
+
+impl Default for ReplayRingBuffer {
+    fn default() -> Self {
+        Self::with_capacity(REPLAY_RING_BUFFER_BYTES)
+    }
+}
+
+impl ReplayRingBuffer {
+    fn with_capacity(cap: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            write_pos: 0,
+            full: false,
+            cap,
+            truncated: false,
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() || self.cap == 0 {
+            return;
+        }
+        if bytes.len() >= self.cap {
+            let keep_from = bytes.len() - self.cap;
+            if keep_from > 0 || !self.buf.is_empty() {
+                self.truncated = true;
+            }
+            self.buf.clear();
+            self.buf.reserve_exact(self.cap);
+            self.buf.extend_from_slice(&bytes[keep_from..]);
+            self.buf.shrink_to(self.cap);
+            self.write_pos = 0;
+            self.full = true;
+            return;
+        }
+        if !self.full {
+            let remaining = self.cap - self.buf.len();
+            if bytes.len() <= remaining {
+                let target_len = self.buf.len() + bytes.len();
+                if target_len > self.buf.capacity()
+                    && self.buf.capacity().saturating_mul(2) > self.cap
+                {
+                    self.buf.reserve_exact(self.cap - self.buf.len());
+                }
+                self.buf.extend_from_slice(bytes);
+                if self.buf.len() == self.cap {
+                    self.buf.shrink_to(self.cap);
+                    self.full = true;
+                    self.write_pos = 0;
+                }
+                return;
+            }
+            self.truncated = true;
+            self.buf.reserve_exact(remaining);
+            self.buf.extend_from_slice(&bytes[..remaining]);
+            self.buf.shrink_to(self.cap);
+            let overflow = &bytes[remaining..];
+            self.buf[..overflow.len()].copy_from_slice(overflow);
+            self.write_pos = overflow.len();
+            self.full = true;
+            return;
+        }
+        self.truncated = true;
+        let first = (self.cap - self.write_pos).min(bytes.len());
+        self.buf[self.write_pos..self.write_pos + first].copy_from_slice(&bytes[..first]);
+        let second = bytes.len() - first;
+        if second > 0 {
+            self.buf[..second].copy_from_slice(&bytes[first..]);
+            self.write_pos = second;
+        } else {
+            self.write_pos = (self.write_pos + first) % self.cap;
+        }
+    }
+
+    fn snapshot(&self) -> Vec<u8> {
+        if !self.full || self.write_pos == 0 {
+            return self.buf.clone();
+        }
+        let mut out = Vec::with_capacity(self.cap);
+        out.extend_from_slice(&self.buf[self.write_pos..]);
+        out.extend_from_slice(&self.buf[..self.write_pos]);
+        out
+    }
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if input.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i + 3 <= input.len() {
+        let n = ((input[i] as u32) << 16) | ((input[i + 1] as u32) << 8) | (input[i + 2] as u32);
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+        out.push(TABLE[(n & 0x3f) as usize] as char);
+        i += 3;
+    }
+    match &input[i..] {
+        [a] => {
+            let n = (*a as u32) << 16;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push('=');
+            out.push('=');
+        }
+        [a, b] => {
+            let n = ((*a as u32) << 16) | ((*b as u32) << 8);
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+            out.push('=');
+        }
+        _ => {}
+    }
+    out
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +149,11 @@ pub struct ExitedSessionSummary {
 }
 
 enum BufferedFrame {
-    Data { fg_pgid: i32, bytes: Vec<u8> },
+    Data {
+        seq: u64,
+        fg_pgid: i32,
+        bytes: Vec<u8>,
+    },
     Event(HostEvent),
 }
 
@@ -29,6 +162,7 @@ struct SessionReconnectBuffer {
     frames: VecDeque<BufferedFrame>,
     data_bytes: usize,
     dropped_bytes: u64,
+    next_data_seq: u64,
 }
 
 impl SessionReconnectBuffer {
@@ -46,7 +180,10 @@ impl SessionReconnectBuffer {
             self.frames
                 .retain(|f| matches!(f, BufferedFrame::Event(_)));
             self.data_bytes = bytes.len() - keep_from;
+            let seq = self.next_data_seq;
+            self.next_data_seq = self.next_data_seq.saturating_add(1);
             self.frames.push_back(BufferedFrame::Data {
+                seq,
                 fg_pgid,
                 bytes: bytes[keep_from..].to_vec(),
             });
@@ -66,7 +203,10 @@ impl SessionReconnectBuffer {
             }
         }
         self.data_bytes += bytes.len();
+        let seq = self.next_data_seq;
+        self.next_data_seq = self.next_data_seq.saturating_add(1);
         self.frames.push_back(BufferedFrame::Data {
+            seq,
             fg_pgid,
             bytes: bytes.to_vec(),
         });
@@ -93,6 +233,7 @@ struct ServerHubState {
     controller_epoch: u64,
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
+    replay_buffers: HashMap<u32, ReplayRingBuffer>,
     exited_unacked: HashMap<u32, ExitedUnackedEntry>,
     last_idle_since: Option<Instant>,
     shutting_down: bool,
@@ -103,9 +244,10 @@ pub struct OutboundHub(HubInner);
 enum HubInner {
     Stdio(Mutex<BufWriter<Stdout>>),
     Server {
-        state: Mutex<ServerHubState>,
+        state: Box<Mutex<ServerHubState>>,
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
+        shutdown_wake: Arc<dyn Fn() + Send + Sync>,
     },
 }
 
@@ -120,24 +262,73 @@ pub struct ControllerRegistration<'a> {
 }
 
 #[derive(Serialize)]
-struct CommandReply {
+struct CommandReply<T: Serialize> {
     id: u64,
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    payload: Option<serde_json::Value>,
+    payload: Option<T>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
 
-fn write_reply_to<W: Write>(
-    writer: &mut W,
-    id: Option<u64>,
-    result: Result<serde_json::Value, String>,
-) -> io::Result<()> {
-    let Some(id) = id else {
-        return Ok(());
-    };
-    let reply = match result {
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PrepareHandoverPayload {
+    controller_epoch: u64,
+    buffering: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FlushAndResumePayload {
+    controller_epoch: u64,
+    resumed: bool,
+    dropped_bytes_by_pty: HashMap<u32, u64>,
+}
+
+#[derive(Serialize)]
+struct DetachPayload {
+    detached: bool,
+}
+
+#[derive(Serialize)]
+struct RetiringPayload {
+    retiring: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReplayBufferPayload {
+    pty_id: u32,
+    data_base64: String,
+    truncated: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HelloPayload<'a> {
+    protocol: &'static str,
+    version: &'static str,
+    pid: u32,
+    controller_epoch: u64,
+    next_pty_id: u32,
+    sessions: &'a [SessionSummary],
+    exited_sessions: &'a [ExitedSessionSummary],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PidRecord<'a> {
+    pid: u32,
+    protocol: &'static str,
+    version: &'static str,
+    endpoint: &'a str,
+    binary_path: Option<String>,
+    started_at_ms: u64,
+}
+
+fn build_command_reply<T: Serialize>(id: u64, result: Result<T, String>) -> CommandReply<T> {
+    match result {
         Ok(payload) => CommandReply {
             id,
             ok: true,
@@ -150,13 +341,43 @@ fn write_reply_to<W: Write>(
             payload: None,
             error: Some(error),
         },
+    }
+}
+
+fn write_typed_reply_to<W: Write, T: Serialize>(
+    writer: &mut W,
+    id: Option<u64>,
+    result: Result<T, String>,
+) -> io::Result<()> {
+    let Some(id) = id else {
+        return Ok(());
     };
-    wire::write_json_frame(writer, &reply)
+    wire::write_json_frame(writer, &build_command_reply(id, result))
+}
+
+fn write_typed_reply_buffered<W: Write, T: Serialize>(
+    writer: &mut W,
+    id: Option<u64>,
+    result: Result<T, String>,
+) -> io::Result<()> {
+    let Some(id) = id else {
+        return Ok(());
+    };
+    wire::write_json_frame_buffered(writer, &build_command_reply(id, result))
+}
+
+fn write_reply_to<W: Write>(
+    writer: &mut W,
+    id: Option<u64>,
+    result: Result<serde_json::Value, String>,
+) -> io::Result<()> {
+    write_typed_reply_to(writer, id, result)
 }
 
 impl OutboundHub {
     pub fn new_stdio() -> Arc<Self> {
-        Arc::new(Self(HubInner::Stdio(Mutex::new(BufWriter::new(
+        Arc::new(Self(HubInner::Stdio(Mutex::new(BufWriter::with_capacity(
+            WRITER_BUF_BYTES,
             io::stdout(),
         )))))
     }
@@ -164,18 +385,21 @@ impl OutboundHub {
     pub fn new_server(
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
+        shutdown_wake: Arc<dyn Fn() + Send + Sync>,
     ) -> Arc<Self> {
         Arc::new(Self(HubInner::Server {
-            state: Mutex::new(ServerHubState {
+            state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
                 active: None,
                 pending: HashMap::new(),
+                replay_buffers: HashMap::new(),
                 exited_unacked: HashMap::new(),
                 last_idle_since: None,
                 shutting_down: false,
-            }),
+            })),
             shutdown_flag,
             shutdown_cvar,
+            shutdown_wake,
         }))
     }
 
@@ -201,6 +425,9 @@ impl OutboundHub {
             }
             HubInner::Server { state, .. } => {
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                if !bytes.is_empty() {
+                    guard.replay_buffers.entry(pty_id).or_default().push(bytes);
+                }
                 if let Some(ctrl) = guard.active.as_mut() {
                     if !ctrl.buffering {
                         if wire::write_data_frame(&mut ctrl.writer, pty_id, fg_pgid, bytes).is_ok()
@@ -234,6 +461,9 @@ impl OutboundHub {
                 if let Some(ctrl) = guard.active.as_mut() {
                     if !ctrl.buffering {
                         if wire::write_json_frame(&mut ctrl.writer, &event).is_ok() {
+                            if let HostEvent::Exit { pty_id, .. } = &event {
+                                guard.replay_buffers.remove(pty_id);
+                            }
                             return;
                         }
                         let old = guard.active.take();
@@ -300,11 +530,11 @@ impl OutboundHub {
             if let Some(ctrl) = guard.active.as_mut() {
                 if ctrl.epoch == target_epoch {
                     ctrl.buffering = true;
-                    let res = Ok(serde_json::json!({
-                        "controllerEpoch": target_epoch,
-                        "buffering": true,
-                    }));
-                    if write_reply_to(&mut ctrl.writer, id, res).is_err() {
+                    let payload = PrepareHandoverPayload {
+                        controller_epoch: target_epoch,
+                        buffering: true,
+                    };
+                    if write_typed_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
                         if let Some(old_ctrl) = guard.active.take() {
                             (old_ctrl.cancel)();
                         }
@@ -331,58 +561,56 @@ impl OutboundHub {
                 return;
             }
             let pending = std::mem::take(&mut guard.pending);
-            let mut dropped_by_pty = serde_json::Map::new();
-            for (pty_id, buf) in &pending {
+            let mut dropped_bytes_by_pty = HashMap::new();
+            for (&pty_id, buf) in &pending {
                 if buf.dropped_bytes > 0 {
-                    dropped_by_pty.insert(
-                        pty_id.to_string(),
-                        serde_json::Value::from(buf.dropped_bytes),
-                    );
+                    dropped_bytes_by_pty.insert(pty_id, buf.dropped_bytes);
                 }
             }
-            let reply_payload = serde_json::json!({
-                "controllerEpoch": target_epoch,
-                "resumed": true,
-                "droppedBytesByPty": dropped_by_pty,
-            });
+            let reply_payload = FlushAndResumePayload {
+                controller_epoch: target_epoch,
+                resumed: true,
+                dropped_bytes_by_pty,
+            };
             let Some(ctrl) = guard.active.as_mut() else {
+                guard.pending = pending;
                 return;
             };
-            let mut write_failed = write_reply_to(&mut ctrl.writer, id, Ok(reply_payload)).is_err();
-            let mut remaining = HashMap::new();
+            let mut write_failed =
+                write_typed_reply_buffered(&mut ctrl.writer, id, Ok(reply_payload)).is_err();
             let mut delivered_exits = Vec::new();
-            for (pty_id, mut buf) in pending {
-                if write_failed {
-                    remaining.insert(pty_id, buf);
-                    continue;
-                }
-                while let Some(frame) = buf.frames.pop_front() {
-                    let res = match &frame {
-                        BufferedFrame::Data { fg_pgid, bytes } => {
-                            wire::write_data_frame(&mut ctrl.writer, pty_id, *fg_pgid, bytes)
+            if !write_failed {
+                'outer: for (&pty_id, buf) in &pending {
+                    for frame in &buf.frames {
+                        let res = match frame {
+                            BufferedFrame::Data { fg_pgid, bytes, .. } => {
+                                wire::write_data_frame_buffered(
+                                    &mut ctrl.writer,
+                                    pty_id,
+                                    *fg_pgid,
+                                    bytes,
+                                )
+                            }
+                            BufferedFrame::Event(event) => {
+                                wire::write_json_frame_buffered(&mut ctrl.writer, event)
+                            }
+                        };
+                        if res.is_err() {
+                            write_failed = true;
+                            break 'outer;
                         }
-                        BufferedFrame::Event(event) => {
-                            wire::write_json_frame(&mut ctrl.writer, event)
+                        if let BufferedFrame::Event(HostEvent::Exit { pty_id, .. }) = frame {
+                            delivered_exits.push(*pty_id);
                         }
-                    };
-                    if res.is_err() {
-                        write_failed = true;
-                        buf.frames.push_front(frame);
-                        remaining.insert(pty_id, buf);
-                        break;
-                    }
-                    if let BufferedFrame::Event(HostEvent::Exit { pty_id, .. }) = frame {
-                        delivered_exits.push(pty_id);
                     }
                 }
             }
+            if !write_failed && ctrl.writer.flush().is_err() {
+                write_failed = true;
+            }
             if write_failed {
-                for (pty_id, buf) in remaining {
-                    guard.pending.insert(pty_id, buf);
-                }
-                for pty_id in delivered_exits {
-                    guard.exited_unacked.remove(&pty_id);
-                }
+                // Retain all pending frames and unacked exits until the batch flush reaches the transport.
+                guard.pending = pending;
                 let old = guard.active.take();
                 if let Some(old_ctrl) = old {
                     (old_ctrl.cancel)();
@@ -391,6 +619,7 @@ impl OutboundHub {
                 ctrl.buffering = false;
                 for pty_id in delivered_exits {
                     guard.exited_unacked.remove(&pty_id);
+                    guard.replay_buffers.remove(&pty_id);
                 }
             }
         } else {
@@ -403,10 +632,10 @@ impl OutboundHub {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(ctrl) = guard.active.as_mut() {
                 if ctrl.epoch == target_epoch {
-                    let _ = write_reply_to(
+                    let _ = write_typed_reply_to(
                         &mut ctrl.writer,
                         id,
-                        Ok(serde_json::json!({ "detached": true })),
+                        Ok(DetachPayload { detached: true }),
                     );
                     let _ = ctrl.writer.flush();
                     guard.active = None;
@@ -424,11 +653,78 @@ impl OutboundHub {
         }
     }
 
+    pub fn get_replay_buffer(&self, target_epoch: u64, id: Option<u64>, pty_id: u32) {
+        let HubInner::Server { state, .. } = &self.0 else {
+            self.send_reply(
+                target_epoch,
+                id,
+                Err("getReplayBuffer requires detached server mode".to_string()),
+            );
+            return;
+        };
+        let (snapshot, truncated, data_seq_watermark, dropped_at_snapshot) = {
+            let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if !guard
+                .active
+                .as_ref()
+                .is_some_and(|c| c.epoch == target_epoch)
+            {
+                return;
+            }
+            let (bytes, truncated) = match guard.replay_buffers.get(&pty_id) {
+                Some(buf) => (buf.snapshot(), buf.truncated),
+                None => (Vec::new(), false),
+            };
+            let (watermark, dropped) = guard
+                .pending
+                .get(&pty_id)
+                .map(|b| (b.next_data_seq, b.dropped_bytes))
+                .unwrap_or((0, 0));
+            (bytes, truncated, watermark, dropped)
+        };
+        let payload = ReplayBufferPayload {
+            pty_id,
+            data_base64: encode_base64(&snapshot),
+            truncated,
+        };
+        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(ctrl) = guard.active.as_mut() else {
+            return;
+        };
+        if ctrl.epoch != target_epoch {
+            return;
+        }
+        if write_typed_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
+            if let Some(old_ctrl) = guard.active.take() {
+                (old_ctrl.cancel)();
+            }
+            return;
+        }
+        if data_seq_watermark > 0 {
+            if let Some(pending_buf) = guard.pending.get_mut(&pty_id) {
+                pending_buf.frames.retain(|f| match f {
+                    BufferedFrame::Data { seq, bytes, .. } if *seq < data_seq_watermark => {
+                        pending_buf.data_bytes = pending_buf.data_bytes.saturating_sub(bytes.len());
+                        false
+                    }
+                    _ => true,
+                });
+                pending_buf.dropped_bytes = pending_buf
+                    .dropped_bytes
+                    .saturating_sub(dropped_at_snapshot);
+                if pending_buf.frames.is_empty() {
+                    guard.pending.remove(&pty_id);
+                }
+            }
+        }
+    }
+
     pub fn clear_pending_for_pty(&self, pty_id: u32) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             guard.pending.remove(&pty_id);
             guard.exited_unacked.remove(&pty_id);
+            guard.replay_buffers.remove(&pty_id);
         }
     }
 
@@ -461,22 +757,22 @@ impl OutboundHub {
             guard.controller_epoch += 1;
             let epoch = guard.controller_epoch;
             guard.last_idle_since = None;
-            let mut buf_writer = BufWriter::new(reg.writer);
+            let mut buf_writer = BufWriter::with_capacity(WRITER_BUF_BYTES, reg.writer);
             let exited: Vec<ExitedSessionSummary> = guard
                 .exited_unacked
                 .values()
                 .map(|e| e.summary.clone())
                 .collect();
-            let payload = serde_json::json!({
-                "protocol": crate::PROTOCOL_VERSION,
-                "version": env!("CARGO_PKG_VERSION"),
-                "pid": std::process::id(),
-                "controllerEpoch": epoch,
-                "nextPtyId": reg.next_pty_id,
-                "sessions": reg.sessions_snapshot,
-                "exitedSessions": exited,
-            });
-            if let Err(err) = write_reply_to(&mut buf_writer, reg.hello_id, Ok(payload)) {
+            let payload = HelloPayload {
+                protocol: crate::PROTOCOL_VERSION,
+                version: env!("CARGO_PKG_VERSION"),
+                pid: std::process::id(),
+                controller_epoch: epoch,
+                next_pty_id: reg.next_pty_id,
+                sessions: reg.sessions_snapshot,
+                exited_sessions: &exited,
+            };
+            if let Err(err) = write_typed_reply_to(&mut buf_writer, reg.hello_id, Ok(payload)) {
                 return Err(format!("write hello reply failed: {err}"));
             }
             guard.active = Some(ActiveController {
@@ -504,6 +800,7 @@ impl OutboundHub {
             state,
             shutdown_flag,
             shutdown_cvar,
+            shutdown_wake,
         } = &self.0
         else {
             return false;
@@ -515,10 +812,10 @@ impl OutboundHub {
                 guard.shutting_down = true;
                 if let (Some(epoch), Some(ctrl)) = (target_epoch, guard.active.as_mut()) {
                     if ctrl.epoch == epoch {
-                        let _ = write_reply_to(
+                        let _ = write_typed_reply_to(
                             &mut ctrl.writer,
                             reply_id,
-                            Ok(serde_json::json!({ "retiring": true })),
+                            Ok(RetiringPayload { retiring: true }),
                         );
                         let _ = ctrl.writer.flush();
                     }
@@ -527,10 +824,10 @@ impl OutboundHub {
             } else if target_epoch.is_some() {
                 if let (Some(epoch), Some(ctrl)) = (target_epoch, guard.active.as_mut()) {
                     if ctrl.epoch == epoch {
-                        let _ = write_reply_to(
+                        let _ = write_typed_reply_to(
                             &mut ctrl.writer,
                             reply_id,
-                            Ok(serde_json::json!({ "retiring": false })),
+                            Ok(RetiringPayload { retiring: false }),
                         );
                     }
                 }
@@ -545,6 +842,7 @@ impl OutboundHub {
             let mut flag = lock.lock().unwrap_or_else(|e| e.into_inner());
             *flag = true;
             cvar.notify_all();
+            (shutdown_wake)();
         }
         should_stop
     }
@@ -559,6 +857,7 @@ impl OutboundHub {
             state,
             shutdown_flag,
             shutdown_cvar,
+            shutdown_wake,
         } = &self.0
         else {
             return false;
@@ -568,20 +867,30 @@ impl OutboundHub {
             if guard.shutting_down {
                 return true;
             }
-            if guard.active.is_some() || !sessions_empty || !in_flight_empty {
+            if guard.active.is_some() {
                 guard.last_idle_since = None;
                 return false;
             }
             // Expire orphaned exited-session records after TTL when no controller is attached.
             let now = Instant::now();
-            guard
-                .exited_unacked
-                .retain(|_, entry| now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL);
-            if !guard.exited_unacked.is_empty() {
+            let mut expired_exits = Vec::new();
+            guard.exited_unacked.retain(|pty_id, entry| {
+                let keep = now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL;
+                if !keep {
+                    expired_exits.push(*pty_id);
+                }
+                keep
+            });
+            for pty_id in expired_exits {
+                guard.pending.remove(&pty_id);
+                guard.replay_buffers.remove(&pty_id);
+            }
+            if !sessions_empty || !in_flight_empty || !guard.exited_unacked.is_empty() {
                 guard.last_idle_since = None;
                 return false;
             }
             guard.pending.clear();
+            guard.replay_buffers.clear();
             let since = *guard.last_idle_since.get_or_insert(now);
             if now.duration_since(since) >= idle_timeout {
                 guard.shutting_down = true;
@@ -596,6 +905,7 @@ impl OutboundHub {
             let mut flag = lock.lock().unwrap_or_else(|e| e.into_inner());
             *flag = true;
             cvar.notify_all();
+            (shutdown_wake)();
         }
         should_stop
     }
@@ -605,6 +915,7 @@ impl OutboundHub {
             state,
             shutdown_flag,
             shutdown_cvar,
+            shutdown_wake,
         } = &self.0
         {
             let evicted = {
@@ -620,6 +931,7 @@ impl OutboundHub {
             let mut flag = lock.lock().unwrap_or_else(|e| e.into_inner());
             *flag = true;
             cvar.notify_all();
+            (shutdown_wake)();
         }
     }
 }
@@ -656,14 +968,14 @@ pub fn write_pid_record(pid_file: &Path, endpoint: &str) -> Result<(), String> {
     let binary_path = std::env::current_exe()
         .ok()
         .and_then(|p| p.to_str().map(ToOwned::to_owned));
-    let record = serde_json::json!({
-        "pid": std::process::id(),
-        "protocol": crate::PROTOCOL_VERSION,
-        "version": env!("CARGO_PKG_VERSION"),
-        "endpoint": endpoint,
-        "binaryPath": binary_path,
-        "startedAtMs": started_at_ms,
-    });
+    let record = PidRecord {
+        pid: std::process::id(),
+        protocol: crate::PROTOCOL_VERSION,
+        version: env!("CARGO_PKG_VERSION"),
+        endpoint,
+        binary_path,
+        started_at_ms,
+    };
     let payload = serde_json::to_string(&record).map_err(|err| format!("serialize pid: {err}"))?;
     let tmp_name = format!(
         "{}.tmp.{}",
@@ -693,9 +1005,64 @@ pub struct AcceptedConnection {
 }
 
 #[cfg(unix)]
+struct SharedUnixStream(Arc<std::os::unix::net::UnixStream>);
+
+#[cfg(unix)]
+impl Read for SharedUnixStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        (&*self.0).read(buf)
+    }
+}
+
+#[cfg(unix)]
+impl Write for SharedUnixStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        (&*self.0).write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        (&*self.0).flush()
+    }
+}
+
+#[cfg(unix)]
+fn set_fd_cloexec_nonblock(fd: std::os::unix::io::RawFd) {
+    // SAFETY: fd is a valid pipe descriptor owned by PlatformListener.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFD);
+        if flags >= 0 {
+            libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+        }
+        let status = libc::fcntl(fd, libc::F_GETFL);
+        if status >= 0 {
+            libc::fcntl(fd, libc::F_SETFL, status | libc::O_NONBLOCK);
+        }
+    }
+}
+
+#[cfg(unix)]
 pub struct PlatformListener {
     listener: std::os::unix::net::UnixListener,
     socket_path: std::path::PathBuf,
+    wake_read_fd: std::os::unix::io::RawFd,
+    wake_write_fd: Arc<Mutex<Option<std::os::unix::io::RawFd>>>,
+}
+
+#[cfg(unix)]
+impl Drop for PlatformListener {
+    fn drop(&mut self) {
+        let write_fd = {
+            let mut guard = self.wake_write_fd.lock().unwrap_or_else(|e| e.into_inner());
+            guard.take()
+        };
+        // SAFETY: wake_read_fd and wake_write_fd are owned pipe descriptors created by bind().
+        unsafe {
+            libc::close(self.wake_read_fd);
+            if let Some(fd) = write_fd {
+                libc::close(fd);
+            }
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -723,9 +1090,34 @@ impl PlatformListener {
         listener
             .set_nonblocking(true)
             .map_err(|err| (1, format!("set_nonblocking on {endpoint}: {err}")))?;
+        let mut wake_fds = [0 as std::os::unix::io::RawFd; 2];
+        // SAFETY: wake_fds has space for 2 pipe descriptors.
+        if unsafe { libc::pipe(wake_fds.as_mut_ptr()) } != 0 {
+            let err = io::Error::last_os_error();
+            let _ = std::fs::remove_file(&socket_path);
+            return Err((1, format!("create wakeup pipe: {err}")));
+        }
+        set_fd_cloexec_nonblock(wake_fds[0]);
+        set_fd_cloexec_nonblock(wake_fds[1]);
         Ok(Self {
             listener,
             socket_path,
+            wake_read_fd: wake_fds[0],
+            wake_write_fd: Arc::new(Mutex::new(Some(wake_fds[1]))),
+        })
+    }
+
+    pub fn wake_handle(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let wake_write_fd = Arc::clone(&self.wake_write_fd);
+        Arc::new(move || {
+            let guard = wake_write_fd.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(fd) = *guard {
+                let byte: u8 = 1;
+                // SAFETY: fd is held open under the mutex; non-blocking write wakes poll(2).
+                unsafe {
+                    let _ = libc::write(fd, (&byte as *const u8).cast::<libc::c_void>(), 1);
+                }
+            }
         })
     }
 
@@ -747,12 +1139,12 @@ impl PlatformListener {
                         let _ = stream.shutdown(Shutdown::Both);
                         continue;
                     }
-                    let writer_stream = stream.try_clone()?;
-                    let cancel_stream = stream.try_clone()?;
-                    let timeout_stream = stream.try_clone()?;
+                    let shared = Arc::new(stream);
+                    let cancel_stream = Arc::clone(&shared);
+                    let timeout_stream = Arc::clone(&shared);
                     return Ok(Some(AcceptedConnection {
-                        reader: Box::new(stream),
-                        writer: Box::new(writer_stream),
+                        reader: Box::new(SharedUnixStream(Arc::clone(&shared))),
+                        writer: Box::new(SharedUnixStream(shared)),
                         cancel: Arc::new(move || {
                             let _ = cancel_stream.shutdown(Shutdown::Both);
                         }),
@@ -762,7 +1154,40 @@ impl PlatformListener {
                     }));
                 }
                 Err(ref err) if err.kind() == io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(25));
+                    let mut pfds = [
+                        libc::pollfd {
+                            fd: self.listener.as_raw_fd(),
+                            events: libc::POLLIN,
+                            revents: 0,
+                        },
+                        libc::pollfd {
+                            fd: self.wake_read_fd,
+                            events: libc::POLLIN,
+                            revents: 0,
+                        },
+                    ];
+                    // SAFETY: pfds points to 2 valid pollfd entries for the duration of poll(2).
+                    let rc =
+                        unsafe { libc::poll(pfds.as_mut_ptr(), pfds.len() as libc::nfds_t, -1) };
+                    if rc < 0 {
+                        let poll_err = io::Error::last_os_error();
+                        if poll_err.kind() == io::ErrorKind::Interrupted {
+                            continue;
+                        }
+                        return Err(poll_err);
+                    }
+                    if (pfds[1].revents & libc::POLLIN) != 0 {
+                        let mut drain = [0u8; 64];
+                        // SAFETY: wake_read_fd is a valid non-blocking pipe descriptor.
+                        unsafe {
+                            while libc::read(
+                                self.wake_read_fd,
+                                drain.as_mut_ptr().cast::<libc::c_void>(),
+                                drain.len(),
+                            ) > 0
+                            {}
+                        }
+                    }
                 }
                 Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Err(err) => return Err(err),
@@ -829,6 +1254,7 @@ mod win_pipe {
     const ERROR_IO_PENDING: u32 = 997;
     const ERROR_PIPE_CONNECTED: u32 = 535;
     const ERROR_BROKEN_PIPE: u32 = 109;
+    const ERROR_PIPE_BUSY: u32 = 231;
     const ERROR_ACCESS_DENIED: u32 = 5;
     const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
     const TOKEN_QUERY: u32 = 0x0008;
@@ -899,7 +1325,14 @@ mod win_pipe {
             b_initial_state: i32,
             lp_name: *const u16,
         ) -> *mut c_void;
+        fn SetEvent(h_event: *mut c_void) -> i32;
         fn WaitForSingleObject(h_handle: *mut c_void, dw_milliseconds: u32) -> u32;
+        fn WaitForMultipleObjects(
+            n_count: u32,
+            lp_handles: *const *mut c_void,
+            b_wait_all: i32,
+            dw_milliseconds: u32,
+        ) -> u32;
         fn GetOverlappedResult(
             h_file: *mut c_void,
             lp_overlapped: *mut Overlapped,
@@ -1078,6 +1511,8 @@ mod win_pipe {
 
     // SAFETY: Win32 manual-reset event handles can be moved across threads.
     unsafe impl Send for OwnedEvent {}
+    // SAFETY: Win32 manual-reset event handles can be waited on and signaled across threads.
+    unsafe impl Sync for OwnedEvent {}
 
     impl OwnedEvent {
         fn new() -> io::Result<Self> {
@@ -1087,6 +1522,13 @@ mod win_pipe {
                 return Err(io::Error::last_os_error());
             }
             Ok(Self(h))
+        }
+
+        fn signal(&self) {
+            // SAFETY: signals a valid manual-reset event handle created by CreateEventW.
+            unsafe {
+                let _ = SetEvent(self.0);
+            }
         }
     }
 
@@ -1226,6 +1668,7 @@ mod win_pipe {
         pipe_name_wide: Vec<u16>,
         sd: OwnedSecurityDescriptor,
         pending_first: std::sync::Mutex<Option<*mut c_void>>,
+        shutdown_event: Arc<OwnedEvent>,
     }
 
     // SAFETY: `pending_first` holds an owned server pipe handle moved to accept loop on one thread.
@@ -1235,12 +1678,21 @@ mod win_pipe {
         pub fn bind(endpoint: &str) -> Result<Self, (i32, String)> {
             let sd = build_owner_only_sd().map_err(|err| (1, err))?;
             let pipe_name_wide = to_wide(endpoint);
+            let shutdown_event = Arc::new(
+                OwnedEvent::new().map_err(|err| (1, format!("CreateEventW failed: {err}")))?,
+            );
             let first = Self::create_instance(&pipe_name_wide, &sd, true)?;
             Ok(Self {
                 pipe_name_wide,
                 sd,
                 pending_first: std::sync::Mutex::new(Some(first)),
+                shutdown_event,
             })
+        }
+
+        pub fn wake_handle(&self) -> Arc<dyn Fn() + Send + Sync> {
+            let event = Arc::clone(&self.shutdown_event);
+            Arc::new(move || event.signal())
         }
 
         fn create_instance(
@@ -1273,7 +1725,7 @@ mod win_pipe {
             if h == invalid_handle() || h.is_null() {
                 // SAFETY: GetLastError reads thread-local Win32 error code.
                 let err = unsafe { GetLastError() };
-                let code = if first && err == ERROR_ACCESS_DENIED {
+                let code = if first && (err == ERROR_ACCESS_DENIED || err == ERROR_PIPE_BUSY) {
                     2
                 } else {
                     1
@@ -1316,6 +1768,7 @@ mod win_pipe {
                 if err == ERROR_PIPE_CONNECTED {
                     connected = true;
                 } else if err == ERROR_IO_PENDING {
+                    let handles = [event.0, self.shutdown_event.0];
                     loop {
                         if shutdown_flag.load(Ordering::Acquire) {
                             // SAFETY: cancel pending ConnectNamedPipe before closing handle.
@@ -1327,8 +1780,15 @@ mod win_pipe {
                             }
                             return Ok(None);
                         }
-                        // SAFETY: poll overlapped event every 25ms so shutdown wakes promptly.
-                        let wait = unsafe { WaitForSingleObject(event.0, 25) };
+                        // SAFETY: wait on either ConnectNamedPipe completion or shutdown_event.
+                        let wait = unsafe {
+                            WaitForMultipleObjects(
+                                handles.len() as u32,
+                                handles.as_ptr(),
+                                0,
+                                INFINITE,
+                            )
+                        };
                         if wait == WAIT_OBJECT_0 {
                             let mut dummy: u32 = 0;
                             // SAFETY: ConnectNamedPipe event signaled.
@@ -1342,10 +1802,14 @@ mod win_pipe {
                                 CloseHandle(handle);
                             }
                             return Err(io::Error::last_os_error());
-                        } else if wait != WAIT_TIMEOUT {
-                            // SAFETY: close handle on unexpected wait failure.
+                        } else if wait == WAIT_OBJECT_0 + 1 {
+                            continue;
+                        } else {
+                            // SAFETY: cancel overlapped op before closing handle on wait failure.
                             unsafe {
                                 CancelIoEx(handle, &mut ov);
+                                let mut dummy: u32 = 0;
+                                GetOverlappedResult(handle, &mut ov, &mut dummy, 1);
                                 CloseHandle(handle);
                             }
                             return Err(io::Error::last_os_error());
@@ -1365,6 +1829,26 @@ mod win_pipe {
                     CloseHandle(handle);
                 }
                 return Ok(None);
+            }
+            // Pre-create the next listening pipe instance before returning so the next client
+            // (e.g. probe followed immediately by connect) never sees a zero-instance ENOENT/EBUSY gap.
+            if !shutdown_flag.load(Ordering::Acquire) {
+                if let Ok(next_handle) =
+                    Self::create_instance(&self.pipe_name_wide, &self.sd, false)
+                {
+                    let mut guard = self
+                        .pending_first
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    if guard.is_none() {
+                        *guard = Some(next_handle);
+                    } else {
+                        // SAFETY: closes redundant handle if another instance was already queued.
+                        unsafe {
+                            CloseHandle(next_handle);
+                        }
+                    }
+                }
             }
             let pipe = Arc::new(OwnedPipeHandle {
                 raw: handle,
@@ -1412,3 +1896,32 @@ mod win_pipe {
 
 #[cfg(windows)]
 pub use win_pipe::PlatformListener;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_ring_buffer_caps_vec_capacity_to_512k_across_non_power_of_two_chunks() {
+        let mut ring = ReplayRingBuffer::default();
+        let mut all = Vec::with_capacity(1024 * 1024);
+        let mut chunk = [0u8; 63];
+        for i in 0u32..(1024 * 1024 / 63 + 1) {
+            for (j, byte) in chunk.iter_mut().enumerate() {
+                *byte = ((i as usize + j) % 251) as u8;
+            }
+            ring.push(&chunk);
+            all.extend_from_slice(&chunk);
+            assert!(
+                ring.buf.capacity() <= REPLAY_RING_BUFFER_BYTES,
+                "capacity {} exceeded {}",
+                ring.buf.capacity(),
+                REPLAY_RING_BUFFER_BYTES
+            );
+        }
+        assert!(ring.truncated);
+        let snap = ring.snapshot();
+        assert_eq!(snap.len(), REPLAY_RING_BUFFER_BYTES);
+        assert_eq!(snap.as_slice(), &all[all.len() - REPLAY_RING_BUFFER_BYTES..]);
+    }
+}

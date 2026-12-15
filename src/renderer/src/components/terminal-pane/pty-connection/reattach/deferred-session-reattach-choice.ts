@@ -10,7 +10,8 @@ import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore
 import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
 
-import { mainStartsLocalPane } from '../spawn/main-starts-pane'
+import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
+import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
 import { attachMainStartedPane } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -211,6 +212,10 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       } else if (mainStartsLocalPane(session)) {
         // An unbound pane main holds (restored, reloaded, main's first tab): main starts it.
         attachMainStartedPane(session)
+      } else if (isPureClientPairedPane(session)) {
+        // Unbound server pane (e.g. dead persisted PTY after server reboot): ask server main to start it;
+        // falls back to startFreshSpawn when the tab is a local placeholder not yet held by the server.
+        void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
       } else {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
         session.startFreshSpawn()

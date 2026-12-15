@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import type { AgentSessionCancelResult } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -14,6 +15,7 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
+import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
@@ -43,6 +45,10 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
 }): Promise<boolean> {
   const { client, enabled, inFlight, onSendError, sessionId, stateRef, hostUpdate } = args
   const current = stateRef.current
+  // While the host has not answered its first marker, prompt Cancel is a no-op with no turn-stop fallback.
+  if (args.prompt && awaitingCurrentRequestsAuthority(current)) {
+    return false
+  }
   const turnId = runningStructuredAgentSessionTurnId(current)
   // Check the capability before fields enter the fingerprint.
   const prompt = args.prompt && args.promptCancelSupported === true ? args.prompt : undefined
@@ -56,7 +62,7 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
     current.fence === null ||
     (!turnId && !unnamed && !prompt)
   ) {
-    onSendError('Stop not sent')
+    onSendError(translate('session.useNativeChatStop.stopNotSent', 'Stop not sent'))
     return false
   }
   const fields = unnamed ? {} : { ...(turnId ? { turnId } : {}), ...(prompt ? { prompt } : {}) }
@@ -99,7 +105,12 @@ async function sendStop(input: {
     return true
   }
   if (result.status === 'unknown') {
-    input.onSendError('Stop unconfirmed — check chat before retrying')
+    input.onSendError(
+      translate(
+        'session.useNativeChatStop.stopUnconfirmed',
+        'Stop unconfirmed — check chat before retrying'
+      )
+    )
   } else if (result.status === 'refused') {
     input.onSendError(result.message)
   } else if (result.status === 'failed') {

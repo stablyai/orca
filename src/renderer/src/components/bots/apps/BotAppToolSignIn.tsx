@@ -3,9 +3,12 @@ import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
+import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
-import { updateLine } from '../bot-tool-sign-in-action'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { botToolSignInBrowserChoices, updateLine } from '../bot-tool-sign-in-action'
 import {
   openBotToolSignInPage,
   removeBotTool,
@@ -118,7 +121,7 @@ export function ToolSignIn({
   title: string
   onPaste: (paste: boolean) => void
   /** Orca's own sign-in: a fresh one, since its page can't be opened twice. */
-  onOpenAgain?: () => void
+  onOpenAgain?: (destination?: ConnectorBrowser) => void
   onEnded: (outcome: string | undefined) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -127,12 +130,26 @@ export function ToolSignIn({
   // A sign-in the bot's host runs for this device: its page is open here; its address comes back by paste.
   const host = useBotToolHostSignIn(bot, phase.name)
   const hosted = active ? host : null
+  const hostedUrl = hosted?.paste ? hosted.url : null
+  const regularUrl = hosted?.regularBrowser ? hosted.url : null
+  const routedUrl = hosted && !hosted.regularBrowser ? hosted.url : null
+  const openedPage = hosted?.openedPage ?? null
   // The watch ends with the host's last word on the sign-in.
   React.useEffect(() => {
     if (!active && outcome !== undefined) {
       onEnded(outcome)
     }
   }, [active, outcome, onEnded])
+  // Once the page opens inside Orca's browser, step aside so this modal doesn't cover it.
+  React.useEffect(() => {
+    if (!routedUrl) {
+      return
+    }
+    onClose()
+    if (openedPage) {
+      requestAnimationFrame(() => focusOpenedBrowserLink(openedPage))
+    }
+  }, [routedUrl, openedPage, onClose])
   if (phase.paste) {
     return (
       <>
@@ -156,9 +173,49 @@ export function ToolSignIn({
       </>
     )
   }
-  const hostedUrl = hosted?.paste ? hosted.url : null
-  const regularUrl = hosted?.regularBrowser ? hosted.url : null
-  const routedUrl = hosted && !hosted.regularBrowser ? hosted.url : null
+  const choices = botToolSignInBrowserChoices(bot.hostId, {
+    owned: phase.owned,
+    agent: bot.agent
+  })
+  const hasPage = Boolean(regularUrl || routedUrl || phase.url)
+  const openAgainAction = choices ? (
+    phase.owned ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={title}
+        label={t('bots.apps.openPageAgain', 'Open page again')}
+        choices={choices}
+        size="sm"
+        className="w-auto"
+        disabled={!hasPage || hosted?.state === 'finishing'}
+        onChoose={(destination) => {
+          if (destination === 'regular' && regularUrl) {
+            openBotToolSignInPage(regularUrl)
+            return
+          }
+          onOpenAgain?.(destination)
+        }}
+      />
+    ) : phase.url ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={title}
+        label={t('bots.apps.openPageAgain', 'Open page again')}
+        choices={choices}
+        url={phase.url}
+        size="sm"
+        className="w-auto"
+        onOpened={(destination, page) => {
+          if (destination !== 'regular') {
+            onClose()
+            if (page) {
+              requestAnimationFrame(() => focusOpenedBrowserLink(page))
+            }
+          }
+        }}
+      />
+    ) : undefined
+  ) : undefined
   return (
     <>
       <BotAppStepHeader onClose={onClose} />
@@ -172,16 +229,20 @@ export function ToolSignIn({
               })
         }
         onClose={onClose}
+        openAgainAction={openAgainAction}
         onOpenAgain={
-          regularUrl
-            ? () => openBotToolSignInPage(regularUrl)
-            : routedUrl
-              ? () => openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
-              : (onOpenAgain ??
-                (phase.url
-                  ? () =>
-                      openBotHostPageOrSay(bot.hostId, phase.url ?? '', { bot, local: 'system' })
-                  : undefined))
+          openAgainAction
+            ? undefined
+            : regularUrl
+              ? () => openBotToolSignInPage(regularUrl)
+              : routedUrl
+                ? () => openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
+                : onOpenAgain
+                  ? () => onOpenAgain()
+                  : phase.url
+                    ? () =>
+                        openBotHostPageOrSay(bot.hostId, phase.url ?? '', { bot, local: 'system' })
+                    : undefined
         }
         footer={
           hostedUrl ? (

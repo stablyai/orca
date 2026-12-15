@@ -6,6 +6,16 @@ export type MetricEvent =
   // double2 = ms from the upgrade to activation (the desktop gives up a connect after 15 s).
   | 'control_active'
   | 'control_close'
+  // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  | 'control_handshake_end'
+  // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
+  | 'control_handshake_error'
+  // A phone refused 4404/4409 for want of a seat: label 'no_control' | 'auth_expired' |
+  // 'user_mismatch', so a connected-but-unseated desktop shows apart from an offline one.
+  | 'phone_unseated'
+  // The seat's socket refused a conn-open (closing): label = error name.
+  | 'conn_open_send_failed'
   | 'phone_open'
   | 'phone_close'
   | 'alarm_lag_ms'
@@ -33,10 +43,18 @@ export type MetricEvent =
   // Control upgrade answered 503 because no relay JWKS could be obtained: label 'keys_unavailable'.
   | 'control_upgrade'
   // Control closed 4401 for expired authorization: value = seconds since its last extending
-  // refresh, label 'refreshed'; -1 and label 'never' when this socket never extended its token.
+  // refresh, label 'refreshed'; -1 and label 'never' when this socket never extended its token;
+  // label 'keys_unavailable' when it was held for a keys outage (auth_expired_held) and the hold ran out.
   // double2 = seconds since the host's last inbound frame or keepalive, double3 = seconds since the
   // control became active (-1 if unknown); reason 'keepalive' | 'legacy'.
   | 'auth_expired_close'
+  // Keys-outage hold of a control past exp + grace (its latest refresh could not be judged: no
+  // relay keys). Label 'held' once per grant (at most once per token): value = seconds since that
+  // refresh, double2 = seconds past exp. Label 'rescued' (a verified refresh extended the token) or
+  // 'ended' (verified, not extended: it then expires as usual) once when a held control's hold
+  // ends that way: value = seconds past the held exp. A hold that runs out is auth_expired_close
+  // 'keys_unavailable'. Reason 'keepalive' | 'legacy'.
+  | 'auth_expired_held'
   // Control closed for silence (deadControlMetric, host-relay-control.ts).
   | 'silence_close'
   // A host's control came back after its last control closed: value = seconds from when that
@@ -56,6 +74,9 @@ export type MetricEvent =
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate).
   | 'director'
+  // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
+  // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
+  | 'front_door_director'
 
 // blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified

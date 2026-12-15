@@ -1,13 +1,13 @@
 // Main-branch Settings › Sharing view when team sharing is off: Share bot… or the live copy link.
 import { Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotShareOfflineRow, BotShareUpdatedLine } from '../sharing/BotShareDialog'
 import type { LinkRead } from '../sharing/use-bot-share-link'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { appStoreActions } from '@/store/actions'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export function BotCopyLinkOnlySharingView({
   bot,
@@ -21,8 +21,8 @@ export function BotCopyLinkOnlySharingView({
   onShare: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const manageLinks = (
     <SettingsInsetGroup>
       <SettingsInsetRow
@@ -54,7 +54,7 @@ export function BotCopyLinkOnlySharingView({
             }
             detail={t('bots.share.description', 'Anyone with the link can make a copy.')}
             wrapDetail
-            wrapEnd
+            wrapEnd="button"
             end={shareButton(t('bots.share.shareBot', 'Share bot…'))}
           />
         </SettingsInsetGroup>
@@ -73,10 +73,6 @@ export function BotCopyLinkOnlySharingView({
         {read.kind === 'read' ? manageLinks : null}
       </>
     )
-  }
-  const copy = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(link.url)
-    toast.success(t('bots.share.linkCopied', 'Link copied'))
   }
   return (
     <>
@@ -99,7 +95,11 @@ export function BotCopyLinkOnlySharingView({
             </span>
           </span>
           <div className="flex basis-full gap-1.5 pt-1.5 pl-6.5">
-            <Button variant="outline" size="sm" onClick={() => void copy()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
+            >
               <Copy />
               {t('bots.share.copyLink', 'Copy link')}
             </Button>

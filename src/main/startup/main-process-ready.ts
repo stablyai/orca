@@ -2,13 +2,8 @@ import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
-import { initializeReadyFoundation } from './main-process-ready-foundation'
-import { initializeReadyRuntimeServices } from './main-process-ready-runtime'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
-import {
-  initializeMainProcessRuntimeLaunch,
-  type MainProcessRuntimeLaunchOptions
-} from './runtime-startup/main-process-runtime-launch'
+import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 
 export async function initializeMainProcessReady(
   launchOptions: MainProcessRuntimeLaunchOptions
@@ -27,8 +22,39 @@ export async function initializeMainProcessReady(
       await initializeBackendOwnedMainProcessReady(options)
       return
     }
+    const [
+      { initializeReadyFoundation },
+      { initializeReadyRuntimeServices },
+      { initializeMainProcessRuntimeLaunch }
+    ] = await Promise.all([
+      import('./main-process-ready-foundation'),
+      import('./main-process-ready-runtime'),
+      import('./runtime-startup/main-process-runtime-launch')
+    ])
     await initializeReadyFoundation()
     await state.wslMoveStartupRewriteReady
+    // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
+    // Note: ORCA_DESKTOP_CORE_OWNER=backend returns above; mirror this hook there if backend mode becomes default before B.
+    if (process.platform === 'win32' && !state.isServeMode) {
+      try {
+        const { app } = await import('electron')
+        const { isWindowsBridgeOneHopEnabled, readPreBridgeUpdateOrigin } =
+          await import('../updater/windows-bridge-onehop/config')
+        const originVersion =
+          app.isPackaged && isWindowsBridgeOneHopEnabled()
+            ? await readPreBridgeUpdateOrigin(process.resourcesPath)
+            : null
+        if (originVersion) {
+          const { runWindowsBridgeOneHopStartup } =
+            await import('../updater/windows-bridge-onehop/startup')
+          if ((await runWindowsBridgeOneHopStartup(originVersion)) === 'installing') {
+            return
+          }
+        }
+      } catch (error) {
+        console.warn('[updater] Windows bridge one-hop startup failed open:', error)
+      }
+    }
     await initializeReadyRuntimeServices()
     // Window creation can proceed while translations and the native menu initialize.
     const i18nAndMenuReady = initializeMainProcessI18nAndMenu()

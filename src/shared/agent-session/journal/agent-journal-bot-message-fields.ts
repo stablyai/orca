@@ -10,6 +10,8 @@ export type AgentJournalConnectorDelivery = {
   conversation: { source: string; externalId: string }
   deliveryId: string
   carried?: string[]
+  /** The human Slack requests among this delivery and its carried deliveries. */
+  directedSlack?: { deliveryId: string; messageRef?: string }[]
 }
 
 /** A returned queued message a connector message carries, as Retry addresses it. */
@@ -25,6 +27,7 @@ export type AgentJournalConnectorClaim = {
   origin: AgentJournalConnectorDelivery[]
   /** Connector thread whose report turn this continuation picks up when no outbox row is owed. */
   reportConversation?: { source: string; externalId: string }
+  reportAnswerDeliveryId?: string
 }
 
 /** What Orca writes on a message it delivers to a bot. */

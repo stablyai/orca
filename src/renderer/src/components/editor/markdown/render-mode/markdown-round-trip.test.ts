@@ -117,6 +117,56 @@ describe('rich markdown round trip', () => {
     expect(markdown).toContain('Edited body')
   })
 
+  it('keeps a cleared first list item as an empty item after reopening', () => {
+    expect(roundTripMarkdown(markdownAfterTextReplace('- a\n- b\n', 'a', ''))).toBe('- \n- b')
+  })
+
+  it.each([
+    ['- \n- b', '- \n- b'],
+    ['* \n* b\n', '- \n- b'],
+    ['> - \n> - b\n', '> - \n> - b'],
+    ['- \n  - nested\n- b', '- \n  - nested\n- b'],
+    ['- \n  > q', '- \n  > q'],
+    ['- \n  text', '- text']
+  ])('keeps the list whose first line is blank in %j across two saves', (source, expected) => {
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it('keeps the parent bullet a paragraph when Enter then Tab leaves an empty nested bullet', () => {
+    const editor = createTestEditor('- one\n- two\n')
+    try {
+      editor.commands.setTextSelection('- one'.length + 1)
+      expect(editor.state.selection.$from.parentOffset).toBe('one'.length)
+      expect(editor.commands.splitListItem('listItem')).toBe(true)
+      expect(editor.commands.sinkListItem('listItem')).toBe(true)
+      const reopened = createTestEditor(editor.getMarkdown())
+      try {
+        expect(reopened.getJSON()).toEqual(editor.getJSON())
+      } finally {
+        reopened.destroy()
+      }
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each(['- a\n\n  ---\n- b', '- a\n\n  b\n\n  - \n- c'])(
+    'does not turn list item text above a dash line into a heading in %j',
+    (source) => {
+      const editor = createTestEditor(source)
+      const reopened = createTestEditor(editor.getMarkdown())
+      try {
+        expect(JSON.stringify(editor.getJSON())).not.toContain('heading')
+        expect(reopened.getJSON()).toEqual(editor.getJSON())
+      } finally {
+        reopened.destroy()
+        editor.destroy()
+      }
+    }
+  )
+
   it('preserves a standalone image as its own block', () => {
     expect(roundTripMarkdown('Intro\n\n![shot](shot.png)\n\nOutro\n')).toBe(
       'Intro\n\n![shot](shot.png)\n\nOutro'
@@ -174,6 +224,12 @@ describe('rich markdown round trip', () => {
     expect(encoded).toContain(codec.transport.create('inline-html', '<div>'))
     expect(encoded.endsWith('\n\nSee `foo`.\n')).toBe(true)
     expect(getMarkdownRichModeUnsupportedReason(htmlMarkdown)).toBeNull()
+  })
+
+  it('keeps HTML inside a multi-backtick code span from disabling rich mode', () => {
+    const markdown = `${'word '.repeat(11_000)}\n\nUse \`\` \`<div>\` \`\` to show a tag.\n`
+    expect(markdown.length).toBeGreaterThan(50_000)
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
   })
 
   it('ends an inline code span search at a fence line', () => {

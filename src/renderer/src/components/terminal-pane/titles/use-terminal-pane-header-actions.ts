@@ -9,10 +9,19 @@ export function useTerminalPaneHeaderActions({
   paneCwdRef,
   cwd,
   worktreeId,
-  tabId
+  tabId,
+  expandedPaneIdRef,
+  toggleExpandPane
 }: Pick<
   TerminalPaneContextController,
-  'managerRef' | 'paneTransportsRef' | 'paneCwdRef' | 'cwd' | 'worktreeId' | 'tabId'
+  | 'managerRef'
+  | 'paneTransportsRef'
+  | 'paneCwdRef'
+  | 'cwd'
+  | 'worktreeId'
+  | 'tabId'
+  | 'expandedPaneIdRef'
+  | 'toggleExpandPane'
 >) {
   const activatePaneTitleInteraction = useCallback(
     (paneId: number): void => {
@@ -25,6 +34,11 @@ export function useTerminalPaneHeaderActions({
       const manager = managerRef.current
       if (!manager) {
         return
+      }
+      // Splitting exits the expanded view so the new pane is visible, like the keyboard split.
+      const expandedPaneId = expandedPaneIdRef.current
+      if (expandedPaneId !== null) {
+        toggleExpandPane(expandedPaneId)
       }
       splitTerminalPaneWithInheritedCwd({
         worktreeId,
@@ -39,7 +53,16 @@ export function useTerminalPaneHeaderActions({
         source: 'context_menu'
       })
     },
-    [cwd, managerRef, paneCwdRef, paneTransportsRef, tabId, worktreeId]
+    [
+      cwd,
+      expandedPaneIdRef,
+      managerRef,
+      paneCwdRef,
+      paneTransportsRef,
+      tabId,
+      toggleExpandPane,
+      worktreeId
+    ]
   )
   const beginPaneDragFromHeader = useCallback(
     (paneId: number, handle: HTMLElement, event: PointerEvent) => {

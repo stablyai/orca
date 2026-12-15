@@ -1,4 +1,5 @@
 import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
+import { isKnownExtensionlessFilename } from './extensionless-filenames'
 
 export type ParsedFileLinkLocation = {
   pathText: string
@@ -43,6 +44,17 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   }
   // Why: pylint prints 0-based columns (`mod.py:1:0`); a 0 position must not hide the path.
   return { pathText, ...parseLineColumn(match[2], match[3]) }
+}
+
+const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+
+/** Same-folder file:line text can look like a URL scheme. */
+export function isBareFileLinkLocation(value: string): boolean {
+  if (BARE_FILE_LOCATION_PATTERN.test(value)) {
+    return true
+  }
+  const location = parseFileLinkLocation(value)
+  return location?.line != null && isKnownExtensionlessFilename(location.pathText)
 }
 
 /** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */

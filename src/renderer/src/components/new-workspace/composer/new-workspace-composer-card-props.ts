@@ -48,6 +48,7 @@ export type NewWorkspaceComposerCardProps = {
   nameInputRef?: React.RefObject<HTMLInputElement | null>
   quickAgent: TuiAgent | null
   agentSurfaceRows?: AgentComboboxSurfaceRows
+  disabledTuiAgents?: readonly TuiAgent[]
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
   onQuickAgentChange: (
@@ -82,6 +83,8 @@ export type NewWorkspaceComposerCardProps = {
   projectPlaceholder?: string
   emptyProjectMessage?: string
   showAddProjectButton?: boolean
+  /** Locks the project picker to the current project window's claimed project. */
+  projectLocked?: boolean
   name: string
   onNameValueChange: (value: string) => void
   branchNameOverride: string | undefined

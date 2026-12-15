@@ -3,8 +3,12 @@ import { Alert } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesRepo as quickCommandMatchesRepo } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+import { terminalQuickCommandMatchesWorkspaceProject } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
 import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
@@ -24,6 +28,7 @@ type Props = {
   client: RpcClient | null
   repoId: string | null
   repoName: string | null
+  executionHostId: string | null
   agentPromptMaxLength: number | null
   onLaunch: (command: TerminalQuickCommand) => boolean
 }
@@ -36,14 +41,17 @@ export function QuickCommandsSheet({
   client,
   repoId,
   repoName,
+  executionHostId,
   agentPromptMaxLength,
   onLaunch
 }: Props) {
   const t = useMobileTranslation()
-  const { commands, loading, ready, error, persist } = useQuickCommands({
+  const { commands, projectSetups, loading, ready, error, persist } = useQuickCommands({
     client,
-    enabled: visible
+    enabled: visible,
+    readProjectSetups: repoId !== null
   })
+  const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
   const [view, setView] = useState<SheetView>('list')
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<QuickCommandDraft | null>(null)
@@ -74,13 +82,20 @@ export function QuickCommandsSheet({
   }, [visible, client, repoId])
 
   const scoped = useMemo(() => {
-    const matching = commands.filter((command) => quickCommandMatchesRepo(command, repoId))
+    const matching = commands.filter((command) =>
+      terminalQuickCommandMatchesWorkspaceProject(command, {
+        commandHostId: LOCAL_EXECUTION_HOST_ID,
+        projectHostSetups: projectSetups,
+        targetHostId,
+        targetRepoId: repoId
+      })
+    )
     return {
       count: matching.length,
       repo: matching.filter((command) => command.scope?.type === 'repo'),
       global: matching.filter((command) => command.scope?.type !== 'repo')
     }
-  }, [commands, repoId])
+  }, [commands, projectSetups, targetHostId, repoId])
   // Desktop's ranked search, run per section like its tab-bar menu.
   const repoCommands = useMemo(
     () => searchTerminalQuickCommands(scoped.repo, query),

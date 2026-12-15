@@ -1,5 +1,4 @@
 import { platform } from 'node:os'
-import path from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type {
   TerminalColorOverrides,
@@ -19,7 +18,7 @@ import {
 import { DEFAULT_TERMINAL_THEME_DARK } from '../../shared/terminal-themes/terminal-theme-selection'
 import { TERMINAL_THEME_CATALOG } from '../../shared/terminal-themes/terminal-theme-catalog'
 import { mapGhosttyToOrca } from './mapper'
-import { resolveGhosttyThemeColors } from './theme-resolution'
+import { pathFor, resolveGhosttyThemeColors } from './theme-resolution'
 
 export type GhosttyThemePair = { light: string; dark: string }
 
@@ -107,6 +106,14 @@ function hasSamePalette(terminal: TerminalColorOverrides, builtIn: unknown): boo
   )
 }
 
+// A backslash is a file-name character in a POSIX path.
+export function ghosttyThemeFileName(
+  themeName: string,
+  plat: NodeJS.Platform = platform()
+): string {
+  return pathFor(plat).basename(themeName)
+}
+
 type ResolvedTheme = {
   selection: string
   name: string
@@ -134,7 +141,7 @@ async function resolveTheme(
   if (builtIn && hasSamePalette(terminal, TERMINAL_THEME_CATALOG[builtIn])) {
     return { selection: builtIn, name: builtIn, dividerColor }
   }
-  const fileName = normalizeTerminalThemeName(path.basename(themeName.replaceAll('\\', '/')))
+  const fileName = normalizeTerminalThemeName(ghosttyThemeFileName(themeName))
   // Ghostty's palette differs from Orca's same-named built-in, so the label tells the two apart.
   let name = builtIn ? `${fileName} (Ghostty)` : fileName
   let id = `ghostty:${normalizeTerminalThemeId(name)}`

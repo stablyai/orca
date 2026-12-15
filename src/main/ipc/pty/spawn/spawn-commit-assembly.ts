@@ -1,13 +1,13 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnSizeSeed } from './spawn-options-assembly'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { Store, PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -82,6 +82,8 @@ export type PtySpawnCommitState = {
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null
   agentTeamsLeaderHandle?: string | null
+  antigravityLaunchAccountId?: string
+  antigravityLaunchSelectionRevision?: number
 }
 
 /** Process facts for the common commit; hidden delivery remains transport-owned. */
@@ -128,7 +130,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     markNativeWindowsConptyPty(result.id)
   }
   // Seed before the first disk await so live output appends to the restored history.
-  seedHeadlessTerminalFromSpawnResult(runtime, result, input.seedPaneKey)
+  seedHeadlessTerminalFromSpawnResult(runtime, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(result)
   if (input.adoptedAgentSession) {
@@ -147,7 +149,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && result.incarnationId) {
+    if (result.incarnationId) {
       runtime?.noteTerminalSpawnCommit?.(
         { ...result, spawnRequestedAt: state.spawnRequestedAt },
         input.expectedSourceBinding
@@ -214,6 +216,17 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       state.pendingRegistrationClaim
     )
     state.pendingRegistrationPtyId = null
+  }
+  if (
+    result.isReattach !== true &&
+    state.antigravityLaunchAccountId &&
+    AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
+  ) {
+    runtime?.noteAntigravityTerminalLaunched?.(
+      result.id,
+      state.antigravityLaunchAccountId,
+      state.args.resumeProviderSession?.id ?? null
+    )
   }
   return publishCommittedPtySpawn(input)
 }

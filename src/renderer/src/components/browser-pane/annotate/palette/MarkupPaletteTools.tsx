@@ -86,7 +86,8 @@ export function MarkupPaletteTools({
   canClear = canUndo || canRedo,
   density = 'full',
   popupSide = 'top',
-  tooltipOffset = PALETTE_TOOLTIP_OFFSET_PX
+  tooltipOffset = PALETTE_TOOLTIP_OFFSET_PX,
+  ownerPageId
 }: MarkupToolbarProps & {
   density?: MarkupPaletteDensity
   /** False on an empty canvas: there is nothing to clear, even with redo history. */
@@ -143,7 +144,12 @@ export function MarkupPaletteTools({
               {moreLabel}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="start" side={side} sideOffset={menuOffset}>
+          <DropdownMenuContent
+            align="start"
+            side={side}
+            sideOffset={menuOffset}
+            data-browser-annotate-page={ownerPageId}
+          >
             {menuItems.map((item) => (
               <DropdownMenuItem key={item.kind} onSelect={() => onToolChange(item.kind)}>
                 <item.icon className="size-3.5" />
@@ -185,7 +191,13 @@ export function MarkupPaletteTools({
             {styleLabel}
           </TooltipContent>
         </Tooltip>
-        <PopoverContent side={side} sideOffset={menuOffset} align="start" className="w-auto">
+        <PopoverContent
+          side={side}
+          sideOffset={menuOffset}
+          align="start"
+          className="w-auto"
+          data-browser-annotate-page={ownerPageId}
+        >
           <div className="flex flex-wrap gap-1">
             {MARKUP_COLORS.map((swatch) => (
               <button
@@ -240,7 +252,13 @@ export function MarkupPaletteTools({
               {fontSizeLabel}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent side={side} sideOffset={menuOffset} align="start" className="w-auto">
+          <PopoverContent
+            side={side}
+            sideOffset={menuOffset}
+            align="start"
+            className="w-auto"
+            data-browser-annotate-page={ownerPageId}
+          >
             <div className="flex items-center gap-1">
               {MARKUP_FONT_SIZES.map((size) => (
                 <button
