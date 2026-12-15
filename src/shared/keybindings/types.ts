@@ -109,6 +109,7 @@ export type KeybindingActionId =
   | 'editor.goToSymbolInWorkspace'
   | 'editor.addReviewNote'
   | 'sourceControl.sendReviewNotes'
+  | 'fileExplorer.open'
   | 'fileExplorer.undo'
   | 'fileExplorer.redo'
   | 'fileExplorer.copyPath'

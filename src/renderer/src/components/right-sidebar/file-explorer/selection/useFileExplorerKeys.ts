@@ -234,7 +234,12 @@ export function useFileExplorerKeys(opts: {
       const node =
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
-      if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
+      if (
+        !inToolbar &&
+        node &&
+        ((e.key === ' ' && !e.shiftKey) ||
+          keybindingMatchesAction('fileExplorer.open', e, platform, keybindings))
+      ) {
         e.preventDefault()
         activateNodeRef.current(node)
         return
