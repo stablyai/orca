@@ -38,7 +38,7 @@ export function registerSettingsHandlers(
     }
   })
 
-  store.onSettingsChanged((updates, settings, originWebContentsId) => {
+  store.onSettingsChanged((updates, settings, originWebContentsId, automaticAccountSelection) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
@@ -51,7 +51,7 @@ export function registerSettingsHandlers(
       const isOrigin =
         originWebContentsId !== undefined && window.webContents.id === originWebContentsId
       if (!window.isDestroyed() && !isOrigin) {
-        window.webContents.send('settings:changed', rendererUpdates)
+        window.webContents.send('settings:changed', rendererUpdates, automaticAccountSelection)
       }
     }
   })

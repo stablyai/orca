@@ -201,7 +201,7 @@ export class CodexAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
-    this.saveSettings(patch)
+    this.saveSettings(patch, beforeCommit !== undefined)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
       this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
@@ -224,8 +224,11 @@ export class CodexAccountSelection {
   }
 
   // Notify every window of changes made by the CLI, paired clients, or other windows.
-  saveSettings(patch: Partial<GlobalSettings>): void {
-    this.dependencies.store.updateSettings(patch, { notifyListeners: true })
+  saveSettings(patch: Partial<GlobalSettings>, automaticAccountSelection = false): void {
+    this.dependencies.store.updateSettings(patch, {
+      notifyListeners: true,
+      automaticAccountSelection
+    })
   }
 
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).

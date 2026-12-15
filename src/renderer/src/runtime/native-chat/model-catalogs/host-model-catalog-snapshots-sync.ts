@@ -170,7 +170,12 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     }
     if (accountSettingsChanged(state, previous)) {
       forgetHostModelCatalogSnapshots(LOCAL)
-      void preloadLocal(true)
+      if (
+        state.catalogSelection === previous.catalogSelection ||
+        !state.catalogSelection?.skipPreload
+      ) {
+        void preloadLocal(true)
+      }
     }
   })
   return () => {

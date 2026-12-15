@@ -78,3 +78,34 @@ export function isHostModelListingWaitInFlight(
 ): boolean {
   return listingWaits(owner).has(key)
 }
+
+type CatalogDemand = {
+  manual: number
+  auth: string
+  boundId?: string | null
+}
+
+// The desktop selection controller lives across mounts. On mobile the transport owns the chats.
+const demands = new WeakMap<object, Map<string, CatalogDemand>>()
+
+export function takeHostModelCatalogDemand(
+  owner: object,
+  key: string,
+  next: CatalogDemand,
+  restingActivation: boolean
+): boolean {
+  let sessions = demands.get(owner)
+  if (!sessions) {
+    sessions = new Map()
+    demands.set(owner, sessions)
+  }
+  const previous = sessions.get(key)
+  sessions.set(key, next)
+  if (!previous) {
+    return !restingActivation
+  }
+  return (
+    previous.manual !== next.manual ||
+    (previous.boundId === next.boundId && previous.auth !== next.auth)
+  )
+}

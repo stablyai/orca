@@ -40,9 +40,14 @@ export const settingsApi = {
   previewWarpThemeImport: (source: WarpThemeImportSource): Promise<WarpThemeImportPreview> =>
     ipcRenderer.invoke('settings:previewWarpThemeImport', source),
 
-  onChanged: (callback: (updates: Record<string, unknown>) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, updates: Record<string, unknown>): void =>
-      callback(updates)
+  onChanged: (
+    callback: (updates: Record<string, unknown>, automaticAccountSelection?: boolean) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      updates: Record<string, unknown>,
+      automaticAccountSelection?: boolean
+    ): void => callback(updates, automaticAccountSelection)
     ipcRenderer.on('settings:changed', listener)
     return () => ipcRenderer.removeListener('settings:changed', listener)
   }

@@ -1,3 +1,4 @@
+import { nextCatalogSelection } from '../../../../shared/settings/managed-catalog-selection'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
@@ -129,7 +130,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   // Why: View > Appearance toggles settings in main and broadcasts; merge into the store for an immediate re-render.
   unsubs.push(
-    window.api.settings.onChanged((updates) => {
+    window.api.settings.onChanged((updates, automaticAccountSelection) => {
       const store = useAppStore.getState()
       if (!store.settings) {
         return
@@ -139,6 +140,12 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
         ? activeOwnerUpdates
         : updates
       useAppStore.setState({
+        catalogSelection: nextCatalogSelection(
+          store.settings,
+          settingsUpdates,
+          store.catalogSelection,
+          automaticAccountSelection
+        ),
         settings: {
           ...store.settings,
           ...settingsUpdates,
