@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
@@ -7,6 +7,11 @@ import {
   type NativeChatStagedUploadState
 } from '../drafts/native-chat-staged-uploads'
 import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
+
+export const NativeChatComposerHostOfflineContext = createContext<{
+  hostOffline: boolean
+  scope?: string
+} | null>(null)
 
 /** The card's single open target; its label starts the card's accessible name and its tooltip says where it goes. */
 export type NativeChatFileCardAction = {
@@ -38,7 +43,11 @@ export function NativeChatFileCard({
   action: NativeChatFileCardAction | null
 }): React.JSX.Element {
   const row = variant === 'row'
-  const uploadFailed = uploadState?.status === 'failed'
+  const uploadCtx = useContext(NativeChatComposerHostOfflineContext)
+  const uploadFailed =
+    uploadState?.status === 'failed' &&
+    uploadState.retryable !== false &&
+    !(uploadState.unreachable && uploadCtx?.hostOffline)
   const uploadActive = uploadState?.status === 'uploading'
   const content = (
     <>
@@ -69,9 +78,7 @@ export function NativeChatFileCard({
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>
-          <span className={cn('truncate text-xs', uploadFailed && 'text-destructive/80')}>
-            {meta}
-          </span>
+          <span className="truncate text-xs">{meta}</span>
         </span>
       )}
     </>
@@ -88,11 +95,7 @@ export function NativeChatFileCard({
   )
   if (!action) {
     const uploadProgress = uploadProgressPercent(uploadState)
-    const title = uploadFailed
-      ? uploadState.reason
-      : uploadProgress !== undefined
-        ? `${name} (${uploadProgress}%)`
-        : path
+    const title = uploadProgress !== undefined ? `${name} (${uploadProgress}%)` : name
     return (
       <div className={className} aria-disabled title={title}>
         {content}
