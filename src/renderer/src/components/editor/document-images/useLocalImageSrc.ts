@@ -9,6 +9,7 @@ import {
   inFlightBlobUrlLoads,
   isImmutableLocalImageCacheKey,
   isPendingLocalImageRevocation,
+  touchLocalImageCache,
   unpinLocalImageCache,
   subscribeToLocalImageCacheInvalidation as onImageCacheInvalidated,
   subscribeToLocalImageCacheKey
@@ -82,6 +83,7 @@ export function useLocalImageSrcResult(
     if (!cacheKey) {
       return
     }
+    touchLocalImageCache(cacheKey)
     pinLocalImageCache(cacheKey)
     return () => unpinLocalImageCache(cacheKey)
   }, [cacheKey])
@@ -285,6 +287,7 @@ export function acquireLocalImageSrcLease(
   if (!key) {
     return undefined
   }
+  touchLocalImageCache(key)
   pinLocalImageCache(key)
   return () => unpinLocalImageCache(key)
 }

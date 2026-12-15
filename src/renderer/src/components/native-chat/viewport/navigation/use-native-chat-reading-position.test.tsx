@@ -18,14 +18,11 @@ import {
   useNativeChatNavigationRequest
 } from './use-native-chat-transcript-navigation'
 
-vi.mock('@/store', () => ({
-  useAppStore: Object.assign(
-    (selector: (state: { focusGroup: () => void }) => unknown) =>
-      selector({ focusGroup: () => {} }),
-    {
-      getState: () => ({ unifiedTabsByWorktree: { fixture: [{ id: 'tab-a' }, { id: 'tab-b' }] } })
-    }
-  )
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    focusGroup: () => {},
+    unifiedTabsByWorktree: { fixture: [{ id: 'tab-a' }, { id: 'tab-b' }] }
+  }))
 }))
 
 type FixtureTranscriptProps = { chat: Chat; visible: boolean }
