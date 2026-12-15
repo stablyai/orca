@@ -2,6 +2,9 @@
 
 const MARKDOWN_DESTINATION_HOSTILE = new Set(['(', ')', '[', ']', '<', '>', '"', "'", '`', '\\'])
 
+/** An RFC 3986 IPv6 literal keeps its brackets; they are the host delimiter, not markdown syntax. */
+const IPV6_LITERAL_PATTERN = /^(https?:\/\/)\[[0-9a-fA-F:]+\](?=(\/|:|\?|#|$))/
+
 function isMarkdownDestinationHostile(char: string): boolean {
   if (MARKDOWN_DESTINATION_HOSTILE.has(char)) {
     return true
@@ -19,6 +22,19 @@ function percentEncodeUtf8Char(char: string): string {
 
 /** Percent-encode markdown-hostile destination chars without double-encoding `%HH`. */
 function encodeMarkdownDestination(url: string): string | null {
+  const ipv6Match = IPV6_LITERAL_PATTERN.exec(url)
+  if (ipv6Match) {
+    // Encode scheme+host as-is (brackets stay), then only the path/query tail defensively.
+    const head = ipv6Match[0]
+    const tail = url.slice(head.length)
+    const encodedTail = encodeMarkdownDestinationTail(tail)
+    return encodedTail === null ? null : head + encodedTail
+  }
+  const encoded = encodeMarkdownDestinationTail(url)
+  return encoded === null ? null : encoded
+}
+
+function encodeMarkdownDestinationTail(url: string): string | null {
   let encoded = ''
   for (let i = 0; i < url.length;) {
     const char = url[i] ?? ''
