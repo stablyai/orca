@@ -71,3 +71,19 @@ export function validFallbacks(
     )
   )
 }
+
+/** A bot switch can move an inherited primary onto a saved backup, which then adds nothing: drop it
+ *  so the rest of the chain stays valid and usable. */
+export function withoutBackupsOn(target: AutomationBotTarget, agent: string): AutomationBotTarget {
+  const backups = [target.fallbackSetup, target.secondFallbackSetup].filter((s) => !!s)
+  const [fallbackSetup, secondFallbackSetup] = backups.filter((s) => s.agent !== agent)
+  if (target.agentSetup || backups.every((s) => s.agent !== agent)) {
+    return target
+  }
+  const { fallbackSetup: _first, secondFallbackSetup: _second, ...rest } = target
+  return {
+    ...rest,
+    ...(fallbackSetup ? { fallbackSetup } : {}),
+    ...(secondFallbackSetup ? { secondFallbackSetup } : {})
+  }
+}

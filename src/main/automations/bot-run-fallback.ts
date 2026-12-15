@@ -3,6 +3,7 @@ import {
   BotAgentSetupSchema,
   botOnSetup,
   botAutomationSetup,
+  withoutBackupsOn,
   type BotAgentSetup
 } from '../../shared/bots/bot-agent-setup'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -13,7 +14,7 @@ function decide(
   automation: Request['automation'],
   primary: BotAgentSetup
 ) {
-  const target = automation.bot
+  const target = automation.bot && withoutBackupsOn(automation.bot, primary.agent)
   if (!target?.fallbackSetup || target.runsIn !== 'new' || target.chat || target.home) {
     return 'primary'
   }
@@ -22,15 +23,6 @@ function decide(
     target.secondFallbackSetup && BotAgentSetupSchema.safeParse(target.secondFallbackSetup)
   if (!fallback.success || (second && !second.success)) {
     return 'primary'
-  }
-  // A bot switch can move an inherited primary onto one of the previously saved backups.
-  if (!target.agentSetup) {
-    if (primary.agent === fallback.data.agent) {
-      return second ? chooseSubscription(runtime, primary, second.data) : 'primary'
-    }
-    if (primary.agent === second?.data.agent) {
-      return chooseSubscription(runtime, primary, fallback.data)
-    }
   }
   return chooseSubscription(runtime, primary, fallback.data, second?.data)
 }

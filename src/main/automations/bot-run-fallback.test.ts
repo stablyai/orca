@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { selectRunSetup } from '../providers/accounts/subscription-fallback'
+import { withoutBackupsOn } from '../../shared/bots/bot-agent-setup'
 
 const now = 5_000_000
 const claude = { agent: 'claude' as const }
@@ -140,4 +141,23 @@ it('requires the selected model window and both windows on a partial Claude upda
   expect(selectRunSetup(codex, claude, undefined, read, now)).toBe('defer')
   sample = { ...sample, weekly: windowAt(50), session: windowAt(7) }
   expect(selectRunSetup(codex, claude, undefined, read, now)).toBe(claude)
+})
+
+it('keeps the remaining backups usable after a bot switch lands its inherited agent on one', () => {
+  const base = { botId: 'bot', runsIn: 'new' as const, resultsTo: 'chat' as const }
+  const stale = { ...base, fallbackSetup: codex, secondFallbackSetup: gemini }
+  const target = withoutBackupsOn(stale, 'codex')
+  expect(target).toEqual({ ...base, fallbackSetup: gemini })
+  expect(withoutBackupsOn({ ...stale, agentSetup: codex }, 'codex').fallbackSetup).toBe(codex)
+  expect(withoutBackupsOn({ ...base, fallbackSetup: codex }, 'codex')).toEqual(base)
+  const buckets = ['gemini-weekly', 'gemini-5h'].map((id) => ({ id, name: id, ...windowAt(25) }))
+  const usage = new Map<string, ProviderRateLimits>([
+    ['codex', reading('codex', 100)],
+    ['antigravity', { ...reading('antigravity', 25), buckets }]
+  ])
+  const read = (agent: string) => usage.get(agent) ?? null
+  expect(selectRunSetup(codex, codex, gemini, read, now)).toBe('primary')
+  expect(selectRunSetup(codex, target.fallbackSetup!, target.secondFallbackSetup, read, now)).toBe(
+    gemini
+  )
 })
