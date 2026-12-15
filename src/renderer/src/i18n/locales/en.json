@@ -7711,11 +7711,8 @@
             "leftSuffix": "left",
             "usedSuffix": "used",
             "axisNow": "Now",
-            "notRecorded": "Not recorded",
-            "notRecordedSince": "Not recorded · recording since {{time}}",
             "pooledLabel": "Pooled",
             "usageLabel": "Usage",
-            "evenPaceLabel": "Even pace",
             "resetMarker": "{{account}} reset {{time}}"
           },
           "RemoteServerUpdateStatusSegment": {
