@@ -38,6 +38,10 @@ function readItem<T extends Nodes>(node: T, text: string): T | undefined {
   return { ...node, children }
 }
 
+function hasNonParagraphChild(item: ListItem | undefined): boolean {
+  return item?.children.some((node) => node.type !== 'paragraph') ?? false
+}
+
 export function appendToTightList(
   previous: MarkdownBlockSplit,
   source: string,
@@ -67,6 +71,10 @@ export function appendToTightList(
   if (!open?.offset || open.column !== 1 || open.line !== list.children.length - 1) {
     return
   }
+  // Avoid retrying a known unsupported tail on every reveal.
+  if (hasNonParagraphChild(previousItem) || hasNonParagraphChild(list.children.at(-1))) {
+    return
+  }
 
   // Keep the completed one-line items. Definitions, HTML and math can affect other blocks.
   const tail = source.slice(last.start + open.offset)
@@ -91,7 +99,7 @@ export function appendToTightList(
     parsed.spread ||
     parsed.children[0]?.data?.hProperties?.value !== previousItem?.data?.hProperties?.value ||
     parsed.position?.end.offset === undefined ||
-    parsed.children.some((item) => item.children.some((node) => node.type !== 'paragraph'))
+    parsed.children.some(hasNonParagraphChild)
   ) {
     return
   }
