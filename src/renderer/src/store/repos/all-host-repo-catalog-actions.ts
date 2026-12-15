@@ -139,6 +139,15 @@ export function createAllHostRepoCatalogActions(
           const validRepoHostIdentities = new Set(s.repos.map(getRepoHostIdentity))
           // A moved repo's host may be the catalog that didn't load (e.g. its WSL environment).
           const retainedRepoIds = withWslMovedRepoIds(validRepoIds, s.wslMovedProjects)
+          const trustedOrcaHooks = filterTrustedOrcaHooksToValidRepos(
+            s.trustedOrcaHooks,
+            retainedRepoIds
+          )
+          // Every host answered without these projects; drop their trust in main too, or the next
+          // ui:stateChanged hydration and trust write would bring it back.
+          if (Object.keys(trustedOrcaHooks).length !== Object.keys(s.trustedOrcaHooks).length) {
+            window.api.ui.set({ trustedOrcaHooks }).catch(console.error)
+          }
           return {
             activeRepoId:
               s.activeRepoId && validRepoIds.has(s.activeRepoId) ? s.activeRepoId : null,
@@ -151,10 +160,7 @@ export function createAllHostRepoCatalogActions(
               ),
               s.wslMovedProjects
             ),
-            trustedOrcaHooks: filterTrustedOrcaHooksToValidRepos(
-              s.trustedOrcaHooks,
-              retainedRepoIds
-            )
+            trustedOrcaHooks
           }
         })
       }

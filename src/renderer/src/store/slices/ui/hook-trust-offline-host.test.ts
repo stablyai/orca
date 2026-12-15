@@ -66,5 +66,17 @@ describe('orca.yaml hook trust for a project on a host that has not answered', (
     store.setState({ repos: [repo('local-repo')], trustedOrcaHooks: trust })
     await store.getState().fetchReposForAllHosts()
     expect(Object.keys(store.getState().trustedOrcaHooks)).toEqual(['local-repo'])
+    // Main keeps the map ui:stateChanged re-broadcasts, so it must lose the entry too.
+    expect(uiSet).toHaveBeenCalledWith({ trustedOrcaHooks: { 'local-repo': trust['local-repo'] } })
+  })
+
+  it('leaves main alone when every listed project keeps its trust', async () => {
+    const store = createTestStore()
+    live.repos = [repo('local-repo'), repo('server-repo')]
+    store.setState({ repos: live.repos, trustedOrcaHooks: trust })
+    await store.getState().fetchReposForAllHosts()
+    expect(uiSet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ trustedOrcaHooks: expect.anything() })
+    )
   })
 })
