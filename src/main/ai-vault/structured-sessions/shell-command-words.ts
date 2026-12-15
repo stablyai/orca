@@ -114,6 +114,12 @@ const LAUNCHERS = new Set([
   'stdbuf',
   'setsid',
   'flock',
+  'unshare',
+  'chroot',
+  'systemd-run',
+  'numactl',
+  'strace',
+  'bwrap',
   'npx',
   'pnpx',
   'pnx',
@@ -142,6 +148,7 @@ const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
 // npx, bunx and yarn dlx also take `-p`, which npm itself reads as `--parseable`.
 const LONG_PACKAGE_FLAGS = new Set(['--package'])
 const PACKAGE_FLAGS = new Set(['--package', '-p'])
+const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
@@ -181,6 +188,52 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
       '--length'
     ])
   ],
+  [
+    'unshare',
+    valueFlags(
+      '--map-user --map-group --map-users --map-groups --wd -w --root -R --setgroups ' +
+        '--propagation --setuid -S --setgid -G --monotonic --boottime --owner -l --load-interp ' +
+        '--whitelist-env'
+    )
+  ],
+  ['chroot', valueFlags('--userspec --groups -u -g -G')],
+  [
+    'systemd-run',
+    valueFlags(
+      '-H --host -M --machine -C --capsule -u --unit -p --property --description --slice ' +
+        '--expand-environment --service-type --uid --gid --nice --working-directory ' +
+        '--root-directory -E --setenv --output --json --job-mode --background --path-property ' +
+        '--socket-property --timer-property --on-active --on-boot --on-startup ' +
+        '--on-unit-active --on-unit-inactive --on-calendar'
+    )
+  ],
+  [
+    'numactl',
+    valueFlags(
+      '-i --interleave -w --weighted-interleave -p --preferred -P --preferred-many ' +
+        '-C --physcpubind -N --cpunodebind -c --cpubind -m --membind'
+    )
+  ],
+  [
+    'strace',
+    valueFlags(
+      '-I -b -e -a -o -s -X -O -S -P -p -U -E -u --output --trace --attach --user --env ' +
+        '--columns --string-limit --summary-sort-by --trace-path --const-print-style ' +
+        '--summary-syscall-overhead --interruptible --detach-on --summary-columns ' +
+        '--stack-trace-frame-limit --syscall-limit --argv0 --color --trace-fds --abbrev ' +
+        '--verbose --raw --signals --status --read --write --fault --inject --kvm --decode-pids'
+    )
+  ],
+  [
+    'bwrap',
+    valueFlags(
+      '--args --argv0 --userns --userns2 --pidns --uid --gid --hostname --chdir --unsetenv ' +
+        '--lock-file --sync-fd --remount-ro --exec-label --file-label --proc --dev --tmpfs ' +
+        '--mqueue --dir --seccomp --add-seccomp-fd --block-fd --userns-block-fd --info-fd ' +
+        '--json-status-fd --cap-add --cap-drop --perms --size --overlay-src --tmp-overlay ' +
+        '--ro-overlay --umask'
+    )
+  ],
   ['wsl', WSL_VALUE_FLAGS],
   ['wsl.exe', WSL_VALUE_FLAGS],
   ['npm', LONG_PACKAGE_FLAGS],
@@ -193,11 +246,28 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['bun', PACKAGE_FLAGS],
   ['yarn', PACKAGE_FLAGS]
 ])
-// `timeout`, `taskset` and `flock` take a duration, CPU mask or lock file before the command.
+const flagWordCounts = (flags: string, count: number): [string, number][] =>
+  flags.split(' ').map((flag) => [flag, count])
+// `bwrap --ro-bind SRC DEST` takes two words and `--overlay RWSRC WORKDIR DEST` three; skip them all.
+const LAUNCHER_MULTI_VALUE_FLAGS = new Map<string, ReadonlyMap<string, number>>([
+  [
+    'bwrap',
+    new Map([
+      ...flagWordCounts(
+        '--setenv --bind --bind-try --dev-bind --dev-bind-try --ro-bind --ro-bind-try ' +
+          '--bind-fd --ro-bind-fd --file --bind-data --ro-bind-data --symlink --chmod',
+        2
+      ),
+      ['--overlay', 3]
+    ])
+  ]
+])
+// `timeout`, `taskset`, `flock` and `chroot` take a duration, CPU mask, lock file or root before the command.
 const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
   ['timeout', 1],
   ['taskset', 1],
-  ['flock', 1]
+  ['flock', 1],
+  ['chroot', 1]
 ])
 // `chrt -f 50 claude` takes a priority, but `chrt -o claude` runs claude without one.
 const CHRT_PRIORITY = /^\d+$/
@@ -215,9 +285,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     if (launcher && word.startsWith('-')) {
-      if (LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)) {
-        index += 1
-      }
+      index += LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)
+        ? 1
+        : (LAUNCHER_MULTI_VALUE_FLAGS.get(launcher)?.get(word) ?? 0)
       continue
     }
     if (launcherValuesLeft > 0) {

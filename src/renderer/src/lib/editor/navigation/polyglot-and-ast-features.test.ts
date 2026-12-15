@@ -608,6 +608,52 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('classifies C++ member functions as methods and friend, free and out-of-line functions as functions', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  void draw();',
+      '  void render() {}',
+      '  int* ptr();',
+      '  const T& get() const;',
+      '  template<class T> void f(T);',
+      '#ifdef DEBUG',
+      '  void dump();',
+      '#elifdef TRACE',
+      '  void log();',
+      '#else',
+      '  void trace();',
+      '#endif',
+      '  friend void swap(Widget&);',
+      '};',
+      'struct Point { void move(); };',
+      'union Value { void reset(); };',
+      'void freeFn();',
+      'void Widget::draw() {}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Widget:class',
+      'draw:method',
+      'render:method',
+      'ptr:method',
+      'get:method',
+      'f:method',
+      'dump:method',
+      'log:method',
+      'trace:method',
+      'swap:function',
+      'Point:struct',
+      'move:method',
+      'Value:struct',
+      'reset:method',
+      'freeFn:function',
+      'draw:function'
+    ])
+  })
+
   it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
     const rbSrc = [
       'class Admin::UsersController < ApplicationController',
@@ -630,6 +676,35 @@ describe('Co-worker review regression invariants', () => {
     expect(symbols[0]).toMatchObject({ column: 14, rangeStartLine: 1, rangeEndLine: 4 })
     expect(await findDefinitionsInText('ruby', rbSrc, 'UsersController')).toEqual([
       { line: 1, column: 14, endLine: 1, endColumn: 29 }
+    ])
+  })
+
+  it('lists Ruby operator and setter methods in the outline', async () => {
+    const rbSrc = [
+      'class Vector',
+      '  def initialize(x); end',
+      '  def +(other); end',
+      '  def [](index); end',
+      '  def value=(value); end',
+      '  def self.==(other); end',
+      '  def self.value=(value); end',
+      '  def length; end',
+      'end',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('ruby', rbSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Vector:class',
+      'initialize:method',
+      '+:method',
+      '[]:method',
+      'value=:method',
+      '==:method',
+      'value=:method',
+      'length:method'
+    ])
+    expect(await findDefinitionsInText('ruby', rbSrc, '+')).toEqual([
+      { line: 3, column: 7, endLine: 3, endColumn: 8 }
     ])
   })
 
@@ -671,7 +746,7 @@ describe('Co-worker review regression invariants', () => {
     ].join('\n')
     expect(
       (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
-    ).toEqual(['Widget:class', '~Widget:function', '~Widget:function'])
+    ).toEqual(['Widget:class', '~Widget:method', '~Widget:function'])
 
     const csSrc = ['public class Store {', '  ~Store() {}', '}', ''].join('\n')
     expect(
@@ -779,11 +854,8 @@ describe('Co-worker review regression invariants', () => {
     ].join('\n')
     const cppSymbols = await findAllDefinitionsInText('cpp', cppSrc)
     const cppKinds = new Map(cppSymbols.map((s) => [s.name, s.kind]))
-    expect(cppKinds.get('draw')).toBe('function')
-    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual([
-      'class',
-      'function'
-    ])
+    expect(cppKinds.get('draw')).toBe('method')
+    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual(['class', 'method'])
     for (const field of ['count', 'name', 'ref', 'argv', 'items', 'grid', 'x', 'y']) {
       expect(cppKinds.get(field)).toBe('property')
     }

@@ -42,11 +42,13 @@ export function serializeDevinHooksConfig(
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
-  const previous = parseJsonc(originalText) as HooksConfig | undefined
-  const previousHooks = isPlainObject(previous?.hooks) ? (previous.hooks ?? {}) : {}
+  const bom = originalText.startsWith('\uFEFF') ? '\uFEFF' : ''
+  let text = withoutByteOrderMark(originalText)
+  const previous: unknown = parseJsonc(text)
+  const previousHooks =
+    isPlainObject(previous) && isPlainObject(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
-  let text = originalText
   // Leave unchanged events intact so their attached comments survive.
   for (const eventName of new Set([...Object.keys(previousHooks), ...Object.keys(nextHooks)])) {
     const nextValue = nextHooks[eventName]
@@ -61,7 +63,7 @@ export function serializeDevinHooksConfig(
       })
     )
   }
-  return text
+  return `${bom}${text}`
 }
 
 export function parseDevinHooksConfigText(

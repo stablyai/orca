@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import CloseTerminalDialog from './CloseTerminalDialog'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
@@ -76,7 +77,7 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
   )
   const updateSettings = appStoreActions.updateSettings
   // Process probes can overlap the synchronous pinned queue; wait instead of stacking modal focus traps.
-  const pinnedRequest = useAppStore((state) => state.pinnedTabCloseConfirm)
+  const pinnedRequest = useAppStoreKey('pinnedTabCloseConfirm')
   const blockedByPinned = pinnedRequest !== null
   const recheckOffer = useRunningTerminalCloseConfirmStore(
     (state) => state.recheckRunningTerminalCloseSleepOffer

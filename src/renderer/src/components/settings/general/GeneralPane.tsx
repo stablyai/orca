@@ -3,6 +3,7 @@ import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
@@ -87,14 +88,17 @@ type GeneralPaneProps = {
 }
 
 export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
-  const query = useAppStore((state) => state.settingsSearchQuery)
-  const includeUpdateDelay = useAppStore((state) =>
+  const query = useAppStoreKey('settingsSearchQuery')
+  const includeUpdateDelay = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
     isUpdateDelaySettingVisible(
       props.settings,
-      getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
+      getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
     )
   )
-  const includeRemoteServerUpdates = useAppStore((state) => state.remoteServerUpdates.size > 0)
+  const includeRemoteServerUpdates = useAppStoreKey(
+    'remoteServerUpdates',
+    (remoteServerUpdates) => remoteServerUpdates.size > 0
+  )
   const refreshRemoteUpdates = appStoreActions.refreshRemoteServerUpdates
   const remoteUpdatesRequested = useRef(false)
   const aboutMatches = matchesSettingsSearch(
@@ -188,8 +192,10 @@ function GeneralRootSettings({
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
     .filter((descriptor) => descriptor.page === null)
     .map(({ entry }) => entry)
-  const worktreeDefaults = useAppStore(
-    (state) => state.worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
+  const worktreeDefaults = useAppStoreKey(
+    'worktreeVisibilityDefaultsByHost',
+    (worktreeVisibilityDefaultsByHost) =>
+      worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
   )
   let visibilitySummary: string | undefined
   if (worktreeDefaults) {

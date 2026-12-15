@@ -199,9 +199,13 @@ export async function moveTerminalPaneIfSpent(args: {
     current.pty.ptyId !== pane.pty.ptyId &&
     terminal.paneAccount(current) === terminal.hostAccount()
   )
+  const target = terminal.hostAccount()
+  const cooldowns = deps.readCooldowns(adapter.provider)
+  const now = deps.now()
   const spent =
-    terminal.hostAccount() !== account &&
-    isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), deps.now())
+    target !== account &&
+    isTerminalAccountSpent(adapter, account, cooldowns, now) &&
+    (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
   const moved =
     alreadyMoved ||
     (spent && (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))

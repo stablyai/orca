@@ -44,11 +44,17 @@ export function writeTomlConfigAtomically(
   configPath: string,
   contents: string,
   computedFrom: string | null,
-  options: { backup: boolean; refuseWslTarget?: boolean } = { backup: true }
+  options: { backup: boolean; refuseWslTarget?: boolean; isCurrent?: () => boolean } = {
+    backup: true
+  }
 ): boolean {
-  const writePath = resolveTomlWritePath(configPath)
+  const resolveCurrentWritePath = (): string => resolveTomlWritePath(configPath)
+  const writePath = resolveCurrentWritePath()
+  const isTargetPermitted = (targetPath: string): boolean =>
+    !(options.refuseWslTarget && resolvesIntoWslShare(targetPath)) &&
+    (!options.isCurrent || options.isCurrent())
   // The path can become a link into a WSL guest after the caller checked it; the caller retries.
-  if (options.refuseWslTarget && resolvesIntoWslShare(writePath)) {
+  if (!isTargetPermitted(writePath)) {
     return false
   }
   const directory = dirname(writePath)
@@ -62,6 +68,18 @@ export function writeTomlConfigAtomically(
     })
     // Checked before every rename attempt, so only the re-read is left between check and rename.
     const stillCurrent = (): boolean => {
+      let currentWritePath: string
+      try {
+        currentWritePath = resolveCurrentWritePath()
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          return false
+        }
+        throw error
+      }
+      if (currentWritePath !== writePath || !isTargetPermitted(currentWritePath)) {
+        return false
+      }
       assertGuardedFileCurrent(writePath)
       return readRawTomlConfig(writePath) === computedFrom
     }
