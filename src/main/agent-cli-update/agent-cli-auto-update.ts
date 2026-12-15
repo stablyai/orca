@@ -258,9 +258,8 @@ export function createAgentCliAutoUpdate(
           return recorded && saveReceipt(terminal, false, undefined, history, info)
         })
         if (!disposed && allowed(fence)) {
-          changed?.(
-            result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
-          )
+          const error = { ...update, detail, requestId: row.requestId }
+          changed?.(result.ok ? { ...update, status: 'succeeded' } : { ...error, status: 'failed' })
         }
         return terminal
       }

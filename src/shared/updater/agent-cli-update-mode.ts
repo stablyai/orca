@@ -79,5 +79,5 @@ export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {
 export type AgentCliAutoUpdateState = { agent: 'claude' } & (
   | { status: 'idle' }
   | { status: 'running' | 'succeeded'; targetVersion: string }
-  | { status: 'failed'; targetVersion: string; detail: string }
+  | { status: 'failed'; targetVersion: string; detail: string; requestId?: string }
 )

@@ -1,10 +1,11 @@
+import { followReceipts, useCliInbox } from '@/components/agent-cli-update/cli-inbox'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   effectiveAgentCliUpdateMode,
   agentCliPolicy
 } from '../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
-import { Suspense, type JSX } from 'react'
+import { Suspense, useEffect, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
@@ -15,6 +16,9 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStore } from '../../store/index'
 
+const CliNotice = lazy(() =>
+  import('@/components/agent-cli-update/CliReceipts').then((m) => ({ default: m.CliNotice }))
+)
 const AgentCliUpdateCard = lazy(() =>
   import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
     default: module.AgentCliUpdateCard
@@ -76,6 +80,8 @@ export function AppNotificationCards({
   onChatUiHereCornerCardClose: () => void
 }): JSX.Element {
   const mainWindow = isMainWindow()
+  useEffect(() => (mainWindow ? followReceipts() : undefined), [mainWindow])
+  const notice = useCliInbox((s) => mainWindow && s.announcements.length > 0)
   // Keep the lazy card chunk unloaded until the main window has CLI update state.
   const cliCard = useAppStore((s) => (mainWindow ? agentCliCardGate(s) : null))
   const suppressStandardCliToast = useAppStore((s) => s.statusBarVisible)
@@ -83,6 +89,13 @@ export function AppNotificationCards({
 
   return (
     <NotificationCardStack>
+      {notice && (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.cli-receipts" resetKey={activeView}>
+            <CliNotice />
+          </OverlayBoundary>
+        </Suspense>
+      )}
       {mainWindow && chatUiHereCornerCardOpen ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>

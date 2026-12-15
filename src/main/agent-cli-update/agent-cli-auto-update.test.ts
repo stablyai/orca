@@ -86,11 +86,8 @@ function setup() {
   })
   const busy = vi.fn(() => false)
   const changed = vi.fn()
-  const runner = createAgentCliAutoUpdate(
-    { getSettings: () => settings, updateSettingsAndFlush: flush },
-    busy,
-    changed
-  )
+  const store = { getSettings: () => settings, updateSettingsAndFlush: flush }
+  const runner = createAgentCliAutoUpdate(store, busy, changed)
   return { runner, changed, busy, settings, flush }
 }
 beforeEach(async () => {
@@ -144,6 +141,7 @@ it.skipIf(process.platform === 'win32')(
     expect(changed).toHaveBeenLastCalledWith({
       agent: 'claude',
       status: 'failed',
+      requestId: (await runner.receipts()).receipts[0].requestId,
       targetVersion,
       detail: "Couldn't verify update"
     })

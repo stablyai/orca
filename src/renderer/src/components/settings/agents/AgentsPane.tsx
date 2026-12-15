@@ -1,3 +1,4 @@
+import { useCliInbox, setNoticesMuted } from '@/components/agent-cli-update/cli-inbox'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
 import { CircleHelp, Info, Lock } from 'lucide-react'
@@ -110,6 +111,9 @@ export function AgentsPane({
             <MachineUpdates settings={settings} hostScope={hostScope} />
           )}
         </SearchableSetting>
+        {!isPairedWebClientWindow() && window.api?.agentCliAutoUpdate?.receipts && (
+          <NoticeSetting />
+        )}
       </SettingsGroup>
       <SettingsGroup>
         <CodexHistorySharingSetting
@@ -389,5 +393,22 @@ function AgentGeneratedTabTitlesSetting({ settings, updateSettings }: AgentSetti
       onChange={() => updateSettings({ tabAutoGenerateTitle: !enabled })}
       ariaLabel={getAgentGeneratedTabTitlesTitle(t)}
     />
+  )
+}
+
+export function NoticeSetting() {
+  const t = useTranslate()
+  const muted = useCliInbox((s) => s.muted)
+  const label = t('agentCliUpdate.notices', 'Auto-update notices')
+  const description = t('agentCliUpdate.desktop', 'On this desktop')
+  return (
+    <SearchableSetting title={label} description={description}>
+      <SettingsSwitchRow
+        label={label}
+        description={description}
+        checked={!muted}
+        onChange={() => void setNoticesMuted(!muted)}
+      />
+    </SearchableSetting>
   )
 }

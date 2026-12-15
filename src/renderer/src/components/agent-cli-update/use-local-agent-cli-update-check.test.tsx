@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentCliAutoUpdateState } from '../../../../shared/updater/agent-cli-update-mode'
 import { useAppStore } from '@/store/index'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import { useCliInbox } from './cli-inbox'
 import { useLocalAgentCliUpdateCheck } from './use-local-agent-cli-update-check'
 
 const initial = useAppStore.getState()
@@ -149,34 +150,62 @@ describe('useLocalAgentCliUpdateCheck', () => {
     expect(listeners.size).toBe(0)
   })
 
-  it('reflects automatic runs and failures in the local manual update list', () => {
-    let publish: (state: AgentCliAutoUpdateState) => void = () => {}
-    const unsubscribe = vi.fn()
-    vi.stubGlobal('api', {
-      ...window.api,
-      agentCliAutoUpdate: {
-        getState: async () => ({ status: 'idle' }),
-        onChanged: (callback: typeof publish) => {
-          publish = callback
-          return unsubscribe
+  it.each([false, true])(
+    'retains the failure until its exact local receipt arrives (receipts=%s)',
+    (receipts) => {
+      let publish: (state: AgentCliAutoUpdateState) => void = () => {}
+      const unsubscribe = vi.fn()
+      vi.stubGlobal('api', {
+        ...window.api,
+        agentCliAutoUpdate: {
+          getState: async () => ({ status: 'idle' }),
+          receipts: receipts ? {} : undefined,
+          onChanged: (callback: typeof publish) => {
+            publish = callback
+            return unsubscribe
+          }
         }
+      })
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'auto' })
+      })
+      const { unmount } = renderHook(() => useLocalAgentCliUpdateCheck())
+      const run = () => useAppStore.getState().agentCliUpdates.get('')?.runs.claude
+      const release = { agent: 'claude', targetVersion: '2.0.0' } as const
+      act(() => publish({ ...release, status: 'running' }))
+      expect(run()?.phase).toBe('running')
+      act(() => publish({ agent: 'claude', status: 'idle' }))
+      expect(run()).toBeUndefined()
+      expect(useAppStore.getState().agentCliUpdates.get('')?.updated?.claude).toBeUndefined()
+      act(() => publish({ ...release, status: 'running' }))
+      act(() =>
+        publish({ ...release, status: 'failed', detail: 'Update failed', requestId: 'expected' })
+      )
+      expect(run()).toMatchObject({ phase: 'failed', output: 'Update failed' })
+      if (receipts) {
+        const receipt = {
+          ...release,
+          id: 'machine',
+          key: 'claude',
+          requestId: 'expected',
+          aliases: [''],
+          pendingRetry: false,
+          outcome: 'failed',
+          disabled: null
+        } as const
+        const deliver = (requestId: string, alias: string) =>
+          act(() => useCliInbox.setState({ rows: [{ ...receipt, requestId, aliases: [alias] }] }))
+        deliver('older', '')
+        deliver('expected', 'remote')
+        expect(run()?.phase).toBe('failed')
+        deliver('expected', '')
+        expect(run()).toBeUndefined()
+        act(() => useCliInbox.setState({ rows: [] }))
       }
-    })
-    useAppStore.setState({ settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'auto' }) })
-    const { unmount } = renderHook(() => useLocalAgentCliUpdateCheck())
-    const run = () => useAppStore.getState().agentCliUpdates.get('')?.runs.claude
-    const release = { agent: 'claude', targetVersion: '2.0.0' } as const
-    act(() => publish({ ...release, status: 'running' }))
-    expect(run()?.phase).toBe('running')
-    act(() => publish({ agent: 'claude', status: 'idle' }))
-    expect(run()).toBeUndefined()
-    expect(useAppStore.getState().agentCliUpdates.get('')?.updated?.claude).toBeUndefined()
-    act(() => publish({ ...release, status: 'running' }))
-    act(() => publish({ ...release, status: 'failed', detail: 'Update failed' }))
-    expect(run()).toMatchObject({ phase: 'failed', output: 'Update failed' })
-    act(() => publish({ ...release, status: 'succeeded' }))
-    expect(run()).toBeUndefined()
-    unmount()
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
-  })
+      act(() => publish({ ...release, status: 'succeeded' }))
+      expect(run()).toBeUndefined()
+      unmount()
+      expect(unsubscribe).toHaveBeenCalledTimes(1)
+    }
+  )
 })
