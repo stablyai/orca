@@ -22,6 +22,8 @@ import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
+import { CLAUDE_ACCOUNT_PIN_SYSTEM } from '../../../claude-accounts/selection/claude-account-pins'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -73,6 +75,25 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (u.claudeAccountId !== undefined) {
+    // Like its model, not its permissions: the CLI may set it; a teammate's Orca may not.
+    if (isTeammate) {
+      throw new InvalidArgumentError("Only the owner can change a bot's Claude account")
+    }
+    if (
+      u.claudeAccountId !== null &&
+      u.claudeAccountId !== CLAUDE_ACCOUNT_PIN_SYSTEM &&
+      !findClaudeAccount(
+        {
+          claudeManagedAccounts:
+            context.runtime.requireStore().getSettings().claudeManagedAccounts ?? []
+        },
+        u.claudeAccountId
+      )
+    ) {
+      throw new InvalidArgumentError(`No saved Claude account ${u.claudeAccountId} on this host`)
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
