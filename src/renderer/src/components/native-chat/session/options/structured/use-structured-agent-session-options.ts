@@ -100,6 +100,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   })
   const modelOption = optionSnapshot.find((row) => row.id === 'model')
   const hostCatalog = useHostModelCatalogUpgrade({
+    demandOwner: controller,
     agent,
     selectedModel: modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined,
     sessionId,

@@ -6,7 +6,8 @@ import type { StructuredAgentSessionOptionState } from '../../../../../../src/sh
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   isHostModelListingWaitInFlight,
-  joinHostModelListingWait
+  joinHostModelListingWait,
+  takeHostModelCatalogDemand
 } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
 import { usesModelSpecificAcpEfforts } from '../../../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -72,21 +73,35 @@ export function useMobileHostModelCatalogUpgrade(args: {
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
   const [rereads, setRereads] = useState(0)
   const selectedModel = usesModelSpecificAcpEfforts(agent ?? '') ? args.selectedModel : undefined
+  const consumed = useRef(0)
+  const hidden = useRef<string | null>(null)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
   useEffect(() => {
-    if (!client || !sessionId || !enabled || !agent || !optionCatalog) {
+    const key = `${agent}\u0000${sessionId}`
+    if (!enabled) {
+      hidden.current = key
+      return
+    }
+    if (!client || !sessionId || !agent || !optionCatalog) {
       return
     }
     let stale = false
-    const key = `${agent}\u0000${sessionId}`
+    const restingActivation = !newLaunch && hidden.current === key
+    hidden.current = null
     // A read sent before the chat's first turn or send answers for the account a new chat pins;
     // so does the listing such a read waits on, whichever later run picks that up. Each new read decides alone.
+    const passive =
+      (agent === 'claude' || agent === 'codex') &&
+      !takeHostModelCatalogDemand(client, key, { manual: 0, auth: '' }, restingActivation) &&
+      consumed.current === rereads
+    consumed.current = rereads
     const readRecords = recordsNewChat.current
     const waitRecords =
       readRecords || (recordingWait.current === key && isHostModelListingWaitInFlight(key, client))
     const params = {
       agent,
       sessionId,
+      ...(passive ? { savedOnly: true } : {}),
       ...(selectedModel ? { selectedModel } : {}),
       ...(newLaunch && worktree ? { worktree } : {})
     }
@@ -110,7 +125,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
         return
       }
       // A new chat's answer is the account's a new chat pins, so the next chat starts from it.
-      if (records) {
+      if (!passive && records) {
         modelCatalogCache?.record(worktree ?? '', catalog)
       }
       receiver.current(catalog, settled ? 'settled' : event)
@@ -148,7 +163,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
         client
       )
     }
-    if (isHostModelListingWaitInFlight(key, client)) {
+    if (!passive && isHostModelListingWaitInFlight(key, client)) {
       if (selectedModel) {
         void read(false)
           .then((catalog) => apply(catalog))
@@ -161,12 +176,18 @@ export function useMobileHostModelCatalogUpgrade(args: {
           if (stale) {
             return
           }
-          apply(catalog)
-          if (catalog.listingInProgress) {
+          if (!passive || catalog.origin !== 'unknown' || catalog.unavailable) {
+            apply(catalog)
+          }
+          if (!passive && catalog.listingInProgress) {
             wait()
           }
         })
-        .catch(settleBuiltin)
+        .catch(() => {
+          if (!passive) {
+            settleBuiltin()
+          }
+        })
     }
     return () => {
       stale = true

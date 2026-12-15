@@ -1,6 +1,11 @@
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
-import type { ClaudeAccountRuntime, ClaudeAccountSettings } from './claude-account-selection'
+import type {
+  ClaudeAccountRuntime,
+  ClaudeAccountSettings,
+  ClaudeAccountStore
+} from './claude-account-selection'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 
 type ClaudeSelectionPointer = Pick<
@@ -50,17 +55,18 @@ function pointer(selection: ClaudeSelectionPointer): ClaudeSelectionPointer {
 /** `applyClaudeSelectionOrRestore` bound to one selection's runtime, settings and failure report. */
 export function claudeSelectionApplier(
   runtimeAuth: () => Pick<ClaudeAccountRuntime, 'syncForCurrentSelection' | 'publishAll'>,
-  saveSettings: (patch: Partial<ClaudeAccountSettings>) => void,
+  saveSettings: (patch: Partial<ClaudeAccountSettings>, automatic: boolean) => void,
   restoreSettled: (outcome: Exclude<ClaudeSelectionOutcome, 'unchanged'>) => void
 ) {
   return (
     previous: ClaudeSelectionPointer,
     target: ClaudeAccountSelectionTarget | undefined,
-    next: ClaudeSelectionPointer
+    next: ClaudeSelectionPointer,
+    automatic = false
   ): Promise<void> =>
     applyClaudeSelectionOrRestore(
       runtimeAuth(),
-      saveSettings,
+      (patch) => saveSettings(patch, automatic),
       { previous, next },
       target,
       restoreSettled
@@ -77,4 +83,19 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
     keychainConfigDir: home
   })
   return !login.token && !login.hasRefreshableCredentials && !login.unavailable
+}
+
+export function saveClaudeAccountSettings(
+  store: ClaudeAccountStore,
+  patch: Partial<ClaudeAccountSettings>,
+  automaticAccountSelection = false
+): void {
+  if (
+    patch.claudeManagedAccounts ||
+    patch.activeClaudeManagedAccountId !== undefined ||
+    patch.activeClaudeManagedAccountIdsByRuntime
+  ) {
+    invalidateClaudeLoginRenewalChecks()
+  }
+  store.updateSettings(patch, { notifyListeners: true, automaticAccountSelection })
 }

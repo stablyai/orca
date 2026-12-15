@@ -7,21 +7,42 @@ import {
   type ManagedAccountDisplayNames
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { ClaudeFolderLogin } from '../sign-in/claude-account-folder'
+import type { ClaudeAccountStore } from './claude-account-selection'
+import { saveClaudeAccountSettings } from './claude-account-selection-sync'
 
-export function observedClaudeManagedLogin(
-  accounts: ClaudeManagedAccount[],
+export function sameClaudeLoginIdentity(
   account: ClaudeManagedAccount,
-  login: ClaudeFolderLogin
-): ClaudeManagedAccount[] | null {
-  if (
+  login: Pick<ClaudeManagedAccount, 'email' | 'organizationUuid'>
+): boolean {
+  return (
     account.email === login.email &&
-    account.organizationUuid === login.organizationUuid &&
-    account.organizationName === login.organizationName
-  ) {
-    return null
+    (account.organizationUuid ?? null) === (login.organizationUuid ?? null)
+  )
+}
+
+export function reconcileClaudeManagedLogin(
+  store: ClaudeAccountStore,
+  account: ClaudeManagedAccount,
+  login: ClaudeFolderLogin,
+  automatic: boolean
+): ClaudeManagedAccount {
+  const sameIdentity = sameClaudeLoginIdentity(account, login)
+  if (sameIdentity && (account.organizationName ?? null) === login.organizationName) {
+    return account
   }
-  return accounts.map((entry) =>
-    entry.id === account.id ? { ...entry, ...login, updatedAt: Date.now() } : entry
+  const claudeManagedAccounts = store
+    .getSettings()
+    .claudeManagedAccounts.map((entry) =>
+      entry.id === account.id ? { ...entry, ...login, updatedAt: Date.now() } : entry
+    )
+  try {
+    saveClaudeAccountSettings(store, { claudeManagedAccounts }, automatic && sameIdentity)
+  } catch (error) {
+    console.warn('[claude-accounts] Could not save the observed login:', error)
+  }
+  // Settings can commit before a listener throws.
+  return (
+    store.getSettings().claudeManagedAccounts.find((entry) => entry.id === account.id) ?? account
   )
 }
 

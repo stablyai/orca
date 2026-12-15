@@ -1,3 +1,4 @@
+import type { CatalogSelection } from '../../../../../shared/settings/managed-catalog-selection'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
@@ -46,6 +47,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 
 export type SettingsSlice = SettingsSearchState & {
   settings: GlobalSettings | null
+  catalogSelection?: CatalogSelection
   worktreeVisibilityDefaultsByHost: WorktreeVisibilityDefaultsByHost
   worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: string | null
   worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: string | null

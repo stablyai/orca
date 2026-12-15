@@ -864,3 +864,19 @@ it('relist on a non-independent catalog re-resolves via recover instead of reusi
     'openai/gpt-6.3-astra'
   ])
 })
+
+it.each(['claude', 'codex'] as const)(
+  'keeps cold %s reads passive until a picker or Refresh requests discovery',
+  async (agent) => {
+    const { service, runs } = createHarness({ agent, now: () => 1_000_000 })
+    const passive = () => service.read({ agent, savedOnly: true })
+    expect(await passive()).toMatchObject({ origin: 'unknown' })
+    expect(runs).toEqual([])
+    await service.read({ agent, waitForListing: true })
+    expect(runs).toHaveLength(1)
+    await passive()
+    expect(runs).toHaveLength(1)
+    await service.read({ agent, relist: true, waitForListing: true })
+    expect(runs).toHaveLength(2)
+  }
+)
