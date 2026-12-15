@@ -32,7 +32,7 @@ export type JiraImageAttachment = {
   dataUrl: string
 }
 
-async function downloadImageAttachment(
+export async function downloadImageAttachment(
   client: JiraClientForSite,
   meta: AttachmentMeta
 ): Promise<JiraImageAttachment | null> {
@@ -81,9 +81,10 @@ async function downloadImageAttachment(
 
   const mimeMatch = /^data:([^;]+);base64,/.exec(dataUrl)
   const mime = mimeMatch?.[1] || meta.mimeType
-  // Approximate byte size from base64 payload when served from cache.
+  // Exact byte size from base64 payload; Math.floor(len*3/4) overcounts padding-only tails
+  // (a 2,097,152-byte image at the limit decoded to "limit+1" and was silently dropped).
   const base64Part = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : ''
-  const byteSize = Math.floor((base64Part.length * 3) / 4)
+  const byteSize = base64ByteLength(base64Part)
   if (byteSize === 0 || byteSize > MAX_IMAGE_BYTES) {
     return null
   }
@@ -95,6 +96,12 @@ async function downloadImageAttachment(
     byteSize,
     dataUrl
   }
+}
+
+/** Exact decoded size of a base64 payload, counting '=' padding correctly. */
+export function base64ByteLength(base64: string): number {
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding)
 }
 
 export async function loadIssueImageAttachments(
