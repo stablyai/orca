@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { parseGitHubItemRepository } from '../../../shared/github/work-item-target'
+import { parseGitHubItemRepository } from '../../../shared/github/work-items/work-item-target'
 import {
   getWorkspaceSourceProvider,
   isGitLabIssueUrl

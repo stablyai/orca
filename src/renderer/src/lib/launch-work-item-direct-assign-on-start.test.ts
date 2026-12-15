@@ -48,7 +48,8 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
 }))
 
 vi.mock('@/lib/workspace/creation/work-item/direct-work-item-setup', () => ({
-  prepareDirectWorkItemSetup: vi.fn(async () => ({ setupDecision: 'skip' }))
+  prepareDirectWorkItemSetup: vi.fn(async () => 'skip'),
+  confirmDirectWorkItemSetup: vi.fn(async () => ({ setupDecision: 'skip' }))
 }))
 
 vi.mock('@/lib/workspace/creation/work-item/launch-work-item-direct-draft', () => ({
@@ -139,7 +140,8 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async () => {
 const mockApi = {
   gh: {
     viewer: vi.fn(),
-    updateIssue: vi.fn()
+    updateIssue: vi.fn(),
+    workItemByOwnerRepo: vi.fn()
   }
 }
 
@@ -177,6 +179,9 @@ describe('launchWorkItemDirect GitHub start assignment', () => {
       if (method === 'status.get') {
         return { capabilities: ['github.exact-work-item-target.v1'], runtimeId: 'rt-1' }
       }
+      if (method === 'github.workItemByOwnerRepo') {
+        return { ...githubIssueItem, assignees: [] }
+      }
       return { ok: true }
     })
     vi.stubGlobal('window', {
@@ -185,6 +190,7 @@ describe('launchWorkItemDirect GitHub start assignment', () => {
     })
     mockApi.gh.viewer.mockResolvedValue({ login: 'octocat' })
     mockApi.gh.updateIssue.mockResolvedValue({ ok: true })
+    mockApi.gh.workItemByOwnerRepo.mockResolvedValue({ ...githubIssueItem, assignees: [] })
   })
 
   async function startGitHubIssue(
