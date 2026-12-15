@@ -219,7 +219,7 @@
 1 src/renderer/src/components/pull-request-page/reviewers/panel.tsx:wildcard
 1 src/renderer/src/components/rail-page/RailPageHeader.tsx:wildcard
 1 src/renderer/src/components/repo/toolchain/LocalGitToolchainScanBanner.tsx:wildcard
-2 src/renderer/src/components/right-sidebar/RightSidebar.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/RightSidebar.tsx:wildcard
 5 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-activity-items.ts:wildcard
 1 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing.ts:wildcard
 1 src/renderer/src/components/right-sidebar/ai-vault/accounts/ai-vault-account-directory.ts:wildcard
