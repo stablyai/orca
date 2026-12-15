@@ -7888,6 +7888,9 @@
             "listPrices": "API liste fiyatlarına göre tahmin edilmiştir"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "Özet kotası",
+            "automatic": "Oto",
+            "fiveHours": "5 sa.",
             "title": "Kullanım seçenekleri",
             "machine": "Makine",
             "unreachable": "Ulaşılamıyor",

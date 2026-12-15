@@ -6757,6 +6757,9 @@
             "listPrices": "Estimado pelos preços de tabela da API"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "Cota do resumo",
+            "automatic": "Auto",
+            "fiveHours": "5 h",
             "title": "Opções de uso",
             "machine": "Máquina",
             "unreachable": "Inacessível",

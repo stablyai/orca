@@ -7888,6 +7888,9 @@
             "listPrices": "依 API 定價估算"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "摘要配額",
+            "automatic": "自動",
+            "fiveHours": "5 小時",
             "title": "用量選項",
             "machine": "機器",
             "unreachable": "無法連線",

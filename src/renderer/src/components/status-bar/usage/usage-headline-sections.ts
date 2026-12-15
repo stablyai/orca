@@ -1,4 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
+import type { UsageQuotaWindow } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { translate } from '@/i18n/i18n'
 import {
   formatRateLimitWindowChipLabel,
@@ -19,13 +20,16 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import {
   getUsageWindowSections,
-  hasUsageData
+  hasUsageData,
+  WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatCursorUsageBucketLabel, getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
 
 export type UsageSection = { label: string; window: RateLimitWindow }
+
+const FIVE_HOUR_WINDOW_MINUTES = 5 * 60
 
 // Drop null and missing windows from partial/rehydrated snapshots before reading percentages.
 export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
@@ -134,7 +138,14 @@ export function getTightestUsageSection(
   t?: Translate,
   scope: UsageHeadlineScope = 'primary'
 ): UsageSection | null {
-  const sections = headlineSections(p, t, scope)
+  return tightestSection(p, headlineSections(p, t, scope), t)
+}
+
+function tightestSection(
+  p: ProviderRateLimits,
+  sections: UsageSection[],
+  t?: Translate
+): UsageSection | null {
   if (sections.length === 0) {
     return null
   }
@@ -175,8 +186,17 @@ export function getTightestUsageResetAt(
 export function getUsageHeadlineSection(
   p: ProviderRateLimits,
   t?: Translate,
-  scope: UsageHeadlineScope = 'primary'
+  scope: UsageHeadlineScope = 'primary',
+  preference: UsageQuotaWindow = 'auto'
 ): UsageSection | null {
+  if (preference !== 'auto') {
+    const minutes = preference === '5h' ? FIVE_HOUR_WINDOW_MINUTES : WEEKLY_WINDOW_MINUTES
+    const primary = primarySections(p, t)
+    const matching = primary.filter(({ window }) => window.windowMinutes === minutes)
+    if (matching.length) {
+      return tightestSection(p, matching, t)
+    }
+  }
   if (p.provider === 'cursor') {
     const primary = headlineSections(p, t, scope).find(
       (section) => section.label === CURSOR_MODELS_BUCKET_NAME

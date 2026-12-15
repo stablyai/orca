@@ -1,9 +1,11 @@
 import React from 'react'
+import { useAppStore } from '@/store/index'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
+  shortUsageLabel,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -15,6 +17,7 @@ import {
   validResetAt
 } from './usage-reset-caption'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -59,7 +62,8 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
+  const quota = useAppStore((state) => state.usageQuotaWindow)
+  const headline = getUsageHeadlineSection(p, t, 'primary', quota)
   if (!headline && p.prepaidBalance) {
     return (
       <span
@@ -92,7 +96,12 @@ export function UsageRosterRowSummary({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const poolLabel =
+    quota !== 'auto' &&
+    headline.window.windowMinutes > 0 &&
+    !p.buckets?.some((bucket) => bucket === headline.window && !bucket.group)
+      ? shortUsageLabel(p, headline, false, t)
+      : formatSummaryPoolGroupLabel(p, headline.window)
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
   const scoped = headlineUrgent
@@ -102,6 +111,7 @@ export function UsageRosterRowSummary({
     : getUrgentScopedSection(p, t)
   // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
   const blocker = getBlockedUsageWindows(p).get(headline.window)
+  const reason = formatBlockedUsageReason(p, blocker, now, t)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
   const resetLabel =
     resetsAt === null
@@ -109,7 +119,7 @@ export function UsageRosterRowSummary({
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
+    <span className="ml-auto flex shrink-0 items-center gap-2" title={reason ?? undefined}>
       {scoped ? (
         <>
           <ScopedUsageFlag

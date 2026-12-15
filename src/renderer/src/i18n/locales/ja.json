@@ -6838,6 +6838,9 @@
             "listPrices": "API の定価に基づく推定値"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "概要の利用枠",
+            "automatic": "自動",
+            "fiveHours": "5時間",
             "title": "使用量オプション",
             "machine": "マシン",
             "unreachable": "接続できません",

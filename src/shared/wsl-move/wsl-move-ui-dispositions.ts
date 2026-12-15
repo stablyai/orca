@@ -142,6 +142,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'statusBarVisible',
   'usagePercentageDisplay',
   'statusBarUsageMode',
+  'usageQuotaWindow',
   'usageMachine',
   'statusBarUsageFormat',
   'dismissedUpdateVersion',

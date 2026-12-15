@@ -7902,6 +7902,9 @@
             "listPrices": "Estimated at API list prices"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "Summary quota",
+            "automatic": "Auto",
+            "fiveHours": "5h",
             "title": "Usage options",
             "machine": "Machine",
             "unreachable": "Can’t reach",

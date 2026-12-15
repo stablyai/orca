@@ -10,7 +10,7 @@ import type { FeatureTipSeenId } from '../feature-education/feature-tips'
 import type { ContextualTourId } from '../feature-education/contextual-tours/contextual-tours'
 import type { FeatureInteractionState } from '../feature-education/interactions/feature-interactions'
 import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
-import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
+import type { StatusBarUsageMode, UsageQuotaWindow } from '../status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
@@ -195,6 +195,7 @@ export type PersistedUIState = {
   usagePercentageDisplay?: UsagePercentageDisplay
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
+  usageQuotaWindow?: UsageQuotaWindow
   /** Machine the usage popover shows; null or absent follows the focused workspace. */
   usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */

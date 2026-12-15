@@ -6838,6 +6838,9 @@
             "listPrices": "API 기준 가격 기준 추정치"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "요약 할당량",
+            "automatic": "자동",
+            "fiveHours": "5시간",
             "title": "사용량 옵션",
             "machine": "컴퓨터",
             "unreachable": "연결할 수 없음",

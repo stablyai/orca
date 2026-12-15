@@ -8212,6 +8212,9 @@
             "listPrices": "Оценка по прайсу API"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "Лимит в сводке",
+            "automatic": "Авто",
+            "fiveHours": "5 ч",
             "title": "Параметры использования",
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",

@@ -6838,6 +6838,9 @@
             "listPrices": "按 API 公开定价估算"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "摘要配额",
+            "automatic": "自动",
+            "fiveHours": "5 小时",
             "title": "使用量选项",
             "machine": "计算机",
             "unreachable": "无法连接",

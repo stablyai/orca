@@ -7885,6 +7885,9 @@
             "listPrices": "Geschätzt nach API-Listenpreisen"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "Kontingent in der Übersicht",
+            "automatic": "Auto",
+            "fiveHours": "5 Std.",
             "title": "Nutzungsoptionen",
             "machine": "Rechner",
             "unreachable": "Nicht erreichbar",
