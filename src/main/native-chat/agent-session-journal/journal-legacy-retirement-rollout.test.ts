@@ -10,7 +10,7 @@ import { ownsOrcadProfileDirectory } from '../../orcad/instance-lock/orcad-insta
 import { setJournalRetirementDesktop } from './journal-legacy-retirement-desktop'
 import { legacyJournalRetirementDeletes } from './journal-legacy-retirement-rollout'
 
-it('requires the windowed desktop owning this exact profile even in an admitted cohort', () => {
+it('requires the windowed desktop owning this exact profile even in an admitted cohort', async () => {
   const root = mkdtempSync(join(tmpdir(), 'journal-admission-'))
   const lock = acquireOrcadInstanceLock(root, { role: 'desktop' })
   const config = { 'legacy-journal-delete': { state: 'on', percent: 100 } } as const
@@ -19,24 +19,27 @@ it('requires the windowed desktop owning this exact profile even in an admitted 
   try {
     const admitted = () => legacyJournalRetirementDeletes(root, config)
     expect(admitted()).toBe(false)
-    setJournalRetirementDesktop(lock, true, true)
+    await setJournalRetirementDesktop(lock, true, true)
     expect(admitted()).toBe(false)
-    setJournalRetirementDesktop(lock, false, false)
+    await setJournalRetirementDesktop(lock, false, false)
     expect(admitted()).toBe(false)
-    setJournalRetirementDesktop(lock, true, false)
+    await setJournalRetirementDesktop(lock, true, false)
     expect(admitted()).toBe(!isWslGuestProcess())
     expect(legacyJournalRetirementDeletes(join(root, 'nested'), config)).toBe(false)
     expect(ownsOrcadProfileDirectory(root, lock)).toBe(true)
     expect(ownsOrcadProfileDirectory(join(root, 'nested'), lock)).toBe(false)
     if (process.platform === 'linux') {
       vi.stubEnv('WSL_INTEROP', '/run/WSL/fixture')
+      const checking = setJournalRetirementDesktop(lock, true, false)
+      expect(admitted()).toBe(false)
+      await checking
       expect(admitted()).toBe(false)
     }
     lock.release()
     expect(ownsOrcadProfileDirectory(root, lock)).toBe(false)
   } finally {
     vi.unstubAllEnvs()
-    setJournalRetirementDesktop(lock, false, false)
+    await setJournalRetirementDesktop(lock, false, false)
     lock.release()
     rmSync(root, { recursive: true, force: true })
     setRolloutInstallId(null)

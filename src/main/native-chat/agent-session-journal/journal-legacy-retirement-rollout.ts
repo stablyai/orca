@@ -1,5 +1,4 @@
 import { dirname, relative } from 'node:path'
-import { isWslGuestProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { journalRetirementDesktop } from './journal-legacy-retirement-desktop'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -24,11 +23,9 @@ export function legacyJournalRetirementDeletes(
   if (!hasAppEnvironment() || !installId || config?.[FLAG]?.percent === undefined) {
     return false
   }
-  return (
-    resolveRolloutFlag(FLAG, {
-      config,
-      appVersion: getAppEnvironment().getVersion(),
-      installId
-    }) && !isWslGuestProcess()
-  )
+  return resolveRolloutFlag(FLAG, {
+    config,
+    appVersion: getAppEnvironment().getVersion(),
+    installId
+  })
 }

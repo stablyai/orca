@@ -11,7 +11,10 @@ import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-pro
 export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolean {
   const profileLock = acquireDesktopProfileInstanceLock(userDataPath)
   if (profileLock.state === 'acquired') {
-    setJournalRetirementDesktop(profileLock.lock, app.isPackaged, state.isServeMode)
+    // Until guest detection succeeds, retirement has no desktop permission.
+    void setJournalRetirementDesktop(profileLock.lock, app.isPackaged, state.isServeMode).catch(
+      () => {}
+    )
   }
   if (profileLock.state !== 'held') {
     return true
