@@ -1,13 +1,14 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertCodexProfileFileForLaunch } from './codex-profile-launch-check'
 
 let home: string | undefined
 let otherHome: string | undefined
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const dir of [home, otherHome]) {
     if (dir) {
       await rm(dir, { recursive: true, force: true })
@@ -25,7 +26,8 @@ it.skipIf(process.platform === 'win32')(
         launchCommand,
         selectedCodexHomePath: home!,
         env: {},
-        shell: 'posix'
+        shell: 'posix',
+        cwd: undefined
       })
     await expect(check('nix-shell -p codex --run codex')).resolves.toBeUndefined()
     await expect(check("codex '--profile' 'local'")).rejects.toThrow(
@@ -46,7 +48,8 @@ it.skipIf(process.platform === 'win32')(
         launchCommand,
         selectedCodexHomePath: home!,
         env: {},
-        shell
+        shell,
+        cwd: undefined
       })
     const missing = /Codex profile "local" was not found/
     await expect(
@@ -69,11 +72,47 @@ it.skipIf(process.platform === 'win32')(
         launchCommand,
         selectedCodexHomePath: home!,
         env: {},
-        shell: 'posix'
+        shell: 'posix',
+        cwd: undefined
       })
     await expect(check(`CODEX_HOME=${otherHome} codex --profile work`)).resolves.toBeUndefined()
     await expect(check('codex --profile work')).rejects.toThrow(
       /Codex profile "work" was not found/
+    )
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'checks an empty or relative inline CODEX_HOME, and validates a name it cannot check',
+  async () => {
+    home = await mkdtemp(join(tmpdir(), 'codex-profile-launch-'))
+    otherHome = await mkdtemp(join(tmpdir(), 'codex-profile-inline-'))
+    // Codex reads ~/.codex for an empty CODEX_HOME.
+    vi.stubEnv('HOME', otherHome)
+    const check = (launchCommand: string) =>
+      assertCodexProfileFileForLaunch({
+        launchCommand,
+        selectedCodexHomePath: home!,
+        env: {},
+        shell: 'posix',
+        cwd: otherHome
+      })
+    const missing = /Codex profile "work" was not found/
+    await expect(check('CODEX_HOME= codex --profile work')).rejects.toThrow(missing)
+    await mkdir(join(otherHome, '.codex'))
+    await writeFile(join(otherHome, '.codex', 'work.config.toml'), 'model = "m"\n')
+    await expect(check('CODEX_HOME= codex --profile work')).resolves.toBeUndefined()
+    // A relative home is the launch directory's.
+    await expect(check('CODEX_HOME=rel codex --profile work')).rejects.toThrow(missing)
+    await mkdir(join(otherHome, 'rel'))
+    await writeFile(join(otherHome, 'rel', 'work.config.toml'), 'model = "m"\n')
+    await expect(check('CODEX_HOME=rel codex --profile work')).resolves.toBeUndefined()
+    // A home the shell expands is not checked, but the name still is.
+    await expect(check('CODEX_HOME=$X codex --profile ../bad')).rejects.toThrow(
+      /Codex profile "..\/bad" is not a valid profile name/
+    )
+    await expect(check("codex --profile '' work")).rejects.toThrow(
+      /Codex profile "" is not a valid profile name/
     )
   }
 )
