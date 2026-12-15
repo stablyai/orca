@@ -3,8 +3,10 @@ import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-nav
 import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-preview'
 import { useAppStore } from '@/store'
 import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
+import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery } from './tab-create-entry-classifier'
+import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
 
 const EMPTY_FILES: RuntimeFileListState = {
   files: [],
@@ -174,5 +176,21 @@ describe('tab create entry file:// classification', () => {
     expect(buildCmdJBrowserNavigationAction('file:///tmp/example.pdf?page=2')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('file:///tmp/example.pdf#%0a')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('about:blank')).toBeNull()
+  })
+})
+
+describe('tab create entry local dev hosts', () => {
+  it('opens a .localhost or .local host with a path at the address the address bar opens', async () => {
+    await ensureListedDomainParserLoaded()
+    for (const input of ['my-app.localhost:3000/dashboard', 'raspberrypi.local/admin']) {
+      const addressBar = new URL(normalizeBrowserNavigationUrl(input, 'google')!)
+      const entry = classifyTabEntryQuery(input, EMPTY_FILES)
+      // Host and path only: which scheme these hosts get is a separate rule.
+      const url = entry.kind === 'host-url' ? new URL(entry.url) : null
+      expect({ kind: entry.kind, address: url && url.host + url.pathname }, input).toEqual({
+        kind: 'host-url',
+        address: addressBar.host + addressBar.pathname
+      })
+    }
   })
 })
