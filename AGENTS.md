@@ -14,9 +14,7 @@
 
 # Renderer store
 
-- Subscribe through `@/store/use-app-store-keys`. Use `useAppStoreKey('activeTabId')` for one field and `useAppStoreEntry('notificationsMutedByWorktree', id)` for one record entry. A null ID pauses updates.
-- For joins, use `useAppStoreFields(['activeTabId', 'activeRepoId'], s => …)`. Keep selectors pure. Return stable values or wrap the selector in `useShallow` from `@/store/shallow`. Use the `When` variants for conditional subscriptions.
-- Use `appStoreActions` for commands. Keep `getState()` out of render and selectors. New wildcard subscriptions and whole hot-map selections are ratcheted in CI.
+Use `useAppStoreKey`, `useAppStoreEntry` or `useAppStoreFields` from `@/store/use-app-store-keys` for reactive reads and `appStoreActions` for commands. See [store guidance](src/renderer/src/store/AGENTS.md) when editing a store reader or writer, including in components.
 
 # Design System
 
