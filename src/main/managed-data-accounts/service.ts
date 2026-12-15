@@ -21,7 +21,7 @@ type InlineAuthBaseline = { value: string; selections: Set<string> }
 type ChangeListener = (recovered?: ManagedDataAccountsState) => void
 
 export class ManagedDataAccountService {
-  private pending: Promise<unknown> = Promise.resolve()
+  private readonly mutations = new recovery.ManagedDataAccountMutations()
   private readonly listeners = new Set<ChangeListener>()
   private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
@@ -36,7 +36,7 @@ export class ManagedDataAccountService {
       (contents) => managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
-    void this.mutate(() => recovery.retryPendingRemovals(root, this.profileRemoval))
+    void this.mutations.enqueue(() => recovery.retryPendingRemovals(root, this.profileRemoval))
   }
 
   list(provider: ManagedDataAccountProvider): ManagedDataAccountsState {
@@ -49,15 +49,7 @@ export class ManagedDataAccountService {
   }
 
   recoverOpenCode(choose: recovery.RecoveryChoice): Promise<void> {
-    const work = this.mutate(() =>
-      recovery.recoverOpenCodeSelection(
-        this.root,
-        (state) => (this.pending === tail ? choose(state) : undefined),
-        (next) => this.notifyChanged(next)
-      )
-    )
-    const tail = this.pending
-    return work
+    return this.mutations.recoverOpenCode(this.root, choose, (next) => this.notifyChanged(next))
   }
 
   add(
@@ -65,7 +57,7 @@ export class ManagedDataAccountService {
     sourceDataHome: string,
     label: string
   ): Promise<ManagedDataAccountsState> {
-    return this.mutate(async () => {
+    return this.mutations.change(provider, async () => {
       const state = this.list(provider)
       if (state.accounts.length >= 64) {
         throw new Error('Managed account limit reached.')
@@ -114,7 +106,7 @@ export class ManagedDataAccountService {
     accountId: string | null,
     when?: (activeAccountId: string | null) => boolean
   ): Promise<ManagedDataAccountsState> {
-    return this.mutate(async () => {
+    return this.mutations.change(provider, async () => {
       const state = this.list(provider)
       const moves = when?.(state.activeAccountId) !== false
       const activeAccountId =
@@ -125,7 +117,7 @@ export class ManagedDataAccountService {
 
   /** Marks a profile signed out after a sign-in failed on it; no `at` clears the mark. */
   markSignedOut(provider: ManagedDataAccountProvider, id: string, at?: number): Promise<unknown> {
-    return this.mutate(async () => {
+    return this.mutations.change(provider, async () => {
       const state = this.list(provider)
       const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map(
         ({ signedOutAt: prior, ...rest }) => {
@@ -142,7 +134,7 @@ export class ManagedDataAccountService {
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    return this.mutate(() =>
+    return this.mutations.change(provider, () =>
       this.profileRemoval.remove(
         provider,
         accountId,
@@ -301,12 +293,6 @@ export class ManagedDataAccountService {
     ) {
       throw new Error('Managed account path is outside Orca account storage.')
     }
-  }
-
-  private mutate<T>(operation: () => Promise<T>): Promise<T> {
-    const next = this.pending.then(operation)
-    this.pending = next.catch(() => {})
-    return next
   }
 }
 

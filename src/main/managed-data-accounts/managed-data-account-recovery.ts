@@ -36,7 +36,52 @@ export async function readManagedRoster(
   }
 }
 
-export async function recoverOpenCodeSelection(
+export class ManagedDataAccountMutations {
+  private pending: Promise<unknown> = Promise.resolve()
+  private openCodeAdmitted = 0
+  private openCodeSettled = 0
+
+  enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.pending.then(operation)
+    this.pending = next.catch(() => {})
+    return next
+  }
+
+  change<T>(provider: ManagedDataAccountProvider, operation: () => Promise<T>): Promise<T> {
+    if (provider !== 'opencode') {
+      return this.enqueue(operation)
+    }
+    const revision = ++this.openCodeAdmitted
+    return this.enqueue(async () => {
+      try {
+        return await operation()
+      } finally {
+        this.openCodeSettled = revision
+      }
+    })
+  }
+
+  recoverOpenCode(
+    root: string,
+    choose: RecoveryChoice,
+    notify: (next: ManagedDataAccountsState) => void
+  ): Promise<void> {
+    // A pick already queued at expiry and one admitted during the write both supersede recovery.
+    const revision = this.openCodeSettled
+    const current = () => revision === this.openCodeAdmitted
+    return this.enqueue(async () => {
+      if (current()) {
+        await recoverOpenCodeSelection(
+          root,
+          (state) => (current() ? choose(state) : undefined),
+          notify
+        )
+      }
+    })
+  }
+}
+
+async function recoverOpenCodeSelection(
   root: string,
   choose: RecoveryChoice,
   notify: (next: ManagedDataAccountsState) => void
