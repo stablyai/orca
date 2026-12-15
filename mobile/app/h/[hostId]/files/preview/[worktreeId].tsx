@@ -3,7 +3,7 @@ import {
   useWorkspaceExecutionHost,
   workspaceRouteParams
 } from '../../../../../src/navigation/workspace-execution-host'
-import { useLocalSearchParams } from 'expo-router'
+import { useMobileFilePreviewParams } from '../../../../../src/files/preview/use-mobile-file-preview-params'
 import { useMobileTranslation } from '../../../../../src/i18n/use-mobile-translation'
 import {
   mobileFilePreviewShellParams,
@@ -21,23 +21,7 @@ import { firstParam } from '../../../../../src/navigation/route-param-reader'
 // Only host/worktree ids are path segments; file paths stay params so /, spaces and dot-dot never enter the bridge’s segment vocabulary.
 export default withWorkspaceRoute(function MobileFilePreviewRoute() {
   const t = useMobileTranslation()
-  const params = useLocalSearchParams<{
-    hostId?: string | string[]
-    worktreeId?: string | string[]
-    relativePath?: string | string[]
-    source?: string | string[]
-    absolutePath?: string | string[]
-    grantId?: string | string[]
-    terminal?: string | string[]
-    pathText?: string | string[]
-    cwd?: string | string[]
-    nativeChatTab?: string | string[]
-    nativeChatSession?: string | string[]
-    line?: string | string[]
-    column?: string | string[]
-    name?: string | string[]
-    worktreeName?: string | string[]
-  }>()
+  const params = useMobileFilePreviewParams()
   const route = normalizeMobileFilePreviewRouteParams(params, t)
   const executionHost = useWorkspaceExecutionHost()
 

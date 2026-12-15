@@ -32,7 +32,7 @@ export type MobileFilePreviewHref = {
   params: MobileFilePreviewRouteParams
 }
 
-type RawPreviewRouteParams = {
+export type RawPreviewRouteParams = {
   hostId?: MobileFilePreviewParamValue
   worktreeId?: MobileFilePreviewParamValue
   relativePath?: MobileFilePreviewParamValue
