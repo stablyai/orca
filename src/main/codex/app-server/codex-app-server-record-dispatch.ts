@@ -14,6 +14,7 @@ import {
   classifyJsonRpcPrefix,
   type JsonRpcPrefix
 } from '../../../shared/json-stream/json-rpc-record-prefix'
+import { readOversizedJsonRpcResponseMeta } from '../../../shared/json-stream/json-rpc-oversized-response'
 
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64
@@ -109,6 +110,24 @@ export function createCodexAppServerRecordDispatcher(input: {
     const error = message.error
     waiter.onReply?.(isProviderRecord(error) ? undefined : message.result)
     if (isProviderRecord(error)) {
+      const oversized = readOversizedJsonRpcResponseMeta(error)
+      if (oversized) {
+        input.handlers.onUnhandledFrame?.('frame:oversized-response', {
+          reason: 'record-too-large',
+          observedBytes: oversized.observedBytes,
+          maxBytes: oversized.maxLineBytes,
+          classification: 'response',
+          id: message.id
+        })
+        waiter.reject(
+          new CodexAppServerFrameSizeError(
+            waiter.method,
+            oversized.observedBytes,
+            oversized.maxLineBytes
+          )
+        )
+        return
+      }
       const detail = typeof error.message === 'string' ? error.message : 'unknown error'
       waiter.reject(
         isCodexMethodNotFoundError(error)
