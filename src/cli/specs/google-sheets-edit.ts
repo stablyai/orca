@@ -9,6 +9,21 @@ const flags = (...names: string[]) => [...CLI_GLOBAL_FLAGS, 'account', 'ref', ..
 
 export const GOOGLE_SHEETS_EDIT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['sheets', 'insert'],
+    summary: 'Insert whole rows or columns and shift existing cells',
+    usage:
+      'orca sheets insert <sheet> --axis <rows|columns> --start <n> --count <n> [--tab <name>] [--account <email>] [--json]',
+    allowedFlags: flags('tab', 'axis', 'start', 'count'),
+    valueFlags: ['tab'],
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      TAB,
+      'Start is one-based (column A is 1). Insert before that position, or one past the last position to append. New rows/columns inherit formatting from the preceding position, or the following one at position 1.'
+    ],
+    examples: ['orca sheets insert <sheet> --tab Data --axis rows --start 2 --count 5']
+  },
+  {
     path: ['sheets', 'tab-delete'],
     destructive: true,
     summary: 'Delete a named tab while retaining at least one tab',

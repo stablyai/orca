@@ -1,6 +1,10 @@
 import type { SheetsEditView } from '../../shared/google/google-sheets-edit-types'
 import { untrustedContent } from '../../shared/quoted-text-fence'
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentStringFlag,
+  getRequiredFiniteNumber,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -33,6 +37,15 @@ function formatEdit(view: SheetsEditView): string {
 }
 
 export const GOOGLE_SHEETS_EDIT_HANDLERS: Record<string, CommandHandler> = {
+  'sheets insert': async ({ flags, client, json }) => {
+    const result = await callGoogle<SheetsEditView>(client, 'google.sheets.insert', {
+      ...target(flags),
+      axis: getRequiredStringFlag(flags, 'axis'),
+      start: getRequiredFiniteNumber(flags, 'start'),
+      count: getRequiredFiniteNumber(flags, 'count')
+    })
+    printResult(result, json, formatEdit)
+  },
   'sheets tab-delete': async ({ flags, client, json }) => {
     const result = await callGoogle<SheetsEditView>(client, 'google.sheets.tabDelete', {
       ...target(flags),

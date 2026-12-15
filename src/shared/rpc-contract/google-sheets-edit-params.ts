@@ -32,3 +32,12 @@ export const SheetsTabRenameParams = lazyZodSchema(() => z.object({ ...Target, t
 export const SheetsTabDuplicateParams = lazyZodSchema(() => z.object({ ...Target, title: Tab }))
 
 export const SheetsTabDeleteParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref, tab: Tab }))
+
+const Dimensions = {
+  ...Target,
+  axis: lazyZodSchema(() => z.enum(['rows', 'columns'])),
+  start: lazyZodSchema(() => z.number().int().positive()),
+  count: lazyZodSchema(() => z.number().int().positive())
+}
+
+export const SheetsInsertParams = lazyZodSchema(() => z.object(Dimensions))

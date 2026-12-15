@@ -1,4 +1,5 @@
 import { clearSheet } from '../../../google/google-sheets-clear'
+import { insertSheetDimensions } from '../../../google/google-sheets-dimensions'
 import {
   createSheetTab,
   deleteSheetTab,
@@ -7,6 +8,7 @@ import {
 } from '../../../google/google-sheets-tab-mutations'
 import {
   SheetsClearParams,
+  SheetsInsertParams,
   SheetsTabCreateParams,
   SheetsTabRenameParams,
   SheetsTabDuplicateParams,
@@ -16,6 +18,14 @@ import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_SHEETS_EDIT_METHODS = [
+  defineMethod({
+    name: 'google.sheets.insert',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SheetsInsertParams,
+    handler: async (params, context) =>
+      insertSheetDimensions(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.sheets.tabDelete',
     permission: 'workspace',

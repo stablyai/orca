@@ -141,6 +141,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'google-sheets-edit',
     keys: [
       'sheets clear',
+      'sheets insert',
       'sheets tab-create',
       'sheets tab-rename',
       'sheets tab-duplicate',
