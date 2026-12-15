@@ -93,6 +93,21 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   return false
 }
 
+/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
+export function redactProviderTokens(input: string): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return input
+  }
+  let out = input
+  for (const pattern of PROVIDER_PATTERNS) {
+    const marker = `[redacted:${pattern.tag}]`
+    out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
+  }
+  return out
+    .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
+    .replace(URL_USERINFO, '$1[redacted]@')
+}
+
 /** Idempotent so sink, bundle and server passes can safely repeat. */
 export function redactString(input: string, mode: RedactorMode = 'client'): string {
   if (typeof input !== 'string' || input.length === 0) {
