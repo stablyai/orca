@@ -7,10 +7,13 @@ import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/pr
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import { createClaudeAtRestHistoryReconciler } from './claude-at-rest-history'
-import * as fixture from './claude-at-rest-history.test-fixture'
-
-const {
+import {
+  createClaudeAtRestHistoryReconciler,
+  isCompleteClaudeAtRestTail
+} from './claude-at-rest-history'
+import {
+  cleanupClaudeAtRestHarnesses,
+  setupClaudeAtRestHarness as setup,
   BASE_CLAUDE_ROWS,
   claudePrompt,
   claudeReply,
@@ -21,24 +24,40 @@ const {
   TEST_NOW,
   TEST_PROVIDER,
   writeClaudeRows
-} = fixture
+} from './claude-at-rest-history.test-fixture'
+
+function input({ view, journal, logger }: Awaited<ReturnType<typeof setup>>) {
+  return { record: view, journal, logger }
+}
 const extraRoots: string[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  await fixture.cleanupClaudeAtRestHarnesses()
+  await cleanupClaudeAtRestHarnesses()
   for (const dir of extraRoots.splice(0)) {
     await rm(dir, { recursive: true, force: true })
   }
 })
 
-it('appends completed external turns and avoids double settlement on normal resume', async () => {
-  const { configDir, launchDirectory, view, journal, logger } =
-    await fixture.setupClaudeAtRestHarness({
-      rows: [
-        ...BASE_CLAUDE_ROWS,
-        ...claudeTurn('1', 'd0', 10, 'Continue from terminal', 'Completed in terminal')
-      ]
-    })
+it('imports a final reply followed by hook metadata exactly once and declines unanswered queued prompts', async () => {
+  const rows = [
+    claudePrompt('u1', 'd0', 10, 'Continue from terminal'),
+    claudeReply('a1', 'u1', 11, 'Completed in terminal'),
+    claudeRow('p', 'a1', 12, { type: 'attachment', attachment: { type: 'prompt_snapshot' } }),
+    claudeRow('h', 'p', 13, { type: 'attachment', attachment: { type: 'hook_success' } }),
+    claudeRow('s', 'h', 14, { type: 'system', subtype: 'stop_hook_summary' })
+  ]
+  expect(isCompleteClaudeAtRestTail({ rows, rewound: false })).toBe(true)
+  const queued = claudeRow('q', 's', 15, {
+    type: 'attachment',
+    attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'Next' }
+  })
+  expect(isCompleteClaudeAtRestTail({ rows: [...rows, queued], rewound: false })).toBe(false)
+  expect(
+    isCompleteClaudeAtRestTail({ rows: rows.filter((row) => row.uuid !== 'a1'), rewound: false })
+  ).toBe(false)
+  const { configDir, launchDirectory, view, journal, logger } = await setup({
+    rows: [...BASE_CLAUDE_ROWS, ...rows]
+  })
   await createClaudeAtRestHistoryReconciler().reconcile({ record: view, journal, logger })
   expect(await readTexts(journal)).toEqual([
     'Initial prompt',
@@ -66,49 +85,27 @@ it('appends completed external turns and avoids double settlement on normal resu
 
 it('preserves project and profile isolation', async () => {
   const reconciler = createClaudeAtRestHistoryReconciler()
-  const otherProject = await fixture.setupClaudeAtRestHarness({
-    sessionId: 'project-isolated',
-    launchDirectory: '/tmp/repo-alpha',
-    transcriptCwd: '/tmp/repo-beta',
-    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Other project', 'Leak!')]
-  })
-  await reconciler.reconcile({
-    record: otherProject.view,
-    journal: otherProject.journal,
-    logger: otherProject.logger
-  })
-  expect(await readTexts(otherProject.journal)).toEqual(['Initial prompt', 'Initial reply'])
-
-  const otherProfileRoot = await mkdtemp(join(tmpdir(), 'orca-claude-profile-b-'))
-  extraRoots.push(otherProfileRoot)
-  const otherProfile = await fixture.setupClaudeAtRestHarness({
-    sessionId: 'profile-isolated',
-    transcriptHome: join(otherProfileRoot, 'claude-profile-b'),
-    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Other profile', 'Leak!')]
-  })
-  await reconciler.reconcile({
-    record: otherProfile.view,
-    journal: otherProfile.journal,
-    logger: otherProfile.logger
-  })
-  expect(await readTexts(otherProfile.journal)).toEqual(['Initial prompt', 'Initial reply'])
+  const profile = await mkdtemp(join(tmpdir(), 'orca-claude-profile-b-'))
+  extraRoots.push(profile)
+  for (const options of [
+    { launchDirectory: '/tmp/repo-alpha', transcriptCwd: '/tmp/repo-beta' },
+    { transcriptHome: join(profile, 'claude-profile-b') }
+  ]) {
+    const chat = await setup({
+      ...options,
+      rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Other chat', 'Leak!')]
+    })
+    await reconciler.reconcile(input(chat))
+    expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply'])
+  }
 })
 
 it('preserves compaction ancestry and excludes foreign branches and sidechains', async () => {
-  const { view, journal, logger } = await fixture.setupClaudeAtRestHarness({
+  const { view, journal, logger } = await setup({
     rows: [
       ...BASE_CLAUDE_ROWS,
       ...claudeTurn('-foreign', 'u0', 5, 'Foreign branch prompt', 'Foreign branch reply'),
-      claudeRow('s1', 'd0', 7, {
-        isSidechain: true,
-        type: 'assistant',
-        message: {
-          id: 'msg-s1',
-          role: 'assistant',
-          content: [{ type: 'text', text: 'Sidechain' }],
-          stop_reason: 'end_turn'
-        }
-      }),
+      { ...claudeReply('s1', 'd0', 7, 'Sidechain'), isSidechain: true },
       claudeRow('c1', null, 8, {
         logicalParentUuid: 'd0',
         type: 'system',
@@ -126,7 +123,7 @@ it('preserves compaction ancestry and excludes foreign branches and sidechains',
 })
 
 it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs once complete or after /exit', async () => {
-  const { transcriptPath, view, journal, logger } = await fixture.setupClaudeAtRestHarness({
+  const { transcriptPath, view, journal, logger } = await setup({
     rows: [
       ...BASE_CLAUDE_ROWS,
       claudePrompt('u1', 'd0', 10, 'Running'),
@@ -170,7 +167,7 @@ it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs o
 
 it('emits one divider across consecutive external turns or rewind+forward, and a fresh one after an Orca turn', async () => {
   const rows1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Ext 1', 'Ext reply 1')]
-  const { transcriptPath, record, view, journal, logger } = await fixture.setupClaudeAtRestHarness({
+  const { transcriptPath, record, view, journal, logger } = await setup({
     rows: rows1
   })
   const reconciler = createClaudeAtRestHistoryReconciler()
@@ -200,26 +197,18 @@ it('emits one divider across consecutive external turns or rewind+forward, and a
   expect(await countStatuses(journal)).toBe(2)
 
   const rw1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('-rw1', 'u0', 10, 'Rewound 1', 'Rewound reply 1')]
-  const rewound = await fixture.setupClaudeAtRestHarness({ sessionId: 'rewind-divider', rows: rw1 })
-  await reconciler.reconcile({
-    record: rewound.view,
-    journal: rewound.journal,
-    logger: rewound.logger
-  })
+  const rewound = await setup({ sessionId: 'rewind-divider', rows: rw1 })
+  await reconciler.reconcile(input(rewound))
   await writeClaudeRows(rewound.transcriptPath, [
     ...rw1,
     ...claudeTurn('-rw2', 'd-rw1', 13, 'Forward', 'Forward reply')
   ])
-  await reconciler.reconcile({
-    record: rewound.view,
-    journal: rewound.journal,
-    logger: rewound.logger
-  })
+  await reconciler.reconcile(input(rewound))
   expect(await countStatuses(rewound.journal)).toBe(1)
 })
 
 it('skips at-rest reconciliation when an unmaterialized rewind fork replaces the active session', async () => {
-  const { view, journal, logger } = await fixture.setupClaudeAtRestHarness({
+  const chat = await setup({
     sessionId: 'pending-rewind-fork',
     rewind: {
       operationId: 'rw-1',
@@ -235,14 +224,12 @@ it('skips at-rest reconciliation when an unmaterialized rewind fork replaces the
     },
     rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Abandoned', 'Abandoned reply')]
   })
-  await createClaudeAtRestHistoryReconciler().reconcile({ record: view, journal, logger })
-  expect(await readTexts(journal)).toEqual(['Initial prompt', 'Initial reply'])
+  await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply'])
 })
 
 it('declines truncated, inode-replaced, and missing-anchor files without marking clean', async () => {
-  const { root, transcriptPath, view, journal, logger } = await fixture.setupClaudeAtRestHarness({
-    rows: BASE_CLAUDE_ROWS
-  })
+  const { root, transcriptPath, view, journal, logger } = await setup()
   const reconciler = createClaudeAtRestHistoryReconciler()
   await reconciler.reconcile({ record: view, journal, logger })
 
@@ -271,22 +258,18 @@ it('declines truncated, inode-replaced, and missing-anchor files without marking
 })
 
 it('never repairs a running turn and retries transient write failures without caching decline', async () => {
-  const runningChat = await fixture.setupClaudeAtRestHarness({
+  const runningChat = await setup({
     sessionId: 'running-turn-chat',
     withRunningTurn: true,
     rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Running', 'Finished reply')]
   })
   const reconciler = createClaudeAtRestHistoryReconciler()
-  await reconciler.reconcile({
-    record: runningChat.view,
-    journal: runningChat.journal,
-    logger: runningChat.logger
-  })
+  await reconciler.reconcile(input(runningChat))
   expect(
     readAgentJournalTurn((await runningChat.journal.reads.runningTurn())?.item.body)?.state
   ).toBe('running')
 
-  const { view, journal, logger } = await fixture.setupClaudeAtRestHarness({
+  const { view, journal, logger } = await setup({
     sessionId: 'transient-retry-chat',
     rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Retry', 'Recovered reply')]
   })

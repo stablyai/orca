@@ -23,6 +23,7 @@ import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/nati
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-resolve'
+import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
@@ -58,7 +59,10 @@ export function isCompleteClaudeAtRestTail(tail: ClaudeTranscriptTail): boolean 
       complete =
         isLocalCommandCaveatRow(row) ||
         (typeof content === 'string' && isLocalCommandOutputText(content))
-    } else if (row.type === 'attachment') {
+    } else if (
+      row.type === 'attachment' &&
+      decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
+    ) {
       complete = false
     } else if (row.type === 'assistant') {
       complete = isClaudeTranscriptFinalReply(row)
