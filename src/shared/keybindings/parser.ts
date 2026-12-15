@@ -106,24 +106,40 @@ export function normalizeKeyToken(token: string): string | null {
   return SIMPLE_KEY_TOKENS.get(upper) ?? null
 }
 
+// Why: keybindings.json and the Shortcuts search box must accept the same modifier names.
+const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
+  ['mod', 'Mod'],
+  ['cmdorctrl', 'Mod'],
+  ['commandorcontrol', 'Mod'],
+  ['cmd', 'Cmd'],
+  ['command', 'Cmd'],
+  ['meta', 'Cmd'],
+  ['⌘', 'Cmd'],
+  ['ctrl', 'Ctrl'],
+  ['control', 'Ctrl'],
+  ['⌃', 'Ctrl'],
+  ['alt', 'Alt'],
+  ['option', 'Alt'],
+  ['opt', 'Alt'],
+  ['⌥', 'Alt'],
+  ['shift', 'Shift'],
+  ['⇧', 'Shift']
+])
+
 export function parseModifierToken(rawPart: string): ModifierToken | null {
-  const part = rawPart.toLowerCase()
-  if (part === 'mod' || part === 'cmdorctrl' || part === 'commandorcontrol') {
-    return 'Mod'
+  return MODIFIER_TOKEN_NAMES.get(rawPart.toLowerCase()) ?? null
+}
+
+/** Modifiers with a name that starts with `prefix` (`sh` → Shift), for a chord still being typed. */
+export function modifierTokensWithNamePrefix(prefix: string): ModifierToken[] {
+  const lower = prefix.toLowerCase()
+  const tokens = new Set<ModifierToken>()
+  for (const [name, token] of MODIFIER_TOKEN_NAMES) {
+    if (name.startsWith(lower)) {
+      tokens.add(token)
+    }
   }
-  if (part === 'cmd' || part === 'command' || part === 'meta' || rawPart === '⌘') {
-    return 'Cmd'
-  }
-  if (part === 'ctrl' || part === 'control' || rawPart === '⌃') {
-    return 'Ctrl'
-  }
-  if (part === 'alt' || part === 'option' || part === 'opt' || rawPart === '⌥') {
-    return 'Alt'
-  }
-  if (part === 'shift' || rawPart === '⇧') {
-    return 'Shift'
-  }
-  return null
+  return [...tokens]
 }
 
 export function applyModifierToken(parsed: ParsedKeybinding, modifier: ModifierToken): void {
