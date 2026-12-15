@@ -10229,7 +10229,6 @@
           "9fec52de4b": "Comment copier le cookie",
           "remoteServerFallback": "le serveur distant",
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
-          "accountScopePrefix": "Portée des comptes",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
           "remoteEmptyClaudeAccounts": "Aucun compte Claude géré sur {{value0}}. Il utilise sa connexion Claude par défaut du système ; ajoutez des comptes sur ce serveur.",
           "remoteEmptyCodexAccounts": "Aucun compte Codex géré sur {{value0}}. Il utilise sa connexion Codex par défaut du système ; ajoutez des comptes sur ce serveur.",
@@ -10277,7 +10276,6 @@
               "9447604f08": "Clé API OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Les comptes gérés sur ce bureau sont inchangés. Choisissez cet ordinateur dans le menu Hôte en haut des Paramètres pour les afficher.",
           "apiKeyUpdateFailed": "Échec de la mise à jour de la clé API MiniMax.",
           "91a1b78e67": "Emplacement des comptes",
           "699680a328": "Supprimer le compte",

@@ -12,6 +12,7 @@ import { holdNotesForSend, isNoteInFlight } from '@/components/notes/delivery/no
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { recomputeOn } from '@/lib/recompute-on'
 import { appStoreActions } from '@/store/actions'
+import { copyBrowserAnnotationsPrompt } from './copy-browser-annotations'
 
 /** The annotations a prompt was built from can still go: unchanged, not already on their way, and their page still showing in this workspace. */
 export function browserAnnotationsStillSendable(
@@ -131,11 +132,12 @@ export function useBrowserPageAnnotationSend({
     if (!copyPrompt) {
       return
     }
-    void window.api.ui.writeClipboardText(copyPrompt)
-    recordFeatureInteraction('browser-annotations')
-    clearTimeout(annotationCopyTimerRef.current)
-    setBrowserAnnotationsCopied(true)
-    annotationCopyTimerRef.current = setTimeout(() => setBrowserAnnotationsCopied(false), 1400)
+    void copyBrowserAnnotationsPrompt(copyPrompt, () => {
+      recordFeatureInteraction('browser-annotations')
+      clearTimeout(annotationCopyTimerRef.current)
+      setBrowserAnnotationsCopied(true)
+      annotationCopyTimerRef.current = setTimeout(() => setBrowserAnnotationsCopied(false), 1400)
+    })
   }, [copyPrompt, recordFeatureInteraction])
 
   const handleBrowserAnnotationsSentToAgent = useCallback((): void => {
