@@ -1,6 +1,10 @@
 import { basename, dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionCompactionRow } from '../../shared/agent-session/conversation-context/agent-session-compaction'
 import { botContextNoteOf } from '../../shared/bots/bot-context-note'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from './bot-session-instructions'
@@ -51,6 +55,13 @@ function bot(
     reads.recentChats,
     reads.unanswered
   )
+  const journal: {
+    itemId: string
+    revision: number
+    sequence: number
+    observedAt: number
+    body: AgentJournalItemBody
+  }[] = []
   const launch = async (chain: unknown[]) => {
     await botSessionInstructions(
       context,
@@ -73,6 +84,26 @@ function bot(
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
     started: () => launch([]),
     resumed: () => launch([{ nativeId: 'c1' }]),
+    resumedOn: (thread: string) => launch([{ handle: { provider: 'claude', sessionId: thread } }]),
+    /** A turn ended; `compacted` when its history was compacted in it. */
+    ended: async (compacted: boolean) => {
+      const body: AgentJournalItemBody = compacted
+        ? agentSessionCompactionRow()
+        : { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'ok' }] }
+      journal.push({
+        itemId: `i${journal.length}`,
+        revision: 1,
+        sequence: journal.length + 1,
+        observedAt: 1,
+        body
+      })
+      context.turnEnded?.('s1', `t${journal.length}`, async () => ({
+        items: journal,
+        openerIds: new Map()
+      }))
+      // The next turn waits for the turn end before it reads.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    },
     /** `taken: false`: the agent died before it took the turn. `held`: the record's rules receipt,
      *  which a rewind drops. */
     send: async (taken = true, turnKind = kind, held?: string | null) => {
@@ -97,16 +128,16 @@ function bot(
 }
 
 it.each(['person', 'mail'] as const)(
-  'a resumed agent is sent its files again on a %s turn, and the row names only a file that changed',
+  'a resumed agent keeps the files its conversation already has on a %s turn, and is sent only a changed one',
   async (kind) => {
     const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
     await chat.started()
     expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+    // The same conversation, resumed in this host, still holds the unchanged files.
     await chat.resumed()
-    // Never taken, so the next resume sends the files again.
-    expect(await chat.turn(false)).toEqual({ soulSent: true, named: [] })
+    expect(await chat.turn(false)).toEqual({ soulSent: false, named: [] })
     await chat.resumed()
-    expect(await chat.turn()).toEqual({ soulSent: true, named: [] })
+    expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
 
     // Edited while the agent was stopped; a turn nobody took doesn't use the row up.
     chat.write('SOUL.md', 'Be brief. And kind.')
@@ -114,9 +145,11 @@ it.each(['person', 'mail'] as const)(
     expect(await chat.turn(false)).toEqual({ soulSent: true, named: ['soul'] })
     await chat.resumed()
     expect(await chat.turn()).toEqual({ soulSent: true, named: ['soul'] })
+    await chat.resumed()
+    expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
     chat.write('MEMORY.md', '- 2026-11-01 ships on Fridays\n- 2026-11-02 likes tea')
     await chat.resumed()
-    expect(await chat.turn()).toEqual({ soulSent: true, named: ['memory'] })
+    expect(await chat.turn()).toEqual({ soulSent: false, named: ['memory'] })
 
     // An Orca restart forgets what the chat had.
     const restarted = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
@@ -124,6 +157,44 @@ it.each(['person', 'mail'] as const)(
     expect(await restarted.turn()).toEqual({ soulSent: true, named: ['soul', 'memory'] })
   }
 )
+
+it('a resume whose earlier launch never had a turn taken sends the files once', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.resumed()
+  expect(await chat.turn(false)).toEqual({ soulSent: true, named: ['soul', 'memory'] })
+  await chat.resumed()
+  expect(await chat.turn()).toEqual({ soulSent: true, named: ['soul', 'memory'] })
+  await chat.resumed()
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+})
+
+it('a resume of another provider conversation sends the files again', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.resumedOn('c1')
+  await chat.turn()
+  await chat.resumedOn('c1')
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.resumedOn('c2')
+  expect(await chat.turn()).toEqual({ soulSent: true, named: [] })
+})
+
+it('a compaction makes the next turn send the unchanged files once, then not again', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  await chat.turn()
+  await chat.ended(false)
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.ended(true)
+  const sent = await chat.send()
+  expect(sent?.text).toContain('Be brief.')
+  expect(sent?.text).toContain('- 2026-11-01 ships on Fridays')
+  expect(sent?.note).toBeUndefined()
+  await chat.ended(false)
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  // Kept across a later resume of the same conversation.
+  await chat.resumed()
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+})
 
 it.each(['person', 'mail'] as const)(
   'a topic edited while the agent was stopped is named on the first %s turn after the resume',
@@ -161,11 +232,10 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
-it('after a resume, whichever turn comes first resends the files, and only once', async () => {
+it('after an Orca restart, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
-  await chat.started()
   await chat.resumed()
-  expect(await chat.turn(true, 'mail')).toEqual({ soulSent: true, named: [] })
+  expect(await chat.turn(true, 'mail')).toEqual({ soulSent: true, named: ['soul', 'memory'] })
   expect(await chat.turn(true, 'person')).toEqual({ soulSent: false, named: [] })
 })
 

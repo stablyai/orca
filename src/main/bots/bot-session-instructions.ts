@@ -9,6 +9,20 @@ function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
 }
 
+/** The conversation a resume carries on: the chain's last provider handle, as a key. */
+function resumedThread(record: BotSessionLaunch): string | null {
+  const last = record.providerHandleChain.at(-1)
+  if (last === undefined) {
+    return null
+  }
+  const handle = typeof last === 'object' && last !== null && 'handle' in last ? last.handle : last
+  try {
+    return `${record.provider}:${JSON.stringify(handle)}`
+  } catch {
+    return null
+  }
+}
+
 /** Orca's Tools and Rules reach the context only when its prompt is built now: a fork may carry on
  *  its source's thread, so only an agent that rebuilds its prompt or switched harness counts it as given. */
 function rulesDelivered(record: BotSessionLaunch): boolean {
@@ -67,7 +81,8 @@ export async function botSessionInstructions(
           recorded: record.instructionsKey ?? null,
           rebuilt: record.instructionsEachStart
         },
-        record.providerHandleChain.length > 0
+        record.providerHandleChain.length > 0,
+        resumedThread(record)
       )
     }
   )

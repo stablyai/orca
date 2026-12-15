@@ -44,6 +44,9 @@ export type BotTurnGiven = BotTurnSkills & {
   scannedThrough: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
+  /** The provider conversation the launch carried on (its last handle); null: a fresh one or
+   *  unknown. A resume of the same conversation keeps what its earlier turns gave. */
+  thread?: string | null
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -61,14 +64,29 @@ export function launchedBotTurnGiven(launch: {
   /** It carries on the earlier conversation; a fresh one (/clear, a provider switch, a portable
    *  rewind) has seen none of memory/. */
   resumed: boolean
+  /** The provider conversation it carries on, when resumed. */
+  thread?: string | null
 }): BotTurnGiven {
   const { files, delivered, prior } = launch
+  const thread = launch.thread ?? null
+  // A resume in this host of the conversation the earlier launch ran still holds what its turns
+  // gave, so an unchanged file is not sent again. A restart, an unknown copy, another conversation
+  // or a compaction since (which makes the copy unknown) sends it.
+  const kept =
+    !delivered &&
+    launch.resumed &&
+    prior !== undefined &&
+    prior.soul !== null &&
+    prior.memory !== null &&
+    (prior.thread == null || thread === null || prior.thread === thread)
+      ? prior
+      : null
   return {
     botId: launch.botId,
     folder: launch.folder,
-    soul: delivered ? fingerprint(files.soul) : null,
-    memory: delivered ? fingerprint(files.memory) : null,
-    memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
+    soul: delivered ? fingerprint(files.soul) : (kept?.soul ?? null),
+    memory: delivered ? fingerprint(files.memory) : (kept?.memory ?? null),
+    memoryText: delivered ? botMemoryKnown(null, files.memory) : (kept?.memoryText ?? null),
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? null
@@ -76,14 +94,30 @@ export function launchedBotTurnGiven(launch: {
     topics: launch.resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: null,
-    memoryRecord: launch.memoryRecord,
+    memoryRecord: kept ? kept.memoryRecord : launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: null,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
-    orcaRules: botLaunchedTurnRules(launch.orcaRules)
+    orcaRules: botLaunchedTurnRules(launch.orcaRules),
+    thread: thread ?? kept?.thread ?? null
+  }
+}
+
+/** A compaction replaced the conversation's history with a summary, which may have dropped
+ *  SOUL.md and MEMORY.md as earlier turns carried them: the agent's copy turns unknown, so the next
+ *  turn sends both once; the row still names only a file that changed since the chat last had it. */
+export function compactedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
+  return {
+    soul: null,
+    memory: null,
+    memoryText: null,
+    lastHad: {
+      soul: entry.soul ?? entry.lastHad.soul,
+      memory: entry.memory ?? entry.lastHad.memory
+    }
   }
 }
 

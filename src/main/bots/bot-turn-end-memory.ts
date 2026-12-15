@@ -10,7 +10,8 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnGiven as Given } from './bot-turn-given'
+import { type BotTurnGiven as Given, compactedBotTurnFiles } from './bot-turn-given'
+import { isAgentSessionCompactionRow } from '../../shared/agent-session/conversation-context/agent-session-compaction'
 import { writesHomeFile } from './bot-turn-source'
 import { besideTurn, type BotChatJournal, turnOpenedAt, turnRows } from './bot-turn-rows'
 import type { BotHomeFilesystem } from './bot-home'
@@ -61,6 +62,14 @@ export function endBotTurnMemory(
         const journal = await readItems(since)
         const { items } = journal
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
+        // A compaction in this turn may have dropped the files its history carried.
+        const compacted = turn.some((item) => isAgentSessionCompactionRow(item.body))
+        if (compacted) {
+          const now = given.get(sessionId)
+          if (now) {
+            update(sessionId, compactedBotTurnFiles(now))
+          }
+        }
         // The other conversations, read only when this end can take a fact into the shared
         // baseline: their outside turns may have written it.
         const own = { sessionId, scannedThrough: since, turn }
@@ -133,8 +142,8 @@ export function endBotTurnMemory(
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         update(sessionId, {
           scannedThrough: scanned,
-          ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
-          ...(ownMemory
+          ...(botWrote('SOUL.md') && !compacted ? { soul: fingerprint(soul) } : {}),
+          ...(ownMemory && !compacted
             ? {
                 memory,
                 memoryText: botMemoryKnown(now.memoryText, tagged.text),

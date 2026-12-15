@@ -96,7 +96,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, thread) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
         firstRunEnd.clear(sessionId)
@@ -116,7 +116,8 @@ export function createBotTurnContext(
           ),
           orcaRules,
           prior: given.get(sessionId),
-          resumed
+          resumed,
+          thread
         })
       )
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
