@@ -7210,7 +7210,8 @@
       "action": "新的主聊天",
       "hint": "重新開始",
       "title": "要開始新的主聊天嗎？",
-      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。"
+      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "與 {{name}} 的旁聊",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -8491,7 +8492,13 @@
     },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "action": "切換到 {{agent}}"
+      "action": "切換到 {{agent}}",
+      "changesHeading": "變更內容",
+      "homeChatContinuesOn": "主聊天將繼續使用 {{agent}}",
+      "newChatsUse": "新聊天和自動化將使用 {{agent}}",
+      "staysSameHeading": "保持不變",
+      "keptItems": "主聊天紀錄、記憶、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的代理程式"
     },
     "tools": {
       "add": "新增工具",

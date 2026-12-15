@@ -7205,7 +7205,8 @@
       "action": "新規ホームチャット",
       "hint": "新しく始まります",
       "title": "新規ホームチャットを開始しますか？",
-      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。"
+      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。",
+      "sheetLabel": "ホームチャット"
     },
     "sideChatsWith": "{{name}} とのサイドチャット",
     "newAgentChat": "新規 {{agent}} チャット",
@@ -8414,7 +8415,13 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "action": "{{agent}} に切り替える"
+      "action": "{{agent}} に切り替える",
+      "changesHeading": "変更される内容",
+      "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
+      "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
+      "staysSameHeading": "変わらない内容",
+      "keptItems": "ホームチャットの履歴、メモリ、スキル、ツール",
+      "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
     },
     "tools": {
       "add": "ツールを追加",

@@ -265,7 +265,22 @@
       "showIdleChildren": "{{count}} inaktive untergeordnete Agenten anzeigen"
     },
     "cardProperties": {
-      "agentModel": "Agentenmodell"
+      "agentModel": "Agentenmodell",
+      "projectName": "Projektname"
+    },
+    "cardDisplay": {
+      "workspace": "Arbeitsbereich",
+      "links": "Links",
+      "agents": "Agenten",
+      "more": "Mehr",
+      "trackers": "Tracker",
+      "details": "Details",
+      "issues": "Issues",
+      "projectIcon": "Projektsymbol",
+      "branch": "Branch",
+      "status": "Status",
+      "model": "Modell",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}} als Host ausführen (empfohlen)",
@@ -642,7 +657,7 @@
         "reload": "Neu laden"
       },
       "sshPage": {
-        "stored": "Im Browser für {{host}} gespeichert.",
+        "stored": "Für {{host}} gespeichert.",
         "googleCookiesSkipped": "Google-Cookies wurden nicht importiert. Öffne eine Seite, die über {{host}} surft, und melde dich dann bei Google an."
       },
       "agentPrompt": {
@@ -4218,8 +4233,8 @@
               "cookiesSkipped": "{{value0}} Cookies übersprungen.",
               "partitionSkippedCounts": "Cookies mit unlesbaren Website-Partitionen: {{value0}}. Ebenfalls übersprungene zugehörige Cookies: {{value1}}. Diese Websites in diesem Profil vor der erneuten Anmeldung prüfen.",
               "partitionSkipped": "{{value0}} Cookies wurden nicht importiert, da ihre Website-Partition nicht gelesen werden konnte. Bei diesen Websites erneut in Orca anmelden.",
-              "locationClientHosted": "Von diesem Gerät gelesen und hier für den Arbeitsbereich {{value0}} gespeichert.",
-              "locationRemoteHost": "Aus Browsern auf {{value0}} gelesen und dort gespeichert.",
+              "locationClientHosted": "Auf diesem Gerät für {{value0}} gespeichert.",
+              "locationRemoteHost": "Auf {{value0}} gelesen und gespeichert.",
               "googleCookiesSkippedLocal": "Google-Cookies wurden nicht importiert. Einen Browser in Orca mit diesem Profil öffnen und anschließend bei Google anmelden.",
               "googleCookiesSkippedClientHosted": "Google-Cookies wurden nicht importiert. Einen Browser-Tab im Arbeitsbereich {{value0}} mit diesem Profil öffnen — er wird auf diesem Gerät geöffnet — und anschließend bei Google anmelden.",
               "googleCookiesSkippedRemoteWorkspace": "Google-Cookies wurden nicht importiert. Einen Browser-Tab im Arbeitsbereich {{value0}} mit diesem Profil öffnen und anschließend bei Google anmelden."
@@ -5334,7 +5349,6 @@
         "setupFailedShort": "Fehlgeschlagen",
         "setupExitCode": "Exit-Code {{code}}",
         "localOnly": "Nur lokal",
-        "needsGitRepo": "Erfordert ein Git-Repo",
         "editingPreset": "Vorlage wird bearbeitet",
         "unsavedChanges": "Ungespeicherte Änderungen",
         "unsavedPresetCreateHint": "Ungespeicherte Änderungen an der Vorlage. Zum Erstellen unter „Erweitert“ speichern oder abbrechen."
@@ -9277,9 +9291,6 @@
           "ca4d3c522e": "Linear-Issue",
           "jiraIssue": "Jira-Issue",
           "91dfc653e8": "GitHub-Ticket",
-          "bdd23b4e07": "GitHub-Issues",
-          "44713a5d04": "Linear-Issues",
-          "jiraIssues": "Jira-Issues",
           "host": "Host",
           "cc17bd443b": "Detailliert",
           "0f9b959b31": "PR",
@@ -9287,8 +9298,6 @@
           "c2c7a45cda": "Keine",
           "8d62c68b35": "Notizen",
           "2d74665a56": "Ports",
-          "65a9820bd1": "Agentenstatus",
-          "219ebf1961": "Branch-Name",
           "folderPathIdentity": "Branch / Ordnerpfad",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
@@ -15933,7 +15942,8 @@
           "submit": "Erneut koppeln",
           "success": "Erneut mit {{name}} gekoppelt",
           "failed": "Erneute Kopplung fehlgeschlagen",
-          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen."
+          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen.",
+          "accessLinkHelp": "Führe auf einem Server ohne Bildschirm dort `orca pair` aus, um einen Link zu erhalten."
         },
         "usageCredentialHost": {
           "outdated": "Orca auf {{host}} aktualisieren, um diesen Schlüssel dort zu speichern.",
@@ -22636,7 +22646,9 @@
         "groupResuming_one": "Wird fortgesetzt · {{count}}",
         "groupResuming_other": "Werden fortgesetzt · {{count}}",
         "groupStopped_one": "Angehalten · {{count}}",
-        "groupStopped_other": "Angehalten · {{count}}"
+        "groupStopped_other": "Angehalten · {{count}}",
+        "didntResumeOn_one": "{{count}} Agent wurde auf {{machine}} nicht fortgesetzt.",
+        "didntResumeOn_other": "{{count}} Agenten wurden auf {{machine}} nicht fortgesetzt."
       },
       "RunTargetCombobox": {
         "noWslDistros": "Keine WSL-Distributionen gefunden",
@@ -22684,6 +22696,12 @@
         "statusErrorTitle": "Organisationszugriff konnte nicht geprüft werden",
         "statusErrorDescription": "Orca konnte deinen Organisations-Anmeldestatus nicht prüfen. Versuche es erneut, um fortzufahren.",
         "retryStatusCheck": "Erneut versuchen"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} akzeptiert diesen Computer nicht mehr. Erneut koppeln, um fortzufahren.",
+          "repaired": "Erneut mit {{name}} gekoppelt."
+        }
       }
     },
     "i18n": {
@@ -24395,7 +24413,10 @@
         "hostUpdate": "Dieser Host kann Textanhänge noch nicht öffnen. Aktualisiere Orca auf diesem Host und versuche es erneut.",
         "hostUnavailable": "Der Host des Anhangs ist nicht verfügbar. Stelle die Verbindung erneut her und versuche es erneut.",
         "connectionChanged": "Die Verbindung hat sich geändert. Schließe diesen Anhang und öffne ihn erneut.",
-        "readFailed": "Dieser Anhang konnte auf seinem Host nicht gelesen werden. Stelle die Verbindung erneut her und versuche es erneut. Die Datei wurde möglicherweise entfernt oder geändert."
+        "readFailed": "Dieser Anhang konnte auf seinem Host nicht gelesen werden. Stelle die Verbindung erneut her und versuche es erneut. Die Datei wurde möglicherweise entfernt oder geändert.",
+        "stagedExpired": "Diese Datei ist hier nicht mehr verfügbar. Hänge sie erneut an.",
+        "stagedChanged": "Diese Datei wurde während des Ladens geändert. Öffne sie erneut.",
+        "stagedReadFailed": "Orca kann diese Datei nicht lesen. Sie wurde möglicherweise verschoben oder geändert. Hänge sie erneut an."
       },
       "composerWorkspace": {
         "copyFailed": "Kopieren fehlgeschlagen",
@@ -26265,7 +26286,8 @@
         "loadFailed": "Die Einstellungen für diesen Host konnten nicht geladen werden.",
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
-        "thisComputer": "Dieser Computer"
+        "thisComputer": "Dieser Computer",
+        "aRemoteServer": "einem Remote-Server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"
@@ -26335,6 +26357,14 @@
         "styleUnderline": "Unterstrichen",
         "styleDim": "Abgedunkelt",
         "styleNone": "Keine"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Konten von {{value0}} werden angezeigt.",
+        "hostBadgeLocalUnchanged": "Konten auf diesem Computer bleiben unverändert."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Integrationen von {{value0}} werden angezeigt.",
+        "hostBadgeLocalUnchanged": "Anmeldungen auf diesem Computer bleiben unverändert."
       }
     },
     "agentChildRow": {
@@ -26714,7 +26744,12 @@
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern.",
         "hostUnreachable": "Jira-Zugriff konnte von {{host}} nicht gelesen werden. Stattdessen wird nichts von diesem Computer angezeigt."
       },
-      "statusUnavailable": "Nicht verfügbar"
+      "statusUnavailable": "Nicht verfügbar",
+      "bitbucket": {
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um die Bitbucket-Anmeldedaten von hier aus zu ändern.",
+        "envSource": "Umgebungsvariablen"
+      },
+      "hostUnreachable": "{{host}} ist nicht erreichbar."
     },
     "mobile": {
       "web": {
@@ -29316,7 +29351,14 @@
       "workspacesSub": "Zusammengeführte oder veraltete Worktrees entfernen",
       "workspacesTitle": "Arbeitsbereiche"
     },
-    "memory": "Arbeitsspeicher"
+    "memory": "Arbeitsspeicher",
+    "serverNeedsUpdateTitle": "{{host}} benötigt ein Update",
+    "serverNeedsUpdateBody": "Aktualisiere Orca auf {{host}}, um die Ressourcen anzuzeigen.",
+    "ptysLocalOnly": "PTYs zeigt nur {{host}}",
+    "cleanupLocalOnly": "Bereinigung zeigt nur {{host}}",
+    "showMachine": "{{host}} anzeigen",
+    "killAllLocalSessionsMenu": "Alle lokalen Sitzungen beenden…",
+    "unknownValue": "Unbekannt"
   },
   "browserExtensions": {
     "permission": {
@@ -31906,7 +31948,8 @@
         "serverPr": "PR für Serverarbeit noch nicht sichtbar",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für dieses Element",
-        "watchingPr": "Beobachtet PR #{{number}}"
+        "watchingPr": "Beobachtet PR #{{number}}",
+        "fileOpenFailed": "{{file}} konnte nicht geöffnet werden"
       },
       "menu": {
         "waiting": "Wartet…"

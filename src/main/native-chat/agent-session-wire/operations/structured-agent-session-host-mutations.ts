@@ -1,10 +1,7 @@
 // Share mutation admission/planning/publication. Conversation writes need no child lease;
 // provider-only effects start their child before admission, sends start through delivery.
 
-import {
-  forgetNativeChatPrompt,
-  rememberNativeChatPrompt
-} from '../../../telemetry/native-chat-prompt-submissions'
+import * as prompts from '../../../telemetry/native-chat-prompt-submissions'
 import type {
   AgentSessionCancelResult,
   AgentSessionMutationEnvelope,
@@ -100,7 +97,7 @@ export function sendStructuredAgentSessionTurn(
           }
           await params.beforeRun?.()
           if (params.userSend && !params.body.command) {
-            rememberNativeChatPrompt(
+            prompts.rememberNativeChatPrompt(
               ctx.journal,
               params.envelope.clientOperationId,
               ctx.agent,
@@ -117,7 +114,7 @@ export function sendStructuredAgentSessionTurn(
             if (sent.ok) {
               await params.admitted?.()
             } else {
-              forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
+              prompts.forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
             }
             return sent
           } catch (error) {
@@ -125,7 +122,7 @@ export function sendStructuredAgentSessionTurn(
             const submission = await ctx.journal.reads.submission(id)
             const queued = await ctx.journal.queuedMessages.get(id)
             if (!submission && !queued) {
-              forgetNativeChatPrompt(ctx.journal, id)
+              prompts.forgetNativeChatPrompt(ctx.journal, id)
             }
             throw error
           }
@@ -220,6 +217,7 @@ function abortProviderWaitForStop(
   ) {
     return null
   }
+  context.cancelStartRetry?.(envelope.sessionId)
   return context.acquireAborts.abort(envelope.sessionId, 'stopped while starting')
 }
 

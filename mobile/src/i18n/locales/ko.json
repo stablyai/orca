@@ -7685,7 +7685,8 @@
       "action": "새 홈 채팅",
       "hint": "새로 시작",
       "title": "새 홈 채팅을 시작할까요?",
-      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다."
+      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다.",
+      "sheetLabel": "홈 채팅"
     },
     "sideChatsWith": "{{name}}과(와) 사이드 채팅",
     "newAgentChat": "새 {{agent}} 채팅",
@@ -8932,7 +8933,13 @@
     },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "action": "{{agent}}(으)로 전환"
+      "action": "{{agent}}(으)로 전환",
+      "changesHeading": "변경되는 항목",
+      "homeChatContinuesOn": "홈 채팅은 {{agent}}에서 계속됩니다",
+      "newChatsUse": "새 채팅 및 자동화는 {{agent}}을(를) 사용합니다",
+      "staysSameHeading": "유지되는 항목",
+      "keptItems": "홈 채팅 기록, 메모리, 스킬 및 도구",
+      "otherChatsKeep": "다른 채팅은 기존 에이전트를 유지합니다"
     },
     "tools": {
       "add": "도구 추가",

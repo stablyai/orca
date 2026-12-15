@@ -96,6 +96,62 @@ function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolea
   return /\n\r?\n$/.test(before.text) && /^\p{L}/u.test(tail) && !/<|\[/.test(tail)
 }
 
+// Once an unindented opening fence has its newline, only a closing fence can end the code.
+function appendToOpenFence(
+  previous: MarkdownBlockSplit,
+  source: string,
+  math: boolean
+): MarkdownBlockSplit | undefined {
+  const last = previous.blocks.at(-1)
+  const code = last?.tree?.children[0]
+  if (
+    !last ||
+    (previous.blocks.length > 1 && !previous.tailCutConfirmed) ||
+    last.closedFence !== false ||
+    code?.type !== 'code' ||
+    code.lang === 'math' ||
+    code.data ||
+    code.position?.start.offset !== 0 ||
+    code.position.end.offset !== last.text.length ||
+    math !== (last.end !== undefined) ||
+    !/^(?:```|~~~)/.test(last.text)
+  ) {
+    return
+  }
+
+  const newline = last.text.indexOf('\n')
+  const raw = source.slice(last.start)
+  if (newline === -1 || raw.includes(raw[0], last.text.length) || /[\r\0]/.test(raw)) {
+    return
+  }
+
+  const text = last.start > 0 ? ownRetainedString(raw) : raw
+  const end = { ...code.position.end, offset: text.length }
+  for (let i = last.text.length; i < text.length; i++) {
+    if (text[i] === '\n') {
+      end.line++
+      end.column = 1
+    } else {
+      end.column++
+    }
+  }
+  const value = text.slice(newline + 1, text.endsWith('\n') ? -1 : undefined)
+  const updated = {
+    ...code,
+    lang: code.lang && ownRetainedString(code.lang),
+    meta: code.meta && ownRetainedString(code.meta),
+    value,
+    position: { start: code.position.start, end }
+  }
+  const block: MarkdownBlock = {
+    ...last,
+    text,
+    ...(math ? { end: source.length } : {}),
+    tree: { type: 'root', children: [updated] }
+  }
+  return { ...previous, source, blocks: [...previous.blocks.slice(0, -1), block] }
+}
+
 export function splitMarkdownTopLevelBlocks(
   source: string,
   previous: MarkdownBlockSplit | null,
@@ -121,6 +177,12 @@ export function splitMarkdownTopLevelBlocks(
   if (parse && (hasBom || !canReuse(source.slice(candidateBase)))) {
     parse = undefined
     unsettled = UNSETTLED_BLOCKS
+  }
+  if (parse && grewFromPrevious) {
+    const extended = appendToOpenFence(previous, source, math)
+    if (extended) {
+      return extended
+    }
   }
   const settled = grewFromPrevious ? previous.blocks.slice(0, -unsettled) : []
   const reparsed = grewFromPrevious ? previous.blocks.at(-unsettled) : undefined
