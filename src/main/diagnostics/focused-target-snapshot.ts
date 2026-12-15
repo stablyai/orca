@@ -1,13 +1,40 @@
-import { app, BrowserWindow, webContents } from 'electron'
 import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
 
+export type FocusedTargetElectronApi = {
+  app: {
+    on(event: string, listener: () => void): unknown
+    off(event: string, listener: () => void): unknown
+  }
+  BrowserWindow: {
+    getFocusedWindow(): {
+      id: number
+      isDestroyed(): boolean
+      isVisible(): boolean
+      isMinimized(): boolean
+    } | null
+  }
+  webContents: {
+    getFocusedWebContents(): {
+      id: number
+      isDestroyed(): boolean
+      getType(): string
+      hostWebContents?: { id: number; isDestroyed(): boolean } | null
+    } | null
+  }
+}
+
+let electronApi: FocusedTargetElectronApi | null = null
 let lastWindowFocusAt: number | null = null
 let lastWindowBlurAt: number | null = null
 let appActive: boolean | null = null
 let lastAppActiveChangeAt: number | null = null
 
 /** Track window focus/blur and macOS app activation timestamps in memory with zero I/O. */
-export function installFocusedTargetObserver(now: () => number = Date.now): () => void {
+export function installFocusedTargetObserver(
+  api: FocusedTargetElectronApi,
+  now: () => number = Date.now
+): () => void {
+  electronApi = api
   const onFocus = (): void => {
     lastWindowFocusAt = now()
     if (process.platform === 'darwin' && appActive === null) {
@@ -26,19 +53,22 @@ export function installFocusedTargetObserver(now: () => number = Date.now): () =
     lastAppActiveChangeAt = now()
   }
 
-  app.on('browser-window-focus', onFocus)
-  app.on('browser-window-blur', onBlur)
+  api.app.on('browser-window-focus', onFocus)
+  api.app.on('browser-window-blur', onBlur)
   if (process.platform === 'darwin') {
-    app.on('did-become-active', onBecomeActive)
-    app.on('did-resign-active', onResignActive)
+    api.app.on('did-become-active', onBecomeActive)
+    api.app.on('did-resign-active', onResignActive)
   }
 
   return () => {
-    app.off('browser-window-focus', onFocus)
-    app.off('browser-window-blur', onBlur)
+    if (electronApi === api) {
+      electronApi = null
+    }
+    api.app.off('browser-window-focus', onFocus)
+    api.app.off('browser-window-blur', onBlur)
     if (process.platform === 'darwin') {
-      app.off('did-become-active', onBecomeActive)
-      app.off('did-resign-active', onResignActive)
+      api.app.off('did-become-active', onBecomeActive)
+      api.app.off('did-resign-active', onResignActive)
     }
   }
 }
@@ -47,11 +77,14 @@ export function installFocusedTargetObserver(now: () => number = Date.now): () =
 export function describeFocusedTarget(
   now: () => number = Date.now
 ): Record<string, CrashReportDetailValue> {
+  if (!electronApi) {
+    return {}
+  }
   const result: Record<string, CrashReportDetailValue> = {}
   const currentTime = now()
 
   try {
-    const focusedWindow = BrowserWindow?.getFocusedWindow?.() ?? null
+    const focusedWindow = electronApi.BrowserWindow.getFocusedWindow() ?? null
     if (focusedWindow && !focusedWindow.isDestroyed()) {
       result.focusedWindowId = focusedWindow.id
       result.focusedWindowVisible = focusedWindow.isVisible()
@@ -60,11 +93,11 @@ export function describeFocusedTarget(
       result.focusedWindowId = null
     }
   } catch {
-    // Non-Electron or disposed handles must never break diagnostic emission.
+    // Disposed handles must never break diagnostic emission.
   }
 
   try {
-    const focusedWebContents = webContents?.getFocusedWebContents?.() ?? null
+    const focusedWebContents = electronApi.webContents.getFocusedWebContents() ?? null
     if (focusedWebContents && !focusedWebContents.isDestroyed()) {
       result.focusedWebContentsId = focusedWebContents.id
       result.focusedWebContentsType = focusedWebContents.getType()
@@ -76,7 +109,7 @@ export function describeFocusedTarget(
       result.focusedWebContentsId = null
     }
   } catch {
-    // Non-Electron or disposed handles must never break diagnostic emission.
+    // Disposed handles must never break diagnostic emission.
   }
 
   if (lastWindowFocusAt !== null) {
@@ -96,6 +129,7 @@ export function describeFocusedTarget(
 }
 
 export function resetFocusedTargetObserverStateForTests(): void {
+  electronApi = null
   lastWindowFocusAt = null
   lastWindowBlurAt = null
   appActive = null

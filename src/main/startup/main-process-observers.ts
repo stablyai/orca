@@ -1,4 +1,4 @@
-import { app, powerMonitor } from 'electron'
+import { app, BrowserWindow, powerMonitor, webContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
@@ -63,7 +63,11 @@ function feedWakeSignalClock(): () => void {
 /** Main's power, presence, awake, telemetry and hang observers; core observers start in composition. */
 export function initializeMainProcessObservers(store: Store): void {
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
-  state.unsubscribeFocusedTargetObserver = installFocusedTargetObserver()
+  state.unsubscribeFocusedTargetObserver = installFocusedTargetObserver({
+    app,
+    BrowserWindow,
+    webContents
+  })
   if (process.platform === 'darwin') {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }
