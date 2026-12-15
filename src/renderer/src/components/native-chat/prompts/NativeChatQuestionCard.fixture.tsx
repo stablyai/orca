@@ -398,7 +398,6 @@ export const previewsFocused = defineFixture({
     </div>
   ),
   interact: async (frame) => {
-    frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.click()
     frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.focus()
     await new Promise(requestAnimationFrame)
   }

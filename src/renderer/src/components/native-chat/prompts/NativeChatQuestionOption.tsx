@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 
-// Stable, so it runs when the preview opens rather than on every render; the option list is height-capped.
+// Only selecting a row scrolls its preview into view.
 function revealPreview(element: HTMLPreElement | null): void {
   element?.scrollIntoView?.({ block: 'nearest' })
 }
@@ -21,7 +21,7 @@ export function NativeChatQuestionOption({
   badge: string
   label: string
   description?: string
-  /** Shown under the row while it is selected, as the agent wrote it. */
+  /** Shown under the row before an answer is selected, as the agent wrote it. */
   preview?: string
   selected: boolean
   disabled: boolean
@@ -32,8 +32,7 @@ export function NativeChatQuestionOption({
   const t = useTranslate()
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
   return (
-    // The tile wraps the row and its preview, so the preview reads as part of the picked option.
-    // One root whether or not the preview shows, so selecting never remounts the focused row.
+    // The tile keeps each preview with its option.
     // Focus is an outline outside the tile and picked is a ring inside it, so a focused row never reads as picked.
     <div
       className={cn(
@@ -99,9 +98,9 @@ export function NativeChatQuestionOption({
         </span>
       </button>
       {/* Indented to the label column (padding + badge + gap) and pulled up against the description. */}
-      {preview && selected ? (
+      {preview ? (
         <pre
-          ref={revealPreview}
+          ref={selected ? revealPreview : undefined}
           className="-mt-2 mr-3 mb-2.5 ml-[calc(var(--spacing)*11)] max-h-56 overflow-auto whitespace-pre rounded-md bg-chat-code-surface px-2.5 py-2 font-mono text-chat-code leading-snug text-chat-foreground scrollbar-sleek"
         >
           {preview}
