@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
@@ -8,15 +9,16 @@ import { LandingChooser } from './SplitPaneLanding'
 /** The split chooser as a dialog: each pick opens as a new tab in the group the shortcut came from. */
 export default function NewTabChooserDialog(): React.JSX.Element {
   const t = useTranslate()
-  const target = useAppStore((s) => (s.activeModal === 'new-tab-chooser' ? s.modalData : null))
-  const closeModal = useAppStore((s) => s.closeModal)
+  const target = useAppStoreFields(['activeModal', 'modalData'], (s) =>
+    s.activeModal === 'new-tab-chooser' ? s.modalData : null
+  )
   const worktreeId = typeof target?.worktreeId === 'string' ? target.worktreeId : null
   const groupId = typeof target?.groupId === 'string' ? target.groupId : null
   const visible = worktreeId !== null && groupId !== null
   const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
 
   return (
-    <Dialog open={visible} onOpenChange={(open) => !open && closeModal()}>
+    <Dialog open={visible} onOpenChange={(open) => !open && appStoreActions.closeModal()}>
       <DialogContent
         size="flush"
         showCloseButton={false}
@@ -35,7 +37,7 @@ export default function NewTabChooserDialog(): React.JSX.Element {
             groupId={groupId}
             onPicked={() => {
               skipReturnFocus()
-              closeModal()
+              appStoreActions.closeModal()
             }}
           />
         ) : null}
@@ -54,7 +56,7 @@ function NewTabChooserBody({
   onPicked: () => void
 }): React.JSX.Element {
   // Why: picks land asynchronously and some surface a tab in another group, so any group's active tab moving means one landed.
-  const activeTabs = useAppStore((s) =>
+  const activeTabs = useAppStoreFields(['activeWorktreeId', 'groupsByWorktree'], (s) =>
     s.activeWorktreeId === worktreeId
       ? (s.groupsByWorktree[worktreeId] ?? []).map((group) => group.activeTabId).join('\n')
       : null
@@ -73,6 +75,7 @@ function NewTabChooserBody({
         groupId={groupId}
         autoFocus
         requireEmptyGroup={false}
+        onPicked={onPicked}
       />
     </div>
   )

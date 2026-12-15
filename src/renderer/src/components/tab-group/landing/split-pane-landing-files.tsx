@@ -18,11 +18,13 @@ const MAX_FILE_RESULTS = 8
 export function LandingFileResults({
   worktreeId,
   worktreePath,
+  targetGroupId,
   query,
   onResultsChange
 }: {
   worktreeId: string
   worktreePath: string
+  targetGroupId?: string
   query: string
   onResultsChange: () => void
 }): React.JSX.Element | null {
@@ -62,9 +64,16 @@ export function LandingFileResults({
             value={`file:${path}`}
             selection="palette"
             onSelect={() => {
-              void openQuickOpenFile(path, worktreeId, worktreePath, target, deferredQuery).catch(
-                (error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
+              void openQuickOpenFile(
+                path,
+                worktreeId,
+                worktreePath,
+                target,
+                deferredQuery,
+                undefined,
+                targetGroupId
+              ).catch((error: unknown) =>
+                toast.error(error instanceof Error ? error.message : String(error))
               )
             }}
           >

@@ -30,7 +30,8 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
+  assertInteractionCurrent: () => void = () => {},
+  targetGroupId?: string
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -163,7 +164,7 @@ export async function openQuickOpenFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+    { targetGroupId, requireSelectionForResult: !literalSelected && navigation.line !== undefined }
   )
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened

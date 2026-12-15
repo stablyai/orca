@@ -120,13 +120,15 @@ export function LandingChooser({
   worktreeId,
   groupId,
   autoFocus,
-  requireEmptyGroup
+  requireEmptyGroup,
+  onPicked
 }: {
   worktreeId: string
   groupId: string
   autoFocus: boolean
   /** A split's chooser drops a late default-agent launch once something else filled its pane. */
   requireEmptyGroup: boolean
+  onPicked?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -183,7 +185,9 @@ export function LandingChooser({
   const openEmulator = (): void => {
     // A workspace has one emulator; the + menu brings an existing one forward the same way.
     if (getSimulatorTabForWorktree(worktreeId)) {
-      void ensureSimulatorTab(worktreeId, { surfacePane: true })
+      if (ensureSimulatorTab(worktreeId, { surfacePane: true })) {
+        onPicked?.()
+      }
       return
     }
     void openMobileEmulatorTab(worktreeId, { targetGroupId: groupId }).catch(
@@ -363,6 +367,7 @@ export function LandingChooser({
           ) : null}
           {worktreePath ? (
             <LandingFileResults
+              targetGroupId={requireEmptyGroup ? undefined : groupId}
               worktreeId={worktreeId}
               worktreePath={worktreePath}
               query={query}
