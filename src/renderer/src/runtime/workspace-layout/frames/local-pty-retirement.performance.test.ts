@@ -170,44 +170,45 @@ it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (wi
   // One hint per candidate, one bucket pass, and one fallback read per eligible candidate.
   expect(rowReads).toBeLessThanOrEqual(2 * width + width / 2)
 })
-it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) => {
-  for (const sparse of [false, true]) {
-    const { flush, tabs, state, tracker } = seed(n, 1)
-    const releases = tabs.map(({ id }) => hold(id))
-    let rowReads = 0
-    let listReads = 0
-    const rows = tabs.map(({ id }, i) => {
-      const row = terminalRow(id, 'hot', i, 'old-0-0')
-      const counter = counted(id, () => rowReads++)
-      return Object.defineProperty(row, 'id', counter)
-    })
-    Object.assign(state.tabsByWorktree, {
-      hot: sparse ? [rows[1]!, rows[0]!, ...rows.slice(2)] : rows.toReversed()
-    })
-    const ids = Array.from({ length: n }, (_, i) => `prior-${i}`)
-    const predecessors = sparse ? ids.slice(0, 2) : ids
-    state.ptyIdsByTabId[sparse ? 'tab-1' : 'tab-0'] = countReads(ids, () => listReads++)
-    const set = (sparse ? tabs.slice(1, 2) : tabs).flatMap(({ id }, i) =>
-      (i === 0 ? [...predecessors, 'new'] : ['prior', 'new']).map((ptyId, j) => ({
-        leafId: `${id}-0`,
-        ptyId,
-        ptyGeneration: j + 2
-      }))
-    )
-    flush({ bindings: { set } })
-    expect.soft(rowReads, 'held row ID reads').toBeLessThanOrEqual(sparse ? 2 : 2 * n)
-    expect.soft(listReads, 'held attachment reads').toBeLessThanOrEqual(sparse ? 2 : n)
-    if (!sparse) {
-      listReads = 0
-      state.ptyIdsByTabId['tab-0'] = countReads(['prior-0'], () => listReads++)
-      flush({ bindings: { set: [{ ...replacement, ptyId: 'latest', ptyGeneration: n + 3 }] } })
-      expect(listReads).toBe(1)
-      releases[0]!()
-      tracker.released('hot')
-      expect(flush({}).retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0', 'prior-0'])
-    }
-    releases.forEach((end) => end())
-  }
+function seedHeldPruning(n: number, tabId = 'tab-0') {
+  const { flush, tabs, state, tracker } = seed(n, 1)
+  const releases = tabs.map(({ id }) => hold(id))
+  const reads = { rows: 0, list: 0 }
+  const rows = tabs.map(({ id }, i) => {
+    const row = terminalRow(id, 'hot', i, 'old-0-0')
+    const counter = counted(id, () => reads.rows++)
+    return Object.defineProperty(row, 'id', counter)
+  })
+  const ids = Array.from({ length: n }, (_, i) => `prior-${i}`)
+  const attached = (ptys: string[]) => countReads(ptys, () => reads.list++)
+  Object.assign(state.ptyIdsByTabId, { [tabId]: attached(ids) })
+  return { flush, tabs, state, tracker, releases, reads, rows, ids, attached }
+}
+function heldBindings(leafId: string, predecessors: string[]) {
+  return [...predecessors, 'new'].map((ptyId, i) => ({ leafId, ptyId, ptyGeneration: i + 2 }))
+}
+it.each([20, 200])('stops sparse held pruning early at %i rows and attached IDs', (n) => {
+  const { flush, state, reads, rows, ids } = seedHeldPruning(n, 'tab-1')
+  Object.assign(state.tabsByWorktree, { hot: [rows[1]!, rows[0]!, ...rows.slice(2)] })
+  flush({ bindings: { set: heldBindings('tab-1-0', ids.slice(0, 2)) } })
+  expect.soft(reads.rows, 'held row ID reads').toBeLessThanOrEqual(2)
+  expect.soft(reads.list, 'held attachment reads').toBeLessThanOrEqual(2)
+})
+it.each([20, 200])('bounds dense held pruning and shrink at %i rows and attached IDs', (n) => {
+  const { flush, tabs, state, tracker, releases, reads, rows, ids, attached } = seedHeldPruning(n)
+  Object.assign(state.tabsByWorktree, { hot: rows.toReversed() })
+  const set = heldBindings('tab-0-0', ids)
+  set.push(...tabs.slice(1).flatMap(({ id }) => heldBindings(`${id}-0`, ['prior'])))
+  flush({ bindings: { set } })
+  expect.soft(reads.rows, 'held row ID reads').toBeLessThanOrEqual(2 * n)
+  expect.soft(reads.list, 'held attachment reads').toBeLessThanOrEqual(n)
+  reads.list = 0
+  state.ptyIdsByTabId['tab-0'] = attached(['prior-0'])
+  flush({ bindings: { set: [{ ...replacement, ptyId: 'latest', ptyGeneration: n + 3 }] } })
+  expect(reads.list).toBe(1)
+  releases[0]!()
+  tracker.released('hot')
+  expect(flush({}).retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0', 'prior-0'])
 })
 it('drops closed held tabs and defers the surviving tab until release without another frame', () => {
   for (const width of [20, 200]) {
