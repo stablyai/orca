@@ -18,7 +18,8 @@ const NORMALIZED_SUBMODULE_PUSH_FAILURE_PATTERN =
   /(?:^|:\s)((?:Submodule '([^'\n]+)'|A submodule) (?:(has remote changes)\. Pull inside the submodule, then try again\.|could not be pushed\. Resolve the submodule push error, then try again\.))(?:$|\s)/i
 const DIVERGENT_PULL_RECONCILIATION_PATTERN =
   /Need to specify how to reconcile divergent branches|divergent branches and need to specify how to reconcile them/i
-const FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN = /Not possible to fast-forward/i
+// Why: anchor to Git's fatal: diagnostic line so commit subjects or filenames containing the phrase cannot mask conflicts or overwrite blocks.
+const FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN = /(?:^|\r?\n)fatal:\s+Not possible to fast-forward\b/i
 // Why: these args already pin a reconcile strategy; the merge fallback must not override an explicit choice like --ff-only.
 const RECONCILIATION_PULL_ARG_PATTERN =
   /^(--rebase|--no-rebase|--ff-only|--ff|--no-ff|--merge|-r)(=|$)/
@@ -309,10 +310,6 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
     )
   }
 
-  if (operation === 'pull' && FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN.test(raw)) {
-    return GIT_PULL_FAST_FORWARD_ONLY_MESSAGE
-  }
-
   if (
     raw.includes('Your local changes to the following files would be overwritten') ||
     raw.includes('Your local changes would be overwritten')
@@ -322,6 +319,10 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
 
   if (raw.includes('untracked working tree files would be overwritten')) {
     return 'Pull would overwrite untracked files. Move, remove, or add them before pulling.'
+  }
+
+  if (operation === 'pull' && FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN.test(raw)) {
+    return GIT_PULL_FAST_FORWARD_ONLY_MESSAGE
   }
 
   return extractDiagnosticLine(raw)

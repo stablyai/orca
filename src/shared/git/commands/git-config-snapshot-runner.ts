@@ -55,11 +55,14 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
   type SnapshotLoadResult = { ok: true; entry: LoadedSnapshot } | { ok: false; error: unknown }
   let snapshotPromise: Promise<SnapshotLoadResult> | null = null
   let loaded: LoadedSnapshot | null = null
-  let interceptionDisabled = false
+  let snapshotFailure: { error: unknown } | null = null
 
   const readSnapshot = (): Promise<SnapshotLoadResult> => {
     if (loaded) {
       return Promise.resolve({ ok: true, entry: loaded })
+    }
+    if (snapshotFailure) {
+      return Promise.resolve({ ok: false, error: snapshotFailure.error })
     }
     if (!snapshotPromise) {
       // Publish the shared promise before any await so parallel resolvers coalesce.
@@ -71,12 +74,12 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
           })
           .catch((error: unknown): SnapshotLoadResult => {
             // Fall back to real Git this round if snapshot loading fails.
-            interceptionDisabled = true
+            snapshotFailure = { error }
             snapshotPromise = null
             return { ok: false, error }
           })
       } catch (error: unknown) {
-        interceptionDisabled = true
+        snapshotFailure = { error }
         snapshotPromise = null
         return Promise.resolve({ ok: false, error })
       }
@@ -85,10 +88,7 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
   }
 
   return async (args) => {
-    if (interceptionDisabled) {
-      return runGit(args)
-    }
-    // Share the outer snapshot with nested snapshot runners instead of spawning a second list.
+    // Share the outer snapshot (and any prior snapshot failure) with nested snapshot runners instead of spawning a second list.
     if (isConfigListSnapshotCommand(args)) {
       const result = await readSnapshot()
       if (!result.ok) {
@@ -96,7 +96,7 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
       }
       return { stdout: result.entry.stdout }
     }
-    if (!isConfigGetCommand(args)) {
+    if (snapshotFailure || !isConfigGetCommand(args)) {
       return runGit(args)
     }
 
