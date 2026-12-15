@@ -23,10 +23,15 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   max: () => translate('components.native-chat.composer.optionValue.max', 'Max'),
   ultra: () => translate('components.native-chat.composer.optionValue.ultra', 'Ultra'),
   ultracode: () => translate('components.native-chat.composer.optionValue.ultracode', 'Ultracode'),
+  persistent: () =>
+    translate('components.native-chat.composer.optionValue.persistent', 'Persistent'),
   minimalShort: () => translate('components.native-chat.composer.optionValueShort.minimal', 'Min'),
   mediumShort: () => translate('components.native-chat.composer.optionValueShort.medium', 'Med'),
   xhighShort: () => translate('components.native-chat.composer.optionValueShort.xhigh', 'XHigh'),
   fast: () => translate('components.native-chat.composer.optionValue.fast', 'Fast'),
+  noEffortLevels: () =>
+    translate('components.native-chat.composer.noEffortLevels', 'No effort levels'),
+  notSet: () => translate('components.native-chat.composer.notSet', 'Not set'),
   toggleOption: (values) =>
     translate('components.native-chat.composer.toggleOption', 'Toggle {{value0}}', values),
   chooseInAgentPicker: () =>
@@ -40,6 +45,13 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
     translate(
       'components.native-chat.composer.availableAfterSessionStarts',
       'Available after the session starts.'
+    ),
+  modelsLoading: () =>
+    translate('components.native-chat.composer.modelsLoading', 'Loading models…'),
+  signInForModels: () =>
+    translate(
+      'components.native-chat.composer.signInForModels',
+      'Sign in to see the models you can use.'
     ),
   sessionOptions: () =>
     translate('components.native-chat.composer.sessionOptions', 'Session options')

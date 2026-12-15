@@ -4,11 +4,12 @@ import { browserSessionProfileLabel } from '../../../../../shared/browser/profil
 /** Display-time label for the built-in default browser session profile. */
 export function translateBrowserSessionProfileLabel(
   label: string | null | undefined,
-  profileId?: string | null
+  profileId?: string | null,
+  t = translate
 ): string {
   return browserSessionProfileLabel(
     label,
     profileId,
-    translate('auto.components.settings.BrowserPane.4399c77caa', 'Default')
+    t('auto.components.settings.BrowserPane.4399c77caa', 'Default')
   )
 }

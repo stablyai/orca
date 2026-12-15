@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalSessionTeardown } from '../terminal-session-teardown'
+import { disposeTerminalHostSessions } from '../terminal-host-disposal'
+import { TerminalHostTombstones } from '../terminal-host-tombstones'
 import type { Session } from '../../sessions/session'
 import type { DescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
 
@@ -13,15 +15,14 @@ vi.mock('../../../pty/process-retirement/pty-descendant-termination', () => ({
 }))
 
 function createPlainShellSession(overrides: Partial<Session> = {}): Session {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown reads only these session members.
   return {
     launchAgent: undefined,
     pid: 4242,
     isAlive: true,
     forceKillAndWaitForExit: vi.fn(async () => {}),
     beginTermination: vi.fn(() => true),
-    terminateOwnedTree: vi.fn(() => 'terminated' as const),
-    scheduleForceDisposeFallback: vi.fn(),
-    signalTerminationRoot: vi.fn(),
+    terminateOwnedTree: vi.fn<Session['terminateOwnedTree']>(() => 'terminated'),
     ...overrides
   } as unknown as Session
 }
@@ -41,70 +42,106 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
     }
   })
 
-  it('waits for a late immediate escalation after graceful descendant verification settles', async () => {
-    let finishDescendants = (): void => {}
-    let finishRoot = (): void => {}
-    const descendantVerification = new Promise<void>((resolve) => {
-      finishDescendants = resolve
-    })
-    const rootCompletion = new Promise<void>((resolve) => {
-      finishRoot = resolve
-    })
-    terminateShutdownDescendantsMock.mockReturnValueOnce(descendantVerification)
+  it('releases a guarded teardown when its existing ancestry scan finds detached work', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const session = createPlainShellSession({ cancelTermination: vi.fn() })
+    const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
     const snapshot: DescendantSnapshot = {
+      root: { pid: 4242, startedAt: 'root' },
       rootPgid: 4242,
-      descendants: [],
-      capturedAtMs: Date.now()
+      descendants: [{ pid: 4243, ppid: 4242, pgid: 4243, startedAt: 'worker' }],
+      capturedAtMs: 1_000
     }
     killWithDescendantSweepMock.mockImplementationOnce(
       async (
         _pid: number,
-        killRoot: () => void,
-        deps: {
-          terminateDescendants?: (value: DescendantSnapshot) => Promise<unknown>
-        }
-      ) => {
-        deps.terminateDescendants?.(snapshot)
-        killRoot()
-      }
+        _killRoot: () => void,
+        deps: { verifySnapshot?: (value: DescendantSnapshot) => void }
+      ) => deps.verifySnapshot?.(snapshot)
     )
-    const session = createPlainShellSession({
-      launchAgent: 'claude',
-      forceKillAndWaitForExit: vi.fn(() => rootCompletion)
+    const guarded = teardown.killSession('s1', session, true, {
+      shellPids: new Set([4242]),
+      verifyIdle: () => {}
     })
-    const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
-
-    const graceful = teardown.killSession('s1', session, false)
-    await Promise.resolve()
-    const immediate = teardown.requestImmediate('s1')
-
-    expect(immediate).not.toBe(graceful)
-    let settled = false
-    void immediate?.then(() => {
-      settled = true
-    })
-    await Promise.resolve()
-    expect(settled).toBe(false)
-    finishDescendants()
-    await Promise.resolve()
-    expect(settled).toBe(false)
-    finishRoot()
-    await immediate
-    expect(settled).toBe(true)
+    await expect(guarded).rejects.toMatchObject({ reason: 'running_work' })
+    expect(session.cancelTermination).toHaveBeenCalledOnce()
+    expect(session.forceKillAndWaitForExit).not.toHaveBeenCalled()
   })
 
-  it('returns a rejected promise instead of throwing synchronously when Windows graceful kill is refused', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  it('keeps owning the shell and its detached work when shutdown joins a guarded teardown', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const capture = Promise.withResolvers<DescendantSnapshot>()
     const session = createPlainShellSession({
-      signalTerminationRoot: vi.fn(() => {
-        throw new Error('EPERM')
+      cancelTermination: vi.fn(),
+      detachAllClients: vi.fn()
+    })
+    const sessions = new Map([['s1', session]])
+    const teardown = new TerminalSessionTeardown(sessions)
+    const detachedWork = {
+      root: { pid: 4242, startedAt: 'root' },
+      rootPgid: 4242,
+      descendants: [{ pid: 4243, ppid: 4242, pgid: 4243, startedAt: 'worker' }],
+      capturedAtMs: 1_000
+    }
+    const stopWorker = vi.fn()
+    killWithDescendantSweepMock
+      .mockImplementationOnce(async (_pid, _killRoot, deps) => {
+        deps.verifySnapshot(await capture.promise)
       })
+      .mockImplementationOnce(async (_pid, _killRoot, deps) => {
+        if (deps.ownsRoot()) {
+          deps.terminateDescendants(detachedWork)
+          stopWorker()
+        }
+      })
+    const guarded = teardown.killSession('s1', session, true, {
+      shellPids: new Set([4242]),
+      verifyIdle: () => {}
+    })
+    const disposing = disposeTerminalHostSessions({
+      sessions,
+      sessionTeardown: teardown,
+      pendingCreations: new Map(),
+      killedTombstones: { clear: vi.fn() }
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    capture.resolve(detachedWork)
+    await Promise.all([guarded, disposing])
+    expect(stopWorker).toHaveBeenCalledOnce()
+    expect(sessions.size).toBe(0)
+  })
+  it('ends the terminal the plain way when a tab close joins a guarded teardown that then refuses', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const capture = Promise.withResolvers<DescendantSnapshot>()
+    const session = createPlainShellSession({
+      cancelTermination: vi.fn(),
+      signalTerminationRoot: vi.fn(),
+      scheduleForceDisposeFallback: vi.fn()
     })
     const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
-
-    const result = teardown.killSession('s1', session, false)
-
-    await expect(result).rejects.toThrow('EPERM')
-    expect(session.scheduleForceDisposeFallback).not.toHaveBeenCalled()
+    const tombstones = new TerminalHostTombstones(8)
+    killWithDescendantSweepMock
+      .mockImplementationOnce(async (_pid, _killRoot, deps) => {
+        deps.verifySnapshot(await capture.promise)
+      })
+      .mockImplementationOnce(async (_pid, killRoot: () => void) => killRoot())
+    const guarded = teardown.kill(
+      's1',
+      { immediate: true, idleGuard: { shellPids: new Set([4242]), verifyIdle: () => {} } },
+      tombstones
+    )
+    const closing = teardown.kill('s1', { immediate: false }, tombstones)
+    capture.resolve({
+      root: { pid: 4242, startedAt: 'root' },
+      rootPgid: 4242,
+      descendants: [{ pid: 4243, ppid: 4242, pgid: 4243, startedAt: 'worker' }],
+      capturedAtMs: 1_000
+    })
+    await Promise.all([guarded.catch(() => {}), closing])
+    // A plain close signals the shell's root; it never force-kills like an explicit immediate end.
+    expect(session.signalTerminationRoot).toHaveBeenCalledOnce()
+    expect(session.forceKillAndWaitForExit).not.toHaveBeenCalled()
+    expect(tombstones.has('s1')).toBe(true)
   })
 })

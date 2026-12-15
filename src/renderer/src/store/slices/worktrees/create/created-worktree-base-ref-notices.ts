@@ -50,7 +50,8 @@ export function showCreatedWorktreeBaseRefNotices(
   })
   showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
     updateSettings: writer.updateSettings,
-    executionHostId: creationHostId
+    executionHostId: creationHostId,
+    runtimeTarget: target
   })
   if (result.baseFallback) {
     requestWorktreeBaseFallbackNotice(result.baseFallback)

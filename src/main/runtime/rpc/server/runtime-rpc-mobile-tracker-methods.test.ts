@@ -1,22 +1,26 @@
 import { describe, expect, it } from 'vitest'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 
-const runtime = { getClientDefaultScopeHost: () => 'runtime:server-1' as const }
-const notReady = { relayReady: async () => false }
+const server: ExecutionHostId = 'runtime:server-a'
+const runtime = { getClientDefaultScopeHost: () => server }
+const relayDown = { relayReady: async () => false }
 
-describe('phone tracker routing', () => {
-  it('keeps Linear account setup on the default server even when its relay is not ready', async () => {
-    for (const method of ['linear.connect', 'linear.selectWorkspace']) {
-      expect(await withDefaultScopeServer({ method }, runtime, notReady)).toEqual({
+describe('withDefaultScopeServer', () => {
+  // A typed token must reach the default server or fail; it may never be stored on this desktop instead.
+  it.each(['jira.connect', 'linear.connect', 'linear.selectWorkspace'])(
+    'pins %s to the default server even when its relay is down',
+    async (method) => {
+      await expect(withDefaultScopeServer({ method }, runtime, relayDown)).resolves.toEqual({
         method,
-        executionHost: 'runtime:server-1'
+        executionHost: server
       })
     }
-  })
+  )
 
-  it('still answers other tracker calls, status included, on this desktop when the relay is not ready', async () => {
-    for (const method of ['linear.listIssues', 'linear.status']) {
-      expect(await withDefaultScopeServer({ method }, runtime, notReady)).toEqual({ method })
-    }
+  it('lets reads fall back to this desktop when the relay is down', async () => {
+    await expect(
+      withDefaultScopeServer({ method: 'jira.status' }, runtime, relayDown)
+    ).resolves.toEqual({ method: 'jira.status' })
   })
 })

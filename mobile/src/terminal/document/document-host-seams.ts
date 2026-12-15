@@ -53,6 +53,8 @@ export type TerminalDocumentHostSeams = {
   start: () => TerminalDocumentStart
   viewportRect: () => TerminalDocumentViewportRect
   observeViewport: (onChange: (change: TerminalViewportChange) => void) => () => void
+  // The page can open its tabs sidebar from a leftward swipe the terminal hands it; a native WebView has no page to hand to.
+  handsSwipesToPage: boolean
   // Scope element reads to each mount so overlapping route transitions cannot bind both terminals to the first host.
   // Null resolves document at call time for native WebViews instead of capturing it during scope construction.
   root: ParentNode | null
@@ -77,6 +79,7 @@ declare global {
     __orcaTerminalTextScale?: unknown
     __orcaTerminalFontStyle?: unknown
     __orcaTerminalShown?: unknown
+    __orcaTerminalWebgl?: unknown
   }
   const Terminal: new (options: Record<string, unknown>) => TerminalDocumentTerminal
 }
@@ -97,7 +100,27 @@ export function createEngineUnicode11Addon() {
     : null
 }
 
+// Android WebView's WebGL2 atlas clips glyph rows and inflates RSS; keep iOS WKWebView and desktop on WebGL.
+export function shouldSkipWebglRenderer() {
+  if (typeof window !== 'undefined' && typeof window.__orcaTerminalWebgl === 'boolean') {
+    return !window.__orcaTerminalWebgl
+  }
+  if (typeof navigator !== 'object' || typeof navigator.userAgent !== 'string') {
+    return false
+  }
+  if (!/\bAndroid\b/i.test(navigator.userAgent)) {
+    return false
+  }
+  return (
+    /\bwv\b/i.test(navigator.userAgent) ||
+    (typeof window !== 'undefined' && window.ReactNativeWebView !== undefined)
+  )
+}
+
 export function createEngineWebglAddon() {
+  if (shouldSkipWebglRenderer()) {
+    return null
+  }
   return window.WebglAddon && window.WebglAddon.WebglAddon
     ? new window.WebglAddon.WebglAddon()
     : null

@@ -6,6 +6,7 @@ import type {
   PRComment
 } from '../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -113,7 +114,7 @@ export const createCommentMutationActions = (
       inflightCommentsRequests.get(cacheKey)?.postedComments.push(comment)
       return { ok: true, comment }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: readIpcErrorDetail(err) ?? String(err) }
     }
   },
 

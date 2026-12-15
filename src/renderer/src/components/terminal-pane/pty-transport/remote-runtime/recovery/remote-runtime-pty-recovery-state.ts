@@ -17,10 +17,6 @@ export type RemoteRuntimePtyRecoveryPhase =
 // Why: system resume / network online need to advance pending pane backoffs without a second coordinator.
 const scheduledRecoveries = new Set<RemoteRuntimePtyRecoveryState>()
 
-export function getScheduledRemoteRuntimePtyRecoveryCountForTests(): number {
-  return scheduledRecoveries.size
-}
-
 export function retryAllRemoteRuntimePtyRecoveriesNow(): number {
   let advanced = 0
   // Why: a synchronous retry failure can schedule the same state again.
@@ -74,6 +70,11 @@ export class RemoteRuntimePtyRecoveryState {
   /** A retry is parked for online/resume/control-ready or a host publish; nothing is in flight. */
   get awaitingExternalTrigger(): boolean {
     return this.phase === 'recovering' && this.pendingRetry !== null && this.retryTimer === null
+  }
+
+  /** Whether `retry` is the retry parked or scheduled right now. */
+  hasPendingRetry(retry: (epoch: number) => void): boolean {
+    return this.pendingRetry === retry
   }
 
   get hasOwnerRefresh(): boolean {

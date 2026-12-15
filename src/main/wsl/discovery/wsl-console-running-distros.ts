@@ -12,18 +12,35 @@ const MAX_OUTPUT_CHARS = 64 * 1024
 const CURSOR_POSITION = /\u001b\[\d*(?:;\d*)?[Hf]/g
 
 export type WslConsole = Pick<pty.IPty, 'onData' | 'onExit' | 'kill'>
-export type SpawnWslConsole = (args: string[]) => WslConsole
+export type SpawnWslConsole = (args: string[]) => WslConsole | Promise<WslConsole>
+
+type WslConsolePtyBackend = (
+  file: string,
+  args: string[],
+  options: { name: string; cols: number; rows: number; cwd?: string; env: NodeJS.ProcessEnv }
+) => WslConsole | Promise<WslConsole>
+
+let registeredPtyBackend: WslConsolePtyBackend | null = null
+
+/** Registered by `pty-backend.ts` so `wsl-console-running-distros` stays outside the main PTY graph. */
+export function registerWslConsolePtyBackend(backend: WslConsolePtyBackend): void {
+  registeredPtyBackend = backend
+}
 
 const spawnWslConsole: SpawnWslConsole = (args) => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node-pty's installed package implements the declared spawn contract.
-  const nodePty = requireFromMain('node-pty') as typeof pty
-  return nodePty.spawn(windowsSystem32Binary('wsl.exe'), args, {
+  const options = {
     name: 'xterm',
     cols: 512,
     rows: 50,
     cwd: resolveWslInteropSpawnCwd(),
     env: process.env
-  })
+  }
+  if (registeredPtyBackend) {
+    return registeredPtyBackend(windowsSystem32Binary('wsl.exe'), args, options)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node-pty's installed package implements the declared spawn contract.
+  const nodePty = requireFromMain('node-pty') as typeof pty
+  return nodePty.spawn(windowsSystem32Binary('wsl.exe'), args, options)
 }
 
 // Non-quiet output: a localized header, then one name per row; the default carries a localized suffix.
@@ -64,19 +81,13 @@ export function consoleRunningVerdict(
 }
 
 /** Running distros among `registered`. A list call never starts a distro; throws when the console can't answer. */
-export function listRunningWslDistrosViaConsole(
+export async function listRunningWslDistrosViaConsole(
   registered: readonly string[],
   timeoutMs: number,
   spawn: SpawnWslConsole = spawnWslConsole
 ): Promise<string[]> {
+  const proc = await spawn(['--list', '--running'])
   return new Promise((resolve, reject) => {
-    let proc: WslConsole
-    try {
-      proc = spawn(['--list', '--running'])
-    } catch (error) {
-      reject(error)
-      return
-    }
     let output = ''
     let settled = false
     const subscriptions: pty.IDisposable[] = []
@@ -106,7 +117,7 @@ export function listRunningWslDistrosViaConsole(
           finish(new Error('wsl.exe console list output exceeded its limit'))
         }
       }),
-      // node-pty reports exit only after the console's output has drained.
+      // node-pty / Rust PTY host reports exit only after the console's output has drained.
       proc.onExit(({ exitCode }) => finish(consoleRunningVerdict(output, exitCode, registered)))
     )
   })

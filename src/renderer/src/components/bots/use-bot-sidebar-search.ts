@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { openBotGroup } from '@/lib/bot-group-catalog'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import {
   BOTS_GROUP_KEY,
@@ -14,6 +15,7 @@ import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
 import { botErrorMessage } from './bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
+import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 export type BotSidebarSearchState = {
@@ -46,7 +48,8 @@ function focusIsNowhere(): boolean {
 export function useBotSidebarSearch({
   listRef,
   savedEntries,
-  onOpenBot
+  onOpenBot,
+  enabled = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -54,6 +57,7 @@ export function useBotSidebarSearch({
     | { kind: 'group'; id: string }
   )[]
   onOpenBot: () => void
+  enabled?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -78,12 +82,15 @@ export function useBotSidebarSearch({
       setOpen(false)
     }
   }
+  if (!enabled && open) {
+    setOpen(false)
+  }
   // In the same commit, so no result still opening can act once the search has gone.
   useLayoutEffect(() => {
-    if (!hasEntries || !hasBots) {
+    if (!enabled || !hasEntries || !hasBots) {
       endSession()
     }
-  }, [hasEntries, hasBots, endSession])
+  }, [enabled, hasEntries, hasBots, endSession])
 
   const complete = useCallback(
     (entryId: string): void => {
@@ -117,9 +124,30 @@ export function useBotSidebarSearch({
     (entry: BotSearchEntry): void => {
       const session = endSession()
       if (entry.kind === 'bot') {
-        if (openBotFromSidebar(entry.bot, onOpenBot)) {
+        if (
+          routeWorkspaceSelectionToOwner(
+            folderWorkspaceKey(entry.bot.folderWorkspaceId),
+            entry.bot.hostId
+          )
+        ) {
           complete(entry.id)
+          return
         }
+        openBotFromSidebar(entry.bot, () => {
+          if (session === generation.current) {
+            onOpenBot()
+            complete(entry.id)
+          }
+        })
+        return
+      }
+      if (
+        routeWorkspaceSelectionToOwner(
+          folderWorkspaceKey(entry.group.folderWorkspaceId),
+          entry.group.hostId
+        )
+      ) {
+        complete(entry.id)
         return
       }
       void openBotGroup(entry.group).then(
@@ -168,6 +196,7 @@ export function useBotSidebarSearch({
     const liveKeys = new Set(savedEntries.map((entry) => entry.id))
     pruneBotSidebarChildren(liveKeys)
     pruneBotSidebarPaging(liveKeys)
+    pruneBotSidebarOlderChats(liveKeys)
     pruneBotAutoUnfoldMemory(
       new Set(
         savedEntries.flatMap((entry) =>

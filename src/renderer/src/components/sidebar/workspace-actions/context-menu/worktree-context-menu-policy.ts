@@ -1,3 +1,4 @@
+import { createContext } from 'react'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import {
   requestVirtualizedScrollAnchorRecord,
@@ -6,7 +7,6 @@ import {
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import '@/lib/workspace/creation/new-workspace-composer-repo'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import type {
   WorkspaceStatus,
@@ -14,7 +14,6 @@ import type {
   Worktree
 } from '../../../../../../shared/worktree/types'
 import { getProjectedWorktreeLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translate } from '@/i18n/i18n'
 import {
@@ -23,9 +22,12 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
+export const WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR = 'data-worktree-context-menu-portal-scope'
+export const WorktreeContextMenuPortalScope = createContext<string | null>(null)
 const CONTEXT_MENU_CLICK_SUPPRESSION_MS = 500
 const DELETE_POSITION_RESTORE_MAX_FRAMES = 180
 const DELETE_POSITION_RESTORE_STABLE_FRAMES = 6
@@ -66,7 +68,8 @@ export function hasWorktreeParentLink(
   worktree: Worktree,
   lineageById: AppState['worktreeLineageById'],
   workspaceLineageByChildKey: AppState['workspaceLineageByChildKey'],
-  crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey']
+  crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey'],
+  matchBotOwner?: (row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown
 ): boolean {
   const storeKey = lineageStoreKeyOfRow(worktree)
   return Boolean(
@@ -74,34 +77,49 @@ export function hasWorktreeParentLink(
     workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)] ||
     // A saved parent on another machine is removable even while it can't be found.
     (storeKey !== undefined &&
-      crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)])
+      crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||
+    // A workspace listed under an agent by durable botOwner alone still offers Move to Project.
+    (!isTopLevelBotWorkspace(worktree) && matchBotOwner?.(worktree))
   )
 }
 
-export function shouldUseNativeContextMenu(target: EventTarget | null): boolean {
+function closestContextMenuElement(target: EventTarget | null, selector: string): Element | null {
   const maybeElement = target as {
     closest?: (selector: string) => Element | null
     parentElement?: { closest?: (selector: string) => Element | null }
   } | null
-  const nativeContextMenuSelector = `[${WORKTREE_NATIVE_CONTEXT_MENU_ATTR}]`
   return (
-    (maybeElement?.closest?.(nativeContextMenuSelector) ??
-      maybeElement?.parentElement?.closest?.(nativeContextMenuSelector)) != null
+    maybeElement?.closest?.(selector) ?? maybeElement?.parentElement?.closest?.(selector) ?? null
   )
+}
+
+export function shouldUseNativeContextMenu(target: EventTarget | null): boolean {
+  return closestContextMenuElement(target, `[${WORKTREE_NATIVE_CONTEXT_MENU_ATTR}]`) !== null
+}
+
+export function isFromWorkspaceAgentRow(scope: Element, target: EventTarget | null): boolean {
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
+  return row?.closest(`[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`) === scope
+}
+
+/** A right-click on an agent row that this menu's owner rendered into a portal, such as its details hover. */
+export function isOwnedWorktreeContextMenuPortal(
+  target: EventTarget | null,
+  scopeId: string
+): boolean {
+  const scope = closestContextMenuElement(target, `[${WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR}]`)
+  if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
+    return false
+  }
+  const row = closestContextMenuElement(target, '.agent-disclosure-row')
+  return row !== null && scope.contains(row)
 }
 
 export function shouldIgnoreNestedWorktreeContextMenuScope(
   currentTarget: EventTarget,
   target: EventTarget | null
 ): boolean {
-  const maybeScopedTarget = target as {
-    closest?: (selector: string) => Element | null
-    parentElement?: { closest?: (selector: string) => Element | null }
-  } | null
-  const scopeSelector = `[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`
-  const closestScope =
-    maybeScopedTarget?.closest?.(scopeSelector) ??
-    maybeScopedTarget?.parentElement?.closest?.(scopeSelector)
+  const closestScope = closestContextMenuElement(target, `[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`)
   // Nested lineage previews own context menus even though they sit inside the parent DOM.
   return closestScope != null && closestScope !== currentTarget
 }

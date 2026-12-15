@@ -148,15 +148,16 @@ export function isPrimaryDeviceAttributesQuerySequence(sequence: string): boolea
   return PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES.some((query) => query === sequence)
 }
 
+export function isTerminalPixelSizeQuerySequence(sequence: string): boolean {
+  return sequence === '\x1b[14t' || sequence === '\x1b[16t'
+}
+
 export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
   if (sequence.endsWith('c')) {
     return true
   }
   return (
-    sequence === '\x1b[5n' ||
-    sequence === '\x1b[>q' ||
-    sequence === '\x1b[14t' ||
-    sequence === '\x1b[16t'
+    sequence === '\x1b[5n' || sequence === '\x1b[>q' || isTerminalPixelSizeQuerySequence(sequence)
   )
 }
 

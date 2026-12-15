@@ -5,13 +5,15 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../shared/bot-types'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from './SidebarBotsSection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import type { SupportedUiLocale } from '../../../../shared/i18n/ui-locale'
 
 function bot(
   id: string,
@@ -53,7 +55,7 @@ const BOTS = [
 
 function chat(owner: Bot, state: AgentStatusEntry['state']): AgentStatusEntry {
   return {
-    paneKey: structuredAgentSessionStatusPaneKey(`chat-${owner.id}`),
+    paneKey: chatPaneKey(`chat-${owner.id}`),
     worktreeId: folderWorkspaceKey(owner.folderWorkspaceId),
     agentType: 'claude',
     prompt: '',
@@ -64,7 +66,7 @@ function chat(owner: Bot, state: AgentStatusEntry['state']): AgentStatusEntry {
   }
 }
 
-/** The folded Bots header: one bot needs you, one is working, one is unread, two sit behind "+2". */
+/** The folded Bots header with room for all seven bots. */
 export const foldedHeader = defineFixture({
   width: 280,
   store: {
@@ -85,12 +87,74 @@ export const foldedHeader = defineFixture({
   setup: () => stubBots(BOTS),
   render: () => (
     <ConfirmationDialogProvider>
-      <div className="flex flex-col bg-sidebar pb-2 text-sidebar-foreground">
+      <div className="flex flex-col bg-worktree-sidebar pb-2 text-worktree-sidebar-foreground">
         <SidebarBotsSection onOpenBot={() => {}} />
       </div>
     </ConfirmationDialogProvider>
   )
 })
+
+function localizedHeader(
+  locale: SupportedUiLocale,
+  width = 252,
+  owners = BOTS,
+  readAccessibleLabels = false
+) {
+  return defineFixture({
+    ...foldedHeader,
+    width,
+    store: {
+      ...foldedHeader.store,
+      folderWorkspaces: owners.map((owner) =>
+        makeFolderWorkspace({
+          id: owner.folderWorkspaceId,
+          projectGroupId: 'bots',
+          name: owner.name,
+          folderPath: `/home/me/.orca/bots/${owner.folder}`
+        })
+      ),
+      agentStatusByPaneKey: acceptedAgentStatuses(
+        owners.map((owner) => chat(owner, 'waiting')).map((entry) => [entry.paneKey, entry])
+      )
+    },
+    setup: () => stubBots(owners),
+    interact: async (frame) => {
+      await setRendererUiLanguage(locale)
+      if (readAccessibleLabels) {
+        const readout = document.createElement('pre')
+        readout.className = 'mt-2 whitespace-pre-wrap text-xs'
+        readout.textContent = [...frame.querySelectorAll('[aria-label]')]
+          .map((element) => element.getAttribute('aria-label'))
+          .filter(Boolean)
+          .join('\n')
+        frame.append(readout)
+      }
+    }
+  })
+}
+
+export const chineseHeader = localizedHeader('zh')
+export const traditionalChineseHeader = localizedHeader('zh-Hant')
+export const germanHeader = localizedHeader('de')
+export const spanishHeader = localizedHeader('es')
+export const frenchHeader = localizedHeader('fr')
+export const japaneseHeader = localizedHeader('ja')
+export const koreanHeader = localizedHeader('ko')
+export const portugueseHeader = localizedHeader('pt')
+export const russianHeader = localizedHeader('ru')
+export const turkishHeader = localizedHeader('tr')
+export const chineseNormalHeader = localizedHeader('zh', 352)
+export const traditionalChineseNormalHeader = localizedHeader('zh-Hant', 352)
+export const germanNormalHeader = localizedHeader('de', 352)
+export const spanishNormalHeader = localizedHeader('es', 352)
+export const frenchNormalHeader = localizedHeader('fr', 352)
+export const japaneseNormalHeader = localizedHeader('ja', 352)
+export const koreanNormalHeader = localizedHeader('ko', 352)
+export const portugueseNormalHeader = localizedHeader('pt', 352)
+export const russianNormalHeader = localizedHeader('ru', 352)
+export const turkishNormalHeader = localizedHeader('tr', 352)
+export const chineseOneBotLabel = localizedHeader('zh', 252, BOTS.slice(0, 1), true)
+export const chineseOverflowBotLabel = localizedHeader('zh', 210, BOTS.slice(0, 6), true)
 
 const HOMES = (owners: readonly Pick<Bot, 'folderWorkspaceId' | 'name' | 'folder'>[]) =>
   owners.map((owner) =>
@@ -166,6 +230,54 @@ export const plusMenu = defineFixture({
   }
 })
 
+/** The folded Bots header with a bot avatar's right-click context menu open. */
+export const foldedHeaderContextMenu = defineFixture({
+  ...foldedHeader,
+  width: 320,
+  interact: async (frame) => {
+    const face = frame.querySelector<HTMLButtonElement>('[data-bot-preview] button')
+    if (!face) {
+      return
+    }
+    const rect = face.getBoundingClientRect()
+    face.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2
+      })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})
+
+/** The expanded Bots list with a bot row's right-click context menu open. */
+export const expandedRowContextMenu = defineFixture({
+  ...foldedHeader,
+  width: 320,
+  store: {
+    ...foldedHeader.store,
+    collapsedGroups: new Set()
+  },
+  interact: async (frame) => {
+    const row = frame.querySelector<HTMLElement>('[data-worktree-card-surface="true"]')
+    if (!row) {
+      return
+    }
+    const rect = row.getBoundingClientRect()
+    row.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2
+      })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})
+
 /** The Bots + menu with New bot's submenu opened from the keyboard: Start from scratch leads and takes focus. */
 export const plusMenuNewBotSubmenu = defineFixture({
   ...plusMenu,
@@ -179,4 +291,50 @@ export const plusMenuNewBotSubmenu = defineFixture({
     newBot?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }))
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
+})
+
+const MASCOTS: BotMascotId[] = ['A1', 'B1', 'D1', 'F1', 'H1', 'J1', 'K2', 'M1']
+const MANY_BOTS = Array.from({ length: 24 }, (_, index) =>
+  bot(`many-${index}`, `Bot ${index + 1}`, MASCOTS[index % MASCOTS.length]!, index)
+)
+
+/** 24 folded bots in a narrow sidebar, half needing you: the edges page through the overflow. */
+export const foldedManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: HOMES(MANY_BOTS),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      MANY_BOTS.filter((_, index) => index % 2 === 1)
+        .map((owner) => chat(owner, 'waiting'))
+        .map((entry) => [entry.paneKey, entry])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
+})
+
+/** 24 folded bots in a narrow sidebar with unread, attention, and working states across the overflow. */
+export const foldedUnreadManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: MANY_BOTS.map((owner, index) =>
+      makeFolderWorkspace({
+        id: owner.folderWorkspaceId,
+        projectGroupId: 'bots',
+        name: owner.name,
+        folderPath: `/home/me/.orca/bots/${owner.folder}`,
+        isUnread: index >= 1 && index <= 10
+      })
+    ),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      [chat(MANY_BOTS[0]!, 'waiting'), chat(MANY_BOTS[11]!, 'working')].map((entry) => [
+        entry.paneKey,
+        entry
+      ])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
 })

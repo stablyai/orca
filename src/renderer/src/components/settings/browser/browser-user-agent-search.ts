@@ -1,14 +1,12 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getBrowserUserAgentSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('settings.browser.userAgent.title', 'Browser identity'),
-  description: translate(
-    'settings.browser.userAgent.description',
-    'Choose the user agent for every browser profile and page. Changes take effect after a restart.'
-  ),
+  description: getBrowserUserAgentDescription(translate),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
     ...translateSearchKeyword(
@@ -17,7 +15,8 @@ export const getBrowserUserAgentSearchEntry = createLocalizedCatalog((): Setting
     ),
     ...translateSearchKeyword(
       'auto.components.settings.browser.search.userAgent.userAgent',
-      'user agent'
+      'user agent',
+      { aliases: ['user-agent'] }
     ),
     ...translateSearchKeyword('auto.components.settings.browser.search.userAgent.native', 'native'),
     ...translateSearchKeyword(
@@ -30,3 +29,10 @@ export const getBrowserUserAgentSearchEntry = createLocalizedCatalog((): Setting
     )
   ]
 }))
+
+export function getBrowserUserAgentDescription(t: Translate): string {
+  return t(
+    'settings.browser.userAgent.descriptionPageKinds',
+    'Choose the user agent for every page this computer shows, including SSH pages and remote pages set to This device. Changes take effect after a restart.'
+  )
+}

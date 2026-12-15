@@ -1,12 +1,15 @@
 // Only local PTYs belong here; remote PIDs cannot be sampled by this host.
+import { isTeammatePty } from '../runtime/terminal/records/pty-audience'
 
 export type PtyRegistration = {
   ptyId: string
   worktreeId: string | null
   sessionId: string | null
   paneKey: string | null
-  // Capture at spawn to avoid IPC lookups; unavailable PIDs retain zero-attribution rows.
+  // Capture at spawn to avoid IPC lookups. Null means the tree cannot be attributed.
   pid: number | null
+  /** From startup restore, before any pane mounted; only this machine's Resource Manager reads it. */
+  restoredPaneKey?: string
 }
 
 const registry = new Map<string, PtyRegistration>()
@@ -38,4 +41,26 @@ export function hasRegisteredPtyWithPid(): boolean {
 
 export function listRegisteredPtys(): PtyRegistration[] {
   return [...registry.values()]
+}
+
+/** The owner's terminals (`isOwnerPty`'s complement of a teammate's own), which the Resource
+ *  Manager files under workspaces, and each teammate's own, which it groups by teammate. */
+export function partitionRegisteredPtys(): {
+  owner: PtyRegistration[]
+  teammates: PtyRegistration[]
+} {
+  const owner: PtyRegistration[] = []
+  const teammates: PtyRegistration[] = []
+  for (const pty of registry.values()) {
+    ;(isTeammatePty(pty.ptyId, pty) ? teammates : owner).push(pty)
+  }
+  return { owner, teammates }
+}
+
+export function registeredPtyCount(): number {
+  return registry.size
+}
+
+export function countPtysWithoutPid(): number {
+  return registry.size - registeredWithPid
 }

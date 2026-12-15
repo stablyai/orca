@@ -1,9 +1,26 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../types'
+import { isArchiveHookRemovalError } from './archive-hook-removal-gate'
+import type { StructuredSessionTeardownRefusal } from './structured-session-teardown-refusal'
 
 export function unregisteredFolderRefusal(worktreePath: string): Error {
   return new Error(
     `${worktreePath} is no longer a Git worktree, so its folder was left on disk. Remove the remaining folder yourself, then retry deletion to finish cleanup.`
+  )
+}
+
+/** The folder at the path is not provably the accepted checkout; refuses further deletion. */
+export class CheckoutIdentityRefusal extends Error {}
+
+export function differentCheckoutAtPathError(worktreePath: string): Error {
+  return new CheckoutIdentityRefusal(
+    `A different checkout is now at ${worktreePath}; Orca left it in place. Delete it again to remove it.`
+  )
+}
+
+export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
+  return new CheckoutIdentityRefusal(
+    `Orca cannot confirm the checkout at ${worktreePath}, so it left the folder in place. Inspect the folder before removing it.`
   )
 }
 
@@ -12,7 +29,9 @@ export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
 // Keep force hints and classifiers together so recommended actions remain visible (#11960).
-export const WORKTREE_TEARDOWN_FORCE_HINT = 'Retry with force delete (--force) to remove it anyway.'
+// Name the non-destructive remedy first: force also skips the uncommitted-changes check (#16526).
+export const WORKTREE_TEARDOWN_FORCE_HINT =
+  "Close this worktree's terminals and agent sessions, then retry. Force delete (--force) removes it anyway and also discards uncommitted and untracked files and unpushed submodule work."
 
 export type WorktreeForceDeleteReason =
   | 'dirty'
@@ -20,6 +39,7 @@ export type WorktreeForceDeleteReason =
   | 'missing-registration'
   | 'unstopped-pty'
   | 'running-agent-session'
+  | 'running-agent-session-live'
   | 'submodules'
 
 // Only text after this boundary is Orca’s verdict; the worktree ID is a user-chosen path.
@@ -35,13 +55,9 @@ export const WORKTREE_TEARDOWN_TIMEOUT_PREFIX = 'Timed out waiting for physical 
 export const UNSAVED_DRAFTS_REMOVAL_REFUSAL =
   'Unsaved editor changes. Save or close them in Orca, then delete again.'
 
-// Running agent sessions also block removal; classify this prefix to expose the force waiver (#11960).
+// Older clients classify this prefix; newer ones take the session reason only from the refusal's data.
 export const RUNNING_AGENT_SESSION_REMOVAL_PREFIX =
   'Refusing to remove worktree with running agent sessions:'
-
-export function isRunningAgentSessionRemovalError(error: string): boolean {
-  return error.includes(RUNNING_AGENT_SESSION_REMOVAL_PREFIX)
-}
 
 export function isUnstoppedPtyRemovalError(error: string): boolean {
   return (
@@ -53,14 +69,6 @@ export function isUnstoppedPtyRemovalError(error: string): boolean {
 export function isProvenLivePtyRemovalError(error: string): boolean {
   return (
     isUnstoppedPtyRemovalError(error) &&
-    error.includes(`${UNSTOPPED_PTY_DETAIL_SEPARATOR}${STILL_LIVE_DETAIL_PREFIX}`)
-  )
-}
-
-/** True only when the observation AFTER the close found the session still attached. */
-export function isProvenLiveStructuredSessionRemovalError(error: string): boolean {
-  return (
-    isRunningAgentSessionRemovalError(error) &&
     error.includes(`${UNSTOPPED_PTY_DETAIL_SEPARATOR}${STILL_LIVE_DETAIL_PREFIX}`)
   )
 }
@@ -134,10 +142,6 @@ export function classifyWorktreeForceDeleteReason(
   if (isUnstoppedPtyRemovalError(error)) {
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
   }
-  // The same explicit waiver governs sessions; force alone only bypasses dirty-file refusal.
-  if (isRunningAgentSessionRemovalError(error)) {
-    return allowUnverifiedPtyStop ? null : 'running-agent-session'
-  }
   if (force) {
     return null
   }
@@ -160,6 +164,50 @@ export function classifyWorktreeForceDeleteReason(
     return 'dirty'
   }
   return null
+}
+
+export type WorktreeRemovalFailureVerdict = {
+  forceDeleteReason: WorktreeForceDeleteReason | null
+  canWaiveArchiveHook: boolean
+  locked: boolean
+}
+
+export function classifyWorktreeRemovalFailure(
+  error: string,
+  attempt: { force: boolean; allowUnverifiedPtyStop: boolean },
+  sessionRefusal: StructuredSessionTeardownRefusal | null
+): WorktreeRemovalFailureVerdict {
+  // Proof, not text, selects the session reasons; the message may quote any marker.
+  if (sessionRefusal) {
+    const reason =
+      sessionRefusal.observation === 'live' ? 'running-agent-session-live' : 'running-agent-session'
+    // The same explicit waiver governs sessions; force alone only bypasses dirty-file refusal.
+    return {
+      forceDeleteReason: attempt.allowUnverifiedPtyStop ? null : reason,
+      canWaiveArchiveHook: false,
+      locked: false
+    }
+  }
+  // The archive gate precedes every other built-in step, so its refusal is the whole diagnosis.
+  if (isArchiveHookRemovalError(error)) {
+    return { forceDeleteReason: null, canWaiveArchiveHook: true, locked: false }
+  }
+  return {
+    forceDeleteReason: classifyWorktreeForceDeleteReason(
+      error,
+      attempt.force,
+      attempt.allowUnverifiedPtyStop
+    ),
+    canWaiveArchiveHook: false,
+    locked: isLockedWorktreeRemovalError(error)
+  }
+}
+
+/** A stored session reason came from proof, so display code must not re-derive a cause from the text. */
+export function isStructuredSessionForceDeleteReason(
+  reason: WorktreeForceDeleteReason | null | undefined
+): reason is 'running-agent-session' | 'running-agent-session-live' {
+  return reason === 'running-agent-session' || reason === 'running-agent-session-live'
 }
 
 // The same repoId::path can exist on several hosts. Route destructive removals to the confirmed row’s required host, never the active workspace’s host (STA-4343).

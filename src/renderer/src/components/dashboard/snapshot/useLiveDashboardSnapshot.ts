@@ -1,6 +1,9 @@
 import { useMemo, useRef } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { recomputeOn } from '@/lib/recompute-on'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import type { DashboardSnapshot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
@@ -17,14 +20,24 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
   const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
-  const agentStatusByPaneKey = useAppStore((s) => s.agentStatusByPaneKey)
+  const statusProjection = useAppStore((s) => s.agentStatusByPaneKey.projection)
+  const statusCursor = useAppStore((s) => s.agentStatusByPaneKey.projection.changeCursor())
   const migrationUnsupportedByPtyId = useAppStore((s) => s.migrationUnsupportedByPtyId)
   const runtimeAgentOrchestrationByPaneKey = useAppStore(
     (s) => s.runtimeAgentOrchestrationByPaneKey
   )
+  const remoteAgentOrchestrationByHost = useAppStore((s) => s.remoteAgentOrchestrationByHost)
   const terminalLayoutsByTabId = useAppStore((s) => s.terminalLayoutsByTabId)
   const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
-  const runtimePaneTitlesByTabId = useAppStore((s) => s.runtimePaneTitlesByTabId)
+  const liveTitlesVersion = useLiveTabTitlesVersion()
+  const baselineRuntimePaneTitlesByTabId = useAppStore((s) => s.runtimePaneTitlesByTabId)
+  const runtimePaneTitlesByTabId = useMemo(
+    () =>
+      recomputeOn([liveTitlesVersion], () =>
+        readLiveRuntimePaneTitlesRecord(baselineRuntimePaneTitlesByTabId)
+      ),
+    [baselineRuntimePaneTitlesByTabId, liveTitlesVersion]
+  )
   const acknowledgedAgentsByPaneKey = useAppStore((s) => s.acknowledgedAgentsByPaneKey)
   const hostedReviewCache = useAppStore((s) => s.hostedReviewCache)
   const prCache = useAppStore((s) => s.prCache)
@@ -68,9 +81,10 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           worktreesByRepo,
           tabsByWorktree,
           unifiedTabsByWorktree,
-          agentStatusByPaneKey,
+          agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey,
           migrationUnsupportedByPtyId,
           runtimeAgentOrchestrationByPaneKey,
+          remoteAgentOrchestrationByHost,
           terminalLayoutsByTabId,
           ptyIdsByTabId,
           runtimePaneTitlesByTabId,
@@ -94,6 +108,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           // Read launch identity non-reactively because Shift+Enter routing does not depend on it; match the bridge gate.
           agentLaunchConfigByPaneKey: useAppStore.getState().agentLaunchConfigByPaneKey
         },
+        // oxlint-disable-next-line react/purity -- dashboard snapshot intentionally captures wall time on recompute.
         Date.now(),
         { reuse: reuse.current }
       ),
@@ -103,9 +118,11 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       worktreesByRepo,
       tabsByWorktree,
       unifiedTabsByWorktree,
-      agentStatusByPaneKey,
+      statusProjection,
+      statusCursor,
       migrationUnsupportedByPtyId,
       runtimeAgentOrchestrationByPaneKey,
+      remoteAgentOrchestrationByHost,
       terminalLayoutsByTabId,
       ptyIdsByTabId,
       runtimePaneTitlesByTabId,

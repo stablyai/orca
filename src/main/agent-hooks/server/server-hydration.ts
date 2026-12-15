@@ -19,11 +19,15 @@ import {
   sanitizeHydratedEntry,
   sanitizePersistedAuthorityCommitment
 } from './server-persistence-validation'
-import { AgentHookServerTabCleanup } from './server-tab-cleanup'
+import { AgentHookServerMarkedExitProof } from './server-marked-exit-proof'
 import { readPersistedAgentExits, recordAgentExit } from './agent-exit-evidence'
 
-export abstract class AgentHookServerHydration extends AgentHookServerTabCleanup {
+export abstract class AgentHookServerHydration extends AgentHookServerMarkedExitProof {
+  /** The saved status could not be read, so a missing row proves nothing about a pane. */
+  protected statusHydrationFailed = false
+
   protected hydrateLastStatusFromDisk(): void {
+    this.statusHydrationFailed = false
     if (!this.lastStatusFilePath) {
       return
     }
@@ -40,6 +44,7 @@ export abstract class AgentHookServerHydration extends AgentHookServerTabCleanup
       // Status is a restart cache; an unreadable store degrades to empty hydration + one warn.
       // The store then stays read-only for this session, so rows it never read survive.
       console.warn('[agent-hooks] failed to read saved agent status:', err)
+      this.statusHydrationFailed = true
       return
     }
     if (!store || !saved) {
@@ -87,8 +92,6 @@ export abstract class AgentHookServerHydration extends AgentHookServerTabCleanup
     }
     let hydrated = 0
     let dropped = 0
-    let prunedLegacyClaudeSubagents = 0
-    let scrubbedLegacyLaunchTokens = 0
     const ttlCutoff = Date.now() - HYDRATE_MAX_AGE_MS
     for (const [paneKey, rawEntry] of Object.entries(entries)) {
       const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
@@ -118,17 +121,8 @@ export abstract class AgentHookServerHydration extends AgentHookServerTabCleanup
             this.persistedAuthorityCommitmentsByPaneKey.set(resolvedPaneKey, evidence)
           }
         }
-        if (
-          typeof rawResolvedEntry === 'object' &&
-          rawResolvedEntry !== null &&
-          typeof (rawResolvedEntry as Record<string, unknown>).launchToken === 'string'
-        ) {
-          scrubbedLegacyLaunchTokens += 1
-        }
         const hydratedPayload = dropHydratedIdleClaudeSubagents(entry.payload)
         if (hydratedPayload !== entry.payload) {
-          prunedLegacyClaudeSubagents +=
-            (entry.payload.subagents?.length ?? 0) - (hydratedPayload.subagents?.length ?? 0)
           entry.payload = hydratedPayload
         }
         if (entry.payload.state !== 'done') {

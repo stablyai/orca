@@ -59,6 +59,12 @@ export const EXACT_NODE_ENTRYPOINT_IDENTITIES: readonly {
     agent: 'command-code',
     processName: 'command-code'
   },
+  // Why: the public and internal npm shims launch the package-root cli.js under Node.
+  {
+    pattern: /(?:^|\/)node_modules\/@(?:minimax-ai|minimax)\/code\/cli\.js$/,
+    agent: 'minimax-code',
+    processName: 'minimax-code'
+  },
   // Ouro's `ouro` shim (npm bin, or the ~/.ouro-cli launcher's versioned install) runs node on this entry.
   {
     pattern: /(?:^|\/)node_modules\/@ouro\.bot\/cli\/dist\/heart\/daemon\/ouro-entry\.js$/,

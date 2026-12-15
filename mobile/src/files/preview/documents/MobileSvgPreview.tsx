@@ -7,20 +7,21 @@ import {
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileLoadErrorState } from '../../../components/feedback/MobileStateView'
 import { MobilePanZoomImage } from '../../media/presentation/MobilePanZoomImage'
-import { MobilePreviewSourceTabs, type MobilePreviewMode } from './MobilePreviewSourceTabs'
+import type { MobilePreviewMode } from './MobilePreviewSourceTabs'
 
 type Props = {
   markup: string
   title: string
   // Rendered when the user flips to "Source" (the existing syntax view).
   renderSource: () => React.ReactNode
+  /** Picked in the nav bar's Preview / Source switch. */
+  mode: MobilePreviewMode
   /** Shown above the drawing, e.g. a save failure the Source view would otherwise only show. */
   notice?: React.ReactNode
 }
 
-export function MobileSvgPreview({ markup, title, renderSource, notice }: Props) {
+export function MobileSvgPreview({ markup, title, renderSource, mode, notice }: Props) {
   const t = useMobileTranslation()
-  const [mode, setMode] = useState<MobilePreviewMode>('preview')
   const uri = useMemo(() => svgMarkupDataUri(markup), [markup])
   const size = useMemo(() => readSvgIntrinsicSize(markup), [markup])
   // Key the failure by source so an edited file retries without an effect reset.
@@ -42,12 +43,6 @@ export function MobileSvgPreview({ markup, title, renderSource, notice }: Props)
     )
   return (
     <View style={styles.container}>
-      <MobilePreviewSourceTabs
-        mode={mode}
-        onModeChange={setMode}
-        previewLabel={t('components.svgPreview.previewDrawing', 'Preview drawing')}
-        sourceLabel={t('components.svgPreview.viewSource', 'View SVG source')}
-      />
       {mode === 'preview' ? (
         <>
           {notice}

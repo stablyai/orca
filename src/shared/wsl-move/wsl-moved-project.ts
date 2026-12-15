@@ -31,6 +31,8 @@ export type WslMoveUseLocallyResult =
         | 'host-unreachable'
         /** The reload would drop unsaved files in the move's own workspaces. */
         | 'unsaved-files'
+        /** "Use on this computer again" is retired; main refuses every request. */
+        | 'retired'
       detail?: string
       /** `unsaved-files`: the asked-about workspaces that the move brings back. */
       unsavedWorkspaceIds?: string[]

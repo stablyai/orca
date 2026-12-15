@@ -24,13 +24,19 @@ export type StructuredAgentSessionCurrentWorkHost = {
 
 export async function hostStructuredAgentSessionCurrentWork(
   host: StructuredAgentSessionCurrentWorkHost,
-  sessionId: string
+  sessionId: string,
+  signal?: AbortSignal
 ): Promise<StructuredAgentSessionObservedWork | null> {
   const session = host.sessions.get(sessionId)
   if (!session) {
     return null
   }
-  const { state } = await readHostStructuredAgentSessionWork(host, sessionId, { kind: 'state' })
+  const { state } = await readHostStructuredAgentSessionWork(
+    host,
+    sessionId,
+    { kind: 'state' },
+    signal
+  )
   return new StructuredAgentSessionObservedWork(session.journal, state, session.journal.cursor())
 }
 

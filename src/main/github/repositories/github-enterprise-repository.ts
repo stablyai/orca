@@ -1,15 +1,15 @@
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
-import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
-import { parseAuthStatus } from '../accounts/auth-diagnose'
 import {
   ghRepoExecOptions,
   getRemoteUrlForRepo,
   githubRepoContext,
+  requiresVerifiedGitHubRemote,
+  type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './github-repository-identity'
 import {
@@ -24,6 +24,11 @@ import { isStableMissingGitRemoteError } from '../../git/remotes/stable-missing-
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import {
+  authenticatedHostFromInventory,
+  normalizeGitHubHost,
+  readGitHubHostAuthInventory
+} from './github-host-auth-inventory'
 
 export type GitHubEnterpriseRepoSlug = GitHubOwnerRepo & { host: string }
 
@@ -34,11 +39,12 @@ const HOST_AUTH_CACHE_MAX_ENTRIES = 512
 
 type HostAuthCacheEntry = {
   authenticatedHost: string | null
+  inventoryComplete: boolean
   expiresAt: number
 }
 
 const hostAuthCache = new Map<string, HostAuthCacheEntry>()
-const hostAuthInFlight = new Map<string, Promise<string | null | undefined>>()
+const hostAuthInFlight = new Map<string, Promise<HostAuthCacheEntry | undefined>>()
 
 // Key connection-backed auth separately from same-path local repositories, even though gh runs locally.
 function runtimeCacheKey(
@@ -74,57 +80,51 @@ function pruneHostAuthCache(now: number): void {
   }
 }
 
-// Only command streams are authoritative; message-only spawn failures leave auth indeterminate.
-function ghCommandOutput(error: unknown): string {
-  const execErr = error as { stdout?: unknown; stderr?: unknown }
-  return [execErr?.stdout, execErr?.stderr]
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    .join('\n')
-}
-
-type NormalizedGitHubHost = {
-  hostname: string
-  port: string | null
-  authority: string
-}
-
-function normalizeGitHubHost(host: string): NormalizedGitHubHost | null {
-  const match = host
-    .trim()
-    .toLowerCase()
-    .match(/^([a-z0-9][a-z0-9.-]*)(?::(\d+))?$/i)
-  if (!match) {
-    return null
+function createGitHubHostAuthLookup(
+  repoPath: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+) {
+  const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
+  const scope = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${githubReadExecutionScope(execOptions)}`
+  let inventory: ReturnType<typeof readGitHubHostAuthInventory> | undefined
+  return async (host: string): Promise<HostAuthCacheEntry | undefined> => {
+    const normalizedHost = normalizeGitHubHost(host)?.authority ?? host.trim().toLowerCase()
+    const cacheKey = `${scope}\0${normalizedHost}`
+    const now = Date.now()
+    pruneHostAuthCache(now)
+    const cached = hostAuthCache.get(cacheKey)
+    if (cached && cached.expiresAt > now) {
+      return cached
+    }
+    const inFlight = hostAuthInFlight.get(cacheKey)
+    if (inFlight) {
+      return inFlight
+    }
+    const probe = (async () => {
+      const result = await (inventory ??= readGitHubHostAuthInventory(execOptions))
+      if (!result) {
+        return undefined
+      }
+      const authenticatedHost = authenticatedHostFromInventory(host, result.hosts)
+      const entry: HostAuthCacheEntry = {
+        authenticatedHost,
+        inventoryComplete: result.complete,
+        expiresAt: Date.now() + (authenticatedHost ? HOST_AUTH_TTL_MS : HOST_AUTH_MISS_TTL_MS)
+      }
+      hostAuthCache.set(cacheKey, entry)
+      pruneHostAuthCache(Date.now())
+      return entry
+    })()
+    hostAuthInFlight.set(cacheKey, probe)
+    try {
+      return await probe
+    } finally {
+      if (hostAuthInFlight.get(cacheKey) === probe) {
+        hostAuthInFlight.delete(cacheKey)
+      }
+    }
   }
-  const hostname = match[1]
-  // URL parsing already stripped default ports; remaining ports identify the API endpoint.
-  const port = match[2] ?? null
-  return { hostname, port, authority: port ? `${hostname}:${port}` : hostname }
-}
-
-function authenticatedHostFromInventory(host: string, output: string): string | null {
-  const requested = normalizeGitHubHost(host)
-  if (!requested) {
-    return null
-  }
-  const inventory = Array.from(
-    new Map(
-      parseAuthStatus(output)
-        .map((account) => normalizeGitHubHost(account.host))
-        .filter((candidate): candidate is NormalizedGitHubHost => candidate !== null)
-        .map((candidate) => [candidate.authority, candidate])
-    ).values()
-  )
-  const exact = inventory.find((candidate) => candidate.authority === requested.authority)
-  if (exact) {
-    return exact.authority
-  }
-  if (requested.port) {
-    return null
-  }
-  const compatible = inventory.filter((candidate) => candidate.hostname === requested.hostname)
-  // SSH omits the API port; infer one only from an unambiguous authenticated endpoint.
-  return compatible.length === 1 ? compatible[0].authority : null
 }
 
 async function resolveAuthenticatedGitHubHost(
@@ -137,48 +137,27 @@ async function resolveAuthenticatedGitHubHost(
   if (owner && owner !== 'github') {
     return null
   }
-  const normalizedHost = normalizeGitHubHost(host)?.authority ?? host.trim().toLowerCase()
-  const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
-  const cacheKey = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${normalizedHost}\0${githubReadExecutionScope(execOptions)}`
-  const now = Date.now()
-  pruneHostAuthCache(now)
-  const cached = hostAuthCache.get(cacheKey)
-  if (cached && cached.expiresAt > now) {
-    return cached.authenticatedHost
+  const result = await createGitHubHostAuthLookup(repoPath, connectionId, localGitOptions)(host)
+  return result?.authenticatedHost
+}
+
+/** Keep the candidate when the runtime's auth inventory could not be read. */
+export async function hasPossibleGitHubEnterpriseHost(
+  hosts: ReadonlySet<string>,
+  repoPath: string,
+  localGitOptions: LocalGitExecOptions
+): Promise<boolean> {
+  if (hosts.size === 0) {
+    return false
   }
-  const inFlight = hostAuthInFlight.get(cacheKey)
-  if (inFlight) {
-    return inFlight
-  }
-  const probe = (async () => {
-    let authenticatedHost: string | null
-    try {
-      const { stdout, stderr } = await ghExecFileAsync(['auth', 'status'], execOptions)
-      authenticatedHost = authenticatedHostFromInventory(host, `${stdout}\n${stderr}`)
-    } catch (error) {
-      const output = ghCommandOutput(error)
-      if (!output) {
-        // Leave spawn failures uncached so installation or credential changes can recover.
-        return undefined
-      }
-      // Nonzero auth status may still list hosts with token problems; inspect the inventory.
-      authenticatedHost = authenticatedHostFromInventory(host, output)
-    }
-    hostAuthCache.set(cacheKey, {
-      authenticatedHost,
-      expiresAt: Date.now() + (authenticatedHost ? HOST_AUTH_TTL_MS : HOST_AUTH_MISS_TTL_MS)
-    })
-    pruneHostAuthCache(Date.now())
-    return authenticatedHost
-  })()
-  hostAuthInFlight.set(cacheKey, probe)
-  try {
-    return await probe
-  } finally {
-    if (hostAuthInFlight.get(cacheKey) === probe) {
-      hostAuthInFlight.delete(cacheKey)
+  const lookup = createGitHubHostAuthLookup(repoPath, null, localGitOptions)
+  for (const host of hosts) {
+    const entry = await lookup(host)
+    if (!entry?.inventoryComplete || entry.authenticatedHost) {
+      return true
     }
   }
+  return false
 }
 
 /** Match untrusted hosts against local auth inventory without passing them to gh or exposing ambient tokens. */
@@ -205,23 +184,24 @@ export async function getEnterpriseGitHubRepoSlugForRemote(
   remoteName: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {},
-  requireVerifiedSshProbe = false
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const localGitOptions = getHostedReviewLocalGitOptions(options)
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
-  if (requireVerifiedSshProbe) {
+  const requireVerifiedProbe = requiresVerifiedGitHubRemote(probeOptions, connectionId)
+  if (requireVerifiedProbe) {
     requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   }
   let remoteUrl: string | null
   try {
     remoteUrl = await getRemoteUrlForRepo(context, remoteName)
   } catch (error) {
-    if (requireVerifiedSshProbe && connectionId && !isStableMissingGitRemoteError(error)) {
+    if (requireVerifiedProbe && !isStableMissingGitRemoteError(error)) {
       throw error
     }
     return null
   }
-  if (requireVerifiedSshProbe && !remoteUrl) {
+  if (requireVerifiedProbe && !remoteUrl) {
     requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   }
   return remoteUrl
@@ -230,7 +210,7 @@ export async function getEnterpriseGitHubRepoSlugForRemote(
         remoteUrl,
         connectionId,
         localGitOptions,
-        requireVerifiedSshProbe
+        probeOptions
       )
     : null
 }
@@ -241,7 +221,7 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   remoteUrl: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  requireVerifiedSshProbe = false
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
   const identity = parseGitHubRemoteIdentity(remoteUrl)
@@ -253,7 +233,7 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   if (aliasHost) {
     const { hostname, resolved } = await resolveSshConfigHostname(aliasHost, context)
     if (!resolved || !hostname) {
-      if (requireVerifiedSshProbe && connectionId) {
+      if (requiresVerifiedGitHubRemote(probeOptions, connectionId)) {
         throw new Error('Remote repository identity is unverifiable.')
       }
       const authenticatedLiteralHost = await resolveAuthenticatedGitHubHost(
@@ -289,13 +269,13 @@ export async function getEnterpriseGitHubRepoSlug(
   repoPath: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {},
-  requireVerifiedSshProbe = false
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   return getEnterpriseGitHubRepoSlugForRemote(
     repoPath,
     'origin',
     connectionId,
     options,
-    requireVerifiedSshProbe
+    probeOptions
   )
 }

@@ -1,0 +1,96 @@
+import { readHostDeviceKey } from '../host-credentials/host-device-key-store'
+import { readHostDeviceToken } from '../host-credentials/host-device-token-store'
+import { getHostCredentialWriteRevision } from '../host-credentials/host-credential-write-revision'
+import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-relay-orphan-cleanup'
+import { joinHostCatalogCredentials } from './host-catalog-credential-join'
+import type { HostListSnapshot } from './host-list-load-sharing'
+import { loadStoredHostProfiles } from './host-metadata-store'
+import {
+  loadMobileRelayHostOverlays,
+  partitionMobileRelayHostRoutingState
+} from './mobile-relay-host-overlay-store'
+
+const orphanedRelayCleanupsInFlight = new Set<string>()
+
+function scheduleOrphanedRelayCleanupInBackground(args: {
+  orphanHostIds: readonly string[]
+  deleteUnpairedHostCredentials: (hostId: string, writeRevision: number) => Promise<void>
+  removeOrphanOverlayIfUnpaired: (hostId: string) => Promise<void>
+}): void {
+  const hostIds = [...new Set(args.orphanHostIds)].filter(
+    (hostId) => !orphanedRelayCleanupsInFlight.has(hostId)
+  )
+  if (hostIds.length === 0) {
+    return
+  }
+  // Snapshot write revisions before yielding so a concurrent re-pair cannot be deleted by this pass.
+  const orphanWriteRevisions = new Map(
+    hostIds.map((hostId) => [hostId, getHostCredentialWriteRevision(hostId)])
+  )
+  for (const hostId of hostIds) {
+    orphanedRelayCleanupsInFlight.add(hostId)
+  }
+  void scheduleOrphanedMobileRelayCleanup({
+    hostIds,
+    deleteCredential: (hostId) =>
+      args.deleteUnpairedHostCredentials(hostId, orphanWriteRevisions.get(hostId) ?? 0),
+    removeOverlay: args.removeOrphanOverlayIfUnpaired
+  })
+    .catch(() => undefined)
+    .finally(() => {
+      for (const hostId of hostIds) {
+        orphanedRelayCleanupsInFlight.delete(hostId)
+      }
+    })
+}
+
+export async function loadHostListSnapshotData(args: {
+  tokenCache: Map<string, string>
+  getRevision: () => number
+  deleteUnpairedHostCredentials: (hostId: string, writeRevision: number) => Promise<void>
+  removeOrphanOverlayIfUnpaired: (hostId: string) => Promise<void>
+}): Promise<HostListSnapshot> {
+  // Overlap independent AsyncStorage reads for host metadata and relay routing overlays.
+  const [storedHosts, overlays] = await Promise.all([
+    loadStoredHostProfiles(),
+    loadMobileRelayHostOverlays()
+  ])
+  if (!storedHosts) {
+    return { catalog: [], profiles: [] }
+  }
+  const overlayState = partitionMobileRelayHostRoutingState(
+    overlays,
+    new Set(storedHosts.map(({ id }) => id))
+  )
+  if (overlayState.orphanHostIds.length > 0) {
+    // Cleanup only touches unpaired host ids; avoid blocking this catalog read on its storage writes.
+    scheduleOrphanedRelayCleanupInBackground({
+      orphanHostIds: overlayState.orphanHostIds,
+      deleteUnpairedHostCredentials: args.deleteUnpairedHostCredentials,
+      removeOrphanOverlayIfUnpaired: args.removeOrphanOverlayIfUnpaired
+    })
+  }
+  if (storedHosts.length === 0) {
+    return { catalog: [], profiles: [] }
+  }
+  // Overlap device-key cache warm-up with token reads instead of running a second sequential keychain wave.
+  const deviceKeyWarmups = new Map(
+    storedHosts.map(({ id }) => [id, readHostDeviceKey(id).catch(() => null)])
+  )
+  const joined = await joinHostCatalogCredentials({
+    storedHosts,
+    relays: overlayState.relays,
+    tokenCache: args.tokenCache,
+    readToken: readHostDeviceToken,
+    getRevision: args.getRevision
+  })
+  // Wait for every connectable profile's key read so immediate socket opens (including un-scrubbed keys) sign synchronously.
+  const profileKeyWarmups = joined.profiles.flatMap(({ id }) => {
+    const warmup = deviceKeyWarmups.get(id)
+    return warmup ? [warmup] : []
+  })
+  if (profileKeyWarmups.length > 0) {
+    await Promise.all(profileKeyWarmups)
+  }
+  return joined
+}

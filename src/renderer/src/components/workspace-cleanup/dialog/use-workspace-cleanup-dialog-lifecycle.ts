@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { useAppStore } from '@/store'
+import { pruneWorkspaceCleanupSelection } from '../browse/workspace-cleanup-presets'
 import {
   useWorkspaceCleanupRemoval,
   type WorkspaceCleanupRemovalController
 } from '../removal/use-workspace-cleanup-removal'
+import {
+  getWorkspaceCleanupRunPhase,
+  useWorkspaceCleanupRunStore
+} from '../removal/run/workspace-cleanup-run-store'
+import { WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA } from '../removal/run/workspace-cleanup-run-view'
 import { useWorkspaceCleanupScanLifecycle } from '../scanning/use-workspace-cleanup-scan-lifecycle'
+import { appStoreActions } from '@/store/actions'
 
 const WORKSPACE_CLEANUP_CLOSE_LINGER_MS = 300
 
@@ -16,43 +23,88 @@ export type WorkspaceCleanupDialogLifecycle = {
   /** Host-qualified row identities, not worktree ids (STA-4343). */
   selectedIds: Set<string>
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
+  /** Rows Select-all ticked; lives with the selection so it survives close and reopen. */
+  bulkPickedIds: Set<string>
+  setBulkPickedIds: Dispatch<SetStateAction<Set<string>>>
+  /** True when reopening reused a scan while keeping prior row selections. */
+  selectionsKept: boolean
+  /** Timestamp of the latest dialog open; keeps relative labels stable across renders. */
+  openedAt: number
   removal: WorkspaceCleanupRemovalController
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
 
-/** Keeps scan/removal ownership mounted while the closed dialog drops its projection tree. */
+function removeSetMembers(current: Set<string>, removedIdentities: readonly string[]): Set<string> {
+  if (current.size === 0 || !removedIdentities.some((identity) => current.has(identity))) {
+    return current
+  }
+  const next = new Set(current)
+  for (const identity of removedIdentities) {
+    next.delete(identity)
+  }
+  return next
+}
+
+/** Keeps scan/removal and review selection ownership mounted while the closed dialog drops its projection tree. */
 export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLifecycle {
   const activeModal = useAppStore((s) => s.activeModal)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const loading = useAppStore((s) => s.workspaceCleanupLoading)
   const open = activeModal === 'workspace-cleanup'
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkPickedIds, setBulkPickedIds] = useState<Set<string>>(() => new Set())
+  const [selectionsKept, setSelectionsKept] = useState(false)
+  const [openedAt, setOpenedAt] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (loading || selectedIds.size === 0) {
+      setSelectionsKept(false)
+    }
+  }, [loading, selectedIds.size])
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds((current) => (current.size === 0 ? current : new Set()))
+  }, [])
 
   const deselectRemovedIdentities = useCallback((removedIdentities: readonly string[]) => {
     if (removedIdentities.length === 0) {
       return
     }
-    setSelectedIds((current) => {
-      const next = new Set(current)
-      for (const identity of removedIdentities) {
-        next.delete(identity)
-      }
-      return next
-    })
+    setSelectedIds((current) => removeSetMembers(current, removedIdentities))
   }, [])
+
   const removal = useWorkspaceCleanupRemoval({
     onDeselect: deselectRemovedIdentities,
+    onBatchComplete: clearSelection,
     closeModal
   })
   const { removalInFlightRef, resetForReopen, resetRowFailures } = removal
 
   const onFreshOpen = useCallback(() => {
-    // Reopening preserves in-flight batch progress but must drop stale agent-stop confirmation.
+    // Reopening preserves in-flight batch progress and review selections, but drops stale agent-stop confirmation.
     resetForReopen()
-    if (!removalInFlightRef.current) {
-      setSelectedIds(new Set())
+    setOpenedAt(Date.now())
+    // Why: count only picks that are still safe to hold; stale ids must not claim a kept selection.
+    const reused = useAppStore.getState().workspaceCleanupScan
+    setSelectionsKept(
+      reused !== null &&
+        pruneWorkspaceCleanupSelection(selectedIds, reused.candidates, {
+          loading: false,
+          bulkPicked: bulkPickedIds,
+          isBusy: () => false
+        }).size > 0
+    )
+    // A finished run stays until dismissed, but only the card's Show reopens it; a fresh open starts clean.
+    const { run, dismissRun } = useWorkspaceCleanupRunStore.getState()
+    if (
+      run &&
+      getWorkspaceCleanupRunPhase(run) === 'finished' &&
+      useAppStore.getState().modalData[WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA.key] !==
+        WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA.value
+    ) {
+      dismissRun()
     }
-  }, [removalInFlightRef, resetForReopen])
+  }, [bulkPickedIds, resetForReopen, selectedIds])
 
   const { startWorkspaceCleanupScan } = useWorkspaceCleanupScanLifecycle({
     open,
@@ -82,6 +134,10 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     closeModal,
     selectedIds,
     setSelectedIds,
+    bulkPickedIds,
+    setBulkPickedIds,
+    selectionsKept,
+    openedAt,
     removal,
     startWorkspaceCleanupScan
   }

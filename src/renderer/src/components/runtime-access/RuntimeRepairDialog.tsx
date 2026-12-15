@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { useAppStore } from '@/store/index'
@@ -29,18 +30,20 @@ type RuntimeRepairDialogProps = {
   onOpenChange: (open: boolean) => void
   environmentId: string
   name: string
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export function RuntimeRepairDialog({
   open,
   onOpenChange,
   environmentId,
-  name
+  name,
+  onCloseAutoFocus
 }: RuntimeRepairDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
         {/* Unmount form content on close so reopening starts with an empty link. */}
         <RuntimeRepairForm
           environmentId={environmentId}
@@ -104,9 +107,8 @@ function RuntimeRepairForm({
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('auto.components.settings.RuntimeRepairDialog.failed', 'Re-pair failed')
+        readIpcErrorDetail(error) ??
+          t('auto.components.settings.RuntimeRepairDialog.failed', 'Re-pair failed')
       )
     } finally {
       setBusy(false)

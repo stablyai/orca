@@ -31,7 +31,7 @@ const GRID_TWO_FULL_ROWS = [
 type PluginListGroupProps = {
   title: string
   /** Trust and origin after the title, e.g. "verified · stablyai". */
-  detail?: string
+  detail?: React.ReactNode
   /** Right-aligned summary, e.g. "6 of 48". */
   aside?: React.ReactNode
   /** Notice between the heading and the rows (a stale-catalog warning, a load error). */
@@ -75,16 +75,21 @@ export function PluginListGroup({
       {showHeading ? (
         <div
           data-layout={layout}
-          className="flex items-baseline gap-2 px-4 pt-3.5 pb-1.5 data-[layout=grid]:px-0.5 data-[layout=grid]:pt-0 data-[layout=grid]:pb-2.5"
+          className="@container/plugin-heading flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 pt-3.5 pb-1.5 data-[layout=grid]:px-0.5 data-[layout=grid]:pt-0 data-[layout=grid]:pb-2.5"
         >
           <h3
             id={headingId}
-            className="text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase"
+            className="min-w-0 wrap-anywhere text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase"
           >
             {title}
           </h3>
           {detail ? (
-            <span className="truncate text-xs text-muted-foreground">· {detail}</span>
+            <span className="min-w-0 wrap-anywhere text-xs text-muted-foreground @max-xl/plugin-heading:order-last @max-xl/plugin-heading:basis-full">
+              <span aria-hidden className="@max-xl/plugin-heading:hidden">
+                ·{' '}
+              </span>
+              {detail}
+            </span>
           ) : null}
           {aside ? (
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">{aside}</span>
@@ -109,20 +114,20 @@ export function PluginListGroup({
         layout === 'grid' ? (
           // Why full width: a small trailing link under a card grid read as the end of the list.
           <Button variant="outline" size="sm" className="mt-4 w-full" onClick={onShowAll}>
-            <ChevronDown />
             {t(
               'auto.components.pluginCatalog.PluginListGroup.showAllTotal',
               'Show all {{value0}} plugins',
               { value0: totalCount }
             )}
+            <ChevronDown />
           </Button>
         ) : (
           <div className="border-t border-border px-2 py-1.5">
             <Button variant="ghost" size="xs" onClick={onShowAll}>
-              <ChevronDown />
               {t('auto.components.pluginCatalog.PluginListGroup.showAll', 'Show {{value0}} more', {
                 value0: hiddenCount
               })}
+              <ChevronDown />
             </Button>
           </div>
         )

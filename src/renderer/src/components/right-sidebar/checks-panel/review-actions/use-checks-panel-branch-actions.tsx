@@ -1,6 +1,7 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 type ChecksPanelBranchActionsInput = Pick<
   ChecksPanelControllerState,
@@ -35,6 +36,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     syncBranch
   } = model
+  const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -76,29 +78,34 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     }
     const connectionId = activeConnectionId ?? undefined
     setIsPublishingBranch(true)
-    try {
-      await pushBranch(
-        activeWorktreeId,
-        activeWorktree.path,
-        true,
-        connectionId,
-        activeWorktree.pushTarget,
-        { runtimeTarget: ownerTarget }
-      )
-      await fetchUpstreamStatus(
-        activeWorktreeId,
-        activeWorktree.path,
-        connectionId,
-        activeWorktree.pushTarget,
-        { runtimeTarget: ownerTarget }
-      )
-    } catch {
-      // Store remote actions already surface the publish failure toast.
-    } finally {
-      // Publishing changes the upstream boundary used to choose Publish/Create/Push & Create.
-      setGitStatusRefreshNonce((value) => value + 1)
-      setIsPublishingBranch(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          await pushBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            true,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+          await fetchUpstreamStatus(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the publish failure toast.
+        }
+      },
+      () => {
+        // Publishing changes the upstream boundary used to choose Publish/Create/Push & Create.
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsPublishingBranch(false)
+      }
+    )
   }, [
     activeWorktree,
     activeWorktreeId,
@@ -119,30 +126,33 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     }
     const connectionId = activeConnectionId ?? undefined
     setIsSyncingBranch(true)
-    try {
-      await syncBranch(
-        activeWorktreeId,
-        activeWorktree.path,
-        connectionId,
-        activeWorktree.pushTarget,
-        {
-          runtimeTarget: ownerTarget
+    await runWithFinally(
+      async () => {
+        try {
+          await syncBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+          await fetchUpstreamStatus(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the sync failure toast.
         }
-      )
-      await fetchUpstreamStatus(
-        activeWorktreeId,
-        activeWorktree.path,
-        connectionId,
-        activeWorktree.pushTarget,
-        { runtimeTarget: ownerTarget }
-      )
-    } catch {
-      // Store remote actions already surface the sync failure toast.
-    } finally {
-      // Sync changes ahead/behind and therefore the available review-creation action.
-      setGitStatusRefreshNonce((value) => value + 1)
-      setIsSyncingBranch(false)
-    }
+      },
+      () => {
+        // Sync changes ahead/behind and therefore the available review-creation action.
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsSyncingBranch(false)
+      }
+    )
   }, [
     activeWorktree,
     activeWorktreeId,
@@ -155,7 +165,63 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     setGitStatusRefreshNonce
   ])
-  return { pushBeforeCreatePullRequest, handlePublishBranch, handleSyncBranch }
+  const handleForcePushBranch = useCallback(async (): Promise<void> => {
+    if (
+      !activeWorktreeId ||
+      !activeWorktree?.path ||
+      isForcePushingBranch ||
+      isRemoteOperationActive
+    ) {
+      return
+    }
+    const connectionId = activeConnectionId ?? undefined
+    setIsForcePushingBranch(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await pushBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            false,
+            connectionId,
+            activeWorktree.pushTarget,
+            { forceWithLease: true, runtimeTarget: ownerTarget }
+          )
+          await fetchUpstreamStatus(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the force push failure toast.
+        }
+      },
+      () => {
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsForcePushingBranch(false)
+      }
+    )
+  }, [
+    activeWorktree,
+    activeWorktreeId,
+    activeConnectionId,
+    fetchUpstreamStatus,
+    isForcePushingBranch,
+    isRemoteOperationActive,
+    ownerTarget,
+    pushBranch,
+    setGitStatusRefreshNonce
+  ])
+
+  return {
+    pushBeforeCreatePullRequest,
+    handlePublishBranch,
+    handleSyncBranch,
+    handleForcePushBranch,
+    isForcePushingBranch
+  }
 }
 
 export type ChecksPanelBranchActionsState = ReturnType<typeof useChecksPanelBranchActions>

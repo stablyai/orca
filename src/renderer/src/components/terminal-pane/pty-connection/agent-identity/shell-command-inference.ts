@@ -1,5 +1,9 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { AGENT_INTERRUPT_SETTLE_MS } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
 import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
@@ -122,7 +126,11 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   }
   session.clearInferredInterruptWorkingTitle = (): void => {
     const state = useAppStore.getState()
-    const currentTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const currentTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const statusTitle = state.agentStatusByPaneKey.get(session.cacheKey)?.terminalTitle
     const neutralTitle = titleAfterInferredInterrupt(
       currentTitle ?? statusTitle,
@@ -132,10 +140,10 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
       return
     }
     // After inferred interrupt, clear only stale working-title fallback; process tracking still decides whether the TUI lives.
-    session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, neutralTitle)
-    if (session.manager.getActivePane()?.id === session.pane.id) {
-      session.deps.updateTabTitle(session.deps.tabId, neutralTitle)
-    }
+    session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, neutralTitle, {
+      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
+      syncRuntimeGraph: true
+    })
   }
   session.titleOnlyInterruptTimer = null
   session.clearTitleOnlyInterruptTimer = (): void => {
@@ -149,10 +157,15 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     if (state.agentStatusByPaneKey.get(session.cacheKey)) {
       return
     }
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     const baselineTitle = runtimeTitle ?? tabTitle
     if (detectAgentStatusFromTitle(baselineTitle ?? '') !== 'working') {
       return
@@ -164,11 +177,17 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
         return
       }
       const currentState = useAppStore.getState()
-      const currentRuntimeTitle =
-        currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-      const currentTabTitle = (currentState.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+      const currentRuntimeTitle = readLiveRuntimePaneTitle(
+        currentState.runtimePaneTitlesByTabId,
+        session.deps.tabId,
+        session.pane.id
+      )
+      const currentTab = (currentState.tabsByWorktree[session.deps.worktreeId] ?? []).find(
         (entry) => entry.id === session.deps.tabId
-      )?.title
+      )
+      const currentTabTitle = currentTab
+        ? readLiveTerminalTabTitle(currentTab.id, currentTab.title)
+        : undefined
       const currentTitle = currentRuntimeTitle ?? currentTabTitle
       if (
         currentTitle === baselineTitle &&
@@ -188,10 +207,15 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   }
   session.getCurrentTerminalTitle = (): string | null => {
     const state = useAppStore.getState()
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     return runtimeTitle ?? tabTitle ?? null
   }
   session.reattachReplayPayloadHasCursorAgentSignal = false

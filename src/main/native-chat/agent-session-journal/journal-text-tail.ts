@@ -17,7 +17,7 @@ type TailText = AgentJournalMessageItem & { blocks: [{ type: 'text'; text: strin
 // Only presence is remembered: a reader that looked before the writer created it looks again.
 const tailTables = new WeakSet<Database.Database>()
 
-function hasTailTable(db: Database.Database): boolean {
+export function hasJournalTextTailTable(db: Database.Database): boolean {
   if (tailTables.has(db)) {
     return true
   }
@@ -63,7 +63,9 @@ export function hydrateJournalTextTail<T extends AgentJournalRenderItem>(
   item: T
 ): T {
   // Probed per read: another build sharing the store may append at any time.
-  return isTailText(item.body) && hasTailTable(db) ? joinTail(db, prefix, item, item.body) : item
+  return isTailText(item.body) && hasJournalTextTailTable(db)
+    ? joinTail(db, prefix, item, item.body)
+    : item
 }
 
 function joinTail<T extends AgentJournalRenderItem>(
