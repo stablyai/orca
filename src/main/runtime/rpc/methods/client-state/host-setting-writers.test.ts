@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
@@ -296,15 +297,16 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
   await expect(update(desktop, { customAgentCommand: 'other' })).resolves.toMatchObject({
     ok: false
   })
-  await expect(update(desktop, { agentId: 'codex' })).resolves.toMatchObject({ ok: true })
+  await expect(update(desktop, { agentId: 'opencode' })).resolves.toMatchObject({ ok: true })
   const choice = {
-    selectedModelByAgent: { codex: 'test-model' },
+    selectedModelByAgent: { codex: 'test-model', opencode: 'vendor/private-model' },
     selectedThinkingByModel: { 'test-model': 'low' }
   }
   await expect(
     update(desktop, {
       ...recipe,
       modelEdits: [
+        { agentId: 'opencode', field: 'model', value: 'vendor/private-model' },
         { agentId: 'codex', field: 'model', value: 'test-model' },
         { agentId: 'codex', field: 'effort', modelId: 'test-model', value: 'low' }
       ]
@@ -315,7 +317,7 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
     desktop
   )
   const saved = {
-    actions: { conversationName: { agentId: 'codex', ...recipe } },
+    actions: { conversationName: { agentId: 'opencode', ...recipe } },
     modelOverridesByOperation: { conversationName: choice }
   }
   expect(read).toMatchObject({
@@ -330,7 +332,14 @@ it('keeps chat naming edits on the host and preserves unrelated recipes and comm
   expect(browser).toMatchObject({ ok: true })
   expect(browser).not.toHaveProperty('result.settings.chatNaming')
   store.flushOrThrow()
-  expect(readPersistedState(dataFile).settings.sourceControlAi).toMatchObject({
+  const settings = readPersistedState(dataFile).settings
+  expect(
+    resolveSourceControlAiForOperation({ settings, operation: 'conversationName' })
+  ).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'opencode', model: 'vendor/private-model' } }
+  })
+  expect(settings.sourceControlAi).toMatchObject({
     ...saved,
     customAgentCommand: 'private-command',
     actions: { commitMessage, ...saved.actions }

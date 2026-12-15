@@ -23,6 +23,7 @@ import {
   getFreshAccountModelListing,
   getTextGenerationModels,
   listsAccountModels,
+  readSourceControlAiModelChoiceForHost,
   resolveThinkingLevel,
   selectPersistedModelId
 } from './settings/source-control-ai-model-selection'
@@ -223,8 +224,15 @@ export function resolveSourceControlAiForOperation(
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)
-  // Without a fresh account listing a pick may be newer than Orca knows; Codex's refusal retry covers a bad one.
-  const runsUnlistedPicks = !listing && listsAccountModels(resolvedAgent)
+  // A paired desktop saves the naming pick without copying its model catalog to the host.
+  const hasNamingPick =
+    input.operation === 'conversationName' &&
+    readSourceControlAiModelChoiceForHost(
+      source.modelOverridesByOperation?.conversationName,
+      hostKey,
+      resolvedAgent
+    ) !== undefined
+  const runsUnlistedPicks = !listing && (listsAccountModels(resolvedAgent) || hasNamingPick)
   const persistedModelId = selectPersistedModelId({
     source,
     legacy,

@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -53,23 +54,26 @@ function readChatNaming({ chatNaming, defaultTuiAgent, disabledTuiAgents }: Host
 
 export function ChatNamingSetting(props: ChatNamingSettingProps) {
   const { target } = props.hostScope
-  // Keep drafts and outstanding saves tied to the original host.
+  // Retry the switch and the recipe together so they share one fresh settings.get.
+  const [attempt, setAttempt] = useState(0)
   return (
     <ChatNamingEditor
-      key={target.kind === 'environment' ? `server-${target.environmentId}` : 'local'}
+      key={target.kind === 'environment' ? `server-${target.environmentId}-${attempt}` : 'local'}
+      onRetry={() => setAttempt((n) => n + 1)}
       {...props}
     />
   )
 }
 
 function ChatNamingEditor({
+  onRetry,
   settings: localSettings,
   updateSettings,
   writeSourceControlAiSettings,
   hostScope,
   onDirtyChange,
   forceVisible = false
-}: ChatNamingSettingProps): React.JSX.Element | null {
+}: ChatNamingSettingProps & { onRetry: () => void }): React.JSX.Element | null {
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
   const hostLabel = useSettingsHostLabel(hostScope.target)
@@ -213,6 +217,22 @@ function ChatNamingEditor({
         />
         <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>
+      {server.setting.state === 'error' && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 py-2 text-xs text-muted-foreground"
+        >
+          <span>
+            {t(
+              'components.settings.hostScope.loadFailed',
+              'Could not load settings for this host.'
+            )}
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
+      )}
       {serverId && server.setting.state === 'unsupported' && autoName.setting.state === 'ready' && (
         <p className="py-2 text-xs text-muted-foreground">
           {getHostSettingUnsupportedNote(hostLabel, t)}
