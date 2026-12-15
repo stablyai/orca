@@ -11,6 +11,35 @@ import { DEFAULT_SCOPE_HOST_METHODS } from './runtime-rpc-mobile-tracker-methods
 // default-scope-host routes follow the target, else the Mac's default host. This table also defines mobile allowlisting.
 export type MobileRpcMethodRoute = 'execution-host' | 'paired-desktop' | 'default-scope-host'
 
+const taskFileMethods = [
+  'files.createFile',
+  'files.list',
+  'files.open',
+  'files.pathsExist',
+  'files.read',
+  'files.readChunk',
+  'files.readDir',
+  'files.readDocPreview',
+  'files.readPreview',
+  'files.resolveTerminalPath',
+  'files.search',
+  'files.searchPaths',
+  // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
+  'files.uploadBegin',
+  'files.saveChunk',
+  'files.uploadCommit',
+  'files.saveAbort',
+  'files.stat',
+  'files.writeIfUnchanged',
+  // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
+  // owner-fenced like files.createFile. Gated on files.mobile-explorer-mutations.v1. Delete is permanent.
+  'files.copy',
+  'files.createDir',
+  'files.delete',
+  'files.rename'
+] as const
+export const MOBILE_TASK_FILE_METHODS: ReadonlySet<string> = new Set(taskFileMethods)
+
 export const EXECUTION_HOST_METHODS = [
   ...MOBILE_ORCA_ACCOUNT_RPC_METHODS,
   // A relayed phone asks the server itself for its own pairing; the server refuses any other caller.
@@ -88,41 +117,17 @@ export const EXECUTION_HOST_METHODS = [
   'clipboard.commitImageUpload',
   'clipboard.saveImageAsTempFile',
   'clipboard.startImageUpload',
+  ...taskFileMethods,
   'files.browseServerDir',
-  'files.createFile',
-  'files.list',
-  'files.open',
   'files.openDiff',
-  'files.pathsExist',
-  'files.read',
   'files.readChatImage',
-  'files.readChunk',
-  'files.readDir',
-  'files.readDocPreview',
-  'files.readPreview',
   'files.readTerminalArtifact',
   'files.readTerminalArtifactChunk',
   'files.readTerminalArtifactPreview',
-  'files.resolveTerminalPath',
   // Files explorer search inside file contents; the host trims the reply to the phone's content budget.
-  'files.search',
-  'files.searchPaths',
-  // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
-  'files.uploadBegin',
-  'files.saveChunk',
-  'files.uploadCommit',
-  'files.saveAbort',
-  'files.stat',
   'files.statTerminalArtifact',
   // Phone edits of workspace files; the host's disk precondition refuses a save over a newer desktop change.
-  'files.writeIfUnchanged',
   'files.writeTerminalArtifact',
-  // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
-  // owner-fenced like files.createFile. Gated on files.mobile-explorer-mutations.v1. Delete is permanent.
-  'files.copy',
-  'files.createDir',
-  'files.delete',
-  'files.rename',
   'git.abortMerge',
   'git.abortRebase',
   // Read-only: the delete confirm names ignored files (.env) that removing the worktree would lose.
@@ -157,6 +162,8 @@ export const EXECUTION_HOST_METHODS = [
   'git.resolveConflict',
   'git.stage',
   'git.status',
+  'git.taskFolderStatus',
+  'git.taskFolderMemberDiff',
   'git.unstage',
   'git.upstreamStatus',
   // Repo-scoped provider calls run where the desktop runs them: on the repo's host, with its login.

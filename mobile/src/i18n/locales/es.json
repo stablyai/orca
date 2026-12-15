@@ -7383,7 +7383,8 @@
       "action": "Nuevo chat principal",
       "hint": "empieza de cero",
       "title": "¿Iniciar un nuevo chat principal?",
-      "description": "{{name}} conserva su alma y su memoria, pero no esta conversación."
+      "description": "{{name}} conserva su alma y su memoria, pero no esta conversación.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats secundarios con {{name}}",
     "newAgentChat": "Nuevo chat de {{agent}}",
@@ -8609,7 +8610,13 @@
     },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
-      "action": "Cambiar a {{agent}}"
+      "action": "Cambiar a {{agent}}",
+      "changesHeading": "Cambios",
+      "homeChatContinuesOn": "El chat principal continúa en {{agent}}",
+      "newChatsUse": "Los nuevos chats y automatizaciones usan {{agent}}",
+      "staysSameHeading": "Sin cambios",
+      "keptItems": "Historial del chat principal, memoria, habilidades y herramientas",
+      "otherChatsKeep": "Los demás chats mantienen su agente"
     },
     "tools": {
       "add": "Añadir una herramienta",
