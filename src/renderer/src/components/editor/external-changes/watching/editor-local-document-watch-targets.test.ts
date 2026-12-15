@@ -187,7 +187,8 @@ describe('local document watch target selection and exclusions', () => {
           worktreePath: '/outside',
           connectionId: undefined,
           runtimeEnvironmentId: null,
-          documentPath: '/outside/hidden.md'
+          documentPath: '/outside/hidden.md',
+          access: { kind: 'user-file' }
         })
       )
     ).toBe(true)
@@ -215,7 +216,8 @@ describe('local document watch target selection and exclusions', () => {
           worktreePath: '/scratch',
           connectionId: undefined,
           runtimeEnvironmentId: null,
-          documentPath: '/scratch/todo.md'
+          documentPath: '/scratch/todo.md',
+          access: { kind: 'user-file' }
         })
       )
     ).toBe(true)
@@ -233,6 +235,20 @@ describe('local document watch target selection and exclusions', () => {
     const afterReveal = selectEditorExternalWatchTargets(useAppStore.getState())
     expect(afterReveal.targets.some((t) => t.documentPath === '/outside/hidden.md')).toBe(true)
     expect(afterReveal.targets.some((t) => t.documentPath === '/outside/notes.md')).toBe(false)
+
+    // Unrelated background worktree tab/group writes hit Stage 2 cache without rebuilding snapshot.
+    const beforeBgWrite = selectEditorExternalWatchTargets(useAppStore.getState())
+    useAppStore.setState((s) => ({
+      unifiedTabsByWorktree: {
+        ...s.unifiedTabsByWorktree,
+        'wt-unrelated': []
+      },
+      groupsByWorktree: {
+        ...s.groupsByWorktree,
+        'wt-unrelated': []
+      }
+    }))
+    expect(selectEditorExternalWatchTargets(useAppStore.getState())).toBe(beforeBgWrite)
   })
 
   it('excludes unsafe, non-local, virtual, untitled, live-tail, and missing-catalog files while supporting drive roots and client-local read-only tabs', () => {

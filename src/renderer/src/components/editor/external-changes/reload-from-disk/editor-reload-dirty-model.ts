@@ -39,9 +39,13 @@ if (typeof window !== 'undefined') {
 }
 
 function externalChangePath(detail: unknown): string | undefined {
+  if (typeof detail !== 'object' || detail === null) {
+    return undefined
+  }
+  if ('documentPath' in detail && typeof detail.documentPath === 'string' && detail.documentPath) {
+    return detail.documentPath
+  }
   if (
-    typeof detail !== 'object' ||
-    detail === null ||
     !('worktreePath' in detail) ||
     !('relativePath' in detail) ||
     typeof detail.worktreePath !== 'string' ||

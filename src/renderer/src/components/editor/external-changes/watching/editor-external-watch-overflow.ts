@@ -10,13 +10,13 @@ import { isActiveMoveSourcePath } from '@/components/editor/file-ownership/edito
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import {
   getRuntimePathBasename,
-  isCaseInsensitiveRuntimeRoot,
-  normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
-import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
-import { probeLocalDocumentExistence } from './editor-local-document-watch-targets'
+import {
+  matchesLocalWatchOverflowTarget,
+  probeLocalDocumentExistence
+} from './editor-local-document-watch-targets'
 import {
   PATH_EXISTENCE_BATCH_MAX,
   type PathExistenceResult
@@ -103,23 +103,6 @@ function claimEditTabProbe(
   }
 }
 
-function matchesDocTarget(rootPath: string, docPath: string | undefined, file: OpenFile): boolean {
-  if (!docPath) {
-    return true
-  }
-  if (file.mode !== 'edit' && file.mode !== 'markdown-preview') {
-    return false
-  }
-  const dk = externalChangePathKeyFor(rootPath)
-  const fold = !isCaseInsensitiveRuntimeRoot(rootPath) && !file.isDirty
-  return (
-    dk(file.filePath) === dk(docPath) ||
-    (fold &&
-      normalizeRuntimePathForComparison(file.filePath) ===
-        normalizeRuntimePathForComparison(docPath))
-  )
-}
-
 function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternalWatchNotification {
   const relativePath = target.documentPath
     ? relativePathInsideRoot(target.worktreePath, file.filePath) ||
@@ -148,7 +131,7 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
       file.worktreeId !== target.worktreeId ||
       getOpenFileRuntimeOwner(file) !== (target.runtimeEnvironmentId ?? null) ||
       !isExternalReloadableEditorTab(file) ||
-      !matchesDocTarget(target.worktreePath, target.documentPath, file)
+      !matchesLocalWatchOverflowTarget(target, file)
     ) {
       continue
     }

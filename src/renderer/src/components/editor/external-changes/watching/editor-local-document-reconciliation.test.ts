@@ -344,4 +344,106 @@ describe('local document watch reconciliation, sharing, and access', () => {
     dispose()
     window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onEditor)
   })
+
+  it('prevents workspace overflow and resync from clobbering outside, ignored-dir, and client-local read-only tabs', async () => {
+    const wt = makeWorktree({ id: 'wt-1', repoId: 'r1', path: '/repo' })
+    const sshWt = makeWorktree({
+      id: 'wt-ssh',
+      repoId: 'r-ssh',
+      path: '/remote/repo',
+      hostId: 'ssh:c1'
+    })
+    const outsideDeleted = makeDocFile({
+      id: 'f-out-del',
+      worktreeId: 'wt-1',
+      filePath: '/outside/gone.md',
+      externalMutation: 'deleted'
+    })
+    const ignoredDeleted = makeDocFile({
+      id: 'f-ign-del',
+      worktreeId: 'wt-1',
+      filePath: '/repo/node_modules/pkg/index.js',
+      relativePath: 'node_modules/pkg/index.js',
+      externalMutation: 'deleted'
+    })
+    const inRepoClean = makeDocFile({
+      id: 'f-in-repo',
+      worktreeId: 'wt-1',
+      filePath: '/repo/src/app.ts',
+      relativePath: 'src/app.ts'
+    })
+    const roOnSsh = makeDocFile({
+      id: 'f-ro-ssh',
+      worktreeId: 'wt-ssh',
+      filePath: '/vault/log.md',
+      relativePath: '/vault/log.md',
+      readOnly: true,
+      externalMutation: 'deleted'
+    })
+
+    useAppStore.setState({
+      repos: [
+        { id: 'r1', path: '/repo', displayName: 'r1', badgeColor: '#000', addedAt: 0 },
+        {
+          id: 'r-ssh',
+          path: '/remote/repo',
+          displayName: 'r-ssh',
+          badgeColor: '#000',
+          addedAt: 0,
+          connectionId: 'c1',
+          executionHostId: 'ssh:c1'
+        }
+      ],
+      worktreesByRepo: { r1: [wt], 'r-ssh': [sshWt] },
+      activeWorktreeId: 'wt-1',
+      openFiles: [outsideDeleted, ignoredDeleted, inRepoClean, roOnSsh]
+    })
+
+    pathsExist.mockResolvedValue([{ exists: true }])
+    const repoTarget: EditorExternalWatchTarget = {
+      worktreeId: 'wt-1',
+      worktreePath: '/repo',
+      connectionId: undefined,
+      runtimeEnvironmentId: null
+    }
+    const sshTarget: EditorExternalWatchTarget = {
+      worktreeId: 'wt-ssh',
+      worktreePath: '/remote/repo',
+      connectionId: 'c1',
+      runtimeEnvironmentId: null
+    }
+    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler((wtPath) =>
+      wtPath === '/remote/repo' ? sshTarget : repoTarget
+    )
+
+    // Both reconnect resync and event-storm overflow on /repo must only probe /repo/src/app.ts.
+    handleFsChanged({
+      worktreePath: '/repo',
+      resync: true,
+      events: [{ kind: 'overflow', absolutePath: '/repo' }]
+    })
+    handleFsChanged({
+      worktreePath: '/repo',
+      events: [{ kind: 'overflow', absolutePath: '/repo' }]
+    })
+    handleFsChanged({
+      worktreePath: '/remote/repo',
+      connectionId: 'c1',
+      resync: true,
+      events: [{ kind: 'overflow', absolutePath: '/remote/repo' }]
+    })
+    await vi.advanceTimersByTimeAsync(100)
+
+    expect(pathsExist).toHaveBeenCalledTimes(1)
+    expect(pathsExist).toHaveBeenCalledWith({
+      filePaths: ['/repo/src/app.ts'],
+      connectionId: undefined
+    })
+    const byId = new Map(useAppStore.getState().openFiles.map((f) => [f.id, f]))
+    expect(byId.get('f-out-del')?.externalMutation).toBe('deleted')
+    expect(byId.get('f-ign-del')?.externalMutation).toBe('deleted')
+    expect(byId.get('f-ro-ssh')?.externalMutation).toBe('deleted')
+
+    dispose()
+  })
 })

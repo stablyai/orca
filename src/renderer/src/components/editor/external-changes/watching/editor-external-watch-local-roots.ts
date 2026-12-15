@@ -53,11 +53,11 @@ export function acquireWatchRoot(
   const held = roots.get(key)
   if (held) {
     held.consumers += 1
+    if (!held.args.access && target.access) {
+      held.args = { ...held.args, access: target.access }
+    }
     // Why: a failed request is not a watch; the next workspace to need this root retries it. A deferred one is already queued in main.
     if (held.status === 'failed') {
-      if (!held.args.access && target.access) {
-        held.args = { ...held.args, access: target.access }
-      }
       requestWatch(held, onError)
     }
     return held.installed

@@ -1,25 +1,26 @@
-import type { AppState } from '@/store/types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
-import {
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import {
+  applyLocalDocumentWatchVisibility,
+  collectLocalDocumentWatchCandidates,
+  readDocumentVisibilityInputs,
+  type LocalDocumentWatchCandidate
+} from './editor-local-document-watch-targets'
 import {
   canWatchLocalWindowsWslAliases,
-  resolveEditorExternalWatchTargetRows
+  getEditorExternalWatchTargetKey,
+  getLocalWindowsWslAliasOption,
+  getOpenFileRuntimeOwner,
+  getOpenFileWatchConsumer,
+  resolveEditorExternalWatchTargetRows,
+  type EditorExternalWatchTarget,
+  type EditorExternalWatchTargetState
 } from './editor-external-watch-target-rows'
-import { collectLocalDocumentWatchTargets } from './editor-local-document-watch-targets'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
@@ -32,47 +33,14 @@ import {
   type WatchConsumer
 } from './editor-external-sidebar-watch'
 
-export type EditorExternalWatchTarget = {
-  worktreeId: string
-  worktreePath: string
-  connectionId: string | undefined
-  runtimeEnvironmentId: string | null
-  allowLocalWindowsWslAliases?: true
-  documentPath?: string
-  access?: LocalFileAccess
+export {
+  getEditorExternalWatchTargetKey,
+  getLocalWindowsWslAliasOption,
+  getOpenFileRuntimeOwner,
+  getOpenFileWatchConsumer,
+  type EditorExternalWatchTarget,
+  type EditorExternalWatchTargetState
 }
-
-export type EditorExternalWatchTargetState = Pick<
-  AppState,
-  | 'openFiles'
-  | 'worktreesByRepo'
-  | 'repos'
-  | 'activeWorktreeId'
-  | 'settings'
-  | 'rightSidebarOpen'
-  | 'rightSidebarTab'
-  | 'rightSidebarExplorerView'
-  | 'gitStatusHugeByWorktree'
-  | 'sshConnectionStates'
-  | 'folderWorkspaces'
-  | 'projectGroups'
-  | 'activeView'
-  | 'activePendingCreationId'
-  | 'pendingWorktreeCreations'
-> &
-  Partial<
-    Pick<
-      AppState,
-      | 'activeWorkspaceExecutionHostId'
-      | 'rightSidebarEffectiveTab'
-      | 'lastVisitedAtByWorktreeId'
-      | 'fileSearchStateByWorktree'
-      | 'groupsByWorktree'
-      | 'unifiedTabsByWorktree'
-      | 'floatingWorkspacePanelOpen'
-      | 'floatingWorkspaceEnabledForWindow'
-    >
-  >
 
 type WatchedTargetsSnapshot = {
   targets: EditorExternalWatchTarget[]
@@ -82,53 +50,23 @@ type WatchedTargetsSnapshot = {
   unwatchedTargetsKey: string
 }
 
+type BaseStage = {
+  eligible: ReadonlySet<string>
+  targets: ReadonlyMap<string, EditorExternalWatchTarget>
+  unwatched: ReadonlySet<string>
+  candidates: readonly LocalDocumentWatchCandidate[]
+  wtIds: readonly string[]
+}
+
 const NO_SECTION_TARGETS: readonly EditorExternalWatchTarget[] = []
-let cachedInputs: readonly unknown[] | null = null
-let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
+let cachedBaseInputs: readonly unknown[] | null = null
+let cachedBase: BaseStage | null = null
+let cachedVis: readonly unknown[] | null = null
+let cachedSnap: WatchedTargetsSnapshot = {
   targets: [],
   targetsKey: '',
   unwatchedTargetKeys: new Set(),
   unwatchedTargetsKey: ''
-}
-
-export function getEditorExternalWatchTargetKey(target: EditorExternalWatchTarget): string {
-  // Include connectionId so hydrated SSH metadata replaces temporary local placeholder watch.
-  const base = `${target.worktreeId}::${target.worktreePath}::${target.connectionId ?? 'local'}::${target.runtimeEnvironmentId ?? 'client'}::${target.allowLocalWindowsWslAliases === true ? 'wsl-aliases' : 'literal'}`
-  return target.documentPath
-    ? `${base}::doc::${normalizeRuntimePathForComparison(target.documentPath)}`
-    : base
-}
-
-export function getOpenFileRuntimeOwner(
-  file: Pick<OpenFile, 'runtimeEnvironmentId'>
-): string | null {
-  return file.runtimeEnvironmentId?.trim() || null
-}
-
-export function getLocalWindowsWslAliasOption(
-  target: Pick<EditorExternalWatchTarget, 'allowLocalWindowsWslAliases'>
-): Pick<EditorExternalWatchTarget, 'allowLocalWindowsWslAliases'> {
-  return isLocalWindowsDesktopClient() && target.allowLocalWindowsWslAliases === true
-    ? { allowLocalWindowsWslAliases: true }
-    : {}
-}
-
-/** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
-export function getOpenFileWatchConsumer(
-  file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance' | 'runtimeEnvironmentId'>
-): WatchConsumer {
-  const owner = getOpenFileRuntimeOwner(file)
-  const capturedHostId = file.operationProvenance?.generation.route.executionHostId
-  return {
-    owner,
-    hostId:
-      capturedHostId ??
-      (file.externalSshTargetId
-        ? toSshExecutionHostId(file.externalSshTargetId)
-        : owner
-          ? toRuntimeExecutionHostId(owner)
-          : null)
-  }
 }
 
 function addWatchConsumer(
@@ -153,12 +91,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectWorktreeCreationSurfaceShown(state)
-  const floatingPanelVisible = selectFloatingWorkspacePanelVisible({
-    settings: state.settings,
-    floatingWorkspacePanelOpen: state.floatingWorkspacePanelOpen === true,
-    floatingWorkspaceEnabledForWindow: state.floatingWorkspaceEnabledForWindow
-  })
-  const nextInputs: readonly unknown[] = [
+  const baseInputs: readonly unknown[] = [
     sectionTargets,
     state.openFiles,
     selectWorktreesByRepo(state),
@@ -175,18 +108,82 @@ export function selectEditorExternalWatchTargets(
     state.sshConnectionStates,
     selectFolderWorkspaces(state),
     state.projectGroups,
-    state.lastVisitedAtByWorktreeId,
-    state.groupsByWorktree,
-    state.unifiedTabsByWorktree,
-    floatingPanelVisible
+    state.lastVisitedAtByWorktreeId
   ]
-  if (cachedInputs && nextInputs.every((value, index) => cachedInputs![index] === value)) {
-    return cachedWatchedTargetsSnapshot
+  const baseChanged =
+    !cachedBase ||
+    !cachedBaseInputs ||
+    !baseInputs.every((value, index) => cachedBaseInputs![index] === value)
+  if (!baseChanged && cachedBase!.candidates.length === 0) {
+    return cachedSnap
   }
 
+  let stage = cachedBase
+  if (baseChanged) {
+    stage = buildBaseStage(state, sectionTargets, explorerWatchView, creationShown)
+    cachedBaseInputs = baseInputs
+    cachedBase = stage
+  }
+
+  let floatingPanelVisible = false
+  if (stage!.candidates.length > 0) {
+    const vis = readDocumentVisibilityInputs(state, stage!.wtIds)
+    floatingPanelVisible = vis.floatingVisible
+    if (
+      !baseChanged &&
+      cachedVis &&
+      cachedVis.length === vis.buckets.length &&
+      vis.buckets.every((value, index) => cachedVis![index] === value)
+    ) {
+      return cachedSnap
+    }
+    cachedVis = vis.buckets
+  } else {
+    cachedVis = null
+  }
+
+  const targetsByKey = new Map(stage!.targets)
+  const unwatchedTargetKeys = new Set(stage!.unwatched)
+  if (stage!.candidates.length > 0) {
+    applyLocalDocumentWatchVisibility(
+      state,
+      stage!.candidates,
+      stage!.eligible,
+      floatingPanelVisible,
+      targetsByKey,
+      unwatchedTargetKeys
+    )
+  }
+
+  const sortedEntries = Array.from(targetsByKey).sort(([left], [right]) =>
+    left.localeCompare(right)
+  )
+  const targetsKey = sortedEntries.map(([key]) => key).join('|')
+  const unwatchedTargetsKey = [...unwatchedTargetKeys].sort().join('|')
+  if (
+    targetsKey === cachedSnap.targetsKey &&
+    unwatchedTargetsKey === cachedSnap.unwatchedTargetsKey
+  ) {
+    return cachedSnap
+  }
+  cachedSnap = {
+    targets: sortedEntries.map(([, target]) => target),
+    targetsKey,
+    unwatchedTargetKeys,
+    unwatchedTargetsKey
+  }
+  return cachedSnap
+}
+
+function buildBaseStage(
+  state: EditorExternalWatchTargetState,
+  sectionTargets: readonly EditorExternalWatchTarget[],
+  explorerWatchView: ReturnType<typeof getExplorerWatchView>,
+  creationShown: boolean
+): BaseStage {
   const consumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
   const unwatchedConsumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
-  const watchEligibleIds = selectWatchEligibleWorkspaceIds({
+  const eligible = selectWatchEligibleWorkspaceIds({
     activeWorktreeId: state.activeWorktreeId,
     sourceControlWorkspaceIds: sectionTargets.map((target) => target.worktreeId),
     lastVisitedAtByWorktreeId: state.lastVisitedAtByWorktreeId,
@@ -195,94 +192,56 @@ export function selectEditorExternalWatchTargets(
       getIndexedWorktreesById(selectWorktreesByRepo(state), id).length > 0 ||
       selectFolderWorkspaces(state).some((workspace) => folderWorkspaceKey(workspace.id) === id)
   })
-  // Key watchers by workspace and execution host, matching reads/saves: same id may be open locally, over SSH and in a runtime.
   for (const file of state.openFiles) {
-    // Why: a virtual tab (CI details, chat visual) has no file in the workspace to watch.
-    if (isVirtualEditorFile(file)) {
-      continue
+    if (!isVirtualEditorFile(file)) {
+      addWatchConsumer(
+        eligible.has(file.worktreeId) ? consumersByWorktreeId : unwatchedConsumersByWorktreeId,
+        file.worktreeId,
+        getOpenFileWatchConsumer(file)
+      )
     }
-    // Why: background workspaces drop their native watch; switching back re-verifies their tabs against disk.
-    const consumers = watchEligibleIds.has(file.worktreeId)
-      ? consumersByWorktreeId
-      : unwatchedConsumersByWorktreeId
-    addWatchConsumer(consumers, file.worktreeId, getOpenFileWatchConsumer(file))
   }
-  const activeWorktreeId = state.activeWorktreeId
-  const activeWorktree = activeWorktreeId
-    ? findFirstIndexedWorktree(selectWorktreesByRepo(state), activeWorktreeId)
+  const activeId = state.activeWorktreeId
+  const activeWt = activeId
+    ? findFirstIndexedWorktree(selectWorktreesByRepo(state), activeId)
     : undefined
-  const activeWorktreeHost = parseExecutionHostId(activeWorktree?.hostId)
-  const activeRepo = activeWorktree
-    ? activeWorktreeHost?.kind === 'local'
-      ? (findRepoForHost(state.repos, activeWorktree.repoId, {
-          hostId: activeWorktreeHost.id
-        }) ?? undefined)
-      : state.repos.find((repo) => repo.id === activeWorktree.repoId)
+  const activeHost = parseExecutionHostId(activeWt?.hostId)
+  const activeRepo = activeWt
+    ? activeHost?.kind === 'local'
+      ? (findRepoForHost(state.repos, activeWt.repoId, { hostId: activeHost.id }) ?? undefined)
+      : state.repos.find((repo) => repo.id === activeWt.repoId)
     : undefined
-  const sourceControlCanConsumeWatch =
-    !!activeWorktreeId &&
+  const scWatch =
+    !!activeId &&
     !!activeRepo &&
     isGitRepoKind(activeRepo) &&
-    !state.gitStatusHugeByWorktree[activeWorktreeId] &&
+    !state.gitStatusHugeByWorktree[activeId] &&
     (!activeRepo.connectionId ||
       state.sshConnectionStates.get(activeRepo.connectionId)?.status === 'connected')
-  // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
-  const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
-  const activeWorktreeNeedsSidebarWatch =
-    activeWorktreeId !== null &&
+  const shownTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
+  if (
+    activeId !== null &&
     state.rightSidebarOpen &&
     !(creationShown && !state.rightSidebarEffectiveTab) &&
-    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
-      (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
-  if (activeWorktreeNeedsSidebarWatch) {
-    // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
-    addWatchConsumer(
-      consumersByWorktreeId,
-      activeWorktreeId,
-      getSidebarWatchConsumer(state, activeWorktreeId)
-    )
-  }
-
-  const targetsByKey = resolveWatchTargets(state, consumersByWorktreeId)
-  for (const target of sectionTargets) {
-    targetsByKey.set(getEditorExternalWatchTargetKey(target), target)
-  }
-  const unwatchedTargetKeys = new Set(
-    [...resolveWatchTargets(state, unwatchedConsumersByWorktreeId).keys()].filter(
-      (key) => !targetsByKey.has(key)
-    )
-  )
-  collectLocalDocumentWatchTargets(
-    state,
-    watchEligibleIds,
-    floatingPanelVisible,
-    targetsByKey,
-    unwatchedTargetKeys
-  )
-
-  // Why: consumers on one host (an unqualified legacy tab and its captured sibling) collapse to one watch.
-  const sortedEntries = Array.from(targetsByKey).sort(([left], [right]) =>
-    left.localeCompare(right)
-  )
-  const nextTargets = sortedEntries.map(([, target]) => target)
-  const targetsKey = sortedEntries.map(([key]) => key).join('|')
-  const unwatchedTargetsKey = [...unwatchedTargetKeys].sort().join('|')
-  cachedInputs = nextInputs
-
-  if (
-    targetsKey === cachedWatchedTargetsSnapshot.targetsKey &&
-    unwatchedTargetsKey === cachedWatchedTargetsSnapshot.unwatchedTargetsKey
+    ((shownTab === 'explorer' && explorerWatchView === 'files') ||
+      (shownTab === 'source-control' && scWatch))
   ) {
-    return cachedWatchedTargetsSnapshot
+    addWatchConsumer(consumersByWorktreeId, activeId, getSidebarWatchConsumer(state, activeId))
   }
-
-  cachedWatchedTargetsSnapshot = {
-    targets: nextTargets,
-    targetsKey,
-    unwatchedTargetKeys,
-    unwatchedTargetsKey
-  }
-  return cachedWatchedTargetsSnapshot
+  const targets = resolveWatchTargets(state, consumersByWorktreeId)
+  sectionTargets.forEach((t) => targets.set(getEditorExternalWatchTargetKey(t), t))
+  const unwatched = new Set(
+    [...resolveWatchTargets(state, unwatchedConsumersByWorktreeId).keys()].filter(
+      (k) => !targets.has(k)
+    )
+  )
+  const candidates = collectLocalDocumentWatchCandidates(state)
+  const wtIds = [
+    ...new Set(
+      candidates.filter((c) => c.floating || eligible.has(c.worktreeId)).map((c) => c.worktreeId)
+    )
+  ]
+  return { eligible, targets, unwatched, candidates, wtIds }
 }
 
 function resolveWatchTargets(

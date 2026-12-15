@@ -1,7 +1,11 @@
 import {
+  isCaseInsensitiveRuntimeRoot,
+  isPathInsideOrEqual,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
+import { getLocalWindowsWslPathIdentity } from '../../../../../../shared/file-access/wsl-path-aliases'
+import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import {
   isLocalExecutionHost,
   isRepoOnCatalogHost
@@ -16,20 +20,27 @@ import {
   isClientLocalReadOnlyTab,
   userNamedFileAccess
 } from '@/lib/files/access/local-file-access'
+import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import { hasIgnoredRecursiveWatchComponent } from './editor-external-watch-symlink-coverage'
 import {
-  resolveEditorExternalWatchTargetRows,
-  type EditorExternalWatchTargetRows
-} from './editor-external-watch-target-rows'
-import {
   getEditorExternalWatchTargetKey,
   getOpenFileWatchConsumer,
+  resolveEditorExternalWatchTargetRows,
   type EditorExternalWatchTarget,
+  type EditorExternalWatchTargetRows,
   type EditorExternalWatchTargetState
-} from './editor-external-watch-targets'
+} from './editor-external-watch-target-rows'
+
+export type LocalDocumentWatchCandidate = {
+  fileId: string
+  worktreeId: string
+  floating: boolean
+  target: EditorExternalWatchTarget
+  key: string
+}
 
 const isLocalHost = (h?: string | null) => !h || isLocalExecutionHost(h)
 
@@ -52,31 +63,12 @@ function localOwnerRoot(rows: EditorExternalWatchTargetRows | null): string | nu
     : null
 }
 
-export function collectLocalDocumentWatchTargets(
-  state: EditorExternalWatchTargetState,
-  watchEligibleIds: ReadonlySet<string>,
-  floatingVisible: boolean,
-  targetsByKey: Map<string, EditorExternalWatchTarget>,
-  unwatchedKeys: Set<string>
-): void {
-  const displayed = new Map<string, ReadonlySet<string>>()
-  const hidden = new Set<string>()
-  const isDisplayed = (wtId: string, fileId: string): boolean => {
-    let ids = displayed.get(wtId)
-    if (!ids) {
-      const tabs = state.unifiedTabsByWorktree?.[wtId] ?? []
-      ids = new Set(
-        (state.groupsByWorktree?.[wtId] ?? []).flatMap((g) => {
-          const tab = g.activeTabId
-            ? tabs.find((t) => t.groupId === g.id && t.id === g.activeTabId)
-            : undefined
-          return tab ? [tab.entityId] : []
-        })
-      )
-      displayed.set(wtId, ids)
-    }
-    return ids.has(fileId)
-  }
+/** Stage 1 (independent of group/tab visibility): filter local document candidates with per-pass owner-row memoization. */
+export function collectLocalDocumentWatchCandidates(
+  state: EditorExternalWatchTargetState
+): LocalDocumentWatchCandidate[] {
+  const candidates: LocalDocumentWatchCandidate[] = []
+  const ownerRoots = new Map<string, string | null>()
   for (const file of state.openFiles) {
     if (
       (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
@@ -98,11 +90,18 @@ export function collectLocalDocumentWatchTargets(
       continue
     }
     const floating = file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-    const root = floating
-      ? null
-      : localOwnerRoot(
+    let root: string | null = null
+    if (!floating) {
+      const cacheKey = `${file.worktreeId}\0${consumer.hostId ?? ''}`
+      if (ownerRoots.has(cacheKey)) {
+        root = ownerRoots.get(cacheKey)!
+      } else {
+        root = localOwnerRoot(
           resolveEditorExternalWatchTargetRows(state, file.worktreeId, consumer.hostId)
         )
+        ownerRoots.set(cacheKey, root)
+      }
+    }
     if (!ro && !floating && root === null) {
       continue
     }
@@ -123,15 +122,87 @@ export function collectLocalDocumentWatchTargets(
       documentPath: file.filePath,
       ...(access ? { access } : {})
     }
-    const key = getEditorExternalWatchTargetKey(target)
+    candidates.push({
+      fileId: file.id,
+      worktreeId: file.worktreeId,
+      floating,
+      target,
+      key: getEditorExternalWatchTargetKey(target)
+    })
+  }
+  return candidates
+}
+
+export type DocumentVisibilityCacheInput = {
+  floatingVisible: boolean
+  buckets: readonly unknown[]
+}
+
+export function readDocumentVisibilityInputs(
+  state: EditorExternalWatchTargetState,
+  candidateWorktreeIds: readonly string[]
+): DocumentVisibilityCacheInput {
+  const floatingVisible = selectFloatingWorkspacePanelVisible({
+    settings: state.settings,
+    floatingWorkspacePanelOpen: state.floatingWorkspacePanelOpen === true,
+    floatingWorkspaceEnabledForWindow: state.floatingWorkspaceEnabledForWindow
+  })
+  const buckets: unknown[] = [floatingVisible]
+  for (const wtId of candidateWorktreeIds) {
+    buckets.push(state.groupsByWorktree?.[wtId], state.unifiedTabsByWorktree?.[wtId])
+  }
+  return { floatingVisible, buckets }
+}
+
+/** Stage 2: resolve displayed group tabs only for eligible candidate worktrees in O(groups + tabs). */
+export function applyLocalDocumentWatchVisibility(
+  state: EditorExternalWatchTargetState,
+  candidates: readonly LocalDocumentWatchCandidate[],
+  watchEligibleIds: ReadonlySet<string>,
+  floatingVisible: boolean,
+  targetsByKey: Map<string, EditorExternalWatchTarget>,
+  unwatchedKeys: Set<string>
+): void {
+  const displayed = new Map<string, ReadonlySet<string>>()
+  const hidden = new Set<string>()
+  const isDisplayed = (wtId: string, fileId: string): boolean => {
+    let ids = displayed.get(wtId)
+    if (!ids) {
+      const tabs = state.unifiedTabsByWorktree?.[wtId]
+      const groups = state.groupsByWorktree?.[wtId]
+      const nextIds = new Set<string>()
+      if (tabs?.length && groups?.length) {
+        const tabsById = new Map<string, (typeof tabs)[number]>()
+        for (const tab of tabs) {
+          tabsById.set(tab.id, tab)
+        }
+        for (const group of groups) {
+          if (!group.activeTabId) {
+            continue
+          }
+          const tab = tabsById.get(group.activeTabId)
+          if (tab && tab.groupId === group.id) {
+            nextIds.add(tab.entityId)
+          }
+        }
+      }
+      ids = nextIds
+      displayed.set(wtId, ids)
+    }
+    return ids.has(fileId)
+  }
+  for (const candidate of candidates) {
     if (
-      (floating ? floatingVisible : watchEligibleIds.has(file.worktreeId)) &&
-      isDisplayed(file.worktreeId, file.id)
+      (candidate.floating ? floatingVisible : watchEligibleIds.has(candidate.worktreeId)) &&
+      isDisplayed(candidate.worktreeId, candidate.fileId)
     ) {
-      const prev = targetsByKey.get(key)
-      targetsByKey.set(key, prev?.access && !access ? prev : target)
+      const prev = targetsByKey.get(candidate.key)
+      targetsByKey.set(
+        candidate.key,
+        prev?.access && !candidate.target.access ? prev : candidate.target
+      )
     } else {
-      hidden.add(key)
+      hidden.add(candidate.key)
     }
   }
   for (const key of hidden) {
@@ -162,6 +233,47 @@ export const buildEchoVerificationReadArgs = (
   expectedExternalSshTargetId: file.externalSshTargetId,
   access: editorTabFileAccess(state, file)
 })
+
+export function matchesLocalWatchOverflowTarget(
+  target: Pick<EditorExternalWatchTarget, 'worktreePath'> &
+    Partial<
+      Pick<
+        EditorExternalWatchTarget,
+        'connectionId' | 'runtimeEnvironmentId' | 'allowLocalWindowsWslAliases' | 'documentPath'
+      >
+    >,
+  file: OpenFile
+): boolean {
+  if (!target.documentPath) {
+    if (file.mode === 'diff') {
+      return true
+    }
+    const insideRoot =
+      isPathInsideOrEqual(target.worktreePath, file.filePath) ||
+      (target.allowLocalWindowsWslAliases === true &&
+        isPathInsideOrEqual(
+          getLocalWindowsWslPathIdentity(target.worktreePath).aliasComparisonPath,
+          getLocalWindowsWslPathIdentity(file.filePath).aliasComparisonPath
+        ))
+    if ((isClientLocalReadOnlyTab(file) && (target.connectionId || !insideRoot)) || !insideRoot) {
+      return false
+    }
+    return target.connectionId || (target.runtimeEnvironmentId ?? null) !== null
+      ? true
+      : !hasIgnoredRecursiveWatchComponent(file.filePath, target.worktreePath)
+  }
+  if (file.mode !== 'edit' && file.mode !== 'markdown-preview') {
+    return false
+  }
+  const dk = externalChangePathKeyFor(target.worktreePath)
+  const fold = !isCaseInsensitiveRuntimeRoot(target.worktreePath) && !file.isDirty
+  return (
+    dk(file.filePath) === dk(target.documentPath) ||
+    (fold &&
+      normalizeRuntimePathForComparison(file.filePath) ===
+        normalizeRuntimePathForComparison(target.documentPath))
+  )
+}
 
 export const probeLocalDocumentExistence = (
   state: AppState,
