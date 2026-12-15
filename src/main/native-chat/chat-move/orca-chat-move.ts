@@ -137,12 +137,13 @@ export async function moveOrcaChat(
   return refusedAfterStop('open')
 }
 
-/** Stops the open sessions of an idle chat. 'busy': a reply runs or messages wait to be sent. */
+/** Stops the open sessions of an idle chat. 'busy': a reply runs or messages wait to be sent.
+ *  'open': a teammate opened the chat while the stop awaited, so it is left running for them. */
 async function stopIdleChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
   records: readonly AgentSessionRecord[]
-): Promise<'stopped' | 'busy' | 'starting' | 'unavailable'> {
+): Promise<'stopped' | 'busy' | 'starting' | 'unavailable' | 'open'> {
   for (const { sessionId } of records) {
     if (
       host.hasSession(sessionId) &&
@@ -152,10 +153,16 @@ async function stopIdleChat(
     }
   }
   const atRest = await chatIsAtRest(host, records)
-  let refusal: 'busy' | 'starting' | null = null
+  let refusal: 'busy' | 'starting' | 'open' | null = null
   const stopped = await stopChat(runtime, host, records, {
     // The lane's own read of the turn, so a reply that starts as the close begins is not cut.
     admitClose: (work) => {
+      // The precheck's holder count is stale after the awaits above: a teammate who opened the
+      // chat since keeps it, since the close would retire their tab too.
+      if (records.some(({ sessionId }) => runtime.chatTabPeople(sessionId).length > 1)) {
+        refusal = 'open'
+        return false
+      }
       // 'busy' is a turn, delivery work, a start in flight or queued input. 'unknown' admits only
       // when the chat is proven at rest (no agent alive, only its tab) and no start registered since.
       if (
