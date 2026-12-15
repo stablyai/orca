@@ -212,6 +212,17 @@ export async function retireTelegramPrompt(
   }
 }
 
+const DOCUMENT_REFUSED_RE =
+  /not enough rights to send (?:documents|media)\b|CHAT_SEND_(?:DOCS|MEDIA)_FORBIDDEN/i
+
+function isDocumentRefusedError(error: unknown): error is TelegramApiError {
+  return (
+    error instanceof TelegramApiError &&
+    (error.httpStatus === 400 || error.httpStatus === 403) &&
+    DOCUMENT_REFUSED_RE.test(error.description)
+  )
+}
+
 export async function deliverTelegramAnswer(p: {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
@@ -254,13 +265,22 @@ export async function deliverTelegramAnswer(p: {
       return await post(chatId, undefined)
     }
   }
-  if (shouldAttachReplyDocument(p.markdown, chunks)) {
-    const docMsg = await send((id, reply) =>
-      sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
-    )
-    p.onChunkSent?.()
-    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
-    return [docMsg]
+  if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
+    let docMsg: TelegramMessage | null = null
+    try {
+      docMsg = await send((id, reply) =>
+        sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
+      )
+    } catch (error) {
+      if (!isDocumentRefusedError(error)) {
+        throw error
+      }
+      console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
+    }
+    if (docMsg) {
+      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
+      return [docMsg]
+    }
   }
   const sent: TelegramMessage[] = []
   for (let i = p.fromChunk ?? 0; i < chunks.length; i += 1) {

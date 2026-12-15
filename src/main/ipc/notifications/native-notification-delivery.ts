@@ -108,7 +108,7 @@ export function deliverNativeNotification(
   if (clickRoute && workspaceIdentity) {
     clickHandler = () => {
       release()
-      openNotificationClickRoute(clickRoute, workspaceIdentity)
+      void openNotificationClickRoute(clickRoute, workspaceIdentity)
     }
     notification.on('click', clickHandler)
   }
