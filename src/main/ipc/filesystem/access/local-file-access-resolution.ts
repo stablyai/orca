@@ -82,10 +82,11 @@ function isRefusedAutomaticLoadPath(filePath: string): boolean {
   return isDeviceNamespacePath(filePath) || isWindowsReservedDeviceName(filePath)
 }
 
-/** Allow document-local resources; reject outside-folder or network paths before filesystem access and contain symlink targets. */
-async function resolveDocumentResourcePath(
+/** Allow document-local paths; reject refused or network paths before filesystem access and contain symlink targets. */
+async function resolvePathWithinDocumentFolder(
   targetPath: string,
-  documentPath: string
+  documentPath: string,
+  rejectNetworkShare: boolean
 ): Promise<string> {
   if (
     typeof targetPath !== 'string' ||
@@ -96,12 +97,12 @@ async function resolveDocumentResourcePath(
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const resolvedTarget = resolve(targetPath)
-  if (isRefusedAutomaticLoadPath(resolvedTarget)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
   const documentFolder = dirname(resolve(documentPath))
-  const inFolder = await isDescendantOrEqualAsync(resolvedTarget, documentFolder)
-  if (isNetworkSharePath(resolvedTarget) || !inFolder) {
+  if (
+    isRefusedAutomaticLoadPath(resolvedTarget) ||
+    (rejectNetworkShare && isNetworkSharePath(resolvedTarget)) ||
+    !(await isDescendantOrEqualAsync(resolvedTarget, documentFolder))
+  ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
@@ -114,6 +115,9 @@ async function resolveDocumentResourcePath(
   }
   return realTarget
 }
+
+const resolveDocumentResourcePath = (targetPath: string, documentPath: string): Promise<string> =>
+  resolvePathWithinDocumentFolder(targetPath, documentPath, true)
 
 /** Chat accepts absolute images by real target type; network shares are readable only inside registered project roots. */
 async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Promise<string> {
@@ -143,32 +147,8 @@ async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Pr
 }
 
 /** Writes beside an opened document must remain within its real folder. */
-async function resolveDocumentFolderPath(
-  targetPath: string,
-  documentPath: string
-): Promise<string> {
-  if (
-    typeof targetPath !== 'string' ||
-    !isAbsolute(targetPath) ||
-    typeof documentPath !== 'string' ||
-    !isAbsolute(documentPath)
-  ) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  const resolvedTarget = resolve(targetPath)
-  const documentFolder = dirname(resolve(documentPath))
-  const inFolder = await isDescendantOrEqualAsync(resolvedTarget, documentFolder)
-  if (isRefusedAutomaticLoadPath(resolvedTarget) || !inFolder) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
-  const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
-  const inReal = await isDescendantOrEqualAsync(realTarget, realFolder)
-  if (isRefusedAutomaticLoadPath(realTarget) || !inReal) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  return realTarget
-}
+const resolveDocumentFolderPath = (targetPath: string, documentPath: string): Promise<string> =>
+  resolvePathWithinDocumentFolder(targetPath, documentPath, false)
 
 function isOpenedDocument(targetPath: unknown, documentPath: string): boolean {
   return (
