@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight } from 'lucide-react-native'
@@ -27,7 +27,7 @@ import { highlightMobileCode } from '../../../../files/session-documents/mobile-
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
-import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -128,7 +128,7 @@ function DiffView({ lines, fontScale }: { lines: NativeChatDiffLine[]; fontScale
 }
 
 // Defer output diff/highlight work until its row opens.
-function ToolLineDetail({
+export function ToolLineDetail({
   call,
   body,
   fullCommand,
@@ -136,7 +136,8 @@ function ToolLineDetail({
   results,
   fontScale,
   disclosureKey,
-  memberId
+  memberId,
+  inSheet = false
 }: {
   call: NativeChatToolCallBlock | undefined
   body: NativeChatToolResultBlock | undefined
@@ -146,6 +147,8 @@ function ToolLineDetail({
   fontScale: number
   disclosureKey?: string
   memberId?: string
+  /** In the step's sheet it spans the sheet, not the transcript's text column. */
+  inSheet?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const diff = call
@@ -163,7 +166,7 @@ function ToolLineDetail({
   const type = toolType(fontScale).code
   const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View style={styles.detail} onLayout={onLayout}>
+    <View style={[styles.detail, inSheet && styles.detailInSheet]} onLayout={onLayout}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {!diff && fullCommand ? (
@@ -208,7 +211,7 @@ export function MobileNativeChatToolLine({
   const colors = useMobileColors()
   const onOpenFile = useMobileNativeChatOpenFile()
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const { call, label, body, resultPreview, failed, results, hasDetail } = useMemo(
     () => nativeChatToolLineView(block, result),
     [block, result]
@@ -243,10 +246,13 @@ export function MobileNativeChatToolLine({
       <View style={styles.line}>
         <Pressable
           style={({ pressed }) => [styles.line, styles.cardToggle, pressed && pressedStyle]}
-          onPress={() => hasDetail && setExpanded(!expanded)}
+          // A step's command and output open in a sheet: one scroll per gesture, none in the chat.
+          onPress={() => hasDetail && setSheetOpen(true)}
           disabled={!hasDetail}
           accessibilityRole="button"
-          accessibilityState={hasDetail ? { expanded } : undefined}
+          accessibilityHint={
+            hasDetail ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
+          }
         >
           <View style={styles.iconSlot}>
             {call ? (
@@ -290,29 +296,39 @@ export function MobileNativeChatToolLine({
               <Text style={[styles.lineMeta, type.meta]}>{duration}</Text>
             ) : null}
             {hasDetail ? (
-              <View style={expanded ? styles.caretOpen : undefined}>
-                <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-              </View>
+              <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
             ) : null}
           </View>
         </Pressable>
       </View>
-      {failure && !expanded ? (
+      {failure ? (
         <Text style={[styles.failureLine, type.code]} numberOfLines={1}>
           {failure}
         </Text>
       ) : null}
-      {hasDetail && expanded ? (
-        <ToolLineDetail
-          memberId={memberId}
-          disclosureKey={disclosureKey}
-          call={call}
-          body={body}
-          fullCommand={commandDetail}
-          commandLanguage={label?.commandLanguage ?? null}
-          results={results}
-          fontScale={fontScale}
-        />
+      {hasDetail ? (
+        <MobileNativeChatToolLineSheet
+          visible={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          title={description ?? [verb ?? name, target].filter(Boolean).join(' ')}
+          failed={failed}
+          duration={duration}
+          exitCode={call?.exitCode}
+          command={commandDetail}
+          output={body?.output ?? null}
+        >
+          <ToolLineDetail
+            memberId={memberId}
+            disclosureKey={disclosureKey}
+            call={call}
+            body={body}
+            fullCommand={commandDetail}
+            commandLanguage={label?.commandLanguage ?? null}
+            results={results}
+            fontScale={fontScale}
+            inSheet
+          />
+        </MobileNativeChatToolLineSheet>
       ) : null}
     </View>
   )

@@ -4248,7 +4248,8 @@
       "triedSearchWeb": "Tried to search the web",
       "task": "Task",
       "scheduling": "Scheduling",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "opensDetails": "Opens its details"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -5139,6 +5140,14 @@
       "tool": "1 tool",
       "tools": "{{value0}} tools",
       "failed": "{{value0}} failed"
+    },
+    "toolSheet": {
+      "failed": "Failed",
+      "done": "Done",
+      "exitCode": "exit {{value0}}",
+      "copyFailed": "Copy failed",
+      "copyCommand": "Copy command",
+      "copyOutput": "Copy output"
     }
   },
   "sourceControl": {

@@ -134,6 +134,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xs,
     gap: 6
   },
+  detailInSheet: {
+    marginLeft: 0,
+    paddingHorizontal: spacing.lg
+  },
   codeBox: {
     borderRadius: radii.surface,
     borderWidth: StyleSheet.hairlineWidth,
