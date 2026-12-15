@@ -3,20 +3,21 @@ package dev.orca.watchwire
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class PushKind { SKIP, ROUTINE, URGENT }
-
-/** Decides which snapshots reach the Data Layer: a changed one at once, an unchanged one as a heartbeat. */
+/**
+ * Decides which snapshots reach the Data Layer: a changed one at once, an unchanged one as a heartbeat.
+ * Both go out urgent. Without setUrgent the system may hold a Data Item for up to 30 minutes, longer
+ * than the watch's 10 minute stale threshold, so a lazy heartbeat would mark a healthy phone stale.
+ */
 class SnapshotGate {
     private var lastKey: String? = null
     private var lastAt = 0L
 
-    fun decide(json: String, now: Long): PushKind {
+    fun shouldPush(json: String, now: Long): Boolean {
         val key = WatchPayload.contentKey(json)
-        val changed = key != lastKey
-        if (!changed && now - lastAt < WatchWire.HEARTBEAT_MS) return PushKind.SKIP
+        if (key == lastKey && now - lastAt < WatchWire.HEARTBEAT_MS) return false
         lastKey = key
         lastAt = now
-        return if (changed) PushKind.URGENT else PushKind.ROUTINE
+        return true
     }
 
     fun reset() {
@@ -33,8 +34,27 @@ object WatchPayload {
     fun failure(id: String, reason: String): String =
         toJson(mapOf("v" to 1, "id" to id.ifEmpty { "invalid" }, "ok" to false, "reason" to reason))
 
-    fun contentKey(json: String): String =
-        runCatching { JSONObject(json).apply { remove("generatedAt") }.toString() }.getOrDefault(json)
+    /**
+     * What the watch renders, in order: host connections, then per session its row text and status, then
+     * prompt titles. Volatile stamps (generatedAt, updatedAt, createdAt, feed times) and fields the watch
+     * never shows stay out, so a streaming agent does not push a Data Item per update. Add a field here
+     * when the Wear app starts rendering it; until then the next heartbeat carries it.
+     */
+    fun contentKey(json: String): String = runCatching {
+        val root = JSONObject(json)
+        val key = JSONArray()
+        root.optJSONArray("hosts").forEachObject { key.put(it.opt("connection")) }
+        root.optJSONArray("sessions").forEachObject { s ->
+            key.put(JSONArray(listOf("key", "title", "agent", "workspace", "status", "latest", "pendingPromptId").map(s::opt)))
+        }
+        root.optJSONArray("prompts").forEachObject { key.put(JSONArray(listOf(it.opt("promptId"), it.opt("title")))) }
+        key.toString()
+    }.getOrDefault(json)
+
+    private fun JSONArray?.forEachObject(block: (JSONObject) -> Unit) {
+        if (this == null) return
+        for (i in 0 until length()) optJSONObject(i)?.let(block)
+    }
 
     // The bridge hands JS numbers over as Double, and org.json would print 1.7E12 for them.
     private fun normalize(value: Any?): Any? = when (value) {

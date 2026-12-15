@@ -6,7 +6,6 @@ import android.os.Looper
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
-import dev.orca.watchwire.PushKind
 import dev.orca.watchwire.SnapshotGate
 import dev.orca.watchwire.WatchAvailability
 import dev.orca.watchwire.WatchPayload
@@ -68,12 +67,11 @@ object WatchLink {
 
   fun pushSnapshot(context: Context, snapshot: Map<String, Any?>) {
     val json = WatchPayload.toJson(snapshot)
-    val kind = synchronized(lock) { gate.decide(json, System.currentTimeMillis()) }
-    if (kind == PushKind.SKIP) return
+    if (!synchronized(lock) { gate.shouldPush(json, System.currentTimeMillis()) }) return
     val request = PutDataMapRequest.create(WatchWire.SNAPSHOT_PATH)
       .apply { dataMap.putString(WatchWire.SNAPSHOT_KEY, json) }
       .asPutDataRequest()
-    if (kind == PushKind.URGENT) request.setUrgent()
+    request.setUrgent() // see SnapshotGate: a lazy Data Item can outlive the watch's stale threshold
     // No Wear API on the phone, or no watch: the next push retries.
     Wearable.getDataClient(context).putDataItem(request)
       .addOnFailureListener { synchronized(lock) { gate.reset() } }

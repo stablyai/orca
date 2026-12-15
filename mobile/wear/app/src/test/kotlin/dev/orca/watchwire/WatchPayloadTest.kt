@@ -37,24 +37,49 @@ class WatchPayloadTest {
         assertEquals("invalid", WatchPayload.parseObject(WatchPayload.failure("", "invalid"))?.get("id"))
     }
 
-    @Test
-    fun theGateSendsChangesAtOnceAndUnchangedSnapshotsOnlyAsAHeartbeat() {
-        val gate = SnapshotGate()
-        fun snap(at: Long, sessions: String) = """{"v":1,"generatedAt":$at,"sessions":$sessions}"""
+    private fun snap(at: Long, sessions: String = "[]", prompts: String = "[]") =
+        """{"v":1,"generatedAt":$at,"hosts":[{"hostId":"h","name":"mac","connection":"connected"}],""" +
+            """"sessions":$sessions,"prompts":$prompts,"feed":[{"id":"f$at","at":$at}]}"""
 
-        assertEquals(PushKind.URGENT, gate.decide(snap(1, "[]"), now = 0))
-        assertEquals(PushKind.SKIP, gate.decide(snap(2, "[]"), now = 5_000))
-        assertEquals(PushKind.URGENT, gate.decide(snap(3, "[1]"), now = 6_000))
-        assertEquals(PushKind.SKIP, gate.decide(snap(4, "[1]"), now = 6_000 + WatchWire.HEARTBEAT_MS - 1))
-        assertEquals(PushKind.ROUTINE, gate.decide(snap(5, "[1]"), now = 6_000 + WatchWire.HEARTBEAT_MS))
+    private fun session(updatedAt: Long, status: String = "working", latest: String = "building") =
+        """{"key":"k","hostId":"h","title":"t","agent":"claude","workspace":"api","status":"$status",""" +
+            """"latest":"$latest","updatedAt":$updatedAt,"canSend":true}"""
+
+    @Test
+    fun theGatePushesChangesAtOnceAndUnchangedSnapshotsOnlyAsAHeartbeat() {
+        val gate = SnapshotGate()
+        assertTrue(gate.shouldPush(snap(1), now = 0))
+        assertFalse(gate.shouldPush(snap(2), now = 5_000))
+        assertTrue(gate.shouldPush(snap(3, "[${session(1)}]"), now = 6_000))
+        assertFalse(gate.shouldPush(snap(4, "[${session(1)}]"), now = 6_000 + WatchWire.HEARTBEAT_MS - 1))
+        assertTrue(gate.shouldPush(snap(5, "[${session(1)}]"), now = 6_000 + WatchWire.HEARTBEAT_MS))
+    }
+
+    @Test
+    fun volatileStampsAndFieldsTheWatchNeverShowsDoNotCountAsAChange() {
+        val gate = SnapshotGate()
+        assertTrue(gate.shouldPush(snap(1, "[${session(1)}]"), now = 0))
+        // updatedAt, generatedAt and the feed move while the agent streams; none are rendered.
+        assertFalse(gate.shouldPush(snap(2, "[${session(900)}]"), now = 2_000))
+        assertFalse(gate.shouldPush(snap(3, "[${session(901)}]"), now = 4_000))
+    }
+
+    @Test
+    fun aChangeToAnythingTheWatchRendersIsPushed() {
+        val gate = SnapshotGate()
+        assertTrue(gate.shouldPush(snap(1, "[${session(1)}]"), now = 0))
+        assertTrue(gate.shouldPush(snap(2, "[${session(2, status = "needs-input")}]"), now = 1))
+        assertTrue(gate.shouldPush(snap(3, "[${session(3, status = "needs-input", latest = "run it?")}]"), now = 2))
+        assertTrue(gate.shouldPush(snap(4, "[${session(4, "needs-input", "run it?")}]", """[{"promptId":"p","title":"Allow?"}]"""), now = 3))
+        assertFalse(gate.shouldPush(snap(5, "[${session(5, "needs-input", "run it?")}]", """[{"promptId":"p","title":"Allow?"}]"""), now = 4))
     }
 
     @Test
     fun aFailedPushIsRetriedEvenIfNothingChanged() {
         val gate = SnapshotGate()
         val snap = """{"v":1,"generatedAt":1}"""
-        gate.decide(snap, now = 0)
+        gate.shouldPush(snap, now = 0)
         gate.reset()
-        assertEquals(PushKind.URGENT, gate.decide(snap, now = 1))
+        assertTrue(gate.shouldPush(snap, now = 1))
     }
 }
