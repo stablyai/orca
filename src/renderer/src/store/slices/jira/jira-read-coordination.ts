@@ -18,7 +18,8 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
 const CACHE_TTL = 60_000
-const MAX_CACHE_ENTRIES = 150
+const MAX_CACHE_ENTRIES = 64
+const EXPIRED_CACHE_SWEEP_MS = 30 * 60_000
 
 export type InflightJiraReadRequest<T> = {
   promise: Promise<T>
@@ -64,12 +65,28 @@ export function evictStaleJiraCacheEntries<T>(
   maxEntries = MAX_CACHE_ENTRIES
 ): Record<string, CacheEntry<T>> {
   const keys = Object.keys(cache)
-  if (keys.length <= maxEntries) {
+  if (keys.length === 0) {
     return cache
   }
-  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
+  let newestFetchedAt = 0
+  for (const key of keys) {
+    const fetchedAt = cache[key]?.fetchedAt ?? 0
+    if (fetchedAt > newestFetchedAt) {
+      newestFetchedAt = fetchedAt
+    }
+  }
+  const cutoff = newestFetchedAt - EXPIRED_CACHE_SWEEP_MS
+  const retained = keys.filter((key) => (cache[key]?.fetchedAt ?? 0) >= cutoff)
+  if (retained.length === keys.length && retained.length <= maxEntries) {
+    return cache
+  }
+  if (retained.length > maxEntries) {
+    retained.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
+  }
   const pruned: Record<string, CacheEntry<T>> = {}
-  for (const key of sorted.slice(sorted.length - maxEntries)) {
+  const kept =
+    retained.length > maxEntries ? retained.slice(retained.length - maxEntries) : retained
+  for (const key of kept) {
     pruned[key] = cache[key]
   }
   return pruned

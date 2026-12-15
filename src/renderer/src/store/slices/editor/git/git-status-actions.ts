@@ -5,6 +5,7 @@ import {
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
+  areBranchLineTotalsEqual,
   areGitStatusEntriesEqual,
   areTrackedConflictMapsEqual,
   reconcileOpenFilesForStatus
@@ -17,6 +18,21 @@ import {
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+
+const GIT_STATUS_WORKTREE_CACHE_LIMIT = 32
+const boundGitStatusRecord = <T>(
+  record: Record<string, T>,
+  worktreeId: string,
+  value: T,
+  activeWorktreeId: string | null | undefined
+): Record<string, T> =>
+  setBoundedWorktreeRecordEntry(
+    record,
+    worktreeId,
+    value,
+    GIT_STATUS_WORKTREE_CACHE_LIMIT,
+    activeWorktreeId
+  )
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -55,10 +71,12 @@ export function createGitStatusActions(
           [path]: conflictKind
         }
         return {
-          trackedConflictPathsByWorktree: {
-            ...s.trackedConflictPathsByWorktree,
-            [worktreeId]: nextTracked
-          }
+          trackedConflictPathsByWorktree: boundGitStatusRecord(
+            s.trackedConflictPathsByWorktree,
+            worktreeId,
+            nextTracked,
+            s.activeWorktreeId
+          )
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
@@ -70,10 +88,12 @@ export function createGitStatusActions(
           s.gitStatusReadErrorByWorktree[worktreeId] === readError
             ? s
             : {
-                gitStatusReadErrorByWorktree: {
-                  ...s.gitStatusReadErrorByWorktree,
-                  [worktreeId]: readError
-                }
+                gitStatusReadErrorByWorktree: boundGitStatusRecord(
+                  s.gitStatusReadErrorByWorktree,
+                  worktreeId,
+                  readError,
+                  s.activeWorktreeId
+                )
               }
         )
         // Conflict markers are read independently of the index, so the banner stays live.
@@ -177,21 +197,10 @@ export function createGitStatusActions(
           status.didHitLimit || totalUnavailable
             ? null
             : (status.branchLineTotal ?? prevBranchLineTotal)
-        const branchLineTotalUnchanged =
-          prevBranchLineTotal === nextBranchLineTotal ||
-          (prevBranchLineTotal !== null &&
-            nextBranchLineTotal !== null &&
-            prevBranchLineTotal.added === nextBranchLineTotal.added &&
-            prevBranchLineTotal.removed === nextBranchLineTotal.removed &&
-            prevBranchLineTotal.mergeBase === nextBranchLineTotal.mergeBase &&
-            (prevBranchLineTotal.test?.added ?? null) ===
-              (nextBranchLineTotal.test?.added ?? null) &&
-            (prevBranchLineTotal.test?.removed ?? null) ===
-              (nextBranchLineTotal.test?.removed ?? null) &&
-            (prevBranchLineTotal.generated?.added ?? null) ===
-              (nextBranchLineTotal.generated?.added ?? null) &&
-            (prevBranchLineTotal.generated?.removed ?? null) ===
-              (nextBranchLineTotal.generated?.removed ?? null))
+        const branchLineTotalUnchanged = areBranchLineTotalsEqual(
+          prevBranchLineTotal,
+          nextBranchLineTotal
+        )
 
         const readErrorUnchanged = !Object.hasOwn(s.gitStatusReadErrorByWorktree, worktreeId)
 
@@ -224,35 +233,34 @@ export function createGitStatusActions(
           return s
         }
 
+        const bound = <T>(record: Record<string, T>, value: T): Record<string, T> =>
+          boundGitStatusRecord(record, worktreeId, value, s.activeWorktreeId)
+
         const nextBranchLineTotalMap = branchLineTotalUnchanged
           ? s.gitBranchLineTotalByWorktree
           : nextBranchLineTotal
-            ? { ...s.gitBranchLineTotalByWorktree, [worktreeId]: nextBranchLineTotal }
-            : (() => {
-                const copy = { ...s.gitBranchLineTotalByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            ? bound(s.gitBranchLineTotalByWorktree, nextBranchLineTotal)
+            : omitKey(s.gitBranchLineTotalByWorktree, worktreeId)
 
         const nextHugeMap = hugeUnchanged
           ? s.gitStatusHugeByWorktree
           : nextHuge
-            ? { ...s.gitStatusHugeByWorktree, [worktreeId]: nextHuge }
+            ? bound(s.gitStatusHugeByWorktree, nextHuge)
             : omitKey(s.gitStatusHugeByWorktree, worktreeId)
 
         const nextStatusHeadMap = statusHeadUnchanged
           ? s.gitStatusHeadByWorktree
           : nextStatusHead
-            ? { ...s.gitStatusHeadByWorktree, [worktreeId]: nextStatusHead }
+            ? bound(s.gitStatusHeadByWorktree, nextStatusHead)
             : omitKey(s.gitStatusHeadByWorktree, worktreeId)
         const nextBranchCompareSummaries = shouldInvalidateBranchCompare
-          ? {
-              ...s.gitBranchCompareSummaryByWorktree,
-              [worktreeId]: createLoadingBranchCompareSummary(prevBranchSummary.baseRef)
-            }
+          ? bound(
+              s.gitBranchCompareSummaryByWorktree,
+              createLoadingBranchCompareSummary(prevBranchSummary.baseRef)
+            )
           : s.gitBranchCompareSummaryByWorktree
         const nextBranchChanges = shouldInvalidateBranchCompare
-          ? { ...s.gitBranchChangesByWorktree, [worktreeId]: [] }
+          ? bound(s.gitBranchChangesByWorktree, [])
           : s.gitBranchChangesByWorktree
 
         const nextReadErrorMap = readErrorUnchanged
@@ -268,22 +276,16 @@ export function createGitStatusActions(
           ...nextMarkerMaps,
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
-            : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
+            : bound(s.gitStatusByWorktree, nextEntries),
           gitIgnoredPathsByWorktree: ignoredUnchanged
             ? s.gitIgnoredPathsByWorktree
-            : setBoundedWorktreeRecordEntry(
-                s.gitIgnoredPathsByWorktree,
-                worktreeId,
-                nextIgnored,
-                32,
-                s.activeWorktreeId
-              ),
+            : bound(s.gitIgnoredPathsByWorktree, nextIgnored),
           gitConflictOperationByWorktree: operationUnchanged
             ? s.gitConflictOperationByWorktree
-            : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },
+            : bound(s.gitConflictOperationByWorktree, nextOperation),
           trackedConflictPathsByWorktree: trackedUnchanged
             ? s.trackedConflictPathsByWorktree
-            : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
+            : bound(s.trackedConflictPathsByWorktree, currentTracked),
           gitBranchCompareSummaryByWorktree: nextBranchCompareSummaries,
           gitBranchChangesByWorktree: nextBranchChanges
         }
@@ -306,17 +308,21 @@ export function createGitStatusActions(
             : s.trackedConflictPathsByWorktree[worktreeId]
         const trackedUnchanged = nextTracked === s.trackedConflictPathsByWorktree[worktreeId]
         return {
-          gitConflictOperationByWorktree: {
-            ...s.gitConflictOperationByWorktree,
-            [worktreeId]: operation
-          },
+          gitConflictOperationByWorktree: boundGitStatusRecord(
+            s.gitConflictOperationByWorktree,
+            worktreeId,
+            operation,
+            s.activeWorktreeId
+          ),
           ...(trackedUnchanged
             ? {}
             : {
-                trackedConflictPathsByWorktree: {
-                  ...s.trackedConflictPathsByWorktree,
-                  [worktreeId]: nextTracked
-                }
+                trackedConflictPathsByWorktree: boundGitStatusRecord(
+                  s.trackedConflictPathsByWorktree,
+                  worktreeId,
+                  nextTracked,
+                  s.activeWorktreeId
+                )
               })
         }
       })

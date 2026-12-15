@@ -16,6 +16,17 @@ import {
 import { transferNormalizedTerminalLayoutPtyOwnership } from '../hydration/workspace-terminal-hydration-patch'
 import { recordChatPaneInLayoutOwner } from './terminal-chat-pane-layout-owner'
 
+// Cap local-only parked scrollback in renderer heap; daemon snapshots still back evicted older tabs.
+const MAX_LOCAL_ONLY_SCROLLBACK_BYTES = 20 * 1024 * 1024
+
+function measureTabScrollbackBytes(buffersByLeafId: Readonly<Record<string, string>>): number {
+  let bytes = 0
+  for (const content of Object.values(buffersByLeafId)) {
+    bytes += content.length * 2
+  }
+  return bytes
+}
+
 export function createTerminalLayoutActions(
   set: TerminalStoreSet,
   get: TerminalStoreGet
@@ -41,7 +52,32 @@ export function createTerminalLayoutActions(
           delete next[tabId]
           return { localOnlyScrollbackByTabId: next }
         }
-        return { localOnlyScrollbackByTabId: { ...current, [tabId]: buffersByLeafId } }
+        const next: Record<string, Record<string, string>> = { ...current }
+        // Re-insert so object key order tracks LRU recency.
+        delete next[tabId]
+        next[tabId] = buffersByLeafId
+        let totalBytes = 0
+        for (const buffers of Object.values(next)) {
+          totalBytes += measureTabScrollbackBytes(buffers)
+        }
+        if (totalBytes > MAX_LOCAL_ONLY_SCROLLBACK_BYTES) {
+          const activeWorktreeTabIds = new Set(
+            (s.activeWorktreeId ? (s.tabsByWorktree[s.activeWorktreeId] ?? []) : []).map(
+              (tab) => tab.id
+            )
+          )
+          for (const [candidateTabId, buffers] of Object.entries(next)) {
+            if (totalBytes <= MAX_LOCAL_ONLY_SCROLLBACK_BYTES) {
+              break
+            }
+            if (candidateTabId === tabId || activeWorktreeTabIds.has(candidateTabId)) {
+              continue
+            }
+            totalBytes -= measureTabScrollbackBytes(buffers)
+            delete next[candidateTabId]
+          }
+        }
+        return { localOnlyScrollbackByTabId: next }
       })
     },
     replaceTerminalLayoutPanePtyId: (tabId, leafId, ptyId) => {

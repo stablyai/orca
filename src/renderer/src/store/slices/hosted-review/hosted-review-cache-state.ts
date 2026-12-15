@@ -59,7 +59,7 @@ export type CreateStackedHostedReviewStoreInput = CreateStackedHostedReviewInput
 }
 
 const CACHE_TTL_MS = 60_000
-const HOSTED_REVIEW_CACHE_MAX = 500
+const HOSTED_REVIEW_CACHE_MAX = 120
 // Bound native Electron lookups like runtime RPC; hung git/gh credentials must not leave Create PR Checking forever.
 const CREATION_ELIGIBILITY_TIMEOUT_MS = 30_000
 

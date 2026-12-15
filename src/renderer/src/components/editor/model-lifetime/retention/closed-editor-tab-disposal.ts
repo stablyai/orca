@@ -132,3 +132,18 @@ export function disposeClosedCheckDetailsReadingCache(
     }
   }
 }
+
+export function closedEditorTabOwnerKey(file: ClosedEditorTab): string {
+  return JSON.stringify([file.id, file.mode, file.filePath, file.modelOwnerKey])
+}
+
+export function disposeClosedGitGraphHistory(tabId: string, isStillClosed: () => boolean): void {
+  void import('../../git-graph/git-graph-tab-controllers').then(
+    ({ disposeGitGraphHistory }) => {
+      if (isStillClosed()) {
+        disposeGitGraphHistory(tabId)
+      }
+    },
+    () => {}
+  )
+}

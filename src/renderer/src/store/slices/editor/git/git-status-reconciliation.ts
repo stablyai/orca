@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type {
+  GitBranchLineTotal,
   GitConflictKind,
   GitStatusEntry,
   GitUpstreamStatus
@@ -217,4 +218,22 @@ export function reconcileOpenFilesForStatus(
   })
 
   return changed ? nextOpenFiles : openFiles
+}
+
+export function areBranchLineTotalsEqual(
+  left: GitBranchLineTotal | null,
+  right: GitBranchLineTotal | null
+): boolean {
+  return (
+    left === right ||
+    (left !== null &&
+      right !== null &&
+      left.added === right.added &&
+      left.removed === right.removed &&
+      left.mergeBase === right.mergeBase &&
+      (left.test?.added ?? null) === (right.test?.added ?? null) &&
+      (left.test?.removed ?? null) === (right.test?.removed ?? null) &&
+      (left.generated?.added ?? null) === (right.generated?.added ?? null) &&
+      (left.generated?.removed ?? null) === (right.generated?.removed ?? null))
+  )
 }

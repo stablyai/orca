@@ -22,6 +22,11 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
+import {
+  evictColdParkedMountedWorktrees,
+  forgetMountedWorktreeRecency,
+  touchMountedWorktreeRecency
+} from './mounted-worktree-lru-eviction'
 
 /** Terminal tabs that must mount immediately on workspace activation (visible terminal tabs, portals, or pending startups). */
 export function collectImmediateActivationTerminalTabIds(args: {
@@ -81,13 +86,18 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     activeWorktreeDeferralHostId,
     activityTerminalPortals,
     backgroundMountTabIdsByWorktreeRef,
+    effectiveParkedTerminalWorktreeIds,
+    evictionExemptTerminalTabIds,
+    forceParkedTerminalWorktreeIds,
     groupsByWorktree,
     hydrationSucceeded,
     lastActivationWorktreeIdRef,
     layoutByWorktree,
+    measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
+    prewarmLeasesRef,
     renderedActiveWorktreeId,
     startupTerminalTabHoldRef,
     startupWorktreeRefreshCompleted,
@@ -212,6 +222,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       })
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
+    touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, renderedActiveWorktreeId)
   } else {
     lastActivationWorktreeIdRef.current = null
   }
@@ -235,8 +246,25 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       mountedWorktreeIdsRef.current.delete(id)
       backgroundMountTabIdsByWorktreeRef.current.delete(id)
       activationDeferredMountTabIdsByWorktreeRef.current.delete(id)
+      forgetMountedWorktreeRecency(mountedWorktreeIdsRef.current, id)
     }
   }
+  evictColdParkedMountedWorktrees({
+    mountedWorktreeIds: mountedWorktreeIdsRef.current,
+    backgroundMountTabIdsByWorktree: backgroundMountTabIdsByWorktreeRef.current,
+    activationDeferredMountTabIdsByWorktree: activationDeferredMountTabIdsByWorktreeRef.current,
+    renderedActiveWorktreeId,
+    startupHeldWorktreeId,
+    effectiveParkedTerminalWorktreeIds,
+    forceParkedTerminalWorktreeIds,
+    measurableBackgroundWorktreeIds: measurableBackgroundWorktreeIdsRef.current,
+    prewarmLeases: prewarmLeasesRef.current,
+    activityTerminalPortals,
+    tabsByWorktree,
+    groupsByWorktree,
+    pendingStartupByTabId,
+    evictionExemptTerminalTabIds
+  })
   const anyMountedWorktreeHasLayout = computeAnyMountedWorktreeHasLayout(
     workspaceSurfaceIds,
     mountedWorktreeIdsRef.current,

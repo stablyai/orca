@@ -1,13 +1,14 @@
-import { disposeGitGraphHistory } from '../../git-graph/git-graph-tab-controllers'
 import { dropRenamedBufferLineEnding } from '../identity/editor-model-rename-handoff'
 import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
+  closedEditorTabOwnerKey as ownerKey,
   createFencedMonacoRegistry,
   disposeClosedEditorModels,
   disposeClosedCheckDetailsReadingCache,
+  disposeClosedGitGraphHistory,
   keptClosedEditorTabs,
   type ClosedEditorTab
 } from './closed-editor-tab-disposal'
@@ -31,10 +32,6 @@ type RetainedModel = {
   files: Map<string, ClosedEditorTab>
   detach: { dispose(): void }
   dispose: { dispose(): void }
-}
-
-function ownerKey(file: ClosedEditorTab): string {
-  return JSON.stringify([file.id, file.mode, file.filePath, file.modelOwnerKey])
 }
 
 export function attachClosedEditorTabCleanup(
@@ -226,7 +223,10 @@ export function attachClosedEditorTabCleanup(
   ): boolean => {
     const liveFile = liveFiles.get(descriptor.id)
     if (descriptor.mode === 'git-graph' && liveFile?.mode !== 'git-graph') {
-      disposeGitGraphHistory(descriptor.id)
+      disposeClosedGitGraphHistory(
+        descriptor.id,
+        () => store.getState().openFiles.find((f) => f.id === descriptor.id)?.mode !== 'git-graph'
+      )
     }
     if (!liveFile) {
       dropRenamedBufferLineEnding(descriptor.id)
