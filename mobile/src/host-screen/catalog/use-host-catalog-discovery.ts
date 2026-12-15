@@ -54,8 +54,9 @@ export function useHostCatalogDiscovery(
     active &&
     relays &&
     !serversSettled &&
-    (servers.isFetching || servers.isPending) &&
-    (relayHostsSnapshot === null || relayHostsSnapshot.length > 0)
+    // A quick remount can reuse fresh workspace rows without having confirmed the relay list.
+    (relayHostsSnapshot === null ||
+      (relayHostsSnapshot.length > 0 && (servers.isFetching || servers.isPending)))
   const relayDiscoveryPending =
     active &&
     (hostStatusPending || serversPending || (relays && refreshing && relayHostsSnapshot === null))

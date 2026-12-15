@@ -291,7 +291,8 @@ export function useHostBots(args: {
   const localConfirmedEmpty =
     localListing?.kind === 'listed' &&
     localListing.bots.length === 0 &&
-    (localListing.groups?.length ?? 0) === 0
+    Array.isArray(localListing.groups) &&
+    localListing.groups.length === 0
 
   return useMemo(
     () => ({
