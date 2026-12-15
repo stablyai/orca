@@ -5,7 +5,10 @@ import { structuredAgentSessionStartFailureRowIdentity } from '../../../agent-se
 import { agentJournalItemKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
 import { withNativeChatCutTurnNotices } from '../turns/native-chat-cut-turn-notice'
-import { withNativeChatRestartContinuationRows } from './native-chat-restart-continuation-rows'
+import {
+  nativeChatUnresolvedFailureRows,
+  withNativeChatRestartContinuationRows
+} from './native-chat-restart-continuation-rows'
 
 let sequence = 0
 const row = (itemId: string, body: AgentJournalRenderItem['body']): AgentJournalRenderItem => ({
@@ -69,4 +72,27 @@ it('shows one row per restart, with the latest outcome, and leaves user messages
   // This journal states no turn scopes, so the row adds none that would regroup every other row.
   expect(retried!.turnScope).toBeUndefined()
   expect(withNativeChatRestartContinuationRows([asked, reply])).toEqual([asked, reply])
+})
+
+it("keeps a later restart's setup failure unresolved though its row sits above the resumed turn", () => {
+  const setupFailure = row(
+    agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity('c')),
+    {
+      kind: 'status',
+      ...agentSessionFailureWords(agentSessionFailureFact('cliMissing'), { surface: 'row' }),
+      tone: 'error'
+    }
+  )
+  const shown = withNativeChatRestartContinuationRows([
+    user('u1', 'Draft the release notes.'),
+    user('r1', OLD_RESUME),
+    row('t1', { kind: 'turn', turnId: 't1', state: 'completed', outcome: 'success' }),
+    user('r2', OLD_RESUME),
+    setupFailure
+  ])
+  const restartRow = shown.find((item) => item.itemId.includes('restart-continuation-row'))!
+
+  expect(nativeChatUnresolvedFailureRows(shown, { sentMessages: false })).toContain(
+    restartRow.itemId
+  )
 })

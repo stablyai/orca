@@ -46,9 +46,15 @@ describe('journalDomainOutlineSource', () => {
       user('u1', 1, 'Draft the release notes.'),
       user('r1', 2, RESTART_CONTINUATION_INSTRUCTIONS.at(-1)!),
       user('u2', 3, 'Run the fixtures again.'),
-      user('r2', 4, RESTART_CONTINUATION_INSTRUCTIONS[0]!)
+      user('r2', 4, RESTART_CONTINUATION_INSTRUCTIONS[0]!),
+      // A message that only starts like a long wording is stored whole, so it is the user's own.
+      user('u3', 5, RESTART_CONTINUATION_INSTRUCTIONS.at(-1)!.slice(0, 300))
     ].map((item): JournalOutlineSource => JSON.parse(journalDomainOutlineSource(item)!))
 
-    expect(journalOutlineEntries(sources, []).map((entry) => entry.itemId)).toEqual(['u1', 'u2'])
+    expect(journalOutlineEntries(sources, []).map((entry) => entry.itemId)).toEqual([
+      'u1',
+      'u2',
+      'u3'
+    ])
   })
 })

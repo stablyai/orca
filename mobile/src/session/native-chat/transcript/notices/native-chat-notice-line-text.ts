@@ -109,17 +109,16 @@ export function noticeLineText(
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
 
-/** A notice's Details in the reader's language; a restart row's lead with the failed start's cause. */
+/** A restart row's Details lead with the failed start's cause; other notices keep the raw detail. */
 export function noticeDetailText(
   notice: NativeChatTextBlock,
   detail: string | undefined,
   names: MobileNativeChatNoticeView,
   t: Translate
 ): string | undefined {
-  const shown = detail && nativeChatHostDetailText(detail, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   if (!failure || nativeChatRestartNoteText(notice.text, t) === undefined) {
-    return shown
+    return detail
   }
   const cause = agentSessionFailureSentence(
     failure,
@@ -127,6 +126,7 @@ export function noticeDetailText(
     { agentName: names.agentName, retryControl: true },
     mobileAgentSessionFailureSay(t)
   )
+  const shown = detail && nativeChatHostDetailText(detail, t)
   // A cause that quotes the provider's words already says them.
   return shown && !cause.includes(quotedProviderDetail(shown)) ? `${cause}\n\n${shown}` : cause
 }

@@ -25,11 +25,11 @@ export function isRestartContinuationInstruction(text: string): boolean {
   )
 }
 
-/** Also a stored outline row's copy, which keeps only its first 320 characters. */
+/** Also a stored outline row's copy, which keeps exactly its first 320 characters (all wordings are surrogate-free). */
 export function isClippedRestartContinuationInstruction(text: string): boolean {
   return (
     isRestartContinuationInstruction(text) ||
-    (text.length >= 300 &&
+    (text.length === 320 &&
       RESTART_CONTINUATION_INSTRUCTIONS.some((instruction) => instruction.startsWith(text)))
   )
 }

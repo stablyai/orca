@@ -42,6 +42,7 @@ import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeDetailText, noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -126,7 +127,8 @@ export function MobileNativeChatNoticeRow({
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const failureDetail = agentSessionFailureDetailText(failure)
+  // Built before sign-in, so a finished Sign in clears it like any failure's detail.
+  const failureDetail = noticeDetailText(notice, agentSessionFailureDetailText(failure), names, t)
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
     isAgentSessionSetupFailureKind(failure?.kind) &&
@@ -143,7 +145,7 @@ export function MobileNativeChatNoticeRow({
   })
   const muted = resolved || signedIn
   const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
-  const diagnosticText = reviewed ? notice.text : noticeDetailText(notice, detail, names, t)
+  const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload
   const diagnosticBody = (
     <MobileNativeChatOwnedScrollView
@@ -367,7 +369,7 @@ export function MobileNativeChatNoticeRow({
               fontScale={fontScale}
             />
           ) : null}
-          {diagnosticText || payload ? (
+          {detail || payload ? (
             <View>
               <MobileNativeChatNoticeDisclosure
                 summary={t('pullRequest.markdownBlocks.details', 'Details')}

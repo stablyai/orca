@@ -2,6 +2,7 @@
 // fold into it, and the latest outcome wins. Derived at view time so old journals read the same.
 
 import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
+import { agentSessionUnresolvedFailureRows } from '../../../agent-session/failures/agent-session-visible-failures'
 import type { AgentSessionFailureSentence } from '../../../agent-session/failures/agent-session-failure-words'
 import { isStructuredAgentSessionStartFailureRow } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import {
@@ -72,6 +73,9 @@ const rowCache = new WeakMap<
   }
 >()
 
+// A failed restart row's folded start-failure row, which keeps its own place in the journal.
+const foldedFailures = new WeakMap<AgentJournalRenderItem, string>()
+
 function episodeRow(
   { first, outcome, failed }: Episode,
   statesScopes: boolean
@@ -122,6 +126,9 @@ function episodeRow(
     ...(statesScopes ? { turnScope: AGENT_JOURNAL_THREAD_SCOPE } : {})
   }
   rowCache.set(first, { outcome, failed, statesScopes, row })
+  if (failure && failed) {
+    foldedFailures.set(row, failed.itemId)
+  }
   return row
 }
 
@@ -181,6 +188,10 @@ function placeEpisodes(items: readonly AgentJournalRenderItem[]): Placement | nu
   return { at, rows }
 }
 
+const foldedFrom = new WeakMap<
+  readonly AgentJournalRenderItem[],
+  readonly AgentJournalRenderItem[]
+>()
 const placements = new WeakMap<readonly AgentJournalRenderItem[], Placement | null>()
 const shownRows = new WeakMap<
   readonly AgentJournalRenderItem[],
@@ -228,6 +239,7 @@ function rowsWithEpisodes(
       return episode ? [episode] : placement.at[index] === -1 ? [] : [item]
     })
   shownRows.set(items, { placement, rows })
+  foldedFrom.set(rows, items)
   return rows
 }
 
@@ -250,4 +262,24 @@ function reviseRows(
   }
   noteRevisedInPlace(rows, prior, positions)
   return rows
+}
+
+/** Failure rows no later successful turn resolved, read in journal order and named as shown:
+ *  a restart row stands for the failed start it folds, wherever that start fell. */
+export function nativeChatUnresolvedFailureRows(
+  shown: readonly AgentJournalRenderItem[],
+  options: { sentMessages: boolean }
+): string[] {
+  const journal = foldedFrom.get(shown)
+  const unresolved = agentSessionUnresolvedFailureRows(journal ?? shown, options)
+  if (journal) {
+    const ids = new Set(unresolved)
+    for (const row of shown) {
+      const failure = foldedFailures.get(row)
+      if (failure !== undefined && ids.has(failure)) {
+        unresolved.push(row.itemId)
+      }
+    }
+  }
+  return unresolved
 }
