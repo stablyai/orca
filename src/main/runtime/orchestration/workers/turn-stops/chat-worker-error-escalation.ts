@@ -178,9 +178,9 @@ export async function escalateChatWorkerError(
     }
     const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
     const turnFailure =
-      request.kind === 'turn' &&
       request.outcome === 'failure' &&
-      endsWorkerAttempt(baseRequestError)
+      ((request.kind === 'turn' && endsWorkerAttempt(baseRequestError)) ||
+        (kind === 'hostStopped' && request.undeliveredTaskDispatchId))
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
         : null
     if (remote) {

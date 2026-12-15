@@ -54,7 +54,7 @@ export function chatWorkerRemoteAttachment(
     : null
 }
 
-/** Settles a failed provider turn inside the chat's journal order, only while that turn is still current. */
+/** Settle a failed turn or undelivered task only while its attempt is current in journal order. */
 export async function settleCurrentChatWorkerTurn(
   db: OrchestrationDb,
   request: StructuredAgentSessionRequestFailure,
@@ -71,7 +71,11 @@ export async function settleCurrentChatWorkerTurn(
     const record = deps.getDb() === db ? readStructuredAgentSessionRecord(sessionId) : null
     const current =
       deps.getDb() === db && !(record && clearedInto(record)) ? currentTarget() : undefined
-    if (current && settleFailedWorkerTurn(db, current, failure, deps) === 'refused') {
+    const dispatchId = request.undeliveredTaskDispatchId
+    if (!current || (dispatchId && dispatchId !== workerTurnStopDispatchId(current))) {
+      return
+    }
+    if (settleFailedWorkerTurn(db, current, failure, deps) === 'refused') {
       reportRest(current)
     }
   })

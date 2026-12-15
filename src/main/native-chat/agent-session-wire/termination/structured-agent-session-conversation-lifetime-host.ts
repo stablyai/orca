@@ -38,7 +38,8 @@ export function createStructuredAgentSessionStopStartingChild(
           return
         }
         await stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, {
-          cause: 'host-stop'
+          cause: 'host-stop',
+          reason: 'startup-deadline'
         })
       })
       .catch((error: unknown) =>

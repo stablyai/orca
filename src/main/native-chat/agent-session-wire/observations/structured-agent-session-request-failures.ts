@@ -3,6 +3,10 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { JournalRequestOutcome } from '../../agent-session-journal/journal-request-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import {
+  failedTaskStart,
+  stillLastProviderChild
+} from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 
@@ -12,7 +16,8 @@ export type StructuredAgentSessionRequestFailure = {
   kind: 'turn' | 'refused-send'
   id: string
   outcome: 'failure' | 'interruption'
-  /** Ordered with this session's journal writes; the callback runs only while this turn is current. */
+  undeliveredTaskDispatchId?: string
+  /** Ordered with journal writes, only while this turn or the start it waited on is current. */
   turn?: {
     superseded: AbortSignal
     runIfCurrent: (run: () => void) => Promise<void>
@@ -240,9 +245,10 @@ export class StructuredAgentSessionRequestFailures {
     const generation = child?.fence === request.fence ? child.generation : undefined
     const clientMessageId = request.clientMessageId
     const death = outcome === 'interruption' && ended ? { ...ended } : undefined
+    const failedStart = failedTaskStart(ended, request)
     const turn =
-      request.kind === 'turn' && outcome === 'failure'
-        ? this.turnAuthority(sessionId, source, request.id)
+      (request.kind === 'turn' || failedStart) && outcome === 'failure'
+        ? this.turnAuthority(sessionId, source, request.id, failedStart)
         : undefined
     let words:
       | AgentSessionFailureWordsContext
@@ -254,6 +260,7 @@ export class StructuredAgentSessionRequestFailures {
       kind: request.kind,
       id: request.id,
       outcome,
+      undeliveredTaskDispatchId: failedStart && request.undeliveredTaskDispatchId,
       turn,
       death,
       capturePendingOutput: () =>
@@ -289,18 +296,23 @@ export class StructuredAgentSessionRequestFailures {
   private turnAuthority(
     sessionId: string,
     source: Source,
-    id: string
+    id: string,
+    failedStart?: Source['ended']
   ): NonNullable<StructuredAgentSessionRequestFailure['turn']> {
     const superseded =
       source.latestTurn !== undefined && source.latestTurn !== id
         ? AbortSignal.abort()
         : (source.turnLifetime ??= new AbortController()).signal
+    const current = () =>
+      !superseded.aborted &&
+      this.current(sessionId, source) &&
+      (!failedStart || stillLastProviderChild(this.deps.sessions.get(sessionId), failedStart))
     return {
       superseded,
       runIfCurrent: async (run) => {
-        if (!superseded.aborted && this.current(sessionId, source)) {
+        if (current()) {
           await source.journal.readInOrder(() => {
-            if (!superseded.aborted && this.current(sessionId, source)) {
+            if (current()) {
               run()
             }
           })

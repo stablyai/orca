@@ -63,7 +63,7 @@ afterEach(async () => {
   lane = rig = db = undefined
 })
 
-function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
+function seed(paired = false, stage: 'ready' | 'stopping' | 'agent_starting' = 'ready') {
   const d = (db = new OrchestrationDb(':memory:'))
   const run = d.createRun({
     objective: 'review',
@@ -120,7 +120,11 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
       hostScope: JSON.stringify(HOST),
       terminalOwnership: 'created'
     })
-    d.markWorkerDispatchReady(id)
+    if (stage === 'agent_starting') {
+      d.markWorkerStartUnknown(id, stage, 'Waiting for provider readiness')
+    } else {
+      d.markWorkerDispatchReady(id)
+    }
   }
   const woken: [string, string, string | undefined][] = []
   const deps = {
@@ -201,6 +205,52 @@ async function startChat(
 }
 
 describe('settleFailedWorkerTurn', () => {
+  it.each(['ready', 'agent_starting', 'retried', 'reassigned'] as const)(
+    'settles only the matching undelivered task on startup expiry (%s)',
+    async (scenario) => {
+      const w = seed(false, scenario === 'agent_starting' ? scenario : 'ready')
+      const failed = scenario === 'ready' || scenario === 'agent_starting'
+      const failure = deferred<StructuredAgentSessionRequestFailure>()
+      rig = await createQueuedMessageTestRig({
+        sessionId: SESSION,
+        starting: true,
+        restartable: true,
+        onRequestFailure: failure.resolve
+      })
+      setStructuredAgentSessionHost(rig.host)
+      const from = {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'task',
+          runId: w.run.id,
+          taskId: w.task.id,
+          dispatchId: scenario === 'reassigned' ? 'dsp_previous' : w.id
+        }
+      } as const
+      const brief = rig.send('review diff', undefined, { internal: true, from })
+      expect(await brief.result).toMatchObject({ ok: true })
+      const { sessions, lifetime } = rig.host.collaboratorsForTests()
+      const child = sessions.get(SESSION)!.child!
+      expect(child.phase).toBe('starting')
+      lifetime.expireStartup({ sessionId: SESSION, attemptId: 'start', child })
+      const refused = await failure.promise
+      if (scenario === 'retried') {
+        const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+        const next = await rig.workingSend({ internal: true, from, fence })
+        await rig.settleAccepted(next, 'retry')
+      }
+      await escalateChatWorkerError(refused, w.deps)
+      const submission = await rig.submission(brief.id)
+      expect(submission?.rejection?.kind).toBe('hostStopped')
+      expect(submission?.handedOverAt).toBeUndefined()
+      expect(w.cur().status).toBe(failed ? 'failed' : 'dispatched')
+      expect(w.d.getWorkerDispatch(w.id)?.state).toBe(failed ? 'failed' : 'ready')
+      expect(w.d.getTask(w.task.id)?.status).toBe(failed ? 'failed' : 'dispatched')
+      expect(w.d.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toHaveLength(failed ? 1 : 0)
+    }
+  )
+
   it('settles local & paired failures idempotently with dock facts, wake id, and refusal guards', () => {
     expect(endsWorkerAttempt({ kind: 'providerResponseFailed' })).toBe(true)
     for (const kind of ['usageLimitReached', 'providerUnavailable', 'cancelled', undefined]) {
