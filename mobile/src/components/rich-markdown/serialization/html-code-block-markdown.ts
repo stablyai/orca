@@ -7,7 +7,8 @@ export function codeBlockMarkdown(pre: Element): string {
     .replace(/\r\n?|\n/g, ' ')
     .replace(/`/g, '&#96;')
   // A pre's last line break draws no line: the reader's extra newline, or the placeholder a browser leaves after Enter.
-  const code = textContent(pre).replace(/\n$/, '')
+  const text = textContent(pre)
+  const code = text.replace(/\n$/, '')
   const fence = codeFenceFor(code)
-  return `${fence}${language}\n${code}\n${fence}`
+  return text ? `${fence}${language}\n${code}\n${fence}` : `${fence}${language}\n${fence}`
 }

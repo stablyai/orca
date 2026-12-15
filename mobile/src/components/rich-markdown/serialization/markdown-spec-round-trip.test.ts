@@ -15,6 +15,8 @@ const CORPUS: readonly string[] = [
   '> ```\n> aaa\n\nbbb',
   '```\n\n  \n```',
   '```\n```',
+  '```',
+  '`````\n\n```\naaa',
   ' ```\n aaa\naaa\n```',
   '  ```\naaa\n  aaa\naaa\n  ```',
   '```ruby\ndef foo(x)\n  return 3\nend\n```',
@@ -52,7 +54,10 @@ const CORPUS: readonly string[] = [
   '![foo](<url>)',
   // #69878: blank lines at the end of a code block
   '```\nconst x = 1\n\n```',
-  '```\nconst x = 1\n\n\n```'
+  '```\nconst x = 1\n\n\n```',
+  '```\n\n```',
+  '# Note\n\n```sh\nnpm i\n',
+  '- a\n  ```\n  x\n\nafter\n'
 ]
 
 it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(

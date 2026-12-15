@@ -145,13 +145,16 @@ export function markdownToHtml(
       }
       if (index < lines.length) {
         index += 1
+      } else if (code.at(-1) === '') {
+        // A fence left open runs to the end of the note, whose final newline is not a code line.
+        code.pop()
       }
       // A final newline draws no line, so code ending in a blank line gets one more; saving drops it.
-      const text = code.join('\n')
+      const text = code.at(-1) === '' ? `${code.join('\n')}\n` : code.join('\n')
       pushBlock(
         blockStart,
         index,
-        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(text.endsWith('\n') ? `${text}\n` : text)}</code></pre>`
+        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(text)}</code></pre>`
       )
       continue
     }
