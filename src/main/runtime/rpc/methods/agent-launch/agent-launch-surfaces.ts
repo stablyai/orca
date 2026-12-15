@@ -78,9 +78,10 @@ export function agentLaunchSurfaceFactory(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
+      // A profile launch takes only its explicit choices: Settings defaults would overlay the profile's.
       const seeded =
         chatOptions ??
-        (supported.model
+        (supported.model && !profile
           ? supportedStructuredSeedOptions(
               agent,
               structuredLaunchModelSeedOptions(
