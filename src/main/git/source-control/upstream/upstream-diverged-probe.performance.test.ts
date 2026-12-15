@@ -76,6 +76,7 @@ afterEach(async () => {
 })
 
 describe('diverged upstream probe memo', () => {
+  // PR #70371: Sync should fetch and walk unchanged diverged tips only once before native Pull.
   it('uses the fetched Sync comparison once for unchanged tips', async () => {
     git(work, ['config', 'pull.rebase', 'true'])
     git(work, ['reset', '--hard', 'main'])
@@ -88,6 +89,25 @@ describe('diverged upstream probe memo', () => {
     expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
     expect(walks(spawned)).toBe(1)
     expect(git(work, ['rev-parse', 'HEAD^'])).toBe(checked.upstreamOid)
+  })
+
+  it('rechecks whitespace twins when info/attributes disappears between Sync and Pull', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    const attributes = join(work, '.git', 'info', 'attributes')
+    await mkdir(join(work, '.git', 'info'), { recursive: true })
+    await writeFile(attributes, 'feature.txt -diff\n')
+    settle()
+    const spawned = recordGit()
+    await gitFetch(work, undefined, {}, true)
+    const checked = await getUpstreamStatus(work)
+    expect(checked.hasPatchIdCollision).toBeUndefined()
+    expect(checked.behindCommitsArePatchEquivalent).toBe(false)
+    await rm(attributes)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(walks(spawned)).toBe(2)
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(checked.upstreamOid)
   })
 
   it('retries an inconclusive collision check after a fast poll instead of rebasing', async () => {

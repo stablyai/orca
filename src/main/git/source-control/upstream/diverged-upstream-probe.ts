@@ -183,6 +183,27 @@ async function walkDivergedUpstream(
   }
 }
 
+export async function hasCurrentCollisionFreeProbe(
+  worktreePath: string,
+  options: UpstreamGitExecOptions,
+  headOid: string,
+  upstreamOid: string
+): Promise<boolean> {
+  const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
+  const scope = await readDivergedProbeScopeBounded(worktreePath, routed)
+  if (scope === null) {
+    return false
+  }
+  const entry = divergedUpstreamProbes.get(JSON.stringify([scope, headOid, upstreamOid]))
+  return (
+    !!entry &&
+    Date.now() - entry.storedAtMs < DIVERGED_PROBE_MAX_AGE_MS &&
+    entry.probe.headOid === headOid &&
+    entry.probe.upstreamOid === upstreamOid &&
+    !entry.probe.hasPatchIdCollision
+  )
+}
+
 export async function probeDivergedUpstream(
   worktreePath: string,
   upstreamName: string,

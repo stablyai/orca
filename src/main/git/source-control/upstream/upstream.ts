@@ -22,6 +22,7 @@ import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publi
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import {
+  hasCurrentCollisionFreeProbe,
   invalidateDivergedUpstreamProbes,
   probeDivergedUpstream,
   toUpstreamGitExecOptions,
@@ -94,7 +95,7 @@ export async function canReuseSyncComparison(
   }
   const { remoteName, branchName } = upstream
   try {
-    const [config, { stdout }] = await Promise.all([
+    const [config, { stdout }, current] = await Promise.all([
       readGitConfigSnapshot(runGit),
       runGit([
         'rev-parse',
@@ -103,9 +104,11 @@ export async function canReuseSyncComparison(
         'FETCH_HEAD^{commit}',
         '--symbolic-full-name',
         'HEAD'
-      ])
+      ]),
+      hasCurrentCollisionFreeProbe(path, options, checked.headOid, checked.upstreamOid)
     ])
     if (
+      !current ||
       fetch.config !== configDigest(config) ||
       config.has('extensions.worktreeconfig') ||
       [...config.keys()].some((key) => key === 'include.path' || key.startsWith('includeif.'))
