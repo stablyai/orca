@@ -188,7 +188,6 @@ it('moves the same Claude session from its transcript account to B once on rate_
             terminal,
             switch: async ({ cuts }) => {
               activeAccountId = 'b'
-              await mover.moveAfterSwitch('claude', terminal, 'a')
               return { ...cuts[0], movedTo: 'Account B' }
             }
           }
