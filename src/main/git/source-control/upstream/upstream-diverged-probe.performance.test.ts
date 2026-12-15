@@ -103,7 +103,7 @@ describe('diverged upstream probe memo', () => {
     expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
   })
 
-  it.each(['explicit', 'legacy'])(
+  it.each(['explicit', 'legacy', 'shadowed legacy'])(
     'refreshes a stale %s target excluded by the fetch refspec',
     async (kind) => {
       git(work, ['config', 'pull.rebase', 'true'])
@@ -113,16 +113,23 @@ describe('diverged upstream probe memo', () => {
       git(work, ['reset', '--hard', 'main'])
       await commitFile('feature.txt', 'fea ture')
       git(work, ['branch', '--set-upstream-to=origin/main', 'feature'])
+      if (kind === 'shadowed legacy') {
+        git(work, ['tag', 'origin/feature', 'HEAD'])
+      }
       const target =
         kind === 'explicit' ? { remoteName: 'origin', branchName: 'feature' } : undefined
       const spawned = recordGit()
       settle()
       await gitFetch(work, target, {}, true)
-      await getUpstreamStatus(work, target)
+      expect(await getUpstreamStatus(work, target)).toMatchObject({
+        upstreamName: 'origin/feature',
+        ahead: 1,
+        behind: 0
+      })
       await expect(gitPull(work, target, {}, true)).rejects.toThrow()
       expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
       expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(
-        git(work, ['rev-parse', 'origin/feature'])
+        git(work, ['rev-parse', 'refs/remotes/origin/feature'])
       )
     }
   )

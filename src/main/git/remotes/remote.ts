@@ -191,7 +191,7 @@ async function gitPullWithArgs(
       const exact = { ...options, divergedProbeMode: 'exact' as const }
       nativeAndWslGitUpstreamStatusReadOwner.invalidate()
       let status = upstream
-        ? await getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, (name) =>
+        ? await getGitUpstreamStatusForUpstreamName(runGit, upstream, (name) =>
             probeDivergedUpstream(worktreePath, name, exact)
           )
         : await getUpstreamStatus(worktreePath, target, exact)
