@@ -36,14 +36,13 @@ import {
   readInvalidationRevisions
 } from './model-menu-invalidation-inputs'
 
-type Watcher = { invalidate: (agents?: ReadonlySet<string>) => void; agent?: string }
-type TargetHub = {
-  retire: Set<Watcher>
-  notify: Set<Watcher>
-  syncAntigravity: () => void
-  stop: () => void
-}
-const targetHubs = new Map<string, TargetHub>()
+type Watcher = { invalidate: (agents?: ReadonlySet<string>) => void }
+type AttachWatcher = (
+  invalidate: (agents?: ReadonlySet<string>) => void,
+  agent: string | undefined,
+  phase: 'retire' | 'notify'
+) => () => void
+const targetHubs = new Map<string, AttachWatcher>()
 
 const targetKey = (target: RuntimeClientTarget): string =>
   target.kind === 'local' ? 'local' : `env:${target.environmentId}`
@@ -74,7 +73,7 @@ export function modelMenuRequestContext(target: RuntimeClientTarget, agent?: str
   )
 }
 
-function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
+function createTargetHub(target: RuntimeClientTarget, key: string): AttachWatcher {
   const retire = new Set<Watcher>()
   const notify = new Set<Watcher>()
   const registered = () =>
@@ -86,36 +85,35 @@ function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
         ? null
         : lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))?.runtimeId
     )
-  let agents = registered()
+  let agents: ReturnType<typeof registered>
+  let agentsAllowAgy = true
+  const refreshAgents = (next = registered()) => {
+    agents = next
+    agentsAllowAgy = !agents || agents.some((row) => row.agent === 'antigravity')
+  }
+  refreshAgents()
+  let explicitAgyCount = 0
+  let unscopedCount = 0
   let agyVersion = readAntigravityChatCatalogVersion(target)
   let stopAgy: (() => void) | undefined
   const emit = (affected?: ReadonlySet<string>) => {
     bumpInvalidationRevision(key, affected)
-    for (const watcher of Array.from(retire)) {
-      watcher.invalidate(affected)
+    for (const bucket of [retire, notify]) {
+      for (const watcher of Array.from(bucket)) {
+        watcher.invalidate(affected)
+      }
     }
-    for (const watcher of Array.from(notify)) {
-      watcher.invalidate(affected)
-    }
-  }
-  const stopAntigravity = () => {
-    stopAgy?.()
-    stopAgy = undefined
   }
   const syncAntigravity = () => {
-    const all = [...retire, ...notify]
-    const wantsAgy =
-      all.some((w) => w.agent !== undefined && optionCatalogAgent(w.agent) === 'antigravity') ||
-      (all.some((w) => w.agent === undefined) &&
-        (!agents || agents.some((row) => row.agent === 'antigravity')))
     const supported =
-      wantsAgy &&
+      (explicitAgyCount > 0 || (unscopedCount > 0 && agentsAllowAgy)) &&
       (target.kind === 'local' ||
         lastVerifiedRuntimeStatus(
           readRuntimeHostStatusEntry(target.environmentId)
         )?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY) === true)
     if (!supported) {
-      stopAntigravity()
+      stopAgy?.()
+      stopAgy = undefined
       return
     }
     if (stopAgy) {
@@ -138,7 +136,7 @@ function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
   const stopAgents = subscribeHostStructuredAgents(() => {
     const next = registered()
     if (next !== agents) {
-      agents = next
+      refreshAgents(next)
       syncAntigravity()
       emit()
     }
@@ -153,7 +151,7 @@ function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
           }
         })
       : subscribeRuntimeHostContactRegained(target.environmentId, () => {
-          agents = registered()
+          refreshAgents()
           syncAntigravity()
           emit()
         })
@@ -161,7 +159,7 @@ function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
     target.kind === 'environment'
       ? appRuntimeStatusSubscriptions().subscribeStatusChanges((change) => {
           if (change.ids.has(target.environmentId)) {
-            agents = registered()
+            refreshAgents()
             syncAntigravity()
           }
         })
@@ -191,19 +189,38 @@ function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
           }
         })
       : undefined
-  return {
-    retire,
-    notify,
-    syncAntigravity,
-    stop: () => {
-      stopAgents()
-      stopHost()
-      stopStatus?.()
-      stopLaunch?.()
-      stopAntigravity()
-      stopStore?.()
+  const attach: AttachWatcher = (invalidate, agent, phase) => {
+    const watcher: Watcher = { invalidate }
+    const bucket = phase === 'retire' ? retire : notify
+    const agyDelta = agent !== undefined && optionCatalogAgent(agent) === 'antigravity' ? 1 : 0
+    const unscopedDelta = agent === undefined ? 1 : 0
+    bucket.add(watcher)
+    explicitAgyCount += agyDelta
+    unscopedCount += unscopedDelta
+    syncAntigravity()
+    return () => {
+      if (!bucket.delete(watcher)) {
+        return
+      }
+      explicitAgyCount -= agyDelta
+      unscopedCount -= unscopedDelta
+      if (retire.size === 0 && notify.size === 0) {
+        stopAgents()
+        stopHost()
+        stopStatus?.()
+        stopLaunch?.()
+        stopAgy?.()
+        stopAgy = undefined
+        stopStore?.()
+        if (targetHubs.get(key) === attach) {
+          targetHubs.delete(key)
+        }
+        return
+      }
+      syncAntigravity()
     }
   }
+  return attach
 }
 
 /** Events only; subscriptions live with committed consumers or outstanding requests. */
@@ -214,21 +231,7 @@ export function subscribeModelMenuInvalidation(
   phase: 'retire' | 'notify' = 'notify'
 ) {
   const key = targetKey(target)
-  const hub = targetHubs.get(key) ?? createTargetHub(target, key)
-  targetHubs.set(key, hub)
-  const watcher: Watcher = { invalidate, agent }
-  const bucket = phase === 'retire' ? hub.retire : hub.notify
-  bucket.add(watcher)
-  hub.syncAntigravity()
-  return () => {
-    bucket.delete(watcher)
-    if (hub.retire.size === 0 && hub.notify.size === 0) {
-      hub.stop()
-      if (targetHubs.get(key) === hub) {
-        targetHubs.delete(key)
-      }
-      return
-    }
-    hub.syncAntigravity()
-  }
+  const attach = targetHubs.get(key) ?? createTargetHub(target, key)
+  targetHubs.set(key, attach)
+  return attach(invalidate, agent, phase)
 }

@@ -5,6 +5,7 @@ import type { AgentLaunchSettingsMutation } from '../../../../../shared/agent-la
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 type SettingKey = keyof GlobalSettings
+type MaybeSettings = GlobalSettings | null | undefined
 const ACCOUNTS: Readonly<Record<string, readonly SettingKey[]>> = {
   claude: [
     'claudeManagedAccounts',
@@ -15,7 +16,8 @@ const ACCOUNTS: Readonly<Record<string, readonly SettingKey[]>> = {
     'codexManagedAccounts',
     'activeCodexManagedAccountId',
     'activeCodexManagedAccountIdsByRuntime'
-  ]
+  ],
+  antigravity: ['antigravityChatAuth']
 }
 const SHELL_POLICY: readonly SettingKey[] = [
   'nativeChatInheritShellEnvironment',
@@ -30,7 +32,6 @@ const LAUNCH_MAPS = ['agentCmdOverrides', 'agentDefaultEnv', 'agentDefaultArgs']
 const REVISION_MAP_CAP = 512
 let nextRevision = 0
 const revisions = new Map<string, number>()
-
 const setRevision = (key: string, rev: number) => {
   revisions.delete(key)
   revisions.set(key, rev)
@@ -38,7 +39,6 @@ const setRevision = (key: string, rev: number) => {
     revisions.delete(revisions.keys().next().value!)
   }
 }
-
 export function bumpInvalidationRevision(targetKey: string, agents?: ReadonlySet<string>): void {
   const rev = ++nextRevision
   setRevision(targetKey, rev)
@@ -46,7 +46,6 @@ export function bumpInvalidationRevision(targetKey: string, agents?: ReadonlySet
     setRevision(`${targetKey}\0${suffix}`, rev)
   }
 }
-
 export const readInvalidationRevisions = (
   targetKey: string,
   canonical?: string
@@ -54,7 +53,6 @@ export const readInvalidationRevisions = (
   canonical
     ? [revisions.get(`${targetKey}\0*`) ?? 0, revisions.get(`${targetKey}\0${canonical}`) ?? 0]
     : [revisions.get(targetKey) ?? 0]
-
 export const pairedLaunchMutationAgent = (
   mutation: AgentLaunchSettingsMutation | undefined
 ): string | undefined | null =>
@@ -70,19 +68,15 @@ export const pairedLaunchMutationAgent = (
       : null
 
 const mapOf = (
-  s: GlobalSettings | null | undefined,
+  s: MaybeSettings,
   k: (typeof LAUNCH_MAPS)[number]
 ): Readonly<Record<string, unknown>> | undefined => s?.[k]
-
-const anyChanged = (
-  keys: readonly SettingKey[],
-  prev: GlobalSettings | null | undefined,
-  next: GlobalSettings | null | undefined
-) => keys.some((k) => !structuralValuesEqual(next?.[k], prev?.[k]))
+const anyChanged = (keys: readonly SettingKey[], prev: MaybeSettings, next: MaybeSettings) =>
+  keys.some((k) => !structuralValuesEqual(next?.[k], prev?.[k]))
 
 export function affectedAgentsForLocalSettingsChange(
-  prev: GlobalSettings | null | undefined,
-  next: GlobalSettings | null | undefined
+  prev: MaybeSettings,
+  next: MaybeSettings
 ): 'all' | ReadonlySet<string> | null {
   if (anyChanged(SHELL_POLICY, prev, next)) {
     return 'all'
@@ -92,9 +86,6 @@ export function affectedAgentsForLocalSettingsChange(
     if (anyChanged(keys, prev, next)) {
       affected.add(agent)
     }
-  }
-  if (!structuralValuesEqual(next?.antigravityChatAuth, prev?.antigravityChatAuth)) {
-    affected.add('antigravity')
   }
   for (const key of LAUNCH_MAPS) {
     const prevMap = mapOf(prev, key)
@@ -112,7 +103,7 @@ export function affectedAgentsForLocalSettingsChange(
 }
 
 export function localAgentContext(
-  settings: GlobalSettings | null | undefined,
+  settings: MaybeSettings,
   localCaps: unknown,
   agyVersion: number,
   agent?: string
@@ -133,10 +124,11 @@ export function localAgentContext(
     ]
   }
   const account = ACCOUNTS[canonical]
-    ? ACCOUNTS[canonical].map((k) => settings?.[k])
-    : canonical === 'antigravity'
-      ? [settings?.antigravityChatAuth, agyVersion]
-      : null
+    ? [
+        ...ACCOUNTS[canonical].map((k) => settings?.[k]),
+        ...(canonical === 'antigravity' ? [agyVersion] : [])
+      ]
+    : null
   const launch = LAUNCH_MAPS.map((key) => {
     const map = mapOf(settings, key)
     return Object.keys(map ?? {})
