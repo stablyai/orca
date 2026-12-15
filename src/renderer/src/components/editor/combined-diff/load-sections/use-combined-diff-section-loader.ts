@@ -22,8 +22,9 @@ import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-lo
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
-import { gitDiffEncodingFromSettings } from '@/runtime/source-control/git/runtime-git-diff-client'
+import { gitDiffEncodingFromSettings as readEncoding } from '@/runtime/source-control/git/runtime-git-diff-client'
 
 export function useCombinedDiffSectionLoader({
   entrySet,
@@ -69,9 +70,7 @@ export function useCombinedDiffSectionLoader({
     sectionsRef,
     supersededLoadIndicesRef
   } = registry
-  const encodingKey = useAppStore(({ settings }) =>
-    gitDiffEncodingKey(gitDiffEncodingFromSettings(settings))
-  )
+  const encodingKey = useAppStoreKey('settings', (s) => gitDiffEncodingKey(readEncoding(s)))
 
   const loadSectionNow = useCallback(
     async (index: number) => {
@@ -80,7 +79,7 @@ export function useCombinedDiffSectionLoader({
       }
       deferredLoadRequestsRef.current.delete(index)
       const section = sectionsRef.current[index]
-      const expectedEncoding = gitDiffEncodingFromSettings(useAppStore.getState().settings)
+      const expectedEncoding = readEncoding(useAppStore.getState().settings)
       const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
       const encodingChanged = section?.encodingKey !== readEncodingKey
       if (
@@ -140,7 +139,7 @@ export function useCombinedDiffSectionLoader({
       }
       loadingIndicesRef.current.delete(index)
       const nextSettings = useAppStore.getState().settings
-      if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
+      if (readEncodingKey !== gitDiffEncodingKey(readEncoding(nextSettings))) {
         queueMicrotask(reloadAgain)
         return
       }
