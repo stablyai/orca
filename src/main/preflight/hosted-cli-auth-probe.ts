@@ -3,6 +3,7 @@ import {
   execCommandInWslOrThrow,
   execLocalPreflightCommandOrThrow
 } from '../ipc/preflight/preflight-command-exec'
+import { ghTokenEnvVarForHost } from '../../shared/github/accounts/account-binding'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   getGhRateLimitBlockedUntilMs,
@@ -86,7 +87,9 @@ export async function isGhAuthenticated(
       }
       const env = process.env
       const hasEnvToken =
-        env.GH_TOKEN || env.GITHUB_TOKEN || env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN
+        ghTokenEnvVarForHost(ghHost) === 'GH_TOKEN'
+          ? env.GH_TOKEN || env.GITHUB_TOKEN
+          : env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN
       // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
       if (!hasEnvToken && (await readMacOSKeychainLock()) === 'locked') {
         return previousAuthenticated ?? false

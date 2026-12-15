@@ -24,6 +24,7 @@ beforeEach(() => {
   execLocal.mockReset()
   readLock.mockReset().mockResolvedValue('unlocked')
   for (const name of [
+    'GH_HOST',
     'GH_TOKEN',
     'GITHUB_TOKEN',
     'GH_ENTERPRISE_TOKEN',
@@ -63,6 +64,28 @@ describe('isGhAuthenticated', () => {
     vi.stubEnv('GH_TOKEN', 'fake-environment-token')
     await expect(isGhAuthenticated({ binary: 'gh' })).resolves.toBe(true)
   })
+
+  it.each([
+    ['github.com', 'GH_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
+    ['team.ghe.com', 'GITHUB_ENTERPRISE_TOKEN', 'GH_TOKEN'],
+    ['git.example.com', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN'],
+    ['git.example.com', 'GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+  ])(
+    'keeps a locked keychain out of the fallback on %s with only %s set',
+    async (host, unrelated, applicable) => {
+      vi.stubEnv('GH_HOST', host)
+      vi.stubEnv(unrelated, 'other-host')
+      readLock.mockResolvedValue('locked')
+      answer({
+        'auth status': () => Promise.reject(timedOut()),
+        'auth token': async () => ({ stdout: 'token-after-unlock\n', stderr: '' })
+      })
+
+      await expect(isGhAuthenticated({}, false)).resolves.toBe(false)
+      vi.stubEnv(applicable, 'this-host')
+      await expect(isGhAuthenticated({}, false)).resolves.toBe(true)
+    }
+  )
 
   it('reports signed out when auth status times out and gh has no token', async () => {
     answer({
