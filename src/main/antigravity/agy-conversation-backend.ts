@@ -154,14 +154,13 @@ function resumeModelInventory(response: AgyResponse): ResumeInventory {
               efforts.has(modelId.slice(i + 1))
             ) {
               concrete.add(modelId)
-              if (!avail.has(fam)) {
-                expanded.add(fam)
-              }
+              expanded.add(fam)
             }
           }
         }
       }
-      const selectors = new Set([...cfg].filter((id) => !avail.has(id)))
+      const selectors = new Set<string>()
+      cfg.forEach((id) => (avail.has(id) ? concrete.add(id) : selectors.add(id)))
       if (selectors.size > 0) {
         for (const [sel, variants] of groupedSelectorVariants(selectors, choices, available)) {
           if (variants.size > 0) {
@@ -179,11 +178,11 @@ function resumeModelInventory(response: AgyResponse): ResumeInventory {
 }
 
 function resolveOfferedModel(model: string, inv: ResumeInventory, response: AgyResponse) {
-  if (inv.concrete.has(model) || !inv.expanded.has(model) || inv.current !== model) {
-    return inv.concrete.has(model) ? model : undefined
+  if (inv.expanded.has(model) && inv.current === model) {
+    inv.startup = inv.startup !== undefined ? inv.startup : (startupCursorModel(response) ?? null)
+    return inv.startup && inv.concrete.has(inv.startup) ? inv.startup : undefined
   }
-  inv.startup = inv.startup !== undefined ? inv.startup : (startupCursorModel(response) ?? null)
-  return inv.startup && inv.concrete.has(inv.startup) ? inv.startup : undefined
+  return inv.concrete.has(model) ? model : undefined
 }
 
 function startupCursorModel(response: AgyResponse): string | undefined {

@@ -325,6 +325,34 @@ it('recognizes id-only model configOptions without category for record, movedAft
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(retiredCursor, response)).toBeUndefined()
 })
 
+const makeDualCfg = (
+  modelCurrent: string,
+  modelOpts: [string, string][],
+  effortCurrent: string,
+  effortOpts: string[]
+) => [
+  {
+    id: 'model',
+    category: 'model' as const,
+    name: 'Model',
+    type: 'select' as const,
+    currentValue: modelCurrent,
+    options: modelOpts.map(([value, name]) => ({ value, name }))
+  },
+  {
+    id: 'thought_level',
+    category: 'thought_level' as const,
+    name: 'Thought Level',
+    type: 'select' as const,
+    currentValue: effortCurrent,
+    options: effortOpts.map((value) => ({ value, name: value }))
+  }
+]
+const makeDualModels = (currentModelId: string, rows: [string, string][]) => ({
+  currentModelId,
+  availableModels: rows.map(([modelId, name]) => ({ modelId, name }))
+})
+
 it('treats configOptions as authoritative over diverging legacy models while preserving anchored Antigravity variants', () => {
   const addedInConfig = {
     models: {
@@ -380,37 +408,19 @@ it('treats configOptions as authoritative over diverging legacy models while pre
   ).toBeUndefined()
 
   const hyphenatedDualField = {
-    models: {
-      currentModelId: 'gemini-3-flash-low',
-      availableModels: [
-        { modelId: 'gemini-3-flash-low', name: 'Gemini 3 Flash (Low)' },
-        { modelId: 'gemini-3-flash-high', name: 'Gemini 3 Flash (High)' }
-      ]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: 'gemini-3-flash',
-        options: [
-          { value: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
-          { value: 'gemini-3-flash', name: 'Gemini 3 Flash' }
-        ]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'low',
-        options: [
-          { value: 'low', name: 'Low' },
-          { value: 'high', name: 'High' }
-        ]
-      }
-    ]
+    models: makeDualModels('gemini-3-flash-low', [
+      ['gemini-3-flash-low', 'Gemini 3 Flash (Low)'],
+      ['gemini-3-flash-high', 'Gemini 3 Flash (High)']
+    ]),
+    configOptions: makeDualCfg(
+      'gemini-3-flash',
+      [
+        ['gemini-3.1-pro', 'Gemini 3.1 Pro'],
+        ['gemini-3-flash', 'Gemini 3 Flash']
+      ],
+      'low',
+      ['low', 'high']
+    )
   }
   const hyphenCursor = '{"v":1,"auth":"agy-login","model":"gemini-3-flash-low","mcp":[]}'
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(hyphenCursor, hyphenatedDualField)).toBe(false)
@@ -422,34 +432,16 @@ it('treats configOptions as authoritative over diverging legacy models while pre
   ).toBe('gemini-3-flash-low')
 
   const groupedDualField = {
-    models: {
-      currentModelId: 'copilot/gemini-4-neon:low',
-      availableModels: [
-        { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
-        { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
-      ]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: 'gemini-4-neon-·-copilot',
-        options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'low',
-        options: [
-          { value: 'low', name: 'Low' },
-          { value: 'high', name: 'High' }
-        ]
-      }
-    ]
+    models: makeDualModels('copilot/gemini-4-neon:low', [
+      ['copilot/gemini-4-neon:low', 'Gemini 4 Neon · Copilot (Low)'],
+      ['copilot/gemini-4-neon:high', 'Gemini 4 Neon · Copilot (High)']
+    ]),
+    configOptions: makeDualCfg(
+      'gemini-4-neon-·-copilot',
+      [['gemini-4-neon-·-copilot', 'Gemini 4 Neon · Copilot']],
+      'low',
+      ['low', 'high']
+    )
   }
   const groupedCursor = '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(groupedCursor, groupedDualField)).toBe(false)
@@ -514,34 +506,6 @@ it('treats configOptions as authoritative over diverging legacy models while pre
       emptyConfigSelect
     )
   ).toBeUndefined()
-})
-
-const makeDualCfg = (
-  modelCurrent: string,
-  modelOpts: [string, string][],
-  effortCurrent: string,
-  effortOpts: string[]
-) => [
-  {
-    id: 'model',
-    category: 'model' as const,
-    name: 'Model',
-    type: 'select' as const,
-    currentValue: modelCurrent,
-    options: modelOpts.map(([value, name]) => ({ value, name }))
-  },
-  {
-    id: 'thought_level',
-    category: 'thought_level' as const,
-    name: 'Thought Level',
-    type: 'select' as const,
-    currentValue: effortCurrent,
-    options: effortOpts.map((value) => ({ value, name: value }))
-  }
-]
-const makeDualModels = (currentModelId: string, rows: [string, string][]) => ({
-  currentModelId,
-  availableModels: rows.map(([modelId, name]) => ({ modelId, name }))
 })
 
 it('preserves grouped gateway selectors with non-standard sibling levels, single colon variants, and custom live effort levels', () => {
@@ -852,5 +816,22 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   )
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(overlapMatchedCursor, matchingOverlap)).toBe(
     'foo:high:high'
+  )
+
+  const bareSingleColonDual = {
+    models: makeModels('copilot/custom:high', [
+      ['copilot/custom', 'Custom'],
+      ['copilot/custom:high', 'Custom (High)']
+    ]),
+    configOptions: makeCfg('copilot/custom', [['copilot/custom', 'Custom']], 'high', ['high'])
+  }
+  const bareSingleColonCursor = '{"v":1,"auth":"agy-login","model":"copilot/custom","mcp":[]}'
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(bareSingleColonCursor, bareSingleColonDual)
+  ).toBe(false)
+  const bareSingleResumed = await resumeHandshake(bareSingleColonCursor, bareSingleColonDual)
+  expect(bareSingleResumed.writes).toEqual([])
+  expect(bareSingleResumed.result.resumeCursor).toBe(
+    '{"v":1,"auth":"agy-login","model":"copilot/custom:high","mcp":[]}'
   )
 })
