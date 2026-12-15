@@ -2,7 +2,8 @@
 import {
   canActOnLocalConversation,
   localTurnAwayNotice,
-  localSenderRole
+  localSenderRole,
+  takeLocalNotice
 } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -311,11 +312,11 @@ export class LarkRouter {
         this.noticeCooldown.delete(k)
       }
     }
-    const lastSent = this.noticeCooldown.get(key)
-    if (!text || (lastSent !== undefined && now - lastSent < NOTICE_COOLDOWN_MS)) {
+    if (!text || !takeLocalNotice(this.noticeCooldown, key, now)) {
       return
     }
-    this.noticeCooldown.set(key, now)
-    await this.deps.sendNotice(app, event, text)
+    if ((await this.deps.sendNotice(app, event, text)) === false) {
+      this.noticeCooldown.delete(key)
+    }
   }
 }

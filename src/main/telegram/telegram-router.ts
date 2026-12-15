@@ -1,9 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import {
-  localTurnAwayNotice,
-  localSenderRole,
-  takeLocalNotice
-} from '../external-conversations/local-connector-admission'
+import { localSenderRole } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
@@ -14,6 +10,7 @@ import {
   parseTelegramCallbackDecision,
   stripMention,
   telegramConversationExternalId,
+  telegramNotice,
   toTelegramBotRef,
   type TelegramBotRef,
   type TelegramConversationTarget,
@@ -136,7 +133,7 @@ export class TelegramRouter {
         this.privateTopics.delete(topicKey)
       }
       if (!role || bot.paused) {
-        return this.maybeNotice(botRef, bot, role, msg, now, threadId)
+        return telegramNotice(this.noticeAt, botRef, bot, role, msg, now, threadId)
       }
       if (rawText === '/start') {
         return {
@@ -179,13 +176,16 @@ export class TelegramRouter {
         ? msg.message_thread_id
         : undefined
     const isTopic = topicId !== undefined
-    this.deps.recentContext.push(botId, msg.chat.id, topicId, {
-      messageId: msg.message_id,
-      senderId,
-      senderName,
-      text: rawText,
-      timestampSec: msg.date
-    })
+    // A paused bot keeps nothing, so no paused message reaches a later request's context.
+    if (!bot.paused) {
+      this.deps.recentContext.push(botId, msg.chat.id, topicId, {
+        messageId: msg.message_id,
+        senderId,
+        senderName,
+        text: rawText,
+        timestampSec: msg.date
+      })
+    }
     const addressed = isBotAddressed(msg, botId, botRef.botUsername)
     const reply = getRealReply(msg)
     const bound =
@@ -199,9 +199,9 @@ export class TelegramRouter {
     }
     if (!role) {
       if (addressed) {
-        return this.maybeNotice(botRef, bot, role, msg, now, topicId)
+        return telegramNotice(this.noticeAt, botRef, bot, role, msg, now, topicId)
       }
-      if (isTopic && bound && rawText) {
+      if (isTopic && bound && rawText && !bot.paused) {
         this.deps.recentContext.pushTeammate(bound.conversationId, {
           userId: senderId,
           name: senderName,
@@ -218,7 +218,7 @@ export class TelegramRouter {
       return { kind: 'ignore' }
     }
     if (bot.paused) {
-      return this.maybeNotice(botRef, bot, role, msg, now, topicId)
+      return telegramNotice(this.noticeAt, botRef, bot, role, msg, now, topicId)
     }
     const text = stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText)
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
@@ -287,29 +287,5 @@ export class TelegramRouter {
 
   private authorize(botRef: TelegramBotRef, bot: Bot, senderId: string) {
     return localSenderRole(bot, 'telegram', botRef.telegramBotId, botRef.ownerUserId, senderId)
-  }
-
-  private maybeNotice(
-    botRef: TelegramBotRef,
-    bot: Bot,
-    role: 'owner' | 'member' | null,
-    msg: TelegramMessage,
-    now: number,
-    threadId?: number
-  ): TelegramRouteDecision {
-    const text = localTurnAwayNotice(bot, role)
-    const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${msg.from?.id}`
-    if (!text || !takeLocalNotice(this.noticeAt, key, now)) {
-      return { kind: 'ignore' }
-    }
-    return {
-      kind: 'notice',
-      botRef,
-      chatId: msg.chat.id,
-      chatType: msg.chat.type,
-      messageThreadId: threadId,
-      replyToMessageId: msg.message_id,
-      text
-    }
   }
 }

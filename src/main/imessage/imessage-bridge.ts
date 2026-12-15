@@ -146,9 +146,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
     if (bot.paused) {
-      // Dropped, as Slack drops a paused bot's messages.
+      // Dropped, as Slack drops a paused bot's messages, even when the notice fails; a notice the
+      // send limit held back goes with the next message instead.
       if (takeLocalNotice(pausedNoticeAt, 'paused', now())) {
-        await reply(row.key, `paused:${row.key}`, localTurnAwayNotice(bot, 'owner')!)
+        const notice = localTurnAwayNotice(bot, 'owner')!
+        const sent = await reply(row.key, `paused:${row.key}`, notice).catch((error: unknown) => {
+          console.warn('[imessage] paused notice failed', error)
+        })
+        if (sent === 'deferred') {
+          pausedNoticeAt.delete('paused')
+        }
       }
     } else if (control) {
       const p = pending

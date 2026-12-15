@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
+import { createIMessageBridge } from '../imessage/imessage-bridge'
 import { LarkRouter } from '../lark/lark-router'
 import { LarkStateStore } from '../lark/lark-state-store'
 import type { TelegramMessage } from '../telegram/telegram-api-types'
@@ -49,10 +50,10 @@ it('Telegram: a paused bot tells only askers, hourly per person per chat, for me
       updatedAt: '2026-12-09T00:00:00.000Z'
     }
     let id = 0
-    const send = async (from: number, chat: Partial<TelegramMessage> & { chatId: number }) => {
+    const route = (from: number, chat: Partial<TelegramMessage> & { chatId: number }) => {
       id += 1
       const { chatId, ...rest } = chat
-      const decision = await router.routeUpdate(cred, {
+      return router.routeUpdate(cred, {
         update_id: id,
         message: {
           message_id: id,
@@ -63,6 +64,9 @@ it('Telegram: a paused bot tells only askers, hourly per person per chat, for me
           ...rest
         }
       })
+    }
+    const send = async (from: number, chat: Partial<TelegramMessage> & { chatId: number }) => {
+      const decision = await route(from, chat)
       return decision.kind === 'notice' ? decision.text : decision.kind
     }
     const mention = { text: '@scout_test_bot run it' }
@@ -93,6 +97,20 @@ it('Telegram: a paused bot tells only askers, hourly per person per chat, for me
     )
     expect(await send(MEMBER, { chatId: GROUP, ...topic, text: 'status?' })).toBe(MEMBER_LINE)
     expect(await send(OWNER, { chatId: OWNER })).toBe(OWNER_LINE)
+
+    // A notice that could not be sent leaves the next message free to try again.
+    const unsent = await route(MEMBER, { chatId: MEMBER })
+    expect(unsent).toMatchObject({ kind: 'notice', text: MEMBER_LINE })
+    if (unsent.kind === 'notice') {
+      unsent.unsent?.()
+    }
+    expect(await send(MEMBER, { chatId: MEMBER })).toBe(MEMBER_LINE)
+
+    // Nothing said while paused rides along with the first request after resume.
+    await send(OWNER, { chatId: -100900, text: '@scout_test_bot private plan' })
+    bot.paused = false
+    const resumed = await route(MEMBER, { chatId: -100900, text: '@scout_test_bot go' })
+    expect(resumed).toMatchObject({ kind: 'message', context: [] })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -124,7 +142,11 @@ it('Feishu: a paused bot tells only askers, hourly per person per chat, and deli
       }),
       getBot: () => bot,
       onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendNotice: async (_app, event, text) => void notices.push(`${event.senderOpenId}: ${text}`),
+      sendNotice: async (_app, event, text) => {
+        notices.push(`${event.senderOpenId}: ${text}`)
+        // The owner's first notice fails to post, so their next message tries again.
+        return notices.length > 1
+      },
       now: () => now
     })
     let id = 0
@@ -151,6 +173,7 @@ it('Feishu: a paused bot tells only askers, hourly per person per chat, and deli
 
     expect(notices).toEqual([
       `ou_owner: ${OWNER_LINE}`,
+      `ou_owner: ${OWNER_LINE}`,
       `ou_member: ${MEMBER_LINE}`,
       `ou_member: ${MEMBER_LINE}`
     ])
@@ -158,4 +181,84 @@ it('Feishu: a paused bot tells only askers, hourly per person per chat, and deli
   } finally {
     store.close()
   }
+})
+
+const unused = async (): Promise<never> => {
+  throw new Error('not used while paused')
+}
+
+it('iMessage: a paused bot drops every message even when its notice fails, and retries a held-back notice', async () => {
+  const replies: string[] = []
+  const acks: string[] = []
+  const outcomes: (() => Promise<'submitted' | 'deferred'>)[] = [
+    async () => {
+      throw new Error('IMESSAGE_CHECK_FAILED')
+    },
+    async () => 'submitted' as const
+  ]
+  let rows: { key: string; text: string }[] = []
+  let now = 1_700_000_000_000
+  const bridge = createIMessageBridge(
+    {
+      generation: 'g1',
+      botId: 'scout',
+      owner: 'self@example.test',
+      dedicated: true,
+      address: 'self@example.test',
+      accountId: 'acct-1',
+      deliveryUnknown: false,
+      pause: null
+    },
+    {
+      bot: () => ({ id: 'scout', name: 'Scout', agent: 'codex', members: [], paused: true }),
+      host: () => ({}),
+      journal: () => null,
+      now: () => now,
+      call: async (command) => {
+        if (command.kind === 'scan') {
+          const scanned = rows.map((r, i) => ({
+            id: i,
+            key: r.key,
+            sender: 'self@example.test',
+            fromMe: false,
+            created: now,
+            text: r.text
+          }))
+          rows = []
+          return { rows: scanned }
+        }
+        if (command.kind === 'reply') {
+          replies.push(command.reply.text)
+          return { outcome: await outcomes.shift()!() }
+        }
+        if (command.kind === 'ack') {
+          acks.push(...command.keys)
+        }
+        return {}
+      },
+      seam: {
+        signal: new AbortController().signal,
+        watch: () => () => {},
+        linkedChat: () => null,
+        start: unused,
+        send: unused,
+        answer: unused,
+        cancel: unused
+      }
+    }
+  )
+  // The notice check throws: the message is still acknowledged, so resume never replays it.
+  rows = [{ key: 'r1', text: 'run the report' }]
+  await bridge.poll()
+  expect(acks).toEqual(['r1'])
+  // Held back by the send limit: the next message gets the notice.
+  outcomes.unshift(async () => 'deferred' as const)
+  rows = [{ key: 'r2', text: 'hello?' }]
+  now += 3_600_000
+  await bridge.poll()
+  rows = [{ key: 'r3', text: 'still there?' }]
+  await bridge.poll()
+  expect(acks).toEqual(['r1', 'r2', 'r3'])
+  expect(replies).toEqual([OWNER_LINE, OWNER_LINE, OWNER_LINE])
+  bridge.stop()
 })
