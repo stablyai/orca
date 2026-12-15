@@ -46,9 +46,10 @@ export function createMobileSessionTabsDelivery(
     complete: (delivered: boolean) => void
   }[] = []
   let scheduled = false
-  const deliverNow = (args: DeliveryArgs, senderScope: () => SenderPass): void => {
+  const deliverNow = (args: DeliveryArgs, senderScope: () => SenderPass): boolean => {
     const [result, sequence, navigation, candidates, delivery] = args
     let frameWithSenders: RuntimeMobileSessionTabsResult | undefined
+    let delivered = false
     for (const subscription of host.listeners(result.worktree, navigation, candidates)) {
       if (!host.subscribed(subscription)) {
         continue
@@ -62,11 +63,13 @@ export function createMobileSessionTabsDelivery(
           ? host.project(frameWithSenders, subscription.clientNavigationId)
           : frameWithSenders
       host.deliver(subscription, supplied, sequence, delivery)
+      delivered = true
     }
     const senders = frameWithSenders?.agentSenderAssociations
     if (navigation === undefined && senders) {
       host.senders.acknowledgeFrame(result.worktree, senders)
     }
+    return delivered
   }
   const schedule = (): void => {
     if (scheduled) {
@@ -86,8 +89,10 @@ export function createMobileSessionTabsDelivery(
               ) {
                 continue
               }
-              deliverNow(item.args, () => (senderScope ??= host.senders.buildForFramePass()))
-              item.delivered = true
+              item.delivered = deliverNow(
+                item.args,
+                () => (senderScope ??= host.senders.buildForFramePass())
+              )
             }
           } finally {
             if (senderScope) {
@@ -109,7 +114,7 @@ export function createMobileSessionTabsDelivery(
     const [result, , navigation, candidates] = args
     const listeners = host.listeners(result.worktree, navigation, candidates)
     if (listeners.length === 0) {
-      return Promise.resolve(true)
+      return Promise.resolve(false)
     }
     args[3] = listeners
     const delivered = new Promise<boolean>((complete) => {

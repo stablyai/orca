@@ -42,7 +42,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'agent open': {
     id: AGENT_ID_FLAG_HELP,
-    focus: '--focus                Make the reopened chat the active tab and bring Orca to it'
+    focus:
+      '--focus                Make the reopened chat active and ask a live Orca window or paired view to show it'
   },
   'agent send': {
     id: AGENT_ID_FLAG_HELP,

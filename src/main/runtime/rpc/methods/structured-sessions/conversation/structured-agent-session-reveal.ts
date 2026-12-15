@@ -188,7 +188,16 @@ export async function revealAgentSessionTab(params: AgentSessionRevealRequest, c
     return { ok: true as const, sessionId, workspaceId, agent, readable }
   } catch (error) {
     if (!effects && !(error instanceof StructuredWorkspaceUnavailable)) {
-      throw error
+      if (!params.republish) {
+        throw error
+      }
+      return {
+        ok: false as const,
+        refusal: {
+          code: 'agent_session_operation_unknown',
+          message: "Couldn't record this chat's tab as open."
+        }
+      }
     }
     const removed = error instanceof StructuredWorkspaceUnavailable && error.reason === 'removed'
     return {

@@ -87,11 +87,12 @@ async function start(
   // No window owns this host's layout, so nothing here can say where the tab is drawn.
   vi.spyOn(state.runtime, 'currentLocalStructuredSessionPresentation').mockReturnValue(null)
   const focused: { worktreeId: string; sessionId: string }[] = []
-  vi.spyOn(state.runtime, 'focusLaunchedChatInHostWindow').mockImplementation(
-    (worktreeId, sessionId) => {
+  const focusHost = vi
+    .spyOn(state.runtime, 'focusLaunchedChatInHostWindow')
+    .mockImplementation((worktreeId, sessionId) => {
       focused.push({ worktreeId, sessionId })
-    }
-  )
+      return true
+    })
   vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(false)
   vi.spyOn(agentHookServer, 'terminalAgentIdsOfProviderSession').mockResolvedValue([])
   const dispatcher = new RpcDispatcher({
@@ -114,7 +115,7 @@ async function start(
       transport
     )
   const frames = framesFor(state.runtime)
-  return { ...state, rig: current, open, focused, frames }
+  return { ...state, rig: current, open, focusHost, focused, frames }
 }
 
 /** Every session-tabs frame this host sends one paired client. */
@@ -196,7 +197,17 @@ it('focuses the reopened tab only when asked', async () => {
   expect(focused).toEqual([{ worktreeId: expect.any(String), sessionId: CHAT }])
 })
 
-it('a paired caller focuses its own view and never this host window', async () => {
+it('reports no host focus when no window takes the focus request', async () => {
+  const { open, focusHost, rig: current } = await start()
+  focusHost.mockReturnValue(false)
+
+  const result = resultOf<AgentOpenResult>(await open(ADDRESS, true))
+
+  expect(result.focused).toBe(false)
+  expect(current.host.isSessionTabVisible(CHAT)).toBe(true)
+})
+
+it('a paired caller focuses its own live view and never this host window', async () => {
   const { open, focused, runtime, frames } = await start()
   const received = frames('device-1')
 
@@ -213,6 +224,29 @@ it('a paired caller focuses its own view and never this host window', async () =
   })
 })
 
+it('reports no paired focus when no live view takes the follow request', async () => {
+  const { open, focused, rig: current } = await start()
+
+  const result = resultOf<AgentOpenResult>(await open(ADDRESS, true, PAIRED_CLI))
+
+  expect(result.focused).toBe(false)
+  expect(focused).toEqual([])
+  expect(current.host.isSessionTabVisible(CHAT)).toBe(true)
+})
+
+it('keeps selection-only paired opens successful without a live subscriber', async () => {
+  const { open, runtime } = await start()
+  const opened = resultOf<AgentOpenResult>(await open(ADDRESS))
+
+  expect(
+    await runtime.selectCreatedMobileSessionTabForClient(
+      opened.workspaceId,
+      { sessionId: CHAT },
+      'device-1'
+    )
+  ).toBe(true)
+})
+
 it('a paired open without --focus never asks the caller to follow', async () => {
   const { open, runtime, frames } = await start()
   const received = frames('device-1')
@@ -226,9 +260,17 @@ it('a paired open without --focus never asks the caller to follow', async () => 
 })
 
 it('an open without --focus republishes a row main already holds, without selecting it', async () => {
-  const { open, runtime } = await start()
-  resultOf<AgentOpenResult>(await open(ADDRESS))
+  const { open, runtime, frames } = await start()
+  const received = frames('device-1')
+  const opened = resultOf<AgentOpenResult>(await open(ADDRESS))
   const before = { ...chatRow(runtime) }
+  const chatTabId = before.tabs.find((tab) => tab.sessionId === CHAT)?.id
+  if (!chatTabId) {
+    throw new Error('the chat has no tab id')
+  }
+  // A subscriber that still hides this row must be told to show it again.
+  runtime['clientSessionTabSelections'].forgetTabs(opened.workspaceId, [chatTabId])
+  received.length = 0
 
   resultOf<AgentOpenResult>(await open(ADDRESS))
 
@@ -236,6 +278,24 @@ it('an open without --focus republishes a row main already holds, without select
   // A client that still hid the row is told again; nothing about the selection moves.
   expect(after.snapshotVersion).toBeGreaterThan(before.snapshotVersion)
   expect(after.activeTabId).toBe(before.activeTabId)
+  await eventually(() => {
+    const republished = received.find((frame) =>
+      frame.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === CHAT)
+    )
+    expect(republished).toBeDefined()
+    expect(republished?.navigationIntent).toBeUndefined()
+  })
+})
+
+it('fails an explicit open when the restore index cannot record its tab', async () => {
+  const { open, rig: current } = await start()
+  vi.spyOn(current.host, 'setSessionTabVisibility').mockRejectedValueOnce(new Error('disk full'))
+
+  const error = errorOf(await open(ADDRESS))
+
+  expect(error.code).toBe('agent_open_refused')
+  expect(error.data).toEqual({ effectsApplied: false })
+  expect(current.host.isSessionTabVisible(CHAT)).toBe(false)
 })
 
 it('keeps an unknown outcome when publication committed before it failed', async () => {

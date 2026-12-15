@@ -78,7 +78,7 @@ export async function openAgentConversation(
   }
   const focused = focus
     ? movesHostWindow
-      ? (ctx.runtime.focusLaunchedChatInHostWindow(reply.workspaceId, reply.sessionId), true)
+      ? ctx.runtime.focusLaunchedChatInHostWindow(reply.workspaceId, reply.sessionId)
       : await selectTabForCaller(ctx, reply.workspaceId, reply.sessionId)
     : false
   return {
@@ -91,9 +91,9 @@ export async function openAgentConversation(
 }
 
 /** The calling paired device's own view: reopen the row it may still hide, then select it there.
- *  `--focus` is the caller's own request, so its frame carries a follow intent and its renderer
- *  moves; a host window is never asked to move. Bookkeeping, never a gate: the chat is open either
- *  way, so a view that cannot take it says so. */
+ *  `--focus` sends a follow intent to a live view of that device, moving it to the chat's workspace
+ *  and tab; a host window is never asked to move. Bookkeeping, never a gate: the chat is open either
+ *  way, so a view with no live subscriber returns false. */
 async function selectTabForCaller(
   ctx: RpcContext,
   workspaceId: string,

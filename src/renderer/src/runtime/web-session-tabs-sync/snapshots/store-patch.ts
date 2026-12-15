@@ -28,6 +28,7 @@ import {
   HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD,
   markHostMirrorPatchFullResync
 } from './scoped-patch-annotation'
+import { selectWebRuntimeSessionWorktree } from '../workspace-selection/web-runtime-session-workspace-selection'
 import { reportVisibleTabPickToHost } from '../navigation/web-session-visible-tab-pick-report'
 import {
   createHostSessionMirrorSettle,
@@ -224,6 +225,15 @@ export function applyWebSessionTabsStorePatch(
         publishedStructuredSessions([source])
       )
       reportVisibleTabPickToHost(environmentId, source)
+      if (source.navigationIntent === 'follow') {
+        const state = useAppStore.getState()
+        if (
+          state.activeWorktreeId !== source.worktree ||
+          state.activeWorkspaceExecutionHostId !== toRuntimeExecutionHostId(environmentId)
+        ) {
+          selectWebRuntimeSessionWorktree(source.worktree, environmentId)
+        }
+      }
     }
   }
   const settleHostMirror = createHostSessionMirrorSettle(hostMirrorVerdict)

@@ -57,7 +57,9 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     /** The caller asked for nothing itself (a host action on its behalf), so it must be told to follow. */
     callerFollows = false,
     /** Only listeners now showing this top-level tab follow; the caller always does. */
-    showingTabId?: string
+    showingTabId?: string,
+    /** Receives whether an explicit follow request actually reached a live recipient. */
+    followDelivery?: { delivered?: Promise<boolean> }
   ): RuntimeMobileSessionTabsResult {
     // The caller's own list (the host's without a caller): only its clients follow this activation.
     const list = this.sessionTabListOf(clientNavigationId, snapshot.worktree)
@@ -104,12 +106,15 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
         clientNavigationId,
         activeTabId
       )
-      this.emitMobileSessionTabsSnapshotToClient(
+      const delivery = this.emitMobileSessionTabsSnapshotToClient(
         callerSnapshot,
         clientNavigationId,
         callerFollows,
         deliver
       )
+      if (callerFollows && followDelivery) {
+        followDelivery.delivered = delivery
+      }
     }
     if (clientNavigationId) {
       return callerSnapshot ?? this.projectMobileSessionTabsForClient(snapshot, clientNavigationId)
@@ -130,8 +135,9 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     worktreeId: string,
     surface: { tabId: string; leafId: string } | { sessionId: string },
     clientNavigationId: string,
-    /** `follow`: the caller asked for this focus itself, so its frame carries a follow intent and its
-     *  renderer moves to the tab. Absent, only the stored selection changes, as a host action on its behalf. */
+    /** `follow`: the caller asked for this focus itself, so its frame carries a follow intent and a
+     *  live renderer moves to the chat's workspace and tab; returns false when no subscriber took it.
+     *  Absent, only the stored selection changes, as a host action on its behalf. */
     options: { follow?: boolean } = {}
   ): Promise<boolean> {
     const resolvedWorktreeId =
@@ -153,14 +159,20 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     if (!tab) {
       return false
     }
+    const followDelivery: { delivered?: Promise<boolean> } = {}
     this.applyMobileSessionTabNavigation(
       snapshot,
       tab.id,
       'caller',
       clientNavigationId,
-      options.follow === true
+      options.follow === true,
+      undefined,
+      followDelivery
     )
-    return true
+    if (options.follow !== true) {
+      return true
+    }
+    return (await followDelivery.delivered) === true
   }
 
   /** Of the host's list: a teammate's own list reopens its tabs where they open. */

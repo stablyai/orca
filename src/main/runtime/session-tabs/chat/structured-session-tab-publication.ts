@@ -50,7 +50,7 @@ export type StructuredSessionTabPublicationInput = {
 export async function admitStructuredSessionTabPublication(
   input: Pick<
     StructuredSessionTabPublicationInput,
-    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority'
+    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority' | 'republish'
   >,
   restore: () => Promise<void>
 ): Promise<{ tabId: string; current: string | null; eligible: () => boolean }> {
@@ -95,6 +95,9 @@ export async function admitStructuredSessionTabPublication(
       })
       .catch((error: unknown) => {
         input.workspaceAuthority?.check()
+        if (input.republish) {
+          throw error
+        }
         openingHost.deps.logger.warn('recording an opened chat tab failed', {
           scope: 'tab-visibility-open',
           sessionId: input.sessionId,

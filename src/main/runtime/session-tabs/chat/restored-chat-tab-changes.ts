@@ -169,9 +169,9 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
-  ): void {
+  ): boolean {
     const tabId = structuredAgentSessionHostTabId(sessionId)
-    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
+    return this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options) === true
   }
 
   currentLocalStructuredSessionPresentation(

@@ -268,8 +268,8 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     deliver = this.createMobileSessionTabsDelivery(
       this.sessionTabListOf(clientNavigationId, projected.worktree)
     )
-  ): void {
-    deliver(
+  ): Promise<boolean> {
+    return deliver(
       follow ? { ...projected, navigationIntent: 'follow' } : projected,
       ++this.mobileSessionTabsChangeSequence,
       clientNavigationId

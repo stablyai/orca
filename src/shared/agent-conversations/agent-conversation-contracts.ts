@@ -45,8 +45,9 @@ export type AgentOpenResult = {
   sessionId: string
   workspaceId: string
   agent: string
-  /** The tab was made the active one: this host's window was asked to show it, or the calling
-   *  paired device's own view selected it. False when no focus was asked for, or that view could not take it. */
+  /** The tab was made the active one: this host's window was asked to show it, or a live calling
+   *  paired device view followed it in its workspace. False when no focus was asked for, or no live
+   *  window/view took the focus request. */
   focused: boolean
 }
 

@@ -9,7 +9,7 @@ import type {
 
 const WORKTREE = 'repo::/wt'
 
-function setup() {
+function setup(listeners?: () => MobileSessionTabSubscription[]) {
   const snapshots = new MobileSessionSnapshotsByWorktree()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads only the worktree key.
   const initial = {
@@ -24,6 +24,7 @@ function setup() {
     clientKind: 'runtime',
     scope: 'agent-sessions'
   }
+  const selectListeners = listeners ?? (() => [subscription])
   const deliver = createMobileSessionTabsDelivery({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the queued path calls only these sender members.
     senders: {
@@ -31,7 +32,7 @@ function setup() {
       buildForFramePass: () => () => ({ associations: [], principals: [], attachments: [] }),
       acknowledgeFrame: () => {}
     } as unknown as Parameters<typeof createMobileSessionTabsDelivery>[0]['senders'],
-    listeners: () => [subscription],
+    listeners: selectListeners,
     subscribed: () => true,
     project: (frame) => frame,
     deliver: (_subscription, _frame, sequence) => delivered.push(sequence),
@@ -54,7 +55,14 @@ describe('mobile session tabs delivery', () => {
     snapshots.payOwedVersion(WORKTREE, () =>
       snapshots.set(WORKTREE, { ...initial, snapshotVersion: 2 })
     )
-    await sent
+    expect(await sent).toBe(true)
     expect(delivered).toEqual([7])
+  })
+
+  it('reports false when no listener receives the frame', async () => {
+    const { delivered, deliver, frame } = setup(() => [])
+
+    expect(await deliver(frame, 7)).toBe(false)
+    expect(delivered).toEqual([])
   })
 })
