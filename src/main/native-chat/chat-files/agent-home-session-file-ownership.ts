@@ -19,8 +19,8 @@ export const normalizeHomePath = (p: string, platform: NodeJS.Platform): string 
 export type SessionFileIdentity = { dev: number; ino: number }
 
 function sameSessionFileIdentity(left: SessionFileIdentity, right: SessionFileIdentity): boolean {
-  // ino is 0 on filesystems that do not expose it (Windows); fall back to dev only there.
-  return left.ino !== 0 && right.ino !== 0 ? left.dev === right.dev && left.ino === right.ino : true
+  // Without inode numbers (Windows) the identity cannot be confirmed; refuse rather than guess.
+  return left.ino !== 0 && right.ino !== 0 && left.dev === right.dev && left.ino === right.ino
 }
 
 async function readRegularFileBounded(
