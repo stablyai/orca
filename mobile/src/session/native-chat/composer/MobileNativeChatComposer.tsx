@@ -8,11 +8,12 @@ import {
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
-import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
+import { View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
 import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
+import type { MobileNativeChatComposerFieldHandle } from './field/mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatComposerModeRow'
 import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
 import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
@@ -26,7 +27,10 @@ import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-di
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
-import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
+import {
+  clearMobileNativeChatLiveDraft,
+  useMobileNativeChatComposerSubmit
+} from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
 import {
@@ -34,7 +38,6 @@ import {
   mobileNativeChatContextNearLimit
 } from './commands/MobileNativeChatContextUsage'
 import { mobileNativeChatComposerModes } from './commands/mobile-native-chat-composer-modes'
-import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-send'
 import { MobileNativeChatComposerMic } from './dictation/MobileNativeChatComposerMic'
 import {
   MobileNativeChatDictationLeading,
@@ -108,6 +111,7 @@ export function MobileNativeChatComposer({
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
+  const fieldHandleRef = useRef<MobileNativeChatComposerFieldHandle | null>(null)
   const groupRef = useRef<HostInstance>(null)
   // This composer's ✕, which its own held mic may be released over.
   const cancelRef = useRef<HostInstance>(null)
@@ -131,7 +135,7 @@ export function MobileNativeChatComposer({
     agent,
     sendSurfaceId,
     editing: editSession !== undefined,
-    clearDraft: () => onChangeText('')
+    clearDraft: () => clearMobileNativeChatLiveDraft(fieldHandleRef, onChangeText)
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
@@ -183,53 +187,33 @@ export function MobileNativeChatComposer({
     insertDictation,
     placeCaret: menu.placeCaret
   })
-  const delivery = useMobileNativeChatComposerSend({
-    sendSurfaceId,
-    getSendCompletionGeneration,
-    getComposerEditGeneration
-  })
-  const sending = delivery.sending
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
-  // An attachment alone is a valid send (desktop parity), so it rides even with no text.
-  const canSend =
-    (value.trim().length > 0 || attachmentCount > 0) &&
-    !disabled &&
-    !sendDisabled &&
-    !sending &&
-    !isAttaching &&
-    !filesUploading &&
-    !micLive &&
-    !sessionOptionDispatching
-
-  const handleSend = async (
-    intent?: MobileNativeChatSendIntent,
-    keepFocus = false
-  ): Promise<void> => {
-    if (
-      !canSend ||
-      delivery.inFlight() ||
-      // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
-      goal.consumeBareGoal(value, () => onChangeText(''))
-    ) {
-      return
-    }
-    // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
-    // to hand the user back exactly what they typed (#14819).
-    await delivery.send(
-      () => goal.send(onSend, value, intent),
-      () => {
-        menu.resetCursor()
-        // Why: the turn is now the agent's — the keyboard would cover the reply.
-        // A rejected send keeps it up so the handed-back draft stays editable.
-        if (!editSession && !keepFocus) {
-          Keyboard.dismiss()
-        }
-      }
-    )
-  }
+  const { sending, canSend, hasLiveText, handleSend } = useMobileNativeChatComposerSubmit({
+    fieldHandleRef,
+    value,
+    displayText: menu.display.text,
+    attachmentCount,
+    sendBlocked:
+      disabled ||
+      sendDisabled ||
+      isAttaching ||
+      filesUploading ||
+      micLive ||
+      sessionOptionDispatching,
+    editSession: editSession !== undefined,
+    sendSurfaceId,
+    getSendCompletionGeneration,
+    getComposerEditGeneration,
+    onChangeText,
+    reconcileFieldText: menu.reconcileFieldText,
+    resetCursor: menu.resetCursor,
+    consumeOrcaCommand: orca.consume,
+    consumeBareGoal: goal.consumeBareGoal,
+    sendGoal: goal.send,
+    onSend
+  })
 
   const modes = mobileNativeChatComposerModes({
     options: sessionOptions?.controller,
@@ -304,6 +288,7 @@ export function MobileNativeChatComposer({
             <Animated.View style={[collapse.field, collapse.fade]}>
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
+                fieldHandleRef={fieldHandleRef}
                 collapsed={collapsed}
                 fieldPlaceholder={fieldPlaceholder}
                 promptSuggestion={composerPromptSuggestion}
@@ -315,7 +300,7 @@ export function MobileNativeChatComposer({
                   if (menu.submit()) {
                     return
                   }
-                  if (editSession || value.trim() !== '' || attachmentCount > 0) {
+                  if (editSession || hasLiveText() || attachmentCount > 0) {
                     void handleSend(editSession ? undefined : { alternate: true }, true)
                   } else {
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.

@@ -1,5 +1,12 @@
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import {
   StyleSheet,
   TextInput,
@@ -44,12 +51,33 @@ function scrollTopOf(event: unknown): number {
     : 0
 }
 
+function imeComposedSegment(base: string, settled: string): string {
+  const limit = Math.min(base.length, settled.length)
+  let prefix = 0
+  while (prefix < limit && base[prefix] === settled[prefix]) {
+    prefix += 1
+  }
+  let suffix = 0
+  while (
+    suffix < limit - prefix &&
+    base[base.length - 1 - suffix] === settled[settled.length - 1 - suffix]
+  ) {
+    suffix += 1
+  }
+  return settled.slice(prefix, settled.length - suffix)
+}
+
 export function MobileNativeChatComposerField({
   value,
   skillToken,
+  fieldHandleRef,
   dictationPreview,
   placeholder,
   ref,
+  selection,
+  onChange,
+  onChangeText,
+  defaultValue: _defaultValue,
   onKeyboardSubmit,
   onAcceptSuggestion,
   onKeyPress,
@@ -63,6 +91,8 @@ export function MobileNativeChatComposerField({
   const allocation = useMobileNativeChatComposerAllocation()
   const [scrollTop, setScrollTop] = useState(0)
   const [fieldHeight, setFieldHeight] = useState(0)
+  const [initialValue] = useState(value)
+  const [, setSyncTick] = useState(0)
   const ownRef = useRef<TextInputInstance>(null)
   const input = ref ?? ownRef
   useTextInputSelectionReveal(input)
@@ -79,35 +109,138 @@ export function MobileNativeChatComposerField({
   }, [input])
   // The text of the open composition, which the key handler cannot read from the field.
   const composingText = useRef('')
-  const finishComposition = useEffectEvent((field: HTMLTextAreaElement) => {
+  const isComposing = useRef(false)
+  const compositionBase = useRef('')
+  const droppedDraftClear = useRef(false)
+  const sentShown = useRef<string | null>(null)
+  const lastSyncedValue = useRef(value)
+  const lastReportedValue = useRef(value)
+  useImperativeHandle(
+    fieldHandleRef,
+    () => ({
+      readLiveValue: () => {
+        const field: unknown = input.current
+        return field instanceof HTMLTextAreaElement && !field.readOnly ? field.value : null
+      },
+      markSent: (shown: string) => {
+        sentShown.current = shown
+        lastReportedValue.current = shown
+        // Ensure post-send sync runs even if the draft was empty before and clears back to empty before render.
+        setSyncTick((tick) => tick + 1)
+      }
+    }),
+    [input]
+  )
+  const settleComposition = useEffectEvent((field: HTMLTextAreaElement) => {
     composingText.current = ''
+    isComposing.current = false
     const currentField: unknown = input.current
-    if (currentField === field && !field.readOnly && field.value !== value) {
-      // Reconcile a DOM-only IME commit through the same change handler as typing.
+    if (currentField !== field || field.readOnly) {
+      droppedDraftClear.current = false
+      sentShown.current = null
+      return
+    }
+    if (droppedDraftClear.current) {
+      droppedDraftClear.current = false
+      sentShown.current = null
+      const kept = imeComposedSegment(compositionBase.current, field.value)
+      if (field.value !== kept) {
+        field.value = kept
+      }
+      lastSyncedValue.current = value
+      lastReportedValue.current = kept
+      if (kept !== value) {
+        onChangeText?.(kept)
+      }
+      return
+    }
+    sentShown.current = null
+    if (field.value !== value && field.value !== lastReportedValue.current) {
+      // Reconcile a DOM-only IME commit or blur through the same change handler as typing.
       field.dispatchEvent(new Event('input', { bubbles: true }))
     }
+  })
+  const startComposition = useEffectEvent((field: HTMLTextAreaElement) => {
+    if (isComposing.current) {
+      settleComposition(field)
+    }
+    composingText.current = ''
+    compositionBase.current = field.value
+    isComposing.current = true
   })
   useEffect(() => {
     const field: unknown = input.current
     if (!(field instanceof HTMLTextAreaElement)) {
       return
     }
+    const start = () => startComposition(field)
     const update = (event: CompositionEvent) => {
       composingText.current = event.data
+      isComposing.current = true
     }
-    const reset = () => {
-      composingText.current = ''
-    }
-    const finish = () => finishComposition(field)
-    field.addEventListener('compositionstart', reset)
+    const finish = () => settleComposition(field)
+    field.addEventListener('compositionstart', start)
     field.addEventListener('compositionupdate', update)
     field.addEventListener('compositionend', finish)
+    field.addEventListener('blur', finish)
     return () => {
-      field.removeEventListener('compositionstart', reset)
+      field.removeEventListener('compositionstart', start)
       field.removeEventListener('compositionupdate', update)
       field.removeEventListener('compositionend', finish)
+      field.removeEventListener('blur', finish)
     }
   }, [input])
+  useLayoutEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLTextAreaElement)) {
+      return
+    }
+    const valueChanged = value !== lastSyncedValue.current
+    const rejectedEdit = value !== lastReportedValue.current
+    if (isComposing.current) {
+      // Browser owns the DOM during IME composition; only a clear matching the sent text clears immediately.
+      if (value === '' && field.value !== '') {
+        if (sentShown.current !== null && field.value === sentShown.current) {
+          sentShown.current = null
+          isComposing.current = false
+          composingText.current = ''
+          droppedDraftClear.current = false
+          field.value = ''
+          lastSyncedValue.current = ''
+          lastReportedValue.current = ''
+        } else {
+          if (sentShown.current !== null) {
+            compositionBase.current = sentShown.current
+            sentShown.current = null
+          }
+          droppedDraftClear.current = true
+        }
+      }
+      return
+    }
+    droppedDraftClear.current = false
+    if (value !== '') {
+      sentShown.current = null
+    }
+    if (field.value !== value && (valueChanged || rejectedEdit || sentShown.current !== null)) {
+      field.value = value
+    }
+    if (value === '') {
+      sentShown.current = null
+    }
+    lastSyncedValue.current = value
+    lastReportedValue.current = value
+    if (selection != null) {
+      const length = field.value.length
+      const start = Math.min(selection.start, length)
+      const end = Math.min(selection.end ?? selection.start, length)
+      if (field.selectionStart !== start || field.selectionEnd !== end) {
+        try {
+          field.setSelectionRange(start, end)
+        } catch {}
+      }
+    }
+  })
   const hasSuggestion = onAcceptSuggestion !== undefined
   // Scroll containers reset inherited touch-action in Blink/WebKit; set it on the textarea so rightward swipes don't pointercancel.
   useLayoutEffect(() => {
@@ -159,22 +292,37 @@ export function MobileNativeChatComposerField({
       ) : null}
       <TextInput
         ref={input}
-        value={value}
+        defaultValue={initialValue}
         style={[composerInputStyles.messageText, sizing, copied ? clearText(colors).field : null]}
         onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
         placeholder={dictationPreview ? undefined : placeholder}
         {...props}
+        onChange={
+          onChange
+            ? (event) => {
+                lastReportedValue.current = event.nativeEvent.text
+                onChange(event)
+              }
+            : undefined
+        }
+        onChangeText={(next) => {
+          lastReportedValue.current = next
+          onChangeText?.(next)
+        }}
         onKeyPress={(event) => {
           onKeyPress?.(event)
           const key = event.nativeEvent
           if (event.defaultPrevented || !(key instanceof KeyboardEvent)) {
             return
           }
+          const currentField: unknown = input.current
+          const liveEmpty =
+            currentField instanceof HTMLTextAreaElement ? currentField.value === '' : true
           const action = mobileNativeChatComposerFieldKeyAction(key, {
             composingText: composingText.current,
             primaryModifier: primaryModifierKey(),
             canSubmit: onKeyboardSubmit !== undefined,
-            canAcceptSuggestion: onAcceptSuggestion !== undefined && value === ''
+            canAcceptSuggestion: onAcceptSuggestion !== undefined && value === '' && liveEmpty
           })
           if (action === 'pass') {
             return

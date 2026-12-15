@@ -2,12 +2,20 @@ import type { RefObject } from 'react'
 import type { TextInputProps, TextInputInstance } from 'react-native'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
+export type MobileNativeChatComposerFieldHandle = {
+  /** Live field text when the platform can diverge from `value` (web IME); null when `value` is authoritative. */
+  readLiveValue: () => string | null
+  /** Marks the shown text consumed by a send or clear so clearing `value` resets any matching open composition. */
+  markSent: (shown: string) => void
+}
+
 export type MobileNativeChatComposerFieldProps = Omit<
   TextInputProps,
   'value' | 'children' | 'onScroll' | 'style'
 > & {
   value: string
   skillToken: string | null
+  fieldHandleRef?: RefObject<MobileNativeChatComposerFieldHandle | null>
   onKeyboardSubmit?: () => void
   /** Accepts an active ghost prompt suggestion from a hardware keyboard (Tab / ArrowRight). */
   onAcceptSuggestion?: () => void

@@ -99,23 +99,23 @@ export function useMobileNativeChatComposerMenu(input: {
     }
     onChangeText(next)
   }
-  const onFieldChange = (typed: string): void => {
+  const applyFieldText = (typed: string, allowMarkdownReturn: boolean): string => {
     // Phones have no paste event, so every field edit is read for what it put in.
     const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
     // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
-    const markdown = markdownReturnEdit(value, edit.draft, cursor)
-    if (markdown) {
-      setDraft(markdown.text)
-      placeCaret(markdown.caret)
-      return
-    }
-    const draft = skillToken ? draftAfterSkillEdit(value, edit.draft, skillToken) : edit.draft
+    const markdown = allowMarkdownReturn ? markdownReturnEdit(value, edit.draft, cursor) : null
+    const draft = markdown
+      ? markdown.text
+      : skillToken
+        ? draftAfterSkillEdit(value, edit.draft, skillToken)
+        : edit.draft
+    const caret = markdown ? markdown.caret : draft !== edit.draft ? 0 : edit.caret
     setDraft(draft)
-    const caret = draft !== edit.draft ? 0 : edit.caret
     if (caret !== null) {
       placeCaret(caret)
     }
+    return draft
   }
 
   const botMenu = useMobileNativeChatMentionBotMenu(input.mentionBots)
@@ -287,14 +287,17 @@ export function useMobileNativeChatComposerMenu(input: {
   const acceptSuggestion = (suggestion: string): void => {
     const clean = input.stripFieldEdit?.('', suggestion) ?? suggestion
     if (clean !== '') {
-      onFieldChange(clean)
+      applyFieldText(clean, true)
       placeCaret(clean.length)
     }
     input.focusField()
   }
 
   return {
-    onFieldChange,
+    onFieldChange: (typed: string): void => {
+      applyFieldText(typed, true)
+    },
+    reconcileFieldText: (shown: string): string => applyFieldText(shown, false),
     /** This chat's own commands, which the + sheet reads for /compact and /goal. */
     commands: catalog.commands,
     skillToken,
