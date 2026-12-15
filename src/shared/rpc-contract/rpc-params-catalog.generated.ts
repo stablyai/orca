@@ -644,6 +644,7 @@ import {
   GoogleSetupStart,
   GoogleSetupWrite
 } from './google-setup-params'
+import { SheetsClearParams } from './google-sheets-edit-params'
 import {
   CalendarCreateParams,
   CalendarDeleteParams,
@@ -2074,6 +2075,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.gmail.search': GmailSearchParams,
   'google.gmail.send': GmailSendParams,
   'google.sheets.append': SheetsAppendParams,
+  'google.sheets.clear': SheetsClearParams,
   'google.sheets.create': SheetsCreateParams,
   'google.sheets.read': SheetsReadParams,
   'google.sheets.upsert': SheetsUpsertParams,

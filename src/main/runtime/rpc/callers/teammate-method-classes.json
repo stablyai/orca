@@ -972,6 +972,7 @@
     "google.gmail.search",
     "google.gmail.send",
     "google.sheets.append",
+    "google.sheets.clear",
     "google.sheets.create",
     "google.sheets.read",
     "google.sheets.upsert",

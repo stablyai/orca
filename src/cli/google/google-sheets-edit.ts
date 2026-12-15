@@ -1,0 +1,43 @@
+import type { SheetsEditView } from '../../shared/google/google-sheets-edit-types'
+import { untrustedContent } from '../../shared/quoted-text-fence'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { printResult } from '../output/command-result-output'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { callGoogle, googleCallParams } from './google-call'
+
+function target(flags: HandlerContext['flags']) {
+  const tab = getPresentStringFlag(flags, 'tab')
+  if (tab?.trim() === '') {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --tab')
+  }
+  return {
+    ...googleCallParams(flags),
+    ref: getRequiredStringFlag(flags, 'ref'),
+    ...(tab === undefined ? {} : { tab })
+  }
+}
+
+function formatEdit(view: SheetsEditView): string {
+  return [
+    `${view.done}: ${view.id} · ${view.link}`,
+    untrustedContent(
+      'names as Google has them',
+      [
+        `Title: ${view.title}`,
+        `Tab: ${view.tab}`,
+        ...(view.range ? [`Range: ${view.range}`] : [])
+      ].join('\n')
+    )
+  ].join('\n')
+}
+
+export const GOOGLE_SHEETS_EDIT_HANDLERS: Record<string, CommandHandler> = {
+  'sheets clear': async ({ flags, client, json }) => {
+    const result = await callGoogle<SheetsEditView>(client, 'google.sheets.clear', {
+      ...target(flags),
+      range: getRequiredStringFlag(flags, 'range')
+    })
+    printResult(result, json, formatEdit)
+  }
+}

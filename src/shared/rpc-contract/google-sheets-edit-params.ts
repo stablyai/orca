@@ -1,0 +1,24 @@
+import * as z from 'zod'
+import { boundedSheetRange } from '../google/sheets-bounded-range'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { GoogleCallParams as Call, GoogleRef as Ref } from './google-call-params'
+
+const Tab = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(200)
+    .refine((value) => value.trim().length > 0, 'Give a nonblank tab name.')
+)
+const Range = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .max(100)
+    .refine((value) => boundedSheetRange(value) !== null, {
+      message: 'Give a bounded range such as A1:F50, and the tab with --tab.'
+    })
+)
+const Target = { ...Call, ref: Ref, tab: Tab.optional() }
+
+export const SheetsClearParams = lazyZodSchema(() => z.object({ ...Target, range: Range }))
