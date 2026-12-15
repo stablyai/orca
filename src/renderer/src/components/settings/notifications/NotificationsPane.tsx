@@ -266,7 +266,7 @@ export function NotificationsPane({
           }
         />
 
-        <PerfNoticeToggles settings={settings} updateSettings={updateSettings} />
+        <PerfNoticeToggles settings={settings} />
 
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button
@@ -274,7 +274,7 @@ export function NotificationsPane({
             size="sm"
             disabled={!notificationSettings.enabled}
             onClick={() => void handleSendTestNotification()}
-            className="gap-2"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
           >
             <BellRing className="size-3.5" />
             {t('auto.components.settings.NotificationsPane.f5b0498e1f', 'Send test notification')}

@@ -2,7 +2,6 @@ import { asyncQuestionSourceScope } from '../../../../src/shared/native-chat/inp
 import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileNativeChatTab } from './conversation/mobile-native-chat-eligibility'
 import type { StructuredAgentSessionHostSupport } from './agent-session/mobile-structured-agent-session-host-support'
 import { useMobileNativeChatDrafts } from './composer/drafts/use-mobile-native-chat-drafts'
 import { useMobileNativeChatWorkspaceCatalog } from './composer/attachments/use-mobile-native-chat-workspace-catalog'
@@ -19,41 +18,30 @@ import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-ch
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
-export function useMobileNativeChatController(args: {
+type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  botChat?: boolean
   itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
   client: RpcClient | null
   /** The route's paired host; differs from `client` only when a server executes the workspace. */
   pairedHostClient: RpcClient | null
-  hostId: string
-  worktreeId: string
-  activeSessionTab: MobileNativeChatTab | null
-  activeSessionTabId: string | null
-  activeHandleRef: MutableRefObject<string | null>
   deviceTokenRef: MutableRefObject<string | null>
-  nativeChatTranscriptIsLocalReadable: boolean
   nativeChatInputLeaseReady: boolean
   /** Live socket state; the lease collapses on disconnect but one render later. */
   connState: ConnectionState
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  hostCapabilities?: readonly string[] | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   // Any accepted chat write clears the held failure banner, including answers and permission replies.
   onQueuedEditNotice?: (message: string) => void
   onSendResolved: () => void
-}): MobileNativeChatController {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    activeSessionTab,
-    activeSessionTabId,
-    activeHandleRef,
-    deviceTokenRef,
-    nativeChatInputLeaseReady,
-    connState,
-    agentSessionHostSupport = null,
-    onSendError,
-    onSendResolved
-  } = args
+}
+
+export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
+  const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
+  const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
+  const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
   const {
     activeChatAgent,
     activeChatAgentConfirmed,
@@ -225,8 +213,14 @@ export function useMobileNativeChatController(args: {
       activeChatStructured,
       activeSessionTabId,
       agent: activeChatResolution?.agent ?? null,
+      appliedSessionOptions:
+        activeSessionTab?.launchAgent === activeChatResolution?.agent
+          ? activeSessionTab?.appliedSessionOptions
+          : undefined,
       dispatchCommand: handleNativeChatDispatchCommand,
       hostId,
+      connected: connState === 'connected',
+      hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
       reportedStatus: activeSessionTab?.agentStatus,
@@ -239,6 +233,7 @@ export function useMobileNativeChatController(args: {
         pendingId: structuredNativeChat.pendingOptionId,
         appliesOnAttach: structuredNativeChat.appliesOnAttach,
         heldPick: structuredNativeChat.heldPick,
+        harnessSwitch: structuredNativeChat.harnessSwitch,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption
       },

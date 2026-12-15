@@ -25,17 +25,10 @@ beforeEach(() => {
   })
 })
 
-const granted = { agentHookConsent: { claude: 'granted' } }
-
 it.each([
-  ['hooks on', granted, 'no-session'],
-  ['the global switch off', { ...granted, agentStatusHooksEnabled: false }, 'hooks-off'],
-  ['Claude turned off', { ...granted, disabledTuiAgents: ['claude'] }, 'hooks-off'],
-  [
-    'Claude consent does not affect legacy hooks',
-    { agentHookConsent: { claude: 'declined' } },
-    'no-session'
-  ]
+  ['hooks on', {}, 'no-session'],
+  ['the global switch off', { agentStatusHooksEnabled: false }, 'hooks-off'],
+  ['Claude turned off', { disabledTuiAgents: ['claude'] }, 'hooks-off']
 ])(
   'names why a running Claude pane without a session cannot move with %s',
   async (_, settings, reason) => {

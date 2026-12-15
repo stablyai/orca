@@ -1,7 +1,8 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
-import { applyOpenCodeGoApiKeyErrorFallback } from './service-full-cycle-fetchers'
+import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
+import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from './service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 
@@ -60,7 +61,9 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     this.cursorAuthConfigured = authReadResult.status === 'ok'
     const cursor = await fetchCursorRateLimits({
       signal: cursorSignal,
-      authReadResult
+      authReadResult,
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      retryLinuxKeyringError: options?.force === true
     }).catch((err): ProviderRateLimits => ({
       provider: 'cursor',
       session: null,
@@ -82,6 +85,13 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
       ...this.state,
       cursor: cursorAccountChanged ? cursor : this.applyStalePolicy(cursor, previousState.cursor)
     })
+  }
+
+  protected async runFetchCopilotOnlyCycle(
+    signal: AbortSignal,
+    options?: { force?: boolean }
+  ): Promise<void> {
+    await runCopilotOnlyUsageCycle(this.copilotUsageHost(), signal, options)
   }
 
   protected async runFetchOpenCodeGoOnlyCycle(
@@ -150,7 +160,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     ) {
       return
     }
-    applyOpenCodeGoApiKeyErrorFallback(settled, false, openCodeGoConfig.apiKeyError)
+    applyOpenCodeGoApiKeyErrorFallback(settled, false, openCodeGoConfig)
     const opencodeGo: ProviderRateLimits =
       settled.status === 'fulfilled'
         ? settled.value

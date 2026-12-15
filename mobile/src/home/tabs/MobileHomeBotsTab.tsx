@@ -1,11 +1,7 @@
 import { Bot, Plus, Users } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Animated as ScrollAnimated,
-  View,
-  type HostInstance
-} from 'react-native'
+import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
@@ -24,6 +20,10 @@ import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bot
 import { homeListStylesSheet } from '../home-list-styles'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import {
+  MobileSharedAgentRequestRows,
+  useSharedAgentRequests
+} from '../bots/MobileSharedAgentRequestRows'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import {
   DEFAULT_HOME_BOTS_FILTER,
@@ -32,11 +32,7 @@ import {
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
@@ -49,7 +45,7 @@ export function MobileHomeBotsTab(props: {
   onBarHeightChange: (height: number) => void
   /** Absent when no connected computer takes a new bot. */
   onNewBot?: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -79,8 +75,8 @@ export function MobileHomeBotsTab(props: {
   )
   const newGroup = useHomeNewGroup({
     hosts: data.sortedHosts,
+    bots: data.bots,
     hostStates: data.hostStates,
-    botsByHost: data.botsByHost,
     clientOf,
     router: data.router,
     active: props.active
@@ -141,8 +137,10 @@ export function MobileHomeBotsTab(props: {
       {newGroup.sheets}
     </>
   )
-  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
-  const notice = useMemo(() => homeBotsNotice(data.bots, t), [data.bots, t])
+  const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
+  const requests = useSharedAgentRequests(hostIds)
+  const listed = requests.length > 0
+  const notice = useMemo(() => homeBotsNotice(data.bots, t, listed), [data.bots, t, listed])
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
   const shown = useMemo(
@@ -160,18 +158,12 @@ export function MobileHomeBotsTab(props: {
     }
   }, [searchable, onBarHeight])
   if (!data.hostCatalogLoaded) {
-    return (
-      <>
-        {header}
-        {pageTitle}
-      </>
-    )
+    return header
   }
   if (data.hostCatalog.length === 0) {
     return (
       <>
         {header}
-        {pageTitle}
         <MobileHomeTabEmpty
           icon={Bot}
           title={t('home.bots.noBotsTitle', 'No bots yet')}
@@ -193,23 +185,16 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <>
-          {pageTitle}
-          <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
-        </>
+        <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
-        <>
-          {pageTitle}
-          <HostUpdateNotice
-            variant="screen"
-            feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
-            {...homeBotsUpdateTarget(notice.entries[0])}
-            bottomInset={props.bottomInset}
-          />
-        </>
+        <HostUpdateNotice
+          variant="screen"
+          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
+          {...homeBotsUpdateTarget(notice.entries[0])}
+          bottomInset={props.bottomInset}
+        />
       ) : notice.kind === 'update' ? (
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
-          {pageTitle}
           <View style={styles.content}>
             <HomeBotsUpdateRows entries={notice.entries} />
           </View>
@@ -221,8 +206,8 @@ export function MobileHomeBotsTab(props: {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          {pageTitle}
           <View style={styles.content}>
+            <MobileSharedAgentRequestRows requests={requests} />
             {shown.length === 0 && narrowed ? (
               <MobileNoMatchState
                 onClear={() => {
@@ -307,15 +292,18 @@ type HomeBotsNotice =
  *  is too old or switched off, else a quiet line per computer it can't list. */
 export function homeBotsNotice(
   bots: Pick<HomeBots, 'rows' | 'unavailable' | 'listable' | 'awaiting'>,
-  t: Translate
+  t: Translate,
+  /** Shares offered to this account list above the rows, so the list isn't empty. */
+  requests = false
 ): HomeBotsNotice {
-  if (bots.rows.length === 0 && bots.awaiting) {
+  const empty = bots.rows.length === 0 && !requests
+  if (empty && bots.awaiting) {
     return { kind: 'waiting' }
   }
   const reasons = bots.unavailable
   const only = reasons[0]?.reason
   if (
-    bots.rows.length === 0 &&
+    empty &&
     !bots.listable &&
     (only === 'update' || only === 'off') &&
     reasons.every((entry) => entry.reason === only)
@@ -323,18 +311,13 @@ export function homeBotsNotice(
     return emptyNotice(only, reasons, t)
   }
   const lines = [
-    ...(bots.rows.length === 0
-      ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
-      : []),
+    ...(empty ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }] : []),
     ...reasons
       .filter((entry): entry is QuietReason => entry.reason !== 'update')
       .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
   ]
-  return {
-    kind: 'lines',
-    lines,
-    updates: distinct(reasons.filter((entry) => entry.reason === 'update'))
-  }
+  const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
+  return { kind: 'lines', lines, updates }
 }
 
 // Two computers that share a name are still two; one computer listed twice is one.

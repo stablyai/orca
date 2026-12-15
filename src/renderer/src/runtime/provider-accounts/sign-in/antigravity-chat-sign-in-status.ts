@@ -10,8 +10,9 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { forgetHostModelCatalogSnapshots } from '../../native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
-  advanceSettledAntigravityAuth,
-  type SettledAntigravityAuth
+  applySettledAntigravityAuth,
+  initialAntigravityAuthVersions,
+  type AntigravityAuthVersions
 } from './antigravity-chat-auth-version'
 import {
   createRevisionedHostStateStore,
@@ -58,9 +59,8 @@ type Local = {
   /** The flow this client started while shown, whose link it opens once. */
   opens: string | null
   starts: number
-  /** Increments when settled auth changes (sign-in, account switch, auth method switch). */
-  authVersion: number
-  lastSettled: SettledAntigravityAuth | null
+  /** Settled sign-in and catalog-refresh counters per host. */
+  versions: AntigravityAuthVersions
   notes: Notes
 }
 
@@ -130,8 +130,7 @@ function localFor(owner: RuntimeClientTarget): Local {
       observers: 0,
       opens: null,
       starts: 0,
-      authVersion: 0,
-      lastSettled: null,
+      versions: initialAntigravityAuthVersions(),
       notes: NO_NOTES
     }
     locals.set(hostKey(owner), local)
@@ -140,10 +139,7 @@ function localFor(owner: RuntimeClientTarget): Local {
 }
 
 function trackSettledAuthChange(local: Local): void {
-  const { next, changed } = advanceSettledAntigravityAuth(local.lastSettled, observed(local.owner))
-  local.lastSettled = next
-  if (changed) {
-    local.authVersion += 1
+  if (applySettledAntigravityAuth(local.versions, observed(local.owner))) {
     forgetHostModelCatalogSnapshots(local.owner, ['antigravity'])
   }
 }
@@ -187,7 +183,7 @@ onRuntimeEnvironmentsRetired((ids) => {
     if (local) {
       local.starts += 1
       local.opens = null
-      local.lastSettled = null
+      local.versions.lastSettled = null
       note(local, NO_NOTES)
     }
   }
@@ -337,7 +333,10 @@ export function readAntigravityChatSignInSnapshot(
   return signIns.read(owner)
 }
 
-/** Monotonic counter per host that bumps on settled sign-in, account switch, or auth-method change. */
-export function readAntigravityChatAuthVersion(owner: RuntimeClientTarget): number {
-  return locals.get(hostKey(owner))?.authVersion ?? 0
-}
+/** Monotonic counter per host that bumps on settled sign-in or credential updates. */
+export const readAntigravityChatAuthVersion = (owner: RuntimeClientTarget): number =>
+  locals.get(hostKey(owner))?.versions.authVersion ?? 0
+
+/** Monotonic counter per host that bumps whenever Antigravity catalogs should re-probe. */
+export const readAntigravityChatCatalogVersion = (owner: RuntimeClientTarget): number =>
+  locals.get(hostKey(owner))?.versions.catalogVersion ?? 0

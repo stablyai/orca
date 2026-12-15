@@ -1,9 +1,12 @@
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import {
+  buildPosixFormHookPostCommand,
+  buildPosixHookMetadataCacheLines
+} from '../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
-  POSIX_HOOK_JSON_STDIN,
+  POSIX_HOOK_BOUNDED_STDIN,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -38,8 +41,13 @@ export function getManagedScript(
       '  if not errorlevel 0 exit /b 0',
       ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
+      'set "BUN_BE_BUN=1"',
+      'set "BUN_OPTIONS="',
       `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
+      // Run from Orca's own hooks directory so BUN_BE_BUN cannot autoload untrusted repo bunfig.toml/.env; fail closed if pushd fails.
+      'pushd "%~dp0" >nul 2>nul || exit /b 0',
       '"%ORCA_AGENT_HOOK_NODE%" "%~dp0antigravity-hook-post.cjs" >nul 2>nul',
+      'popd >nul 2>nul',
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -58,8 +66,11 @@ export function getManagedScript(
     '    ;;',
     'esac',
     // Events without stdin still need a status post.
-    ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_JSON_STDIN),
-    ...buildHookProcessCapture(),
+    ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_BOUNDED_STDIN),
+    'orca_hook_tool_event=',
+    'case "${ORCA_ANTIGRAVITY_EVENT:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) orca_hook_tool_event=1 ;; esac',
+    ...buildPosixHookMetadataCacheLines(),
+    ...buildHookProcessCapture({ reuseOnToolEvents: true, createCacheFile: true }),
     ...buildPosixHookSpoolLines('antigravity', 'ORCA_ANTIGRAVITY_EVENT'),
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',

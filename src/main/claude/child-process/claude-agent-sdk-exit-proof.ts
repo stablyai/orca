@@ -8,10 +8,16 @@ import {
   type DescendantSnapshot
 } from '../../pty/process-retirement/pty-descendant-termination'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
+import {
+  createWindowsProcessTreeJudge,
+  type WindowsProcessIdentity,
+  type WindowsProcessTreeJobControls
+} from '../../windows/windows-process-tree-identity'
 import { mergeClaudeDescendantSnapshots } from './claude-child-tree-snapshot'
 import { terminateClaudeRoot } from './claude-child-root-termination'
 import { killProviderWriter } from '../../provider-process/provider-process-teardown'
 import {
+  FORCED_EXIT_MS,
   proveClaudeChildExitWithReaper,
   type ClaudeChildExitProofInput
 } from './claude-child-exit-proof-ladder'
@@ -46,6 +52,16 @@ export type ClaudeChildTreeReaperDeps = {
   terminateDescendants?: (snapshot: DescendantSnapshot) => Promise<DescendantTreeVerdict>
   /** `taskkill /T /F` on the held root; true only when taskkill reports the tree terminated. */
   terminateWindowsTree?: (rootPid: number) => Promise<boolean>
+  /** The root's exit. Given, the Windows tree is snapshotted before the first forced taskkill, so
+   *  its exit stays provable after a failed taskkill or the root's exit. */
+  windowsRootExit?: Promise<void>
+  /** Controls for the relay's Windows kill-on-close job during forced tree verification. */
+  windowsJob?: WindowsProcessTreeJobControls
+  /** Root identity captured at spawn while its handle was held, for a late post-exit snapshot. */
+  windowsRootIdentity?: WindowsProcessIdentity | null
+  /** Upper bound recorded while the root handle still held its PID, before CloseHandle. */
+  windowsRootHandleReleasedAtMs?: () => number | null
+  log?: (event: string, details?: Record<string, unknown>) => void
 }
 
 export type ClaudeChildTreeReaper = {
@@ -55,11 +71,13 @@ export type ClaudeChildTreeReaper = {
   refresh?: () => Promise<void>
   /** Concurrent calls share one reap; later calls reverify the retained snapshot. */
   reap(): Promise<DescendantTreeVerdict>
-  /** Latched evidence: POSIX observations or Windows taskkill reports; unreadable tables cannot erase it. */
+  /** Latched evidence: POSIX observations, Windows taskkill reports or snapshot checks; unreadable tables cannot erase it. */
   readonly treeVerdict: DescendantTreeVerdict
   /** Once a reap reaches the live root, its later exit cannot count as voluntary. */
   readonly forcedReapAttempted: boolean
   readonly killDelivered?: boolean
+  /** The root exited before any snapshot of its tree was taken, so no reap can ever observe it. */
+  readonly treeUnobservable?: boolean
 }
 
 // Pipe children have no PTY job to sweep; only explicit tree verification can prove their exit.
@@ -69,11 +87,13 @@ export function createClaudeChildTreeReaper(
 ): ClaudeChildTreeReaper {
   const platform = deps.platform ?? process.platform
   const exited = (): boolean => child.leaderExited === true || deps.exited?.() === true
-  // Windows reaches the tree through the held root instead, so it never snapshots.
+  // Windows reaches the tree through the held root instead, so it takes no descendant snapshot here.
   const snapshots = platform !== 'win32'
   const capture = deps.captureDescendants ?? captureDescendantSnapshot
   // undefined permits capture retries; null invalidates the snapshot after root exit or identity loss.
   let snapshot: DescendantSnapshot | null | undefined
+  // A tree seen once has known members that group absence cannot vouch for, even if later discarded.
+  let observed = false
   let capturing: Promise<void> | null = null
   let refreshing: Promise<void> | null = null
   let queuedRefresh: Promise<void> | null = null
@@ -81,21 +101,36 @@ export function createClaudeChildTreeReaper(
   let treeVerdict: DescendantTreeVerdict = 'unverifiable'
   let forcedReapAttempted = false
   let killDelivered = false
+  const windowsJudge = createWindowsProcessTreeJudge({
+    site: deps.site,
+    rootExit: deps.windowsRootExit,
+    forcedExitMs: FORCED_EXIT_MS,
+    exited,
+    terminateTree:
+      deps.terminateWindowsTree ??
+      ((pid: number) => terminateWindowsProcessTree(pid, { site: deps.site })),
+    terminateRoot: () => terminateClaudeRoot({ child, exited }),
+    job: deps.windowsJob,
+    rootIdentity: deps.windowsRootIdentity,
+    rootHandleReleasedAtMs: deps.windowsRootHandleReleasedAtMs,
+    log: deps.log,
+    onKillDelivered: () => {
+      killDelivered = true
+    }
+  })
 
   function captureOnce(): Promise<void> {
     if (!snapshots) {
       return Promise.resolve()
     }
     if (refreshing) {
-      const pending = refreshing
-      return pending.then(() => queuedRefresh ?? undefined)
+      return refreshing.then(() => queuedRefresh ?? undefined)
     }
     if (snapshot !== undefined) {
       return Promise.resolve()
     }
     if (capturing) {
-      const pending = capturing
-      return pending.then(() => queuedRefresh ?? undefined)
+      return capturing.then(() => queuedRefresh ?? undefined)
     }
     const rootPid = child.pid
     if (!rootPid || exited()) {
@@ -110,6 +145,7 @@ export function createClaudeChildTreeReaper(
         const tree = admissibleTree(captured, rootExited)
         if (tree) {
           snapshot = tree
+          observed = true
         } else if (rootExited) {
           snapshot = null
         } else {
@@ -124,11 +160,8 @@ export function createClaudeChildTreeReaper(
   }
 
   function startRefresh(): Promise<void> {
-    if (exited()) {
-      return Promise.resolve()
-    }
     const rootPid = child.pid
-    if (!rootPid) {
+    if (exited() || !rootPid) {
       return Promise.resolve()
     }
     const operation = (async () => {
@@ -142,6 +175,7 @@ export function createClaudeChildTreeReaper(
       }
       if (snapshot === undefined) {
         snapshot = tree
+        observed = true
         return
       }
       if (snapshot !== null) {
@@ -163,12 +197,7 @@ export function createClaudeChildTreeReaper(
     if (queuedRefresh) {
       return queuedRefresh
     }
-    const operation = pending.then(() => {
-      if (exited()) {
-        return
-      }
-      return startRefresh()
-    })
+    const operation = pending.then(() => (exited() ? undefined : startRefresh()))
     queuedRefresh = operation
     const clearQueuedRefresh = (): void => {
       if (queuedRefresh === operation) {
@@ -199,25 +228,6 @@ export function createClaudeChildTreeReaper(
     }
   }
 
-  async function judgeWindowsTree(rootPid: number): Promise<DescendantTreeVerdict> {
-    if (exited()) {
-      // The root's pid left with it, so its tree can no longer be addressed.
-      return 'unverifiable'
-    }
-    const terminateTree =
-      deps.terminateWindowsTree ??
-      ((pid: number) => terminateWindowsProcessTree(pid, { site: deps.site }))
-    const terminated = await terminateTree(rootPid).catch(() => false)
-    killDelivered ||= terminated
-    try {
-      terminateClaudeRoot({ child, exited })
-    } catch {
-      // Exact-root cleanup cannot retract successful tree termination.
-    }
-    // Only taskkill's clean exit reports the whole tree terminated.
-    return terminated ? 'exited' : 'unverifiable'
-  }
-
   async function judgeTree(): Promise<DescendantTreeVerdict> {
     const killRoot = (): void => {
       if (!exited()) {
@@ -232,7 +242,7 @@ export function createClaudeChildTreeReaper(
       forcedReapAttempted = true
     }
     if (!snapshots) {
-      return judgeWindowsTree(rootPid)
+      return windowsJudge.judge(rootPid)
     }
     await captureOnce()
     if (!snapshot) {
@@ -284,6 +294,10 @@ export function createClaudeChildTreeReaper(
     },
     get forcedReapAttempted() {
       return forcedReapAttempted
+    },
+    get treeUnobservable() {
+      // Also before a post-exit capture records it: no capture of an exited root is ever admitted.
+      return (snapshots ? !observed : windowsJudge.isUnobservable(child.pid)) && exited()
     }
   }
 }

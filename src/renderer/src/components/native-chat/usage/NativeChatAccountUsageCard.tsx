@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AgentSessionAccountUsage } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -23,6 +24,7 @@ import {
   CodexResetCredits
 } from '../../status-bar/accounts/CodexResetCredits'
 import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/usage/provider-usage-panel'
+import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
 
 type UsageResult = Extract<AgentSessionAccountUsage, { status: 'ok' }>
 
@@ -60,7 +62,7 @@ export function NativeChatAccountUsageCard({
   onRetry: (notice?: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const message =
     result === null
       ? null
@@ -168,12 +170,24 @@ function ChatUsageReset({
     idempotencyKey: string
     expectedScope: NonNullable<UsageResult['reset']>['expectedScope']
   } | null>('usage-reset-credit-attempt', null)
-  const skipConfirm = useAppStore((s) => s.settings?.skipCodexRateLimitResetConfirm === true)
+  const skipConfirm = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skipCodexRateLimitResetConfirm === true
+  )
   const credits = result.rateLimits.rateLimitResetCredits
   const count = result.reset?.available ?? credits?.availableCount
-  if (count === undefined) {
+  if (!busy && (!count || count <= 0)) {
     return null
   }
+  const resetRateLimits = result.reset
+    ? {
+        ...result.rateLimits,
+        rateLimitResetCredits: {
+          availableCount: result.reset.available,
+          nextExpiresAt: result.reset.expiresAt
+        }
+      }
+    : result.rateLimits
   const redeem = async (): Promise<void> => {
     if (readBusy() || !result.reset) {
       return
@@ -204,13 +218,16 @@ function ChatUsageReset({
   return (
     <>
       <CodexResetCredits
-        resetCreditCount={count}
+        resetCreditCount={count ?? 0}
         resetCreditExpiry={formatResetCreditExpiry(
           result.reset?.expiresAt ?? credits?.nextExpiresAt,
-          count,
+          count ?? 0,
           t
         )}
-        canRedeemReset={result.reset !== undefined}
+        canRedeemReset={
+          busy ||
+          canOfferReset(resetRateLimits, { canRedeemReset: (result.reset?.available ?? 0) > 0 })
+        }
         isRedeemingReset={busy}
         onReset={() => {
           if (skipConfirm || attemptRef.current) {

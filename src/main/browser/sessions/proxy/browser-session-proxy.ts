@@ -2,7 +2,8 @@ import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   applyProxySettingsToSession,
-  awaitProxySessionApplication
+  awaitProxySessionApplication,
+  clearProxySessionCredentials
 } from '../../../network/proxy-settings'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
@@ -37,6 +38,26 @@ export async function applyProxyToBrowserSession(sess: Session): Promise<void> {
     applicationGeneration === (browserSessionProxyApplicationGenerations.get(sess) ?? 0) &&
     observedGeneration !== proxyPolicyGeneration
   )
+}
+
+/** Two-attempt initial proxy apply matching startup's recovery before first page load. */
+export async function applyInitialProxyToSession(
+  sess: Session,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await applyProxyToBrowserSession(sess)
+      return true
+    } catch {
+      clearProxySessionCredentials(sess)
+      if (!isCurrent()) {
+        return false
+      }
+    }
+  }
+  console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
+  return false
 }
 
 export function invalidateBrowserSessionProxyApplication(sess: Session): void {

@@ -14,10 +14,7 @@ import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
-import {
-  removeGrokHookBackupEntries,
-  removeGrokHookBackupEntriesAsync
-} from './grok-hook-backup-cleanup'
+import { removeGrokHookBackupEntriesAsync } from './grok-hook-backup-cleanup'
 import { buildInstalledGrokConfig, GROK_EVENTS } from './grok-hook-config'
 import { installRemoteGrokHook } from './grok-hook-remote-install'
 import {
@@ -43,8 +40,6 @@ import {
   matchesRecordedGrokSymlinkCleanup,
   recordGrokSymlinkCleanup
 } from './grok-hook-symlink-cleanup-marker'
-
-export { getConfigPath as getGrokHookConfigPath }
 
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
@@ -146,7 +141,6 @@ export class GrokHookService {
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind: snapshot.failureKind,
         detail: 'Could not parse Grok hook config'
       }
     }
@@ -174,10 +168,7 @@ export class GrokHookService {
     writeManagedScript(scriptPath, getGrokManagedScript())
     mkdirSync(dirname(configPath), { recursive: true })
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
-      return {
-        ...notInstalledStatus(configPath, 'Grok hook config changed during installation'),
-        failureKind: 'race'
-      }
+      return notInstalledStatus(configPath, 'Grok hook config changed during installation')
     }
     const ownsWindowsHook = process.platform === 'win32'
     try {
@@ -210,7 +201,7 @@ export class GrokHookService {
     )
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     if (process.platform === 'win32') {
       unregisterGrokHookOwnerSync()
@@ -237,7 +228,7 @@ export class GrokHookService {
     } else {
       writeHooksJson(configPath, cleanup.config)
     }
-    removeGrokHookBackupEntries(configPath)
+    await removeGrokHookBackupEntriesAsync(configPath)
     return notInstalledStatus(configPath)
   }
 

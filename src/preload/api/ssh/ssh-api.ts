@@ -49,6 +49,7 @@ export type SshApi = {
   ensurePortForward?: (args: {
     targetId: string
     remotePort: number
+    remoteHost?: string
   }) => Promise<{ entry: PortForwardEntry; created: boolean }>
   updatePortForward: (args: {
     id: string

@@ -4,6 +4,10 @@ import type {
   AgentJournalRenderItem
 } from '../journal/agent-session-journal-types'
 import { connectorReplyTurnOutcome } from '../journal/journal-connector-reply-turn'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../journal/agent-session-reply-boundary'
 import { structuredAgentSessionTurnReply } from './structured-agent-session-turn-reply'
 
 const say = (text: string): AgentJournalItemBody => ({
@@ -44,11 +48,13 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   // never got the answer.
   it.each([
     ['one quiet message', [call, say('The report.'), say('\n\nNO_REPLY')]],
-    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]],
-    ['a dressed marker', [say('The report.'), say('> NO_REPLY')]],
-    ['a repeated marker', [say('The report.'), say('NO_REPLY NO_REPLY')]]
+    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]]
   ])('keeps an answer followed by %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(answered('The report.'))
+  })
+
+  it.each(['> NO_REPLY', 'NO_REPLY NO_REPLY'])('delivers a non-marker reply (%j)', (text) => {
+    expect(botReply([call, say(text)])).toEqual(answered(text))
   })
 
   it('joins a reply written in several messages, dropping only the trailing marker', () => {
@@ -194,5 +200,52 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
+  })
+
+  it('recovers an earlier reply before a reply boundary when a post-boundary wakeup runs tools and ends in NO_REPLY', () => {
+    const boundary: AgentJournalItemBody = {
+      kind: 'status',
+      text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+      providerFrame: {
+        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+        payload: { head: '', byteLength: 0, digest: '', truncated: false }
+      }
+    }
+    const itemsOf = (bodies: AgentJournalItemBody[]): AgentJournalRenderItem[] =>
+      bodies.map((body, n) => ({
+        itemId: `i${n}`,
+        revision: 1,
+        sequence: n,
+        observedAt: 0,
+        body,
+        turnScope: { kind: 'turn', turnItemId: 't' }
+      }))
+    const wakeupReply = structuredAgentSessionTurnReply(
+      itemsOf([
+        call,
+        say('Full answer.'),
+        boundary,
+        say('Checking background exit...'),
+        statusA,
+        say('NO_REPLY')
+      ]),
+      't'
+    )
+    expect(wakeupReply).toEqual({
+      prose: 'Full answer.',
+      botProse: 'Full answer.',
+      toolsRan: true
+    })
+    // Same-step trailing marker still surfaces on raw prose for legacy rows, while post-boundary wakeups do not.
+    const sameStepMarker = structuredAgentSessionTurnReply(
+      itemsOf([call, say('Full answer.'), say('NO_REPLY')]),
+      't'
+    )
+    expect(sameStepMarker).toEqual({
+      prose: 'NO_REPLY',
+      botProse: 'Full answer.',
+      toolsRan: true
+    })
+    expect(botReply([say('NO_REPLY'), boundary, statusA, say('NO_REPLY')])).toEqual(quiet)
   })
 })

@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFind } from './use-native-chat-find'
 import { useNativeChatHostFind } from './use-native-chat-host-find'
 import { NativeChatHostFindContext } from './native-chat-host-find'
+import { nativeChatFindQuery } from './native-chat-find-query'
 
 export function NativeChatFindBar({
   find,
@@ -17,17 +18,19 @@ export function NativeChatFindBar({
 }): React.JSX.Element {
   const t = useTranslate()
   const { query, setQuery, close, rootRef, barRef, inputRef, takeOpenFocus, revealMatch } = find
-  // A bar restored with its chat doesn't jump to a match: the reader's place comes back instead.
-  const [restored] = useState(() => !find.isOpenedHere())
+  const searchQuery = nativeChatFindQuery(query)
+  const host = useContext(NativeChatHostFindContext)
+  // Local Find keeps the reader in place when opened with a retained query.
+  const [initialQuery] = useState(() => (host && find.isOpenedHere?.() ? null : searchQuery))
   const { matchCount, activeIndex, step, incomplete } = useNativeChatHostFind({
-    host: useContext(NativeChatHostFindContext),
+    host,
     revealRow: find.revealRow,
     rootRef,
     barRef,
-    query,
+    query: searchQuery,
     isVisible,
     revealMatch,
-    restoredQuery: restored ? query : null
+    restoredQuery: initialQuery
   })
 
   const opened = useRef(false)
@@ -45,7 +48,7 @@ export function NativeChatFindBar({
 
   const status = incomplete
     ? t('components.native-chat.find.incomplete', 'Chat search incomplete')
-    : query && matchCount === 0
+    : searchQuery && matchCount === 0
       ? t('components.native-chat.find.noResults', 'No results')
       : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')

@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import {
   selectJournalEligibleQueueCard,
@@ -10,7 +11,6 @@ import { copyJournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlWorkResult, JournalWorkRead } from './journal-work-read'
 import type { JournalMailCustody } from './journal-writer-host-facts'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { failureHoldsMail, type DerivedQueuePause } from './queued-messages/queued-message-pause'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
@@ -30,7 +30,7 @@ import type { JournalSqlScope } from './journal-sql-scope'
 
 /** Host-memory facts a queue read needs, sent as data like the writer's facts. */
 export type JournalSqlQueueFacts = {
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
   mail?: JournalMailCustody
 }
 

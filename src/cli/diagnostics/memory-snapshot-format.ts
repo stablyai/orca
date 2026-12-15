@@ -1,4 +1,8 @@
-import type { MemorySnapshot, WorktreeMemory } from '../../shared/diagnostics/process-stats-types'
+import type {
+  MemorySnapshot,
+  UsageValues,
+  WorktreeMemory
+} from '../../shared/diagnostics/process-stats-types'
 
 export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
   const topWorktrees = [...snapshot.worktrees].sort((a, b) => b.memory - a.memory).slice(0, 10)
@@ -28,8 +32,18 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     ...(snapshot.agentProcesses
       ? [`agentProcesses: ${formatByteCount(snapshot.agentProcesses.memory)}`]
       : []),
+    ...(snapshot.teammates
+      ? [`teammates: ${formatByteCount(snapshot.teammates.reduce((sum, t) => sum + t.memory, 0))}`]
+      : []),
     `worktrees: ${snapshot.worktrees.length}`
   ]
+
+  if (snapshot.teammates) {
+    lines.push('', 'Teammates:')
+    for (const teammate of snapshot.teammates) {
+      lines.push(formatUsageLine(teammate.name, teammate, teammate.sessions.length))
+    }
+  }
 
   if (topWorktrees.length === 0) {
     lines.push('topWorktrees: none')
@@ -48,14 +62,18 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
 }
 
 function formatWorktreeMemoryLine(worktree: WorktreeMemory): string {
+  return formatUsageLine(worktree.worktreeName, worktree, worktree.sessions.length)
+}
+
+function formatUsageLine(name: string, usage: UsageValues, sessionCount: number): string {
   return [
-    `- ${worktree.worktreeName}`,
-    `${formatByteCount(worktree.memory)}`,
-    ...(worktree.privateMemory === undefined
+    `- ${name}`,
+    `${formatByteCount(usage.memory)}`,
+    ...(usage.privateMemory === undefined
       ? []
-      : [`${formatByteCount(worktree.privateMemory)} committed`]),
-    `${formatCpu(worktree.cpu)}`,
-    `${worktree.sessions.length} session${worktree.sessions.length === 1 ? '' : 's'}`
+      : [`${formatByteCount(usage.privateMemory)} committed`]),
+    `${formatCpu(usage.cpu)}`,
+    `${sessionCount} session${sessionCount === 1 ? '' : 's'}`
   ].join('  ')
 }
 

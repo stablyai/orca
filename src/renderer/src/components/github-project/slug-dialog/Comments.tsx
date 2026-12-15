@@ -27,7 +27,7 @@ export function CommentsList({
   host?: string
   comments: PRComment[]
   sourceTarget: RuntimeClientTarget
-  onChange: (next: PRComment[]) => void
+  onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -55,7 +55,7 @@ export function CommentsList({
                 toast.error(projectViewErrorMessage(res.error))
                 return
               }
-              onChange(comments.filter((x) => x.id !== c.id))
+              onChange((current) => current.filter((x) => x.id !== c.id))
             }}
             onEdit={async (next) => {
               let failure: string
@@ -69,7 +69,9 @@ export function CommentsList({
                   wakeWslDistro: true
                 })
                 if (res.ok) {
-                  onChange(comments.map((x) => (x.id === c.id ? { ...x, body: next } : x)))
+                  onChange((current) =>
+                    current.map((x) => (x.id === c.id ? { ...x, body: next } : x))
+                  )
                   return true
                 }
                 failure = projectViewErrorMessage(res.error)
@@ -127,6 +129,10 @@ function CommentRow({
           <textarea
             autoFocus
             disabled={saving}
+            aria-label={t(
+              'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
+              'Edit comment'
+            )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
@@ -178,15 +184,17 @@ export function NewCommentForm({
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const canSubmitComment = hasBoundedCommentBodyText(draft)
+  const draftLabel = t(
+    'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
+    'Write a comment…'
+  )
   return (
     <div className="flex flex-col gap-2">
       <textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        placeholder={t(
-          'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
-          'Write a comment…'
-        )}
+        aria-label={draftLabel}
+        placeholder={draftLabel}
         className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
       />
       <div className="flex justify-end">

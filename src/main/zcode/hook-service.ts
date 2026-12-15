@@ -34,7 +34,7 @@ import {
   type ZCodeConfig
 } from './hook-settings'
 import {
-  readZCodeConfigSnapshot,
+  readZCodeConfigSource,
   serializeZCodeConfig,
   toZCodeConfigSource,
   type ZCodeConfigSource
@@ -103,12 +103,7 @@ function buildStatus(
 }
 
 /** Null source means the file exists but could not be read or parsed. */
-type ZCodeHookFile = {
-  path: string
-  source: ZCodeConfigSource | null
-  readError?: string
-  failureKind?: AgentHookInstallStatus['failureKind']
-}
+type ZCodeHookFile = { path: string; source: ZCodeConfigSource | null; readError?: string }
 
 // zcode-app-cli creates setting.json on first launch and migrates config.json into it; a stub would pre-empt that.
 function withExistingSettingsFile(config: ZCodeHookFile, settings: ZCodeHookFile): ZCodeHookFile[] {
@@ -118,20 +113,17 @@ function withExistingSettingsFile(config: ZCodeHookFile, settings: ZCodeHookFile
 }
 
 function readLocalHookFiles(): ZCodeHookFile[] {
-  const read = (path: string): ZCodeHookFile => {
-    const { config, raw, failureKind } = readZCodeConfigSnapshot(path)
-    return { path, source: config && { text: raw, config }, failureKind }
-  }
+  const read = (path: string): ZCodeHookFile => ({ path, source: readZCodeConfigSource(path) })
   return withExistingSettingsFile(read(getZCodeConfigPath()), read(getZCodeAppCliSettingsPath()))
 }
 
 function readHookFileStatus(
-  { path, source, failureKind }: ZCodeHookFile,
+  { path, source }: ZCodeHookFile,
   scriptFileName: string
 ): AgentHookInstallStatus {
   return source
     ? buildStatus(source.config, path, scriptFileName)
-    : { ...zcodeHookError(path, `Could not read ZCode ${basename(path)}`), failureKind }
+    : zcodeHookError(path, `Could not read ZCode ${basename(path)}`)
 }
 
 // Upstream ZCode and zcode-app-cli each read only their own file, so both must carry the hooks.

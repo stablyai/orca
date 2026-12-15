@@ -203,6 +203,15 @@ export class PluginImageCache {
     return existing !== null && sha256Hex(existing) === sha256
   }
 
+  /** Fast presence check for an already-cached image hash; reads still re-verify SHA-256. */
+  async has(sha256: string): Promise<boolean> {
+    if (!SHA256_HEX_PATTERN.test(sha256)) {
+      return false
+    }
+    const info = await stat(join(this.directory, sha256)).catch(() => null)
+    return info !== null && info.isFile() && info.size > 0 && info.size <= MAX_CACHED_IMAGE_BYTES
+  }
+
   /** The bytes and MIME type for a hash, re-verified on every read. */
   async get(sha256: string): Promise<{ bytes: Buffer; mimeType: string } | null> {
     if (!SHA256_HEX_PATTERN.test(sha256)) {

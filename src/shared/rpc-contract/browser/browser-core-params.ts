@@ -20,6 +20,12 @@ export const SiteColorScheme = lazyZodSchema(() =>
   })
 )
 
+export const SiteFitWidth = lazyZodSchema(() =>
+  BrowserTarget.extend({
+    fitWidth: z.boolean()
+  })
+)
+
 export const AudioMuted = lazyZodSchema(() =>
   BrowserTarget.extend({
     muted: z.boolean()

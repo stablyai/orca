@@ -101,7 +101,7 @@ export function useMobileSessionFoundation() {
     setActivePanel(null)
   }
   // Gate hosted reviews on repo provider without paying for unused branch identity reads.
-  const { isGithubRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
+  const { isSupportedRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
     useMobilePrBranchContext({
       // Synthetic floating workspaces have no repo; a null client prevents the probe.
       client: isFloatingWorkspaceRoute ? null : client,

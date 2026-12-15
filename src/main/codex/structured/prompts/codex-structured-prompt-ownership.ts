@@ -16,6 +16,7 @@ import {
   type CodexPreparedAnswer
 } from './codex-structured-prompt-replies'
 import type { CodexPendingPrompt } from './codex-prompt-registry'
+import { codexRepliedItemIds } from './codex-structured-prompt-items'
 import {
   requireLiveCodexSession,
   type CodexSession
@@ -238,7 +239,9 @@ export async function answerCodexStructuredPrompt(input: {
       throw new AgentSessionPromptUnavailableError(request.itemId)
     }
     session.translator?.resolvePrompt(request.itemId)
-    answerCodexPrompt(session.prompts, session.connection, claim, prepared)
+    if (answerCodexPrompt(session.prompts, session.connection, claim, prepared)) {
+      request.handedOff?.(codexRepliedItemIds(claim.prompt, claim.itemId))
+    }
   } catch (error) {
     session.prompts.releaseClaim(claim)
     throw error
