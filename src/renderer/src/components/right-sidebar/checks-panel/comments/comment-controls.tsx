@@ -29,6 +29,7 @@ import type { PRCommentGroupActionState } from '@/lib/source-control/review/comm
 import type { PRCommentPresentationClasses } from './pr-comment-presentation'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { copyChecksPanelText } from '../checks-panel-clipboard'
 
 export function CopyButton({
   text,
@@ -66,7 +67,7 @@ export function CopyButton({
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      void window.api.ui.writeClipboardText(text).then(() => {
+      void copyChecksPanelText(text, () => {
         if (!isMountedRef.current) {
           return
         }

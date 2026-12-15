@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { PRCheckJob } from '../../../../../../shared/github/checks/check-types'
 import type { CheckDetailsReadingOwner } from '@/components/editor/check-details/reading/check-details-reading-owner'
 import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
+import { copyChecksPanelText } from '../checks-panel-clipboard'
 import { useCheckLogReadingPosition } from './use-check-log-reading-position'
 
 const LOG_EXCERPT_ERROR_LINE_PATTERN =
@@ -64,7 +65,7 @@ function CopyButton({
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      void window.api.ui.writeClipboardText(text).then(() => {
+      void copyChecksPanelText(text, () => {
         if (!isMountedRef.current) {
           return
         }
