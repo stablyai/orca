@@ -29,9 +29,11 @@ import { BotNeedsYouSection, type BotNeedsYouAsks } from '../BotNeedsYouSection'
 import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
 import { shownRowCount } from '../../../../../shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
+import { useBotItemsDeleteAction } from './BotItemDeleteDialog'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
 import { botItemGroupName } from '../../../../../shared/bots/bot-item-status-name'
+import { canDeleteClosedBotItems } from './bot-item-bulk-writes'
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
@@ -148,12 +150,23 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   }
 
   const notes = useBotItemStatusNotes((items, to, note) => void move(items, to, note))
+  const deleting = useBotItemsDeleteAction(botOf, (removed) =>
+    setSelected((cur) => {
+      if (cur.size === 0) {
+        return cur
+      }
+      const next = new Set([...cur].filter((uid) => !removed.has(uid)))
+      return next.size === cur.size ? cur : next
+    })
+  )
 
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
     } else if (action.kind === 'done') {
       void move([item], 'done')
+    } else if (action.kind === 'delete') {
+      deleting.ask([item])
     } else {
       void move([item], 'canceled')
     }
@@ -191,11 +204,13 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           snoozing={snoozing}
           botOf={botOf}
           onMove={(to) => notes.move(selectedItems, to)}
+          onDelete={props.offline ? undefined : () => deleting.ask(selectedItems)}
           onClear={() => setSelected(new Set())}
         />
       ) : null}
       {notes.dialog}
       {snoozing.dialog}
+      {deleting.dialog}
     </div>
   )
   return (
@@ -300,6 +315,7 @@ function BotItemGroup({
       // In a window, the window's slot is the list item and the Tab stop is chosen there.
       tabbable={tabbable}
       listItem={tabbable === undefined}
+      canDelete={!offline && id === 'closed' && canDeleteClosedBotItems(owner.botOf(item))}
     />
   )
   const fresh =

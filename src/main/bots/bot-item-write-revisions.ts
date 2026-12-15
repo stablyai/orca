@@ -8,7 +8,7 @@ import { ProducerRevision } from '../runtime/sidebar-inputs/producer-revision'
 /** Which items' `markFacts` rows a call can change, told from its arguments before it is sent:
  *  `none` changes none; `uid` the item its first argument names; `add` only the item it creates, which no mark
  *  names unless the caller chose its uid; `ownerStatus` / `ownerSnooze` the items their input lists; `all` any. */
-type BotItemMarkReach = 'none' | 'uid' | 'add' | 'ownerStatus' | 'ownerSnooze' | 'all'
+type BotItemMarkReach = 'none' | 'uid' | 'uids' | 'add' | 'ownerStatus' | 'ownerSnooze' | 'all'
 
 const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   // Reads
@@ -62,6 +62,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   add: 'add',
   ownerStatus: 'ownerStatus',
   ownerSnooze: 'ownerSnooze',
+  ownerDelete: 'uids',
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
   waitingCheckBacks: 'all',
@@ -95,6 +96,8 @@ function reachedUids(reach: BotItemMarkReach, args: readonly unknown[]): readonl
       return []
     case 'uid':
       return typeof first === 'string' ? [first] : 'all'
+    case 'uids':
+      return Array.isArray(first) && first.every((uid) => typeof uid === 'string') ? first : 'all'
     case 'add':
       // Without a uid the store makes a fresh one, which no device has seen to mark.
       return hasUid(first) ? [first.uid] : []

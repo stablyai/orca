@@ -1,8 +1,14 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, X } from 'lucide-react'
+import { Check, Clock, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,6 +55,8 @@ type BotItemRowProps = {
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
+  /** Closed row on a host that supports permanent deletion: enables the destructive right-click menu. */
+  canDelete?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -121,7 +129,11 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   )
 }
 
-export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
+export type BotItemRowAction =
+  | { kind: 'open' }
+  | { kind: 'done' }
+  | { kind: 'cancel' }
+  | { kind: 'delete' }
 
 function BotItemRowView({
   item,
@@ -138,7 +150,8 @@ function BotItemRowView({
   place = null,
   person = null,
   tabbable = true,
-  listItem = true
+  listItem = true,
+  canDelete = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -161,13 +174,13 @@ function BotItemRowView({
     HTMLDivElement,
     HTMLButtonElement
   >()
-  return (
+  const row = (
     <div
       ref={rowRef}
       role={listItem ? 'listitem' : undefined}
       data-bot-item={item.number}
       className={cn(
-        'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent data-[state=open]:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
         selected && 'bg-accent'
       )}
     >
@@ -342,6 +355,20 @@ function BotItemRowView({
         </span>
       )}
     </div>
+  )
+  if (!closed || !canDelete) {
+    return row
+  }
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+      <ContextMenuContent className="w-48">
+        <ContextMenuItem variant="destructive" onSelect={() => onAction(item, { kind: 'delete' })}>
+          <Trash2 className="size-3.5" />
+          {t('bots.items.row.deletePermanently', 'Delete permanently…')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 

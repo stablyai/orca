@@ -7,6 +7,7 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import { BOT_ITEMS_NUMBER_SEQ_STEP } from './bot-items-delete'
 import {
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
@@ -158,13 +159,15 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
 ]
 
 /** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
- *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts;
+ *  step 9 tracks the monotonic item-number high-water mark across closed-item deletions. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_NUMBER_SEQ_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
@@ -182,10 +185,8 @@ const BOT_ITEMS_INDEX_SQL = `
 `
 
 const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
-  CREATE INDEX IF NOT EXISTS idx_active_item_links_uid
-    ON active_item_links(item_uid);
-  CREATE INDEX IF NOT EXISTS idx_active_item_links_pr_nocase
-    ON active_item_links(kind, ref COLLATE NOCASE) WHERE kind = 'pr';
+  CREATE INDEX IF NOT EXISTS idx_active_item_links_uid ON active_item_links(item_uid);
+  CREATE INDEX IF NOT EXISTS idx_active_item_links_pr_nocase ON active_item_links(kind, ref COLLATE NOCASE) WHERE kind = 'pr';
 
   CREATE TRIGGER IF NOT EXISTS trg_active_item_links_link_insert
   AFTER INSERT ON item_links
