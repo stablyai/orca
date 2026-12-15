@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React from 'react'
 import {
   ArrowLeft,
   Check,
@@ -26,7 +26,6 @@ import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedRe
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { CopyTranslate } from '../../../../../../shared/i18n/english-translate'
@@ -43,7 +42,6 @@ import { HostedReviewActionError } from '../../hosted-review/provider-actions/Ho
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { getPullRequestStateIcon } from './pull-request-state-icon'
 
-const COMPACT_HEADER_WIDTH = 320
 const FULL_DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 const SPIN = 'animate-spin motion-reduce:animate-none'
 
@@ -74,19 +72,6 @@ export function PullRequestSidebarHeader(props: {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [compactMenu, setCompactMenu] = useState(false)
-  const overflowMinWidth = props.overflowAction?.minWidth ?? COMPACT_HEADER_WIDTH
-  useEffect(() => {
-    const el = containerRef.current
-    if (!menuOpen || !el) {
-      return
-    }
-    const update = () => setCompactMenu(el.getBoundingClientRect().width < overflowMinWidth)
-    update()
-    return observeElementResize(el, update)
-  }, [menuOpen, overflowMinWidth])
   const isGitLab = review.provider === 'gitlab'
   const [numberLabel, hostLabel, shortLabel] = isGitLab
     ? [`!${review.number}`, 'GitLab', 'MR']
@@ -126,175 +111,183 @@ export function PullRequestSidebarHeader(props: {
       () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
       () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
     )
-  const showOverflowItem = Boolean(props.overflowAction && compactMenu)
-
+  const headerLinkTooltip = [
+    repoSlug ? `${repoSlug} ${numberLabel}` : null,
+    hint ? `${openLabel}. ${hint}` : openLabel
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
-    <div ref={containerRef} className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
-      <div className="flex min-h-7 items-center gap-1.5">
-        {props.onBack && (
-          <Button
-            {...iconBtn}
-            variant="ghost-muted"
-            className="-ml-1 shrink-0"
-            aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
-            onClick={props.onBack}
-          >
-            <ArrowLeft className="size-3.5" />
-          </Button>
-        )}
-        <button
-          type="button"
-          className="-ml-[3px] inline-flex min-w-0 flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          title={hint ? `${openLabel}. ${hint}` : openLabel}
-          onClick={model.handleOpenPR}
-        >
-          <StateIcon className={cn('size-4 shrink-0', tone)} />
-          {repoSlug && <span className="min-w-0 truncate">{repoSlug}</span>}
-          <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
-        </button>
-        {props.inlineActions && (
-          <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
-        )}
-        <DropdownMenu
-          open={menuOpen}
-          onOpenChange={(open) => {
-            setMenuOpen(open)
-            if (open && containerRef.current) {
-              setCompactMenu(containerRef.current.getBoundingClientRect().width < overflowMinWidth)
-            }
-          }}
-        >
-          <DropdownMenuTrigger asChild>
+    <TooltipProvider>
+      <div className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
+        <div className="flex min-h-7 items-center gap-1.5">
+          {props.onBack && (
             <Button
-              type="button"
-              size="icon-toolbar"
+              {...iconBtn}
               variant="ghost-muted"
-              className="shrink-0"
-              aria-label={moreLabel}
-              title={moreLabel}
+              className="-ml-1 shrink-0"
+              aria-label={t('pullRequestSidebar.backToList', 'Back to pull requests')}
+              onClick={props.onBack}
             >
-              <Ellipsis className="size-3.5" />
+              <ArrowLeft className="size-3.5" />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
-            {showOverflowItem && props.overflowAction && (
-              <>
-                <DropdownMenuItem
-                  disabled={props.overflowAction.disabled}
-                  onSelect={props.overflowAction.onSelect}
-                >
-                  {props.overflowAction.icon}
-                  {props.overflowAction.label}
-                </DropdownMenuItem>
-                {props.overflowAction.extraItems}
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem
-              disabled={model.isRefreshing}
-              onSelect={() => void model.handleRefresh()}
-            >
-              <RefreshCw className={cn(model.isRefreshing && SPIN)} />
-              {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
-            </DropdownMenuItem>
-            {review.url && (
-              <>
-                <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
-                  <ExternalLink /> {openLabel}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={copyLink}>
-                  <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
-                </DropdownMenuItem>
-              </>
-            )}
-            {!props.hideLinkActions && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
-                  <Link />
-                  {isGitLab
-                    ? t(
-                        'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
-                        'Link another MR'
-                      )
-                    : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
-                </DropdownMenuItem>
-                <HostedReviewUnlinkMenuItem
-                  reviewLabel={shortLabel}
-                  reviewIdentifier={numberLabel}
-                  providerLabel={hostLabel}
-                  disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
-                  onSelect={model.handleUnlinkReview}
-                />
-              </>
-            )}
-            {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={Boolean(props.isClosingReview)}
-                  onSelect={onCloseReview}
-                >
-                  <GitPullRequestClosed />
-                  {t(
-                    'auto.components.right.sidebar.HostedReviewActions.closeReview',
-                    'Close {{review}}',
-                    { review: shortLabel }
-                  )}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      {model.editingTitle ? (
-        <div className="mt-1.5 flex items-center gap-1">
-          <ImeInput
-            ref={titleInputRef}
-            aria-label={editTitleLabel}
-            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
-            value={model.titleDraft}
-            onChange={(e) => model.setTitleDraft(e.target.value)}
-            onKeyDown={model.handleTitleKeyDown}
-            disabled={model.titleSaving}
-          />
-          <Button
-            {...iconBtn}
-            variant="ghost"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-            onClick={() => void model.handleSaveTitle()}
-            disabled={model.titleSaving}
-          >
-            <SaveIcon
-              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
-            />
-          </Button>
-          <Button
-            {...iconBtn}
-            variant="ghost-muted"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-            onClick={model.handleCancelEdit}
-            disabled={model.titleSaving}
-          >
-            <X className="size-3.5" />
-          </Button>
+          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="-ml-[3px] inline-flex min-w-0 flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                aria-label={headerLinkTooltip}
+                onClick={model.handleOpenPR}
+              >
+                <StateIcon className={cn('size-4 shrink-0', tone)} />
+                {repoSlug && (
+                  <span className="hidden min-w-0 truncate @[288px]:inline">{repoSlug}</span>
+                )}
+                <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" sideOffset={4}>
+              {headerLinkTooltip}
+            </TooltipContent>
+          </Tooltip>
+          {props.inlineActions && (
+            <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon-toolbar"
+                variant="ghost-muted"
+                className="shrink-0"
+                aria-label={moreLabel}
+                title={moreLabel}
+              >
+                <Ellipsis className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
+              {props.overflowAction && (
+                <>
+                  <DropdownMenuItem
+                    disabled={props.overflowAction.disabled}
+                    onSelect={props.overflowAction.onSelect}
+                  >
+                    {props.overflowAction.icon}
+                    {props.overflowAction.label}
+                  </DropdownMenuItem>
+                  {props.overflowAction.extraItems}
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              <DropdownMenuItem
+                disabled={model.isRefreshing}
+                onSelect={() => void model.handleRefresh()}
+              >
+                <RefreshCw className={cn(model.isRefreshing && SPIN)} />
+                {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
+              </DropdownMenuItem>
+              {review.url && (
+                <>
+                  <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
+                    <ExternalLink /> {openLabel}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={copyLink}>
+                    <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {!props.hideLinkActions && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
+                    <Link />
+                    {isGitLab
+                      ? t(
+                          'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
+                          'Link another MR'
+                        )
+                      : t(
+                          'auto.components.right.sidebar.ChecksPanel.07871c0589',
+                          'Link another PR'
+                        )}
+                  </DropdownMenuItem>
+                  <HostedReviewUnlinkMenuItem
+                    reviewLabel={shortLabel}
+                    reviewIdentifier={numberLabel}
+                    providerLabel={hostLabel}
+                    disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
+                    onSelect={model.handleUnlinkReview}
+                  />
+                </>
+              )}
+              {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={Boolean(props.isClosingReview)}
+                    onSelect={onCloseReview}
+                  >
+                    <GitPullRequestClosed />
+                    {t(
+                      'auto.components.right.sidebar.HostedReviewActions.closeReview',
+                      'Close {{review}}',
+                      { review: shortLabel }
+                    )}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-      ) : (
-        <button
-          type="button"
-          className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          title={editTitleLabel}
-          onClick={model.handleStartEdit}
-        >
-          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
-            {review.title}
-          </span>
-          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
-        </button>
-      )}
-      {ageText && (
-        <TooltipProvider>
+        {model.editingTitle ? (
+          <div className="mt-1.5 flex items-center gap-1">
+            <ImeInput
+              ref={titleInputRef}
+              aria-label={editTitleLabel}
+              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
+              value={model.titleDraft}
+              onChange={(e) => model.setTitleDraft(e.target.value)}
+              onKeyDown={model.handleTitleKeyDown}
+              disabled={model.titleSaving}
+            />
+            <Button
+              {...iconBtn}
+              variant="ghost"
+              aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
+              onClick={() => void model.handleSaveTitle()}
+              disabled={model.titleSaving}
+            >
+              <SaveIcon
+                className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
+              />
+            </Button>
+            <Button
+              {...iconBtn}
+              variant="ghost-muted"
+              aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
+              onClick={model.handleCancelEdit}
+              disabled={model.titleSaving}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            title={editTitleLabel}
+            onClick={model.handleStartEdit}
+          >
+            <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
+              {review.title}
+            </span>
+            <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
+          </button>
+        )}
+        {ageText && (
           <Tooltip>
             <TooltipTrigger asChild>
               <time
@@ -305,18 +298,18 @@ export function PullRequestSidebarHeader(props: {
               </time>
             </TooltipTrigger>
             {fullDateTooltip && (
-              <TooltipContent side="bottom" sideOffset={4}>
+              <TooltipContent side="bottom" align="start" sideOffset={4}>
                 {fullDateTooltip}
               </TooltipContent>
             )}
           </Tooltip>
-        </TooltipProvider>
-      )}
-      {props.actionError && (
-        <div className="mt-1.5">
-          <HostedReviewActionError message={props.actionError} />
-        </div>
-      )}
-    </div>
+        )}
+        {props.actionError && (
+          <div className="mt-1.5">
+            <HostedReviewActionError message={props.actionError} />
+          </div>
+        )}
+      </div>
+    </TooltipProvider>
   )
 }

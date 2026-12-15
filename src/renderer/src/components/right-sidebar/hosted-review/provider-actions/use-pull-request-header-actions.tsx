@@ -1,5 +1,12 @@
 import React from 'react'
-import { Check, ChevronDown, GitMerge, GitPullRequestArrow, LoaderCircle } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  CircleDot,
+  GitMerge,
+  GitPullRequestArrow,
+  LoaderCircle
+} from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -31,7 +38,6 @@ export type PullRequestHeaderOverflowAction = {
   disabled?: boolean
   icon?: React.ReactNode
   onSelect: () => void
-  minWidth?: number
   extraItems?: React.ReactNode
 }
 
@@ -68,16 +74,36 @@ export function usePullRequestHeaderActions(props: {
       }
     }
     if (review.state === 'closed') {
+      const reopenLabel =
+        stateUpdating === 'open'
+          ? t('auto.components.right.sidebar.HostedReviewActions.6645ac7dd1', 'Reopening...')
+          : t('auto.components.right.sidebar.HostedReviewActions.3ce211ece6', 'Reopen {{value0}}', {
+              value0: actions.shortLabel
+            })
+      const ReopenIcon = stateUpdating === 'open' ? LoaderCircle : CircleDot
       return {
-        inlineActions: (
+        inlineActions: hideDeleteWorkspace ? (
           <ClosedReviewActions
             shortLabel={actions.shortLabel}
             stateUpdating={stateUpdating}
             actionError={null}
             onReopenReview={() => void actions.handleReopenReview()}
           />
+        ) : (
+          <MergedReviewActions
+            isMainWorktree={worktree.isMainWorktree}
+            isDeletingWorktree={actions.isDeletingWorktree}
+            onDeleteWorktree={actions.handleDeleteWorktree}
+          />
         ),
-        overflowAction: null,
+        overflowAction: hideDeleteWorkspace
+          ? null
+          : {
+              label: reopenLabel,
+              disabled: stateUpdating !== null,
+              icon: <ReopenIcon className={cn(stateUpdating === 'open' && 'animate-spin')} />,
+              onSelect: () => void actions.handleReopenReview()
+            },
         actionError
       }
     }
@@ -87,13 +113,13 @@ export function usePullRequestHeaderActions(props: {
     ) {
       const readyLabel = readying
         ? t('auto.components.right.sidebar.HostedReviewActions.markingReady', 'Marking ready...')
-        : t('auto.components.right.sidebar.HostedReviewActions.markReady', 'Mark ready for review')
+        : t('pullRequestSidebar.readyForReview', 'Ready for review')
       const readyDis = readying || stateUpdating !== null
       const ReadyIcon = readying ? LoaderCircle : isGitLab ? GitMerge : GitPullRequestArrow
       const readyBtn = (
         <Button
           type="button"
-          variant={aiButton ? 'outline' : 'default'}
+          variant="default"
           size="toolbar"
           onClick={() => void actions.handleMarkReadyForReview()}
           disabled={readyDis}
@@ -103,21 +129,13 @@ export function usePullRequestHeaderActions(props: {
         </Button>
       )
       return {
-        inlineActions: aiButton ? (
-          <>
-            {aiButton}
-            <span className="hidden shrink-0 @[368px]:inline-flex">{readyBtn}</span>
-          </>
-        ) : (
-          readyBtn
-        ),
+        inlineActions: aiButton ?? readyBtn,
         overflowAction: aiButton
           ? {
               label: readyLabel,
               disabled: readyDis,
               icon: <ReadyIcon className={cn(readying && 'animate-spin')} />,
-              onSelect: () => void actions.handleMarkReadyForReview(),
-              minWidth: 400
+              onSelect: () => void actions.handleMarkReadyForReview()
             }
           : null,
         actionError
@@ -136,7 +154,11 @@ export function usePullRequestHeaderActions(props: {
     return {
       inlineActions: (
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="inline-flex h-7 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <span
+            className="inline-flex h-7 items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            aria-label={t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
+            title={t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
+          >
             <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
             <span className="hidden @[288px]:inline">
               {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
@@ -175,11 +197,7 @@ export function usePullRequestHeaderActions(props: {
     ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
     : useAutoMerge
       ? (autoAction?.label ?? mergePresentation.label)
-      : aiBlocker
-        ? t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
-        : directOk
-          ? (actions.stackMergeLabel ?? getPullRequestMergeMethodLabel(selectedMergeMethod, t))
-          : mergePresentation.label
+      : (actions.stackMergeLabel ?? t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge'))
   const showMethodItems = !actions.stackUsesMergeQueue
   const hasMenuItems = showMethodItems || Boolean(autoAction)
   const MergeIcon = actions.merging ? LoaderCircle : GitMerge
@@ -190,22 +208,24 @@ export function usePullRequestHeaderActions(props: {
     'w-px shrink-0 self-stretch bg-workspace-status-review',
     mergeDisabled && 'opacity-50'
   )
+  const methodMenuItems = showMethodItems ? (
+    <>
+      <DropdownMenuLabel>{t('pullRequestSidebar.mergeMethod', 'Merge method')}</DropdownMenuLabel>
+      {mergeMethods.methods.map((method) => (
+        <DropdownMenuItem
+          key={method}
+          disabled={menuDisabled}
+          onSelect={() => setSelectedMergeMethod(method)}
+        >
+          <Check className={cn('size-3', selectedMergeMethod !== method && 'invisible')} />
+          {getPullRequestMergeMethodLabel(method, t)}
+        </DropdownMenuItem>
+      ))}
+    </>
+  ) : null
   const mergeMenuItems = (
     <>
-      {showMethodItems && (
-        <DropdownMenuLabel>{t('pullRequestSidebar.mergeMethod', 'Merge method')}</DropdownMenuLabel>
-      )}
-      {showMethodItems &&
-        mergeMethods.methods.map((method) => (
-          <DropdownMenuItem
-            key={method}
-            disabled={menuDisabled}
-            onSelect={() => setSelectedMergeMethod(method)}
-          >
-            <Check className={cn('size-3', selectedMergeMethod !== method && 'invisible')} />
-            {getPullRequestMergeMethodLabel(method, t)}
-          </DropdownMenuItem>
-        ))}
+      {methodMenuItems}
       {autoAction && showMethodItems && <DropdownMenuSeparator />}
       {autoAction && (
         <DropdownMenuItem disabled={menuDisabled} onSelect={() => void actions.handleAutoMerge()}>
@@ -215,6 +235,11 @@ export function usePullRequestHeaderActions(props: {
       )}
     </>
   )
+  const overflowExtraItems = useAutoMerge
+    ? methodMenuItems
+    : hasMenuItems
+      ? mergeMenuItems
+      : undefined
   const mergeSplit = (
     <TooltipProvider>
       <ButtonGroup className="shrink-0">
@@ -262,21 +287,14 @@ export function usePullRequestHeaderActions(props: {
     </TooltipProvider>
   )
   return {
-    inlineActions: aiButton ? (
-      <>
-        {aiButton}
-        <div className="hidden shrink-0 @[288px]:inline-flex">{mergeSplit}</div>
-      </>
-    ) : (
-      mergeSplit
-    ),
+    inlineActions: aiButton ?? mergeSplit,
     overflowAction: aiButton
       ? {
           label: mergeLabel,
           disabled: mergeDisabled,
           icon: <MergeIcon className={cn(spin)} />,
           onSelect: onPrimaryMerge,
-          extraItems: hasMenuItems ? mergeMenuItems : undefined
+          extraItems: overflowExtraItems ?? undefined
         }
       : null,
     actionError

@@ -35511,6 +35511,7 @@
     "mergeMethod": "Merge method",
     "inMergeQueue": "In merge queue",
     "leaveQueue": "Leave queue",
+    "readyForReview": "Ready for review",
     "checksPassed": "{{count}} passed",
     "checksCancelled": "{{count}} cancelled",
     "checksLoading": "Checking status…",
