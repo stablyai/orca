@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { TERMINAL_INPUT_MAX_BYTES } from '../../terminal/input/terminal-input'
 import type { PluginHookName } from '../contributions/plugin-hook-contribution'
+import { AgentAccountRefSchema } from '../../agent-accounts/launch-account-ref'
 import { PLUGIN_TERMINAL_ID_MAX_LENGTH } from '../workers/plugin-host-api'
 
 /** How long Orca waits on one plugin's hook before it carries on as if the plugin passed. */
@@ -95,6 +96,32 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+/** One saved Claude account. */
+export const agentAccountCandidateSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1).max(512),
+    email: z.string().max(512),
+    /** True for the account the host has selected now. */
+    current: z.boolean()
+  })
+)
+
+export const agentAccountResolveHookPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** The agent CLI the launch starts, e.g. `claude`. */
+    agent: z.string().min(1).max(64),
+    /** The workspace the agent starts in; null outside any workspace. */
+    workspaceId: z.string().min(1).max(2048).nullable(),
+    /** The project (repo) the workspace belongs to, when Orca can tell. */
+    repoId: z.string().min(1).max(2048).optional(),
+    /** Every saved Claude account. Absent when none is saved. */
+    accounts: z.array(agentAccountCandidateSchema).max(200).optional(),
+    /** The account this launch should use: a saved account's id, email or name, or `system`. Absent
+     *  follows the host's selection. Set it with `next`. */
+    account: AgentAccountRefSchema.optional()
+  })
+)
+
 export const agentPromptBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent running in the terminal, when Orca knows it. */
@@ -176,6 +203,14 @@ export const PLUGIN_HOOK_SPECS = {
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
       'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+  },
+  'agent.account.resolve': {
+    payload: agentAccountResolveHookPayloadSchema,
+    result: denyResultSchema,
+    mutable: ['account'],
+    deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
+    summary:
+      "Orca is about to pick the account a Claude native chat launches under (every chat, workers included). Set `account` with `next` to a saved account's id, email or name, or `system`; leave it unset to follow the host's selection. An account that matches no saved account, or more than one, refuses the launch. `accounts` lists the saved accounts. Past 2 s the launch carries on as if the plugin passed; a plugin that must fail closed lists `onError: deny`, or returns `{ deny }` to refuse the launch."
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,

@@ -1,5 +1,6 @@
 import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ClaudeAccountRecipe } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -25,6 +26,8 @@ import {
 // With how the rig opens its record store, such as the bots teammates' Homes are titled by.
 export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   acquiredAccountHome?: () => AgentSessionAccountHome
+  /** The Claude account recipe each child's launch reports, as the real launch records it. */
+  acquiredAccountRecipe?: () => ClaudeAccountRecipe
   acquiredProcess?: { pid: number; processStartTimeMs: number | null }
   /** The saved account each child launches on, and what a start would record now. */
   accountKey?: () => string
@@ -131,6 +134,7 @@ export function createQueuedRigProvider(
         ? `${THREAD}-context-${record!.providerContextBoundary!.operationId}`
         : (context?.head?.handle.nativeId ?? THREAD)
       const accountHome = options.acquiredAccountHome?.()
+      const accountRecipe = options.acquiredAccountRecipe?.()
       const accountKey = options.accountKey?.()
       const link: AgentSessionProviderHandleLink = {
         linkId: `link-${fence}`,
@@ -160,6 +164,7 @@ export function createQueuedRigProvider(
             ? KEPT_ENDED_GENERATION
             : 'generation-1',
         ...(accountHome ? { accountHome } : {}),
+        ...(accountRecipe ? { accountRecipe } : {}),
         ...(accountKey === undefined ? {} : { accountKey }),
         ...(options.linksOnOpen ? {} : { link })
       }

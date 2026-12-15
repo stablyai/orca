@@ -7,6 +7,9 @@ import {
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { isDirectory } from '../claude-profile-homes'
+import { claudeProfileMissing } from './claude-profile-launch-errors'
+import type { ResolvedLaunchAccount } from '../../../../shared/agent-accounts/launch-account-ref'
 
 /** Usage reads use the same login route as account launches. */
 export function claudeAccountUsagePreparation(
@@ -49,16 +52,16 @@ export function claudeHostLaunchEnv(
 }
 
 export function claudeHostLaunchPreparation(
-  router: Pick<ClaudeProfileRouter, 'routedHome' | 'systemDefaultHome' | 'launchEnv'>,
-  profile: ClaudeProfileDescriptor | null
+  router: Pick<ClaudeProfileRouter, 'systemDefaultHome' | 'launchEnv'>,
+  profile: ClaudeProfileDescriptor | null,
+  home: string | null
 ): ClaudeRuntimeAuthPreparation {
-  const home = router.routedHome()
   return {
     configDir: home ?? router.systemDefaultHome(),
     runtime: 'host',
     wslDistro: null,
     wslLinuxConfigDir: null,
-    envPatch: router.launchEnv(),
+    envPatch: router.launchEnv(home),
     provenance: home ? `profile:${profile?.accountId}` : 'system',
     readingAccount: {
       accountId: home && profile ? profile.accountId : null,
@@ -66,4 +69,24 @@ export function claudeHostLaunchPreparation(
       wslDistro: null
     }
   }
+}
+
+/** The profile's folder, which must exist when the profile has one. */
+export function claudeExistingProfileHome(profile: ClaudeProfileDescriptor | null): string | null {
+  const home = profile?.home ?? null
+  if (home !== null && !isDirectory(home)) {
+    throw claudeProfileMissing()
+  }
+  return home
+}
+
+/** The profile a requested account launches under; null runs the System default. */
+export function claudeRequestedProfile(
+  router: Pick<ClaudeProfileRouter, 'coveredBySystemDefault'>,
+  describe: (accountId: string) => ClaudeProfileDescriptor,
+  requested: ResolvedLaunchAccount
+): ClaudeProfileDescriptor | null {
+  return requested.kind === 'managed' && !router.coveredBySystemDefault(requested.accountId)
+    ? describe(requested.accountId)
+    : null
 }
