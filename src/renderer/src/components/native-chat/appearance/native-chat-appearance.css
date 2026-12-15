@@ -139,18 +139,23 @@
   --chat-pane: transparent;
 }
 
-/* The transcript extended behind the dock shows only above the dock and the worker chip; the
-   scrollbar lane (its 16px hover width included) stays whole. A mask, not a backing, keeps
-   translucent window materials seamless and, unlike a clip, still lets wheel input reach the
-   transcript beside docked rows. */
+/* The transcript extended behind the dock fades out over 40px just above the dock and stays hidden
+   under it; the scrollbar lane (its 16px hover width included) stays whole. Its end padding is at
+   least the fade, so nothing is faded at rest. A mask, not a backing, keeps translucent windows
+   seamless and, unlike a clip, still lets wheel input reach the transcript beside docked rows. */
+[data-native-chat-viewport] {
+  --native-chat-dock-fade: calc(var(--spacing) * 10);
+}
+
 [data-native-chat-viewport] > [data-native-chat-scroll] {
-  mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+  mask-image:
+    linear-gradient(
+      #000 calc(100% - var(--native-chat-viewport-bottom-inset, 0px) - var(--native-chat-dock-fade)),
+      transparent calc(100% - var(--native-chat-viewport-bottom-inset, 0px))
+    ),
+    linear-gradient(#000, #000);
   mask-size:
-    100%
-      calc(
-        100% - var(--native-chat-viewport-bottom-inset, 0px) -
-          var(--native-chat-worker-chip-room, 0px)
-      ),
+    100% 100%,
     max(16px, var(--native-chat-scrollbar-track-reserve, 0px)) 100%;
   mask-position:
     left top,
