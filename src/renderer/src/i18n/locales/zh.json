@@ -13443,12 +13443,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 额度从这台远程服务器上的 CLI 获取，要查看其他主机的额度，请在“设置”顶部的主机菜单中选择",
-          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择",
           "remoteServerCredentialsDefaultHost": "此提供商的凭据和账户检查由此远程服务器管理。若要使用其他主机，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "remoteServerIntegration": "此账户保存在该远程服务器上，此处的更改会在该服务器上生效。可在设置顶部的主机菜单中选择其他主机。",
-          "localIntegration": "此账户保存在此桌面客户端上。请在设置顶部的主机菜单中选择服务器以查看其账户。"
+          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。"
         },
         "settingOwnership": {
           "clientDefault": "客户端默认",

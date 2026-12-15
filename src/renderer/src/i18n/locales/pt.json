@@ -11694,12 +11694,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
-          "remoteServerRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste servidor remoto. Use Configurações > Servidores Orca Remotos > Avançado para ver outro orçamento de runtime padrão.",
-          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor.",
           "remoteServerCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este servidor remoto. Para usar outro host, altere o host padrão em Configurações > Servidores Orca Remotos.",
-          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Orca Remotos.",
-          "remoteServerIntegration": "Esta conta está salva neste servidor remoto, e as alterações feitas aqui acontecem lá. Escolha outro host no menu Host na parte superior de Configurações.",
-          "localIntegration": "Esta conta está salva neste cliente desktop. Escolha um servidor no menu Host na parte superior de Configurações para ver a conta dele."
+          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Orca Remotos."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",

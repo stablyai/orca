@@ -14488,12 +14488,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "遠端伺服器：{{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 額度是從這臺遠端伺服器上的 CLI 取得。請在「設定」上方的「主機」選單中選擇其他主機，以檢視其額度。",
-          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。",
           "remoteServerCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此遠端伺服器管理。若要使用其他主機，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。",
-          "localCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。",
-          "remoteServerIntegration": "此帳戶儲存在這台遠端伺服器上，在這裡所做的變更會套用到該伺服器。請在「設定」上方的「主機」選單中選擇其他主機。",
-          "localIntegration": "此帳戶儲存在這台桌面用戶端上。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其帳戶。"
+          "localCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。"
         },
         "settingOwnership": {
           "clientDefault": "用戶端預設",
