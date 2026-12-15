@@ -20,6 +20,7 @@ import { radii, spacing, type, typography } from '../../../../theme/mobile-theme
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
+import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
 import type { MentionBot } from './use-mobile-native-chat-mention-bots'
 import { MobileNativeChatComposerBotRow } from './MobileNativeChatComposerBotRows'
@@ -114,9 +115,18 @@ export function MobileNativeChatComposerSuggestions({
 
 type MenuListItem = { row: ComposerMenuRow; heading?: string }
 
-const NESTED_MENU_ROW_LIMIT = 20
-
 const keyOfMenuListItem = (item: MenuListItem): string => item.row.id
+
+function boundNestedMenuItems(items: readonly MenuListItem[]): MenuListItem[] {
+  let bots = 0
+  return items.filter(({ row }) => {
+    if (row.kind !== 'bot' || row.section !== 'bots') {
+      return true
+    }
+    bots += 1
+    return bots <= MENU_ROWS_PER_GROUP
+  })
+}
 
 export function MobileNativeChatComposerMenu({
   rows,
@@ -169,7 +179,7 @@ export function MobileNativeChatComposerMenu({
       {nestedScrollEnabled ? (
         // Inside a vertical ScrollView (queued-message editor), keep a bounded plain ScrollView so RN never nests a VirtualizedList.
         <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={styles.scroll}>
-          {items.slice(0, NESTED_MENU_ROW_LIMIT).map(renderMenuItem)}
+          {boundNestedMenuItems(items).map(renderMenuItem)}
         </ScrollView>
       ) : (
         <FlatList

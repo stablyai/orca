@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { persistMirrored, readMirroredKeyOrStore } from '../../../../storage/mirrored-storage-keys'
+import {
+  persistMirrored,
+  readMirroredKeyOrStore,
+  subscribeMirroredKey
+} from '../../../../storage/mirrored-storage-keys'
 
 // The last few bots picked from `@` in any chat or item comment box on this device, newest first.
 const STORAGE_KEY = 'orca:nativeChat:recentMentions'
@@ -73,6 +77,18 @@ function load(): void {
     })
     .catch(() => {})
 }
+
+// A page's pick lands in the app's mirror; adopt it so a later native pick doesn't overwrite it.
+subscribeMirroredKey(STORAGE_KEY, (raw, source) => {
+  if (source !== 'page') {
+    return
+  }
+  const stored = parseStored(raw)
+  if (!sameList(stored, recent)) {
+    recent = stored
+    notify()
+  }
+})
 
 function subscribe(listener: () => void): () => void {
   load()

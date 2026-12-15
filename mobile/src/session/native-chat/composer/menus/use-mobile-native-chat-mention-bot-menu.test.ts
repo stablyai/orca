@@ -8,7 +8,8 @@ import type { MentionBot, MentionBots } from './use-mobile-native-chat-mention-b
 
 vi.mock('../../../../storage/mirrored-storage-keys', () => ({
   readMirroredKeyOrStore: vi.fn().mockResolvedValue(null),
-  persistMirrored: vi.fn().mockResolvedValue(undefined)
+  persistMirrored: vi.fn().mockResolvedValue(undefined),
+  subscribeMirroredKey: () => () => {}
 }))
 
 vi.mock('../../../../i18n/use-mobile-translation', () => ({

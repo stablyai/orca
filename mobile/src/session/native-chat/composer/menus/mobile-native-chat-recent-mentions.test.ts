@@ -4,12 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storage = vi.hoisted(() => ({
   read: vi.fn<(key: string) => Promise<string | null>>(),
-  persist: vi.fn<(key: string, value: string | null) => Promise<void>>()
+  persist: vi.fn<(key: string, value: string | null) => Promise<void>>(),
+  mirroredListeners: new Set<(value: string | null, source: 'persisted' | 'page') => void>()
 }))
 
 vi.mock('../../../../storage/mirrored-storage-keys', () => ({
   readMirroredKeyOrStore: storage.read,
-  persistMirrored: storage.persist
+  persistMirrored: storage.persist,
+  subscribeMirroredKey: (
+    _key: string,
+    listener: (value: string | null, source: 'persisted' | 'page') => void
+  ) => {
+    storage.mirroredListeners.add(listener)
+    return () => {
+      storage.mirroredListeners.delete(listener)
+    }
+  }
 }))
 
 import {
@@ -125,5 +135,28 @@ describe('mobile-native-chat-recent-mentions', () => {
     })
 
     expect(reader.current()).toEqual(['h1\0beta', 'h1\0alpha'])
+  })
+
+  it('adopts external page mirrored-key updates before a subsequent local pick', async () => {
+    const reader = mountReader()
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      for (const listener of storage.mirroredListeners) {
+        listener(JSON.stringify(['h1\0page-bot']), 'page')
+      }
+    })
+    expect(reader.current()).toEqual(['h1\0page-bot'])
+
+    act(() => {
+      recordMobileNativeChatRecentMention('h1\0native-bot')
+    })
+    expect(reader.current()).toEqual(['h1\0native-bot', 'h1\0page-bot'])
+    expect(storage.persist).toHaveBeenLastCalledWith(
+      'orca:nativeChat:recentMentions',
+      JSON.stringify(['h1\0native-bot', 'h1\0page-bot'])
+    )
   })
 })
