@@ -1,5 +1,6 @@
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store/index'
+import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../workspace/ownership/resolve-owner'
 import { warnAmbiguousOwnerOnce } from '../../workspace/ownership/ambiguous-owner-warning'
@@ -22,19 +23,19 @@ export function closeWorkspaceBrowserTab(worktreeId: string, workspaceId: string
     return REFUSED_CLOSE_PLAN
   }
   const environmentId = owner.kind === 'resolved' ? owner.environmentId : null
-  const inheritsOwner =
-    pageless ||
-    (environmentId &&
-      isFrameDrawnServerWorkspace(environmentId, worktreeId) &&
-      !state.browserTabsByWorktree[worktreeId]?.some(
-        (tab) => tab.id === workspaceId && tab.clientHost?.desktopOnly
-      ))
+  let focusedEnvironmentId = pageless ? environmentId : null
+  if (!pageless && environmentId && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+    const workspace = findWorkspace(state.browserTabsByWorktree, workspaceId)
+    if (workspace?.worktreeId === worktreeId && !workspace.clientHost?.desktopOnly) {
+      focusedEnvironmentId = environmentId
+    }
+  }
   const plan = closeBrowserWorkspaceTabOnHosts({
     state,
     worktreeId,
     workspaceId,
     visibleTabId: tabId ?? workspaceId,
-    focusedEnvironmentId: inheritsOwner ? environmentId : null
+    focusedEnvironmentId
   })
   // Cleanup closes must preserve workspace selection at both teardown sites.
   const cleanupOptions =
