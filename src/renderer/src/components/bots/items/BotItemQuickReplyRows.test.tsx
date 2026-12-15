@@ -195,11 +195,17 @@ it('steps focus across options and Other… with Cmd+Up/Down on macOS, places en
 
   fireEvent.keyDown(pane, { key: 'ArrowDown', metaKey: true })
   expect(document.activeElement).toBe(opt1)
+  // Programmatic Cmd/Ctrl+Up/Down focus does not trigger :focus-visible in Chromium, so options must use :focus styling.
+  expect(opt1.className).toContain('focus:ring-2')
+  expect(opt1.className).toContain('focus:ring-ring/50')
+  expect(opt1.className).not.toContain('focus-visible:ring-2')
   expect(screen.queryByRole('status')).toBeNull()
   expect(window.localStorage.getItem(NAV_TIP_KEY)).toBe('1')
 
   fireEvent.keyDown(opt1, { key: 'ArrowDown', metaKey: true })
   expect(document.activeElement).toBe(opt2)
+  expect(opt2.className).toContain('focus:ring-2')
+  expect(opt2.className).toContain('focus:bg-foreground/5')
 
   fireEvent.keyDown(opt2, { key: 'ArrowDown', metaKey: true })
   expect(document.activeElement).toBe(other)

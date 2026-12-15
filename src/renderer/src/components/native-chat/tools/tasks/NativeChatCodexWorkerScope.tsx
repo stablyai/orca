@@ -56,7 +56,7 @@ export function NativeChatCodexWorkerScope({
     runtimeTargetEnvironmentId(images.target) === files.runtimeEnvironmentId &&
     images.worktreePath === files.worktreePath
   const fileLinkContext = resolved ? files : null
-  const existence = useNativeChatFileLinkExistence(fileLinkContext)
+  const existence = useNativeChatFileLinkExistence(fileLinkContext, isVisible)
   const links = useNativeChatLinkActions(fileLinkContext, root, { sessionId, isVisible })
   const image = useMemo(
     () => ({

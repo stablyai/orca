@@ -20,11 +20,15 @@ export function nativeChatSlotCopyText(
   messageId: string
 ): string | null {
   for (const slot of slots) {
-    if (slot.kind !== 'message') {
+    if (slot.kind !== 'message' || !slot.drawsMessage) {
       continue
     }
-    if (slot.message.id === messageId && slot.drawsMessage) {
-      return nativeChatRowCopyText(slot.message)
+    // Item-note clusters and bot-update folds draw each member as its own row.
+    const message = (slot.itemNotes ?? slot.updates ?? [slot.message]).find(
+      (member) => member.id === messageId
+    )
+    if (message) {
+      return nativeChatRowCopyText(message)
     }
     const foldedReport = slot.codexWorkerStarts?.find(({ report }) =>
       report?.messageIds.includes(messageId)

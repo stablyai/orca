@@ -135,7 +135,7 @@
 2 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 2 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
-1 src/main/codex/trust/hooks/hook-trust-promotion.ts
+2 src/main/codex/trust/hooks/hook-trust-promotion.ts # rmSync runs only on the Codex trust worker, once per install or refresh pass
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 4 src/main/composio/composio-cleanup.ts
@@ -403,6 +403,7 @@
 9 src/main/runtime/host-instance-identity.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
 5 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
+3 src/main/runtime/orchestration/db/orchestration-db-file.ts # one-shot set-aside of a corrupt database at open: copy while the failed connection is open (its close checkpoints the WAL away), remove after close
 1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
 1 src/main/runtime/rpc/methods/bots-tools.ts
