@@ -37,6 +37,7 @@ it('queues close review from the explicit human owner close RPC and does not wai
     clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY],
     runtime: {
       bots: { list: () => [bot] },
+      answerLayoutWrite: async (write: () => Promise<unknown>) => write(),
       closeChatTabs: async () => ({ hostList: false })
     }
   }

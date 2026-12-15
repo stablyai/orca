@@ -6,12 +6,15 @@ import type * as BotHome from './bot-home'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotLookAroundStore } from './bot-look-around-store'
 import { toolFreeSession } from './bot-look-around-policy'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 const mocks = vi.hoisted(() => ({
   home: '',
   startConversation: vi.fn(),
-  messagesSince: vi.fn(async (): Promise<readonly AgentJournalRenderItem[]> => []),
+  messagesSince: vi.fn(async (): Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>> => ({
+    items: [],
+    submissions: []
+  })),
   host: { deps: { store: { getConversation: vi.fn() } } },
   records: { getRecord: vi.fn(), listRecordsInWorkspace: vi.fn() }
 }))
