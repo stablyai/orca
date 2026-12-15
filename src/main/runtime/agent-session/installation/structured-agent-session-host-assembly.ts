@@ -125,6 +125,9 @@ export async function installOnJournal(
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.resolveDefaultTargetSelection
+      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()

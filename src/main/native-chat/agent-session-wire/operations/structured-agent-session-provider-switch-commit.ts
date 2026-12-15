@@ -24,10 +24,13 @@ import {
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
 
+export type ProviderSwitchSource = 'explicit' | 'default-follow'
+
 export type ProviderSwitchedHook = (
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
-  typedBy?: AgentJournalMessageItem['typedBy']
+  typedBy?: AgentJournalMessageItem['typedBy'],
+  source?: ProviderSwitchSource
 ) => Promise<void> | void
 
 export type ProviderSwitchHostContext = Pick<
@@ -145,6 +148,7 @@ export async function commitProviderSwitchOnRecord(
     permissionMode?: string
     clientMessageId?: string
     typedBy?: AgentJournalMessageItem['typedBy']
+    source?: ProviderSwitchSource
   }
 ): Promise<AgentSessionRecord> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
@@ -227,7 +231,7 @@ export async function commitProviderSwitchOnRecord(
           : undefined
       const typedBy =
         target.typedBy ?? (submitted?.kind === 'message' ? submitted.typedBy : undefined)
-      await context.deps.onProviderSwitched(updated, record.provider, typedBy)
+      await context.deps.onProviderSwitched(updated, record.provider, typedBy, target.source)
     } catch (error: unknown) {
       console.warn('[agent-session] onProviderSwitched failed:', error)
     }
