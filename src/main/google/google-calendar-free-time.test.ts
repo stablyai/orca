@@ -67,3 +67,31 @@ it('reads named attendees the way calendar create does, once each, without this 
     expect.objectContaining({ items: [{ id: 'primary' }, { id: 'sam@example.test' }] })
   ])
 })
+
+it('offers no slot outside --hours when the window sits inside a DST spring-forward gap', async () => {
+  const jerusalem: GoogleApi = {
+    ...api,
+    find: async (_service, _url, read) => read({ id: 'primary', timeZone: 'Asia/Jerusalem' })
+  }
+  const gapDay = await suggestCalendarTime(jerusalem, {
+    with: [],
+    duration: '30m',
+    hours: '02:15-02:45',
+    from: '2027-03-26',
+    to: '2027-03-26',
+    now: Date.parse('2027-03-25T12:00:00Z')
+  })
+  expect(gapDay.slots).toEqual([])
+
+  // A window crossing the jump starts at the first real clock inside it and stays in --hours.
+  const crossing = await suggestCalendarTime(jerusalem, {
+    with: [],
+    duration: '30m',
+    hours: '01:30-03:30',
+    from: '2027-03-26',
+    to: '2027-03-26',
+    now: Date.parse('2027-03-25T12:00:00Z')
+  })
+  expect(crossing.slots.map((slot) => slot.start)).toEqual(['2027-03-25T23:30:00.000Z'])
+  expect(crossing.slots[0]?.end).toBe('2027-03-26T00:00:00.000Z')
+})
