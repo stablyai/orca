@@ -7,23 +7,12 @@ import type {
   AcpConversationBackendReplacementDetail,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
+import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
+import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
 import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
-import { ANTIGRAVITY_MODEL_VARIANT_FAMILIES } from '../acp/acp-dialects/antigravity-model-families'
-import { acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
-import {
-  acpConcreteModelId,
-  groupedSelectorVariants
-} from '../acp/options/acp-option-write-resolution'
-import {
-  acpEffortOption,
-  acpListedModels,
-  acpSelectByCategory,
-  acpSelectChoices
-} from '../acp/options/acp-select-choices'
-import {
-  ANTIGRAVITY_EFFORT_LEVELS,
-  parseAntigravityLevelModelId
-} from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
 const MAX_CURSOR_LENGTH = 4096
@@ -102,103 +91,39 @@ function authRoute({ antigravityChatAuth }: AcpConversationBackendLaunch) {
     : 'agy-login'
 }
 
-const AGY_INVALID_MODEL = {
-  invalidOptionValue: (key: string, value: string) =>
-    key === 'model' && isAntigravityPlaceholderModel(value) ? value : undefined
-}
-const AGY_MODEL_DIALECT = {
-  ...AGY_INVALID_MODEL,
-  modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES
-}
+type SessionResponse = Parameters<AcpConversationBackend['record']>[1]
 
-type AgyResponse = Parameters<AcpConversationBackend['record']>[1]
-type ResumeInventory = {
-  concrete: Set<string>
-  expanded: Set<string>
-  current?: string
-  startup?: string | null
-}
-const inventoryCache = new WeakMap<object, { c: unknown; m: unknown; v: ResumeInventory }>()
-
-function resumeModelInventory(response: AgyResponse): ResumeInventory {
-  const cached = inventoryCache.get(response)
-  if (cached && cached.c === response.configOptions && cached.m === response.models) {
-    return cached.v
-  }
-  const configOptions = response.configOptions ?? []
+function sessionModels(response: SessionResponse) {
+  const config = response.configOptions ?? []
+  const option = acpSelectByCategory(config, 'model')
   const models = response.models ?? null
-  const option = acpSelectByCategory(configOptions, 'model')
-  const concrete = new Set<string>()
-  const expanded = new Set<string>()
   if (!option) {
-    models?.availableModels.forEach(({ modelId }) => concrete.add(modelId))
-  } else {
-    const choices = acpSelectChoices(option)
-    const cfg = new Set(choices.map(({ value }) => value))
-    const effortOpt = acpEffortOption(configOptions)
-    const available = models?.availableModels ?? []
-    if (cfg.size > 0 && available.length > 0) {
-      const avail = new Set(available.map(({ modelId }) => modelId))
-      const efforts = new Set<string>([
-        ...ANTIGRAVITY_EFFORT_LEVELS,
-        ...(effortOpt ? acpSelectChoices(effortOpt).map(({ value }) => value) : []),
-        ...(effortOpt?.currentValue ? [effortOpt.currentValue] : [])
-      ])
-      for (const { modelId } of available) {
-        for (const sep of [':', '-'] as const) {
-          for (let i = modelId.indexOf(sep, 1); i > 0; i = modelId.indexOf(sep, i + 1)) {
-            const fam = modelId.slice(0, i)
-            if (
-              cfg.has(fam) &&
-              (sep === ':' || !avail.has(fam)) &&
-              efforts.has(modelId.slice(i + 1))
-            ) {
-              concrete.add(modelId)
-              expanded.add(fam)
-            }
-          }
-        }
-      }
-      const selectors = new Set<string>()
-      cfg.forEach((id) => (avail.has(id) ? concrete.add(id) : selectors.add(id)))
-      if (selectors.size > 0) {
-        for (const [sel, variants] of groupedSelectorVariants(selectors, choices, available)) {
-          if (variants.size > 0) {
-            expanded.add(sel)
-            variants.forEach((v) => concrete.add(v.modelId))
-          }
-        }
-      }
-    }
-    cfg.forEach((id) => (!effortOpt || !expanded.has(id)) && concrete.add(id))
+    return { option, current: models?.currentModelId, concrete: models?.currentModelId }
   }
-  const v = { concrete, expanded, current: option ? option.currentValue : models?.currentModelId }
-  inventoryCache.set(response, { c: response.configOptions, m: response.models, v })
-  return v
+  const { model, effort } = acpCurrentModelAndEffort(ANTIGRAVITY_ACP_DIALECT, config, models)
+  const concrete = acpConcreteModelId(model, effort, models, ANTIGRAVITY_ACP_DIALECT, config)
+  return { option, current: option.currentValue, concrete }
 }
 
-function resolveOfferedModel(model: string, inv: ResumeInventory, response: AgyResponse) {
-  if (inv.expanded.has(model) && inv.current === model) {
-    inv.startup = inv.startup !== undefined ? inv.startup : (startupModel(response, true) ?? null)
-    return inv.startup && inv.concrete.has(inv.startup) ? inv.startup : undefined
+function resumeModelInventory(response: SessionResponse) {
+  const { option, current, concrete } = sessionModels(response)
+  const available = response.models?.availableModels ?? []
+  if (!option) {
+    return { ids: new Set(available.map((row) => row.modelId)), current, concrete }
   }
-  return inv.concrete.has(model) ? model : undefined
-}
-
-function startupModel(response: AgyResponse, splitMatching = false): string | undefined {
-  const cfg = response.configOptions ?? []
-  const models = response.models ?? null
-  const { model, effort } = acpCurrentModelAndEffort(AGY_INVALID_MODEL, cfg, models)
-  let target = model
-  if (model?.includes(':') && effort) {
-    const listed = acpListedModels(acpSelectByCategory(cfg, 'model'), models)
-    const split = ANTIGRAVITY_MODEL_VARIANT_FAMILIES.splitCurrent(model, listed)
-    if (split && split.effort !== effort) {
-      return model.endsWith(`:${effort}`) ? validCursorModel(model) : undefined
+  const choices = acpSelectChoices(option)
+  const ids = new Set(choices.map((choice) => choice.value))
+  // A configured selector can represent several concrete provider models.
+  if (current && ids.has(current) && concrete) {
+    ids.add(concrete)
+  }
+  const variants = groupedSelectorVariants(ids, choices, available)
+  for (const group of variants.values()) {
+    for (const row of group.values()) {
+      ids.add(row.modelId)
     }
-    target = split && splitMatching ? split.model : model
   }
-  return validCursorModel(acpConcreteModelId(target, effort, models, AGY_MODEL_DIALECT, cfg))
+  return { ids, current, concrete }
 }
 
 type ReplacementDiagnosis = {
@@ -276,14 +201,14 @@ function validCursorModel(value: string | undefined): string | undefined {
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
-    const startup = startupModel(response)
+    const startupModel = validCursorModel(sessionModels(response).concrete)
     const effectiveModel = validCursorModel(reattach?.effectiveModel)
     const recordedModel = validCursorModel(recorded?.model)
     const model = reattach?.kept
-      ? effectiveModel && effectiveModel !== startup
+      ? effectiveModel && effectiveModel !== startupModel
         ? effectiveModel
-        : (recordedModel ?? effectiveModel ?? startup)
-      : (startup ?? recordedModel)
+        : (recordedModel ?? effectiveModel ?? startupModel)
+      : (startupModel ?? recordedModel)
     const mcp = reattach?.kept ? recorded?.mcp : recordedMcpForLaunch(launch, recorded?.mcp)
     return JSON.stringify({
       v: 1,
@@ -311,13 +236,12 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    const inv = resumeModelInventory(response)
-    const hasAny = inv.concrete.size > 0 || inv.expanded.size > 0
-    const currentOk = !inv.current || inv.concrete.has(inv.current) || inv.expanded.has(inv.current)
-    return Boolean(hasAny && ((model && !resolveOfferedModel(model, inv, response)) || !currentOk))
+    const { ids, current } = resumeModelInventory(response)
+    return Boolean(ids.size && ((model && !ids.has(model)) || (current && !ids.has(current))))
   },
   offeredResumeModel: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    return model ? resolveOfferedModel(model, resumeModelInventory(response), response) : undefined
+    const { ids, current, concrete } = resumeModelInventory(response)
+    return model && ids.has(model) ? (model === current ? (concrete ?? model) : model) : undefined
   }
 }

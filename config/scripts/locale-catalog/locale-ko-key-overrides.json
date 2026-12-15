@@ -2336,12 +2336,6 @@
   "auto.components.settings.browser.use.search.d5afa54d21": {
     "ko": "Edge 프로필"
   },
-  "auto.components.settings.cli.source.control.integration.cards.2e44dda68a": {
-    "ko": "GitHub CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요."
-  },
-  "auto.components.settings.cli.source.control.integration.cards.4be0616873": {
-    "ko": "GitLab CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요."
-  },
   "auto.components.settings.cli.source.control.integration.cards.54a640af7a": {
     "ko": "GitLab CLI 설치"
   },

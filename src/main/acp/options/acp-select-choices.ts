@@ -17,9 +17,9 @@ function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
   for (const entry of option.options) {
     const group = SessionConfigSelectGroupSchema.safeParse(entry)
     if (group.success) {
-      for (const choice of group.data.options) {
-        choices.push({ ...choice, groupName: group.data.name })
-      }
+      choices.push(
+        ...group.data.options.map((choice) => ({ ...choice, groupName: group.data.name }))
+      )
       continue
     }
     const choice = SessionConfigSelectOptionSchema.safeParse(entry)
@@ -96,17 +96,12 @@ export function acpSelectByCategory(
   options: readonly SessionConfigOption[],
   category: string
 ): SelectOption | null {
-  const selects = options.filter((entry): entry is SelectOption => entry.type === 'select')
-  const byCategory = selects.filter((entry) => entry.category === category)
-  if (category === 'model') {
-    return (
-      byCategory.find((entry) => entry.id === 'model') ??
-      byCategory[0] ??
-      selects.find((entry) => entry.id === 'model') ??
-      null
-    )
-  }
-  return byCategory[0] ?? null
+  const option = options.find((entry) =>
+    category === 'model'
+      ? entry.type === 'select' && (entry.category === category || entry.id === 'model')
+      : entry.category === category
+  )
+  return option?.type === 'select' ? option : null
 }
 
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */

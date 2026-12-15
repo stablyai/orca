@@ -263,30 +263,12 @@ export function acpConcreteModelId(
     return model
   }
   if (dialect?.modelVariantFamilies) {
-    const current = hasAvailable ? state?.currentModelId : modelOption?.currentValue
-    if (
-      current === model &&
-      (model.endsWith(`:${effort}`) || model.endsWith(`-${effort}`)) &&
-      (hasAvailable
-        ? available?.some((entry) => entry.modelId === model)
-        : configIds.includes(model))
-    ) {
-      return model
-    }
     const colonVariant = `${model}:${effort}`
-    if (available?.some((entry) => entry.modelId === colonVariant)) {
+    if (
+      (hasAvailable && available!.some((entry) => entry.modelId === colonVariant)) ||
+      configIds.includes(colonVariant)
+    ) {
       return colonVariant
-    }
-    if (configIds.includes(colonVariant)) {
-      if (!hasAvailable || modelOption?.currentValue !== colonVariant) {
-        return colonVariant
-      }
-      // A config-only variant can itself be the selector for a concrete provider row.
-      model = colonVariant
-      const nested = `${model}:${effort}`
-      if (available?.some((entry) => entry.modelId === nested)) {
-        return nested
-      }
     }
     if (model.includes(':')) {
       const pool = hasAvailable

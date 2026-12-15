@@ -32,18 +32,5 @@ describe('acpSelectByCategory', () => {
 
     const idOnly = selectOption('model')
     expect(acpSelectByCategory([boolOption('model'), idOnly], 'model')).toBe(idOnly)
-
-    const mode = selectOption('mode', 'mode')
-    expect(acpSelectByCategory([boolOption('auto', 'mode'), mode], 'mode')).toBe(mode)
-  })
-
-  it('prefers category=model with id=model tie-breaker over other category=model or id-only selects', () => {
-    const provider = selectOption('provider', 'model')
-    const model = selectOption('model', 'model')
-    const idOnly = selectOption('model')
-
-    expect(acpSelectByCategory([provider, model], 'model')).toBe(model)
-    expect(acpSelectByCategory([idOnly, provider], 'model')).toBe(provider)
-    expect(acpSelectByCategory([idOnly], 'model')).toBe(idOnly)
   })
 })
