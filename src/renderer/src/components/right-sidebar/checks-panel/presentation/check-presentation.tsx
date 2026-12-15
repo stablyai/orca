@@ -49,12 +49,13 @@ export const CHECK_COLOR: Record<string, string> = {
 export function prStateColor(state: PRInfo['state']): string {
   switch (state) {
     case 'merged':
-      return 'bg-purple-500/15 text-purple-600 border-purple-500/20 dark:text-purple-500'
+      // GitHub's merged purple already lives on --callout-important; no status token covers it.
+      return 'bg-callout-important/15 text-callout-important border-callout-important/20'
     case 'closed':
       return 'bg-destructive/10 text-destructive border-destructive/20'
     case 'draft':
       return 'bg-muted text-muted-foreground/70 border-border'
     case 'open':
-      return 'bg-emerald-500/15 text-emerald-700 border-emerald-500/20 dark:text-emerald-500'
+      return 'bg-status-success-background text-status-success border-status-success-border'
   }
 }
