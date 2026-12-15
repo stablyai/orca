@@ -1,6 +1,5 @@
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
-import type { CommandTokenSpan } from '../../source-control/ai/generation/commit-message-prompt'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -72,12 +71,14 @@ export type CodexCommand = {
   codexHome?: string | null
 }
 
-/** The arguments of each Codex command in a tokenized line. Another program's words, such as
+/** The arguments of each Codex command in a launch line. Another program's words, such as
  *  `nix-shell -p codex`, are not Codex's, so they never name a profile. */
-export function codexCommandArgs(line: {
-  tokens: readonly string[]
-  spans: readonly CommandTokenSpan[]
-}): CodexCommand[] {
+export function codexCommandArgs(command: string, shell: AgentStartupShell): CodexCommand[] {
+  const line = tokenizeStartupCommand(command, shell)
+  // shortcut: a line Orca cannot tokenize names no profile it built; check it once such lines carry one.
+  if (!line.ok) {
+    return []
+  }
   const commands: CodexCommand[] = []
   let words: { text: string; literal: boolean }[] = []
   const endCommand = (): void => {
@@ -99,22 +100,27 @@ export function codexCommandArgs(line: {
     }
     words = []
   }
-  line.tokens.forEach((token, index) => {
+  for (const [index, token] of line.tokens.entries()) {
     const span = line.spans[index]
+    // A word that starts with an unquoted `#` starts a comment, which runs to the end of the line.
+    if (shell !== 'cmd' && command[span.start] === '#') {
+      break
+    }
     // An unquoted `;`, `&` or `|` ends a command, also when it is joined to a word (`work;`);
     // so does PowerShell's call operator `&`.
     // shortcut: splits at every `;&|` of a token that has an unquoted one, also a quoted one
     // before it; a profile name has no such character, so that refuses the name instead of dropping it.
-    const parts = span?.divergesFromShell ? token.split(/[;&|]+/) : [token]
+    const parts = span.divergesFromShell ? token.split(/[;&|]+/) : [token]
     parts.forEach((part, partIndex) => {
       if (partIndex > 0) {
         endCommand()
       }
-      if (part) {
-        words.push({ text: part, literal: parts.length === 1 && span?.shellExpands !== true })
+      // The split leaves empty fragments around a separator; a quoted '' stays an argument.
+      if (part || parts.length === 1) {
+        words.push({ text: part, literal: parts.length === 1 && !span.shellExpands })
       }
     })
-  })
+  }
   endCommand()
   return commands
 }
