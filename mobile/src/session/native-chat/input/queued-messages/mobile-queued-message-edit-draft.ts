@@ -35,8 +35,9 @@ import { nativeChatTextWithFileReferences } from '../../composer/attachments/mob
 export type MobileQueuedMessageInlineEditor = {
   messageId: string
   scopeKey: string
-  client: RpcClient
-  sessionId: string
+  client: RpcClient | null
+  sessionId: string | null
+  agent?: string
   imagesCapable: boolean
   text: string
   saving: boolean
