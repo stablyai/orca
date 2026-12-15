@@ -13,6 +13,7 @@ import {
 import { GH_NOT_LOGGED_IN } from '../git/command-runner/hosted-cli/github-cli-host-fallback'
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { noteRepositoryRateLimitSpend } from '../github/api/rate-limit'
+import { readMacOSKeychainLock } from '../macos-keychain/lock-state'
 import { DEFAULT_GITLAB_HOSTS } from '../gitlab/projects/project-ref-parser'
 
 export type HostedCliAuthProbeTarget = {
@@ -82,6 +83,13 @@ export async function isGhAuthenticated(
     if (isTimeout(error)) {
       if (probe.wslTarget) {
         return false
+      }
+      const env = process.env
+      const hasEnvToken =
+        env.GH_TOKEN || env.GITHUB_TOKEN || env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN
+      // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
+      if (!hasEnvToken && (await readMacOSKeychainLock()) === 'locked') {
+        return previousAuthenticated ?? false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
       const stored = await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'])

@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
-const { execLocal } = vi.hoisted(() => ({ execLocal: vi.fn() }))
+const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
+vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
 vi.mock('../ipc/preflight/preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
   execCommandInWslOrThrow: vi.fn()
@@ -21,6 +22,19 @@ function answer(responses: Record<string, () => Promise<{ stdout: string; stderr
 
 beforeEach(() => {
   execLocal.mockReset()
+  readLock.mockReset().mockResolvedValue('unlocked')
+  for (const name of [
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+    'GH_ENTERPRISE_TOKEN',
+    'GITHUB_ENTERPRISE_TOKEN'
+  ]) {
+    vi.stubEnv(name, undefined)
+  }
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe('isGhAuthenticated', () => {
@@ -29,6 +43,24 @@ describe('isGhAuthenticated', () => {
       'auth status': () => Promise.reject(timedOut()),
       'auth token': async () => ({ stdout: 'gho_x\n', stderr: '' })
     })
+    await expect(isGhAuthenticated({ binary: 'gh' })).resolves.toBe(true)
+  })
+
+  it('preserves the last auth result while the keychain is locked and no env token is available', async () => {
+    readLock.mockResolvedValue('locked')
+    answer({
+      'auth status': () => Promise.reject(timedOut()),
+      'auth token': async () => {
+        if (!process.env.GH_TOKEN) {
+          throw failed('no oauth token found for github.com')
+        }
+        return { stdout: 'fake-environment-token\n', stderr: '' }
+      }
+    })
+
+    await expect(isGhAuthenticated({ binary: 'gh' }, true)).resolves.toBe(true)
+
+    vi.stubEnv('GH_TOKEN', 'fake-environment-token')
     await expect(isGhAuthenticated({ binary: 'gh' })).resolves.toBe(true)
   })
 
