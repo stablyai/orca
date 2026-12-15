@@ -1,7 +1,9 @@
 // Display projection for Antigravity assistant rows that echoed orchestration mail or task notices.
+import { BOT_QUIET_MARKER } from '../../../bot-quiet-result'
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import { antigravityMailEchoDisplayText } from './antigravity-mail-echo-display-text'
 import { antigravityAssistantMessageText } from './antigravity-orca-context-prefix'
+import { antigravityRunawayEcho } from './antigravity-runaway-echo'
 import { SYSTEM_MESSAGE_OPEN } from './antigravity-task-notice-parser'
 import { unwrapAntigravityTaskNoticeEcho } from './antigravity-task-notice-unwrap'
 export function antigravityAssistantEchoDisplayText(
@@ -17,6 +19,9 @@ export function antigravityAssistantEchoDisplayText(
       : undefined
   if (first?.type !== 'text' || first.presentation !== undefined) {
     return undefined
+  }
+  if (antigravityRunawayEcho(first.text)) {
+    return antigravityAssistantMessageText(item) === null ? undefined : BOT_QUIET_MARKER
   }
   const hasMail = first.text.includes('<USER_REQUEST>')
   const hasTaskNotice = first.text.includes(SYSTEM_MESSAGE_OPEN)

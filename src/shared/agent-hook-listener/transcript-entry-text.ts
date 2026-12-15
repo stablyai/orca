@@ -1,4 +1,6 @@
+import { BOT_QUIET_MARKER } from '../bot-quiet-result'
 import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { antigravityRunawayEcho } from '../agent-session/view/messages/antigravity-runaway-echo'
 import { unwrapAntigravityTaskNoticeEcho } from '../agent-session/view/messages/antigravity-task-notice-unwrap'
 import { parseAgentHookJson } from './request-body'
 import { claudeMessageWithoutSyntheticText } from './providers/claude/transcripts/claude-synthetic-message'
@@ -33,6 +35,9 @@ export function extractAssistantTextFromLine(line: string): string | undefined {
     typeof record.content === 'string' &&
     record.content.trim().length > 0
   ) {
+    if (antigravityRunawayEcho(record.content)) {
+      return BOT_QUIET_MARKER
+    }
     const cleaned = unwrapAntigravityTaskNoticeEcho(record.content)
     return cleaned === undefined ? record.content : (cleaned ?? undefined)
   }

@@ -1,10 +1,13 @@
 import { expect, it } from 'vitest'
 import { extractAssistantTextFromLine } from '../../agent-hook-listener/transcript-entry-text'
+import { BOT_QUIET_MARKER } from '../../bot-quiet-result'
 import { nativeChatFindSource } from '../../native-chat/find/native-chat-find-text'
+import { nativeChatQuietTurns } from '../../native-chat/transcript/turns/native-chat-quiet-turns'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../journal/agent-session-journal-types'
+import { isQuietAssistantRow } from '../requests/structured-agent-session-assistant-prose'
 import { firstStructuredAgentSessionPrompt } from '../requests/structured-agent-session-first-prompt'
 import {
   latestStructuredAgentSessionPrompt,
@@ -322,6 +325,74 @@ it('unwraps echoed Antigravity background-task notices across surfaces while pre
       blocks: [{ type: 'text', text: taskNotice, presentation: 'notice' }]
     }),
     msg(taskNotice)
+  ]) {
+    expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
+  }
+})
+
+it('treats Antigravity runaway NO_REPLY + agy-tag echo chains as quiet turns matching the plain NO_REPLY baseline', () => {
+  const mail = msg(
+    'Status update',
+    { itemId: 'orca:mail-1', sequence: 0 },
+    { from: { kind: 'agent', senders: [], orchestration: null } }
+  )
+  const baseline = assistantMsg(BOT_QUIET_MARKER)
+  const completed = { turn: { startedAt: 0, workedSeconds: 12, thinking: false } }
+  const quietFor = (item: AgentJournalRenderItem) => {
+    const rows = projectStructuredItemsToNativeChat([mail, item])
+    return nativeChatQuietTurns(
+      rows,
+      rows.map(() => 'turn'),
+      completed,
+      () => false
+    )
+  }
+  const baselineQuiet = quietFor(baseline)
+  expect([...baselineQuiet.turns]).toEqual(['turn'])
+  expect([...baselineQuiet.rows]).toEqual([1])
+
+  const chain = [
+    '',
+    '',
+    'NO_REPLY',
+    '<SYSTEM_MESSAGE>',
+    '[Message] sender=task-1 content=Task id "task-1" finished.',
+    '</SYSTEM_MESSAGE>',
+    '<USER_REQUEST>',
+    '──── From: ORCA:ITEMS (orca:items) (status) ────',
+    'Subject: Item moved',
+    SEP,
+    '</USER_REQUEST>',
+    '<ADDITIONAL_METADATA>The current local time is: 2026-12-14T10:00:00-08:00.</ADDITIONAL_METADATA>',
+    '<USER_REQUEST>',
+    '[Orca: your items in Needs you:',
+    '<<<',
+    '#7 asks: "Ship?"',
+    '>>>]',
+    '</USER_REQUEST>'
+  ].join('\n')
+
+  for (const text of [
+    chain,
+    chain.replaceAll('\n', '\r\n'),
+    `   NO_REPLY\n   <USER_REQUEST>\nhello\n</USER_REQUEST>`,
+    `NO_REPLY\n</USER_REQUEST>\n<ADDITIONAL_METADATA>t</ADDITIONAL_METADATA>`,
+    `NO_REPLY\n<ADDITIONAL_METADATA>t</ADDITIONAL_METADATA>`
+  ]) {
+    const item = assistantMsg(text)
+    expect(rootAssistantProse(item)).toBe(BOT_QUIET_MARKER)
+    expect(isQuietAssistantRow(item, rootAssistantProse(item))).toBe(true)
+    expect(quietFor(item)).toEqual(baselineQuiet)
+    const modelLine = JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: text })
+    expect(extractAssistantTextFromLine(modelLine)).toBe(BOT_QUIET_MARKER)
+  }
+
+  for (const keep of [
+    assistantMsg(`    NO_REPLY\n<USER_REQUEST>\nindented\n</USER_REQUEST>`),
+    assistantMsg(chain, { itemId: 'orca:client-1' }),
+    assistantMsg(chain, { itemId: 'claude:sess-1:msg-1' }),
+    assistantMsg(chain, { agentId: 'child-1' }),
+    msg(chain)
   ]) {
     expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
   }
