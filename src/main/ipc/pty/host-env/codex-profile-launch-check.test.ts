@@ -2,7 +2,10 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  quoteStartupArg,
+  type AgentStartupShell
+} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertCodexProfileFileForLaunch } from './codex-profile-launch-check'
 
 let home: string | undefined
@@ -75,7 +78,17 @@ it.skipIf(process.platform === 'win32')(
         shell: 'posix',
         cwd: undefined
       })
-    await expect(check(`CODEX_HOME=${otherHome} codex --profile work`)).resolves.toBeUndefined()
+    await expect(
+      check(`CODEX_HOME=${quoteStartupArg(otherHome, 'posix')} codex --profile work`)
+    ).resolves.toBeUndefined()
+    await expect(
+      check(`export CODEX_HOME=${quoteStartupArg(otherHome, 'posix')}; codex --profile work`)
+    ).resolves.toBeUndefined()
+    await expect(
+      check(
+        `export CODEX_HOME=${quoteStartupArg(otherHome, 'posix')}; CODEX_HOME=${quoteStartupArg(home, 'posix')} codex --profile work`
+      )
+    ).rejects.toThrow(/was not found/)
     await expect(check('codex --profile work')).rejects.toThrow(
       /Codex profile "work" was not found/
     )
@@ -129,7 +142,10 @@ it.skipIf(process.platform === 'win32').each([
   await mkdir(join(home, '.codex'))
   await writeFile(join(home, '.codex', 'work.config.toml'), '')
   const check = assertCodexProfileFileForLaunch({
-    launchCommand: launchCommand.replace('/other', `${home}/other`),
+    launchCommand: launchCommand.replace(
+      '/other',
+      quoteStartupArg(join(home, 'other home'), 'posix')
+    ),
     selectedCodexHomePath: home,
     env: {},
     shell: 'posix',
@@ -143,3 +159,23 @@ it.skipIf(process.platform === 'win32').each([
     expected === 'invalid' ? /not a valid profile name/ : /was not found/
   )
 })
+
+it.skipIf(process.platform === 'win32')(
+  'checks the default home only for an Orca-owned inherited override',
+  async () => {
+    home = await mkdtemp(join(tmpdir(), 'codex-profile-inherited-'))
+    await mkdir(join(home, '.codex'))
+    await writeFile(join(home, '.codex', 'work.config.toml'), '')
+    const root = home
+    const check = (marker: string) =>
+      assertCodexProfileFileForLaunch({
+        launchCommand: 'codex --profile work',
+        selectedCodexHomePath: null,
+        env: { HOME: root, CODEX_HOME: root, ORCA_CODEX_HOME: marker },
+        shell: 'posix',
+        cwd: home
+      })
+    await expect(check(home)).resolves.toBeUndefined()
+    await expect(check('other')).rejects.toThrow(/was not found/)
+  }
+)
