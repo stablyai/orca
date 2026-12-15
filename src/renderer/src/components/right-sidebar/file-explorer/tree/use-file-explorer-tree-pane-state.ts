@@ -132,8 +132,7 @@ export function useFileExplorerTreePaneState({
   const openFile = appStoreActions.openFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const gitWorktreeId = !activeRepo || !isFolderRepo(activeRepo) ? activeWorktreeId : null
-  const rootEntries =
-    useAppStoreEntry('gitStatusByWorktree', gitWorktreeId) ?? NO_GIT_STATUS_ENTRIES
+  const rootEntries = useAppStoreEntry('gitStatusByWorktree', gitWorktreeId)
   const closeFile = appStoreActions.closeFile
 
   const runtimeDownloadContext = useMemo(
@@ -153,7 +152,8 @@ export function useFileExplorerTreePaneState({
   const entries = useFileExplorerNestedStatus({
     worktreeId: visibleFilesWorktreePath ? gitWorktreeId : null,
     worktreePath,
-    rootEntries,
+    displayRootPath,
+    rootEntries: rootEntries ?? NO_GIT_STATUS_ENTRIES,
     effectiveExpanded,
     rowProjection,
     dirCache

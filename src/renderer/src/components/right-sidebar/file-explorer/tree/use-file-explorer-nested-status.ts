@@ -1,8 +1,13 @@
-import { useMemo, useState, useEffect, useSyncExternalStore } from 'react'
+import { useRef, useMemo, useState, useEffect, useSyncExternalStore } from 'react'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
+import { getRelativePathInsideRoot } from '@/lib/path'
+import {
+  createCoalescedPollRunner,
+  type CoalescedPollRunner
+} from '@/lib/source-control/refresh/coalesced-poll-runner'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getRuntimeGitChildCheckoutStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -10,6 +15,8 @@ import { onGitStatusRead } from '@/store/slices/editor/git/git-status-read-signa
 import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import {
   checkoutPlan,
+  sameCheckoutRows,
+  type ExpandedCheckoutFolder,
   readCheckoutRows,
   explorerStatusEntries,
   type CheckoutRows,
@@ -22,6 +29,7 @@ import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 export function useFileExplorerNestedStatus({
   worktreeId,
   worktreePath,
+  displayRootPath,
   rootEntries,
   effectiveExpanded,
   rowProjection,
@@ -29,6 +37,7 @@ export function useFileExplorerNestedStatus({
 }: {
   worktreeId: string | null
   worktreePath: string | null
+  displayRootPath: string | null
   rootEntries: readonly GitStatusEntry[]
   effectiveExpanded: Set<string>
   rowProjection: FileExplorerRowProjection
@@ -39,18 +48,35 @@ export function useFileExplorerNestedStatus({
     if (!visible || !worktreeId || !worktreePath) {
       return null
     }
-    const folders = rowProjection.getRowsByPaths(effectiveExpanded).flatMap((row) => {
-      const dir = dirCache[row.path]
-      return row.isDirectory &&
-        row.path !== worktreePath &&
-        !row.outsideProject &&
-        !dir?.outsideProject
-        ? [{ path: row.relativePath, marker: !!dir?.hasGitMarker }]
-        : []
-    })
+    const folders: ExpandedCheckoutFolder[] = []
+    for (const path of effectiveExpanded) {
+      const dir = dirCache[path]
+      const row = rowProjection.getRowByPath(path)
+      if (
+        path === worktreePath ||
+        dir?.outsideProject ||
+        row?.outsideProject ||
+        (!row?.isDirectory && path !== displayRootPath)
+      ) {
+        continue
+      }
+      const relative = row?.relativePath ?? getRelativePathInsideRoot(path, worktreePath)
+      if (relative) {
+        folders.push({ path: relative, marker: !!dir?.hasGitMarker, paged: !!dir?.more })
+      }
+    }
     const plan = checkoutPlan(rootEntries, folders)
     return plan && JSON.stringify(plan)
-  }, [visible, worktreeId, worktreePath, rowProjection, effectiveExpanded, dirCache, rootEntries])
+  }, [
+    visible,
+    worktreeId,
+    worktreePath,
+    displayRootPath,
+    rowProjection,
+    effectiveExpanded,
+    dirCache,
+    rootEntries
+  ])
   const id = key ? worktreeId : null
   const target = useWorktreeGitOwnerTarget(id)
   const connectionId = useAppStoreFields(
@@ -73,38 +99,51 @@ export function useFileExplorerNestedStatus({
     [key, id, worktreePath, target, connectionId]
   )
   const [result, setResult] = useState<{ scope: typeof scope; rows: CheckoutRows }>()
+  const runner = useRef<CoalescedPollRunner | null>(null)
   useEffect(() => {
     if (!scope) {
       setResult(undefined)
       return
     }
-    let controller: AbortController | undefined
-    const refresh = () => {
-      controller?.abort()
-      controller = new AbortController()
-      const { signal } = controller
-      void readCheckoutRows(
+    const controller = new AbortController()
+    const { signal } = controller
+    let last: CheckoutRows | undefined
+    const batch = createCoalescedPollRunner(async () => {
+      const rows = await readCheckoutRows(
         scope.plan,
         async (path) =>
           (await getRuntimeGitChildCheckoutStatus(scope.context, path, signal)).entries,
         signal
-      ).then((rows) => {
-        if (!signal.aborted) {
-          setResult({ scope, rows })
-        }
-      })
-    }
-    refresh()
+      )
+      if (signal.aborted) {
+        return
+      }
+      if (!rows) {
+        batch.dispose()
+        setResult(undefined)
+        return
+      }
+      if (!last || !sameCheckoutRows(last, rows)) {
+        last = rows
+        setResult({ scope, rows })
+      }
+    })
+    runner.current = batch
     const unsubscribe = onGitStatusRead((worktree, retained) => {
       if (worktree === id && retained) {
-        refresh()
+        batch.run()
       }
     })
     return () => {
-      controller?.abort()
+      runner.current = null
+      batch.dispose()
+      controller.abort()
       unsubscribe()
     }
-  }, [scope, id, rootEntries])
+  }, [scope, id])
+  useEffect(() => {
+    runner.current?.run()
+  }, [scope, rootEntries])
   return useMemo(
     () => explorerStatusEntries(rootEntries, result?.scope === scope ? result.rows : undefined),
     [scope, rootEntries, result]

@@ -3,6 +3,7 @@ import {
   readCheckoutRows,
   explorerStatusEntries,
   hasGitMarker,
+  type CheckoutRows,
   type CheckoutPlan
 } from '../../../../src/shared/git/status/explorer-checkout-status'
 import { gitStatusHostPayloadSchema } from '../../source-control/git/git-status-reply-schema'
@@ -99,20 +100,34 @@ const checkoutQuery = defineHostQuery({
   staleTime: 3000,
   refetchOnWindowFocus: true,
   signal: gitStatusSummaryQuery.signal,
-  fetch: (client: RpcClient, target, input: { plan: string }, _previous, read) =>
-    readCheckoutRows(
+  fetch: (
+    client: RpcClient,
+    target,
+    input: { plan: string },
+    previous: CheckoutRows | null | undefined,
+    read
+  ) => {
+    if (previous === null) {
+      return Promise.resolve(null)
+    }
+    const signal = read.abortSignal
+    return readCheckoutRows(
       JSON.parse(input.plan) as CheckoutPlan,
       async (childPath) => {
-        const result = childStatus.interpret(
-          await childStatus.request(client, { worktree: `id:${target.worktree}`, childPath })
+        const outcome = await childStatus.request(
+          client,
+          { worktree: `id:${target.worktree}`, childPath },
+          { signal }
         )
+        const result = childStatus.interpret(outcome)
         if (!result.accepted) {
-          throw new Error('Child checkout status unavailable')
+          throw outcome.ok ? new Error('Invalid child status') : outcome.error
         }
         return result.value.entries
       },
-      read.abortSignal
+      signal
     )
+  }
 })
 
 const serverCheckoutQuery = defineHostQuery({
@@ -169,18 +184,15 @@ export function useMobileFileExplorerDecorations(args: {
     if (!repository || !root) {
       return null
     }
-    const folders = rows.flatMap((row) =>
-      row.kind === 'directory' && expanded.has(row.relativePath)
-        ? [
-            {
-              path: row.relativePath,
-              marker: hasGitMarker(
-                getDirectoryCacheState(directoryCache, row.relativePath)?.entries ?? []
-              )
-            }
-          ]
-        : []
-    )
+    const folders = rows.flatMap((row) => {
+      if (row.kind !== 'directory' || !expanded.has(row.relativePath)) {
+        return []
+      }
+      const dir = getDirectoryCacheState(directoryCache, row.relativePath)
+      return [
+        { path: row.relativePath, marker: hasGitMarker(dir?.entries ?? []), paged: !!dir?.hasMore }
+      ]
+    })
     return checkoutPlan(root, folders)
   }, [repository, root, rows, expanded, directoryCache])
   const { data: children } = useHostQuery(
@@ -191,7 +203,7 @@ export function useMobileFileExplorerDecorations(args: {
     { enabled: !!plan }
   )
   const entries = useMemo(
-    () => explorerStatusEntries(root ?? [], plan ? children : undefined),
+    () => explorerStatusEntries(root ?? [], plan ? (children ?? undefined) : undefined),
     [root, children, plan]
   )
   const statusByPath = useMemo(() => buildStatusMap(entries), [entries])

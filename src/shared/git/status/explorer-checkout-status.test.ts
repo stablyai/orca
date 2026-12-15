@@ -15,7 +15,7 @@ it('shares both checkout budgets and four workers across discovery levels', asyn
     [directory('open'), directory('closed')],
     [
       marker('open'),
-      ...Array.from({ length: 40 }, (_, i) => ({ path: `open/${i}`, marker: false }))
+      ...Array.from({ length: 40 }, (_, i) => ({ path: `open/${i}`, marker: false, paged: true }))
     ]
   )
   if (!plan) {
@@ -51,7 +51,7 @@ it('keeps gitlinks but only the deepest checkout owns a file', async () => {
   }
   const rows = await readCheckoutRows(plan, async (path) => {
     if (path === 'old') {
-      throw new Error('method_not_found')
+      throw new Error('child unavailable')
     }
     if (path === 'module') {
       return [gitlink('inner'), { path: 'inner/clean', status: 'modified' }]
@@ -61,7 +61,7 @@ it('keeps gitlinks but only the deepest checkout owns a file', async () => {
     }
     return []
   })
-  const entries = explorerStatusEntries(root, rows)
+  const entries = explorerStatusEntries(root, rows ?? [])
   expect([...buildFolderStatusMap(entries)]).toEqual([
     ['module', 'modified'],
     ['module/inner', 'modified'],
