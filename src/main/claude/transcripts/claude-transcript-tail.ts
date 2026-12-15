@@ -1,13 +1,9 @@
-import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
-import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 // Read backward to the saved leaf so catch-up costs only the appended stretch, not the whole conversation.
 
-let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
 /** One read's budget; an outside stretch larger than this is not caught up. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
@@ -21,7 +17,6 @@ export type ClaudeTranscriptTail = {
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
 export async function readClaudeTranscriptTail(input: {
-  signal?: AbortSignal
   filePath: string
   leafUuid: string
   maxBytes?: number
@@ -38,21 +33,10 @@ export async function readClaudeTranscriptTail(input: {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
   const maxRecords = input.maxRecords
   const strictSuffix = input.strictSuffix === true
-  const { signal } = input
-  signal?.throwIfAborted()
-  if (strictSuffix && detachedReads >= 4) {
-    throw new Error('Claude transcript reads stalled')
-  }
-  const opening = open(input.filePath, 'r')
-  let pending: Promise<unknown> = opening
-  const wait = <T>(op: Promise<T>) => {
-    pending = op
-    return waitForPromiseWithSignal(op, signal)
-  }
+  const handle = await open(input.filePath, 'r')
   try {
-    const handle = await wait(opening)
     input.check()
-    const { size } = await wait(handle.stat())
+    const { size } = await handle.stat()
     input.check()
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
@@ -60,29 +44,9 @@ export async function readClaudeTranscriptTail(input: {
     /** The tail once `row` ends it; null to read on (`row` is then part of it). */
     const ends = (row: Record<string, unknown>): ClaudeTranscriptTail | null => {
       if (input.throughMessage === undefined) {
-        if (row.uuid !== input.leafUuid) {
-          return null
-        }
-        const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
-        if (strictSuffix) {
-          const ids = createClaudeReusedMessageIdObserver()
-          const firstTurn = new Map<string, number>()
-          let turn = 0
-          for (const entry of [row, ...tail.rows]) {
-            if (isClaudeTranscriptRootPrompt(entry)) {
-              turn++
-            }
-            const id = entry.type === 'assistant' && claudeRecord(entry.message)?.id
-            if (typeof id === 'string' && id) {
-              ids.observe(entry)
-              firstTurn.set(id, firstTurn.get(id) ?? turn)
-              if (ids.has(id) || firstTurn.get(id) !== turn) {
-                delete entry.apiBlockIndex
-              }
-            }
-          }
-        }
-        return tail
+        return row.uuid === input.leafUuid
+          ? mainChain(newestFirst.toReversed(), input.leafUuid)
+          : null
       }
       if (claudeRecord(row.message)?.id === input.throughMessage) {
         seen.through = row
@@ -123,7 +87,7 @@ export async function readClaudeTranscriptTail(input: {
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
       const chunk = Buffer.alloc(length)
-      await wait(handle.read(chunk, 0, length, position))
+      await handle.read(chunk, 0, length, position)
       input.check()
       let end = length
       for (let index = length - 1; index >= 0; index -= 1) {
@@ -171,16 +135,7 @@ export async function readClaudeTranscriptTail(input: {
     input.onLeafAbsent?.()
     return null
   } finally {
-    const close = () => opening.then((handle) => handle.close())
-    if (signal?.aborted) {
-      detachedReads++
-      const release = () => {
-        detachedReads--
-      }
-      void pending.then(close, close).then(release, release)
-    } else {
-      await waitForPromiseWithSignal(close(), signal)
-    }
+    await handle.close()
   }
 }
 
