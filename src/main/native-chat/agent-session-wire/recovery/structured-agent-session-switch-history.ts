@@ -165,6 +165,40 @@ export function createHistoryCheck(
     )
   }
   return {
+    async confirmExhaustion(
+      result: AutomaticAccountSwitchResult | undefined,
+      current: (c: AutomaticAccountSwitchCut) => boolean
+    ) {
+      if (!result) {
+        return
+      }
+      const reasons = 'reasons' in result ? result.reasons : result.skippedReasons
+      if (!reasons?.some((r) => r.cut.blockedFollowTarget)) {
+        return result
+      }
+      const allowed = await Promise.all(
+        reasons.map(async ({ cut, reason }) => {
+          if (!cut.blockedFollowTarget || reason !== 'all-cooling-down') {
+            return true
+          }
+          const adapter = cut.record && auto?.automaticSwitchAdapters?.get(cut.record.provider)
+          const valid = () => current(cut) && adapter?.historyTarget?.() === cut.blockedFollowTarget
+          if (!adapter?.canFollow || !valid()) {
+            return false
+          }
+          if (check(cut, valid)) {
+            return true
+          }
+          const state = checks.get(cut.id)
+          await state?.settled
+          return state?.state === 'allowed' && state === checks.get(cut.id) && valid()
+        })
+      )
+      const confirmed = reasons.filter((_, i) => allowed[i])
+      return 'reasons' in result
+        ? { ...result, reasons: confirmed }
+        : { ...result, skippedReasons: confirmed }
+    },
     blocked(id: string, cut: HostUsageLimitCut) {
       const prior = checks.get(id)
       if (!prior || prior.state !== 'blocked' || now() >= prior.until) {

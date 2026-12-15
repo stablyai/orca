@@ -7,7 +7,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { batchRoster } from './automatic-switch-roster'
 import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
@@ -19,7 +19,6 @@ import {
 } from './account-recovery-history'
 import { chooseQuotaGroup, recoveredQuotaResets, exhaustedFollow } from './automatic-switch-quota'
 import { recordManagedSourceCooldowns as recordSources } from './automatic-switch-source-recording'
-import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   type ManagedSwitchDeps as Deps,
@@ -64,15 +63,17 @@ export async function switchAccountAfterLimit(
   input: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
+  const roster = batchRoster(input.provider, deps)
   return chooseQuotaGroup(input.cuts, (cuts, sources) =>
-    planSwitch({ ...input, cuts }, deps, sources)
+    planSwitch({ ...input, cuts }, deps, sources, roster)
   )
 }
 
 async function planSwitch(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps,
-  sources: readonly AutomaticAccountSwitchCut[]
+  sources: readonly AutomaticAccountSwitchCut[],
+  getRoster: ReturnType<typeof batchRoster>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const now = deps.now()
@@ -179,7 +180,7 @@ async function planSwitch(
   if (otherReason) {
     return blocked ? undefined : reasonResult(otherReason)
   }
-  const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
+
   const current = () =>
     sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
     isCurrent(trigger)
@@ -190,10 +191,9 @@ async function planSwitch(
     }
   }
   try {
+    const roster = getRoster(settings, launchEnv, now)
     const covered =
-      active && router && !('managedHomePath' in active)
-        ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
-        : false
+      active && roster.router ? (await bound(roster.loginFor(active)))?.covered : false
     const defer = deps.deferChatHistory && affected.every((c) => c.record)
     const affectedChats = defer
       ? affected.map((c) => ({ record: c.record! }))
@@ -213,7 +213,9 @@ async function planSwitch(
       resolveNextHostAccountLogged({
         provider,
         settings: deps.settings(),
-        observations: deps.rateLimits?.cachedAccountUsage(provider, true),
+        roster,
+        blockedFollowTarget: blocked,
+        observations: undefined,
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },

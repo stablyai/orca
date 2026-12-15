@@ -4,39 +4,23 @@ import {
   accountsFromTopInOrder,
   subscriptionSpentUntil
 } from '../../../shared/agent-accounts/next-account-in-order'
-import {
-  normalizeProviderAccountOrder,
-  type OrderedAccountProvider
-} from '../../../shared/agent-accounts/provider-account-order'
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
-import type {
-  ClaudeManagedAccount,
-  CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
 import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { createSwitchRoster } from './automatic-switch-roster'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import {
-  canonicalPath,
-  readRecoveryHistory,
-  type RecoveryHistorySubject
-} from './account-recovery-history'
+import { readRecoveryHistory, type RecoveryHistorySubject } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
-import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-
 import { spentUntilKnownReset, visitedQuotaAccount } from './automatic-switch-quota'
 import type { QuotaLineage } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 export type AccountCandidateSettings = Partial<
@@ -65,17 +49,6 @@ export function hostCooldownAccountKey(
     : accountId
 }
 
-function latestAccountReading(
-  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
-  accountId: string | null
-) {
-  return (
-    (observations &&
-      getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
-    null
-  )
-}
-
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
   | {
@@ -100,13 +73,14 @@ export async function resolveNextHostAccount(input: {
   skipHistoryCheck?: boolean
   quota?: QuotaLineage
   onlyAboveCurrent?: boolean
+  roster?: ReturnType<typeof createSwitchRoster>
+  blockedFollowTarget?: string
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
-  const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
-  const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
-    (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
+  const { provider, settings, cooldowns, activeAccount, now } = input
+  const { ordered, paused, router, resolveHome, loginFor, reading } =
+    input.roster ?? createSwitchRoster(input)
   const candidates = input.onlyAboveCurrent
     ? ordered.slice(
         0,
@@ -119,7 +93,7 @@ export async function resolveNextHostAccount(input: {
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
-  const paused = readPausedAccountIds(settings, provider)
+
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
   let currentHome: string | undefined
   const sourceKey = hostCooldownAccountKey(
@@ -127,9 +101,6 @@ export async function resolveNextHostAccount(input: {
     activeAccount.id,
     activeAccount.coveredBySystemDefault
   )
-  const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
-  const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
-  const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const modelWindow = input.affectedChats.some((entry) =>
     recoveryModelWindow(
       entry.record?.options?.model ?? ('model' in entry ? entry.model : undefined)
@@ -155,19 +126,29 @@ export async function resolveNextHostAccount(input: {
   const unknown: {
     account: (typeof candidates)[number]
     login: Login
-    latest: ReturnType<typeof latestAccountReading>
+    latest: ReturnType<typeof reading>
   }[] = []
   const recoveredIds = new Set<string | null>()
-  const admit = async (
+  const signedIn = async (
     account: (typeof candidates)[number],
     login: Login,
-    latest: ReturnType<typeof latestAccountReading>
-  ): Promise<NextHostAccountResolution | undefined> => {
+    latest: ReturnType<typeof reading>
+  ) => {
     // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
     const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
     const authRejected = signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
     if (authRejected || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
+      return false
+    }
+    return true
+  }
+  const admit = async (
+    account: (typeof candidates)[number],
+    login: Login,
+    latest: ReturnType<typeof reading>
+  ): Promise<NextHostAccountResolution | undefined> => {
+    if (!(await signedIn(account, login, latest))) {
       return undefined
     }
     if (input.quota) {
@@ -181,7 +162,7 @@ export async function resolveNextHostAccount(input: {
         recoveredIds.add(previous.id)
         return undefined
       }
-      if (input.quota.visited.length >= roster.length) {
+      if (input.quota.visited.length >= ordered.length) {
         return undefined
       }
     }
@@ -221,14 +202,7 @@ export async function resolveNextHostAccount(input: {
       skip(account, 'notSignedIn')
       continue
     }
-    const login =
-      'managedHomePath' in account
-        ? {
-            home: account.managedHomePath,
-            checkLogin: () => hasCodexSubscription(account),
-            covered: false
-          }
-        : await readClaudeLogin?.(account)
+    const login = await loginFor(account)
     if (!login) {
       skip(account, 'notSignedIn')
       continue
@@ -238,7 +212,7 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     currentHome ??=
-      (await canonicalPath(activeAccount.home)) ??
+      (await resolveHome(activeAccount.home)) ??
       normalizeRuntimePathForComparison(activeAccount.home)
     if (
       currentHome === normalizeRuntimePathForComparison(login.home) ||
@@ -246,11 +220,15 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
+    const latest = reading(login.covered ? null : account.id)
+    if (account.id === input.blockedFollowTarget && !(await signedIn(account, login, latest))) {
+      continue
+    }
     if ((cooldowns?.[candidateKey] ?? 0) > now) {
       skip(account, 'coolingDown')
       continue
     }
-    const latest = latestAccountReading(observations, login.covered ? null : account.id)
+
     const fresh = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     if (
       fresh

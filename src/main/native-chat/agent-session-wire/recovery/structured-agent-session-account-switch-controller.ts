@@ -177,16 +177,16 @@ export function createAccountSwitchController(
               }
             })
           let failed = false
-          let result: Awaited<ReturnType<AutomaticSwitchAdapter['switch']>>
           inFlightAdapters.add(adapter)
           try {
-            result = await adapter
+            const proposed = await adapter
               .switch({ provider, hostId: store.hostId, cuts, isCurrent, commitAtCut })
               .catch((error) => {
                 failed = true
                 warn(error)
                 return undefined
               })
+            const result = await history.confirmExhaustion(proposed, isCurrent)
             const moved = result && !('reasons' in result) ? result : undefined
             const decided = takeDeferredSwitchCuts(result, candidates, candidateKeys, deferredKeys)
             if (result && 'reasons' in result && result.settled) {

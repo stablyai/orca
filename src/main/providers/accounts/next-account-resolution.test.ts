@@ -1,3 +1,5 @@
+import { withClaudeAccounts } from './next-account-resolution.test-fixture'
+import { rm, writeFile } from 'node:fs/promises'
 import {
   switchAccountAfterLimit,
   MANAGED_ACCOUNT_LANES,
@@ -9,17 +11,12 @@ import {
   switchDecision
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
 import { claudeCodexUsableStartAccount } from '../../runtime/agent-session/installation/usage-limit-usable-account'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import * as history from './account-recovery-history'
 import * as switches from './automatic-account-switch'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
@@ -51,68 +48,6 @@ function sessionReading(
     },
     weekly: null,
     usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
-  }
-}
-
-async function withClaudeAccounts(
-  ids: readonly string[],
-  order: readonly string[],
-  run: (input: {
-    homeOf: (id: string) => string
-    systemHome: string
-    transcriptPath: string
-    settings: ReturnType<typeof getDefaultSettings>
-  }) => Promise<void>
-) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-resolver-'))
-  const settings = getDefaultSettings(root)
-  settings.claudeManagedAccounts = ids.map((id) => ({
-    id,
-    email: `${id}@example.test`,
-    authMethod: 'subscription-oauth',
-    managedAuthPath: '',
-    createdAt: NOW,
-    lastAuthenticatedAt: NOW,
-    updatedAt: NOW
-  }))
-  settings.providerAccountOrder = { claude: [...order] }
-  const router = new ClaudeProfileRouter({
-    getSettings: () => settings,
-    dataRoot: root,
-    userHome: root,
-    env: {}
-  })
-  const systemHome = router.systemDefaultHome()
-  const projects = join(systemHome, 'projects')
-  const transcriptPath = join(projects, 'fixture.jsonl')
-  try {
-    await mkdir(projects, { recursive: true })
-    await writeFile(transcriptPath, '{}\n')
-    for (const id of ids) {
-      const loginHome = id === 'covered' ? systemHome : router.accountHome(id)
-      await mkdir(loginHome, { recursive: true })
-      await writeFile(
-        claudeStateFile(loginHome, root),
-        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
-      )
-      await writeFile(
-        join(loginHome, '.credentials.json'),
-        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
-      )
-      if (loginHome !== systemHome) {
-        await symlink(projects, join(loginHome, 'projects'), 'junction')
-      }
-    }
-    installClaudeProfileRouter(router)
-    await run({
-      homeOf: (id) => (id === 'covered' ? systemHome : router.accountHome(id)),
-      systemHome,
-      transcriptPath,
-      settings
-    })
-  } finally {
-    installClaudeProfileRouter(undefined)
-    await rm(root, { recursive: true, force: true })
   }
 }
 
@@ -672,6 +607,9 @@ it.each([
   'late',
   'available',
   'history',
+  'unresolved-target',
+  'signed-out-target',
+  'missing-credentials',
   'signed-out',
   'paused',
   'recovered',
@@ -793,6 +731,17 @@ it.each([
     }
     if (mode === 'history') {
       usage.fableWeekly = null
+    }
+    if (mode === 'unresolved-target') {
+      await rm(claudeStateFile(homeOf('b')))
+    }
+    if (mode === 'missing-credentials') {
+      await rm(join(homeOf('b'), '.credentials.json'))
+    }
+    if (mode === 'signed-out-target') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((a) =>
+        a.id === 'b' ? { ...a, signedOutAt: NOW } : a
+      )
     }
     if (mode === 'recovered') {
       settings.accountCooldowns = {}

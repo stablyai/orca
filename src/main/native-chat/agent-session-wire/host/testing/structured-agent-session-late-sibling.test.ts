@@ -36,6 +36,7 @@ const claudeHome = (id: string) => ({
 it.each([
   'mixed-batch',
   'mixed-late',
+  'mixed-missing-history',
   'good-first',
   'broken-first',
   'during',
@@ -112,7 +113,7 @@ it.each([
         checking.resolve()
         await flight.promise
       }
-      return current() && entry.id === good
+      return current() && (entry.id === good || mode === 'mixed-late')
     }
   }
   const rig = await createQueuedMessageTestRig({
@@ -207,9 +208,24 @@ it.each([
       const verdict = host.usageLimitContinue.awaitLimitSwitch(broken, turnItemId)
       await host.usageLimitContinue.tick()
       expect(await verdict).toBe('stays')
-      expect(
-        host.usageLimitContinue.exhaustionReason(broken, { turnItemId, resetsAt: RESET, chain: 0 })
-      ).toBe('All saved Claude accounts are out of usage. This chat will continue once one resets.')
+      const reason = host.usageLimitContinue.exhaustionReason(broken, {
+        turnItemId,
+        resetsAt: RESET,
+        chain: 0
+      })
+      if (mode === 'mixed-missing-history') {
+        expect(reason).toBeUndefined()
+        await host.usageLimitContinue.tick()
+        const snapshot = await readTestJournalSnapshot((await host.conversation(broken)).journal)
+        expect(
+          snapshot.items.filter(({ body }) => body.kind === 'status' && body.tone === 'notice')
+        ).toHaveLength(1)
+        expect(rig.dispatch.mock.calls.some(([c]) => c.sessionId === broken)).toBe(false)
+      } else {
+        expect(reason).toBe(
+          'All saved Claude accounts are out of usage. This chat will continue once one resets.'
+        )
+      }
       expect(target).toBe('account-b')
       return
     }
