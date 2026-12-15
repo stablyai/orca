@@ -4,10 +4,8 @@
 
 import {
   attachmentTextChunkSchema,
-  createAttachmentTextChunkSchema,
   type AttachmentTextRequest
 } from '../attachment-text/attachment-text-source'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from './agent-session-attachments'
 import { MAX_FILE_RANGE_READ_BYTES } from '../file-content/file-range-read'
 
 // A multiple of 3, so every full chunk's base64 joins the next one without padding.
@@ -34,12 +32,10 @@ export async function* attachmentBase64Ranges(
 ): AsyncGenerator<{ base64: string; offset: number; size: number }> {
   const rawConcurrency = options?.concurrency ?? 1
   const concurrency = Number.isFinite(rawConcurrency) ? Math.max(1, Math.floor(rawConcurrency)) : 1
-  const chunkSchema =
-    maxBytes <= AGENT_SESSION_ATTACHMENT_MAX_BYTES
-      ? attachmentTextChunkSchema
-      : createAttachmentTextChunkSchema(maxBytes)
   // A one-byte probe learns the size, so a file over the cap costs no real range.
-  const { size, snapshot } = chunkSchema.parse(await read({ path, offset: 0, length: 1 }))
+  const { size, snapshot } = attachmentTextChunkSchema.parse(
+    await read({ path, offset: 0, length: 1 })
+  )
   if (size > maxBytes) {
     throw new AttachmentOverSizeLimitError()
   }
@@ -80,7 +76,7 @@ export async function* attachmentBase64Ranges(
   fillWindow()
   while (pending.length > 0) {
     const current = pending.shift()!
-    const chunk = chunkSchema.parse(await current.promise)
+    const chunk = attachmentTextChunkSchema.parse(await current.promise)
     // The host refuses a changed file per range; these guard a host that never reaches the end.
     if (
       chunk.snapshot !== snapshot ||

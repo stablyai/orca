@@ -6,10 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
-import {
-  attachmentBase64Ranges,
-  AttachmentOverSizeLimitError
-} from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
+import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { attachmentTextChunkSchema } from '../../../../../../shared/attachment-text/attachment-text-source'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -31,20 +28,12 @@ import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 
 const callRuntimeRpc = vi.fn()
 const getPairedWebClientEnvironmentId = vi.fn<() => string | null>(() => null)
-const isWebClientLocation = vi.fn(() => false)
-const saveNativeChatAttachment = vi.fn()
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpc(...args)
 }))
 vi.mock('@/app-shell/platform/paired-web-client-host', () => ({
   getPairedWebClientEnvironmentId: () => getPairedWebClientEnvironmentId()
-}))
-vi.mock('@/app-shell/platform/web-client-location', () => ({
-  isWebClientLocation: () => isWebClientLocation()
-}))
-vi.mock('../files/native-chat-attachment-save', () => ({
-  saveNativeChatAttachment: (...args: unknown[]) => saveNativeChatAttachment(...args)
 }))
 
 const REMOTE_TARGET = { kind: 'environment' as const, environmentId: 'env-remote' }
@@ -66,8 +55,6 @@ const OWNER_A = {
 beforeEach(() => {
   callRuntimeRpc.mockReset()
   getPairedWebClientEnvironmentId.mockReturnValue(null)
-  isWebClientLocation.mockReturnValue(false)
-  saveNativeChatAttachment.mockReset()
   Reflect.set(window, 'api', {
     fs: {
       stat: vi.fn().mockResolvedValue({ isDirectory: false, size: 11, mtime: 1000, ctime: 900 }),
@@ -131,14 +118,6 @@ describe('staged client attachment reader', () => {
       mtime: 2000,
       ctime: 900
     })
-    await expect(
-      desktopRead({ path: desktopPath, offset: 0, length: 64, expectedSnapshot: first.snapshot })
-    ).rejects.toThrow('Attachment changed')
-
-    // Electron IPC-wrapped mid-read rewrite error maps to STAGED_CHANGED_ERROR.
-    vi.mocked(window.api.fs.readFileChunk).mockRejectedValueOnce(
-      new Error("Error invoking remote method 'fs:readFileChunk': Error: File changed during read")
-    )
     await expect(
       desktopRead({ path: desktopPath, offset: 0, length: 64, expectedSnapshot: first.snapshot })
     ).rejects.toThrow('Attachment changed')
@@ -295,7 +274,7 @@ describe('scoped pending attachment preview routing', () => {
     expect(screen.getByRole('button', { name: /Fit|Zoom/i })).toBeTruthy()
   })
 
-  it('keeps Save enabled on over-budget client-local previews while hiding Retry', async () => {
+  it('keeps Save disabled on over-budget client-local previews while hiding Retry', async () => {
     const movPath = '/Users/demo/demo-recording.mov'
     stageNativeChatDraftFile(SCOPE_A, movPath)
     vi.mocked(window.api.fs.readFileChunk).mockResolvedValue({
@@ -320,85 +299,7 @@ describe('scoped pending attachment preview routing', () => {
     await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     const saveButton = screen.getByRole('button', { name: /Save/i })
-    expect(saveButton.hasAttribute('disabled')).toBe(false)
-  })
-
-  it('saves an over-budget staged file (>50 MiB) without failing the chunk size schema', async () => {
-    const overSize = AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1
-    const movPath = '/Users/demo/large-recording.mov'
-    stageNativeChatDraftFile(SCOPE_A, movPath)
-    vi.mocked(window.api.fs.readFileChunk).mockImplementation(async (args) => {
-      const length = Math.min(args.length, Math.max(0, overSize - args.offset))
-      return {
-        contentBase64: btoa('a'.repeat(length)),
-        bytesRead: length,
-        eof: args.offset + length >= overSize,
-        size: overSize,
-        mtime: 1000,
-        ctime: 900
-      }
-    })
-    const reader = createChatAttachmentReader(
-      REMOTE_TARGET,
-      undefined,
-      SCOPE_A,
-      Number.MAX_SAFE_INTEGER
-    )
-    const iter = attachmentBase64Ranges((req) => reader(req), movPath, Number.MAX_SAFE_INTEGER)
-    const firstRange = await iter.next()
-    expect(firstRange.done).toBe(false)
-    expect(firstRange.value?.size).toBe(overSize)
-    await iter.return?.(undefined)
-
-    saveNativeChatAttachment.mockImplementationOnce(
-      async (_name: string, ranges: AsyncIterable<string>) => {
-        const it = ranges[Symbol.asyncIterator]()
-        const chunk = await it.next()
-        expect(chunk.done).toBe(false)
-        await it.return?.()
-      }
-    )
-    render(
-      <TooltipProvider>
-        <NativeChatAttachmentPreview
-          path={movPath}
-          stagedScope={SCOPE_A}
-          target={REMOTE_TARGET}
-          runtimeContext={REMOTE_CONTEXT}
-          onClose={() => {}}
-        />
-      </TooltipProvider>
-    )
-    await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /Save/i }))
-    await waitFor(() => expect(saveNativeChatAttachment).toHaveBeenCalledTimes(1))
-    // Only the preview's own over-budget alert is present; no save error alert appeared.
-    expect(screen.getAllByRole('alert')).toHaveLength(1)
-  })
-
-  it('passes held browser Files directly as a Blob to web Save without chunk buffering', async () => {
-    isWebClientLocation.mockReturnValue(true)
-    const heldFile = new File(['video'], 'huge.mov', { type: 'video/quicktime' })
-    Object.defineProperty(heldFile, 'size', { value: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1 })
-    const [token] = holdBrowserAttachmentFiles([heldFile])
-    stageNativeChatDraftFile(SCOPE_A, token)
-    saveNativeChatAttachment.mockResolvedValueOnce(undefined)
-
-    render(
-      <TooltipProvider>
-        <NativeChatAttachmentPreview
-          path={token}
-          stagedScope={SCOPE_A}
-          target={REMOTE_TARGET}
-          runtimeContext={REMOTE_CONTEXT}
-          onClose={() => {}}
-        />
-      </TooltipProvider>
-    )
-    await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /Save/i }))
-    await waitFor(() => expect(saveNativeChatAttachment).toHaveBeenCalledTimes(1))
-    expect(saveNativeChatAttachment.mock.calls[0]?.[1]).toBe(heldFile)
+    expect(saveButton.hasAttribute('disabled')).toBe(true)
   })
 
   it('hides Annotate on paired staged comment/composer image chips while keeping client-local preview', async () => {

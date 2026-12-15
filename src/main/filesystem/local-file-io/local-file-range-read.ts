@@ -11,15 +11,7 @@ export async function readLocalFileRange(
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
     const page = await readFileHandleRange(handle, stats.size, offset, length)
-    const after = await handle.stat()
-    if (
-      after.size !== stats.size ||
-      after.mtimeMs !== stats.mtimeMs ||
-      after.ctimeMs !== stats.ctimeMs
-    ) {
-      throw new Error('File changed during read')
-    }
-    return { ...page, size: after.size, mtime: after.mtimeMs, ctime: after.ctimeMs }
+    return { ...page, size: stats.size, mtime: stats.mtimeMs, ctime: stats.ctimeMs }
   } finally {
     await handle.close()
   }

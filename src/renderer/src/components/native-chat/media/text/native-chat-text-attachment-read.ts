@@ -8,7 +8,6 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { sharedPromiseSettlementWaiters } from '../../../../../../shared/concurrency/promise-settlement-waiters'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
@@ -57,11 +56,10 @@ async function readBlobChunk(
   blob: Blob,
   snapshot: string,
   { offset, length, expectedSnapshot }: Parameters<AttachmentTextRead>[0],
-  signal?: AbortSignal,
-  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
+  signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
-  if (blob.size > maxBytes) {
+  if (blob.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
     throw new AttachmentOverSizeLimitError('This file is too large to preview.')
   }
   if (expectedSnapshot && expectedSnapshot !== snapshot) {
@@ -78,10 +76,7 @@ async function readBlobChunk(
   }
 }
 
-function createStagedChatAttachmentReader(
-  stagedScope: string,
-  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
-): AttachmentTextRead {
+function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRead {
   let boundPath: string | undefined
   const assertCurrent = (path = boundPath) => {
     if (path && !isNativeChatStagedFileInScope(stagedScope, path)) {
@@ -105,8 +100,7 @@ function createStagedChatAttachmentReader(
           file,
           metadataSnapshot(file.size, file.lastModified),
           request,
-          signal,
-          maxBytes
+          signal
         )
         assertCurrent(request.path)
         return chunk
@@ -137,7 +131,7 @@ function createStagedChatAttachmentReader(
               })
         signal?.throwIfAborted()
         assertCurrent(request.path)
-        if (meta.size > maxBytes) {
+        if (meta.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
           throw new AttachmentOverSizeLimitError('This file is too large to preview.')
         }
         const snapshot = metadataSnapshot(meta.size, meta.mtime, meta.ctime)
@@ -163,12 +157,6 @@ function createStagedChatAttachmentReader(
         ) {
           throw error
         }
-        if (
-          error instanceof Error &&
-          unwrapIpcErrorMessage(error.message) === 'File changed during read'
-        ) {
-          throw new Error(STAGED_CHANGED_ERROR)
-        }
         throw new Error(STAGED_READ_ERROR)
       }
     },
@@ -179,15 +167,14 @@ function createStagedChatAttachmentReader(
 export function createChatAttachmentReader(
   target: RuntimeClientTarget | null,
   text?: string,
-  stagedScope?: string,
-  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
+  stagedScope?: string
 ): AttachmentTextRead {
   if (text !== undefined) {
     const blob = new Blob([text])
-    return (request, signal) => readBlobChunk(blob, '0'.repeat(64), request, signal, maxBytes)
+    return (request, signal) => readBlobChunk(blob, '0'.repeat(64), request, signal)
   }
   if (stagedScope) {
-    return createStagedChatAttachmentReader(stagedScope, maxBytes)
+    return createStagedChatAttachmentReader(stagedScope)
   }
   if (!target) {
     return async () => {

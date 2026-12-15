@@ -1,9 +1,8 @@
-import { mkdtemp, open, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as asarTransparentFs from '../asar-transparent-fs'
-import { readLocalFileRange } from './local-file-range-read'
 import {
   LOCAL_READ_OPEN_FLAGS,
   openLocalRegularFile,
@@ -55,29 +54,4 @@ it('fills the requested prefix across short reads and stops at the real EOF', as
   } finally {
     await handle.close()
   }
-})
-
-it('rejects readLocalFileRange when a same-size rewrite happens between open and read', async () => {
-  directory = await mkdtemp(join(tmpdir(), 'orca-range-rewrite-'))
-  const filePath = join(directory, 'staged.txt')
-  await writeFile(filePath, 'aaaa')
-  await utimes(filePath, 1_700_000_000, 1_700_000_000)
-
-  const originalOpen = asarTransparentFs.openWithoutArchiveLock
-  vi.mocked(asarTransparentFs.openWithoutArchiveLock).mockImplementationOnce(async (p, flags) => {
-    const handle = await originalOpen(p, flags)
-    const origRead = handle.read.bind(handle)
-    let mutated = false
-    Reflect.set(handle, 'read', async (...args: Parameters<typeof handle.read>) => {
-      if (!mutated) {
-        mutated = true
-        await writeFile(filePath, 'bbbb')
-        await utimes(filePath, 1_700_000_010, 1_700_000_010)
-      }
-      return origRead(...args)
-    })
-    return handle
-  })
-
-  await expect(readLocalFileRange(filePath, 0, 4)).rejects.toThrow('File changed during read')
 })
