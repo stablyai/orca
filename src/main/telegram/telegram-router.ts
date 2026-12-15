@@ -1,9 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import {
-  localConnectorContextItem,
-  localSenderRole,
-  type LocalConnectorContextLine
-} from '../external-conversations/local-connector-admission'
+import { localSenderRole } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
@@ -20,6 +16,7 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -31,7 +28,6 @@ const ANDROID_TOPIC_WINDOW_MS = 10_000
 export class TelegramRouter {
   private readonly noticeAt = new Map<string, number>()
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
-  private readonly teammateCtx = new Map<string, LocalConnectorContextLine[]>()
 
   constructor(
     private readonly deps: {
@@ -175,10 +171,11 @@ export class TelegramRouter {
     if (ageSec > GROUP_MAX_AGE_SEC) {
       return { kind: 'ignore' }
     }
-    const isTopic = Boolean(
+    const topicId =
       msg.chat.is_forum && msg.message_thread_id && msg.message_thread_id !== 1
-    )
-    const topicId = isTopic ? msg.message_thread_id : undefined
+        ? msg.message_thread_id
+        : undefined
+    const isTopic = topicId !== undefined
     this.deps.recentContext.push(botId, msg.chat.id, topicId, {
       messageId: msg.message_id,
       senderId,
@@ -202,17 +199,22 @@ export class TelegramRouter {
         return this.maybeUnauth(botRef, bot, msg, senderId, now, topicId)
       }
       if (isTopic && bound && rawText) {
-        const prev = this.teammateCtx.get(bound.conversationId) ?? []
-        this.teammateCtx.set(
-          bound.conversationId,
-          [...prev, { userId: senderId, name: senderName, text: rawText }].slice(-20)
-        )
+        this.deps.recentContext.pushTeammate(bound.conversationId, {
+          userId: senderId,
+          name: senderName,
+          text: rawText
+        })
       }
       return { kind: 'ignore' }
     }
-    if (isTopic && !addressed && bound && addressesOther(msg, botId, botRef.botUsername)) {
+    const hasMedia = hasTelegramAttachments(msg)
+    if (
+      (!rawText && !hasMedia) ||
+      (isTopic && !addressed && bound && addressesOther(msg, botId, botRef.botUsername))
+    ) {
       return { kind: 'ignore' }
     }
+    const text = stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText)
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
     const target: TelegramConversationTarget =
       isTopic && topicId !== undefined
@@ -229,19 +231,16 @@ export class TelegramRouter {
       messageIds: target.kind === 'chain' ? [rootMessageId, msg.message_id] : [msg.message_id],
       updatedAt: now
     })
-    const recent = !bound
-      ? this.deps.recentContext
-          .readExcluding(botId, msg.chat.id, topicId, msg.message_id)
-          .map((item) =>
-            localConnectorContextItem(
-              { userId: item.senderId, name: item.senderName, text: item.text },
-              this.authorize(botRef, bot, item.senderId)
-            )
-          )
-      : []
-    const buffered = this.teammateCtx.get(externalId)
-    this.teammateCtx.delete(externalId)
-    const teammate = (buffered ?? []).map((line) => localConnectorContextItem(line, null))
+    const recent = bound
+      ? []
+      : this.deps.recentContext.readContextItems(
+          botId,
+          msg.chat.id,
+          topicId,
+          msg.message_id,
+          (id) => this.authorize(botRef, bot, id)
+        )
+    const context = [...recent, ...this.deps.recentContext.takeTeammateContext(externalId)]
     return {
       kind: 'message',
       bot,
@@ -249,13 +248,13 @@ export class TelegramRouter {
       message: msg,
       externalId,
       target,
-      text: stripMention(rawText, botRef.botUsername),
+      text,
       senderId,
       senderName,
       role,
       isDm: false,
       isNewThread: !bound,
-      context: [...recent, ...teammate]
+      context
     }
   }
 
