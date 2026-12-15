@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -8,7 +8,14 @@ import {
   codexProfilesInArgs,
   isCodexProfileName
 } from '../../../../shared/agent-launch/startup/codex-profile'
-import { tokenizeStartupCommand } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  resolveStartupShell,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import {
   resolveSetupAgentSequenceLaunchCommand,
   SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV,
@@ -24,21 +31,31 @@ export async function assertCodexProfileFileForLaunch(args: {
   /** The CODEX_HOME this launch gets; null keeps the user's own CODEX_HOME or ~/.codex. */
   selectedCodexHomePath: string | null
   env: Record<string, string> | undefined
+  /** The shell the launch line was quoted for; Git Bash on Windows splits words as POSIX. */
+  shell: AgentStartupShell
 }): Promise<Record<string, string> | undefined> {
   // A setup sequence wraps the agent line; the line it runs afterwards names the profile.
   const command = resolveSetupAgentSequenceLaunchCommand(args.env ?? {}, args.launchCommand)
-  const tokens = command
-    ? tokenizeStartupCommand(command, process.platform === 'win32' ? 'powershell' : 'posix')
-    : null
+  const tokens = command ? tokenizeStartupCommand(command, args.shell) : null
+  const launchHome = args.selectedCodexHomePath ?? args.env?.CODEX_HOME ?? getSystemCodexHomePath()
   // shortcut: a line Orca cannot tokenize names no profile it built; check it once such lines carry one.
-  const profiles = new Set(tokens?.ok ? codexCommandArgs(tokens).flatMap(codexProfilesInArgs) : [])
-  const home = args.selectedCodexHomePath ?? args.env?.CODEX_HOME ?? getSystemCodexHomePath()
-  const files: string[] = []
-  for (const profile of profiles) {
-    if (!isCodexProfileName(profile)) {
-      throw new Error(codexProfileInvalidMessage(profile))
+  const checks = new Map<string, string>()
+  for (const codex of tokens?.ok ? codexCommandArgs(tokens) : []) {
+    // shortcut: an inline CODEX_HOME the shell expands, a relative one, or a Git Bash `/c/...`
+    // one is not checked; check it once Orca resolves the spawn's shell paths.
+    if (codex.codexHome === null || (codex.codexHome && !isCheckableHome(codex.codexHome))) {
+      continue
     }
-    const file = join(home, codexProfileFileName(profile))
+    for (const profile of codexProfilesInArgs(codex.args)) {
+      if (!isCodexProfileName(profile)) {
+        throw new Error(codexProfileInvalidMessage(profile))
+      }
+      const file = join(codex.codexHome ?? launchHome, codexProfileFileName(profile))
+      checks.set(file, profile)
+    }
+  }
+  const files: string[] = []
+  for (const [file, profile] of checks) {
     files.push(file)
     // A profile Orca linked into a managed home counts only while its source exists.
     await assertCodexProfileFile(profile, file)
@@ -48,6 +65,10 @@ export async function assertCodexProfileFileForLaunch(args: {
   return files.length === 1 && args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
     ? { [SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV]: files[0] }
     : undefined
+}
+
+function isCheckableHome(path: string): boolean {
+  return process.platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path)
 }
 
 export type CodexProfileLaunchHost = {
@@ -61,7 +82,11 @@ export async function codexProfileLaunchEnv(
   args: CodexProfileLaunchHost & {
     launchAgent: TuiAgent | undefined
     preAdopted: boolean
+    /** Attach-only views never start a new process. */
+    attachOnlyView?: boolean
     codexSelectionTarget: CodexAccountSelectionTarget
+    shellOverride: string | undefined
+    deps: { getSettings?: () => GlobalSettings | undefined }
   },
   launchCommand: string | undefined,
   selectedCodexHomePath: string | null,
@@ -71,15 +96,32 @@ export async function codexProfileLaunchEnv(
   if (
     args.launchAgent !== 'codex' ||
     args.preAdopted ||
+    args.attachOnlyView === true ||
     !args.agentRunsOnThisHost ||
     args.codexSelectionTarget.runtime === 'wsl'
   ) {
     return env
   }
+  // The same shell choice the spawn quotes its launch line for (spawn-options-assembly.ts).
+  const windowsShell =
+    process.platform === 'win32'
+      ? await resolveEffectiveWindowsTerminalShellAsync(
+          args.shellOverride ?? args.deps.getSettings?.()?.terminalWindowsShell
+        )
+      : undefined
+  const shell = resolveStartupShell(
+    process.platform,
+    resolveLocalWindowsAgentStartupShell({
+      platform: process.platform,
+      isRemote: false,
+      terminalWindowsShell: windowsShell
+    })
+  )
   const recheck = await assertCodexProfileFileForLaunch({
     launchCommand,
     selectedCodexHomePath,
-    env
+    env,
+    shell
   })
   return recheck ? { ...env, ...recheck } : env
 }
