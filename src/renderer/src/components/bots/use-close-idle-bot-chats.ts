@@ -12,8 +12,21 @@ import { botErrorMessage } from './bot-presentation'
 
 const METHOD = 'bots.chats.closeIdle'
 
-// Outlives the menu, so a second pick while one runs can't queue a second, stale confirmation.
+// Outlives the menu, so a second pick while a call runs can't queue a second, stale confirmation.
+// Never held across the (modal) confirmation, which may never settle if its provider unmounts.
 const running = new Set<string>()
+
+async function exclusive<T>(key: string, work: () => Promise<T>): Promise<T | null> {
+  if (running.has(key)) {
+    return null
+  }
+  running.add(key)
+  try {
+    return await work()
+  } finally {
+    running.delete(key)
+  }
+}
 
 async function closeIdleBotChats(
   bot: Bot,
@@ -21,15 +34,20 @@ async function closeIdleBotChats(
   confirm: ConfirmationDialogContextValue
 ): Promise<void> {
   const key = botRefKey(bot)
-  if (running.has(key)) {
-    return
-  }
-  running.add(key)
+  const call = (dryRun: boolean) =>
+    exclusive(key, () =>
+      callBotRpc<BotIdleChatsClose>(
+        bot,
+        METHOD,
+        dryRun ? { botId: bot.id, dryRun } : { botId: bot.id }
+      )
+    )
   try {
-    const { closable: count } = await callBotRpc<BotIdleChatsClose>(bot, METHOD, {
-      botId: bot.id,
-      dryRun: true
-    })
+    const counted = await call(true)
+    if (!counted) {
+      return
+    }
+    const count = counted.closable
     if (count === 0) {
       toast.info(t('bots.row.closeIdleNone', 'No idle chats to close'))
       return
@@ -45,20 +63,17 @@ async function closeIdleBotChats(
       ),
       confirmLabel: t('bots.row.closeIdleConfirm', 'Close chats')
     })
-    if (!confirmed) {
-      return
+    const result = confirmed ? await call(false) : null
+    if (result) {
+      toast.success(
+        t('bots.row.closeIdleDone', 'Closed {{count}} chats', {
+          count: result.closed,
+          defaultValue_one: 'Closed {{count}} chat'
+        })
+      )
     }
-    const { closed } = await callBotRpc<BotIdleChatsClose>(bot, METHOD, { botId: bot.id })
-    toast.success(
-      t('bots.row.closeIdleDone', 'Closed {{count}} chats', {
-        count: closed,
-        defaultValue_one: 'Closed {{count}} chat'
-      })
-    )
   } catch (error) {
     toast.error(botErrorMessage(error))
-  } finally {
-    running.delete(key)
   }
 }
 
