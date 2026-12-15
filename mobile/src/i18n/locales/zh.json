@@ -7121,7 +7121,8 @@
       "action": "新的主聊天",
       "hint": "重新开始",
       "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
+      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "与 {{name}} 的支线聊天",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -8429,7 +8430,13 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "changesHeading": "变更内容",
+      "homeChatContinuesOn": "主聊天将继续使用 {{agent}}",
+      "newChatsUse": "新聊天和自动化将使用 {{agent}}",
+      "staysSameHeading": "保持不变",
+      "keptItems": "主聊天记录、记忆、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的智能体"
     },
     "tools": {
       "add": "添加工具",

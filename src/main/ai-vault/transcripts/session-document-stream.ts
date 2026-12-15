@@ -129,7 +129,8 @@ export async function readStreamedSessionDocument<T>(args: {
     () => {
       const key = assembler.isArray ? assembler.arrayIndex + 1 : assembler.key
       return key !== null && retain([...assembler.path, key])
-    }
+    },
+    Infinity
   )
   const decoder = new StringDecoder('utf8')
   try {

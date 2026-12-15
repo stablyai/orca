@@ -10,7 +10,10 @@ import {
   isBunCompiledExecutable,
   isBunStandaloneRuntime
 } from '../../../shared/runtime/bun-compiled-executable'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import {
+  deleteEnvKeys,
+  ORCA_APP_RESOURCES_PATH_ENV
+} from '../../../shared/runtime/install-sibling-require'
 import {
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
   resolveDesktopBunAotRuntimePath
@@ -59,6 +62,8 @@ export type DaemonChildSpawnOptions = {
   fdClosingExec?: string
   /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
   rustPtyHostBin?: string
+  /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
+  disableDesktopBunAot?: boolean
 }
 
 export function buildDaemonScriptArgs(
@@ -124,10 +129,16 @@ export async function resolveAotDaemonRustPtyHostBin(
 }
 
 export function usesBunAotForDaemonChild(
-  options: Pick<DaemonChildSpawnOptions, 'forkEntryPath' | 'appImage' | 'extractedGeneration'>
+  options: Pick<
+    DaemonChildSpawnOptions,
+    'forkEntryPath' | 'appImage' | 'extractedGeneration' | 'disableDesktopBunAot'
+  >
 ): boolean {
   const desktopAotRuntime =
-    !isBunCompiledExecutable() && !options.appImage && !options.extractedGeneration
+    !options.disableDesktopBunAot &&
+    !isBunCompiledExecutable() &&
+    !options.appImage &&
+    !options.extractedGeneration
       ? resolveDesktopBunAotRuntimePath()
       : null
   return (
@@ -154,9 +165,17 @@ export function spawnDaemonChildProcess(
   } = options
   const scriptArgs = buildDaemonScriptArgs(options)
   const desktopAotRuntime =
-    !isBunCompiledExecutable() && !appImage && !extractedGeneration
+    !options.disableDesktopBunAot && !isBunCompiledExecutable() && !appImage && !extractedGeneration
       ? resolveDesktopBunAotRuntimePath()
       : null
+  const appResourcesPath =
+    desktopAotRuntime !== null
+      ? relocatedExecPath && process.platform === 'win32'
+        ? join(dirname(relocatedExecPath), 'resources')
+        : typeof process.resourcesPath === 'string' && process.resourcesPath.length > 0
+          ? process.resourcesPath
+          : undefined
+      : undefined
   const internalChild =
     (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
       ? resolveOrcaInternalChildName(forkEntryPath)
@@ -172,6 +191,9 @@ export function spawnDaemonChildProcess(
     ORCA_USER_DATA_PATH: userDataPath,
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
+      : {}),
+    ...(appResourcesPath && !process.env[ORCA_APP_RESOURCES_PATH_ENV]
+      ? { [ORCA_APP_RESOURCES_PATH_ENV]: appResourcesPath }
       : {})
   }
   deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])

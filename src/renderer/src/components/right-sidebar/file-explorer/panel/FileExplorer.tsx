@@ -1,6 +1,7 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getRouteForLocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -54,7 +55,7 @@ function useExpandedDirectories(expanded: Set<string>, root: string | null): Set
 function FileExplorerFiles(): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // An agent's folder shared with this account: browsed and opened here, never changed.
   const readOnly = useAppStore((s) =>
     fileExplorerOwnerReadOnly(getFileExplorerOperationOwnerFromState(s, activeWorktreeId))
@@ -73,19 +74,21 @@ function FileExplorerFiles(): React.JSX.Element {
       runtimeEnvironmentId
     })
   )
-  const activeExpandedDirs = useAppStore((s) =>
-    activeWorktreeId ? s.expandedDirs[activeWorktreeId] : undefined
+  const activeExpandedDirs = useAppStoreKey('expandedDirs', (expandedDirs) =>
+    activeWorktreeId ? expandedDirs[activeWorktreeId] : undefined
   )
   const collapseAllDirs = appStoreActions.collapseAllDirs
-  const activeFileId = useAppStore((s) => s.activeFileId)
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const showDotfiles = useAppStore((s) =>
-    activeWorktreeId ? (s.showDotfilesByWorktree[activeWorktreeId] ?? true) : true
+  const activeFileId = useAppStoreKey('activeFileId')
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const showDotfiles = useAppStoreKey('showDotfilesByWorktree', (showDotfilesByWorktree) =>
+    activeWorktreeId ? (showDotfilesByWorktree[activeWorktreeId] ?? true) : true
   )
   const toggleShowDotfilesForWorktree = appStoreActions.toggleShowDotfilesForWorktree
 
-  const savedRoot = useAppStore((s) =>
-    activeWorktreeId ? s.explorerDisplayRootByWorktree[activeWorktreeId] : undefined
+  const savedRoot = useAppStoreKey(
+    'explorerDisplayRootByWorktree',
+    (explorerDisplayRootByWorktree) =>
+      activeWorktreeId ? explorerDisplayRootByWorktree[activeWorktreeId] : undefined
   )
   const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
   const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
@@ -94,17 +97,23 @@ function FileExplorerFiles(): React.JSX.Element {
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
-  const searchActive = useAppStore((s) =>
-    activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
+  const searchActive = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
   )
-  const hasPendingSearchTrigger = useAppStore((s) => {
-    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
-    return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
-  })
-  const hasActiveSearchFilters = useAppStore((s) => {
-    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
-    return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
-  })
+  const hasPendingSearchTrigger = useAppStoreKey(
+    'fileSearchStateByWorktree',
+    (fileSearchStateByWorktree) => {
+      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
+      return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
+    }
+  )
+  const hasActiveSearchFilters = useAppStoreKey(
+    'fileSearchStateByWorktree',
+    (fileSearchStateByWorktree) => {
+      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
+      return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
+    }
+  )
   const [searchOpenState, setSearchOpenState] = useState<{
     worktreeId: string | null
     open: boolean

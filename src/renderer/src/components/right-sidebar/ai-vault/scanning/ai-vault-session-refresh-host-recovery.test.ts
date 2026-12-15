@@ -25,11 +25,8 @@ const harness = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/store/index', () => ({
-  useAppStore: Object.assign(
-    (select: (s: typeof harness.store) => unknown) => select(harness.store),
-    { getState: () => harness.store }
-  )
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => harness.store)
 }))
 // Stands in for the contact owner: marks move only when this client regains contact.
 vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => {

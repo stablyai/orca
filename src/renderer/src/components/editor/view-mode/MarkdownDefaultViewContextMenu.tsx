@@ -8,7 +8,7 @@ import {
   ContextMenuRadioItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   normalizeMarkdownDefaultViewMode,
@@ -29,8 +29,8 @@ export function MarkdownDefaultViewContextMenu({
 }: MarkdownDefaultViewContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
-  const defaultViewMode = useAppStore((s) =>
-    normalizeMarkdownDefaultViewMode(s.settings?.markdownDefaultViewMode)
+  const defaultViewMode = useAppStoreKey('settings', (settings) =>
+    normalizeMarkdownDefaultViewMode(settings?.markdownDefaultViewMode)
   )
   const setMarkdownDefaultViewMode = appStoreActions.setMarkdownDefaultViewMode
 
