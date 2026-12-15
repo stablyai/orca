@@ -27,7 +27,9 @@ function projectRemoteUrl(origin: string): string {
 }
 
 async function readMarker(targetPath: string, name: string): Promise<Stats | null> {
-  return lstat(path.join(targetPath, name)).catch((error: NodeJS.ErrnoException) => {
+  // Match nested discovery for bare markers, but never follow a .git symlink.
+  const inspect = name === '.git' ? lstat : stat
+  return inspect(path.join(targetPath, name)).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') {
       return null
     }
@@ -75,8 +77,19 @@ export async function probeProjectMemberPath(memberPath: string): Promise<{
   if (!marker && !(await isBareRepository(targetPath))) {
     return { ...member, kind: 'folder' }
   }
-  if (marker && !marker.isDirectory() && !marker.isFile()) {
-    throw new Error(`Invalid Git marker in ${targetPath}`)
+  if (marker) {
+    if (!marker.isDirectory() && !marker.isFile()) {
+      throw new Error(`Invalid Git marker in ${targetPath}`)
+    }
+    // An empty .git directory lets Git fall back to a parent checkout.
+    const root = await runTaskFolderGit(targetPath, [
+      'rev-parse',
+      '--is-inside-work-tree',
+      '--show-prefix'
+    ])
+    if (root !== 'true') {
+      throw new Error(`Not a Git worktree root: ${targetPath}`)
+    }
   }
 
   // Probing an unregistered folder must not follow config includes outside the repository.
