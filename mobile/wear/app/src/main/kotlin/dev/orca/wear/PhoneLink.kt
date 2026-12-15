@@ -6,22 +6,39 @@ import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import dev.orca.watchwire.WatchWire
 import java.util.UUID
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 object PhoneLink {
-    /** Whether a phone running Orca is reachable, now and as it changes. */
+    private const val RECHECK_MS = 30_000L
+
+    /**
+     * Whether a phone running Orca is reachable, now and as it changes. A capability event fires when a
+     * node is added or removed, not when Bluetooth drops or returns, and its node list can include nodes
+     * that are out of range. So the event is only a cue to ask again, with the same FILTER_REACHABLE query
+     * that sends use, and the query is repeated on a timer to catch connectivity changes.
+     */
     fun reachable(context: Context): Flow<Boolean> = callbackFlow {
         val client = Wearable.getCapabilityClient(context.applicationContext)
-        val listener = CapabilityClient.OnCapabilityChangedListener { trySend(it.nodes.isNotEmpty()) }
+        val recheck = Channel<Unit>(Channel.CONFLATED)
+        val listener = CapabilityClient.OnCapabilityChangedListener { recheck.trySend(Unit) }
         client.addListener(listener, WatchWire.PHONE_CAPABILITY)
-        trySend(phoneNode(context) != null)
+        launch {
+            while (true) {
+                this@callbackFlow.send(phoneNode(context) != null)
+                withTimeoutOrNull(RECHECK_MS) { recheck.receive() }
+            }
+        }
         awaitClose { client.removeListener(listener) }
-    }
+    }.distinctUntilChanged()
 
     /** `refresh` asks for a fresh snapshot, which comes back as the reply. */
     suspend fun refresh(context: Context): Boolean = send(context, WatchCommands.refresh(UUID.randomUUID().toString()))
