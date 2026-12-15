@@ -725,6 +725,41 @@ describe('BotLarkSetupDialog duplicate App ID refusal', () => {
     expect(connectManualMock).toHaveBeenCalledTimes(1)
   })
 
+  it('allows rotating an App Secret via replaceApp even when another computer also holds the App ID', async () => {
+    const botWithApp: Bot = {
+      ...BOT,
+      larkApps: [{ appId: DUP_APP_ID, region: 'feishu' }]
+    }
+    readBotsMock.mockReturnValue([
+      botWithApp,
+      stampBotHost(PAIRED_HOST, {
+        ...BOT,
+        id: 'bot-remote',
+        larkApps: [{ appId: DUP_APP_ID, region: 'feishu' }]
+      })
+    ])
+    selectBotComputerLabelMock.mockImplementation((_state, hostId) =>
+      hostId === PAIRED_HOST ? 'Mac Studio' : null
+    )
+    connectManualMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'connected', app: { ...APP, appId: DUP_APP_ID, region: 'feishu' } }
+    })
+
+    renderManualDialog(botWithApp, { appId: DUP_APP_ID, region: 'feishu' })
+    fireEvent.change(screen.getByLabelText('App Secret'), { target: { value: 'sec_rotated_99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & reconnect' }))
+
+    await screen.findByText('Try it in Feishu')
+    expect(connectManualMock).toHaveBeenCalledWith({
+      botId: BOT.id,
+      region: 'feishu',
+      appId: DUP_APP_ID,
+      appSecret: 'sec_rotated_99',
+      replaceAppId: DUP_APP_ID
+    })
+  })
+
   it('allows connecting a different App ID when another computer holds another app', async () => {
     readBotsMock.mockReturnValue([
       stampBotHost(PAIRED_HOST, {

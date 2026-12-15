@@ -265,7 +265,7 @@ export function BotLarkSetupDialog(p: {
   const onManualConnect = async (appId: string, appSecret: string) => {
     const replacing = replaceAppId
     const targetAppId = replacing ?? appId
-    const duplicate = findDuplicateLarkAppError(bot, targetAppId)
+    const duplicate = replacing ? null : findDuplicateLarkAppError(bot, targetAppId)
     if (duplicate) {
       return dispatch({ type: 'error', error: duplicate })
     }

@@ -13,7 +13,7 @@ import { LARK_SETUP_ERR, type LarkAppAlreadyLinkedError } from './lark-setup-ste
 
 function remoteComputerName(hostId: ExecutionHostId, label: string | null): string | null {
   const trimmed = label?.trim() ?? ''
-  if (!trimmed || trimmed === 'Unknown host') {
+  if (!trimmed) {
     return null
   }
   const parsed = parseExecutionHostId(hostId)
