@@ -7,6 +7,11 @@ import {
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { fitInteractivePrompt } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import type { RelayDispatcher } from '../../transport/publication/dispatcher'
+import {
+  notifyAgentHookDeliveryWaiters,
+  trackAgentHookWrite,
+  waitForAgentHookDelivery
+} from './agent-hook-delivery-barrier'
 
 // Shed reconstructible fields first; keep state/paneKey and preserve interactivePrompt longest so waiting panes remain answerable.
 // Mark shed rosters on the wire so clients restore cached subagents instead of permitting hibernation.
@@ -69,6 +74,26 @@ function fitWaitingInteractivePrompt(
     : { ...envelope, payload: { ...envelope.payload, interactivePrompt: fitted } }
 }
 
+function hasPendingForClient(dispatcher: RelayDispatcher, clientId: number): boolean {
+  const state = redeliveryByDispatcher.get(dispatcher)
+  return state
+    ? Array.from(state.pending.values()).some((p) => p.clientIds.includes(clientId))
+    : false
+}
+
+export function waitForPendingAgentHookDeliveries(
+  dispatcher: RelayDispatcher,
+  clientId: number,
+  signal?: AbortSignal
+): Promise<void> {
+  return waitForAgentHookDelivery(
+    dispatcher,
+    clientId,
+    () => hasPendingForClient(dispatcher, clientId),
+    signal
+  )
+}
+
 /** Returns the ids of the clients that rejected the frame; a rejected client is never written to. */
 function publishToClients(
   dispatcher: RelayDispatcher,
@@ -77,15 +102,15 @@ function publishToClients(
   logDrop?: boolean
 ): number[] {
   const rejected: number[] = []
+  const notify = (): void => notifyAgentHookDeliveryWaiters(dispatcher)
   for (const clientId of clientIds) {
-    if (
-      !dispatcher.publishProducerNotification(
-        clientId,
-        AGENT_HOOK_NOTIFICATION_METHOD,
-        params,
-        logDrop === undefined ? undefined : { logDrop }
-      )
-    ) {
+    const ok = trackAgentHookWrite(dispatcher, clientId, notify, (onSettled) =>
+      dispatcher.publishProducerNotification(clientId, AGENT_HOOK_NOTIFICATION_METHOD, params, {
+        ...(logDrop === undefined ? {} : { logDrop }),
+        onSettled
+      })
+    )
+    if (!ok) {
       rejected.push(clientId)
     }
   }
@@ -208,6 +233,7 @@ function setPendingEnvelope(
   while (state.pending.size > MAX_PENDING_PANES) {
     state.pending.delete(state.pending.keys().next().value as string)
   }
+  notifyAgentHookDeliveryWaiters(dispatcher)
   if (!state.timer) {
     const timer = setInterval(() => runRedeliveryPass(dispatcher), REDELIVERY_INTERVAL_MS)
     if (typeof timer.unref === 'function') {
@@ -219,10 +245,14 @@ function setPendingEnvelope(
 
 function clearPendingEnvelope(dispatcher: RelayDispatcher, paneKey: string): void {
   const state = redeliveryByDispatcher.get(dispatcher)
-  if (!state?.pending.delete(paneKey) || state.pending.size > 0) {
+  if (!state?.pending.delete(paneKey)) {
     return
   }
-  stopRedelivery(dispatcher)
+  if (state.pending.size === 0) {
+    stopRedelivery(dispatcher)
+  } else {
+    notifyAgentHookDeliveryWaiters(dispatcher)
+  }
 }
 
 function stopRedelivery(dispatcher: RelayDispatcher): void {
@@ -235,6 +265,7 @@ function stopRedelivery(dispatcher: RelayDispatcher): void {
     clearInterval(state.timer)
     state.timer = null
   }
+  notifyAgentHookDeliveryWaiters(dispatcher)
 }
 
 function stopRedeliveryTimer(state: RedeliveryState): void {
@@ -270,6 +301,7 @@ function runRedeliveryPass(dispatcher: RelayDispatcher): void {
   } else if (Array.from(state.pending.values()).every((pending) => pending.attemptsLeft <= 0)) {
     stopRedeliveryTimer(state)
   }
+  notifyAgentHookDeliveryWaiters(dispatcher)
 }
 
 function runFinalCapacityPass(dispatcher: RelayDispatcher): void {
@@ -291,5 +323,7 @@ function runFinalCapacityPass(dispatcher: RelayDispatcher): void {
   }
   if (state.pending.size === 0) {
     stopRedelivery(dispatcher)
+  } else {
+    notifyAgentHookDeliveryWaiters(dispatcher)
   }
 }

@@ -46,7 +46,7 @@ export abstract class RelayDispatcherNotificationPublication extends RelayDispat
     method: string,
     params?: Record<string, unknown>,
     // Let self-recovering callers suppress drop logs when they will split and deliver the full batch.
-    options?: { logDrop?: boolean }
+    options?: { logDrop?: boolean; onSettled?: (result: SinkWriteSettlement) => void }
   ): boolean {
     if (this.disposed) {
       return false
@@ -64,7 +64,7 @@ export abstract class RelayDispatcherNotificationPublication extends RelayDispat
       return false
     }
     const frame = this.prepareFrame(msg)
-    if (this.publishPreparedToClient(client, frame, 'ordinary')) {
+    if (this.publishPreparedToClient(client, frame, 'ordinary', options?.onSettled)) {
       return true
     }
     if (options?.logDrop !== false) {

@@ -17,7 +17,10 @@ import {
   AGENT_HOOK_REQUEST_REPLAY_METHOD,
   AGENT_HOOK_PANE_ROOT_METHOD
 } from '../shared/agent-hook-listener/transport/agent-hook-relay'
-import { publishAgentHookEnvelope } from './agent-hooks/publication/agent-hook-envelope-publication'
+import {
+  publishAgentHookEnvelope,
+  waitForPendingAgentHookDeliveries
+} from './agent-hooks/publication/agent-hook-envelope-publication'
 import { createLocalHookRootEvidenceReader } from '../shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
 import { createRelayPaneRootResolver } from './agent-hooks/presence/relay-pane-root'
 import {
@@ -78,9 +81,11 @@ async function main(): Promise<void> {
   }))
   new PreflightHandler(dispatcher)
 
-  dispatcher.onRequest(AGENT_HOOK_REQUEST_REPLAY_METHOD, async () => ({
-    replayed: hookServer.replayCachedPayloadsForPanes()
-  }))
+  dispatcher.onRequest(AGENT_HOOK_REQUEST_REPLAY_METHOD, async (_params, context) => {
+    const replayed = hookServer.replayCachedPayloadsForPanes()
+    await waitForPendingAgentHookDeliveries(dispatcher, context.clientId, context.signal)
+    return { replayed }
+  })
 
   // Cache host-shipped plugin sources for the relay lifetime so repeat installs cannot rebuild beneath running agents.
   const installPlugins = createInstallPluginsHandler(new PluginOverlayManager(), process.env)
