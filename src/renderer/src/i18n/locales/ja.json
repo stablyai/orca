@@ -25635,7 +25635,6 @@
           "stopAgentInWorkspaceTitle": "「{{name}}」の Agent を停止しますか?",
           "stopRunningCommandTitle": "実行中のコマンドを停止しますか?",
           "agentWorkStops": "現在の作業は停止し、再開されません。",
-          "sleepWorkspaceInstead": "ワークスペースをスリープ",
           "stopAgentSentence": "Agent を停止",
           "stopAndClose": "停止して閉じる"
         }

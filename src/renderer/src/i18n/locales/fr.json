@@ -26701,7 +26701,6 @@
           "stopAgentInWorkspaceTitle": "Arrêter l'agent dans « {{name}} » ?",
           "stopRunningCommandTitle": "Arrêter la commande en cours ?",
           "agentWorkStops": "Son travail en cours s'arrête et ne reprendra pas.",
-          "sleepWorkspaceInstead": "Sleep Workspace",
           "stopAgentSentence": "Arrêter l'agent",
           "stopAndClose": "Arrêter et fermer"
         }

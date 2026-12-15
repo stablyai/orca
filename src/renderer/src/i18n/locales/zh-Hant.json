@@ -26682,7 +26682,6 @@
           "stopAgentInWorkspaceTitle": "要停止「{{name}}」中的代理程式嗎？",
           "stopRunningCommandTitle": "要停止執行中的指令嗎？",
           "agentWorkStops": "目前的工作會停止，且不會繼續。",
-          "sleepWorkspaceInstead": "讓工作區進入休眠",
           "stopAgentSentence": "停止代理程式",
           "stopAndClose": "停止並關閉"
         }
