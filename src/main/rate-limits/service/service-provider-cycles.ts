@@ -1,10 +1,10 @@
-import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
+import { RateLimitServiceMistralVibeCycle } from './service-mistral-vibe-cycle'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
+export abstract class RateLimitServiceProviderCycles extends RateLimitServiceMistralVibeCycle {
   protected async runFetchCodexOnlyCycle(
     signal: AbortSignal,
     options?: { allowDisabled?: boolean }

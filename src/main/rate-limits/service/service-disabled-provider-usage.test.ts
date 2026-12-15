@@ -20,6 +20,7 @@ import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import { fetchMiniMaxRateLimits } from '../providers/minimax/minimax-fetcher'
+import { fetchMistralVibeRateLimits } from '../providers/mistral-vibe/mistral-vibe-usage-fetcher'
 import { fetchMuseRateLimits } from '../providers/muse/muse-usage-fetcher'
 import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage-source-selection'
 import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
@@ -71,6 +72,9 @@ vi.mock('../providers/cursor/cursor-auth', () => ({
 }))
 vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
+}))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: vi.fn()
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
@@ -168,6 +172,9 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     vi.mocked(fetchZcodeRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('zcode', 88))
+    vi.mocked(fetchMistralVibeRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('mistral-vibe', 99))
     vi.mocked(fetchMuseRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('muse', 99))
@@ -270,6 +277,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchGrokRateLimits).not.toHaveBeenCalled()
       expect(fetchCursorRateLimits).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+      expect(fetchMistralVibeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
       expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
 
@@ -283,6 +291,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchGrokRateLimits).not.toHaveBeenCalled()
       expect(fetchCursorRateLimits).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+      expect(fetchMistralVibeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
       expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
 

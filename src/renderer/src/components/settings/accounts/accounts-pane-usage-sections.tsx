@@ -14,6 +14,7 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
+import { renderMistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
@@ -110,6 +111,7 @@ export function renderAccountsUsageSections(options: {
         />
       ) : null
     ) : null,
+    renderMistralVibeAccountsSection(searchQuery, readsOwnerGrokCursor),
     matchesSettingsSearch(
       searchQuery,
       getAccountsZcodePlanSearchEntries({

@@ -57,6 +57,9 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
 }))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: unavailable('mistral-vibe')
+}))
 vi.mock('../providers/copilot/copilot-fetcher', () => ({
   fetchCopilotRateLimits: async () => ({
     configured: false,
