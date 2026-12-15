@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
+import { StrictMode, createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
-import { ORCA_EDITOR_FILE_CACHE_STALE_EVENT } from '../autosave/editor-autosave'
+import {
+  ORCA_EDITOR_FILE_CACHE_STALE_EVENT,
+  ORCA_EDITOR_FILE_SAVED_EVENT,
+  notifyEditorExternalFileChange
+} from '../autosave/editor-autosave'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { syncEditorPanelContentCache } from './editor-panel-content-cache'
 import type { FileContent } from './editor-panel-content-types'
@@ -202,9 +207,7 @@ describe('shared clean file reads across editor groups', () => {
 
     // Owner change retires an in-flight generation for the same ID.
     const reownedRead = deferred<FileContent>()
-    readRuntimeFileContent
-      .mockReturnValueOnce(reownedRead.promise)
-      .mockResolvedValueOnce({ content: 'new-owner', isBinary: false })
+    readRuntimeFileContent.mockReturnValueOnce(reownedRead.promise)
     const d = mountPanel({ activeId: fileId, visible: true })
     await waitFor(() => expect(readRuntimeFileContent).toHaveBeenCalledTimes(4))
     act(() => {
@@ -220,6 +223,99 @@ describe('shared clean file reads across editor groups', () => {
     })
     expect(d.result.current.fileContents[fileId]?.content).not.toBe('old-owner')
     d.unmount()
+  })
+
+  it('handles StrictMode mount, visible-first external changes, liveTail exclusion, and save fencing', async () => {
+    // StrictMode keeps one initial read with wakeWslDistro: true.
+    const strictRead = deferred<FileContent>()
+    readRuntimeFileContent.mockReturnValueOnce(strictRead.promise)
+    const strictPanel = renderHook(
+      () => {
+        const openFiles = useAppStore((s) => s.openFiles)
+        return useEditorPanelContentState({
+          activeFile: openFiles[0] ?? null,
+          isVisible: true,
+          openFiles,
+          isChangesMode: false,
+          gitStatusEntries: undefined,
+          editorViewMode: {}
+        })
+      },
+      { wrapper: ({ children }) => createElement(StrictMode, null, children) }
+    )
+    await waitFor(() => expect(readRuntimeFileContent).toHaveBeenCalledTimes(1))
+    expect(readRuntimeFileContent.mock.calls[0]?.[0]).toMatchObject({ wakeWslDistro: true })
+    await act(async () => {
+      strictRead.resolve({ content: 'v1', isBinary: false })
+      await strictRead.promise
+    })
+    expect(strictPanel.result.current.fileContents[fileId]?.content).toBe('v1')
+
+    // Visible group mounted BEFORE hidden peer still updates hidden peer on external change.
+    const hiddenPeer = mountPanel({ activeId: fileId, visible: false })
+    expect(hiddenPeer.result.current.fileContents[fileId]?.content).toBe('v1')
+    readRuntimeFileContent.mockResolvedValueOnce({ content: 'v2', isBinary: false })
+    act(() => {
+      notifyEditorExternalFileChange({
+        worktreeId,
+        worktreePath: root,
+        relativePath: 'notes.md'
+      })
+    })
+    await waitFor(() => expect(strictPanel.result.current.fileContents[fileId]?.content).toBe('v2'))
+    expect(hiddenPeer.result.current.fileContents[fileId]?.content).toBe('v2')
+    expect(hiddenPeer.result.current.fileContents[fileId]?.isStale).toBeUndefined()
+
+    // Pre-save peer read is fenced by ORCA_EDITOR_FILE_SAVED_EVENT so stale text cannot overwrite saved content.
+    const preSaveRead = deferred<FileContent>()
+    readRuntimeFileContent.mockReturnValueOnce(preSaveRead.promise)
+    const slowPeer = mountPanel({ activeId: fileId, visible: true })
+    await waitFor(() => expect(readRuntimeFileContent).toHaveBeenCalledTimes(3))
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(ORCA_EDITOR_FILE_SAVED_EVENT, {
+          detail: { fileId, content: 'v3-saved', recordViewIds: [fileId] }
+        })
+      )
+    })
+    await act(async () => {
+      preSaveRead.resolve({ content: 'v2-pre-save', isBinary: false })
+      await preSaveRead.promise
+    })
+    expect(strictPanel.result.current.fileContents[fileId]?.content).toBe('v3-saved')
+    expect(slowPeer.result.current.fileContents[fileId]?.content).toBe('v3-saved')
+
+    strictPanel.unmount()
+    hiddenPeer.unmount()
+    slowPeer.unmount()
+
+    // Live-tail log tabs do not broadcast clean-read snapshots across groups.
+    const tailId = `${worktreeId}::${root}/app.log`
+    useAppStore.setState((s) => ({
+      openFiles: [
+        ...s.openFiles,
+        makeOpenFile({
+          id: tailId,
+          filePath: `${root}/app.log`,
+          relativePath: 'app.log',
+          readOnly: true,
+          liveTail: true
+        })
+      ]
+    }))
+    const cleanReads: unknown[] = []
+    const onEvent = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail?.kind === 'clean-read') {
+        cleanReads.push(event.detail)
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onEvent)
+    try {
+      stampCleanTabDiskBaseline(tailId, { content: 'line1\n', isBinary: false }, undefined, 500)
+      expect(cleanReads).toHaveLength(0)
+    } finally {
+      window.removeEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onEvent)
+    }
   })
 
   it('preserves dirty draft and conflict baseline when a tab turns dirty during a peer read', async () => {

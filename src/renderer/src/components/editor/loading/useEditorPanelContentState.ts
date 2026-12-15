@@ -86,23 +86,25 @@ export function useEditorPanelContentState({
     syncEditorPanelContentCache(fileContents, diffContents, openFiles)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
 
-  useEffect(
-    () => () => {
-      fileReadGenerationRef.current = {}
-      outstandingFileReadsRef.current = {}
-    },
-    []
-  )
+  const isMountedRef = useRef(true)
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
-  const invalidateFileContent = useCallback((fileIds: string[]): void => {
+  const invalidateFileContent = useCallback((fileIds: string[], fenceGeneration?: number): void => {
     const uniqueIds = new Set(fileIds)
+    const fence = fenceGeneration ?? nextEditorFileReadGeneration()
     for (const fileId of uniqueIds) {
+      const current = fileReadGenerationRef.current[fileId]
       if (
-        fileReadGenerationRef.current[fileId] !== undefined ||
+        current !== undefined ||
         fileContentsRef.current[fileId] !== undefined ||
         outstandingFileReadsRef.current[fileId] !== undefined
       ) {
-        fileReadGenerationRef.current[fileId] = nextEditorFileReadGeneration()
+        fileReadGenerationRef.current[fileId] = Math.max(current ?? 0, fence)
       }
       delete fileLoadRetryAttemptsRef.current[fileId]
     }
@@ -142,8 +144,8 @@ export function useEditorPanelContentState({
   }, [])
 
   const invalidateContent = useCallback(
-    (fileIds: string[]): void => {
-      invalidateFileContent(fileIds)
+    (fileIds: string[], fenceGeneration?: number): void => {
+      invalidateFileContent(fileIds, fenceGeneration)
       invalidateDiffContent(fileIds)
     },
     [invalidateDiffContent, invalidateFileContent]
@@ -152,6 +154,7 @@ export function useEditorPanelContentState({
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationRef,
+    isMountedRef,
     openFilesRef,
     outstandingFileReadsRef,
     setFileContents

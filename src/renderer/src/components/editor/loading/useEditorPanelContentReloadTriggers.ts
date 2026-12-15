@@ -1,7 +1,11 @@
 import { useEffect, useMemo, type MutableRefObject } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
-import type { DiffContent, EditorPanelFileContentLoader } from './editor-panel-content-types'
+import {
+  nextEditorFileReadGeneration,
+  type DiffContent,
+  type EditorPanelFileContentLoader
+} from './editor-panel-content-types'
 import {
   isReloadableSingleFileDiffTab,
   shouldReloadDiffOnGitStatusChange
@@ -20,9 +24,28 @@ type UseEditorPanelContentReloadTriggersParams = {
   isVisibleRef: MutableRefObject<boolean>
   openFilesRef: MutableRefObject<OpenFile[]>
   invalidateDiffContent: (fileIds: string[]) => void
-  invalidateFileContent: (fileIds: string[]) => void
+  invalidateFileContent: (fileIds: string[], fenceGeneration?: number) => void
   loadDiffContent: EditorPanelDiffContentLoader
   loadFileContent: EditorPanelFileContentLoader
+}
+
+const MAX_RELOAD_NONCE_FENCES = 64
+const reloadNonceFenceByFileId = new Map<string, { nonce: number; generation: number }>()
+
+function getReloadNonceFenceGeneration(fileId: string, nonce: number): number {
+  const existing = reloadNonceFenceByFileId.get(fileId)
+  if (existing?.nonce === nonce) {
+    return existing.generation
+  }
+  const generation = nextEditorFileReadGeneration()
+  if (reloadNonceFenceByFileId.size >= MAX_RELOAD_NONCE_FENCES) {
+    const oldest = reloadNonceFenceByFileId.keys().next().value
+    if (oldest !== undefined) {
+      reloadNonceFenceByFileId.delete(oldest)
+    }
+  }
+  reloadNonceFenceByFileId.set(fileId, { nonce, generation })
+  return generation
 }
 
 export function useEditorPanelContentReloadTriggers({
@@ -142,7 +165,7 @@ export function useEditorPanelContentReloadTriggers({
     ) {
       return
     }
-    invalidateFileContent([current.id])
+    invalidateFileContent([current.id], getReloadNonceFenceGeneration(current.id, nonce))
     if (!isVisibleRef.current) {
       return
     }

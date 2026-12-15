@@ -20,7 +20,10 @@ import { hasRecentSelfWrite } from './editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   applyCleanReadNotificationToPanel,
+  fenceSavedFileReadGenerations,
+  getEventReadFenceGeneration,
   retireClosedOrReownedFileReadGenerations,
+  updateSavedPreviewTabs,
   type CleanReadPanelRefs
 } from './editor-clean-tab-disk-baseline'
 import {
@@ -41,7 +44,7 @@ export type EditorPanelContentLoadOptions = {
 type UseEditorPanelExternalContentEventsParams = {
   activeContentFileIdRef: MutableRefObject<string | null>
   cleanReadPanel: CleanReadPanelRefs
-  invalidateContent: (fileIds: string[]) => void
+  invalidateContent: (fileIds: string[], fenceGeneration?: number) => void
   invalidateDiffContent: (fileIds: string[]) => void
   isVisibleRef: MutableRefObject<boolean>
   loadDiffContent: (file: OpenFile | null, options?: EditorPanelContentLoadOptions) => Promise<void>
@@ -133,6 +136,7 @@ export function useEditorPanelExternalContentEvents({
         return
       }
       const eventGeneration = getExternalEventGeneration(event)
+      const fenceGeneration = getEventReadFenceGeneration(event)
       const invalidatedDiffFileIds: string[] = []
       const invalidatedFileIds: string[] = []
       const storeState = useAppStore.getState()
@@ -163,7 +167,7 @@ export function useEditorPanelExternalContentEvents({
         }
       }
       if (invalidatedFileIds.length > 0) {
-        invalidateContent(invalidatedFileIds)
+        invalidateContent(invalidatedFileIds, fenceGeneration)
       }
       if (invalidatedDiffFileIds.length > 0) {
         invalidateDiffContent(invalidatedDiffFileIds)
@@ -193,7 +197,9 @@ export function useEditorPanelExternalContentEvents({
       }
       const file = openFilesRef.current.find((openFile) => openFile.id === detail.fileId)
       const recordViewIds = detail.recordViewIds ?? [detail.fileId]
-      updateSavedPreviewTabs(openFilesRef.current, detail, setFileContents)
+      const saveFence = getEventReadFenceGeneration(event)
+      fenceSavedFileReadGenerations([detail.fileId, ...recordViewIds], saveFence, cleanReadPanel)
+      updateSavedPreviewTabs(openFilesRef.current, detail, saveFence, cleanReadPanel)
       if (!file) {
         // Saved text still reaches record siblings after the saving view closes.
         setFileContents((prev) =>
@@ -252,29 +258,6 @@ export function useEditorPanelExternalContentEvents({
     setDiffContents,
     setFileContents
   ])
-}
-
-function updateSavedPreviewTabs(
-  openFiles: OpenFile[],
-  detail: EditorFileSavedDetail,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
-): void {
-  // Why the record's views: the saving view may have closed while its siblings' previews remain.
-  const sources = new Set<string | undefined>([detail.fileId, ...(detail.recordViewIds ?? [])])
-  const previewTabs = openFiles.filter(
-    (openFile) =>
-      openFile.mode === 'markdown-preview' && sources.has(openFile.markdownPreviewSourceFileId)
-  )
-  if (previewTabs.length === 0) {
-    return
-  }
-  setFileContents((prev) => {
-    const next = { ...prev }
-    for (const previewTab of previewTabs) {
-      next[previewTab.id] = { content: detail.content, isBinary: false }
-    }
-    return next
-  })
 }
 
 export function usePruneClosedEditorContent(

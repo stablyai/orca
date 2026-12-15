@@ -63,21 +63,24 @@ function savedEditorText(
   return loaded.content === content ? loaded : { ...loaded, content }
 }
 
-const CLEAN_CONTENT_KEYS: readonly (keyof FileContent)[] = [
-  'content',
-  'isBinary',
-  'isImage',
-  'mediaUrl',
-  'size',
-  'mimeType',
-  'fileIdentity',
-  'terminalArtifactGrantId',
-  'readOnly',
-  'loadError',
-  'loadErrorCode',
-  'csvPreview',
-  'byteSource'
-]
+const CLEAN_CONTENT_FIELDS: Record<Exclude<keyof FileContent, 'isStale'>, true> = {
+  mediaUrl: true,
+  size: true,
+  csvPreview: true,
+  content: true,
+  isBinary: true,
+  isImage: true,
+  mimeType: true,
+  fileIdentity: true,
+  terminalArtifactGrantId: true,
+  readOnly: true,
+  loadError: true,
+  loadErrorCode: true,
+  byteSource: true
+}
+const CLEAN_CONTENT_KEYS = Object.keys(
+  CLEAN_CONTENT_FIELDS
+) as (keyof typeof CLEAN_CONTENT_FIELDS)[]
 
 function sameCleanFileContent(existing: FileContent, next: FileContent): boolean {
   return (
@@ -86,20 +89,16 @@ function sameCleanFileContent(existing: FileContent, next: FileContent): boolean
   )
 }
 
-/** Install a peer's accepted clean text result into loaded or loading entries without rewriting identical cache entries. */
+/** Install a peer's accepted clean text result without rewriting identical cache entries. */
 export function replaceCleanReadEditorContent(
   cache: Record<string, FileContent>,
   fileId: string,
-  content: FileContent,
-  installWhenMissing: boolean
+  content: FileContent
 ): Record<string, FileContent> {
   if (content.isBinary || content.loadError || content.csvPreview) {
     return cache
   }
   const existing = cache[fileId]
-  if (!existing && !installWhenMissing) {
-    return cache
-  }
   const fresh = content.isStale ? { ...content, isStale: undefined } : content
   if (existing && sameCleanFileContent(existing, fresh)) {
     return cache
