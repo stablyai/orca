@@ -68,29 +68,34 @@ function bumpChatSignInInvalidation(): void {
 /** Refreshes the host launch environment and, for Google-account chats, reads agy's sign-in. */
 async function hostChatRoute(runtime: OrcaRuntimeService): Promise<void> {
   const settings = runtime.requireStore().getSettings()
-  const revisionBefore = antigravityChatSignIn.get().revision
-  const hadSignIn = lastAntigravityAgySignIn() !== null
   const freshEnv = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   // Compared through the same cached read callers use, so an unchanged capture never re-reads.
   const current = structuredAgentEnvironmentIdentity(await readCachedHostEnv(settings))
   const envChanged = [...servedEnvIdentities].some((served) => served !== current)
   servedEnvIdentities.clear()
-  if (savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
-    const input = await acpHostBackendInput(
-      ANTIGRAVITY_LAUNCH_SPEC,
-      freshEnv,
-      getProfileUserDataPath(),
-      settings,
-      { startsProgram: true }
-    )
-    if (input) {
-      await antigravityAgySignIn(input)
-    }
+  if (envChanged) {
+    bumpChatSignInInvalidation()
   }
-  const signInSettledFromCold = !hadSignIn && lastAntigravityAgySignIn() !== null
+  if (!savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
+    return
+  }
+  const input = await acpHostBackendInput(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    freshEnv,
+    getProfileUserDataPath(),
+    settings,
+    { startsProgram: true }
+  )
+  const revisionBefore = antigravityChatSignIn.get().revision
+  const hadSignIn = lastAntigravityAgySignIn() !== null
+  if (input) {
+    await antigravityAgySignIn(input)
+  }
+  // A first answer that changed nothing shown (agy missing, unknown) still updates the rows.
   if (
-    antigravityChatSignIn.get().revision === revisionBefore &&
-    (envChanged || signInSettledFromCold)
+    !hadSignIn &&
+    lastAntigravityAgySignIn() !== null &&
+    antigravityChatSignIn.get().revision === revisionBefore
   ) {
     bumpChatSignInInvalidation()
   }
