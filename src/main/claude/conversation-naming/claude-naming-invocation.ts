@@ -13,6 +13,7 @@ import {
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import {
   claudeConfigDirEnvPatch,
+  resetClaudeConfigDirEnv,
   withoutInheritedClaudeConfigDir
 } from '../structured/launch/claude-config-dir-pin'
 import { buildClaudeChildProcessEnv } from '../child-process/claude-child-process-environment'
@@ -31,7 +32,9 @@ export type ClaudeNamingInputs = {
 export function claudeNamingInvocation(
   sources: StructuredAgentLaunchSources,
   resolveArgs: () => Promise<string[]> | string[],
-  resolveCommand?: ClaudeEnvDeps['resolveCommand']
+  resolveCommand?: ClaudeEnvDeps['resolveCommand'],
+  /** The chat's own saved account (its bot's); absent or null follows the selection. */
+  resolveAccountId?: (record: AgentSessionRecord) => string | null
 ): (record: AgentSessionRecord) => Promise<ClaudeNamingInputs> {
   return (record) => {
     const configured = sources.resolveCommandSettings?.()
@@ -44,7 +47,11 @@ export function claudeNamingInvocation(
       ? Promise.resolve(pinned)
       : sources.resolveWorkspacePath(record.location.workspaceId)
     const router = getClaudeProfileRouter()
-    const policy = router?.preparation()
+    const accountId = resolveAccountId?.(record) ?? null
+    const policy = router?.preparation(accountId)
+    // An own account without its own login runs in the default folder, whatever the env names.
+    const ownOnDefault = Boolean(accountId) && policy?.provenance === 'system'
+    const userConfigDir = router?.userConfigDir(true)
     const systemHome = router?.systemDefaultHome()
     const savedHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
     return (async () => {
@@ -63,8 +70,11 @@ export function claudeNamingInvocation(
             : {})
       })
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
+      if (ownOnDefault) {
+        resetClaudeConfigDirEnv(env, userConfigDir)
+      }
       const home = policy
-        ? policy.provenance === 'system'
+        ? policy.provenance === 'system' && !ownOnDefault
           ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
           : policy.configDir
         : savedHome
