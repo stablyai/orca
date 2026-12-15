@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import {
   Columns2,
   Ellipsis,
@@ -36,25 +36,35 @@ import {
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
+import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
 import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 import {
   focusWorkspaceChatSplitPane,
   removeWorkspaceChatSplitPane
 } from './workspace-chat-split-actions'
 
-function useChatSplitToggle(entry: ShownNativeChatSurfaceEntry, split: WorkspaceChatSplit) {
+function useChatSplitActions(
+  entry: ShownNativeChatSurfaceEntry,
+  split: WorkspaceChatSplit,
+  focusAfterRemovalRef: RefObject<string | null>
+) {
   const toggleButton = useRef<HTMLButtonElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const restoring = useRef(false)
   useLayoutEffect(() => {
-    if (restoring.current && !split.expanded) {
+    if (focusAfterRemovalRef.current && focusAfterRemovalRef.current === entry.anchorGroupId) {
+      focusAfterRemovalRef.current = null
+      const button = toggleButton.current
+      const target = button?.getClientRects().length ? button : menuButton.current
+      target?.focus({ preventScroll: true })
+    } else if (restoring.current && !split.expanded) {
       restoring.current = false
       // Restoring a narrow pane hides the inline button.
       if (!toggleButton.current?.getClientRects().length) {
         menuButton.current?.focus({ preventScroll: true })
       }
     }
-  }, [split.expanded])
+  }, [entry.anchorGroupId, focusAfterRemovalRef, split.expanded, split.panes])
   const toggle = () => {
     focusWorkspaceChatSplitPane(entry)
     if (useWorkspaceChatSplitStore.getState().split === split) {
@@ -62,15 +72,28 @@ function useChatSplitToggle(entry: ShownNativeChatSurfaceEntry, split: Workspace
       useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: !split.expanded } })
     }
   }
-  return { toggleButton, menuButton, toggle }
+  const remove = () => {
+    const keyboard = isKeyboardOrVirtualFocus()
+    const neighbor = removeWorkspaceChatSplitPane(entry)
+    if (keyboard && neighbor) {
+      if (split.panes.length === 2) {
+        requestNativeChatComposerFocus(neighbor.tab.id)
+      } else {
+        focusAfterRemovalRef.current = neighbor.anchorGroupId ?? null
+      }
+    }
+  }
+  return { toggleButton, menuButton, toggle, remove }
 }
 
 function WorkspaceChatSplitPane({
   entry,
-  split
+  split,
+  focusAfterRemovalRef
 }: {
   entry: ShownNativeChatSurfaceEntry
   split: WorkspaceChatSplit
+  focusAfterRemovalRef: RefObject<string | null>
 }) {
   const t = useTranslate()
   const workspaceName = useAppStore((state) => {
@@ -107,10 +130,14 @@ function WorkspaceChatSplitPane({
   const chatName = entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label
   const identity = [workspaceName, hostName, chatName].filter(Boolean).join(' · ')
   const menuLabel = t('workspaceChatSplit.actions', 'Chat actions for {{name}}', { name: identity })
-  const { toggleButton, menuButton, toggle } = useChatSplitToggle(entry, split)
+  const { toggleButton, menuButton, toggle, remove } = useChatSplitActions(
+    entry,
+    split,
+    focusAfterRemovalRef
+  )
   const actions = [
     { id: 'toggle', icon: ExpandIcon, label: expandLabel, run: toggle },
-    { id: 'remove', icon: X, label: removeLabel, run: () => removeWorkspaceChatSplitPane(entry) }
+    { id: 'remove', icon: X, label: removeLabel, run: remove }
   ]
   return (
     <section className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
@@ -215,6 +242,7 @@ export function WorkspaceChatSplitLayout({
   entries: readonly ShownNativeChatSurfaceEntry[]
 }): React.JSX.Element {
   const t = useTranslate()
+  const focusAfterRemovalRef = useRef<string | null>(null)
   // ResizeObserver misses moves between equal-sized cells when a pane leaves the grid.
   useLayoutEffect(() => {
     for (const { anchorGroupId } of entries) {
@@ -311,7 +339,12 @@ export function WorkspaceChatSplitLayout({
       <WorkspaceChatSplitGrid key={`${split.layout}:${entries.length}`} split={split}>
         {entries.map((entry) =>
           entry.isActive ? (
-            <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} split={split} />
+            <WorkspaceChatSplitPane
+              key={entry.anchorGroupId}
+              entry={entry}
+              split={split}
+              focusAfterRemovalRef={focusAfterRemovalRef}
+            />
           ) : null
         )}
       </WorkspaceChatSplitGrid>

@@ -45,7 +45,9 @@ export function startWorkspaceChatSplit(worktreeId: string, owner: ExecutionHost
   }
 }
 
-export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {
+export function removeWorkspaceChatSplitPane(
+  entry: ShownNativeChatSurfaceEntry
+): ShownNativeChatSurfaceEntry | undefined {
   const { split } = useWorkspaceChatSplitStore.getState()
   const entries = createWorkspaceChatSplitSelector(split)(useAppStore.getState())
   const index = entries?.findIndex((pane) => pane.anchorGroupId === entry.anchorGroupId) ?? -1
@@ -53,8 +55,10 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
     return
   }
   const remaining = entries.filter((_, paneIndex) => paneIndex !== index)
-  if (entries[index]!.isFocusedGroup) {
-    focusWorkspaceChatSplitPane(remaining[Math.min(index, remaining.length - 1)]!)
+  const neighbor = remaining[Math.min(index, remaining.length - 1)]!
+  const removingActive = entries[index]!.isFocusedGroup
+  if (removingActive) {
+    focusWorkspaceChatSplitPane(neighbor)
     if (useWorkspaceChatSplitStore.getState().split !== split) {
       return
     }
@@ -65,6 +69,8 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
         ? { layout: split.layout, panes: split.panes.filter((_, paneIndex) => paneIndex !== index) }
         : null
   })
+  // Switching workspaces already focuses its composer.
+  return removingActive ? undefined : neighbor
 }
 
 export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {
