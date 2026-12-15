@@ -93,27 +93,16 @@ export function DiffCommentDraftCard({
 
   const { attachDrop } = images
   const hasImageUpload = !!imageUploadAddress
-  const focusTextareaRef = useCallback(
+  const setTextareaRef = useCallback(
     (textarea: HTMLTextAreaElement | null): void => {
       if (hasImageUpload) {
         attachDrop(textarea)
       } else {
         textareaRef.current = textarea
       }
-      textarea?.focus()
     },
     [attachDrop, hasImageUpload]
   )
-
-  useEffect(() => {
-    const focusTextarea = (): void => textareaRef.current?.focus()
-    focusTextarea()
-    if (typeof requestAnimationFrame !== 'function') {
-      return
-    }
-    const frame = requestAnimationFrame(focusTextarea)
-    return () => cancelAnimationFrame(frame)
-  }, [])
 
   useLayoutEffect(() => {
     const card = cardRef.current
@@ -207,7 +196,7 @@ export function DiffCommentDraftCard({
       return
     }
 
-    const isEnter = e.key === 'Enter' && !e.nativeEvent.isComposing
+    const isEnter = e.key === 'Enter' && !e.nativeEvent.isComposing && !e.altKey
     const isCmdOrCtrl = e.metaKey || e.ctrlKey
     // Plain Shift+Enter inserts a newline; Cmd/Ctrl+Enter submits even with Shift.
     if (isEnter && (isCmdOrCtrl || !e.shiftKey)) {
@@ -237,7 +226,7 @@ export function DiffCommentDraftCard({
 
         {/* Textarea */}
         <ImeTextarea
-          ref={focusTextareaRef}
+          ref={setTextareaRef}
           className="orca-diff-comment-popover-textarea"
           placeholder={
             placeholder ??

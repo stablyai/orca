@@ -64,12 +64,21 @@ export type WorkspaceCleanupEvaluation =
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
   'reasons' | 'blockers' | 'lastActivityAt' | 'git'
->
+> & {
+  /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
+  botAssociated?: boolean
+}
 
 const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo'
 ])
+
+const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['bot-work-active', 'bot-work-active'],
+  ['bot-workspace-shared', 'bot-workspace-shared'],
+  ['bot-storage-unverified', 'bot-storage-unverified']
+]
 
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
@@ -155,9 +164,13 @@ function protectionCause(
     if (blocker === 'unpushed-commits' && archiveBranch) {
       continue
     }
-    if (
+    if (reason === 'bot-workspace') {
+      // Bot qualification already decided branch-backed commit safety and allows ignored files.
+      if (blocker === 'ignored-files' || blocker === 'unpushed-commits') {
+        continue
+      }
+    } else if (
       blocker === 'ignored-files' &&
-      reason !== 'bot-workspace' &&
       !archiveBranch &&
       policy.rules.keepWhen !== 'any-local-files'
     ) {
@@ -203,9 +216,17 @@ export function evaluateWorkspaceCleanup(
     : matches.find((match): match is { reason: WorkspaceCleanupRuleReason } => 'reason' in match)
   if (!matched) {
     const waiting = closestWaiting(matches)
-    return waiting
-      ? { action: 'keep', cause: 'waiting', waiting }
-      : { action: 'keep', cause: 'no-rule-matched' }
+    if (waiting) {
+      return { action: 'keep', cause: 'waiting', waiting }
+    }
+    if (policy.rules.botWorkspaces.enabled && input.botAssociated) {
+      for (const [blocker, cause] of BOT_HOLD_KEEP_CAUSES) {
+        if (input.blockers.includes(blocker)) {
+          return { action: 'keep', cause }
+        }
+      }
+    }
+    return { action: 'keep', cause: 'no-rule-matched' }
   }
   const { reason } = matched
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
@@ -228,7 +249,7 @@ export function evaluateWorkspaceCleanup(
   if (reason !== 'inactive' || policy.rules.inactive.action === 'delete') {
     return { action: 'delete', reason }
   }
-  return policy.inactiveActionSupported
+  return policy.inactiveActionSupported && input.git.missingCheckout !== true
     ? { action: 'archive', reason }
     : { action: 'keep', cause: 'archive-unavailable', reason }
 }

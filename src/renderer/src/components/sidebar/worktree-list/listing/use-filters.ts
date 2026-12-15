@@ -1,11 +1,15 @@
 import { useCallback } from 'react'
-import { isWorktreeListingDecidedByDefaultBranchHide } from './worktree-filter-visibility'
-import { showDefaultBranchForReveal } from '../../workspace-visibility/default-branch-visibility-actions'
+import {
+  canHidePoppedOut,
+  isProjectWindow,
+  isSingleWorkspaceWindow,
+  isTabWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
 import {
   selectSidebarFilterState,
   sidebarHasActiveFilters,
-  sidebarHidesWorkspaces,
   sidebarWorkspaceRowFilters
 } from '../controls/sidebar-filter-actions'
 import { clearSidebarFiltersKeepingActiveRow } from '../controls/sleeping-workspaces-visibility'
@@ -16,7 +20,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  hidingWorkspaceRowKeys,
+  activeWorkspaceRowFilterKeys,
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
@@ -30,6 +34,7 @@ import {
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
+  isDefaultBranchWorkspace,
   isDetachedHeadWorkspace
 } from '../../../../../../shared/worktree/visibility/workspace-kinds'
 import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
@@ -66,10 +71,9 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setVisibleWorkspaceHostIds([...shown, targetHostId])
     }
   },
-  // Runs last (preferences follow filters), so the check sees the filters lifted above.
-  hideDefaultBranchWorkspace: ({ worktree }) => {
-    if (isWorktreeListingDecidedByDefaultBranchHide(worktree)) {
-      showDefaultBranchForReveal()
+  hideDefaultBranchWorkspace: ({ state, worktree, repo }) => {
+    if (isDefaultBranchWorkspace(worktree, repo)) {
+      state.setHideDefaultBranchWorkspace(false)
     }
   },
   hideAutomationGeneratedWorkspaces: ({ state, worktree }) => {
@@ -123,27 +127,47 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 }
 
 export function useSidebarWorktreeFilters() {
+  const tabWindow = isTabWindow()
+  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const ignorePoppedOut = !canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
 
-  const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
-    const state = useAppStore.getState()
-    const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
-    const context = {
-      state,
-      statuses: readRuntimeStatuses(),
-      worktree,
-      repo,
-      targetHostId: getRevealTargetHostId(state, worktree, repo)
-    }
-    for (const key of hidingWorkspaceRowKeys(sidebarWorkspaceRowFilters(state))) {
-      REVEAL_WORKSPACE[key](context)
-    }
-  }, [])
+  const revealWorkspaceFilters = useCallback(
+    (worktree: Worktree) => {
+      const state = useAppStore.getState()
+      const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+      const targetHostId = getRevealTargetHostId(state, worktree, repo)
+      const context = {
+        state,
+        statuses: readRuntimeStatuses(),
+        worktree,
+        repo,
+        targetHostId
+      }
+      for (const key of activeWorkspaceRowFilterKeys(
+        sidebarWorkspaceRowFilters(state, { ignoreProjectAndHost: projectScoped })
+      )) {
+        REVEAL_WORKSPACE[key](context)
+      }
+      if (
+        !ignorePoppedOut &&
+        state.hidePoppedOutWorkspaces &&
+        getWorkspaceMarkerWindowKey(worktree.id, targetHostId) !== null
+      ) {
+        state.setHidePoppedOutWorkspaces(false)
+      }
+    },
+    [ignorePoppedOut, projectScoped]
+  )
 
   return {
     filterState,
-    hasFilters: sidebarHasActiveFilters(filterState),
-    hidesWorkspaces: sidebarHidesWorkspaces(filterState),
+    hasFilters: tabWindow
+      ? false
+      : sidebarHasActiveFilters(filterState, {
+          ignoreProjectAndHost: projectScoped,
+          ignorePoppedOut
+        }),
     clearFilters: clearSidebarFiltersKeepingActiveRow,
     revealWorkspaceFilters
   }

@@ -47,7 +47,7 @@ function toError(receipt: DispatchRefusalReceipt): OrchestrationError {
   return new OrchestrationError(receipt.code, receipt.message, receipt.data)
 }
 
-function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
+export function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
   let deps: unknown
   try {
     deps = JSON.parse(task.deps)

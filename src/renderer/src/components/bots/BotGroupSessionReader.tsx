@@ -1,16 +1,73 @@
-import { memo, useEffect, useMemo } from 'react'
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
   createBotGroupJournalIndexer,
-  type indexBotGroupJournal,
+  type BotGroupLiveReader,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
+import { rowsBesideStreamedText } from '../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: BotGroupLiveReader
+}
+
+export function useBotGroupSessions(): {
+  sessions: ReadonlyMap<string, BotGroupSession>
+  report: (sessionId: string, session: BotGroupSession | null) => void
+} {
+  const [sessions, setSessions] = useState<ReadonlyMap<string, BotGroupSession>>(() => new Map())
+  const mountedRef = useRef(true)
+  const [pending] = useState(() => new Map<string, BotGroupSession | null>())
+  const flushScheduledRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      pending.clear()
+    }
+  }, [pending])
+  const report = useCallback(
+    (sessionId: string, session: BotGroupSession | null) => {
+      pending.set(sessionId, session)
+      if (flushScheduledRef.current) {
+        return
+      }
+      flushScheduledRef.current = true
+      // Coalesce reader fan-in outside passive effects and off DefaultLane so staggered SyncLane updates across many bots cannot trip React #185.
+      queueMicrotask(() => {
+        flushScheduledRef.current = false
+        if (!mountedRef.current || pending.size === 0) {
+          return
+        }
+        const batch = [...pending.entries()]
+        pending.clear()
+        startTransition(() =>
+          setSessions((current) => {
+            let next: Map<string, BotGroupSession> | null = null
+            for (const [id, value] of batch) {
+              if (value ? current.get(id) === value : !current.has(id)) {
+                continue
+              }
+              if (next === null) {
+                next = new Map(current)
+              }
+              if (value) {
+                next.set(id, value)
+              } else {
+                next.delete(id)
+              }
+            }
+            return next ?? current
+          })
+        )
+      })
+    },
+    [pending]
+  )
+  return { sessions, report }
 }
 
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
@@ -21,7 +78,11 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
 }: {
   /** The group's host, which runs its members' sessions. */
   target: RuntimeClientTarget
-  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & { operationIds: readonly string[] }
+  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
+    operationIds: readonly string[]
+    /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
+    personOperationIds?: ReadonlySet<string>
+  }
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
@@ -32,19 +93,33 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     isVisible: visible,
     queueFollowUps: true
   })
+  const structure = rowsBesideStreamedText(controller.journalItems)
   const turnAnchors = useMemo(
-    () => structuredAgentTurnAnchors(controller.journalItems, controller.submissions),
-    [controller.journalItems, controller.submissions]
+    () => structuredAgentTurnAnchors(structure, controller.submissions),
+    [structure, controller.submissions]
   )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
-  const groupTurnItems = useMemo(
+  const persons = turn.personOperationIds
+  const takesOver = useMemo(
+    () => (persons ? (operationId: string) => persons.has(operationId) : undefined),
+    [persons]
+  )
+  const journal = useMemo(
     () =>
       indexJournal(
         { items: controller.journalItems, submissions: controller.submissions },
         turn.operationIds,
-        turnAnchors
+        turnAnchors,
+        takesOver
       ),
-    [indexJournal, controller.journalItems, controller.submissions, turn.operationIds, turnAnchors]
+    [
+      indexJournal,
+      controller.journalItems,
+      controller.submissions,
+      turn.operationIds,
+      turnAnchors,
+      takesOver
+    ]
   )
   useBotGroupSessionHistoryPaging({
     target,
@@ -56,15 +131,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     hasOlder: controller.hasOlder,
     loadingOlder: controller.loadingOlder,
     olderHistoryGeneration: controller.olderHistoryGeneration,
-    journalItems: controller.journalItems,
-    submissions: controller.submissions,
-    turnAnchors,
+    journal,
+    oldestSequence: controller.journalItems[0]?.sequence ?? null,
     holdsQueuedMessage: controller.queuedMessages.holds,
     loadOlder: controller.loadOlder,
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
-  const session = useMemo(() => ({ ...controller, groupTurnItems }), [controller, groupTurnItems])
+  const session = useMemo(() => ({ ...controller, groupTurnItems: journal }), [controller, journal])
   useEffect(() => {
     report(turn.sessionId, session)
   }, [turn.sessionId, report, session])

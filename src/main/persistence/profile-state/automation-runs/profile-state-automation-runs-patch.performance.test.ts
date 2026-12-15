@@ -215,27 +215,32 @@ async function measureCommitsAtScale(count: number, outputBytes: number) {
 }
 
 describe('automation run commit serialization performance contract', () => {
-  // Seeding and validating 10k x 8 KiB + 100k x 256 B SQLite histories can exceed the default timeout on CI runners.
-  it('bounds main-thread JSON serialization to the single changed run at N=10k and 10N=100k (cold and post-idle)', async () => {
-    // 10k runs x 8 KiB output (~86 MB history) and 100k runs x 256 B output (~72 MB history).
-    const at10k = await measureCommitsAtScale(10_000, 8_192)
-    const at100k = await measureCommitsAtScale(100_000, 256)
+  // Each scale imports, cold-reads and re-hashes its whole history several times; x64 macOS CI runs that ~10x slower than Apple Silicon.
+  it.each([
+    // 10k runs x 8 KiB output (~86 MB history).
+    { scale: 'N=10k', count: 10_000, outputBytes: 8_192, maxBytes: 16_384 },
+    // 100k runs x 256 B output (~72 MB history).
+    { scale: '10N=100k', count: 100_000, outputBytes: 256, maxBytes: 4_096 }
+  ])(
+    'bounds main-thread JSON serialization to the single changed run at $scale (cold and post-idle)',
+    async ({ scale, count, outputBytes, maxBytes }) => {
+      const { cold, postIdle } = await measureCommitsAtScale(count, outputBytes)
 
-    const cases: readonly [string, typeof at10k.cold, number, number][] = [
-      ['10k cold', at10k.cold, 16_384, 100],
-      ['10k post-idle', at10k.postIdle, 16_384, 10],
-      ['100k cold', at100k.cold, 4_096, 100],
-      ['100k post-idle', at100k.postIdle, 4_096, 10]
-    ]
-    for (const [label, result, maxBytes, maxTotalChanges] of cases) {
-      expect(result.wholeAutomationDomains, label).toBe(0)
-      expect(result.stringifiedRunCalls, label).toBe(1)
-      expect(result.stringifiedRunBytes, label).toBeLessThanOrEqual(maxBytes)
-      expect(result.patchUpdateIds, label).toHaveLength(1)
-      expect(result.updatedRunRows, label).toBe(1)
-      expect(result.sqliteRowChanges, label).toBeLessThanOrEqual(maxTotalChanges)
-    }
-  }, 60_000)
+      const cases: readonly [string, typeof cold, number][] = [
+        [`${scale} cold`, cold, 100],
+        [`${scale} post-idle`, postIdle, 10]
+      ]
+      for (const [label, result, maxTotalChanges] of cases) {
+        expect(result.wholeAutomationDomains, label).toBe(0)
+        expect(result.stringifiedRunCalls, label).toBe(1)
+        expect(result.stringifiedRunBytes, label).toBeLessThanOrEqual(maxBytes)
+        expect(result.patchUpdateIds, label).toHaveLength(1)
+        expect(result.updatedRunRows, label).toBe(1)
+        expect(result.sqliteRowChanges, label).toBeLessThanOrEqual(maxTotalChanges)
+      }
+    },
+    120_000
+  )
 
   // Seeding 10k + 16.35k + 100k SQLite fixtures and validating 800 warm appends can exceed the default timeout on CI.
   it('bounds retained hash checkpoints across sustained consecutive warm appends at N=10k and 10N=100k', () => {

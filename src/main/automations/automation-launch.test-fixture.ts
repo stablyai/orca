@@ -95,6 +95,7 @@ export function agentIdentityDispatcher(
       chats,
       chatTakingMail: async () => null,
       startSession: async () => 'unused',
+      homeOf: () => 'owner',
       sendToGroupRoom: (owner, sessionId, text, run) => {
         if (!groups) {
           throw new Error('no group rooms here')

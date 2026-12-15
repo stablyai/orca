@@ -27,7 +27,7 @@ it('caps desktop acknowledgements at hydration when a saved alias has no matchin
   }
 })
 
-it('retains a live chat cleared-at cutoff across hydration even after 500 newer clears', () => {
+it('retains a live chat read and cleared-at mark across hydration even after 500 newer marks', () => {
   vi.stubGlobal('window', undefined)
   try {
     const liveChat = chatPaneKey('live-chat')
@@ -55,13 +55,19 @@ it('retains a live chat cleared-at cutoff across hydration even after 500 newer 
         ]
       }
     })
-    store
-      .getState()
-      .hydratePersistedUI(makePersistedUI({ activityClearedAtByPaneKey: cleared }), 'startup')
+    store.getState().hydratePersistedUI(
+      makePersistedUI({
+        activityClearedAtByPaneKey: cleared,
+        acknowledgedAgentsByPaneKey: { ...cleared }
+      }),
+      'startup'
+    )
 
-    const hydrated = store.getState().activityClearedAtByPaneKey
-    expect(hydrated[liveChat]).toBe(1)
-    expect(Object.keys(hydrated)).toHaveLength(500)
+    for (const field of ['activityClearedAtByPaneKey', 'acknowledgedAgentsByPaneKey'] as const) {
+      const hydrated = store.getState()[field]
+      expect(hydrated[liveChat]).toBe(1)
+      expect(Object.keys(hydrated)).toHaveLength(500)
+    }
   } finally {
     vi.unstubAllGlobals()
   }

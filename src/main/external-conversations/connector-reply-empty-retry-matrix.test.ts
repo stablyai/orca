@@ -216,6 +216,18 @@ describe('an empty turn is asked once more, from its live end only', () => {
     expect([asks.length, p.outcomes().d2?.prose]).toEqual([0, 'Done.'])
   })
 
+  it('uses a new conversation head’s rule for fallback prose even with a legacy carried row', async () => {
+    const p = start({ bot: true, continuationsSettled: Promise.resolve() })
+    admit(p.db, 'm1', asked('d1', ['d2']))
+    p.db
+      .prepare("UPDATE journal_connector_replies SET quiet_rule=NULL WHERE delivery_id='d2'")
+      .run()
+    const stamps = [{ ...stampOf('d1'), carried: ['d2'] }]
+    await p.fillTurn({ ...ended, stamps, earlierProse: 'Done. NO_REPLY', ...end('m1') })
+    const answer = { outcome: 'answered', prose: 'Done.', head: 'd1' }
+    expect(p.outcomes()).toEqual({ d1: answer, d2: answer })
+  })
+
   it('closes under one answer when the ask is refused, with words from before its tool', async () => {
     const p = asking('refused')
     admit(p.db, 'm1', asked('d1', ['d2']))

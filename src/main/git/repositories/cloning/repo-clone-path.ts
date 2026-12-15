@@ -17,10 +17,10 @@ type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
 function cloneSourcePath(url: string): { path: string; windows: boolean } {
-  const source = url.replace(/\.git\/?$/, '')
-  if (/^[A-Za-z]:[\\/]/.test(source) || source.startsWith('\\\\')) {
-    return { path: source, windows: true }
+  if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
+    return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
+  const source = url.replace(/\.git\/?$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined
@@ -137,7 +137,8 @@ export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneT
 
 export async function cleanupClaimedCloneTarget(
   clonePath: string,
-  claimedTarget: ClaimedCloneTarget
+  claimedTarget: ClaimedCloneTarget,
+  strict = false
 ): Promise<void> {
   if (!claimedTarget.canCleanup || !claimedTarget.ownedDirectoryIdentity) {
     return
@@ -156,11 +157,19 @@ export async function cleanupClaimedCloneTarget(
     ) {
       return
     }
-  } catch {
+  } catch (error) {
+    if (strict && !isErrnoCode(error, 'ENOENT')) {
+      throw error
+    }
     return
   }
 
-  await rm(clonePath, { recursive: true, force: true }).catch(() => {})
+  const cleanup = rm(clonePath, {
+    recursive: true,
+    force: true,
+    ...(strict ? { maxRetries: 8, retryDelay: 150 } : { maxRetries: 0 })
+  })
+  await (strict ? cleanup : cleanup.catch(() => {}))
 }
 
 function cloneDirectoryIdentity(stats: Stats): CloneDirectoryIdentity {

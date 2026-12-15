@@ -9,10 +9,12 @@ import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fix
 import { botPackageName } from '../../../../../shared/bots/bot-share-status'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { Project } from '../../../../../shared/project/project-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -139,6 +141,7 @@ function stub(bot: Bot = builder): void {
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
       const answer = answers[method]
       return answer
@@ -173,7 +176,17 @@ function View({ host, bot }: { host: BotSettingsHost; bot: Bot }): React.JSX.Ele
   )
 }
 
+const payments: Project = {
+  id: 'payments',
+  displayName: 'payments-reconciliation-service',
+  badgeColor: '#737373',
+  sourceRepoIds: [],
+  createdAt: 1,
+  updatedAt: 1
+}
+
 const store = {
+  projects: [payments],
   repos: [repo('orca'), repo('website')],
   folderWorkspaces: [
     makeFolderWorkspace({
@@ -330,6 +343,8 @@ export const density280 = at('panel', null, 280 + 32)
 export const density353 = at('panel', null, 353 + 32)
 export const density480 = at('panel', null, 480 + 32)
 export const density240 = at('panel', null, 240 + 32)
+// A long bound project name: stacked under the text, the picker can use the row's width.
+export const boundProject353 = at('panel', null, 353 + 32, { ...builder, projectId: payments.id })
 
 const studio: PublicKnownRuntimeEnvironment = {
   id: 'studio',

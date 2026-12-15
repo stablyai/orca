@@ -8,6 +8,8 @@ import {
 import { BotGroupStore } from '../../../../../bots/bot-group-store'
 import SyncDatabase from '../../../../../sqlite/sync-database'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { setAgentSessionRecordUserName } from '../../../../agent-session/records/agent-session-record-conversation-name'
+import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { STRUCTURED_AGENT_SESSION_RENAME_METHODS } from './structured-agent-session-rename'
 import {
   call,
@@ -182,5 +184,106 @@ describe('agentSession.rename access and capability gates', () => {
       ok: true,
       result: { name: 'Pi CLI title', applied: true }
     })
+  })
+
+  it('guards conditional rename retries against overwriting a newer user rename while allowing auto-naming and idempotent confirmation', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setAgentSessionRecordUserName only reads/updates sessionId, conversationName, conversationNameSource, and updatedAt.
+    const baseRecord = {
+      sessionId: SESSION,
+      conversationName: 'Auto title',
+      updatedAt: 100
+    } as AgentSessionRecord
+
+    // Automatic naming or regeneration before confirm must not block the user's phone rename.
+    expect(
+      setAgentSessionRecordUserName(baseRecord, 'Phone title', 'rename', 200, {
+        expectedName: null,
+        expectedNameSource: null
+      })
+    ).toMatchObject({ applied: true, record: { conversationName: 'Phone title' } })
+    expect(
+      setAgentSessionRecordUserName(
+        { ...baseRecord, conversationName: 'Regenerated title' },
+        'Phone title',
+        'rename',
+        200,
+        { expectedName: 'Auto title', expectedNameSource: null }
+      )
+    ).toMatchObject({ applied: true, record: { conversationName: 'Phone title' } })
+
+    // Intervening desktop rename wins over a stale lost-reply phone confirm.
+    const afterDesktop = setAgentSessionRecordUserName(baseRecord, 'Desktop title', 'rename', 200)
+    expect(afterDesktop.applied).toBe(true)
+    const staleConfirm = setAgentSessionRecordUserName(
+      afterDesktop.record,
+      'Phone title',
+      'rename',
+      300,
+      { expectedName: 'Auto title', expectedNameSource: null }
+    )
+    expect(staleConfirm.applied).toBe(false)
+    expect(staleConfirm.record.conversationName).toBe('Desktop title')
+
+    // Even renaming back to the original auto-generated text is protected by expectedNameSource.
+    const renamedBack = setAgentSessionRecordUserName(
+      afterDesktop.record,
+      'Auto title',
+      'rename',
+      350
+    )
+    const staleAfterSameText = setAgentSessionRecordUserName(
+      renamedBack.record,
+      'Phone title',
+      'rename',
+      400,
+      { expectedName: 'Auto title', expectedNameSource: null }
+    )
+    expect(staleAfterSameText.applied).toBe(false)
+    expect(staleAfterSameText.record.conversationName).toBe('Auto title')
+
+    // An already-landed phone rename confirms idempotently, and an unchanged baseline still applies.
+    const afterPhone = setAgentSessionRecordUserName(baseRecord, 'Phone title', 'rename', 250)
+    expect(
+      setAgentSessionRecordUserName(afterPhone.record, 'Phone title', 'rename', 300, {
+        expectedName: 'Auto title',
+        expectedNameSource: null
+      })
+    ).toMatchObject({ applied: true, record: { conversationName: 'Phone title' } })
+
+    // End-to-end RPC handler applies expectedName/expectedNameSource against real record state.
+    let stored = afterDesktop.record
+    setStructuredAgentSessionHost(
+      Object.assign(hostStub(), {
+        sessionAgent: vi.fn(() => 'codex'),
+        setUserConversationName: async (
+          _id: string,
+          name: string,
+          write: 'rename' | 'legacy-alias' | 'release',
+          _onApplied?: unknown,
+          expectation?: { expectedName?: string | null; expectedNameSource?: 'user' | null }
+        ) => {
+          const result = setAgentSessionRecordUserName(stored, name, write, 500, expectation)
+          stored = result.record
+          return { name: stored.conversationName ?? null, applied: result.applied }
+        }
+      })
+    )
+    const reply = await call(
+      'agentSession.rename',
+      {
+        sessionId: SESSION,
+        name: 'Phone title',
+        expectedName: 'Auto title',
+        expectedNameSource: null
+      },
+      STRUCTURED_MOBILE_CLIENT,
+      {
+        getOrchestrationDb: () => ({ db }),
+        ensureStructuredAgentSessionHost: install
+      },
+      STRUCTURED_AGENT_SESSION_RENAME_METHODS
+    )
+    expect(reply).toMatchObject({ ok: true, result: { name: 'Desktop title', applied: false } })
+    expect(stored.conversationName).toBe('Desktop title')
   })
 })

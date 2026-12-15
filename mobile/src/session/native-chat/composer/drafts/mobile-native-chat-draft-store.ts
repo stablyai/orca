@@ -27,6 +27,7 @@ import {
   dropMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
   restoreMobileNativeChatOfflineSends,
+  returnMobileNativeChatInFlightToOfflineQueue,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
@@ -161,6 +162,10 @@ export function editMobileNativeChatDraft(draftKey: string, update: SetStateActi
   writeDraft(draftKey, update, true)
 }
 
+export function readMobileNativeChatDraftText(draftKey: string): string {
+  return drafts.get(draftKey)?.text ?? ''
+}
+
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
   return drafts.get(draftKey)?.editGeneration ?? 0
 }
@@ -197,6 +202,9 @@ export function returnMobileNativeChatInFlightSend(id: string): void {
   }
   const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
+  if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
+    return settleMobileNativeChatInFlightSend(id)
+  }
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, send.text, { preserveConversationCommands: send.command })
   )
@@ -270,7 +278,8 @@ setMobileNativeChatDraftSource({
         images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
-        queued: savedMobileNativeChatOfflineSends(scope, inFlight)
+        queued: savedMobileNativeChatOfflineSends(scope, inFlight),
+        ...(inputs.targetSelection ? { targetSelection: inputs.targetSelection } : {})
       }
       if (isSavedDraftKept(draft)) {
         saved.set(scope, draft)
@@ -283,6 +292,12 @@ setMobileNativeChatDraftSource({
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
     const current = drafts.get(scope)
     const inputs = readMobileNativeChatDraftInputs(scope)
+    if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {
+      updateMobileNativeChatDraftInputs(scope, (held) => ({
+        ...held,
+        targetSelection: saved.targetSelection
+      }))
+    }
     // Any write before the load finished, a clear or send included, outranks the saved draft; only untouched prefill yields.
     if (
       (current && current.text !== mobileNativeChatLaunchDraftSeeds.get(scope)?.text) ||

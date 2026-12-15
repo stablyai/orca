@@ -1,5 +1,4 @@
-import type { Session, WebContents } from 'electron'
-import { PROXY_PROBE_URL } from '../../../network/proxy-policy-resolution'
+import type { WebContents } from 'electron'
 
 export type LocalBrowserWebRtcPolicy = 'default' | 'disable_non_proxied_udp'
 
@@ -16,6 +15,7 @@ export type TrackedGuestState = {
   probeGeneration: number
   probing: boolean
   reverifyRequested: boolean
+  baselineCheckRequested: boolean
 }
 
 export type GuestProbeTarget = {
@@ -25,55 +25,6 @@ export type GuestProbeTarget = {
 
 export const MAX_PENDING_SUBFRAME_URLS = 32
 const MAX_SUBTREE_FRAME_URLS = 64
-const MAX_CONCURRENT_PROXY_PROBES = 8
-
-export type ProxyProbeOutcome = 'stale' | 'baseline-proxied' | Map<string, boolean>
-
-async function resolveUrlDirect(sess: Session, url: string): Promise<boolean> {
-  try {
-    return (await sess.resolveProxy(url)) === 'DIRECT'
-  } catch {
-    return false
-  }
-}
-
-export async function probeBaselineAndUrls(
-  sess: Session,
-  urls: Iterable<string>,
-  isStale: () => boolean
-): Promise<ProxyProbeOutcome> {
-  const baselineDirect = await resolveUrlDirect(sess, PROXY_PROBE_URL)
-  if (isStale()) {
-    return 'stale'
-  }
-  if (!baselineDirect) {
-    return 'baseline-proxied'
-  }
-  const results = new Map<string, boolean>([[PROXY_PROBE_URL, true]])
-  const urlsToProbe: string[] = []
-  for (const url of urls) {
-    if (!results.has(url)) {
-      results.set(url, false)
-      urlsToProbe.push(url)
-    }
-  }
-  let nextIndex = 0
-  const workerCount = Math.min(MAX_CONCURRENT_PROXY_PROBES, urlsToProbe.length)
-  const runWorker = async (): Promise<void> => {
-    while (!isStale()) {
-      const index = nextIndex++
-      if (index >= urlsToProbe.length) {
-        return
-      }
-      const url = urlsToProbe[index]
-      results.set(url, await resolveUrlDirect(sess, url))
-    }
-  }
-  if (workerCount > 0) {
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-  }
-  return isStale() ? 'stale' : results
-}
 
 export function createTrackedGuestState(): TrackedGuestState {
   return {
@@ -87,7 +38,8 @@ export function createTrackedGuestState(): TrackedGuestState {
     lastVerifiedUrls: null,
     probeGeneration: 0,
     probing: false,
-    reverifyRequested: false
+    reverifyRequested: false,
+    baselineCheckRequested: false
   }
 }
 
@@ -245,24 +197,64 @@ export function collectGuestProbeTarget(
   return { mainUrl, urls: [...urls] }
 }
 
-export function collectSessionProbeSnapshots(guests: Map<WebContents, TrackedGuestState>): {
-  snapshots: Map<WebContents, { target: GuestProbeTarget | null; guestGen: number }>
+export type SessionProbeSnapshots = Map<
+  WebContents,
+  { target: GuestProbeTarget | null; guestGen: number }
+>
+
+export function collectSessionProbeSnapshots(
+  guests: Map<WebContents, TrackedGuestState>,
+  fencedOnly = false
+): {
+  snapshots: SessionProbeSnapshots
   uniqueUrls: Set<string>
 } {
-  const snapshots = new Map<WebContents, { target: GuestProbeTarget | null; guestGen: number }>()
+  const snapshots: SessionProbeSnapshots = new Map()
   const uniqueUrls = new Set<string>()
   for (const [guest, state] of guests) {
     if (guest.isDestroyed()) {
       guests.delete(guest)
       continue
     }
+    if (fencedOnly && state.appliedPolicy === 'default' && !state.reverifyRequested) {
+      continue
+    }
     const target = collectGuestProbeTarget(guest, state)
+    state.reverifyRequested = false
+    state.baselineCheckRequested = false
     snapshots.set(guest, { target, guestGen: state.probeGeneration })
     for (const url of target?.urls ?? []) {
       uniqueUrls.add(url)
     }
   }
   return { snapshots, uniqueUrls }
+}
+
+export function applySessionProbeSnapshots(
+  guests: Map<WebContents, TrackedGuestState>,
+  snapshots: SessionProbeSnapshots,
+  urlDirectness: ReadonlyMap<string, boolean>,
+  sessionStillDirect: boolean,
+  fencedOnly = false
+): void {
+  for (const [guest, state] of guests) {
+    if (guest.isDestroyed()) {
+      guests.delete(guest)
+      continue
+    }
+    const snapshot = snapshots.get(guest)
+    if (!snapshot) {
+      if (!fencedOnly || !sessionStillDirect || state.appliedPolicy !== 'default') {
+        fenceTrackedGuest(guest, state)
+      }
+      continue
+    }
+    if (state.probeGeneration !== snapshot.guestGen) {
+      fenceTrackedGuest(guest, state)
+      continue
+    }
+    applyVerifiedGuestTarget(guest, state, snapshot.target, urlDirectness, sessionStillDirect)
+  }
 }
 
 export function applyGuestWebRtcPolicy(
@@ -290,6 +282,16 @@ export function fenceTrackedGuest(guest: WebContents, state: TrackedGuestState):
   state.lastVerifiedMainUrl = null
   state.lastVerifiedUrls = null
   applyGuestWebRtcPolicy(guest, state, 'disable_non_proxied_udp')
+}
+
+export function fenceTrackedGuests(guests: Map<WebContents, TrackedGuestState>): void {
+  for (const [guest, state] of guests) {
+    if (guest.isDestroyed()) {
+      guests.delete(guest)
+      continue
+    }
+    fenceTrackedGuest(guest, state)
+  }
 }
 
 export function applyVerifiedGuestTarget(

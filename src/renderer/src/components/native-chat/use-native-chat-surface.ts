@@ -5,7 +5,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject
 } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatSessionHistoryScope } from './native-chat-session-history-scope'
 import { formatShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -30,7 +30,9 @@ import {
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>>
+  Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+  >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
 export type NativeChatSurfaceMenu = Omit<
@@ -93,10 +95,11 @@ export function useNativeChatSurface({
   const noAnswerInputRef = useRef<HTMLInputElement>(null)
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup
-  const keybindings = useAppStore((state) => state.keybindings)
-  const appearance = useNativeChatStoreAppearanceStyle()
+  const keybindings = useAppStoreKey('keybindings')
+  const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
-  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef)
+  const findKey = JSON.stringify([tabId, sessionId])
+  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({
@@ -156,6 +159,7 @@ export function useNativeChatSurface({
     rootProps,
     appearance,
     find,
+    findKey,
     onLinkClick,
     openFile,
     requestLinkActions,

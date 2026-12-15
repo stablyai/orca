@@ -9,6 +9,9 @@ import {
   parkedWatchersByTabId,
   retainParkedWatcherPty
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
+import { startParkedTerminalByteWatcher } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-byte-watcher'
+import { dispatchTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
+import { ptyDataSidecars } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-data-suspension'
 import {
   admitTerminalNoticeLifetime,
   admitTerminalNoticeStart,
@@ -89,6 +92,35 @@ function makeSession(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
   }
 }
 
+function makeLeafLayout(leafId: string, ptyId: string): TerminalLayoutSnapshot {
+  return {
+    root: { type: 'leaf', leafId },
+    activeLeafId: leafId,
+    expandedLeafId: null,
+    ptyIdsByLeafId: { [leafId]: ptyId }
+  }
+}
+
+const REMOTE_WORKSPACE_STATE = {
+  worktreesByRepo: {
+    'repo-r': [
+      {
+        id: 'wt-remote',
+        repoId: 'repo-r',
+        path: '/remote/repo',
+        runtimeOwnerEnvironmentId: 'env-1'
+      }
+    ]
+  },
+  repos: [{ id: 'repo-r', path: '/remote/repo', runtimeOwnerEnvironmentId: 'env-1' }]
+}
+
+const SAMPLE_RESTART_NOTICE = {
+  previousAccountLabel: 'a@example.com',
+  nextAccountLabel: 'b@example.com',
+  dismissed: false
+}
+
 function makeSplitLayout(
   firstLeafId: string,
   firstPtyId: string,
@@ -150,7 +182,8 @@ type HarnessState = {
     string,
     { previousAccountLabel: string; nextAccountLabel: string; dismissed: boolean }
   >
-  runtimePaneTitlesByTabId: Record<string, unknown>
+  runtimePaneTitlesByTabId: Record<string, Record<number, string>>
+  settings: { terminalMainSideEffectAuthority?: boolean } | null
   worktreesByRepo: Record<
     string,
     { id: string; repoId: string; path: string; runtimeOwnerEnvironmentId?: string }[]
@@ -162,6 +195,9 @@ type HarnessState = {
   setCacheTimerStartedAt: ReturnType<typeof vi.fn>
   retireAgentPaneAuthority: ReturnType<typeof vi.fn>
   clearTabLaunchAgent: ReturnType<typeof vi.fn>
+  setRuntimePaneTitle: ReturnType<typeof vi.fn>
+  clearRuntimePaneTitle: ReturnType<typeof vi.fn>
+  markTerminalBell: ReturnType<typeof vi.fn>
   setTabLayout: (tabId: string, next: TerminalLayoutSnapshot) => void
   updateTabTitle: ReturnType<typeof vi.fn>
   clearTabPtyId: ReturnType<typeof createTerminalPtyReleaseActions>['clearTabPtyId']
@@ -184,6 +220,7 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
     pendingPaneAccountRestarts: {},
     codexRestartNoticeByPtyId: {},
     runtimePaneTitlesByTabId: {},
+    settings: null,
     worktreesByRepo: {
       'repo-1': [{ id: 'wt-local', repoId: 'repo-1', path: '/repo' }]
     },
@@ -199,6 +236,9 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
     setCacheTimerStartedAt: vi.fn(),
     retireAgentPaneAuthority: vi.fn(),
     clearTabLaunchAgent: vi.fn(),
+    setRuntimePaneTitle: vi.fn(),
+    clearRuntimePaneTitle: vi.fn(),
+    markTerminalBell: vi.fn(),
     setTabLayout: (tabId, next) => {
       current = {
         ...current,
@@ -236,15 +276,17 @@ function makeMatchedStatus(worktreeId: string, tabId: string, leafId: string, se
 }
 
 afterEach(() => {
+  disposeAllParkedTerminalWatchers()
+  for (const tabId of capturedPanesByTabId.keys()) {
+    capturedPanesByTabId.delete(tabId)
+  }
   closeTerminalTab.mockReset()
   commitTerminalSurfaceClose.mockReset()
   getStoreState.mockReset()
   resolveStructuredAgentSessionOwner.mockReset()
   startTerminalTabProviderRetirement.mockReset()
-  disposeAllParkedTerminalWatchers()
-  for (const tabId of capturedPanesByTabId.keys()) {
-    capturedPanesByTabId.delete(tabId)
-  }
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('closeUnmountedTerminalSplitPane invariants', () => {
@@ -378,13 +420,15 @@ describe('closeUnmountedTerminalSplitPane invariants', () => {
     }
   })
 
-  it('unbinds only the closed alias while preserving shared state when a same-tab sibling owns the canonical PTY (STA-21392)', () => {
+  it('retires closed raw-alias notice and restart records while preserving canonical sibling state (STA-21392, STA-21495)', () => {
     resolveStructuredAgentSessionOwner.mockReturnValue('runtime:env-1')
     const session = makeSession({ executionHostId: 'runtime:env-1' })
     const scopedPtyId = 'remote:env-1@@term-shared'
     const legacyAliasPtyId = 'remote:term-shared'
-    const lifetime = admitTerminalNoticeLifetime(legacyAliasPtyId, { fresh: true })
-    lifetime.dismissed.add('codex-shared-server')
+    const scopedLifetime = admitTerminalNoticeLifetime(scopedPtyId, { fresh: true })
+    scopedLifetime.dismissed.add('codex-shared-server')
+    const legacyLifetime = admitTerminalNoticeLifetime(legacyAliasPtyId, { fresh: true })
+    legacyLifetime.dismissed.add('codex-shared-server')
     const watchers = registerWatcher('tab-remote-split', 'wt-remote', scopedPtyId, [
       [scopedPtyId, 1],
       [legacyAliasPtyId, 2]
@@ -398,18 +442,12 @@ describe('closeUnmountedTerminalSplitPane invariants', () => {
       terminalLayoutsByTabId: {
         'tab-remote-split': makeSplitLayout(LEAF_A, scopedPtyId, LEAF_B, legacyAliasPtyId)
       },
-      pendingPaneAccountRestarts: { [legacyAliasPtyId]: 'codex' },
-      worktreesByRepo: {
-        'repo-r': [
-          {
-            id: 'wt-remote',
-            repoId: 'repo-r',
-            path: '/remote/repo',
-            runtimeOwnerEnvironmentId: 'env-1'
-          }
-        ]
+      pendingPaneAccountRestarts: { [scopedPtyId]: 'codex', [legacyAliasPtyId]: 'codex' },
+      codexRestartNoticeByPtyId: {
+        [scopedPtyId]: SAMPLE_RESTART_NOTICE,
+        [legacyAliasPtyId]: SAMPLE_RESTART_NOTICE
       },
-      repos: [{ id: 'repo-r', path: '/remote/repo', runtimeOwnerEnvironmentId: 'env-1' }]
+      ...REMOTE_WORKSPACE_STATE
     })
 
     try {
@@ -421,17 +459,246 @@ describe('closeUnmountedTerminalSplitPane invariants', () => {
       expect(after.bumpWorktreeActivity).not.toHaveBeenCalled()
       expect(watchers.get(legacyAliasPtyId)).toHaveBeenCalledTimes(1)
       expect(watchers.get(scopedPtyId)).not.toHaveBeenCalled()
-      expect(lifetime.retired).toBe(false)
-      expect(getTerminalNoticeLifetime(legacyAliasPtyId)).toBe(lifetime)
+      expect(legacyLifetime.retired).toBe(true)
+      expect(getTerminalNoticeLifetime(legacyAliasPtyId)).toBeUndefined()
+      expect(after.pendingPaneAccountRestarts[legacyAliasPtyId]).toBeUndefined()
+      expect(after.codexRestartNoticeByPtyId[legacyAliasPtyId]).toBeUndefined()
+      expect(scopedLifetime.retired).toBe(false)
+      expect(getTerminalNoticeLifetime(scopedPtyId)).toBe(scopedLifetime)
+      expect(after.pendingPaneAccountRestarts[scopedPtyId]).toBe('codex')
+      expect(after.codexRestartNoticeByPtyId[scopedPtyId]).toBeDefined()
       expect(after.ptyIdsByTabId['tab-remote-split']).toEqual([scopedPtyId])
-      expect(after.pendingPaneAccountRestarts[legacyAliasPtyId]).toBe('codex')
       expect(after.terminalLayoutsByTabId['tab-remote-split']).toMatchObject({
         root: { type: 'leaf', leafId: LEAF_A },
         ptyIdsByLeafId: { [LEAF_A]: scopedPtyId }
       })
     } finally {
-      retireTerminalNoticeLifetime(lifetime)
+      retireTerminalNoticeLifetime(scopedLifetime)
+      retireTerminalNoticeLifetime(legacyLifetime)
     }
+  })
+
+  it('retires raw-alias notice lifetime and restart records when another surviving tab owns only the canonical scoped spelling (STA-21495)', () => {
+    resolveStructuredAgentSessionOwner.mockReturnValue('runtime:env-1')
+    const session = makeSession({ executionHostId: 'runtime:env-1' })
+    const ptyKeep = 'remote:env-1@@term-keep'
+    const scopedPtyId = 'remote:env-1@@term-shared'
+    const rawAliasPtyId = 'remote:term-shared'
+    const scopedLifetime = admitTerminalNoticeLifetime(scopedPtyId, { fresh: true })
+    scopedLifetime.dismissed.add('codex-shared-server')
+    const rawLifetime = admitTerminalNoticeLifetime(rawAliasPtyId, { fresh: true })
+    rawLifetime.dismissed.add('codex-shared-server')
+    capturedPanesByTabId.set('tab-split', {
+      worktreeId: 'wt-remote',
+      panes: [
+        { ptyId: ptyKeep, paneId: 1, leafId: LEAF_A, drivesTabTitle: true },
+        {
+          ptyId: rawAliasPtyId,
+          paneId: 2,
+          leafId: LEAF_B,
+          drivesTabTitle: false,
+          noticeLifetime: rawLifetime
+        }
+      ]
+    })
+    const closingWatchers = registerWatcher('tab-split', 'wt-remote', ptyKeep, [[rawAliasPtyId, 2]])
+    const survivingWatchers = registerWatcher('tab-other', 'wt-remote', scopedPtyId, [
+      [scopedPtyId, 1]
+    ])
+    const harness = createHarness({
+      agentStatusByPaneKey: new Map([
+        makeMatchedStatus('wt-remote', 'tab-split', LEAF_B, session.sessionId)
+      ]),
+      tabsByWorktree: {
+        'wt-remote': [
+          { id: 'tab-split', ptyId: ptyKeep },
+          { id: 'tab-other', ptyId: scopedPtyId }
+        ]
+      },
+      ptyIdsByTabId: { 'tab-split': [ptyKeep, rawAliasPtyId], 'tab-other': [scopedPtyId] },
+      terminalLayoutsByTabId: {
+        'tab-split': makeSplitLayout(LEAF_A, ptyKeep, LEAF_B, rawAliasPtyId),
+        'tab-other': makeLeafLayout(LEAF_C, scopedPtyId)
+      },
+      pendingPaneAccountRestarts: { [rawAliasPtyId]: 'codex', [scopedPtyId]: 'codex' },
+      codexRestartNoticeByPtyId: {
+        [rawAliasPtyId]: SAMPLE_RESTART_NOTICE,
+        [scopedPtyId]: SAMPLE_RESTART_NOTICE
+      },
+      ...REMOTE_WORKSPACE_STATE
+    })
+
+    try {
+      expect(closeAiVaultSessionTabs(session)).toBe(1)
+
+      const after = harness.get()
+      expect(after.suppressPtyExit).not.toHaveBeenCalled()
+      expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
+      expect(after.bumpWorktreeActivity).not.toHaveBeenCalled()
+      expect(closingWatchers.get(rawAliasPtyId)).toHaveBeenCalledTimes(1)
+      expect(survivingWatchers.get(scopedPtyId)).not.toHaveBeenCalled()
+      expect(rawLifetime.retired).toBe(true)
+      expect(getTerminalNoticeLifetime(rawAliasPtyId)).toBeUndefined()
+      expect(after.pendingPaneAccountRestarts[rawAliasPtyId]).toBeUndefined()
+      expect(after.codexRestartNoticeByPtyId[rawAliasPtyId]).toBeUndefined()
+      expect(scopedLifetime.retired).toBe(false)
+      expect(getTerminalNoticeLifetime(scopedPtyId)).toBe(scopedLifetime)
+      expect(after.pendingPaneAccountRestarts[scopedPtyId]).toBe('codex')
+      expect(after.codexRestartNoticeByPtyId[scopedPtyId]).toBeDefined()
+      expect(after.ptyIdsByTabId['tab-split']).toEqual([ptyKeep])
+      expect(after.ptyIdsByTabId['tab-other']).toEqual([scopedPtyId])
+    } finally {
+      retireTerminalNoticeLifetime(scopedLifetime)
+      retireTerminalNoticeLifetime(rawLifetime)
+    }
+  })
+
+  it('hands off the active parked fact and byte watcher to an earlier surviving parked tab when a later split sharing the PTY closes (STA-21496)', () => {
+    const setHiddenRendererPty = vi.fn()
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          onData: () => () => {},
+          onReplay: () => () => {},
+          onExit: () => () => {},
+          setHiddenRendererPty,
+          getSideEffectSnapshot: vi.fn().mockResolvedValue(null)
+        }
+      }
+    })
+    resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
+    const session = makeSession()
+
+    const setupSharedParkedPair = (
+      sharedPtyId: string,
+      settings: HarnessState['settings'] = null
+    ) => {
+      const harness = createHarness({
+        settings,
+        agentStatusByPaneKey: new Map([
+          makeMatchedStatus('wt-local', 'tab-split', LEAF_B, session.sessionId)
+        ]),
+        tabsByWorktree: {
+          'wt-local': [
+            { id: 'tab-other', ptyId: sharedPtyId },
+            { id: 'tab-split', ptyId: 'pty-keep' }
+          ]
+        },
+        ptyIdsByTabId: { 'tab-other': [sharedPtyId], 'tab-split': ['pty-keep', sharedPtyId] },
+        terminalLayoutsByTabId: {
+          'tab-other': makeLeafLayout(LEAF_C, sharedPtyId),
+          'tab-split': makeSplitLayout(LEAF_A, 'pty-keep', LEAF_B, sharedPtyId)
+        }
+      })
+      for (const tab of [
+        { tabId: 'tab-other', tabPtyId: sharedPtyId, leafId: LEAF_C, paneId: 1, drives: true },
+        { tabId: 'tab-split', tabPtyId: 'pty-keep', leafId: LEAF_B, paneId: 2, drives: false }
+      ]) {
+        const disposeByteWatcher = startParkedTerminalByteWatcher({
+          ptyId: sharedPtyId,
+          tabId: tab.tabId,
+          worktreeId: 'wt-local',
+          leafId: tab.leafId,
+          paneId: tab.paneId,
+          drivesTabTitle: tab.drives
+        })
+        const release = retainParkedWatcherPty(tab.tabId, sharedPtyId)
+        parkedWatchersByTabId.set(tab.tabId, {
+          worktreeId: 'wt-local',
+          tabPtyId: tab.tabPtyId,
+          paneIdByPtyId: new Map([[sharedPtyId, tab.paneId]]),
+          disposersByPtyId: new Map([
+            [
+              sharedPtyId,
+              () => {
+                release()
+                disposeByteWatcher()
+              }
+            ]
+          ])
+        })
+      }
+      return harness
+    }
+
+    // Fact-authority mode: earlier parked tab regains fact consumer on split close without hidden-gate IPC bounce.
+    const factPtyId = 'pty-shared-fact-watcher'
+    const factHarness = setupSharedParkedPair(factPtyId)
+    expect(closeAiVaultSessionTabs(session)).toBe(1)
+    expect(setHiddenRendererPty).toHaveBeenCalledTimes(1)
+    expect(setHiddenRendererPty).toHaveBeenCalledWith(factPtyId, true)
+
+    dispatchTerminalSideEffectBatch({
+      ptyId: factPtyId,
+      seq: 1,
+      facts: [
+        {
+          kind: 'title',
+          normalizedTitle: 'Surviving fact title',
+          rawTitle: 'Surviving fact title'
+        },
+        { kind: 'bell' }
+      ]
+    })
+    expect(factHarness.get().setRuntimePaneTitle).toHaveBeenCalledWith(
+      'tab-other',
+      1,
+      'Surviving fact title',
+      { alsoTabTitle: true, rawTitle: 'Surviving fact title' }
+    )
+    expect(factHarness.get().markTerminalBell).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'wt-local',
+        tabId: 'tab-other',
+        paneKey: makePaneKey('tab-other', LEAF_C)
+      })
+    )
+    disposeAllParkedTerminalWatchers()
+    expect(factHarness.get().clearRuntimePaneTitle).toHaveBeenCalledWith('tab-other', 1)
+    expect(setHiddenRendererPty).toHaveBeenLastCalledWith(factPtyId, false)
+
+    // Byte-parser mode: earlier parked tab regains live byte subscription on split close.
+    const bytePtyId = 'pty-shared-byte-watcher'
+    const byteHarness = setupSharedParkedPair(bytePtyId, { terminalMainSideEffectAuthority: false })
+    expect(closeAiVaultSessionTabs(session)).toBe(1)
+
+    vi.useFakeTimers()
+    const sidecars = ptyDataSidecars.get(bytePtyId)
+    expect(sidecars?.size).toBe(1)
+    for (const watcher of sidecars ?? []) {
+      watcher('\x1b]0;Surviving byte title\x07\x07')
+    }
+    vi.advanceTimersByTime(0)
+    expect(byteHarness.get().setRuntimePaneTitle).toHaveBeenCalledWith(
+      'tab-other',
+      1,
+      'Surviving byte title',
+      { alsoTabTitle: true, rawTitle: 'Surviving byte title' }
+    )
+    expect(byteHarness.get().markTerminalBell).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'wt-local',
+        tabId: 'tab-other',
+        paneKey: makePaneKey('tab-other', LEAF_C)
+      })
+    )
+
+    // Same-tab re-registration replaces the stale watcher permanently rather than resurrecting it on dispose.
+    const sameTabPtyId = 'pty-same-tab-repark'
+    const opts = {
+      ptyId: sameTabPtyId,
+      tabId: 'tab-other',
+      worktreeId: 'wt-local',
+      leafId: LEAF_C,
+      paneId: 1,
+      drivesTabTitle: true
+    }
+    const staleDispose = startParkedTerminalByteWatcher(opts)
+    const currentDispose = startParkedTerminalByteWatcher(opts)
+    staleDispose()
+    expect(ptyDataSidecars.get(sameTabPtyId)?.size).toBe(1)
+    currentDispose()
+    expect(ptyDataSidecars.get(sameTabPtyId)).toBeUndefined()
   })
 
   it('tears down a shared PTY once on the last closing pane, unless an earlier tab retained it during pending shutdown', () => {

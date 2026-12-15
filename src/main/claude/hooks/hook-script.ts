@@ -18,6 +18,7 @@ import {
   buildWindowsGrokReplayGuardLines
 } from '../../agent-hooks/installation/scripts/grok-replay-guard'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines,
@@ -42,19 +43,21 @@ export function getManagedScript(
     skipWhenCursorImportsClaude?: boolean
     // Only Claude Code itself reads PreToolUse decisions; compatible CLIs keep print-then-post.
     decidesPreToolUse?: boolean
+    /** Spool tool events only for the WSL guest relay hand-over path. */
+    spoolToolEvents?: boolean
   } = {}
 ): string {
   const source = options.source ?? 'claude'
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       // Permission hooks fail closed on empty stdout, including skip paths.
       'echo {}',
       // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard reads it.
       ...buildWindowsScrubSafeEnvRestoreLines(),
       // Refresh endpoint coordinates for PTYs surviving an Orca restart.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       // Outside an Orca pane the caller may abandon stdin; exit before owning it (#11549).
       ...buildWindowsHookEnvironmentGuardLines(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
@@ -84,7 +87,9 @@ export function getManagedScript(
     ...(decides ? buildPosixClaudeDecisionModeLines() : []),
     ...(options.skipWhenGrokImportsClaude ? buildPosixGrokReplayGuardLines() : []),
     ...(options.skipWhenCursorImportsClaude ? buildPosixCursorReplayGuardLines() : []),
-    ...buildPosixHookSpoolLines(source),
+    ...buildPosixHookSpoolLines(source, undefined, {
+      spoolToolEvents: options.spoolToolEvents === true
+    }),
     ...(options.skipWhenDevinImportsClaude
       ? [
           // Devin imports Claude hooks; skip duplicate posts to preserve Devin attribution.

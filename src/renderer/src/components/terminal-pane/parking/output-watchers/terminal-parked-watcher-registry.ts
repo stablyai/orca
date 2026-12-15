@@ -147,6 +147,8 @@ export function retainParkedWatcherPty(tabId: string, ptyId: string): () => void
   if (!tabIds) {
     watcherTabIdsByPtyId.set(ptyId, (tabIds = new Set()))
   }
+  // Keep insertion order MRU so bulk PTY disposal tears down standby tabs before the active byte watcher.
+  tabIds.delete(tabId)
   tabIds.add(tabId)
   return () => {
     tabIds.delete(tabId)

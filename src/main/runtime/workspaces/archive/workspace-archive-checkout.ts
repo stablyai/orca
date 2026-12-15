@@ -31,6 +31,7 @@ import {
 } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
+import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -63,7 +64,12 @@ export async function resolveArchivableCheckout(
   const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
     areWorktreePathsEqual(worktree.path, target.path)
   )
-  if (!registered || registered.isMainWorktree || !(await runtimePathExists(target.path))) {
+  if (
+    !registered ||
+    registered.isMainWorktree ||
+    !(await runtimePathExists(target.path)) ||
+    (await readCheckoutMarkerState(registered.path, gitOptions)).kind !== 'file'
+  ) {
     throw new Error('Only a linked Git worktree that is still on disk can be archived.')
   }
   if (!normalizeLocalBranchRef(registered.branch)) {
@@ -150,11 +156,22 @@ export function archiveMarkStep(
 export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  options?: { checkoutKnownPresent?: boolean }
 ): Promise<void> {
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   const mark = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
-  if (owner.kind !== 'resolved' || !mark) {
+  if (!mark) {
+    return
+  }
+  if (options?.checkoutKnownPresent) {
+    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
+      isArchived: mark.wasArchived === true,
+      archivedCheckout: undefined
+    })
+    return
+  }
+  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  if (owner.kind !== 'resolved') {
     return
   }
   const registered = await listWorktreesStrict(
@@ -208,7 +225,7 @@ export async function recreateArchivedCheckout(
     }
     // Archive only took clean checkouts; anything else is a restore cut short before Git checked out.
     const { stdout } = await gitExecFileAsync(
-      ['status', '--porcelain'],
+      ['status', '--porcelain', '--untracked-files=normal', '--no-renames'],
       gitExecOptions(path, gitOptions)
     )
     if (stdout.trim()) {

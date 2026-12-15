@@ -51,6 +51,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Send a message to a chat agent, by its Orca session ID',
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
+    booleanFlags: ['now'],
     positionalArgs: ['id', 'text'],
     notes: [
       'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',

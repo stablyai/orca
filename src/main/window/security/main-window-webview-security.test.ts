@@ -8,6 +8,10 @@ import {
   isBrowserProcessUserAgentInitialized
 } from '../../browser/identity/browser-process-user-agent'
 import { reverifyLocalBrowserWebRtcPolicies } from '../../browser/network/egress/local-browser-webrtc-policy'
+import {
+  mintDocPreviewGrant,
+  revokeDocPreviewGrant
+} from '../../browser/document-preview/doc-preview-grant-registry'
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import { PROXY_PROBE_URL } from '../../network/proxy-policy-resolution'
 import { applyProxySettingsToSession } from '../../network/proxy-settings'
@@ -243,9 +247,9 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     cleanups.push(() => localGuest.close())
 
     expect(host.mainWebContents.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    // While the attach recheck runs, EVERY tracked guest in the session is fenced until confirmed direct.
-    expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    expect(unverifiedPopup.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    // While the attach check runs, only the newly attaching guest is fenced; verified siblings stay default.
+    expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(unverifiedPopup.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(localGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     await vi.waitFor(() => {
       expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('default')
@@ -656,16 +660,20 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     const secondTab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://direct.example.com/second')
     cleanups.push(() => secondTab.close())
 
-    // BOTH the already-open tab and the newly attaching tab must be fenced while the probe is in flight.
-    expect(openTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    // Attaching a new tab fences only the new tab while its probe is in flight; already-direct siblings stay default.
+    expect(openTab.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(secondTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
-    // Before the first probe finishes, switch the OS proxy on and trigger a superseding recheck.
+    // Before the first probe finishes, switch the OS proxy on and trigger a superseding session recheck.
     const firstProbeResolve = pendingResolvers.shift()
     expect(firstProbeResolve).toBeTypeOf('function')
     localSession.resolveProxyMock.mockClear()
     localSession.resolveProxyMock.mockResolvedValue('PROXY late-os-proxy.example:8080')
     app.emit('browser-window-focus')
+
+    // The session-wide focus recheck fences BOTH tracked guests synchronously.
+    expect(openTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(secondTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
     // Resolving the stale first probe with 'DIRECT' must NOT loosen either guest.
     firstProbeResolve!('DIRECT')
@@ -906,5 +914,39 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     ]
     tab.emit('did-frame-navigate', {}, 'https://direct.example.com/widget', 200, 'OK', false, 2, 20)
     await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
+  })
+})
+
+describe('main window webview guest renderer arguments', () => {
+  it('disables DNS prefetching for document preview guests', () => {
+    // Why first: installing the window policy revokes every earlier preview grant.
+    const host = createWindowWithWebviewSecurity()
+    const grant = mintDocPreviewGrant({
+      owner: {
+        kind: 'runtime',
+        environmentId: 'environment-1',
+        worktreeSelector: 'id:worktree-1',
+        worktreeRoot: '/repo'
+      },
+      requestBase: '/repo',
+      root: '/repo/docs',
+      entryRelativePath: 'docs/index.html',
+      browserPageId: 'page-1'
+    })
+    const event = { preventDefault: vi.fn() }
+    const webPreferences: Electron.WebPreferences = {
+      partition: DOC_PREVIEW_PARTITION,
+      additionalArguments: ['--inherited-from-host']
+    }
+    host.mainWebContents.emit('will-attach-webview', event, webPreferences, {
+      src: `orca-preview://${grant.id}/docs/index.html`
+    })
+    revokeDocPreviewGrant(grant.id)
+    host.dispose()
+
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(webPreferences.additionalArguments).toEqual([
+      '--blink-settings=dnsPrefetchingEnabled=false'
+    ])
   })
 })

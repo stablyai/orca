@@ -1,4 +1,4 @@
-import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
+import { recordDraft } from '../../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../../types'
 import type { DropAgentStatusByTabPrefixOptions } from '../contracts/agent-status-contract'
 import { pruneMigrationUnsupportedEntries } from './agent-status-migration-unsupported-entries'
@@ -64,11 +64,11 @@ export function buildAgentStatusTabPrefixDropPatch(
       (k) => matchesPane(k) || completedOrphanKeySet.has(k)
     )
     if (ackKeys.length > 0) {
-      nextAck = { ...nextAck }
+      const draft = recordDraft(nextAck)
       for (const k of ackKeys) {
-        delete nextAck[k]
+        draft.delete(k)
       }
-      linkRecordWrite(nextAck, s.acknowledgedAgentsByPaneKey, ackKeys)
+      nextAck = draft.finish()
     }
     const nextClosedTabs = opts?.paneKeys
       ? s.recentlyClosedAgentStatusTabIds

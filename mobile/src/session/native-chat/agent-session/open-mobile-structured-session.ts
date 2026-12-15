@@ -18,6 +18,7 @@ import { sessionTabActivate } from '../../tabs/mobile-session-tab-write-operatio
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'
+import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
 
 /** The workspace client already carries executionHost; a single budget includes connect waits. */
 export async function openMobileStructuredSession(args: {
@@ -77,7 +78,7 @@ export async function openMobileStructuredSession(args: {
     return reply
   }
   const tabs = new Map<string, readonly StructuredSessionOpenTab[]>(
-    args.inventory ? [[args.inventory.worktreeId, args.inventory.tabs]] : []
+    args.inventory ? [[worktreeIdentityKey(args.inventory.worktreeId), args.inventory.tabs]] : []
   )
   const party = async (
     operation: typeof structuredOpenLocation | typeof structuredOpenParty,
@@ -109,7 +110,7 @@ export async function openMobileStructuredSession(args: {
     current,
     locate: (address, messageIds) => party(structuredOpenLocation, address, messageIds),
     open: (address, messageIds) => party(structuredOpenParty, address, messageIds),
-    tabs: (target) => tabs.get(target.worktreeId) ?? [],
+    tabs: (target) => tabs.get(worktreeIdentityKey(target.worktreeId)) ?? [],
     refresh: async (target) => {
       const reply = await stage((options) =>
         structuredOpenTabs.request(args.client, { worktree: `id:${target.worktreeId}` }, options)
@@ -124,7 +125,7 @@ export async function openMobileStructuredSession(args: {
             ? [{ id: tab.id, sessionId: tab.sessionId, agent: tab.agent }]
             : []
         )
-      tabs.set(target.worktreeId, rows)
+      tabs.set(worktreeIdentityKey(target.worktreeId), rows)
     },
     activate: async (tab, target) => {
       if (!isStructuredAgentId(tab.agent)) {

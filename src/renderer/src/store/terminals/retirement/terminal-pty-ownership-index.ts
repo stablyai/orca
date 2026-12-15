@@ -26,6 +26,7 @@ export type TerminalPtyOwnershipIndex = {
     tabId: string,
     excludedLeafId?: string
   ) => boolean
+  hasExactPtyOwnerOutsidePane: (ptyId: string, tabId: string, excludedLeafId?: string) => boolean
   hasOwnerOutsidePane: (identity: string, tabId: string, excludedLeafId?: string) => boolean
   buildPaneRetirementPlan: (
     state: TerminalTabRetirementState,
@@ -66,6 +67,16 @@ export function createTerminalPtyOwnershipIndex(
   state: TerminalTabRetirementState
 ): TerminalPtyOwnershipIndex {
   const { liveTabs, ptyIdsByLiveTab, ownerTabIdsByIdentity } = buildTerminalPtyOwnershipMaps(state)
+  const ownerTabIdsByExactPty = new Map<string, Set<string>>()
+  for (const [tabId, ptyIds] of ptyIdsByLiveTab) {
+    for (const ptyId of ptyIds) {
+      let owners = ownerTabIdsByExactPty.get(ptyId)
+      if (!owners) {
+        ownerTabIdsByExactPty.set(ptyId, (owners = new Set()))
+      }
+      owners.add(tabId)
+    }
+  }
   const tabLeavesByTabId = new Map<string, TabLeafOwnershipIndex>()
   const preferredPtyByIdentityByTabId = new Map<string, Map<string, string>>()
   const providerOwnershipByWorktree = new Map<string, TerminalHostOwnership>()
@@ -126,6 +137,9 @@ export function createTerminalPtyOwnershipIndex(
   const hasOwnerInOtherTab = (identity: string, tabId: string): boolean =>
     hasOtherEntry(ownerTabIdsByIdentity.get(identity), tabId)
 
+  const hasExactPtyInOtherTab = (ptyId: string, tabId: string): boolean =>
+    hasOtherEntry(ownerTabIdsByExactPty.get(ptyId), tabId)
+
   const hasOwnerInSameTabOutsideLeaf = (
     identity: string,
     tabId: string,
@@ -147,6 +161,9 @@ export function createTerminalPtyOwnershipIndex(
     hasOwnerInOtherTab,
     hasOwnerInSameTabOutsideLeaf,
     hasExactPtyInSameTabOutsideLeaf,
+    hasExactPtyOwnerOutsidePane: (ptyId, tabId, excludedLeafId) =>
+      hasExactPtyInOtherTab(ptyId, tabId) ||
+      hasExactPtyInSameTabOutsideLeaf(ptyId, tabId, excludedLeafId),
     hasOwnerOutsidePane: (identity, tabId, excludedLeafId) =>
       hasOwnerInOtherTab(identity, tabId) ||
       hasOwnerInSameTabOutsideLeaf(identity, tabId, excludedLeafId),
@@ -179,23 +196,30 @@ export function createTerminalPtyOwnershipIndex(
           removeFromBucket(tabLeaves.leafIdsByExactPty, ptyId, leafId)
         }
       }
-      if (hasOwnerInSameTabOutsideLeaf(identity, tabId)) {
+      const hasIdentitySibling = hasOwnerInSameTabOutsideLeaf(identity, tabId)
+      const hasExactSibling = ptyId ? hasExactPtyInSameTabOutsideLeaf(ptyId, tabId) : true
+      if (hasIdentitySibling && hasExactSibling) {
         return
       }
-      const worktreeId = liveTabs.get(tabId)?.worktreeId ?? null
       const remainingTabPtyIds = [
         ...(currentState.ptyIdsByTabId[tabId] ?? []),
         currentState.lastKnownRelayPtyIdByTabId[tabId],
         currentState.deferredSshSessionIdsByTabId[tabId],
         currentState.pendingReconnectPtyIdByTabId[tabId]
       ]
-      const stillOwnedByTabMetadata = remainingTabPtyIds.some(
-        (candidate) =>
-          Boolean(candidate) &&
-          getTerminalPtyOwnershipIdentity(currentState, candidate!, worktreeId) === identity
-      )
-      if (!stillOwnedByTabMetadata) {
-        removeFromBucket(ownerTabIdsByIdentity, identity, tabId)
+      if (ptyId && !hasExactSibling && !remainingTabPtyIds.includes(ptyId)) {
+        removeFromBucket(ownerTabIdsByExactPty, ptyId, tabId)
+      }
+      if (!hasIdentitySibling) {
+        const worktreeId = liveTabs.get(tabId)?.worktreeId ?? null
+        const stillOwnedByTabMetadata = remainingTabPtyIds.some(
+          (candidate) =>
+            Boolean(candidate) &&
+            getTerminalPtyOwnershipIdentity(currentState, candidate!, worktreeId) === identity
+        )
+        if (!stillOwnedByTabMetadata) {
+          removeFromBucket(ownerTabIdsByIdentity, identity, tabId)
+        }
       }
     },
     retireTab: (tabId) => {
@@ -211,6 +235,7 @@ export function createTerminalPtyOwnershipIndex(
       for (const ptyId of ptyIds) {
         const identity = getTerminalPtyOwnershipIdentity(state, ptyId, owner.worktreeId)
         removeFromBucket(ownerTabIdsByIdentity, identity, tabId)
+        removeFromBucket(ownerTabIdsByExactPty, ptyId, tabId)
       }
     }
   }

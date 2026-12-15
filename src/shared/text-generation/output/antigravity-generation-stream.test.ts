@@ -103,4 +103,72 @@ describe('parseAntigravityGenerationOutput', () => {
       )
     ).toEqual({ ok: false, error: 'Rate limit exceeded' })
   })
+
+  it('bounds deeply nested error objects without overflowing the call stack', () => {
+    const depth = 20_000
+    const deepError = `{"event":"result","result":{"status":"ERROR","error":${'{"error":'.repeat(depth)}"boom"${'}'.repeat(depth)}}}`
+    expect(parseAntigravityGenerationOutput(deepError)).toEqual({
+      ok: false,
+      error: 'Antigravity reported an error.'
+    })
+
+    expect(
+      parseAntigravityGenerationOutput(
+        JSON.stringify({
+          event: 'result',
+          result: {
+            status: 'ERROR',
+            error: { message: '   ', error: { detail: 'Nested detail' } }
+          }
+        })
+      )
+    ).toEqual({ ok: false, error: 'Nested detail' })
+  })
+
+  it('recovers trailing multiline JSON after unclosed and broken brace prefixes', () => {
+    const unclosedPrefix = Array.from({ length: 120 }, () => '{ unclosed noise')
+    const brokenNested = [
+      ...Array.from({ length: 16 }, () => '{'),
+      '{"broken":',
+      ...Array.from({ length: 17 }, () => '}')
+    ]
+    const trailingMultiline = [
+      '{',
+      '  "event": "result",',
+      '  "result": {',
+      '    "status": "SUCCESS",',
+      '    "response": "recovered multiline"',
+      '  }',
+      '}'
+    ]
+    expect(
+      parseAntigravityGenerationOutput(
+        [...unclosedPrefix, ...brokenNested, ...trailingMultiline].join('\n')
+      )
+    ).toEqual({
+      ok: true,
+      text: 'recovered multiline'
+    })
+
+    const siblingUnderSharedRoot = [
+      '{"a":',
+      '{"b":',
+      '{"c":',
+      'x'.repeat(10_000),
+      '{"d":',
+      '!'.repeat(100),
+      '}',
+      '}',
+      '}',
+      '{',
+      '"event":"result",',
+      '"result":{"status":"SUCCESS","response":"ok"}',
+      '}',
+      '}'
+    ].join('\n')
+    expect(parseAntigravityGenerationOutput(siblingUnderSharedRoot)).toEqual({
+      ok: true,
+      text: 'ok'
+    })
+  })
 })

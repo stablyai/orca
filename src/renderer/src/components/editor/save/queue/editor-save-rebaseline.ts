@@ -147,7 +147,9 @@ export function settleEditorRecordAfterWrite(
       file.id !== source.id &&
       !store.getState().openFiles.find((peer) => peer.id === file.id)?.isDirty
     ) {
-      notifyEditorFileCacheStale(file.id)
+      // Only the views this save captured can use its text while their disk read refreshes.
+      const savedContent = !discarded && viewIds.includes(file.id) ? content : undefined
+      notifyEditorFileCacheStale(file.id, savedContent)
     }
   }
   return moved.filter(currentView).map((file) => file.id)

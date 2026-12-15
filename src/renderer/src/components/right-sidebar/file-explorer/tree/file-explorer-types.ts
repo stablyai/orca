@@ -2,12 +2,24 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { UserOpenedPathStat } from '@/lib/files/access/user-opened-local-path'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { DirEntryCursor } from '../../../../../../shared/file-listing/file-dir-page'
+import type { FileExplorerTreeOwner } from './file-explorer-worktree-snapshots'
 
 export type FileExplorerOperationOwner =
   | { kind: 'local' }
   | { kind: 'ssh'; connectionId: string }
-  | { kind: 'runtime'; environmentId: string; executionHostId: ExecutionHostId }
+  | {
+      kind: 'runtime'
+      environmentId: string
+      executionHostId: ExecutionHostId
+      /** An agent's folder shared with this account: read here, changed only by its owner. */
+      readOnly?: true
+    }
   | { kind: 'unresolved' }
+
+/** Whether files under `owner` are only read here: no new, rename, move, delete or save. */
+export function fileExplorerOwnerReadOnly(owner: FileExplorerOperationOwner | undefined): boolean {
+  return owner?.kind === 'runtime' && owner.readOnly === true
+}
 
 export type TreeNode = {
   name: string
@@ -41,8 +53,19 @@ export type DirCache = {
 }
 
 /** Retry covered dir reads after supersession, but not unreadable roots, which would add one dead transport timeout per dir. */
-export type FileExplorerTreeRefreshOutcome = 'refreshed' | 'superseded' | 'root-unreadable'
-export type FileExplorerTreeRefreshOptions = { wakeWslDistro?: boolean; restoredSnapshot?: boolean }
+export type FileExplorerTreeRefreshOutcome =
+  | 'refreshed'
+  | 'partial'
+  | 'superseded'
+  | 'root-unreadable'
+export type FileExplorerTreeRefreshOptions = {
+  wakeWslDistro?: boolean
+  restoredSnapshot?: boolean
+  /** Checked before every read after the root; false makes the refresh end 'superseded'. */
+  canStartRead?: () => boolean
+  /** Expanded dirs the caller already purged but React has not rendered without yet. */
+  skipDir?: (dirPath: string) => boolean
+}
 
 export type UseFileExplorerTreeResult = {
   dirCache: Record<string, DirCache>
@@ -60,7 +83,7 @@ export type UseFileExplorerTreeResult = {
   ) => Promise<boolean>
   statPath: (path: string) => Promise<UserOpenedPathStat>
   markPathAsDirectory: (path: string) => void
-  refreshTree: () => Promise<FileExplorerTreeRefreshOutcome>
+  refreshTree: (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   /** `wakeWslDistro` only for a user act: it may start a stopped WSL distro. */
   refreshDir: (dirPath: string, options?: { wakeWslDistro?: boolean }) => Promise<void>
   /** Reads the next page of a folder a remote server listed only in part. */
@@ -68,4 +91,16 @@ export type UseFileExplorerTreeResult = {
   /** True while a dir's cached listing predates the last full refresh that skipped it. */
   isDirStale: (dirPath: string) => boolean
   resetAndLoad: (options?: { wakeWslDistro?: boolean }) => void
+  /** The workspace and policy dirCache was listed for; kept across root failures. */
+  getCacheOwner: () => FileExplorerTreeOwner | null
+  /** Advances on every reset and unmount; reads from an older session never commit. */
+  getLoadSession: () => number
+  /** A restored snapshot whose own recheck settled without a verified full refresh. */
+  hasUnverifiedRestore: () => boolean
+  /** Whether a read of this dir (compared as the platform does) is still outstanding. */
+  isDirLoadOutstanding: (dirPath: string) => boolean
+  /** Supersedes reads under these dirs and clears their loading marks; returns those dirs. */
+  invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
+  /** Called when a restored snapshot's recheck settles unverified, so its owner can recover at once. */
+  subscribeRestoreSettled: (listener: () => void) => () => void
 }

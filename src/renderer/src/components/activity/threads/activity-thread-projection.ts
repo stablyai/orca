@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
@@ -18,6 +18,11 @@ import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activi
 import type { AgentPaneThread } from './activity-thread-types'
 import { publishActivityThreadChanges } from './activity-thread-change-feed'
 import {
+  releaseInboxOverflowThreads,
+  withInboxOverflowThreads
+} from './activity-inbox-overflow-threads'
+import {
+  activityProjectionKeys,
   activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
   sameActivityProjectionStoreInputs,
@@ -114,6 +119,7 @@ function releaseAll(): void {
     snapshots[mode] = null
     publishActivityThreadChanges(mode, null)
   }
+  releaseInboxOverflowThreads()
   currentInputs = null
   currentState = null
   currentNames = null
@@ -124,7 +130,7 @@ function releaseAll(): void {
 function attach(): () => void {
   chatNames = getStructuredChatTabNames()
   const stops = [
-    useAppStore.subscribe((next, prev) => {
+    useAppStore.subscribeKeys(activityProjectionKeys, (next, prev) => {
       if (!sameActivityProjectionStoreInputs(prev, next)) {
         notify()
       }
@@ -141,6 +147,9 @@ function attach(): () => void {
 function releaseMode(mode: ActivityThreadMode): void {
   threadProjections[mode] = createThreadProjection()
   snapshots[mode] = null
+  if (mode === 'all') {
+    releaseInboxOverflowThreads()
+  }
   publishActivityThreadChanges(mode, null)
   if (listenerCount() === 0) {
     releaseAll()
@@ -295,6 +304,14 @@ export function readActivityThreadSnapshot(
     snapshots[mode] = current
   }
   return current.snapshot
+}
+
+/** The `all` snapshot plus threads for read panes past the history budget, which only the inbox lists. */
+export function readActivityInboxThreadSnapshot(
+  inputs: ActivityThreadInputs
+): ActivityThreadSnapshot {
+  const base = readActivityThreadSnapshot('all', inputs)
+  return withInboxOverflowThreads(base, threadProjections.all.build)
 }
 
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */

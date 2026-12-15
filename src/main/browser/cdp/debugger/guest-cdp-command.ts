@@ -1,10 +1,12 @@
 import type { WebContents } from 'electron'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
   captureOffscreenPage,
   changeOffscreenPageViewport
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
+import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
   readRemoteCliAdmittedPage,
@@ -63,14 +65,18 @@ export function sendGuestCdpCommand(
           ? guest.debugger.sendCommand(rawMethod, rawParams)
           : guest.debugger.sendCommand(rawMethod, rawParams, rawSessionId)
       )
-    return trackRemoteCliInput(guest.id, method, params, () =>
-      method === 'Input.dispatchMouseEvent' &&
-      sessionId === undefined &&
-      params &&
-      guest.isOffscreen()
-        ? sendOffscreenPagePointerInput(guest, sendRaw, params)
-        : sendRaw(method, params, sessionId)
-    )
+    return trackRemoteCliInput(guest.id, method, params, () => {
+      if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && params) {
+        // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
+        if (guest.isOffscreen() || params.type === 'mouseWheel') {
+          return sendOffscreenPagePointerInput(guest, sendRaw, params, {
+            readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
+          })
+        }
+        invalidateWheelRouteCache(guest)
+      }
+      return sendRaw(method, params, sessionId)
+    })
   }
   // Input already sent remains valid after revocation; its response carries no page data.
   if (method.startsWith('Input.')) {
@@ -86,4 +92,58 @@ export function sendGuestCdpCommand(
     return readRemoteCliAdmittedPage(guest.id, () => captureOffscreenPage(guest, send))
   }
   return readRemoteCliAdmittedPage(guest.id, send)
+}
+
+const VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS = 5_000
+// Reserve headroom for offscreen-page-viewport-capture-gate's 500ms post-resize two-frame wait.
+const VISIBLE_SIZE_FRAME_HEADROOM_MS = 600
+
+/** Pipelines `Emulation.setDeviceMetricsOverride` and best-effort `Emulation.setVisibleSize` inside one offscreen viewport gate. */
+export function sendGuestViewportMetricsCommands(
+  guest: WebContents,
+  metricsParams: Record<string, unknown>,
+  visibleSizeParams: Record<string, unknown>,
+  deadlineAt?: number
+): Promise<void> {
+  bumpGuestDeviceMetricsEpoch(guest)
+  return readRemoteCliAdmittedPage(guest.id, () =>
+    changeOffscreenPageViewport(guest, async () => {
+      // Check and send in one task: isCrashed flips in the task that removes the view.
+      if (guest.isDestroyed() || guest.isCrashed()) {
+        throw new BrowserError(
+          'browser_cdp_error',
+          'The page crashed; its viewport can be changed again once it reloads.'
+        )
+      }
+      const remainingMs =
+        deadlineAt === undefined ? VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS : deadlineAt - Date.now()
+      if (deadlineAt !== undefined && remainingMs <= 0) {
+        throw new Error('Timed out while running Emulation.setDeviceMetricsOverride.')
+      }
+      // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
+      const setMetrics = Promise.resolve(
+        guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams)
+      )
+      const visibleSizeTimeoutMs =
+        deadlineAt === undefined
+          ? VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS
+          : Math.min(
+              VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS,
+              remainingMs,
+              Math.max(
+                50,
+                Math.min(remainingMs - VISIBLE_SIZE_FRAME_HEADROOM_MS, Math.floor(remainingMs / 2))
+              )
+            )
+      const setVisibleSize = withTimeout(
+        Promise.resolve(guest.debugger.sendCommand('Emulation.setVisibleSize', visibleSizeParams)),
+        visibleSizeTimeoutMs,
+        undefined
+      )
+      const [metricsResult] = await Promise.allSettled([setMetrics, setVisibleSize])
+      if (metricsResult.status === 'rejected') {
+        throw metricsResult.reason
+      }
+    })
+  )
 }

@@ -80,7 +80,7 @@ export function MobileNativeChatComposerSendSlot({
       (agentSessionInteractionCommand(agent ?? '', value) !== null &&
         draftScopeKey != null &&
         readMobileNativeChatPickedSkills(draftScopeKey).some(
-          (skill) => value.trimEnd() === `/${skill.name}`
+          (skill) => value.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase()
         )) ||
       !isStructuredAgentSessionHostCommand(
         value,
@@ -123,6 +123,7 @@ export function MobileNativeChatComposerSendSlot({
         // As desktop, the preview takes Send's slot at once, with no ease.
         <MobileNativeChatSteerPreviewButton
           preview={steerChord.preview}
+          interrupts={steerHead?.interrupts === true}
           onPress={steerChord.runPreview}
         />
       ) : control ? (
@@ -135,6 +136,7 @@ export function MobileNativeChatComposerSendSlot({
               canSend={canSend}
               sending={sending}
               sendFollowUp={followUp}
+              steerInterrupts={steerHead?.interrupts === true}
               onSend={onSend}
             />
           )}

@@ -37,6 +37,7 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   tabGroupLayouts: 'worktreeKeyed',
   activeGroupIdByWorktree: 'worktreeKeyed',
   lastVisitedAtByWorktreeId: 'worktreeKeyed',
+  tabListChangedAtByWorktree: 'worktreeKeyed',
   defaultTerminalTabsAppliedByWorktreeId: 'worktreeKeyed',
   activeWorkspaceKey: 'global',
   activeWorktreeIdsOnShutdown: 'worktreeArray',

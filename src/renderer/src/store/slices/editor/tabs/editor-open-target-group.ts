@@ -64,11 +64,11 @@ export function resolveEditorOpenTargetGroupId(
   worktreeId: string,
   explicitTargetGroupId?: string
 ): string | undefined {
-  if (explicitTargetGroupId) {
+  const groups = state.groupsByWorktree?.[worktreeId] ?? []
+  // Why: a target captured before its split closed must route like an untargeted open, not into a dead group.
+  if (explicitTargetGroupId && groups.some((group) => group.id === explicitTargetGroupId)) {
     return explicitTargetGroupId
   }
-
-  const groups = state.groupsByWorktree?.[worktreeId] ?? []
   if (groups.length === 0) {
     return undefined
   }

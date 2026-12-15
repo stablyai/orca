@@ -1,5 +1,8 @@
 import type { WebSocket } from 'ws'
-import type { WsOutboundBackpressureQueue } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+import type {
+  WsOutboundBackpressureQueue,
+  WsOutboundQueuePriority
+} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   createLegacyMobileE2EEReplyQueue,
   type MobileE2EEOutboundBudgetClose,
@@ -9,9 +12,12 @@ import { encryptBytes } from '../../../../../shared/remote-runtime/e2ee/node/e2e
 import {
   createDesktopMobileE2EEV2OutboundQueue,
   desktopMobileE2EEV2OutboundItemBytes,
+  desktopMobileE2EEV2PlaintextAdmissionBytes,
   type DesktopMobileE2EEV2OutboundItem
 } from './mobile-e2ee-v2-desktop-outbound'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
+import { REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createMobileE2EEOutboundMemoryBudget,
   type MobileE2EEOutboundMemoryBudget,
@@ -21,10 +27,40 @@ import type { RpcBinarySendOptions } from '../../transports/rpc-binary-sender'
 import type { RuntimeClientCapabilities } from '../../callers/runtime-client-capabilities'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 
+// Liveness probes, auth control frames, and interactive chat/terminal input jump ahead of parked bulk responses.
+const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
+  'status.get',
+  'agentSession.send',
+  'agentSession.cancel',
+  'agentSession.continueInterrupted',
+  'agentSession.respondToApproval',
+  'agentSession.respondToQuestion',
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessageDelete',
+  'agentSession.queuedMessageMove',
+  'agentSession.queuedMessageUpdate',
+  'agentSession.queuedMessageEditHold',
+  'agentSession.queuedMessagesResume',
+  'agentSession.queuedMessagesSendAll',
+  'agentSession.liveTextShown',
+  'terminal.send',
+  'terminal.ackOutput',
+  'terminal.focus'
+] as const satisfies readonly RpcMethodName[]
+
+const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
+  'control',
+  ...HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS
+])
+
+function isHighPriorityMobileE2EEMethod(method: string): boolean {
+  return HIGH_PRIORITY_MOBILE_E2EE_METHODS.has(method)
+}
+
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
   private readonly socketMemory: MobileE2EEOutboundSocketMemory | null
-  // Why: one queue for text and binary, so a binary frame can neither overtake parked text nor drop silently.
+  // Why: one queue per protocol for text and binary so same-lane frames stay ordered and never drop silently.
   private legacyQueue: WsOutboundBackpressureQueue<string | Buffer> | null = null
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
   // Bytes each phone request's replies queued since the backlog was last empty; names an overflow's cause.
@@ -79,7 +115,7 @@ export class MobileE2EEDesktopOutboundOwner {
     method: string,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
-    const plainBytes = desktopMobileE2EEV2OutboundItemBytes(plain)
+    const plainBytes = desktopMobileE2EEV2PlaintextAdmissionBytes(plain)
     if (!Number.isFinite(plainBytes)) {
       this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
       return false
@@ -100,26 +136,36 @@ export class MobileE2EEDesktopOutboundOwner {
       return 'backlogged'
     }
     const itemWithBytes: DesktopMobileE2EEV2OutboundItem =
-      plain.kind === 'text' ? { ...plain, byteLength: plainBytes - 82 } : plain
+      plain.kind === 'text'
+        ? { ...plain, byteLength: plainBytes - REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES }
+        : plain
     const item = compressMobileE2EEV2Item(itemWithBytes, this.clientCapabilities.current, options)
-    const bytes = item === itemWithBytes ? plainBytes : desktopMobileE2EEV2OutboundItemBytes(item)
+    const bytes = desktopMobileE2EEV2OutboundItemBytes(item)
+    if (!Number.isFinite(bytes)) {
+      this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
+      return false
+    }
     if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
       return 'backlogged'
     }
-    return this.enqueue(this.v2Queue, item, bytes, method)
+    // Binary frames (terminal output, screencast, channels) stay on the normal lane.
+    const priority: WsOutboundQueuePriority =
+      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method) ? 'high' : 'normal'
+    return this.enqueue(this.v2Queue, item, bytes, method, priority)
   }
 
   private enqueue<T>(
     queue: WsOutboundBackpressureQueue<T>,
     frame: T,
     bytes: number,
-    method: string
+    method: string,
+    priority: WsOutboundQueuePriority = 'normal'
   ): boolean {
     if (queue.queuedBytes() === 0) {
       this.backlogBytes.clear()
     }
     this.backlogBytes.set(method, (this.backlogBytes.get(method) ?? 0) + bytes)
-    return queue.enqueue(frame)
+    return queue.enqueue(frame, { priority })
   }
 
   /** `method` names a frame that never reached the queue; otherwise the backlog's largest. */

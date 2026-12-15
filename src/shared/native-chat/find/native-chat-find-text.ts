@@ -1,0 +1,82 @@
+import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
+import { unified } from 'unified'
+import type { Nodes } from 'hast'
+import type { NativeChatMessage } from '../native-chat-types'
+import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
+import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
+import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
+import {
+  chatMarkdownRemarkPlugins,
+  commentMarkdownRehypePlugins
+} from '../../markdown/chat-markdown-pipeline'
+import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
+import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
+import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
+import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+
+const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
+
+let processor: ReturnType<typeof createProcessor> | null = null
+function createProcessor() {
+  return unified()
+    .use(remarkParse)
+    .use(chatMarkdownRemarkPlugins)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(commentMarkdownRehypePlugins)
+}
+
+/** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
+export function nativeChatFindSource(message: NativeChatMessage): string | null {
+  if (
+    (message.role !== 'user' && message.role !== 'assistant') ||
+    message.orcaNotice === 'card-answer' ||
+    message.automationRun ||
+    nativeChatBotMessageCardOf(message) ||
+    isNoiseMessage(message)
+  ) {
+    return null
+  }
+  const raw =
+    message.drawnMarkdown ??
+    agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
+    nativeChatMessageCopyText(message)
+  const text = message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(raw) : raw
+  return text.trim() ? text : null
+}
+
+function isMath(node: Nodes): boolean {
+  const className = node.type === 'element' ? node.properties.className : undefined
+  return Array.isArray(className) && className.some((name) => MATH_CLASS_NAMES.has(String(name)))
+}
+
+function collect(node: Nodes, out: string[], inCode: boolean): void {
+  if (node.type === 'text') {
+    if (inCode) {
+      out[out.length - 1] += node.value
+    } else if (node.value.trim()) {
+      out.push(node.value)
+    }
+    return
+  }
+  if ((node.type !== 'element' && node.type !== 'root') || isMath(node)) {
+    return
+  }
+  // Code is highlighted into spans; Find joins them, so it is one run of text.
+  const opensCode = !inCode && node.type === 'element' && node.tagName === 'code'
+  if (opensCode) {
+    out.push('')
+  }
+  for (const child of node.children) {
+    collect(child, out, inCode || opensCode)
+  }
+}
+
+/** The text runs a message's markdown draws, one parse through the transcript's own pipeline. */
+export function nativeChatFindText(markdown: string): string {
+  processor ??= createProcessor()
+  const source = boundUnclosedHtmlComments(markdown)
+  const segments: string[] = []
+  collect(processor.runSync(processor.parse(source), source), segments, false)
+  return segments.join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
+}

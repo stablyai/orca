@@ -27,6 +27,8 @@ export type MobileNativeChatSteerHead = {
   run: (alternateSteers: boolean) => boolean
   /** Lights it while the composer previews sending it. */
   light: (lit: boolean) => void
+  /** Sending mid-turn cancels the running turn first. */
+  interrupts: boolean
 }
 
 export type MobileNativeChatComposerTray = {
@@ -66,6 +68,7 @@ export function useMobileNativeChatComposerTray({
   const {
     cards,
     onSend,
+    sendAll,
     onDelete,
     onClearAll,
     clearIds,
@@ -75,7 +78,8 @@ export function useMobileNativeChatComposerTray({
     onResume,
     sessionKey,
     steerHeld,
-    agentWorking
+    agentWorking,
+    steerInterrupts
   } = queued
   const actions = useMobileQueuedCardActions(actionStore, sessionKey)
   return useMemo(
@@ -107,6 +111,7 @@ export function useMobileNativeChatComposerTray({
           actions,
           cards,
           onSend,
+          sendAll,
           onDelete,
           onClearAll,
           clearIds,
@@ -117,14 +122,15 @@ export function useMobileNativeChatComposerTray({
           onResume,
           steerHeld,
           headLight,
-          agentWorking
+          agentWorking,
+          steerInterrupts
         })
       ),
       composerInputRef,
       steerHead: {
         steers: (alternateSteers: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
             alternateSteers
           )
           // A card whose own action is on its way would refuse the press, as desktop hides it then.
@@ -132,12 +138,13 @@ export function useMobileNativeChatComposerTray({
         },
         run: (alternateSteers: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
             alternateSteers
           )
           return head !== null && actions.run(head, onSend)
         },
-        light: headLight.set
+        light: headLight.set,
+        interrupts: agentWorking === true && steerInterrupts === true
       }
     }),
     [
@@ -146,6 +153,7 @@ export function useMobileNativeChatComposerTray({
       workerDock,
       workerApprovals,
       cards,
+      sendAll,
       composerInputRef,
       editQueuedMessage,
       editor,
@@ -160,7 +168,8 @@ export function useMobileNativeChatComposerTray({
       steerHeld,
       headLight,
       actions,
-      agentWorking
+      agentWorking,
+      steerInterrupts
     ]
   )
 }

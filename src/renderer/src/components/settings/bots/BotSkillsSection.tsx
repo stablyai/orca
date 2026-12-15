@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { Folder, Info, LoaderCircle, Plus, Server, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -13,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame } from '@/components/bots/BotConnectorRow'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/bot-settings-row-states'
@@ -51,7 +52,7 @@ function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element
 
 /** The SSH host a project is on, by the name the owner gave it; null for any other host. */
 function useSshHostLabel(repo: Repo | undefined): string | null {
-  const labels = useAppStore((state) => state.sshTargetLabels)
+  const labels = useAppStoreKey('sshTargetLabels')
   const parsed = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
   return parsed?.kind === 'ssh' ? (labels.get(parsed.targetId) ?? parsed.targetId) : null
 }
@@ -332,7 +333,7 @@ export function BotSkillsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const linked = bot.skillProjects ?? []
   const views = useBotSkillProjects(bot, linked)
   const own = useBotOwnSkills(bot)

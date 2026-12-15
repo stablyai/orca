@@ -25,18 +25,44 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function extractErrorText(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    return trimmed || undefined
+const MAX_ERROR_EXTRACT_DEPTH = 16
+const MAX_ERROR_EXTRACT_VISITS = 64
+
+function extractErrorText(root: unknown): string | undefined {
+  const stack: { value: unknown; depth: number }[] = [{ value: root, depth: 0 }]
+  const visited = new Set<object>()
+
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    const { value, depth } = current
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (trimmed) {
+        return trimmed
+      }
+      continue
+    }
+    if (
+      depth >= MAX_ERROR_EXTRACT_DEPTH ||
+      visited.size >= MAX_ERROR_EXTRACT_VISITS ||
+      !isRecord(value) ||
+      visited.has(value)
+    ) {
+      continue
+    }
+    visited.add(value)
+    // Push in reverse priority order so message is checked before error, then detail.
+    if (value.detail !== undefined) {
+      stack.push({ value: value.detail, depth: depth + 1 })
+    }
+    if (value.error !== undefined) {
+      stack.push({ value: value.error, depth: depth + 1 })
+    }
+    if (value.message !== undefined) {
+      stack.push({ value: value.message, depth: depth + 1 })
+    }
   }
-  if (isRecord(value)) {
-    return (
-      extractErrorText(value.message) ??
-      extractErrorText(value.error) ??
-      extractErrorText(value.detail)
-    )
-  }
+
   return undefined
 }
 
@@ -50,82 +76,172 @@ function extractResultError(result: z.infer<typeof resultSchema>, streamError?: 
   )
 }
 
-function scanBraceDelta(
-  line: string,
-  state: { depth: number; inString: boolean; escaped: boolean }
-): boolean {
+type LineBraceSummary = {
+  valid: boolean
+  delta: number
+  minPrefix: number
+}
+
+function startsLikeJsonObject(trimmed: string): boolean {
+  if (!trimmed.startsWith('{')) {
+    return false
+  }
+  for (let index = 1; index < trimmed.length; index += 1) {
+    const code = trimmed.charCodeAt(index)
+    if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) {
+      continue
+    }
+    return code === 0x22 || code === 0x7d
+  }
+  return true
+}
+
+function analyzeLineBraces(line: string): LineBraceSummary {
+  let depth = 0
+  let minPrefix = 0
+  let inString = false
+  let escaped = false
+
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index]
-    if (state.inString) {
-      if (state.escaped) {
-        state.escaped = false
+    if (inString) {
+      if (escaped) {
+        escaped = false
       } else if (char === '\\') {
-        state.escaped = true
+        escaped = true
       } else if (char === '"') {
-        state.inString = false
+        inString = false
       }
       continue
     }
     if (char === '"') {
-      state.inString = true
+      inString = true
     } else if (char === '{') {
-      state.depth += 1
+      depth += 1
     } else if (char === '}') {
-      state.depth -= 1
-      if (state.depth < 0) {
-        return false
+      depth -= 1
+      if (depth < minPrefix) {
+        minPrefix = depth
       }
     }
   }
+
   // Valid JSON strings cannot contain raw unescaped newlines.
-  return !state.inString
+  return { valid: !inString, delta: depth, minPrefix }
 }
 
-function parseJsonObjects(lines: readonly string[]): unknown[] {
-  const objects: unknown[] = []
-  let multilineSteps = 0
-  const maxMultilineSteps = Math.max(lines.length * 4, 4096)
+function hasValidMultilineObjectBody(
+  lines: readonly string[],
+  start: number,
+  end: number,
+  nextNonBlank: Int32Array
+): boolean {
+  const firstLine = lines[start].trim()
+  if (firstLine.length > 1) {
+    return true
+  }
+  const nextIndex = nextNonBlank[start + 1]
+  if (nextIndex < 0 || nextIndex > end) {
+    return false
+  }
+  const nextChar = lines[nextIndex].trimStart().charCodeAt(0)
+  return nextChar === 0x22 || nextChar === 0x7d
+}
 
-  for (let index = 0; index < lines.length; index += 1) {
-    const trimmed = lines[index].trim()
-    if (!trimmed.startsWith('{')) {
+const MAX_MULTILINE_PARSE_DEPTH = 3
+
+function parseJsonObjects(lines: readonly string[]): unknown[] {
+  const lineCount = lines.length
+  const singleLineCandidates = new Uint8Array(lineCount)
+  const matchEnd = new Int32Array(lineCount).fill(-1)
+
+  const openStack: { index: number; depth: number }[] = []
+  let depth = 0
+
+  for (let index = 0; index < lineCount; index += 1) {
+    const line = lines[index]
+    const trimmed = line.trim()
+    const maybeObjectStart = startsLikeJsonObject(trimmed)
+    if (openStack.length === 0 && !maybeObjectStart) {
+      continue
+    }
+
+    const summary = analyzeLineBraces(line)
+    if (!summary.valid) {
+      openStack.length = 0
+      depth = 0
+      continue
+    }
+
+    const startDepth = depth
+    const lowDepth = depth + summary.minPrefix
+    const endDepth = depth + summary.delta
+
+    while (openStack.length > 0 && lowDepth <= openStack.at(-1)!.depth) {
+      const candidate = openStack.pop()!
+      if (lowDepth === candidate.depth && endDepth === candidate.depth) {
+        matchEnd[candidate.index] = index
+      }
+    }
+
+    if (maybeObjectStart && summary.minPrefix >= 0) {
+      if (summary.delta === 0) {
+        singleLineCandidates[index] = 1
+      } else if (summary.delta > 0) {
+        openStack.push({ index, depth: startDepth })
+      }
+    }
+
+    depth = openStack.length === 0 ? 0 : endDepth
+  }
+
+  const nextNonBlank = new Int32Array(lineCount + 1).fill(-1)
+  for (let index = lineCount - 1; index >= 0; index -= 1) {
+    nextNonBlank[index] = lines[index].trim().length > 0 ? index : nextNonBlank[index + 1]
+  }
+
+  const objects: unknown[] = []
+  // Intervals attempted at each failed-ancestor depth are pairwise disjoint, bounding total parse input to <= 3x stdout.
+  const failedAncestorEnds: number[] = []
+
+  for (let index = 0; index < lineCount; index += 1) {
+    while (failedAncestorEnds.length > 0 && failedAncestorEnds.at(-1)! < index) {
+      failedAncestorEnds.pop()
+    }
+
+    if (singleLineCandidates[index] === 1) {
+      try {
+        const value: unknown = JSON.parse(lines[index].trim())
+        if (isRecord(value)) {
+          objects.push(value)
+          continue
+        }
+      } catch {
+        // Tolerate benign log lines that happen to start with '{'.
+      }
+    }
+
+    const end = matchEnd[index]
+    if (
+      end < 0 ||
+      failedAncestorEnds.length >= MAX_MULTILINE_PARSE_DEPTH ||
+      !hasValidMultilineObjectBody(lines, index, end, nextNonBlank)
+    ) {
       continue
     }
     try {
-      const value: unknown = JSON.parse(trimmed)
+      const value: unknown = JSON.parse(lines.slice(index, end + 1).join('\n'))
       if (isRecord(value)) {
         objects.push(value)
+        index = end
         continue
       }
     } catch {
-      // Tolerate benign log lines or the start of a multi-line JSON object.
+      // Not a valid multi-line JSON object; keep scanning from the next line.
     }
-    if (multilineSteps >= maxMultilineSteps) {
-      continue
-    }
-    const state = { depth: 0, inString: false, escaped: false }
-    if (!scanBraceDelta(trimmed, state) || state.depth <= 0) {
-      continue
-    }
-    for (let end = index + 1; end < lines.length && multilineSteps < maxMultilineSteps; end += 1) {
-      multilineSteps += 1
-      if (!scanBraceDelta(lines[end], state)) {
-        break
-      }
-      if (state.depth === 0) {
-        try {
-          const value: unknown = JSON.parse(lines.slice(index, end + 1).join('\n'))
-          if (isRecord(value)) {
-            objects.push(value)
-            index = end
-          }
-        } catch {
-          // Not a valid multi-line JSON object; keep scanning from the next line.
-        }
-        break
-      }
-    }
+    failedAncestorEnds.push(end)
   }
+
   return objects
 }
 

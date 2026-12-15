@@ -10,3 +10,29 @@ it('keeps the underscores inside a word written outside ASCII', () => {
     spans: [{ start: 0, end: 2, italic: true }]
   })
 })
+
+it('keeps double underscores inside a word, as it does single ones', () => {
+  expect(markdownToDocText('Set APP__DATABASE__URL first')).toMatchObject({
+    text: 'Set APP__DATABASE__URL first',
+    spans: []
+  })
+  expect(markdownToDocText('__Note__ here')).toMatchObject({
+    text: 'Note here',
+    spans: [{ start: 0, end: 4, bold: true }]
+  })
+  expect(markdownToDocText('if __name__ == "__main__":')).toMatchObject({
+    text: 'if name == "main":',
+    spans: [
+      { start: 3, end: 7, bold: true },
+      { start: 12, end: 16, bold: true }
+    ]
+  })
+  expect(markdownToDocText('__foo__bar __baz__')).toMatchObject({
+    text: '__foo__bar baz',
+    spans: [{ start: 11, end: 14, bold: true }]
+  })
+  expect(markdownToDocText('__foo___')).toMatchObject({
+    text: 'foo_',
+    spans: [{ start: 0, end: 3, bold: true }]
+  })
+})

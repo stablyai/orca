@@ -1,3 +1,4 @@
+import { trackHostRequest } from '../../query/host-request-stall'
 import { sessionTabsListRead } from './mobile-session-tab-read-operations'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import type {
@@ -154,10 +155,11 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
 
   private applyCurrent(
     result: Result,
-    source: SessionTabsStreamSource
+    source: SessionTabsStreamSource,
+    listFence?: number
   ): SessionTabsApplyOutcome<Tab> {
     const generation = this.generation
-    const outcome = this.options.apply(result, source)
+    const outcome = this.options.apply(result, source, listFence)
     if (!outcome.accepted || !this.isCurrentGeneration(generation)) {
       return { accepted: false }
     }
@@ -200,7 +202,8 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       generation: this.generation,
       barrier: this.barrier,
       requirement: this.requirementRevision,
-      applicationRevision: this.readApplicationRevision()
+      applicationRevision: this.readApplicationRevision(),
+      listFence: this.options.captureListFence?.()
     }
     const finish = (canDrain: boolean): void => {
       if (
@@ -224,9 +227,12 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private async runRequest(owner: RequestOwner): Promise<boolean> {
     try {
       this.options.onFetchStarted?.()
-      const response = await sessionTabsListRead.request(this.options.client, {
-        worktree: this.options.scope
-      })
+      const response = await trackHostRequest(
+        this.options.client,
+        sessionTabsListRead.request(this.options.client, {
+          worktree: this.options.scope
+        })
+      )
       if (!this.isCurrentGeneration(owner.generation)) {
         return false
       }
@@ -243,11 +249,11 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       }
       if (owner.applicationRevision !== this.readApplicationRevision()) {
         // Sender metadata orders by its own revision, so apply it even when a stream tick superseded tab state.
-        this.options.observeListResult?.(result)
+        this.options.observeListResult?.(result, owner.listFence)
         return false
       }
       this.options.onFetchSucceeded?.(result)
-      const outcome = this.applyCurrent(result, 'list')
+      const outcome = this.applyCurrent(result, 'list', owner.listFence)
       if (!outcome.accepted || !this.isCurrentGeneration(owner.generation)) {
         return false
       }

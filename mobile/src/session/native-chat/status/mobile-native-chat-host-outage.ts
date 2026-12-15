@@ -12,7 +12,12 @@ import type { MobileSessionController } from '../../use-mobile-session-controlle
 import type { SupportedUiLocale } from '../../../../../src/shared/i18n/ui-locale'
 
 /** The composer's status line while the chat's host is out, with Reconnect only when redialing can help. */
-export type MobileNativeChatHostOutage = { text: string; onReconnect?: () => void }
+export type MobileNativeChatHostOutage = {
+  text: string
+  onReconnect?: () => void
+  /** Sends still go (held for the host), so the line shows over an open composer too. */
+  holdsSends?: true
+}
 
 /** Name the link that is down: the paired desktop, or the server behind it that the phone cannot start or redial. */
 export function mobileNativeChatHostOutage(
@@ -94,6 +99,7 @@ export function useMobileSessionNativeChatHostOutage(
     MobileSessionController,
     | 'hostId'
     | 'nativeChatOverlayInputLockReason'
+    | 'presentedConnState'
     | 'pairedHostState'
     | 'connectionVerdict'
     | 'showConnectionRetry'
@@ -109,6 +115,14 @@ export function useMobileSessionNativeChatHostOutage(
   const { hostId, forceReconnectHost: forceReconnect } = session
   const savedAt = session.nativeChatController.nativeChatSession.savedAt
   if (session.nativeChatOverlayInputLockReason !== 'disconnected') {
+    return null
+  }
+  // Hide transient self-healing drops during the calm window; escalated verdicts and auth failures still show at once.
+  if (
+    session.presentedConnState === 'connected' &&
+    !isConnectionOutage(session.connectionVerdict) &&
+    session.connectionVerdict.kind !== 'auth-failed'
+  ) {
     return null
   }
   return mobileNativeChatHostOutage(

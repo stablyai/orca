@@ -46,7 +46,7 @@ const SMALL_OUTPUT = 'ok\n'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
     cleanup()
   }
   setJournalStoredOutputWrites(true)
@@ -540,9 +540,10 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
       `UPDATE journal_items SET original_stop_note_json='{"stop":true}' WHERE session_id=? AND epoch=? AND item_id='extra-tool-5'`
     ).run(TARGET.sessionId, TARGET.epoch)
 
-    // Seed an oversized >2 MiB inline payload (which stored-output-compaction also skips) with a
-    // redundant outline to verify backfill skips oversized record rewrites while advancing cursor.
-    const hugeOutput = 'x'.repeat(2_150_000)
+    // Seed an oversized >512 KiB inline payload whose output itself is short (so stored-output
+    // compaction leaves it inline) with a redundant outline to verify derived-JSON backfill skips
+    // oversized record rewrites while advancing its cursor.
+    const hugeInput = 'x'.repeat(600_000)
     const oversizedItem: AgentJournalRenderItem = {
       itemId: 'oversized-inline-tool',
       revision: 1,
@@ -553,11 +554,11 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
         kind: 'tool-call',
         name: 'shell',
         callId: 'call-huge',
-        input: { command: 'cat huge' },
+        input: { command: hugeInput },
         state: 'completed',
         output: {
-          head: hugeOutput,
-          byteLength: hugeOutput.length,
+          head: 'ok',
+          byteLength: 2,
           digest: 'digest-huge',
           truncated: false
         }
@@ -736,18 +737,21 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const filename = join(dir, 'agent-session-domain.db')
     const { db, readOnly } = openJournalDomainDatabase(filename)
-    expect(readOnly).toBe(false)
-    db.prepare(
-      `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-      VALUES(?,?,?,100,1)`
-    ).run(TARGET.sessionId, 'workspace-1', TARGET.epoch)
-    const items = buildConversationItems()
-    writeItems(db, items)
-    seedLegacyDerivedColumns(db, items)
-    while (cleanupJournalDerivedJsonPage(db).more) {
-      // Drain full backfill.
+    try {
+      expect(readOnly).toBe(false)
+      db.prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES(?,?,?,100,1)`
+      ).run(TARGET.sessionId, 'workspace-1', TARGET.epoch)
+      const items = buildConversationItems()
+      writeItems(db, items)
+      seedLegacyDerivedColumns(db, items)
+      while (cleanupJournalDerivedJsonPage(db).more) {
+        // Drain full backfill.
+      }
+    } finally {
+      db.close()
     }
-    db.close()
 
     // Simulate v1.4.265 opening the store read-write: schema version <= 2, additive wire_blob ignored.
     const reopened = new Database(filename)

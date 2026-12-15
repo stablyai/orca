@@ -204,4 +204,19 @@ describe('ACP relay item continuation', () => {
     const [resumed = ''] = cut?.lines(20, chunk('m9', 'resumed'), undefined) ?? []
     expect(idOf(resumed)).toBe('relay:r1:20:m9')
   })
+
+  it('keeps respecting cutKeys and overflow after more than 1024 messages are seen', () => {
+    const hook = new AcpRelayItemContinuation(true)
+    const overflowing = {
+      ...attach(undefined, 10),
+      cutKeys: [JSON.stringify(['s', 'm-cut']), RELAY_CUT_KEYS_OVERFLOW],
+      openWork: { subagent: [['child-1']] }
+    }
+    const cut = attachContinuation(hook, 'r1', 10, overflowing)
+    for (let index = 0; index < 1_050; index += 1) {
+      cut?.lines(11 + index, chunk(`m-${index}`, 'x'), undefined)
+    }
+    const [resumed = ''] = cut?.lines(2_000, chunk('m-after-cap', 'resumed'), undefined) ?? []
+    expect(idOf(resumed)).toBe('relay:r1:2000:m-after-cap')
+  })
 })

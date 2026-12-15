@@ -31,7 +31,8 @@ export function resolveRuntimeTerminalTitle(
   tab: Pick<
     TerminalTab,
     'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'
-  >,
+  > &
+    Partial<Pick<TerminalTab, 'defaultTitle' | 'launchAgent' | 'startupCwd' | 'worktreeId'>>,
   generatedTitlesEnabled: boolean,
   liveTitle = tab.title
 ): string {

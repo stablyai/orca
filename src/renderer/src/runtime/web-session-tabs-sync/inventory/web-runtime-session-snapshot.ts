@@ -13,7 +13,6 @@ import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/r
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentCall } from '../identity/web-runtime-session-environment'
-import { throwIfE2eWebRuntimeBrowserReconciliationFails } from '../../browser/creation/testing/web-runtime-browser-creation-e2e-fault'
 import { getSessionTabsRuntimeIdFromResponse } from '../tracking/publisher-identity-fences'
 import { WEB_SESSION_TABS_FRAME_OUTRANKED } from '../tracking/tracking-decisions'
 // Static import is required: receipt ordering gates this path and cannot be omitted by a caller’s module mock.
@@ -115,9 +114,6 @@ async function reconcileWebRuntimeSessionTabs(
       options.confirmAgentSessionHandoff || options.afterCurrentInFlight
         ? listRemoteRuntimeSessionTabsAfterCurrentInFlight
         : listRemoteRuntimeSessionTabsDeduped
-    if (options.afterCurrentInFlight) {
-      throwIfE2eWebRuntimeBrowserReconciliationFails()
-    }
     const { snapshot, receivedFrame, runtimeId } =
       options.answer ??
       (await listSessionTabs({

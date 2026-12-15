@@ -8,6 +8,7 @@ import {
   canonicalWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { isRecordedCheckout, isUnregisteredRemovalLeftover } from './worktree-removal-leftover'
+import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import {
   failedWorktreeRemovals,
@@ -23,6 +24,23 @@ export type PendingWorktreeRemovals = ReadonlyMap<string, WorktreeRemovalRecord>
 
 const NO_PENDING_REMOVALS: PendingWorktreeRemovals = new Map()
 
+async function matchesRecordedMarker(
+  worktreePath: string,
+  record: Pick<WorktreeRemovalRecord, 'gitdir'>
+): Promise<boolean> {
+  try {
+    const marker = await readCheckoutMarkerState(worktreePath)
+    if (record.gitdir !== undefined) {
+      return (
+        marker.kind === 'absent' || (marker.kind === 'file' && marker.identity === record.gitdir)
+      )
+    }
+    return marker.kind === 'absent'
+  } catch {
+    return true
+  }
+}
+
 /** Keep unregistered removal leftovers visible until the folder disappears or a different checkout replaces it. */
 export async function withUnregisteredRemovalCheckouts(
   repoId: string,
@@ -36,18 +54,20 @@ export async function withUnregisteredRemovalCheckouts(
   )
   // Without this repo's failures every row is unchanged; skip canonicalizing each path.
   if (failures.size > 0) {
-    gitWorktrees = gitWorktrees.map((row) => {
-      const record = failures.get(canonicalWorktreePath(row.path))
-      if (!record) {
+    gitWorktrees = await Promise.all(
+      gitWorktrees.map(async (row) => {
+        const record = failures.get(canonicalWorktreePath(row.path))
+        if (!record) {
+          return row
+        }
+        if (isRecordedCheckout(row, record) && (await matchesRecordedMarker(row.path, record))) {
+          return { ...row, removalError: record.failure?.message }
+        }
+        failedWorktreeRemovals.delete(record.worktreeId)
+        droppedFailure = true
         return row
-      }
-      if (isRecordedCheckout(row, record)) {
-        return { ...row, removalError: record.failure?.message }
-      }
-      failedWorktreeRemovals.delete(record.worktreeId)
-      droppedFailure = true
-      return row
-    })
+      })
+    )
   }
   const unlisted = [
     ...new Map([...pendingWorktreeRemovals, ...failedWorktreeRemovals]).values()

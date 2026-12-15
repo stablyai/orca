@@ -9,6 +9,7 @@ import { readHostDirectory } from '../host-folders/host-directory-read'
 
 // Desktop's budgets for the same calls: an add is a few Git reads, a create runs git init, a clone downloads.
 const ADD_TIMEOUT_MS = 15_000
+const CANCEL_CLONE_TIMEOUT_MS = 30_000
 const CREATE_TIMEOUT_MS = 60_000
 export const CLONE_TIMEOUT_MS = 10 * 60_000
 
@@ -51,12 +52,71 @@ const repoCloneRun = bindDeferredRpcOperation(
   })
 )
 
+const repoCancellableCloneRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'repo.clone-cancellable',
+    method: 'repo.cloneCancellable',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'clone-outcome',
+      z.union([z.object({ repo: admittedRepo }), z.object({ cancelled: z.literal(true) })])
+    )
+  })
+)
+
+export type CancelHostProjectCloneOutcome = 'cancelled' | 'finished' | 'unconfirmed'
+
+const repoCloneCancelRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'repo.clone-cancel',
+    method: 'repo.cloneCancel',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'clone-cancellation',
+      z.looseObject({
+        cancelled: z.boolean(),
+        outcome: z.enum(['cancelled', 'finished', 'unconfirmed']).optional()
+      })
+    )
+  })
+)
+
+export async function cancelHostProjectClone(
+  client: RpcClient,
+  operationId: string
+): Promise<CancelHostProjectCloneOutcome> {
+  const result = repoCloneCancelRun.interpret(
+    await repoCloneCancelRun.request(
+      client,
+      { operationId },
+      { timeoutMs: CANCEL_CLONE_TIMEOUT_MS }
+    )
+  )
+  if (result.outcome) {
+    return result.outcome
+  }
+  return result.cancelled ? 'cancelled' : 'unconfirmed'
+}
+
 export type CloneTarget = { url: string; destination: string; folderName?: string }
 
 export async function cloneHostProject(
   client: RpcClient,
-  target: CloneTarget
-): Promise<MobileWorkspaceRepo> {
+  target: CloneTarget,
+  operationId?: string
+): Promise<MobileWorkspaceRepo | null> {
+  if (operationId) {
+    const reply = repoCancellableCloneRun.interpret(
+      await repoCancellableCloneRun.request(
+        client,
+        { ...target, operationId },
+        { timeoutMs: CLONE_TIMEOUT_MS }
+      )
+    )
+    return 'repo' in reply ? asWorkspaceRepo(reply.repo) : null
+  }
   const reply = repoCloneRun.interpret(
     await repoCloneRun.request(client, target, { timeoutMs: CLONE_TIMEOUT_MS })
   )
@@ -64,7 +124,11 @@ export async function cloneHostProject(
 }
 
 const cloneTargetCheck = z.discriminatedUnion('status', [
-  z.looseObject({ status: z.literal('free'), folderName: z.string() }),
+  z.looseObject({
+    status: z.literal('free'),
+    folderName: z.string(),
+    existingDirectory: z.literal(true).optional()
+  }),
   z.looseObject({
     status: z.literal('taken'),
     folderName: z.string(),
