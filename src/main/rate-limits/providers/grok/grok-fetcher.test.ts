@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { resetGrokCliUsageCachesForTests } from './grok-cli-usage'
@@ -112,6 +113,53 @@ it('reads Grok Build 2.0 usage from grok usage --json even when an expired xAI r
   expect(result.status).toBe('ok')
   expect(result.weekly?.usedPercent).toBe(26.11)
   expect(result.planType).toBe('Premium')
+})
+
+it('reads valid usage from a slow Grok CLI subprocess', async () => {
+  writeAuth({ 'cursor::session': cursorSession })
+  const started = Promise.withResolvers<void>()
+  const abort = new AbortController()
+  const usageJson = JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 26.11 })
+  const result = fetchGrokRateLimits({
+    signal: abort.signal,
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => process.execPath,
+    resolveCwd: () => grokHome,
+    runCommand: async (spec) => {
+      if (spec.args?.[0] === '--help') {
+        return runProcess({
+          ...spec,
+          args: ['-e', `console.log(${JSON.stringify(GROK_HELP_WITH_USAGE_AND_SESSIONS)})`]
+        })
+      }
+      vi.useRealTimers()
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      vi.setSystemTime(NOW)
+      const response = runProcess({
+        ...spec,
+        args: [
+          '-e',
+          `const timer = setInterval(() => {
+            if (require('node:fs').existsSync('usage-ready')) {
+              clearInterval(timer)
+              console.log(${JSON.stringify(usageJson)})
+            }
+          }, 10)`
+        ]
+      })
+      started.resolve()
+      return response
+    }
+  })
+
+  try {
+    await Promise.race([started.promise, result])
+    await vi.advanceTimersByTimeAsync(10_000)
+    writeFileSync(join(grokHome, 'usage-ready'), '')
+    expect(await result).toMatchObject({ status: 'ok', weekly: { usedPercent: 26.11 } })
+  } finally {
+    abort.abort()
+  }
 })
 
 it.each([
