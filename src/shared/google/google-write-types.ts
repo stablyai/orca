@@ -3,6 +3,8 @@ import type { CalendarEventSummary } from './google-read-types'
 
 export type GmailDraftView = {
   account: string
+  /** The saved sender; older hosts may omit it. */
+  from?: string
   ref: string
   /** The draft's message, for the link that opens it in Gmail. */
   messageRef: string
@@ -20,6 +22,7 @@ export type GmailDraftView = {
 
 export type GmailSendView = {
   account: string
+  from?: string
   messageRef: string
   threadRef: string
   to: string[]
