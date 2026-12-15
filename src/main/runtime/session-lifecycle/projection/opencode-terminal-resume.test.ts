@@ -9,7 +9,10 @@ import {
   SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID,
   managedDataPaneRestartEnv
 } from '../../../../shared/agent-launch/environment/managed-data-account-resume'
-import { createManagedDataAutomaticTerminalAdapter } from './managed-data-automatic-terminal-adapter'
+import {
+  createManagedDataAutomaticTerminalAdapter,
+  subscribeOpenCodeTerminalAvailability
+} from './managed-data-automatic-terminal-adapter'
 import { AutomaticPaneMover } from './automatic-pane-move'
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { sharedOpenCodeSwitchResult } from '../../../managed-data-accounts/profile-sign-in-marks'
@@ -411,5 +414,79 @@ describe('OpenCode shared terminal and worker resume', () => {
     expect(restarted).toEqual([
       { ptyId: 'pty-abc', sessionId: 'ses_abc_1', useSelectedAccount: true }
     ])
+  })
+
+  it('exposes live ptyIds/sessionRowPaneKeys guards and wakes waiting OpenCode terminals on account changes', () => {
+    const pLocal = makePty('pty-oc-local')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal disconnected/remote PTY fixtures.
+    const pDisconnected = { ptyId: 'pty-dead', connected: false, connectionId: null } as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal remote PTY fixture.
+    const pRemote = { ptyId: 'remote:1:pty-r', connected: true, connectionId: null } as never
+    const ptysById = new Map<string, RuntimePtyWorktreeRecord>([
+      ['pty-oc-local', pLocal],
+      ['pty-dead', pDisconnected],
+      ['remote:1:pty-r', pRemote]
+    ])
+    const rows: AgentStatusIpcPayload[] = [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal status row fixtures.
+      {
+        agentType: 'opencode',
+        paneKey: 't1:p1',
+        providerSession: { key: 'session_id', id: 'ses_1' }
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal status row fixtures.
+      {
+        agentType: 'opencode2',
+        paneKey: 't2:p2',
+        providerSession: { key: 'session_id', id: 'ses_1' }
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal status row fixtures.
+      {
+        agentType: 'opencode',
+        paneKey: 't3:chat',
+        structuredHost: true,
+        providerSession: { key: 'session_id', id: 'ses_1' }
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal status row fixtures.
+      {
+        agentType: 'claude',
+        paneKey: 't4:c1',
+        providerSession: { key: 'session_id', id: 'ses_1' }
+      } as never
+    ]
+    const adapter = createManagedDataAutomaticTerminalAdapter(
+      'opencode',
+      ['opencode', 'opencode2'],
+      () => null,
+      {
+        ptysById,
+        paneOfPty: () => ({ paneKey: null }),
+        getAgentStatusRowsForPane: () => [],
+        getAgentStatusRowsForSessionId: (id) => (id === 'ses_1' ? rows : []),
+        snapshotAgyHostPtys: () => [pLocal]
+      },
+      () => ({ list: () => ({ accounts: [], activeAccountId: null }), onChanged: () => () => {} })
+    )
+
+    expect([...adapter.ptyIds!()]).toEqual(['pty-oc-local'])
+    expect([...adapter.sessionRowPaneKeys!('ses_1')]).toEqual(['t1:p1', 't2:p2'])
+
+    let listener: (() => void) | undefined
+    const notified: (readonly ['opencode'])[] = []
+    const dispose = subscribeOpenCodeTerminalAvailability(
+      (providers) => notified.push(providers),
+      () => ({
+        onChanged: (fn) => {
+          listener = fn
+          return () => {
+            listener = undefined
+          }
+        }
+      })
+    )
+    listener?.()
+    expect(notified).toEqual([['opencode']])
+    dispose()
+    expect(listener).toBeUndefined()
   })
 })

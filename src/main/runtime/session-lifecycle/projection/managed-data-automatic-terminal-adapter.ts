@@ -20,7 +20,17 @@ export type ManagedDataTerminalRuntime = Pick<
   AutomaticTerminalRuntime,
   'getPtyRecordForPaneKey' | 'paneOfPty' | 'getAgentStatusRowsForPane' | 'snapshotAgyHostPtys'
 > &
-  Partial<Pick<AutomaticTerminalRuntime, 'ptyController'>>
+  Partial<
+    Pick<AutomaticTerminalRuntime, 'ptyController' | 'ptysById' | 'getAgentStatusRowsForSessionId'>
+  >
+
+/** Subscribes to managed-account changes so waiting OpenCode terminals wake when an account becomes available. */
+export function subscribeOpenCodeTerminalAvailability(
+  notifyAvailabilityChanged: (providers: readonly ['opencode']) => void,
+  service: () => Pick<ManagedDataAccountService, 'onChanged'>
+): () => void {
+  return service().onChanged(() => notifyAvailabilityChanged(['opencode']))
+}
 
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
@@ -93,6 +103,30 @@ export function createManagedDataAutomaticTerminalAdapter(
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       return pty ? paneOf(pty) : null
     },
+    ...(rt.ptysById
+      ? {
+          ptyIds: function* (): Iterable<string> {
+            for (const [ptyId, pty] of rt.ptysById!) {
+              if (isLocalLivePty(pty) && !isRemoteRuntimePtyId(ptyId)) {
+                yield ptyId
+              }
+            }
+          }
+        }
+      : {}),
+    ...(rt.getAgentStatusRowsForSessionId
+      ? {
+          sessionRowPaneKeys: (sessionId: string): string[] =>
+            rt.getAgentStatusRowsForSessionId!(sessionId)
+              .filter(
+                (row) =>
+                  agents.some((a) => a === row.agentType) &&
+                  !row.structuredHost &&
+                  row.providerSession?.id === sessionId
+              )
+              .map((row) => row.paneKey)
+        }
+      : {}),
     panes: async () => rt.snapshotAgyHostPtys().flatMap((pty) => paneOf(pty) ?? []),
     paneAccount: (pane) => {
       const profile = managedDataPaneProfile(pane.pty.ptyId)
