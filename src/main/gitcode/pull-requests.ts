@@ -132,6 +132,15 @@ async function* pullPages(
   }
 }
 
+export async function gitCodeForkParent(slug: string, context: GitCodeRequestContext) {
+  const repo = z
+    .object({
+      parent: z.object({ full_name: z.string() }).nullish()
+    })
+    .parse(await gitCodeRequest(`repos/${slug}`, undefined, context))
+  return repo.parent ? gitCodeSlug(`https://gitcode.com/${repo.parent.full_name}`) : null
+}
+
 export async function gitCodeBranchReview(
   slug: string,
   input: Pick<ForgeReviewForBranchInput, 'branch' | 'currentHeadOid'> & GitCodeRequestContext,

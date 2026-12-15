@@ -150,3 +150,49 @@ it('resolves a linked fork PR and inherits CI only from its own list row and hea
   sha = 'older'
   expect(await gitCodeReviewByUrl(url, {})).toMatchObject({ status: 'neutral' })
 })
+
+it('discovers an origin-only fork PR in its parent and keeps same-repo matches', async () => {
+  const remotes = await import('../git/remotes/remote-url-probe')
+  const probe = vi.spyOn(remotes, 'readRemoteUrl').mockImplementation(async (_, name) => {
+    if (name === 'origin') {
+      return 'git@gitcode.com:chenyang159/KPTorch.git'
+    }
+    throw new Error('No such remote')
+  })
+  const input = {
+    executionHostId: 'local' as const,
+    repoPath: '/fork',
+    branch: 'perf/nhwc-1x1-conv-gemm'
+  }
+  const row = {
+    number: 16,
+    state: 'open',
+    title: 'Convolution',
+    updated_at: '2026-12-15',
+    head: { ref: input.branch, sha: 'abc', repo: { full_path: 'chenyang159/KPTorch' } }
+  }
+  const other = { ...row, number: 3, head: { ...row.head, repo: { full_path: 'other/KPTorch' } } }
+  let upstream = [other, row]
+  let local: (typeof row)[] = []
+  vi.mocked(gitCodeRequest).mockImplementation(async (path) => {
+    if (path === 'repos/chenyang159/kptorch') {
+      return { parent: { full_name: 'KunpengAI/KPTorch' } }
+    }
+    const rows = path.startsWith('repos/kunpengai/kptorch/') ? upstream : local
+    return path.includes('?') ? rows : rows.find((pr) => path.endsWith(`/${pr.number}`))
+  })
+  try {
+    const { gitCodeForgeProvider } = await import('./provider')
+    expect(await gitCodeForgeProvider.getReviewForBranch(input)).toMatchObject({
+      url: 'https://gitcode.com/kunpengai/kptorch/merge_requests/16'
+    })
+    upstream = [other]
+    expect(await gitCodeForgeProvider.getReviewForBranch(input)).toBeNull()
+    local = [row]
+    expect(await gitCodeForgeProvider.getReviewForBranch(input)).toMatchObject({
+      url: 'https://gitcode.com/chenyang159/kptorch/merge_requests/16'
+    })
+  } finally {
+    probe.mockRestore()
+  }
+})

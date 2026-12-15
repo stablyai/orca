@@ -43,7 +43,7 @@ function isExternalMirror(remote: string): boolean {
   return /^https?:\/\//i.test(remote.trim()) || !isUnresolvedSshHostAlias(host)
 }
 
-export async function gitCodeRepositoryPair(context: ForgeProviderRepositoryContext) {
+async function resolveRepositoryPair(context: ForgeProviderRepositoryContext) {
   requireReachableGitRoute(context.executionHostId)
   const source = await resolveGitCodeRepository(context)
   if (!source) {
@@ -64,10 +64,15 @@ export async function gitCodeRepositoryPair(context: ForgeProviderRepositoryCont
     throw new Error('Could not identify the upstream repository.')
   } catch (error) {
     if (isStableMissingGitRemoteError(error)) {
-      return { source, target: source }
+      return { source, target: source, missingUpstream: true }
     }
     throw error
   }
+}
+
+export async function gitCodeRepositoryPair(context: ForgeProviderRepositoryContext) {
+  const { source, target } = await resolveRepositoryPair(context)
+  return { source, target }
 }
 
 export const gitCodeForgeProvider = {
@@ -79,7 +84,7 @@ export const gitCodeForgeProvider = {
     if (input.linkedReviewUrl) {
       return gitCodeReviewByUrl(input.linkedReviewUrl, input)
     }
-    const pair = await gitCodeRepositoryPair(input)
+    const pair = await resolveRepositoryPair(input)
     const { source: slug, target: upstream } = pair
     if (upstream !== slug) {
       const review = await gitCodeBranchReview(upstream, input, slug)
@@ -92,7 +97,23 @@ export const gitCodeForgeProvider = {
       }
       return local && Date.parse(local.updatedAt) > Date.parse(review.updatedAt) ? local : review
     }
-    return gitCodeBranchReview(slug, input)
+    const local = await gitCodeBranchReview(slug, input)
+    if (!pair.missingUpstream || local?.state === 'open' || local?.state === 'draft') {
+      return local
+    }
+    const { gitCodeForkParent } = await import('./pull-requests')
+    const parent = await gitCodeForkParent(slug, input)
+    const remote = parent && (await gitCodeBranchReview(parent, input, slug))
+    if (
+      !remote ||
+      (local &&
+        remote.state !== 'open' &&
+        remote.state !== 'draft' &&
+        Date.parse(local.updatedAt) >= Date.parse(remote.updatedAt))
+    ) {
+      return local
+    }
+    return remote
   },
   async createReview(repoPath, input, executionHostId, options) {
     const context = { repoPath, executionHostId, ...options }
