@@ -17,6 +17,7 @@ export type DaemonEndpointIdentity = {
   startedAtMs: number
   launchNonce: string
   /** Optional launch metadata. Absent from daemons that predate it; readers must fall back. */
+  readyRssMb?: number
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string

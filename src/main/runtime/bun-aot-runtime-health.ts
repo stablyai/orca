@@ -1,6 +1,4 @@
-import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
-import { runProcess } from '@orca/process-host'
 
 export type BunAotHealthRole = 'daemon' | 'backend' | 'scanner' | 'sidecar'
 export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
@@ -18,47 +16,11 @@ export type BunAotRuntimeHealthSink = {
   track: (payload: BunAotRuntimeHealthPayload) => boolean
 }
 
-const RSS_SAMPLE_TIMEOUT_MS = 2_000
-
 let activeSink: BunAotRuntimeHealthSink | null = null
 const reported = new Set<string>()
 
 export function setBunAotRuntimeHealthSink(sink: BunAotRuntimeHealthSink | null): void {
   activeSink = sink
-}
-
-async function readProcessRssMb(pid: number): Promise<number | undefined> {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform === 'win32') {
-    return undefined
-  }
-  if (process.platform === 'linux') {
-    try {
-      const status = await readFile(`/proc/${String(pid)}/status`, 'utf8')
-      const match = /^VmRSS:\s*(\d+)\s+kB$/m.exec(status)
-      if (!match) {
-        return undefined
-      }
-      const rssKb = Number.parseInt(match[1], 10)
-      return Number.isFinite(rssKb) && rssKb > 0 ? Math.round(rssKb / 1024) : undefined
-    } catch {
-      return undefined
-    }
-  }
-  try {
-    const result = await runProcess({
-      program: 'ps',
-      args: ['-o', 'rss=', '-p', String(pid)],
-      timeoutMs: RSS_SAMPLE_TIMEOUT_MS,
-      maxOutputBytes: 1024,
-      env: { ...process.env, LC_ALL: 'C', LANG: 'C' }
-    })
-    const rssKb = Number.parseInt(result.stdout.trim(), 10)
-    return result.code === 0 && Number.isFinite(rssKb) && rssKb > 0
-      ? Math.round(rssKb / 1024)
-      : undefined
-  } catch {
-    return undefined
-  }
 }
 
 /**
@@ -68,13 +30,13 @@ async function readProcessRssMb(pid: number): Promise<number | undefined> {
 export function startBunAotHelperHealthProbe(
   childRole: BunAotHealthRole,
   usesBunAotRuntime: boolean
-): { markReady: (pid?: number) => void } {
+): { markReady: (message: object | null) => void } {
   const startedAt = performance.now()
   const runtimeMode: BunAotHealthRuntimeMode = usesBunAotRuntime ? 'bun_aot' : 'electron_node'
   let done = false
 
   return {
-    markReady: (pid?: number) => {
+    markReady: (message: object | null) => {
       const sink = activeSink
       const key = `${childRole}:${runtimeMode}`
       if (done || reported.has(key) || !sink?.isEnabled()) {
@@ -83,19 +45,20 @@ export function startBunAotHelperHealthProbe(
       done = true
       reported.add(key)
       const readyMs = Math.max(0, Math.round(performance.now() - startedAt))
-      void (pid === undefined ? Promise.resolve(undefined) : readProcessRssMb(pid)).then(
-        (rssMb) => {
-          const accepted = sink.track({
-            runtime_mode: runtimeMode,
-            child_role: childRole,
-            ready_ms: readyMs,
-            ...(rssMb === undefined ? {} : { rss_mb: rssMb })
-          })
-          if (!accepted) {
-            reported.delete(key)
-          }
+      const rssMb = message && 'readyRssMb' in message ? message.readyRssMb : undefined
+      queueMicrotask(() => {
+        const accepted = sink.track({
+          runtime_mode: runtimeMode,
+          child_role: childRole,
+          ready_ms: readyMs,
+          ...(typeof rssMb === 'number' && Number.isSafeInteger(rssMb) && rssMb > 0
+            ? { rss_mb: rssMb }
+            : {})
+        })
+        if (!accepted) {
+          reported.delete(key)
         }
-      )
+      })
     }
   }
 }

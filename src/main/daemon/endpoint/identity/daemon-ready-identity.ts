@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readHelperReadyRssMb } from '../../../runtime/helper-ready-rss'
 import {
   parseLinuxStartTicks,
   readBootIdentity
@@ -32,7 +33,7 @@ export async function readCurrentDaemonReadyIdentity(
 /** The detached daemon survives if the launching process exits before readiness (#56989). */
 export function reportDaemonReady(identity: DaemonReadyIdentity, daemonLog: DaemonFileLog): void {
   // With a callback, Node reports a closed channel there instead of as a fatal process 'error'.
-  process.send?.({ type: 'ready', ...identity }, (error) => {
+  process.send?.({ type: 'ready', ...identity, readyRssMb: readHelperReadyRssMb() }, (error) => {
     if (error) {
       daemonLog.log('ready-undelivered', { message: error.message })
     }

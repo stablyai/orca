@@ -18,6 +18,7 @@ import {
 import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
   aiVaultServiceLane,
+  aiVaultServiceReady,
   cacheServiceTitle,
   isAiVaultServiceRequest,
   type AiVaultServiceChildMessage,
@@ -260,7 +261,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)
     }
-    send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
+    send(aiVaultServiceReady())
     return
   }
   if (!initialized || shuttingDown) {
