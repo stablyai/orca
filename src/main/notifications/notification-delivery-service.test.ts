@@ -93,15 +93,16 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
 })
 
 // Wired as main wires the real registry: a remote chat this desktop also relays to phones.
-function displayedCompletionDelivery(options: { enabled?: boolean } = {}) {
-  const announced = createAnnouncedNotificationRegistry()
-  const authorizations: ((status: 'authorized') => void)[] = []
+function displayedCompletionDelivery(limits?: { maxIdsPerSubject: number }) {
+  const announced = createAnnouncedNotificationRegistry(limits)
+  const authorizations: ((status: 'authorized' | 'denied') => void)[] = []
+  let enabled = true
   let now = 1
   let delivered = 0
   const service = createNotificationDeliveryService({
     readNotificationSettings: () => ({
       ...getDefaultNotificationSettings(),
-      notifyViewedConversationCompletion: options.enabled ?? true
+      notifyViewedConversationCompletion: enabled
     }),
     findActiveWindow: () => null,
     isWindowVisible: () => true,
@@ -166,7 +167,11 @@ function displayedCompletionDelivery(options: { enabled?: boolean } = {}) {
     service,
     completion,
     read,
-    authorize: (index: number) => authorizations[index]('authorized'),
+    authorize: (index: number, status: 'authorized' | 'denied' = 'authorized') =>
+      authorizations[index](status),
+    disable: () => {
+      enabled = false
+    },
     delivered: () => delivered,
     at: (time: number) => {
       now = time
@@ -175,7 +180,7 @@ function displayedCompletionDelivery(options: { enabled?: boolean } = {}) {
 }
 
 it('keeps a displayed completion through views during the permission wait; only a mark-read cancels it', async () => {
-  const { announced, service, completion, read, authorize, delivered } =
+  const { announced, service, completion, read, authorize, delivered, disable } =
     displayedCompletionDelivery()
 
   const viewed = service.dispatch(completion('r1', 10))
@@ -188,18 +193,38 @@ it('keeps a displayed completion through views during the permission wait; only 
   announced.take('chat:s1', read(11, 'explicit'))
   authorize(1)
   expect(await marked).toEqual({ delivered: false, reason: 'already-read' })
+
+  // With the option off, a view cancels it as before.
+  disable()
+  const unmarked = service.dispatch(completion('r3', 12))
+  announced.take('chat:s1', read(12))
+  authorize(2)
+  expect(await unmarked).toEqual({ delivered: false, reason: 'already-read' })
   expect(delivered()).toBe(1)
 })
 
-it('lets a view cancel a completion during the permission wait when the option is off', async () => {
-  const { announced, service, completion, read, authorize, delivered } =
-    displayedCompletionDelivery({ enabled: false })
+it('lets a completion that never got its banner ring on a later retry', async () => {
+  const { service, completion, authorize, delivered, at } = displayedCompletionDelivery({
+    maxIdsPerSubject: 1
+  })
 
-  const viewed = service.dispatch(completion('r1', 10))
-  announced.take('chat:s1', read(10))
+  // The next completion evicts the first one's reservation during the permission wait.
+  const evicted = service.dispatch(completion('r1', 10))
+  const next = service.dispatch(completion('r2', 11))
   authorize(0)
-  expect(await viewed).toEqual({ delivered: false, reason: 'already-read' })
-  expect(delivered()).toBe(0)
+  authorize(1)
+  expect(await evicted).toEqual({ delivered: false, reason: 'already-read' })
+  expect(await next).toEqual({ delivered: true })
+
+  at(6_002)
+  const retried = service.dispatch(completion('r1', 10))
+  authorize(2, 'denied')
+  expect(await retried).toEqual({ delivered: false, reason: 'blocked-by-system' })
+  at(12_003)
+  const allowed = service.dispatch(completion('r1', 10))
+  authorize(3)
+  expect(await allowed).toEqual({ delivered: true })
+  expect(delivered()).toBe(2)
 })
 
 it('rings a displayed completion once however late another window sends it', async () => {

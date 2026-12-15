@@ -15,6 +15,7 @@ import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
 } from '../../shared/notifications/notification-attention-acknowledgement'
+import { createDesktopBannerClaims } from './desktop-banner-claims'
 const DEFAULT_MAX_SUBJECTS = 256
 const DEFAULT_MAX_IDS_PER_SUBJECT = 20
 
@@ -123,17 +124,7 @@ export function createAnnouncedNotificationRegistry(limits?: {
 
   const frontiers = new NotificationAttentionReadFrontiers()
   const explicitFrontiers = new NotificationAttentionReadFrontiers()
-  // Ids this desktop reserved a banner for, and whether that was a displayed completion.
-  const desktopClaims = new Map<string, boolean>()
-  const claimDesktop = (notificationId: string, displayed: boolean) => {
-    displayed ||= desktopClaims.get(notificationId) === true
-    desktopClaims.delete(notificationId)
-    desktopClaims.set(notificationId, displayed)
-    const oldest = desktopClaims.keys().next().value
-    if (desktopClaims.size > maxSubjects && oldest !== undefined) {
-      desktopClaims.delete(oldest)
-    }
-  }
+  const desktopClaims = createDesktopBannerClaims(maxSubjects)
   const takeSelected = (paneKey: string, selects: (entry: AnnouncedNotification) => boolean) => {
     const ids = idsBySubject.get(paneKey)
     if (!ids?.some(selects)) {
@@ -203,10 +194,8 @@ export function createAnnouncedNotificationRegistry(limits?: {
       [...idsBySubject.values()].some((entries) =>
         entries.some((entry) => entry.id === request.notificationId)
       ),
-    isDesktopDuplicate: ({ notificationId, displayedCompletion }) => {
-      const claim = notificationId === undefined ? undefined : desktopClaims.get(notificationId)
-      return claim !== undefined && (claim || displayedCompletion === true)
-    },
+    isDesktopDuplicate: ({ notificationId, displayedCompletion }) =>
+      desktopClaims.isDuplicate(notificationId, displayedCompletion === true),
     wasRead: (request) =>
       (request.displayedCompletion ? explicitFrontiers : frontiers).covers({
         ...request,
@@ -235,6 +224,9 @@ export function createAnnouncedNotificationRegistry(limits?: {
         delete existing.pendingOnly
         return []
       }
+      if (channel === 'desktop') {
+        desktopClaims.markShown(notificationId)
+      }
       // Once shown, its banner retires like any other on the next view.
       return record(paneKey, notificationId, origin, { ...details, displayedCompletion: undefined })
         .evicted
@@ -243,16 +235,12 @@ export function createAnnouncedNotificationRegistry(limits?: {
       const existing = idsBySubject.get(paneKey)?.find((entry) => entry.id === notificationId)
       const pendingOnly = existing && !existing.pendingOnly ? undefined : true
       const { entry, evicted } = record(paneKey, notificationId, origin, details, pendingOnly)
-      claimDesktop(notificationId, details?.displayedCompletion === true)
+      desktopClaims.claim(notificationId, details?.displayedCompletion === true, entry)
       return {
         evicted,
         isCurrent: () => idsBySubject.get(paneKey)?.includes(entry) ?? false,
         release: () => {
-          // Still current means no banner replaced it: the delivery did not happen.
-          if (!idsBySubject.get(paneKey)?.includes(entry)) {
-            return
-          }
-          desktopClaims.delete(notificationId)
+          desktopClaims.release(notificationId, entry)
           delete entry.displayedCompletion
           takeSelected(paneKey, (candidate) => candidate === entry && !!candidate.pendingOnly)
         }
