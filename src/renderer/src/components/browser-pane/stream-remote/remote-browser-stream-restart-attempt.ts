@@ -30,21 +30,20 @@ export function openRemoteBrowserPage(
   deps: {
     session: RemoteBrowserPageSession
     tokens: RemoteBrowserOperationTokens
-    closeMissingRemotePage: (id: string) => void
     attach: (page: RemoteBrowserOperationToken, refresh: boolean, passive: boolean) => Promise<void>
     reportStreamFailure: (error: unknown, retry: (() => Promise<void>) | null) => void
   }
 ): void {
-  const { session, tokens, closeMissingRemotePage, attach, reportStreamFailure } = deps
+  const { session, tokens, attach, reportStreamFailure } = deps
   const existing = session.existingPage(token)
-  const openPage = async (passive: boolean): Promise<void> => {
+  const openPage = async (passive: boolean, previous?: unknown): Promise<void> => {
     const ensured = existing ? await session.readExistingPage(token, existing, passive) : undefined
     if (ensured === null || !tokens.isCurrent(token)) {
       return
     }
     if (ensured === undefined) {
       if (passive) {
-        closeMissingRemotePage(token.tabId)
+        reportStreamFailure(previous, null)
         return
       }
       // A lost create reply leaves the outcome unknown. Never enqueue the create.
@@ -66,7 +65,14 @@ export function openRemoteBrowserPage(
       await attach(page, false, passive)
     }
   }
-  const failed = (error: unknown): void => reportStreamFailure(error, retry)
-  const retry = createRemoteBrowserStreamRestartAttempt(tokens, token, () => openPage(true), failed)
+  const failed = (error: unknown): void => {
+    const retry = createRemoteBrowserStreamRestartAttempt(
+      tokens,
+      token,
+      () => openPage(true, error),
+      failed
+    )
+    reportStreamFailure(error, retry)
+  }
   void createRemoteBrowserStreamRestartAttempt(tokens, token, () => openPage(false), failed)()
 }

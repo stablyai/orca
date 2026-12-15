@@ -163,18 +163,13 @@ export class BrowserClientPageQueries {
       listedTabs.find((candidate) => candidate.browserPageId === resolvedPage) ??
       listedTabs.find((candidate) => candidate.unifiedTabId === params.page)
     if (!tab) {
-      if (!this.engine && !page) {
-        const entry = tabBar?.find((row) => row.browserPageId === resolvedPage)
-        let knownClient = entry?.clientHosted
-        if (!entry && explicitWorkspaceId !== undefined) {
-          // An alias outside the requested workspace can establish ownership, never a hit.
-          const all = this.host.readBrowserTabBar?.(undefined) ?? []
-          const id = resolveBrowserPageIdFromTabBar(all, params.page)
-          knownClient = this.host.getRuntimeBrowserPageRegistry().getPage(id)
-            ? true
-            : all.find((row) => row.browserPageId === id)?.clientHosted
-        }
-        if (!knownClient) {
+      // A client-only list can confirm absence only for a client page in this workspace.
+      if (!this.engine) {
+        const localClient = page && toWireWorkspaceId(page.workspaceId) === workspaceId
+        if (
+          !localClient &&
+          !tabBar?.some((row) => row.browserPageId === resolvedPage && row.clientHosted)
+        ) {
           throw browserUnavailableError()
         }
       }

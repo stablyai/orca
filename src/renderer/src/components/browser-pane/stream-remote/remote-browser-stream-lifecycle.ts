@@ -11,7 +11,6 @@ import { openRemoteBrowserPage } from './remote-browser-stream-restart-attempt'
 import {
   REMOTE_BROWSER_STREAM_LIVE,
   REMOTE_BROWSER_STREAM_OPENING,
-  remoteBrowserStreamLostNotice,
   remoteBrowserStreamRetrying,
   remoteBrowserStreamStopped,
   REMOTE_BROWSER_STREAM_IDLE
@@ -38,6 +37,7 @@ export class RemoteBrowserStreamLifecycle {
   private readonly restartScheduler: RemoteBrowserStreamRestartScheduler
   private subscription: RemoteBrowserStreamSubscription | null = null
   private readonly viewportUpdates: RemoteBrowserViewportUpdateTracker
+  private retryNotice: string | null = null
   private readonly liveness = new RemoteBrowserStreamLiveness()
 
   constructor(private readonly deps: RemoteBrowserStreamLifecycleDeps) {
@@ -73,7 +73,6 @@ export class RemoteBrowserStreamLifecycle {
     openRemoteBrowserPage(token, {
       session: this.session,
       tokens: this.tokens,
-      closeMissingRemotePage: (id) => this.deps.closeMissingRemotePage(id),
       attach: (page, refresh, passive) => this.attach(page, refresh, passive, 'opening'),
       reportStreamFailure: (error, retry) =>
         this.reportStreamFailure(error, token, 'opening', retry)
@@ -92,7 +91,12 @@ export class RemoteBrowserStreamLifecycle {
     }
     try {
       if (refresh) {
-        await this.session.refreshTabInfo(token, { passive })
+        // Older hosts can report a missing tab from a client-only list. The same-ID attach confirms it.
+        await this.session.refreshTabInfo(token, { passive }).catch((error: unknown) => {
+          if (!passive || !isRemoteBrowserPageMissingError(error)) {
+            throw error
+          }
+        })
       }
       if (!this.tokens.isCurrent(token)) {
         return
@@ -119,7 +123,7 @@ export class RemoteBrowserStreamLifecycle {
       return
     }
     const failure = resolveRemoteBrowserStreamFailure(error, phase)
-    if (failure.logRawError) {
+    if (error && failure.logRawError && this.retryNotice !== failure.message) {
       console.warn('[browser-pane] remote stream failed:', error)
     }
     if (!retry || !failure.shouldRetry) {
@@ -127,7 +131,10 @@ export class RemoteBrowserStreamLifecycle {
       this.deps.setStatus(remoteBrowserStreamStopped(failure.message))
       return
     }
-    this.deps.setStatus(remoteBrowserStreamRetrying(null))
+    if (this.retryNotice === null) {
+      this.deps.setStatus(remoteBrowserStreamRetrying(null))
+    }
+    this.retryNotice = failure.message
     this.restartScheduler.schedule({
       run: retry,
       transport: failure.transport === true,
@@ -177,6 +184,7 @@ export class RemoteBrowserStreamLifecycle {
     this.liveness.clear()
     const previous = this.subscription
     this.subscription = null
+    this.retryNotice = null
     this.restartScheduler.cancel()
     return previous
   }
@@ -240,6 +248,7 @@ export class RemoteBrowserStreamLifecycle {
         {
           isCurrent: () => tokens.isCurrentStreamToken(token),
           onReady: (event) => {
+            this.retryNotice = null
             this.liveness.markReady()
             this.deps.setStatus(REMOTE_BROWSER_STREAM_LIVE)
             admitsTabInfo.apply(event.tab)
@@ -294,15 +303,6 @@ export class RemoteBrowserStreamLifecycle {
     if (!this.tokens.isCurrent(operation)) {
       return
     }
-    if (error) {
-      this.reportStreamFailure(error, operation)
-      return
-    }
-    this.deps.setStatus(remoteBrowserStreamRetrying(null))
-    this.restartScheduler.schedule({
-      run: () => this.attach(operation, true, true),
-      transport: false,
-      notice: remoteBrowserStreamLostNotice()
-    })
+    this.reportStreamFailure(error, operation)
   }
 }

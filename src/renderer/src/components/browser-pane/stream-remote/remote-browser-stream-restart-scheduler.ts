@@ -6,6 +6,7 @@ type Restart = { run: () => Promise<void>; transport: boolean; notice: string }
 
 export class RemoteBrowserStreamRestartScheduler {
   private attempt = 0
+  private boundedAttempts = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private generation = 0
   private inFlightGeneration: number | null = null
@@ -23,7 +24,7 @@ export class RemoteBrowserStreamRestartScheduler {
       return
     }
     const delays = REMOTE_BROWSER_STREAM_RESTART_DELAYS_MS
-    if (!next.transport && this.attempt >= delays.length) {
+    if (!next.transport && this.boundedAttempts++ >= delays.length) {
       this.onBudgetExhausted(next.notice)
       return
     }
@@ -61,6 +62,7 @@ export class RemoteBrowserStreamRestartScheduler {
 
   reset(): void {
     this.attempt = 0
+    this.boundedAttempts = 0
   }
 
   cancel(): void {

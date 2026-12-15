@@ -364,8 +364,8 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
 
     await vi.advanceTimersByTimeAsync(120_000)
 
-    // A full ladder, not the tail of the earlier one.
-    expect(harness.subscribeAttempts - attemptsAfterClose).toBe(5)
+    // The transport retry leaves all five bounded retries available.
+    expect(harness.subscribeAttempts - attemptsAfterClose).toBe(6)
     expect(harness.reconnectOffered).toBe(true)
   })
 
@@ -380,8 +380,11 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     expect(harness.currentStatusKind).toBe('retrying')
     expect(harness.currentError).toBeNull()
     harness.failEverySubscribe(null)
+    harness.queueSubscribeError(rpcError('browser_unavailable', 'provider starting'))
     harness.lifecycle.contactRegained()
     await settle()
+    expect(harness.currentStatusKind).toBe('retrying')
+    await vi.advanceTimersByTimeAsync(8_000)
     const replacement = harness.streams[1]
     expect(replacement.pageId).toBe('page-1')
     replacement.emitReady()
@@ -389,7 +392,7 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     park()
     harness.lifecycle.contactRegained()
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(harness.subscribeAttempts).toBe(8)
+    expect(harness.subscribeAttempts).toBe(9)
     expect(harness.rpcLog.filter((m) => m === 'browser.tabCreate')).toHaveLength(1)
   })
 
@@ -408,12 +411,19 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     harness.lifecycle.contactRegained()
     await settle()
     harness.streams[0].emitReady()
-    const gone = harness.holdNextTabShow()
+    const legacyMiss = harness.holdNextTabShow()
     harness.streams[0].emitClose()
+    legacyMiss.fail(rpcError('browser_tab_not_found', 'client-only inventory'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(harness.closedPages).toEqual([])
+    harness.streams[1].emitReady()
+    const gone = harness.holdNextTabShow()
+    harness.streams[1].emitClose()
+    harness.queueSubscribeError(rpcError('browser_tab_not_found', 'gone'))
     gone.fail(rpcError('browser_tab_not_found', 'gone'))
     await vi.advanceTimersByTimeAsync(60_000)
     expect(harness.closedPages).toEqual(['page-1'])
-    expect(harness.subscribeAttempts).toBe(1)
+    expect(harness.subscribeAttempts).toBe(3)
     expect(harness.rpcLog).not.toContain('browser.tabCreate')
   })
 })
