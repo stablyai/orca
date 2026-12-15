@@ -53,23 +53,18 @@ export function followProjectIdentitySuccession(
   if (remappedProjectIds.size === 0) {
     return {}
   }
-  const promoted = new Set(
-    succession.projects.flatMap((project) =>
-      project.promotedFromRepoId ? [getHostLocalProjectId(project.promotedFromRepoId)] : []
-    )
-  )
   const follow = <T extends { projectId?: string; projectSecretGrants?: string[] }>(row: T): T => {
-    const projectId = row.projectId && remappedProjectIds.get(row.projectId)
-    if (!row.projectId || !projectId) {
+    const projectId = row?.projectId && remappedProjectIds.get(row.projectId)
+    if (!projectId) {
       return row
     }
-    // Never carry a name-based grant across a remote change or a merge into another Project.
-    return row.projectSecretGrants?.length && !promoted.has(row.projectId)
+    // A same-named secret at the destination may belong to a different owner or profile.
+    return row.projectSecretGrants?.length
       ? { ...row, projectId, projectSecretGrants: [] }
       : { ...row, projectId }
   }
   const isRemapped = (row: { projectId?: string }): boolean =>
-    row.projectId !== undefined && remappedProjectIds.has(row.projectId)
+    row?.projectId !== undefined && remappedProjectIds.has(row.projectId)
   const followRows = <T extends { projectId?: string }>(rows: T[] | undefined): T[] | undefined =>
     rows?.some(isRemapped) ? rows.map(follow) : undefined
   // Why: getBots trusts a marked array as unchanged; an unmarked one is copied and compared per read.

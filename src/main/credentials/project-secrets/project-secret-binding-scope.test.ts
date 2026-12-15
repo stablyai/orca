@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import { mergeProjectHostSetupCompatibilityState } from '../../persistence/tracking-repos/project-host-compatibility'
 import { HostProjectSecretBindingStore } from './host-project-secret-binding-store'
 
@@ -45,4 +46,41 @@ it('keeps a promoted checkout’s local binding isolated and revokes it with its
     delete process.env[envVarName]
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('requires a fresh grant for any moved bot even when the promoted Project has the same secret name', () => {
+  const repo = {
+    id: 'checkout',
+    path: '/checkout',
+    displayName: 'api',
+    badgeColor: '#146c54',
+    addedAt: 1
+  }
+  const source = mergeProjectHostSetupCompatibilityState({ projects: [], projectHostSetups: [] }, [
+    repo
+  ])
+  const moved = makeTestBot({ projectId: 'repo:checkout', projectSecretGrants: ['DISPOSABLE'] })
+  const unchanged = makeTestBot({
+    id: 'other',
+    projectId: 'other',
+    projectSecretGrants: ['DISPOSABLE']
+  })
+  const promoted = mergeProjectHostSetupCompatibilityState(
+    {
+      ...source,
+      bots: [moved, unchanged],
+      botsNewerAgents: [moved],
+      botOfferDrafts: { draft: moved }
+    },
+    [{ ...repo, upstream: { owner: 'demo', repo: 'api' } }]
+  )
+  for (const bot of [
+    promoted.bots?.[0],
+    promoted.botsNewerAgents?.[0],
+    promoted.botOfferDrafts?.draft
+  ]) {
+    expect(bot?.projectId).toBe('github:demo/api')
+    expect(bot?.projectSecretGrants).toEqual([])
+  }
+  expect(promoted.bots?.[1]?.projectSecretGrants).toEqual(['DISPOSABLE'])
 })
