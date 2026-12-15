@@ -120,7 +120,7 @@ function SearchShortcutOfferCard({
   return (
     <SearchShortcutCardFrame label={title} stackWhenNarrow>
       <div className="col-start-1 min-w-0 font-semibold text-foreground">{title}</div>
-      <div className="col-start-2 row-start-1 flex items-center gap-1 @max-[500px]:col-start-1 @max-[500px]:row-start-3 @max-[500px]:mt-1.5 @max-[500px]:justify-self-end">
+      <div className="col-start-2 row-start-1 flex items-center gap-1 @max-[500px]:col-start-1 @max-[500px]:row-start-3 @max-[500px]:mt-1.5 @max-[500px]:flex-row-reverse @max-[500px]:justify-self-start">
         <Button
           size="xs"
           variant="ghost"
@@ -154,8 +154,9 @@ function SearchShortcutOfferCard({
           </span>
         ) : (
           <>
-            <span className="@max-[500px]:block">{copy.cost}</span>
-            {copy.legacy ? <span className="@max-[500px]:block"> {copy.legacy}</span> : null}
+            {copy.cost}
+            {/* Narrow cards keep one line; Settings still says the legacy key keeps working. */}
+            {copy.legacy ? <span className="@max-[500px]:hidden"> {copy.legacy}</span> : null}
           </>
         )}
       </div>
@@ -293,7 +294,7 @@ function SearchShortcutCardFrame({
 }: {
   label: string
   muted?: boolean
-  /** Below 500px the buttons drop to their own right-aligned row; text wraps and never truncates. */
+  /** Below 500px the buttons drop to their own row on the text's left edge, Switch first. */
   stackWhenNarrow?: boolean
   children: React.ReactNode
 }): React.JSX.Element {

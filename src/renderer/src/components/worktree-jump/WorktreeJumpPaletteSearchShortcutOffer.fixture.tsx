@@ -81,7 +81,7 @@ function offerCase({
 }
 
 export const wide = offerCase({})
-// Below 500px the line wraps to two and the buttons take their own row; nothing truncates.
+// Below 500px the card keeps one line of body and the buttons take their own row on its left edge.
 export const narrow = offerCase({ dialogWidth: 480 })
 export const windowsNarrow = offerCase({ platform: 'win32', dialogWidth: 400 })
 export const windowsWide = offerCase({ platform: 'win32' })
