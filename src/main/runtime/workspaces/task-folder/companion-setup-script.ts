@@ -17,6 +17,9 @@ import {
 } from '../../../../shared/workspace-setup/setup-script-shebang'
 import { WINDOWS_SETUP_CHAIN_LABEL } from '../../../workspace-hooks/setup-runner-script-text'
 import type { SetupScriptRunner } from '../../../workspace-hooks/worktree-runner-script'
+import { getEffectiveSetupRunPolicy } from '../../../workspace-hooks/effective-hook-config'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '../../../../shared/workspace-setup/orca-yaml-file-limit'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
@@ -31,6 +34,7 @@ export type CompanionSetupStep = {
 export type ResolveCompanionSetupResult = {
   steps: CompanionSetupStep[]
   unapprovedMembers?: string[]
+  skippedByPolicy?: string[]
 }
 
 function shellSingleQuote(value: string): string {
@@ -51,8 +55,17 @@ function windowsCmdQuote(value: string): string {
 
 async function readCompanionHooks(checkoutPath: string) {
   try {
-    const raw = await fs.readFile(path.join(checkoutPath, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)
+    const file = path.join(checkoutPath, 'orca.yaml')
+    const entry = await fs.lstat(file)
+    if (!entry.isFile()) {
+      return null
+    }
+    const { buffer, stats } = await readNodeFileWithinLimit(file, MAX_ORCA_YAML_BYTES, {
+      regularFileOnly: true
+    })
+    return entry.dev === stats.dev && entry.ino === stats.ino
+      ? parseOrcaYaml(buffer.toString('utf8'))
+      : null
   } catch {
     return null
   }
@@ -80,6 +93,7 @@ export async function resolveTrustedCompanionSetupSteps(args: {
 
   const normalizedAnchor = path.resolve(args.anchorCheckoutPath)
   const unapprovedMembers: string[] = []
+  const skippedByPolicy: string[] = []
   const steps: CompanionSetupStep[] = []
 
   for (const member of args.members) {
@@ -121,6 +135,11 @@ export async function resolveTrustedCompanionSetupSteps(args: {
       continue
     }
 
+    // Choosing Run for the initial repo does not override a companion's own setup policy.
+    if (getEffectiveSetupRunPolicy(registeredRepo) !== 'run-by-default') {
+      skippedByPolicy.push(member.displayName)
+      continue
+    }
     steps.push({
       memberId: member.memberId,
       displayName: member.displayName,
@@ -130,7 +149,7 @@ export async function resolveTrustedCompanionSetupSteps(args: {
     })
   }
 
-  return { steps, unapprovedMembers }
+  return { steps, unapprovedMembers, ...(skippedByPolicy.length ? { skippedByPolicy } : {}) }
 }
 
 /** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */
