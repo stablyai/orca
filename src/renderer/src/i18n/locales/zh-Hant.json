@@ -22921,7 +22921,6 @@
       "agentStep": {
         "worksInChat": "可在聊天介面中使用",
         "terminalAgents": "可作為終端機代理程式使用",
-        "chatAvailable": "支援聊天",
         "agentsOpenIn": "代理程式的開啟方式",
         "terminalUi": "終端機介面",
         "noAgentsForChat": "<em>PATH 中找不到代理程式。</em>聊天介面支援 {{agents}}。請安裝其中一個，或先繼續，稍後再新增代理程式。",
