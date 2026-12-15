@@ -7300,7 +7300,8 @@
       "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
       "memberAgents_one": "{{count}} 个智能体",
       "stoppedBeforeReply": "回复前已停止",
-      "noReply": "已结束，没有回复"
+      "noReply": "已结束，没有回复",
+      "continuedInNextMessage": "已在你的下一条消息中继续"
     },
     "templates": {
       "title": "Bot 模板",

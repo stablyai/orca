@@ -1,25 +1,16 @@
 // @vitest-environment happy-dom
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { quietRichMarkdownEditorHost } from '../document/rich-markdown-editor-host.test-support'
+import {
+  openEditorSurface as surface,
+  quietRichMarkdownEditorHost
+} from '../document/rich-markdown-editor-host.test-support'
 import { createRichMarkdownEditorScope } from '../document/document-scope'
 import { listMarkdown } from './html-list-markdown'
 import { markdownToHtml } from './markdown-to-html'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from '../document/document-markup'
 import { currentMarkdown } from '../editing/editor-content'
 import { startEditorSurface } from '../editing/editor-surface'
-
-// Render then serialize real DOM and compare original source: two implementations can agree while both lose numbering.
-// Real closest/children/cloneNode/checked semantics prevent fixtures inventing structures renderer never produces.
-function surface(markdown: string, options: { editable?: boolean } = {}) {
-  document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
-  const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
-  scope.editable = options.editable ?? true
-  startEditorSurface(scope)
-  const editor = document.getElementById('editor')!
-  editor.innerHTML = markdownToHtml(scope, markdown)
-  return { scope, editor, html: editor.innerHTML }
-}
 
 // Plant nested list through paragraph.innerHTML, not editor HTML: normal parser closes p before ul and would silently flatten fixture. Assert actual nesting.
 function nestedListSurface(paragraphMarkup: string) {

@@ -41,7 +41,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
-import { registerPluginHandlers } from '../plugins/plugins'
+import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
 import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
@@ -146,9 +146,11 @@ export async function registerCoreHandlers(
     if (automations) {
       registerLazyAutomationHandlers(store, automations)
     }
+    const resolvePluginService = (): PluginService | undefined =>
+      lifecycleOptions.getPluginService?.() ?? pluginService
     if (keybindings) {
       registerLazyKeybindingHandlers(keybindings, () => {
-        void pluginService?.reconcileActivationState()
+        void resolvePluginService()?.reconcileActivationState()
       })
       // Registration runs once per app; quitting stops the listener with the store it watches.
       app.once(
@@ -156,12 +158,19 @@ export async function registerCoreHandlers(
         installFloatingWorkspaceKeybindingSync({
           store,
           keybindings,
-          onChanged: () => pluginService?.reconcileActivationState()
+          onChanged: () => resolvePluginService()?.reconcileActivationState()
         })
       )
     }
-    if (pluginService) {
-      registerPluginHandlers(store, pluginService, marketplaceServices)
+    if (pluginService || lifecycleOptions.ensurePluginsInitialized) {
+      registerLazyPluginHandlers({
+        store,
+        getPluginService: resolvePluginService,
+        isPluginInitializationInFlight: lifecycleOptions.isPluginInitializationInFlight,
+        ensurePluginsInitialized: lifecycleOptions.ensurePluginsInitialized,
+        marketplaceServices,
+        onPluginsInitialized: lifecycleOptions.onPluginsInitialized
+      })
     }
     registerTelemetryHandlers(store)
     const orcaAccount = lifecycleOptions.orcaAccount
@@ -199,7 +208,19 @@ export async function registerCoreHandlers(
       registerNonWindowsWslIpcStubs()
     }
     installProjectRuntimeGitRouter(store)
-    registerLazyEphemeralVmHandlers(store, pluginService)
+    registerLazyEphemeralVmHandlers(store, async () => {
+      const existing = resolvePluginService()
+      if (existing) {
+        return existing
+      }
+      if (
+        store.getSettings().pluginSystemEnabled === true &&
+        lifecycleOptions.ensurePluginsInitialized
+      ) {
+        return (await lifecycleOptions.ensurePluginsInitialized()) ?? undefined
+      }
+      return undefined
+    })
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
     const ensureStructuredSessionOwnership = async () => {
       const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
