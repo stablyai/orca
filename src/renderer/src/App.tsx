@@ -1,5 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -11,6 +12,7 @@ import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/l
 import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
+import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
@@ -18,6 +20,7 @@ import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
+import { CollapsedSidebarHeaderWidthContext } from './app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
@@ -53,10 +56,17 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
-import { useAppStore } from './store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { setRuntimeFileWriteGuard } from './runtime/files/mutations/runtime-file-mutation-client'
 import { checkoutPerforceFileBeforeWrite } from './lib/perforce-checkout-before-write'
+
+const ManagedSignInGate = lazy(
+  () =>
+    import('./components/orca-profiles/ManagedSignInGate').then((module) => ({
+      default: module.ManagedSignInGate
+    })),
+  { reloadKey: 'managed-signin-gate' }
+)
 
 // Both the desktop and the web entry load App, so every save in either one passes this guard.
 setRuntimeFileWriteGuard(checkoutPerforceFileBeforeWrite)
@@ -83,13 +93,15 @@ function PersistedUIWriter(): null {
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  const tilingWindowMode = useAppStore(
-    (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
+  const tilingWindowMode = useAppStoreKey(
+    'settings',
+    (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
   )
-  const managedAuthBlocked = useAppStore(
-    (s) =>
-      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
-      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
+  const managedAuthBlocked = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      isManagedAuthBlocked(orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
   const nativeControls = useWindowControlsOverlay()
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
@@ -104,10 +116,9 @@ function App(): React.JSX.Element {
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
-  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = {
-    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`,
-    ...(compactWorkspaceChrome && { '--app-header-height': windowControlsHeight })
-  }
+  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = compactWorkspaceChrome
+    ? { '--app-header-height': windowControlsHeight }
+    : {}
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
@@ -157,7 +168,9 @@ function App(): React.JSX.Element {
       <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <Suspense fallback={<div className="flex flex-1 bg-background" />}>
+            <ManagedSignInGate />
+          </Suspense>
         ) : (
           <>
             <ConfirmationDialogProvider>
@@ -169,7 +182,11 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 {desktop && <SpaceWindowStatePublisher />}
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                <CollapsedSidebarHeaderWidthContext.Provider
+                  value={layout.collapsedSidebarHeaderWidth}
+                >
+                  <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                </CollapsedSidebarHeaderWidthContext.Provider>
                 {nativeControls.active && (
                   <TitleBarOverlaySync layout={layout} nativeControls={nativeControls} />
                 )}
@@ -196,6 +213,7 @@ function App(): React.JSX.Element {
           <SkillFreshnessNudge />
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
+          <BotFollowUpsChangeDialog />
           <AccountSwitchDialog agent="claude" />
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />

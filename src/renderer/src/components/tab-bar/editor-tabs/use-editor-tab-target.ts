@@ -1,7 +1,7 @@
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { translate } from '@/i18n/i18n'
@@ -16,15 +16,13 @@ import { usePerforceEditedTab } from '../../right-sidebar/perforce/use-perforce-
 // Why one hook: EditorFileTab sits at the .tsx max-lines limit, so the Perforce label rides on
 // the worktree/repo lookups the tab already needs.
 export function useEditorTabTarget(file: OpenFile & { tabId?: string }, t: Translate = translate) {
-  const placedElsewhere = useAppStore((state) =>
-    file.tabId
-      ? editorTabWorkspace(state.unifiedTabsByWorktree, file.tabId) !== file.worktreeId
-      : false
+  const placedElsewhere = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
+    file.tabId ? editorTabWorkspace(unifiedTabsByWorktree, file.tabId) !== file.worktreeId : false
   )
   const fileHostId = getOpenFileExecutionHostId(file)
   const worktree = useWorktreeById(file.worktreeId, fileHostId)
-  const repo = useAppStore((state) =>
-    worktree ? resolveReviewRepository(state.repos, worktree) : null
+  const repo = useAppStoreKey('repos', (repos) =>
+    worktree ? resolveReviewRepository(repos, worktree) : null
   )
   // Why the file's host as fallback: a local row has no hostId, which would let a remote twin route it.
   const hostId = worktree?.hostId ?? fileHostId

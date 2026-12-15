@@ -84,7 +84,11 @@ export function wslMoveAutoMoveBucket(installId: string | undefined): number | n
 }
 
 export function wslMoveAutoMovesBridgeProjectsForInstall(installId: string | undefined): boolean {
-  const bucket = wslMoveAutoMoveBucket(installId)
+  return wslMoveAutoMovesBucket(wslMoveAutoMoveBucket(installId))
+}
+
+/** The same, from a bucket already worked out: cheap enough to ask on every use. */
+export function wslMoveAutoMovesBucket(bucket: number | null): boolean {
   return (
     confirmed &&
     wslMoveAutoMovesBridgeProjects(atLaunch, bucket) &&
