@@ -63,36 +63,30 @@ async function commitActionDiffRefs(
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
 
-// `git ls-files -u` records start with `<mode> <oid> <stage>\t`; matching avoids WSL login-shell noise.
-const UNMERGED_STAGE_LINE = /^[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
+const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
 
 async function hasUnmergedEntries(
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<boolean> {
   let found = false
-  let remainder = ''
+  let tail = ''
   await gitStreamStdout(['ls-files', '-u'], {
     cwd: execution.cwd,
     ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
     ...(execution.signal ? { signal: execution.signal } : {}),
     ...(execution.admissionTier ? { admissionTier: execution.admissionTier } : {}),
     onStdout: (chunk) => {
-      const lines = (remainder + chunk).split('\n')
-      remainder = lines.pop() ?? ''
-      if (
-        lines.some((line) => UNMERGED_STAGE_LINE.test(line)) ||
-        UNMERGED_STAGE_LINE.test(remainder)
-      ) {
+      const window = tail + chunk
+      if (UNMERGED_STAGE_RECORD.test(window)) {
         found = true
         return true
       }
-      if (remainder.length > 80) {
-        remainder = remainder.slice(0, 80)
-      }
+      tail = window.length > 80 ? window.slice(-80) : window
       return undefined
     }
   })
-  return found || UNMERGED_STAGE_LINE.test(remainder)
+  return found
 }
 
 async function finishEmptyCommitAction(
