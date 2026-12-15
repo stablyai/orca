@@ -38,8 +38,8 @@ import {
   showMainWindowFromTray,
   showMessageBoxOnMainWindow
 } from './main-window/main-window-actions'
-import { restartApp } from './quit/app-relaunch'
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
+import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -244,7 +244,7 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
       .then(({ createInstalledBundleReplacedWatch }) => {
         const watch = createInstalledBundleReplacedWatch({
           readChange: readInstalledBundleChange,
-          isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
+          isQuitting: isQuittingOrUpdating,
           showMessageBox: (options) => {
             const win = mainWindow()
             if (win && !win.isDestroyed()) {
@@ -253,7 +253,8 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
             return showMessageBoxOnMainWindow(options)
           },
           restart: () => {
-            void restartApp('installed-bundle-replaced').catch((error: unknown) => {
+            // Shares the renderer-exit relaunch guard so accepting during its quit cannot register twice.
+            void installedBundleRestart.requestRestart().catch((error: unknown) => {
               console.warn('[app] Failed to restart for replaced bundle:', error)
             })
           },

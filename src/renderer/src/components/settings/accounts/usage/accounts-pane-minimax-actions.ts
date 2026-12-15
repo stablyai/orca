@@ -5,6 +5,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   callMiniMaxCredentials,
   UsageCredentialsHostOutdatedError,
@@ -67,7 +68,8 @@ export function createMiniMaxCredentialActions(
         setAccess('outdated')
       }
       toast.error(options.failureMessage, {
-        description: error instanceof Error ? error.message : String(error)
+        description:
+          error instanceof Error ? displayIpcErrorMessage(error.message, t) : String(error)
       })
     } finally {
       setMiniMaxCredentialBusy(false)

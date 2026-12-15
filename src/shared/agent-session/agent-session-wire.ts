@@ -41,10 +41,7 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -242,6 +239,8 @@ export type AgentSessionStatusSummary = {
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
+  /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
+  steering?: 'inject' | 'queue'
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
