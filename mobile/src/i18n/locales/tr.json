@@ -3991,6 +3991,7 @@
       "runCommandAgain": "/{{command}} komutunu yeniden çalıştırın.",
       "runCommandWhenDone": "Tamamlandığında /{{command}} komutunu çalıştırın.",
       "runtimeNotInstalled": "Bu sohbetin çalıştığı bilgisayarda {{agent}} yüklü değil. Orca'nın güncel bir sürümünde sohbet içinden yükleyin.",
+      "autoPermissionAppArmor": "{{agent}} Benim yerime onayla seçeneğini sunmuyor. Bunun nedeni AppArmor’ın bu Linux sisteminde ayrıcalıksız kullanıcı ad alanlarını kısıtlaması olabilir. Başka bir izin seçip mesajınızı yeniden gönderin.",
       "autoPermissionUnavailable": "{{agent}} bu bilgisayarda veya hesapta “Benim yerime onayla” seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı göndermeyi yeniden deneyin.",
       "sendAgainToTryOnceMore": "Tekrar denemek için mesajınızı yeniden gönderin.",
       "sendToTryAgain": "Tekrar denemek için mesajınızı gönderin.",

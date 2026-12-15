@@ -163,26 +163,20 @@ function reasonParts(
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
     }
+    const details = failure.code === 'agent_session_operation_invalid' ? failure.details : undefined
+    const fact = {
+      kind: words.fact,
+      ...(words.fact === 'autoPermissionUnavailable' && details?.appArmorRestrictsUserns
+        ? { appArmorRestrictsUserns: true as const }
+        : {}),
+      ...(words.fact === 'notSignedIn' && details?.account ? { account: details.account } : {})
+    }
     if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
       const refusalContext = agentSessionRefusalAgentContext(failure, context)
-      return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
+      return [{ failure: fact, surface: 'rejection', context: refusalContext }]
     }
     return write === 'send' || write === 'composer-send'
-      ? [
-          NOT_DONE[write],
-          {
-            failure: {
-              kind: words.fact,
-              ...(words.fact === 'notSignedIn' &&
-              failure.code === 'agent_session_operation_invalid' &&
-              failure.details?.account
-                ? { account: failure.details.account }
-                : {})
-            },
-            surface: 'rejection',
-            context
-          }
-        ]
+      ? [NOT_DONE[write], { failure: fact, surface: 'rejection', context }]
       : undefined
   }
   const { cause, step } = write === 'read-history' && words.history ? words.history : words

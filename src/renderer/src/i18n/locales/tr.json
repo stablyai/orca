@@ -23123,6 +23123,7 @@
         "unconfirmed": "Gönderilip gönderilmediği doğrulanamadı. Yeniden gönderilmedi.",
         "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
         "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
+        "autoPermissionAppArmor": "{{agent}} Benim yerime onayla seçeneğini sunmuyor. Bunun nedeni AppArmor’ın bu Linux sisteminde ayrıcalıksız kullanıcı ad alanlarını kısıtlaması olabilir. Başka bir izin seçip mesajınızı yeniden gönderin.",
         "autoPermissionUnavailable": "{{agent}}, bu bilgisayarda veya hesapta Benim yerime onayla seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı yeniden deneyin.",
         "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
         "sessionBackendChanged": "Antigravity'de artık farklı bir şekilde oturum açılmış; bu nedenle bu sohbet, önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",

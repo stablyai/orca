@@ -22072,6 +22072,7 @@
         "claudeBackgroundSessionOwned": "Claude가 이미 백그라운드 세션에서 이 대화를 실행 중입니다. 여기서 계속하려면 `claude agents`로 해당 세션을 찾아 중지하세요. 중지하면 진행 중인 작업이 중단됩니다.",
         "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
         "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex의 시스템 기본 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
+        "autoPermissionAppArmor": "{{agent}}에서 ‘자동 승인’을 사용할 수 없습니다. 이 Linux 호스트에서 AppArmor가 비특권 사용자 네임스페이스를 제한하기 때문일 수 있습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionBackendChanged": "Antigravity 로그인 상태가 변경되어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",

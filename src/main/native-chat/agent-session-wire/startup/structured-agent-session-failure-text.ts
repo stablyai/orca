@@ -154,7 +154,9 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
   )
   if (typed) {
     return agentSessionFailureFact(typed, {
-      ...(cause instanceof AgentSessionAcquisitionRefusal ? { account: cause.account } : {}),
+      ...(cause instanceof AgentSessionAcquisitionRefusal
+        ? { account: cause.account, appArmorRestrictsUserns: cause.appArmorRestrictsUserns }
+        : {}),
       detail: providerDiagnosticOf(cause)
     })
   }
@@ -203,7 +205,10 @@ function refusedStartFailureFact(
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(refusal.code === 'agent_session_operation_invalid'
-        ? { account: refusal.details?.account }
+        ? {
+            account: refusal.details?.account,
+            appArmorRestrictsUserns: refusal.details?.appArmorRestrictsUserns
+          }
         : {}),
       detail: diagnostic
     })

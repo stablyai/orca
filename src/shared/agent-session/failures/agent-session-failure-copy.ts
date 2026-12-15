@@ -102,6 +102,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
   runtimeNotInstalled:
     "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+  autoPermissionAppArmor:
+    "{{agent}} doesn't offer Approve for me. AppArmor restrictions on unprivileged user namespaces on this Linux host may be the cause. Choose another permission, then retry your message.",
   autoPermissionUnavailable:
     "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
   fullAccessAsRoot:

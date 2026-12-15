@@ -4119,6 +4119,7 @@
       "runCommandAgain": "Vuelva a ejecutar /{{command}}.",
       "runCommandWhenDone": "Ejecute /{{command}} cuando termine.",
       "runtimeNotInstalled": "{{agent}} no está instalado en el equipo que ejecuta este chat. Instálelo desde el chat en una versión actual de Orca.",
+      "autoPermissionAppArmor": "{{agent}} no ofrece Aprobar por mí. Puede deberse a que AppArmor restringe los espacios de nombres de usuario sin privilegios en este equipo Linux. Elige otro permiso y vuelve a enviar tu mensaje.",
       "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
       "sendAgainToTryOnceMore": "Vuelva a enviar su mensaje para intentarlo de nuevo.",
       "sendToTryAgain": "Envíe su mensaje para volver a intentarlo.",

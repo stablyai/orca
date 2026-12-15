@@ -2,6 +2,7 @@ import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
 } from './structured-agent-session-resting-options'
+import { autoPermissionHostRestrictions } from './auto-permission-host-restrictions'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -108,6 +109,7 @@ export async function recordStructuredAgentSessionOptionIntent(
       input.value === 'auto' &&
       deps.adapter?.permissionModePickRefused?.(sessionId, 'auto') === true
     ) {
+      const restrictions = await autoPermissionHostRestrictions(record.provider)
       const agentName = tuiAgentDisplayName(record.provider) ?? record.provider
       return {
         ok: false,
@@ -115,10 +117,11 @@ export async function recordStructuredAgentSessionOptionIntent(
           'agent_session_operation_invalid',
           {
             reason: 'autoPermissionUnavailable',
+            ...restrictions,
             ...(isTuiAgent(record.provider) ? { agent: record.provider } : {})
           },
           agentSessionFailureSentence(
-            agentSessionFailureFact('autoPermissionUnavailable'),
+            agentSessionFailureFact('autoPermissionUnavailable', restrictions),
             'rejection',
             { agentName }
           )

@@ -4,6 +4,7 @@ import { findInErrorChain } from '../../../provider-process/provider-error-chain
 
 export class AgentSessionAcquisitionRefusal extends Error {
   readonly code = 'agent_session_operation_invalid'
+  readonly appArmorRestrictsUserns?: true
 
   constructor(
     message: string,

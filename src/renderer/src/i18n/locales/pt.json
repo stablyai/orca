@@ -25094,6 +25094,7 @@
         "claudeBackgroundSessionOwned": "O Claude já está executando esta conversa em uma sessão em segundo plano; para continuar aqui, encontre-a com `claude agents` e encerre-a, o que interrompe o trabalho dela.",
         "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
         "codexSystemHomeMissing": "A pasta padrão do sistema do Codex estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
+        "autoPermissionAppArmor": "{{agent}} não oferece Aprovar por mim. Isso pode ocorrer porque o AppArmor restringe os espaços de nomes de usuário sem privilégios neste computador Linux. Escolha outra permissão e envie sua mensagem novamente.",
         "autoPermissionUnavailable": "{{agent}} não oferece Aprovar por mim neste computador ou nesta conta. Escolha outra permissão e envie sua mensagem novamente.",
         "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
         "sessionBackendChanged": "O login do Antigravity mudou, então este chat continua em uma nova conversa que inclui as mensagens anteriores.",

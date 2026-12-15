@@ -176,6 +176,7 @@ export type AgentSessionProviderRetry = {
 
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind
+  appArmorRestrictsUserns?: true
   account?: AgentSessionAccountKind
   /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
   detail?: ProviderDiagnostic
@@ -237,6 +238,9 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     : undefined
   return {
     kind,
+    ...(kind === 'autoPermissionUnavailable' && extra.appArmorRestrictsUserns
+      ? { appArmorRestrictsUserns: true as const }
+      : {}),
     ...(extra.account ? { account: extra.account } : {}),
     ...(detail ? { detail } : {}),
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
@@ -311,6 +315,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
   return agentSessionFailureFact(value.kind, {
+    ...(value.appArmorRestrictsUserns === true ? { appArmorRestrictsUserns: true } : {}),
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
       : {}),

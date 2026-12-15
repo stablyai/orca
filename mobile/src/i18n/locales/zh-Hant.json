@@ -4001,6 +4001,7 @@
       "runCommandAgain": "請重新執行 /{{command}}。",
       "runCommandWhenDone": "完成後再執行 /{{command}}。",
       "runtimeNotInstalled": "執行此聊天的電腦上未安裝 {{agent}}。請在新版 Orca 中從聊天裡安裝。",
+      "autoPermissionAppArmor": "{{agent}} 未提供「替我核准」。這可能是因為執行此對話的 Linux 主機上的 AppArmor 限制了非特權使用者命名空間。請選擇其他權限，然後重新傳送訊息。",
       "autoPermissionUnavailable": "{{agent}} 在此電腦或帳戶上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
       "sendAgainToTryOnceMore": "請重新傳送你的訊息，再試一次。",
       "sendToTryAgain": "請傳送你的訊息以重試。",

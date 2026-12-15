@@ -12,6 +12,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      autoPermissionAppArmor: (values) =>
+        t(
+          'session.failure.autoPermissionAppArmor',
+          AGENT_SESSION_FAILURE_COPY.autoPermissionAppArmor,
+          values
+        ),
       antigravityAuthUnreachable: () =>
         t(
           'session.failure.antigravityAuthUnreachable',

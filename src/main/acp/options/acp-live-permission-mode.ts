@@ -5,7 +5,7 @@ import {
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   acpSharedLivePermissionModes,
-  assertAutoPermissionOffered,
+  autoPermissionRefusal,
   isAutoPermissionOmitted,
   reconcileAcpHandshakePermissionChild
 } from '../launch/acp-launch-permission-modes'
@@ -134,18 +134,18 @@ export async function applyAcpHandshakePermissionMode(input: {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
   const configId = options.permissionConfigId()
-  if (mode.checkAutoOffered && wanted === 'auto') {
-    if (
-      input.allowAutoFallback &&
-      isAutoPermissionOmitted(options.configOptions, configId, requested) &&
-      child.permissionModes?.ask !== undefined
-    ) {
+  if (
+    mode.checkAutoOffered &&
+    wanted === 'auto' &&
+    isAutoPermissionOmitted(options.configOptions, configId, requested)
+  ) {
+    if (input.allowAutoFallback && child.permissionModes?.ask !== undefined) {
       wanted = 'ask'
       requested = child.permissionModes.ask
       child.permission = 'ask'
       fellBackFromAuto = true
     } else {
-      assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+      throw await autoPermissionRefusal(child.spec.agent, agentName, requested)
     }
   }
   const current = (configOptions: typeof options.configOptions) =>
@@ -288,20 +288,19 @@ async function writeAcpSessionMode(
   if (value === undefined) {
     return
   }
-  if (mode === 'auto' && session.spec.permissionModeConfig?.checkAutoOffered) {
-    assertAutoPermissionOffered(
-      session.options.configOptions,
-      session.options.permissionConfigId(),
-      value,
-      acpAgentName(session.spec.agent)
-    )
+  const configId = session.options.permissionConfigId()
+  if (
+    mode === 'auto' &&
+    session.spec.permissionModeConfig?.checkAutoOffered &&
+    isAutoPermissionOmitted(session.options.configOptions, configId, value)
+  ) {
+    throw await autoPermissionRefusal(session.spec.agent, acpAgentName(session.spec.agent), value)
   }
   session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
-  const configId = session.options.permissionConfigId()
   // Not the shared option writer: its revision would supersede a send's model or effort write.
   const reply = await session.connection
     .setConfigOption(configId, value, undefined, undefined, timeoutMs)

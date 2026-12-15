@@ -16,6 +16,7 @@ const refusalDetails = lazyZodSchema(() =>
     ownerVerdict: text,
     rewindReason: text,
     account: text,
+    appArmorRestrictsUserns: z.literal(true).optional(),
     argumentProblem: argumentProblem.optional(),
     agent: text,
     targetAgent: text,

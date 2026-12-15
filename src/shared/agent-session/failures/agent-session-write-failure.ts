@@ -82,6 +82,7 @@ type DurableRefusalFacts = {
   agent_session_operation_invalid: {
     rewindReason?: AgentSessionRewindReason
     account?: AgentSessionAccountKind
+    appArmorRestrictsUserns?: true
     argumentProblem?: AgentSessionArgumentProblem
     agent?: TuiAgent
     targetAgent?: TuiAgent
@@ -100,6 +101,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
   agent_session_operation_invalid: [
     'rewindReason',
     'account',
+    'appArmorRestrictsUserns',
     'argumentProblem',
     'agent',
     'targetAgent',

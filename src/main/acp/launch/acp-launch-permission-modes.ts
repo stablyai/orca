@@ -10,6 +10,7 @@ import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
+import { autoPermissionHostRestrictions } from '../../native-chat/agent-session-wire/options/auto-permission-host-restrictions'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 /** True when the session's permission selector lists choices and omits the requested Auto value. */
@@ -23,19 +24,18 @@ export function isAutoPermissionOmitted(
   return choices.length > 0 && !choices.some((item) => item.value === requested)
 }
 
-/** Some accounts or org policies omit Auto from the session's permission selector. */
-export function assertAutoPermissionOffered(
-  options: readonly SessionConfigOption[],
-  configId: string,
-  requested: string,
-  agentName: string
-): void {
-  if (isAutoPermissionOmitted(options, configId, requested)) {
-    throw new AgentSessionAcquisitionRefusal(
+export async function autoPermissionRefusal(
+  agent: string,
+  agentName: string,
+  requested: string
+): Promise<AgentSessionAcquisitionRefusal> {
+  return Object.assign(
+    new AgentSessionAcquisitionRefusal(
       `${agentName} did not offer ${requested}`,
       'autoPermissionUnavailable'
-    )
-  }
+    ),
+    await autoPermissionHostRestrictions(agent)
+  )
 }
 
 /** The session modes a launch reports as Orca's: a full-access launch holds only that mode. */

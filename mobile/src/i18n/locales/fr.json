@@ -4128,6 +4128,7 @@
       "runCommandAgain": "Relancez /{{command}}.",
       "runCommandWhenDone": "Lancez /{{command}} quand il aura terminé.",
       "runtimeNotInstalled": "{{agent}} n'est pas installé sur l'ordinateur qui exécute ce chat. Installez-le depuis le chat dans une version récente d'Orca.",
+      "autoPermissionAppArmor": "{{agent}} ne propose pas « Approuver pour moi ». La restriction des espaces de noms utilisateur non privilégiés par AppArmor sur cet hôte Linux peut en être la cause. Choisissez une autre autorisation et renvoyez votre message.",
       "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
       "sendAgainToTryOnceMore": "Renvoyez votre message pour réessayer.",
       "sendToTryAgain": "Envoyez votre message pour réessayer.",
