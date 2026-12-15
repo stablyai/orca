@@ -66,6 +66,8 @@ export type WslMoveManifestExport = {
   manifest: OrcadMigrationManifest
   /** User-facing reasons for state the manifest cannot carry. Non-empty: the driver refuses. */
   blockers: string[]
+  /** Unfinished runs whose automations move once they end: the move waits on them, never parks. */
+  inFlightAutomationRunIds: string[]
   /** What the Sleep relay takes: every worktree id and `folder:<id>` key in scope (UNC form). */
   workspaceIds: string[]
   /** The same workspaces as pty session ids mint them: worktree ids and `folder:<id>` keys. */
@@ -156,7 +158,13 @@ export function exportWslMoveManifest(
     request.daemonHistoryLeaf
   )
   blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
-  for (const [kind, count] of Object.entries(inspection.blockedCounts)) {
+  const inFlight = inspection.inFlightAutomations
+  const counts = {
+    ...inspection.blockedCounts,
+    automation: inspection.blockedCounts.automation - inFlight.automations,
+    'automation-run': inspection.blockedCounts['automation-run'] - inFlight.runs
+  }
+  for (const [kind, count] of Object.entries(counts)) {
     if (count > 0 && kind !== 'workspace-session') {
       blockers.push(
         `${count} ${DORMANT_KIND_WORDS[kind] ?? kind} can't move with this project yet.`
@@ -214,6 +222,7 @@ export function exportWslMoveManifest(
   return {
     manifest,
     blockers,
+    inFlightAutomationRunIds: inFlight.runIds,
     workspaceIds: workspaceKeys,
     workspaceKeys,
     worktrees: worktreeIds.map((sourceWorktreeId) => ({

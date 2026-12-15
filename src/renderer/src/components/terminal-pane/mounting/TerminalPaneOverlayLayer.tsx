@@ -1,21 +1,24 @@
 import { memo, useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
 } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
-import { shouldMountBackgroundWorktreeTab } from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
+import {
+  shouldMountBackgroundWorktreeTab,
+  withUnadmittedMountTabIds
+} from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalOverlayAssignment = {
   unifiedTabId: string
@@ -26,6 +29,12 @@ type TerminalOverlayAssignment = {
 const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
+const EMPTY_OVERLAY = {
+  terminalTabs: EMPTY_TERMINAL_TABS,
+  unifiedTabs: EMPTY_UNIFIED_TABS,
+  groups: EMPTY_GROUPS,
+  activeGroupId: undefined
+}
 const EMPTY_ACTIVITY_PORTALS: ActivityTerminalPortalTarget[] = []
 
 const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
@@ -53,21 +62,27 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   activityTerminalPortals?: ActivityTerminalPortalTarget[]
   /** Targeted mounts connect only these terminal tabs. */
   backgroundMountTabIds?: ReadonlySet<string> | null
-  /** Cold-activation deferred tabs receive immediate parked watcher coverage. */
+  /** Activation-deferred or startup-held tabs; they have no pane, so parked watchers observe them at once. */
   activationDeferredMountTabIds?: ReadonlySet<string> | null
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
   const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
-    useShallow((state) => ({
-      terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
-      unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
-      groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
-      activeGroupId: state.activeGroupIdByWorktree[worktreeId]
-    }))
+    useShallow((state) => {
+      const terminalTabs = state.tabsByWorktree[worktreeId]
+      if (!terminalTabs?.length) {
+        return EMPTY_OVERLAY
+      }
+      return {
+        terminalTabs,
+        unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
+        groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
+        activeGroupId: state.activeGroupIdByWorktree[worktreeId]
+      }
+    })
   )
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const consumeSuppressedPtyExit = useAppStore((state) => state.consumeSuppressedPtyExit)
+  const focusGroup = appStoreActions.focusGroup
+  const consumeSuppressedPtyExit = appStoreActions.consumeSuppressedPtyExit
 
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 
@@ -76,7 +91,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     [worktreeId]
   )
 
-  const backdropActive = useWindowBackdropActive()
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]
@@ -117,6 +131,12 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     return null
   }, [activeGroupId, assignments])
 
+  const parkedEquivalentMountTabIds = useMemo(
+    () =>
+      withUnadmittedMountTabIds(activationDeferredMountTabIds, backgroundMountTabIds, terminalTabs),
+    [activationDeferredMountTabIds, backgroundMountTabIds, terminalTabs]
+  )
+
   const parkedTerminalTabIds = useTerminalTabColdParking({
     worktreeId,
     terminalTabs,
@@ -127,7 +147,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     isForceParked,
     shouldMeasureHiddenWorktree,
     activityTerminalPortals,
-    activationDeferredMountTabIds
+    parkedEquivalentMountTabIds
   })
 
   if (!worktreePath) {
@@ -144,8 +164,10 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           return isVisible ? (
             <RetainedPaneHost
               key={terminalTab.id}
+              worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
+              unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
@@ -173,8 +195,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            // Why not over a backdrop: group dimming also fades terminal and chat text.
-            dimmed={groups.length > 1 && isVisible && !isActive && !backdropActive}
+            unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

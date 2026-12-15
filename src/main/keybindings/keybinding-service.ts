@@ -21,6 +21,7 @@ import {
   omitInactiveFloatingWorkspaceOverrides
 } from '../../shared/settings/floating-workspace-cohort'
 import { resolveKeybindingOverrides } from '../../shared/keybindings/profile-defaults'
+import { maskUnavailableKeybindingOverrides } from '../../shared/keybindings/keybinding-feature-gates'
 
 export type KeybindingServiceOptions = {
   homePath: string
@@ -30,6 +31,17 @@ export type KeybindingServiceOptions = {
   legacySearchDefaults?: boolean
   /** Read on every publish; absent = the floating actions stay inert. */
   getFloatingWorkspaceShortcutsActive?: () => boolean
+  /** Gated actions ship unbound, so unbinding their overrides is enough to stop dispatch. */
+  getUnavailableActionIds?: () => readonly KeybindingActionId[]
+}
+
+const NO_UNAVAILABLE_ACTIONS: readonly KeybindingActionId[] = []
+
+function sameActionIds(
+  left: readonly KeybindingActionId[],
+  right: readonly KeybindingActionId[]
+): boolean {
+  return left.length === right.length && left.every((actionId, index) => actionId === right[index])
 }
 
 // Process-wide so a replaced service can never publish a generation a renderer already passed.
@@ -39,8 +51,14 @@ export class KeybindingService {
   private readonly configPath: string
   private readonly platform: NodeJS.Platform
   private readonly defaultOverrides: KeybindingOverrides
+  private readonly getUnavailableActionIds: KeybindingServiceOptions['getUnavailableActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
+  private dispatchView: {
+    overrides: KeybindingOverrides
+    unavailable: readonly KeybindingActionId[]
+    dispatchable: KeybindingOverrides
+  } | null = null
   private readonly getFloatingWorkspaceShortcutsActive: () => boolean
 
   constructor(options: KeybindingServiceOptions) {
@@ -48,6 +66,7 @@ export class KeybindingService {
     this.platform = options.platform ?? process.platform
     this.getFloatingWorkspaceShortcutsActive =
       options.getFloatingWorkspaceShortcutsActive ?? (() => false)
+    this.getUnavailableActionIds = options.getUnavailableActionIds
     this.defaultOverrides = {
       ...(options.legacyTabSwitchDefaults ? LEGACY_TAB_SWITCH_BINDINGS : {}),
       ...(options.legacySearchDefaults ? getLegacySearchBindings(this.platform) : {})
@@ -84,8 +103,18 @@ export class KeybindingService {
     )
   }
 
+  /** Dispatch view: unavailable actions are unbound; the snapshot keeps them for Settings. */
   getOverrides(): KeybindingOverrides {
-    return this.getSnapshot().overrides
+    const overrides = this.getSnapshot().overrides
+    const unavailable = this.getUnavailableActionIds?.() ?? NO_UNAVAILABLE_ACTIONS
+    const cached = this.dispatchView
+    // Why: this runs on every key event; reuse the masked map until the snapshot or the gates change.
+    if (cached?.overrides === overrides && sameActionIds(cached.unavailable, unavailable)) {
+      return cached.dispatchable
+    }
+    const dispatchable = maskUnavailableKeybindingOverrides(overrides, unavailable)
+    this.dispatchView = { overrides, unavailable: [...unavailable], dispatchable }
+    return dispatchable
   }
 
   ensureFile(): KeybindingFileSnapshot {

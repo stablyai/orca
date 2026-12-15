@@ -62,6 +62,10 @@ function daemonHostNodePtyDir(sources: DaemonHostSources): string {
   return join(sources.resourcesPath, 'node_modules', 'node-pty')
 }
 
+export function daemonHostRustPtyBinPath(sources: DaemonHostSources): string {
+  return join(sources.resourcesPath, 'bin', 'orca-terminal-host.exe')
+}
+
 /** Plain-path conpty.dll loading can fail past 250 characters even with Windows long paths enabled. */
 export const DAEMON_HOST_NATIVE_PATH_BUDGET = 250
 
@@ -130,7 +134,10 @@ function isRuntimeNodePtyPath(sourcePath: string): boolean {
 }
 
 /** Preserve the packaged relative layout so require() and native loaders resolve the mirror. */
-export function buildDaemonHostManifest(sources: DaemonHostSources): CopyOp[] {
+export function buildDaemonHostManifest(
+  sources: DaemonHostSources,
+  daemonChunkPaths: readonly string[] = []
+): CopyOp[] {
   const { appDir, execPath, resourcesPath, entrySourcePath, entryRelPath } = sources
   const ops: CopyOp[] = []
 
@@ -140,15 +147,15 @@ export function buildDaemonHostManifest(sources: DaemonHostSources): CopyOp[] {
     ops.push({ sourcePath: join(appDir, name), destRel: name, kind: 'file', optional: true })
   }
 
-  // Preserve sibling chunks and out/package.json for CJS/ESM resolution.
+  // Copy only daemon-entry.js and its reachable chunk closure, plus out/package.json for CJS resolution.
   ops.push({ sourcePath: entrySourcePath, destRel: entryRelPath, kind: 'file' })
-  const chunksDir = join(winPath.dirname(entrySourcePath), 'chunks')
-  ops.push({
-    sourcePath: chunksDir,
-    destRel: toPosixRelative(appDir, chunksDir),
-    kind: 'dir',
-    optional: true
-  })
+  for (const chunkPath of daemonChunkPaths) {
+    ops.push({
+      sourcePath: chunkPath,
+      destRel: toPosixRelative(appDir, chunkPath),
+      kind: 'file'
+    })
+  }
   const pkgJson = join(resourcesPath, 'app.asar.unpacked', 'out', 'package.json')
   ops.push({
     sourcePath: pkgJson,
@@ -189,6 +196,13 @@ export function buildDaemonHostManifest(sources: DaemonHostSources): CopyOp[] {
     destRel: toPosixRelative(appDir, nodePtyDir),
     kind: 'dir',
     filter: isRuntimeNodePtyPath
+  })
+  // Mirror the thin Rust PTY bridge beside the relocated daemon so it stays off the install root.
+  const rustPtyBin = daemonHostRustPtyBinPath(sources)
+  ops.push({
+    sourcePath: rustPtyBin,
+    destRel: toPosixRelative(appDir, rustPtyBin),
+    kind: 'file'
   })
 
   return ops
@@ -297,7 +311,7 @@ export async function executeManifest(
     dirs.filter((dir) => code.isCode(dir.destRel)),
     [...files, ...dirs]
   )
-  // An optional code root (chunks) that an update creates mid-copy would leave the copy without it.
+  // An optional code root (such as out/package.json) that an update creates mid-copy would leave the copy without it.
   const absentCode = ops.filter((op, index) => !exists[index] && code.isCode(op.destRel))
   if (
     (

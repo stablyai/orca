@@ -1,7 +1,7 @@
 import { open } from 'node:fs/promises'
 
 export type ArtifactFileReadResult =
-  | { status: 'ok'; content: string }
+  | { status: 'ok'; bytes: Buffer }
   | { status: 'not-file' }
   | { status: 'empty' }
   | { status: 'too-large' }
@@ -37,7 +37,7 @@ export async function readArtifactFileWithinLimit(
     if (bytesRead === 0) {
       return { status: 'empty' }
     }
-    return { status: 'ok', content: buffer.subarray(0, bytesRead).toString('utf8') }
+    return { status: 'ok', bytes: buffer.subarray(0, bytesRead) }
   } finally {
     await handle.close()
   }

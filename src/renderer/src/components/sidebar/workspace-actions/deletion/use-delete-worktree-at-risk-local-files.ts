@@ -61,6 +61,11 @@ export function useDeleteWorktreeAtRiskLocalFiles({
             state
           )
         }))
+      // The single-worktree scan cannot account for ignored files in companion repos.
+      if (target.taskFolderRoot) {
+        publish(UNSUPPORTED_STATE)
+        continue
+      }
       const gitContext = resolveDeleteTargetGitContext(target, repos)
       if (!gitContext) {
         publish(UNSUPPORTED_STATE)

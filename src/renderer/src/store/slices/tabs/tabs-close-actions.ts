@@ -1,5 +1,6 @@
 import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AppState } from '../../types'
 import {
   landsOnEmptiedWorktree,
   emptiedWorktreeLandingPatch,
@@ -21,6 +22,7 @@ import {
   shouldRetainStructuredAgentSessionLaunchTab
 } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   structuredAgentSessionFocusOwner,
@@ -29,7 +31,6 @@ import {
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { removeTabsAttention } from '../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -53,6 +54,7 @@ export function createTabsCloseActions(
         return null
       }
       const { tab, worktreeId } = found
+      clearPendingFrameDrawnFollow(worktreeId)
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
         : editorTabRetirement(set, get, state, tab)
@@ -104,11 +106,11 @@ export function createTabsCloseActions(
             target,
             worktreeId,
             sessionId: tab.entityId,
+            tabId: tab.id,
             provisional,
             layoutOwner: state,
-            // Switch point: main's frames draw this machine's chats, so main opens it again.
-            ...(ORCA_LAYOUT_OWNER_IS_MAIN &&
-            target.kind === 'local' &&
+            // Main's frames draw this machine's chats, so main opens it again.
+            ...(target.kind === 'local' &&
             tab.agentSessionAgent &&
             isTuiAgent(tab.agentSessionAgent)
               ? { reopen: reopenChatTab(worktreeId, tab.entityId, tab.agentSessionAgent) }
@@ -189,7 +191,7 @@ export function createTabsCloseActions(
               [worktreeId, nextTabs]
             ])
             if (closed?.contentType === 'agent-session') {
-              retireNativeChatTab(closed, nextUnifiedTabsByWorktree)
+              retireNativeChatTab(closed, nextUnifiedTabsByWorktree, current)
               releaseRemovedChatTabsLater([closed])
             }
             const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
@@ -227,11 +229,13 @@ export function createTabsCloseActions(
             }
           })
         )
-      // Switch point: main closes an editor, browser, chat or simulator tab first; its frame drops it.
+      // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
+          ...(isEditorTabContentType(tab.contentType)
+            ? { recordClose: opts?.recordClose ?? editorTabReopenRecord(state, tab) }
+            : {}),
           closeHere: () => {
             closeHere()
             retireEditor()
@@ -287,4 +291,14 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
           activate: false
         })
     )
+}
+
+/** As the window's own reopen list: an unedited untitled placeholder or a rendered preview is not kept. */
+function editorTabReopenRecord(
+  state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
+  tab: Pick<Tab, 'entityId'>
+): 'user' | 'cleanup' {
+  const file = state.openFiles.find((entry) => entry.id === tab.entityId)
+  const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
+  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
 }

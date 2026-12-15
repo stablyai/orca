@@ -15,7 +15,6 @@ import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-fr
 import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export type TabDrop =
   | { kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] }
@@ -33,7 +32,7 @@ type TabReorder = Extract<TabDrop, { kind: 'reorder' }>
 
 /** Reorder within one group via main when it owns layout, else locally with the web-runtime mirror; true means main took it. */
 export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): boolean {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && dropTabThroughLayoutOwner(worktreeId, reorder)) {
+  if (dropTabThroughLayoutOwner(worktreeId, reorder)) {
     return true
   }
   useAppStore.getState().reorderUnifiedTabs(reorder.groupId, reorder.tabOrder)
@@ -53,7 +52,7 @@ export function dropTabThroughLayoutOwner(
   drop: TabDrop,
   completion?: TabDropCompletion
 ): boolean {
-  const command = commandFor(worktreeId, drop)
+  const command = tabDropCommandFor(worktreeId, drop)
   if (!command) {
     return false
   }
@@ -68,9 +67,9 @@ export function dropTabThroughLayoutOwner(
     asToday: () => {
       forget()
       if (completion) {
-        completion.moveHere(() => moveAsToday(worktreeId, drop))
+        completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
       } else {
-        moveAsToday(worktreeId, drop)
+        applyTabDropAsToday(worktreeId, drop)
       }
     },
     refused: () => {
@@ -102,7 +101,7 @@ function expectSelectionAfterMove(worktreeId: string, drop: TabDrop): () => void
   return forget
 }
 
-function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
+export function tabDropCommandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
   const { tabId, groupId } = drop
   const state = useAppStore.getState()
   const groups = state.groupsByWorktree[worktreeId] ?? []
@@ -143,7 +142,7 @@ function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | nu
 }
 
 /** Apply the window-owned fallback and mirror it to the web runtime. */
-function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
+export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean {
   const state = useAppStore.getState()
   const { tabId, groupId: targetGroupId } = drop
   if (drop.kind === 'reorder') {

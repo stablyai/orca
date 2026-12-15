@@ -2,6 +2,7 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
+import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import {
   fetchRuntimeGit,
   pullRuntimeGit,
@@ -56,14 +57,22 @@ export function createGitRemotePushPull(
           void fetchRuntimeGit(context, pushTarget)
             .catch(() => undefined)
             .then(() =>
-              get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-                runtimeTarget
+              refreshUpstreamAfterRemoteMutation(get, {
+                runtimeTarget,
+                worktreeId,
+                worktreePath,
+                connectionId,
+                pushTarget
               })
             )
         }
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
       const refreshGitHubForWorktree = get().refreshGitHubForWorktree
       if (typeof refreshGitHubForWorktree === 'function') {
@@ -87,8 +96,12 @@ export function createGitRemotePushPull(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
       const refreshGitHubForWorktree = get().refreshGitHubForWorktree
       if (typeof refreshGitHubForWorktree === 'function') {
@@ -112,8 +125,12 @@ export function createGitRemotePushPull(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
       const refreshGitHubForWorktree = get().refreshGitHubForWorktree
       if (typeof refreshGitHubForWorktree === 'function') {

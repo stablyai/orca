@@ -9,6 +9,7 @@ import { readMobileRuntimeHostPlatform } from '../../transport/connection/mobile
 import { worktreeCreateCapabilityRead } from './mobile-workspace-create-operations'
 import { MOBILE_TASKS_CAPABILITY } from '../../tasks/screen-state/mobile-tasks-capability'
 import {
+  WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
 } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -49,7 +50,22 @@ export async function readNewWorktreeRuntimeCapabilities(
       const supportsIdempotency = capabilities.includes(
         MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY
       )
+      const supportsReplayOnly = capabilities.includes(
+        WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
+      )
       const advertisedIdempotency = result.worktreeCreateIdempotency
+      const idempotencyPolicy =
+        advertisedIdempotency === undefined
+          ? { dedupeTtlMs: WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS }
+          : advertisedIdempotency !== null &&
+              typeof advertisedIdempotency === 'object' &&
+              !Array.isArray(advertisedIdempotency)
+            ? resolveWorktreeCreateIdempotencySupport(
+                'dedupeTtlMs' in advertisedIdempotency
+                  ? advertisedIdempotency.dedupeTtlMs
+                  : undefined
+              )
+            : { dedupeTtlMs: 0 }
       return {
         tasksSupported: capabilities.includes(MOBILE_TASKS_CAPABILITY),
         agentLaunch: readAgentLaunchSupport(capabilities),
@@ -58,17 +74,9 @@ export async function readNewWorktreeRuntimeCapabilities(
           WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
         ),
         worktreeCreateIdempotency: supportsIdempotency
-          ? advertisedIdempotency === undefined
-            ? { dedupeTtlMs: WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS }
-            : advertisedIdempotency !== null &&
-                typeof advertisedIdempotency === 'object' &&
-                !Array.isArray(advertisedIdempotency)
-              ? resolveWorktreeCreateIdempotencySupport(
-                  'dedupeTtlMs' in advertisedIdempotency
-                    ? advertisedIdempotency.dedupeTtlMs
-                    : undefined
-                )
-              : { dedupeTtlMs: 0 }
+          ? supportsReplayOnly
+            ? { ...idempotencyPolicy, replayOnly: true }
+            : idempotencyPolicy
           : false,
         hostPlatform: readMobileRuntimeHostPlatform(result)
       }

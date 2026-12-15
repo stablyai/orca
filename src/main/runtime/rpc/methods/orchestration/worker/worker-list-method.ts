@@ -36,6 +36,7 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   name: 'orchestration.workerList',
   access: { kind: 'reads', server: 'on', targets: { run: 'run' }, collection: true },
   permission: 'workspace',
+  share: 'not-shared',
   params: WorkerListParams,
   handler: async (params, { runtime }) => {
     const page = await listLocalWorkerPage(runtime, params)
@@ -206,7 +207,8 @@ async function projectWorkerListPageWithFilteredSnapshot(
   const fleet = await projectWorkerListFleet(runtime, pageRows, {
     limit,
     completeProjection: args.completeProjection,
-    includeRemote: params.includeRemote
+    includeRemote: params.includeRemote,
+    includeModelWait: true
   })
   // Derive totals and counts from the same pinned membership; live filter scans can count rows the cursor cannot reach.
   const pinnedCount = filteredSnapshot?.dispatchIds.length

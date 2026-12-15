@@ -10,11 +10,24 @@ import {
 } from '../../../../src/shared/bots/bot-change-scope'
 
 /** Which hosts' bots the Bots section re-reads: only this host's (with their threads' facts when the
- *  change may touch chats or threads), or every host's it lists. */
-export type BotsChangeScope = 'host' | 'host-threads' | 'every-host'
+ *  change may touch chats or threads, or only whose work is whose after a worker change), or every
+ *  host's it lists. */
+export type BotsChangeScope = 'host' | 'host-threads' | 'host-own-work' | 'every-host'
 
 // The kinds of change that can move a bot's new-thread count or its threads' links.
 const THREAD_KINDS: BotChangeInterest = { kinds: ['chats', 'threads'] }
+// A worker's change can move whose work its workspace is (`bots.chats.own`), not its threads.
+const WORKER_KINDS: BotChangeInterest = { kinds: ['workers'] }
+
+/** What a host's own botsChanged makes the Bots section re-read. */
+export function botsChangeScopeOf(event: unknown): Exclude<BotsChangeScope, 'every-host'> {
+  const scope = readBotChangeScope(event)
+  return botChangeConcerns(scope, THREAD_KINDS)
+    ? 'host-threads'
+    : botChangeConcerns(scope, WORKER_KINDS)
+      ? 'host-own-work'
+      : 'host'
+}
 
 /** The poll for hosts whose change events cannot be relied on. */
 export const HOST_REFRESH_FALLBACK_MS = 3000
@@ -99,9 +112,7 @@ export function startHostWorktreeRefresh({
       sidebarFeed?.changed(event)
     } else if (event.type === 'botsChanged' && !hidden()) {
       // In the background it waits for the foreground re-read. It speaks for this host's bots only.
-      onBotsChanged?.(
-        botChangeConcerns(readBotChangeScope(event), THREAD_KINDS) ? 'host-threads' : 'host'
-      )
+      onBotsChanged?.(botsChangeScopeOf(event))
     }
   })
 

@@ -18,7 +18,7 @@ export function useMobileFileExplorerShare(
   const [sharing, setSharing] = useState<string | null>(null)
   const pending = useRef<object | null>(null)
 
-  const share = (node: TreeNode, onShown: () => void) => {
+  const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown: () => void) => {
     if (!sharer || pending.current) {
       return
     }

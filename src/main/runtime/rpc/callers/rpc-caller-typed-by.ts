@@ -3,6 +3,8 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import type { DeviceSelfRpcContext, RpcContext } from '../core'
 import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
+import type { RpcCallerScope } from './rpc-caller-scope'
+import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'
 
 /** Where a message was typed, from the transport alone; unknown callers stamp nothing. A paired
  *  device keeps the account it claims as of now (a desktop's from its own connection; a phone's from
@@ -10,6 +12,7 @@ import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
  *  here, against the host's account at send, and only when both sides have one. */
 export function typedByOf(context: {
   caller?: RpcCallerIdentity | undefined
+  callerScope?: RpcCallerScope | undefined
   clientKind?: RpcContext['clientKind']
   deviceSelf?: Pick<DeviceSelfRpcContext, 'orcaAccount'> | undefined
   runtime: Partial<Pick<OrcaRuntimeService, 'pairedDeviceAccount'>> & {
@@ -17,11 +20,12 @@ export function typedByOf(context: {
   }
 }): AgentJournalTypedBy | undefined {
   const { caller } = context
+  // The owner typing in a teammate's workspace from his own window types as himself.
+  if (caller?.kind === 'desktop' || isOwnersView(context.callerScope)) {
+    return { by: 'host' }
+  }
   if (caller?.kind === 'local-cli') {
     return { by: 'agent' }
-  }
-  if (caller?.kind === 'desktop') {
-    return { by: 'host' }
   }
   if (caller?.kind !== 'paired-device') {
     return undefined

@@ -19,7 +19,12 @@ export function LanguagePackDiscoveryHost({
   onboardingKnown: boolean
   onboardingVisible: boolean
 }): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
+  const settingsEligible = useAppStore(
+    (state) =>
+      !state.settings?.languagePackSuggestionShown &&
+      state.settings?.uiLanguage === 'system' &&
+      Boolean(state.settings.pluginSystemEnabled)
+  )
   const persistedUIReady = useAppStore((state) => state.persistedUIReady)
   const detectionStatus = useLanguageReadiness((state) => state.detection?.status)
   const [suppressedForOnboarding, setSuppressedForOnboarding] = useState(onboardingVisible)
@@ -32,9 +37,7 @@ export function LanguagePackDiscoveryHost({
     persistedUIReady &&
     !onboardingVisible &&
     !suppressedForOnboarding &&
-    !settings?.languagePackSuggestionShown &&
-    settings?.uiLanguage === 'system' &&
-    Boolean(settings.pluginSystemEnabled) &&
+    settingsEligible &&
     detectionStatus === 'unsupported'
   const shouldMount = useLatchedOpen(eligible)
 

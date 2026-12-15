@@ -18,6 +18,7 @@ export type PhoneSlackSetupStep =
   | { kind: 'checking' }
   /** Workspaces the host's other bots are in, as the desktop asks when there is more than one. */
   | { kind: 'pick'; teamIds: readonly string[] }
+  | { kind: 'prepare'; teamId: string; update: boolean }
   /** `teamId`: the workspace whose token lapsed. `unsure`: Slack refused, yet this bot's app was never
    *  made there, so no token may ever have been saved. */
   | { kind: 'token'; reconnect: boolean; error: string | null; teamId?: string; unsure?: true }
@@ -29,7 +30,8 @@ export type PhoneSlackSetupStep =
   | { kind: 'other-user'; teamId: string }
   | { kind: 'uncertain'; teamId: string }
   | { kind: 'installed'; teamId: string }
-  | { kind: 'failed'; code: string }
+  /** `detail`: Slack's own reason for a refusal. */
+  | { kind: 'failed'; code: string; detail?: string }
 
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
@@ -130,7 +132,7 @@ export function usePhoneSlackSetup(props: {
       )
       if (!result.ok) {
         if (result.error !== 'grant_expired') {
-          show({ kind: 'failed', code: result.error })
+          show({ kind: 'failed', code: result.error, detail: result.detail })
           return
         }
         // A token lapsed only where this bot's app was made with one, as its latest read says.
@@ -158,7 +160,11 @@ export function usePhoneSlackSetup(props: {
     show({ kind: 'checking' })
     const view = await slack.refresh()
     if (view.status !== 'ready') {
-      show({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
+      show({
+        kind: 'failed',
+        code: view.status === 'failed' ? view.error : '',
+        ...(view.status === 'failed' && view.detail ? { detail: view.detail } : {})
+      })
       return
     }
     // Opened from Add a connector on a bot already in Slack: another workspace.
@@ -171,32 +177,35 @@ export function usePhoneSlackSetup(props: {
       return
     }
     const state = slackTeamState(view.slack, props.teamId)
+    const chooseWorkspace = () => {
+      const known = props.teamId ? [props.teamId] : props.knownTeams
+      // More than one workspace on this host: the owner picks, never the latest by default.
+      if (known.length > 1) {
+        return show({ kind: 'pick', teamIds: known })
+      }
+      return known[0]
+        ? show({ kind: 'prepare', teamId: known[0], update: false })
+        : show({ kind: 'token', reconnect: false, error: null })
+    }
     switch (state.state) {
       case 'installed':
         return state.updateNeeded || state.updateAvailable
-          ? await setUp(state.teamId)
+          ? show({ kind: 'prepare', teamId: state.teamId, update: true })
           : show({ kind: 'installed', teamId: state.teamId })
-      // Opened on the owner's own tap, so an app made earlier goes on to a fresh install link.
       case 'created':
-        return await setUp(state.teamId)
+        return props.teamId !== undefined
+          ? show({ kind: 'prepare', teamId: state.teamId, update: false })
+          : chooseWorkspace()
       case 'uncertain':
         return show({ kind: 'uncertain', teamId: state.teamId })
       case 'grant_expired':
         return show({ kind: 'token', reconnect: true, error: null, teamId: state.teamId })
-      case 'not_created': {
-        const known = props.teamId ? [props.teamId] : props.knownTeams
-        // More than one workspace on this host: the owner picks, never the latest by default.
-        if (known.length > 1) {
-          return show({ kind: 'pick', teamIds: known })
-        }
-        return known[0]
-          ? await setUp(known[0])
-          : show({ kind: 'token', reconnect: false, error: null })
-      }
+      case 'not_created':
+        return chooseWorkspace()
     }
-  }, [slack, props.teamId, props.inSlack, props.knownTeams, setUp])
+  }, [slack, props.teamId, props.inSlack, props.knownTeams])
 
-  // Once per open: the bot's re-reads make a new `start`, and running it again would set up again.
+  // Once per open: a re-read must not reset a step the owner has reached.
   const started = useRef(false)
   useEffect(() => {
     if (!started.current) {
@@ -220,7 +229,7 @@ export function usePhoneSlackSetup(props: {
         show({
           kind: 'token',
           reconnect,
-          error: slackErrorMessage(grant.error, hostName, t),
+          error: slackErrorMessage(grant, hostName, t),
           ...(teamId ? { teamId } : {}),
           ...(unsure ? { unsure } : {})
         })
@@ -247,16 +256,20 @@ export function usePhoneSlackSetup(props: {
   useEffect(() => (watching ? followInstall(refresh) : undefined), [watching, refresh])
 
   const waited =
-    step.kind === 'ready' && step.opened && slack.view.status === 'ready'
+    (step.kind === 'prepare' || (step.kind === 'ready' && step.opened)) &&
+    slack.view.status === 'ready'
       ? slackTeamState(slack.view.slack, step.teamId)
       : null
   const shown: PhoneSlackSetupStep = (() => {
-    if (step.kind !== 'ready') {
+    if (step.kind !== 'ready' && step.kind !== 'prepare') {
       return step
     }
     // Still behind on permissions: the approval this flow waits for isn't in.
     if (waited?.state === 'installed' && !waited.updateNeeded && !waited.updateAvailable) {
       return { kind: 'installed', teamId: step.teamId }
+    }
+    if (step.kind === 'prepare') {
+      return waited?.state === 'uncertain' ? { kind: 'uncertain', teamId: step.teamId } : step
     }
     if (waited?.state === 'created' && waited.oauthFailure === 'other_user') {
       return { kind: 'other-user', teamId: step.teamId }
@@ -264,7 +277,10 @@ export function usePhoneSlackSetup(props: {
     return expired ? { kind: 'expired', teamId: step.teamId } : step
   })()
   // Installed is final: the watch stops, and a later read can't take Try it away.
-  const installedTeam = shown.kind === 'installed' && step.kind === 'ready' ? shown.teamId : null
+  const installedTeam =
+    shown.kind === 'installed' && (step.kind === 'ready' || step.kind === 'prepare')
+      ? shown.teamId
+      : null
   useEffect(() => {
     if (installedTeam) {
       setStep({ kind: 'installed', teamId: installedTeam })

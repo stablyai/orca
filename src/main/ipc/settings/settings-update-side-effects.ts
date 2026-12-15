@@ -5,6 +5,7 @@ import { setMainUiLanguage } from '../../i18n/main-i18n'
 import { rebuildAppMenu } from '../../menu/register-app-menu'
 import { rebuildSystemTrayMenu } from '../../tray/system-tray'
 import { track } from '../../telemetry/client'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import {
   SETTINGS_CHANGED_WHITELIST,
   type SettingsChangedKey
@@ -19,6 +20,7 @@ import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/wor
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
+import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -47,6 +49,7 @@ export async function applySettingsUpdateSideEffects(args: {
       enabled: result.experimentalAgentDashboardPopout === true
     })
   }
+  trackAutomaticAccountSwitchingSettingUpdate(before, result, sanitizedArgs)
   const proxySettingsChanged =
     ('httpProxyUrl' in sanitizedArgs && before.httpProxyUrl !== result.httpProxyUrl) ||
     ('httpProxyBypassRules' in sanitizedArgs &&
@@ -74,10 +77,12 @@ export async function applySettingsUpdateSideEffects(args: {
   await getClaudeAgentViewService().reconcile(result)
   const hookSettingChanged =
     ('agentStatusHooksEnabled' in sanitizedArgs &&
-      before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled) ||
+      (result.agentStatusHooksEnabled ||
+        before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
     ('disabledTuiAgents' in sanitizedArgs &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
-  if (hookSettingChanged) {
+  const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
+  if (hookSettingChanged || hermesOnly) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
         await Promise.all([
@@ -85,6 +90,7 @@ export async function applySettingsUpdateSideEffects(args: {
           import('../../agent-hooks/installation/install-telemetry')
         ])
       await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+        agents: hermesOnly ? ['hermes'] : undefined,
         userInitiated: true,
         shouldHydrateShellPath: app.isPackaged,
         onInstallError: recordManagedHookInstallFailure,

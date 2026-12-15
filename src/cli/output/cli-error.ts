@@ -12,9 +12,15 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { readableCliErrorMessage } from './cli-error-explanations'
+import {
+  resolveInvokedCliCommand,
+  withInvokedCliCommandInErrorData,
+  withInvokedCliCommandInNextStep
+} from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
+import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
+import { repoListNextStep } from '../projects/repo-list-next-step'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -68,9 +74,13 @@ export function cliErrorCode(error: unknown): string | undefined {
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {
-  const message = readableWslDistroCliRefusal(
-    error instanceof Error ? error.message : String(error)
-  )
+  const message = withInvokedCliCommandInNextStep(readableCliErrorMessage(error))
+  // The host refuses an unknown --repo with only its wire code; --json keeps the code as sent.
+  if (message === 'repo_not_found' && context.repoSelector) {
+    return formatMessageWithNextSteps(`No project matches --repo "${context.repoSelector}".`, [
+      repoListNextStep(context.remoteServer)
+    ])
+  }
   const selector = contextRecovery(error, context)
   const workspaceChoices =
     error instanceof RuntimeClientError &&
@@ -193,15 +203,11 @@ function cliErrorJsonResponse(
     const response = sidecarExit
       ? { ...error.response, error: { ...error.response.error, data: sidecarExit } }
       : withAutomationOwnerConflictRecovery(error.response)
-    return selector
-      ? {
-          ...response,
-          error: {
-            ...response.error,
-            data: mergeContextRecovery(response.error.data, selector)
-          }
-        }
-      : response
+    const message = withInvokedCliCommandInNextStep(response.error.message)
+    const data = withInvokedCliCommandInErrorData(
+      selector ? mergeContextRecovery(response.error.data, selector) : response.error.data
+    )
+    return { ...response, error: { ...response.error, message, data } }
   }
   return {
     id: 'local',
@@ -210,10 +216,10 @@ function cliErrorJsonResponse(
       code:
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
-      message: stripAutomationOwnerConflictCode(
-        error instanceof Error ? error.message : String(error)
+      message: withInvokedCliCommandInNextStep(
+        stripAutomationOwnerConflictCode(error instanceof Error ? error.message : String(error))
       ),
-      data: localCliErrorData(error, context)
+      data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },
     _meta: {
       runtimeId: null
@@ -243,7 +249,7 @@ function formatMessageWithNextSteps(message: string, nextSteps: readonly string[
   if (nextSteps.length === 0) {
     return message
   }
-  return `${message}\n${nextSteps.map((step) => `Next step: ${step}`).join('\n')}`
+  return `${message}\n${nextSteps.map((step) => `Next step: ${withInvokedCliCommandInNextStep(step)}`).join('\n')}`
 }
 
 // Preserve both mutation request IDs and selector recovery hints.
@@ -287,19 +293,6 @@ function nextStepsFromData(data: unknown): string[] {
     )
   }
   return []
-}
-
-// Older servers do not include this recovery hint in error data.
-function computerSidecarExitRecovery(error: unknown, context: CliErrorContext) {
-  if (
-    context.commandPath?.[0] !== 'computer' ||
-    cliErrorCode(error) !== 'accessibility_error' ||
-    !(error instanceof Error) ||
-    !error.message.startsWith('computer sidecar exited with code')
-  ) {
-    return undefined
-  }
-  return computerUseErrorRecoveryData('accessibility_error', error.message)
 }
 
 function localCliErrorData(error: unknown, context: CliErrorContext): unknown {

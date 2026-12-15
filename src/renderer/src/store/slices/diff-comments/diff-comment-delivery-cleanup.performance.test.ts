@@ -7,7 +7,7 @@ import {
   note,
   OWNER,
   shown
-} from './diff-comment-delivery-cleanup.test-fixture'
+} from './diff-comment-host.test-fixture'
 
 vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }

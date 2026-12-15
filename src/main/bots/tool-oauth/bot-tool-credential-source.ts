@@ -43,6 +43,8 @@ export type BotToolCredentialAnswer =
   | { kind: 'unavailable' }
   /** Its tools file names it and an entry is stored, but it doesn't open on this computer. */
   | { kind: 'unreadable' }
+  /** Its tools file names it, but nothing is stored under its id on this computer. */
+  | { kind: 'lost' }
   /** The tools file has no such credential. */
   | { kind: 'missing' }
 
@@ -98,6 +100,9 @@ export function botToolCredentialSource(
     if (!credential && toolUrl !== null && stored.unreadable(request.credentialId)) {
       // A reset keychain or a copied home folder: its row asks to sign in or enter the key again.
       return { kind: 'unreadable' }
+    }
+    if (!credential && toolUrl !== null && !stored.has(request.credentialId)) {
+      return { kind: 'lost' }
     }
     if (!credential || credential.url !== toolUrl) {
       return { kind: 'missing' }

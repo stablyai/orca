@@ -93,3 +93,14 @@ it('keeps the opened time when the host republishes a chat that has no request y
   const republished = project(summary({ model: 'opus', updatedAt: openedAt + 60_000 })).get(paneKey)
   expect(republished).toMatchObject({ model: 'opus', stateStartedAt: openedAt })
 })
+
+it('accepts an authoritative harness switch on reconnect within 30 minutes without terminal child suppression', () => {
+  project(
+    summary({ agent: 'claude', status: 'working', latestPrompt: 'hello', updatedAt: openedAt + 1 })
+  )
+  const switched = project(
+    summary({ agent: 'codex', status: 'idle', latestPrompt: 'hello', updatedAt: openedAt + 5_000 })
+  )
+  expect(switched.get(paneKey)?.agentType).toBe('codex')
+  expect(switched.projection.tabBar().tabAgentTypesByTabId[tab.id]).toBe('codex')
+})

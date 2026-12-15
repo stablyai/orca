@@ -28,7 +28,7 @@ import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
@@ -211,7 +211,7 @@ export function MobileNativeChatToolLine({
   const target = label ? label.target : resultPreview
   const filePath = label?.filePath ?? null
   const type = toolType(fontScale)
-  const iconSize = 15 * fontScale
+  const iconSize = TOOL_GLYPH_SIZE * fontScale
   // Success is the norm, so only a failing exit code is shown.
   const exitCode =
     call && Number.isSafeInteger(call.exitCode) && call.exitCode !== 0 ? call.exitCode : undefined
@@ -227,7 +227,7 @@ export function MobileNativeChatToolLine({
           accessibilityRole="button"
           accessibilityState={hasDetail ? { expanded } : undefined}
         >
-          <View style={[styles.iconSlot, { width: iconSize }]}>
+          <View style={styles.iconSlot}>
             {call ? (
               <MobileNativeChatToolGlyph
                 name={nativeChatToolIconName(call.name, call.mcpIdentity, call.input)}

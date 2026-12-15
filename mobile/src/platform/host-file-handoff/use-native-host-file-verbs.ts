@@ -1,10 +1,32 @@
-import { useNativeFileSharer } from '../file-sharing/native-file-share'
-import { useNativePdfViewer } from '../pdf-viewing/native-pdf-view'
+import type { BridgeHostFileVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { createNativeFileSharer } from '../file-sharing/native-file-share'
+import {
+  createNativeDocumentViewer,
+  createNativePdfViewer
+} from '../document-viewing/native-document-view'
+import { useNativeHostFileHandoff } from './native-host-file-handoff'
 
-/** The verbs that download a workspace file for a system viewer or sheet: PDFs to view, any file to share. */
+function createNativeHostFileVerbs(readClient: () => RpcClient | null, isFocused: () => boolean) {
+  const pdf = createNativePdfViewer(readClient, isFocused)
+  const document = createNativeDocumentViewer(readClient, isFocused)
+  const share = createNativeFileSharer(readClient, isFocused)
+  return {
+    serve: (verb: BridgeHostFileVerb, params: unknown): Promise<unknown> =>
+      verb === 'native.pdf.view'
+        ? pdf.serve(params)
+        : verb === 'native.document.view'
+          ? document.serve(params)
+          : share.serve(params),
+    dispose: () => {
+      pdf.dispose()
+      document.dispose()
+      share.dispose()
+    }
+  }
+}
+
+/** Share one host-client and focus subscription across PDF, Office document, and share handoffs. */
 export function useNativeHostFileVerbs(hostId: string, sessionId: string | null) {
-  const servePdfView = useNativePdfViewer(hostId, sessionId)
-  const serveFileShare = useNativeFileSharer(hostId, sessionId)
-  return (verb: 'native.pdf.view' | 'native.file.share', params: unknown): Promise<unknown> =>
-    verb === 'native.pdf.view' ? servePdfView(params) : serveFileShare(params)
+  return useNativeHostFileHandoff(hostId, sessionId, createNativeHostFileVerbs).serve
 }

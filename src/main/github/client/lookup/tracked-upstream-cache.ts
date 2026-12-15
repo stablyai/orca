@@ -24,7 +24,7 @@ export type TrackedUpstreamSnapshotCacheEntry = {
   /** Publication order; a superseded probe may only adopt an entry published after it started. */
   publishedSeq: number
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-  /** Raw %(upstream) refs keyed by local branch name; parsed lazily on lookup to avoid allocating thousands of objects per repo. */
+  /** `%(upstream)\0%(upstream:remotename)` keyed by local branch name; parsed lazily on lookup to avoid allocating thousands of objects per repo. */
   rawUpstreamsByBranchName?: Map<string, string>
   reviewSources?: Map<string, GitReviewBranchSource | Error>
   reviewSourceResolver?: GitReviewBranchSourceResolver
@@ -110,12 +110,16 @@ export function pruneTrackedUpstreamSnapshotCache(now: number): void {
   }
 }
 
-export function parseTrackedUpstreamBranch(upstreamRef: string): TrackedUpstreamBranch | null {
-  const parsed = splitRemoteBranchName(upstreamRef.trim())
-  if (!parsed) {
-    return null
+export function parseTrackedUpstreamBranch(
+  upstreamRef: string,
+  remoteName?: string
+): TrackedUpstreamBranch | null {
+  const trimmed = upstreamRef.trim()
+  // Custom fetch refspecs can map a remote outside refs/remotes/<remote>/; fall back to the first-slash split.
+  if (remoteName && trimmed.startsWith(`${remoteName}/`)) {
+    return { remoteName, branchName: trimmed.slice(remoteName.length + 1) }
   }
-  return parsed
+  return splitRemoteBranchName(trimmed)
 }
 
 export function shouldRetryTrackedUpstreamBranch(

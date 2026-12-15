@@ -59,6 +59,10 @@ export function resolveGoogleConnect(): Promise<GoogleConnect | null> {
   return loadingPromise
 }
 
+export function hasGoogleConnectInstalled(): boolean {
+  return installedSource !== null
+}
+
 export function googleRuntimeCapabilities(): string[] {
   return installedSource
     ? [

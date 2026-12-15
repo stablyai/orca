@@ -12,6 +12,7 @@ import {
   pickParsedAgentStatusPayload,
   type TurnEndDisposition
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/components/terminal-pane/agent-status/renderer-owned-agent-status-registry'
@@ -23,7 +24,10 @@ import {
   hostWorkingClientBoundaryByPaneKey,
   type WebSessionTabsSyncState
 } from '../state'
-import { markHostMirrorPatchFullResync } from './scoped-patch-annotation'
+import {
+  HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD,
+  markHostMirrorPatchFullResync
+} from './scoped-patch-annotation'
 import { reportVisibleTabPickToHost } from '../navigation/web-session-visible-tab-pick-report'
 import {
   createHostSessionMirrorSettle,
@@ -31,6 +35,7 @@ import {
   type HostSessionMirrorSettle
 } from '../hydration/mirror-settle'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -51,6 +56,7 @@ export function applyWebSessionTabsStorePatch(
     worktreeId: string
     seedOnly?: true
     payload: ReturnType<typeof pickParsedAgentStatusPayload> & {
+      programStatus?: ProgramStatusFacet
       stateStartedAt: number
       turnEndedAt?: number
       turnEndDisposition?: TurnEndDisposition
@@ -63,7 +69,10 @@ export function applyWebSessionTabsStorePatch(
     changedAgentPaneKeys: Set<string>
   ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> => {
     const patch = buildPatch(state, changedAgentPaneKeys)
-    markHostMirrorPatchFullResync(state, patch)
+    const authoritativeBulk =
+      hostMirrorVerdict.fullInventory?.authoritative === true &&
+      affectedWorkspaces.length >= HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD
+    markHostMirrorPatchFullResync(state, patch, { authoritativeBulk })
     mirroredAgentStatusChanged = patch !== state && Object.hasOwn(patch, 'agentStatusByPaneKey')
     if (agentStatusSnapshots) {
       const nextAgentStatuses = patch.agentStatusByPaneKey ?? state.agentStatusByPaneKey
@@ -188,6 +197,9 @@ export function applyWebSessionTabsStorePatch(
                 ...notificationStatus,
                 ...(turnCompletedAt !== undefined ? { turnCompletedAt } : {})
               }),
+              ...(notificationStatus.programStatus
+                ? { programStatus: notificationStatus.programStatus }
+                : {}),
               stateStartedAt: notificationStatus.stateStartedAt,
               ...pickHostTurnEnd(notificationStatus),
               ...(clientOwnedNotification ? { localStateStartedAt } : {})
@@ -198,7 +210,7 @@ export function applyWebSessionTabsStorePatch(
     }
     const nextTabsByWorktree = patch.unifiedTabsByWorktree ?? state.unifiedTabsByWorktree
     for (const key of new Set(affectedWorkspaces)) {
-      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key)
+      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key, state)
     }
     return patch
   }
@@ -226,4 +238,33 @@ export function applyWebSessionTabsStorePatch(
     console.warn('[web-session-tabs-sync] post-patch bookkeeping failed:', error)
   }
   return settleHostMirror
+}
+
+/** Drop committed-slept remote PTYs from mirrored live-activity state in one store write. */
+export function applySleptRemoteMirroredPtyDrops(
+  dropsByWorktree: ReadonlyMap<string, ReadonlySet<string>>
+): void {
+  if (dropsByWorktree.size === 0) {
+    return
+  }
+  useAppStore.setState((current) => {
+    const draft = recordDraft(current.ptyIdsByTabId)
+    for (const [worktreeId, slept] of dropsByWorktree) {
+      const scopedTabs = current.tabsByWorktree[worktreeId]
+      if (!scopedTabs || scopedTabs.length === 0 || slept.size === 0) {
+        continue
+      }
+      for (const tab of scopedTabs) {
+        const ptyIds = current.ptyIdsByTabId[tab.id]
+        if (ptyIds?.some((id) => slept.has(id))) {
+          draft.set(
+            tab.id,
+            ptyIds.filter((id) => !slept.has(id))
+          )
+        }
+      }
+    }
+    const next = draft.finish()
+    return next === current.ptyIdsByTabId ? current : { ptyIdsByTabId: next }
+  })
 }

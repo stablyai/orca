@@ -10,10 +10,11 @@ import {
 } from './worker-release-agent-view'
 import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
@@ -73,7 +74,7 @@ function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
         approvalId: value.approvalId,
         [decision === 'allow' ? 'allowed' : 'denied']: value.option,
         reason: value.reasonMessageId
-          ? `sent to the worker as message ${value.reasonMessageId}`
+          ? `${decision === 'allow' ? 'queued for' : 'sent to'} the worker as message ${value.reasonMessageId}`
           : decision === 'allow'
             ? 'not sent to the worker'
             : undefined
@@ -165,6 +166,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
         `invalid --terminal-state '${terminalState}', expected one of: ${WORKER_TERMINAL_LIST_STATES.join(', ')}`
       )
     }
+    const cursor = getPresentStringFlag(flags, 'cursor')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     const scope = await resolveWorkerListRunScope(flags, cwd, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
@@ -174,8 +177,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       terminalState,
       ...(flags.has('include-remote') ? { includeRemote: true } : {}),
       on: getOptionalStringFlag(flags, 'on'),
-      cursor: getOptionalStringFlag(flags, 'cursor'),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+      cursor,
+      limit
     })
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(
@@ -205,7 +208,9 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 // A turn its own background tasks hold open reads as that wait, not as work.
                 const stage = projection?.stage.backgroundWait
                   ? 'waiting-on-background-task'
-                  : (projection?.stage.activity ?? worker.dispatchStatus)
+                  : projection?.stage.modelWait
+                    ? 'stalled-on-model'
+                    : (projection?.stage.activity ?? worker.dispatchStatus)
                 const liveness = projection?.liveness.verdict
                 const attention = projection?.attention?.categories.join(',') || 'none'
                 const details = projection

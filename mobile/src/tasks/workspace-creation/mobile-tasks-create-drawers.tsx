@@ -128,7 +128,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
                 />
               ) : undefined
             }
-            navigates
+            picker
             disabled={!taskUiReady}
             onPress={() => setShowCreateTargetPicker(true)}
           />
@@ -137,7 +137,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               key="file-in"
               title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
               value={fileInSlug(selectedCreateIssuePreference)}
-              navigates
+              picker
               onPress={() => setPickingFileIn(true)}
             />
           ) : null}
@@ -211,6 +211,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
   const {
     connectLinearAccount,
     groupFieldStyles,
+    linearAccountBindingRef,
     linearApiKeyDraft,
     linearConnectError,
     linearConnectState,
@@ -225,6 +226,10 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
   const connecting = linearConnectState === 'connecting'
   const close = () => {
     if (!connecting) {
+      linearAccountBindingRef.current = null
+      setLinearApiKeyDraft('')
+      setLinearConnectState('idle')
+      setLinearConnectError('')
       setShowLinearConnect(false)
     }
   }

@@ -1,3 +1,5 @@
+import { capJournalToolOutput } from './journal-tool-output-cap'
+import { extractJournalItemOwner } from './journal-item-owner-column'
 import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { beforeJournalRequestWrite } from './journal-writer-request-events'
 import {
@@ -83,7 +85,10 @@ export function writeJournalDomainCurrentItem(
     input.previous?.item,
     input.stopSettle
   )
-  const item = body === input.item.body ? input.item : { ...input.item, body }
+  const item = capJournalToolOutput(
+    body === input.item.body ? input.item : { ...input.item, body },
+    input.previous?.item
+  )
   if (readAgentJournalItemBody(item.body) !== 'readable') {
     throw new AgentSessionJournalError(
       'journal_row_rejected',
@@ -105,12 +110,14 @@ export function writeJournalDomainCurrentItem(
       return item
     }
     const row = db
-      .prepare(`SELECT payload_json FROM journal_items
+      .prepare(`SELECT payload_json, item_owner_json FROM journal_items
         WHERE session_id=? AND epoch=? AND item_id=COALESCE(
           (SELECT item_id FROM journal_item_aliases
             WHERE session_id=? AND epoch=? AND provider_item_id=?),?)`)
       .get(...prefix, ...prefix, id, id)
-    return row ? readJournalStoredItem(db, prefix, row.payload_json) : undefined
+    return row
+      ? readJournalStoredItem(db, prefix, row.payload_json, undefined, row.item_owner_json)
+      : undefined
   })
   const next = stopNote.item
   const sequence = input.writtenSequence ?? next.sequence
@@ -122,10 +129,12 @@ export function writeJournalDomainCurrentItem(
         WHERE session_id=? AND epoch=? AND item_id=?`)
           .get(...prefix, next.itemId)
       : undefined
-  const payload = JSON.stringify(item)
-  const columns = journalDomainItemColumns(item, payload, next)
+  const extractedItem = extractJournalItemOwner(item)
+  const extractedNext = next === item ? extractedItem : extractJournalItemOwner(next)
+  const payload = JSON.stringify(extractedItem.item)
+  const columns = journalDomainItemColumns(extractedItem.item, payload, extractedNext.item)
   const { metadata } = columns
-  const row = journalStoredItemRow(db, prefix, item, payload, columns.values)
+  const row = journalStoredItemRow(db, prefix, extractedItem.item, payload, columns.values)
   writeJournalDomainItemRow(db, prefix, next.itemId, [
     ['ordinal', ordinal],
     ['revision', next.revision],
@@ -144,7 +153,8 @@ export function writeJournalDomainCurrentItem(
     ['placement_json', journalDomainItemPlacement(next)],
     ...JOURNAL_DOMAIN_ITEM_COLUMNS.map((column, index) => [column, row.values[index]] as const),
     // A rewrite of a row whose output is already saved keeps its blob.
-    ...(row.keep ? [] : [['output_blob', row.blob] as const])
+    ...(row.keep ? [] : [['output_blob', row.blob] as const]),
+    ['item_owner_json', extractedItem.ownerJson]
   ])
   writeJournalDomainItemNames(
     db,

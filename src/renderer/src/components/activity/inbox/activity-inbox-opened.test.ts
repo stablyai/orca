@@ -15,6 +15,7 @@ function agent(source: AgentPaneThread): ActivityInboxEntry {
     at: 1,
     thread: source,
     ask: true,
+    read: !source.unread,
     bot: null
   }
 }

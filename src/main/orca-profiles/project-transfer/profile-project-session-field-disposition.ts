@@ -201,6 +201,11 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
     onTransfer: 'copiedByOwnerKey',
     onWorkspaceRemoval: 'bespoke'
   },
+  tabListChangedAtByWorktree: {
+    onRepoRemoval: 'prunedByOwnerKey',
+    onTransfer: 'copiedByOwnerKey',
+    onWorkspaceRemoval: 'ownerKey'
+  },
   defaultTerminalTabsAppliedByWorktreeId: {
     onRepoRemoval: 'prunedByOwnerKey',
     onTransfer: 'copiedByOwnerKey',

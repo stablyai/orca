@@ -15,7 +15,7 @@ export function isProtectedCopyPath(path: string): boolean {
   while (candidate) {
     if (
       PROTECTED_COPY_KEYS.has(candidate) ||
-      PROTECTED_COPY_KEYS.has(candidate.replace(PLURAL_SUFFIX_RE, ''))
+      (candidate.includes('_') && PROTECTED_COPY_KEYS.has(candidate.replace(PLURAL_SUFFIX_RE, '')))
     ) {
       return true
     }

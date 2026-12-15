@@ -1,4 +1,9 @@
+import { basename, dirname, join } from 'node:path'
 import { Worker, type WorkerOptions } from 'node:worker_threads'
+import {
+  isBunCompiledExecutable,
+  isBunVirtualPath
+} from '../../shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
 
@@ -66,7 +71,14 @@ export function spawnWorkerThread(
   } catch {
     // Diagnostics never fail a spawn.
   }
-  const worker = new Worker(filename, {
+  const resolvedFilename =
+    !options.eval &&
+    typeof filename === 'string' &&
+    !isBunVirtualPath(filename) &&
+    isBunCompiledExecutable()
+      ? join(dirname(process.execPath), basename(filename))
+      : filename
+  const worker = new Worker(resolvedFilename, {
     ...options,
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,

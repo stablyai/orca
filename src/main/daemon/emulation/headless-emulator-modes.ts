@@ -2,18 +2,67 @@ import type { Terminal } from '@xterm/headless'
 import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
-type TerminalWithKittyKeyboard = Terminal & {
-  // Kitty flags are absent from public IModes; read the service updated by CSI u.
-  _core?: { coreService?: { kittyKeyboard?: { flags?: number } } }
+type BufferCellLike = {
+  getChars(): string
+  getWidth(): number
+  isAttributeDefault(): boolean | number
+  isProtected?(): number | boolean
+}
+
+type BufferLineLike = {
+  length: number
+  getCell(x: number, cell?: BufferCellLike): BufferCellLike | undefined
+}
+
+type SuspendGuardBuffer = {
+  lines?: { length: number; get(index: number): BufferLineLike | undefined }
+  savedCurAttrData?: { isProtected?(): number | boolean }
+}
+
+type TerminalCoreForModes = {
+  writeSync?: unknown
+  coreService?: { kittyKeyboard?: { flags?: number } }
+  buffers?: { normal?: SuspendGuardBuffer; alt?: SuspendGuardBuffer }
+  _inputHandler?: {
+    _parser?: { currentState?: number }
+    _curAttrData?: {
+      isProtected?(): number | boolean
+      extended?: { urlId?: number; _urlId?: number }
+    }
+    _stringDecoder?: { _interim?: number }
+    _utf8Decoder?: { interim?: Uint8Array }
+  }
+}
+
+function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads vendored @xterm/headless private _core fields guarded by runtime checks.
+  return (terminal as Terminal & { _core?: TerminalCoreForModes })._core
 }
 
 export function readKittyKeyboardFlags(terminal: Terminal): number {
-  const flags = (terminal as TerminalWithKittyKeyboard)._core?.coreService?.kittyKeyboard?.flags
+  const flags = asModeCore(terminal)?.coreService?.kittyKeyboard?.flags
   return typeof flags === 'number' ? flags : 0
 }
 
 // xterm lacks XTMODKEYS state; retain explicit zero after disarm to correct clients that missed it.
 const modifyOtherKeysByTerminal = new WeakMap<Terminal, { level: number; armed: boolean }>()
+const protectedContentByTerminal = new WeakMap<Terminal, boolean>()
+
+export function readModifyOtherKeysState(
+  terminal: Terminal
+): { level: number; armed: boolean } | undefined {
+  return modifyOtherKeysByTerminal.get(terminal)
+}
+
+export function restoreModifyOtherKeysState(terminal: Terminal, level: number): void {
+  const existing = modifyOtherKeysByTerminal.get(terminal)
+  if (existing) {
+    existing.level = level
+    existing.armed = true
+  } else {
+    modifyOtherKeysByTerminal.set(terminal, { level, armed: true })
+  }
+}
 
 export function trackModifyOtherKeys(terminal: Terminal): void {
   const state = { level: 0, armed: false }
@@ -31,6 +80,123 @@ export function trackModifyOtherKeys(terminal: Terminal): void {
     state.level = 0
     return false
   })
+}
+
+/** Track DECSCA (`CSI Pn " q`) in O(1) so panes with protected cells defer suspension. */
+export function trackProtectedContent(terminal: Terminal): void {
+  protectedContentByTerminal.set(terminal, false)
+  terminal.parser.registerCsiHandler({ intermediates: '"', final: 'q' }, (params) => {
+    if (params[0] === 1) {
+      protectedContentByTerminal.set(terminal, true)
+    }
+    return false
+  })
+  terminal.parser.registerEscHandler({ final: 'c' }, () => {
+    protectedContentByTerminal.set(terminal, false)
+    return false
+  })
+}
+
+function bufferHasClippedColumns(
+  buf: SuspendGuardBuffer | undefined,
+  cols: number,
+  scratchCell: BufferCellLike
+): boolean {
+  const lines = buf?.lines
+  if (!lines) {
+    return false
+  }
+  // Scan all lines (including scrollback) so non-reflowing Windows buffers keep clipped columns intact.
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines.get(i)
+    if (!line || line.length <= cols) {
+      continue
+    }
+    for (let x = cols; x < line.length; x += 1) {
+      const cell = line.getCell(x, scratchCell)
+      if (cell && (cell.getChars() !== '' || cell.getWidth() === 0 || !cell.isAttributeDefault())) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function bufferHasProtectedCells(
+  buf: SuspendGuardBuffer | undefined,
+  scratchCell: BufferCellLike
+): boolean {
+  const lines = buf?.lines
+  if (!lines) {
+    return false
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines.get(i)
+    if (!line) {
+      continue
+    }
+    for (let x = 0; x < line.length; x += 1) {
+      const cell = line.getCell(x, scratchCell)
+      if (cell?.isProtected?.()) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function canSuspendHeadlessTerminal(
+  terminal: Terminal,
+  disposed: boolean,
+  pendingAsyncWrites: number
+): boolean {
+  const core = asModeCore(terminal)
+  if (
+    disposed ||
+    pendingAsyncWrites !== 0 ||
+    terminal.modes.synchronizedOutputMode ||
+    typeof core?.writeSync !== 'function'
+  ) {
+    return false
+  }
+  // Defer while the VT parser is mid-escape (CSI/C1/OSC/DCS) or holding a split UTF-16/UTF-8 sequence.
+  const inputHandler = core._inputHandler
+  const parserState = inputHandler?._parser?.currentState
+  if (typeof parserState === 'number' && parserState !== 0) {
+    return false
+  }
+  if (
+    (typeof inputHandler?._stringDecoder?._interim === 'number' &&
+      inputHandler._stringDecoder._interim !== 0) ||
+    Boolean(inputHandler?._utf8Decoder?.interim?.[0])
+  ) {
+    return false
+  }
+  if (
+    inputHandler?._curAttrData?.isProtected?.() ||
+    core.buffers?.normal?.savedCurAttrData?.isProtected?.() ||
+    core.buffers?.alt?.savedCurAttrData?.isProtected?.() ||
+    Boolean(
+      inputHandler?._curAttrData?.extended?.urlId || inputHandler?._curAttrData?.extended?._urlId
+    )
+  ) {
+    return false
+  }
+  // Allocate a fresh private CellData via the public API; internal buf.getNullCell() returns a shared singleton.
+  const scratchCell: BufferCellLike = terminal.buffer.active.getNullCell()
+  if (protectedContentByTerminal.get(terminal) === true) {
+    if (
+      bufferHasProtectedCells(core.buffers?.alt, scratchCell) ||
+      bufferHasProtectedCells(core.buffers?.normal, scratchCell)
+    ) {
+      return false
+    }
+    protectedContentByTerminal.set(terminal, false)
+  }
+  return (
+    !bufferHasClippedColumns(core.buffers?.alt, terminal.cols, scratchCell) &&
+    !bufferHasClippedColumns(core.buffers?.normal, terminal.cols, scratchCell)
+  )
 }
 
 export function readTerminalModes(terminal: Terminal): TerminalModes {

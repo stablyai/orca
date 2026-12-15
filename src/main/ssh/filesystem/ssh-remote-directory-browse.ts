@@ -90,7 +90,6 @@ function browseWithWindowsPowerShell(
   if (/^[\\/]+$/.test(dirPath.trim())) {
     const script = [
       "$ErrorActionPreference = 'Stop'",
-      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
       "Write-Output '/'",
       "Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name -match '^[A-Za-z]$' } | Sort-Object Name | ForEach-Object { Write-Output (($_.Name.ToUpperInvariant() + ':\\') + '/') }"
     ].join('; ')
@@ -99,8 +98,6 @@ function browseWithWindowsPowerShell(
 
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    // Pin redirected UTF-8; PowerShell 5.1 defaults to OEM encoding.
-    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     `$dir = ${powerShellPathExpression(dirPath)}`,
     'Set-Location -LiteralPath $dir',
     '$resolved = (Get-Location).ProviderPath',

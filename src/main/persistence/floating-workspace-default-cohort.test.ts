@@ -143,15 +143,23 @@ describe('floating workspace default cohort', () => {
         searchKeybindingSeed: settings.searchKeybindingSeed,
         nonMacSearchKeybindingSeed: settings.nonMacSearchKeybindingSeed,
         experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle,
+        experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2,
+        worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings,
         experimentalAppRail: settings.experimentalAppRail,
+        experimentalActivityCenter: settings.experimentalActivityCenter,
+        showMobileButton: settings.showMobileButton,
         worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
         worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
+        worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen,
+        worktreeCardsMinimalDisplayIntroSeen: ui.worktreeCardsMinimalDisplayIntroSeen,
         nativeChatMarkNewMessages: settings.nativeChatMarkNewMessages,
         nativeChatResumeWorkOnRestart: settings.nativeChatResumeWorkOnRestart,
         floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
         floatingTerminalEnabled: settings.floatingTerminalEnabled,
         claudeCodeThemeSync: settings.claudeCodeThemeSync,
-        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer
+        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer,
+        deleteOrcaChatsWithWorkspace: settings.deleteOrcaChatsWithWorkspace,
+        deleteAgentTranscriptsWithWorkspace: settings.deleteAgentTranscriptsWithWorkspace
       }
     }
 
@@ -162,18 +170,31 @@ describe('floating workspace default cohort', () => {
       searchKeybindingSeed: 'done',
       nonMacSearchKeybindingSeed: 'done',
       experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: true,
+      worktreeCardStyleInSettings: false,
       experimentalAppRail: true,
+      experimentalActivityCenter: true,
+      showMobileButton: false,
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
+      worktreeCardsV2IntroNoticeSeen: true,
+      worktreeCardsMinimalDisplayIntroSeen: false,
       nativeChatMarkNewMessages: false,
       nativeChatResumeWorkOnRestart: false,
       floatingWorkspaceInSettings: false,
       floatingTerminalEnabled: false,
       claudeCodeThemeSync: false,
-      claudeCodeThemeSyncOffer: 'pending'
+      claudeCodeThemeSyncOffer: 'pending',
+      deleteOrcaChatsWithWorkspace: true,
+      deleteAgentTranscriptsWithWorkspace: false
     })
     rmSync(testState.dir, { recursive: true, force: true })
     writeDataFile(TELEMETRY_ONLY)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(await readCohorts()).toEqual(untouched)
+    rmSync(testState.dir, { recursive: true, force: true })
+    // An already imported telemetry-only SQLite profile must get the same first-load cohorts.
+    writePersistedStateJson(dataFile(), JSON.stringify(TELEMETRY_ONLY))
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(await readCohorts()).toEqual(untouched)
   })
@@ -190,29 +211,81 @@ describe('floating workspace default cohort', () => {
     expect(await loadedCohort()).toEqual([true, true])
   })
 
-  it('seeds a provably empty SQLite authority', async () => {
+  it('seeds a provably empty SQLite authority', () => {
     // A fresh startup leaves an empty revision-zero database before its first write.
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    const store = createStore()
+    expect(store.getSettings().floatingWorkspaceInSettings).toBe(false)
+    expect(store.getSettings().floatingTerminalEnabled).toBe(false)
+    expect(store.getSettings().experimentalNewWorktreeCardStyle).toBe(true)
+    expect(store.getUI().worktreeCardsIntroNoticeSeen).toBe(true)
+    expect(store.getUI().worktreeCardsUpdateNoticeSeen).toBe(true)
+    expect(store.getUI().statusBarCompactChangeNoticeDismissed).toBe(true)
+    expect(store.getUI().usagePercentageDisplayChangeNoticeDismissed).toBe(true)
+    expect(store.getUI().projectOrderManualDefaultNoticeDismissed).toBe(true)
+  })
+
+  it('seeds new worktree cards and suppresses card notices when creating a new profile', () => {
+    initializeNewOrcaProfileState('created', undefined, testState.dir)
+    const created = readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created')
+    expect(created.settings.experimentalNewWorktreeCardStyle).toBe(true)
+    expect(created.ui.worktreeCardsIntroNoticeSeen).toBe(true)
+    expect(created.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
+
+    initializeNewOrcaProfileState(
+      'created-with-telemetry',
+      TELEMETRY_ONLY.settings.telemetry,
+      testState.dir
+    )
+    const withTelemetry = readPersistedState(
+      getOrcaProfileDataFile('created-with-telemetry', testState.dir),
+      'created-with-telemetry'
+    )
+    expect(withTelemetry.settings.experimentalNewWorktreeCardStyle).toBe(true)
+    expect(withTelemetry.ui.worktreeCardsIntroNoticeSeen).toBe(true)
+    expect(withTelemetry.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
+  })
+
+  it('preserves existing ui state when updating agent hooks on a non-empty SQLite authority', () => {
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify(
+        legacyProfile(
+          { theme: 'dark', experimentalNewWorktreeCardStyle: false },
+          { ui: { sidebarWidth: 320, worktreeCardsIntroNoticeSeen: false } }
+        )
+      )
+    )
     updateAgentHookSettingsInProfileState(offlineLocation(), true)
-    expect(await loadedCohort()).toEqual([false, false])
+    const store = createStore()
+    expect(store.getSettings().experimentalNewWorktreeCardStyle).toBe(false)
+    expect(store.getUI().sidebarWidth).toBe(320)
+    expect(store.getUI().worktreeCardsIntroNoticeSeen).toBe(false)
   })
 
   it('rejects an offline write that raced the first save, and its retry keeps the new cohort', async () => {
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
+    const winningAudience = { version: 1, membership: 'eligible', basis: 'chat-ui-on' }
     // The startup's first save commits through its own connection after the writer saw revision 0.
     race.afterOfflineRead = () =>
       writePersistedStateJson(
         dataFile(),
         JSON.stringify({
           ...newProfileSeededState(),
+          chatUiLaunchTipAudience: winningAudience,
           settings: { ...newProfileSeededState().settings, theme: 'light' }
         })
       )
-    expect(() => updateAgentHookSettingsInProfileState(offlineLocation(), true)).toThrow(
+    expect(() => updateAgentHookSettingsFromProfileState(offlineLocation(), true)).toThrow(
       ProfileStateRevisionConflictError
     )
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
-    const settings = createStore().getSettings()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    const settings = store.getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)
     expect(settings.theme).toBe('light')
@@ -241,8 +314,55 @@ describe('floating workspace default cohort', () => {
       sanitizeRendererSettingsUpdate({
         floatingWorkspaceInSettings: true,
         floatingTerminalDefaultedForAllUsers: false,
+        worktreeCardStyleInSettings: true,
         floatingTerminalEnabled: true
       })
     ).toEqual({ floatingTerminalEnabled: true })
+  })
+
+  it('keeps existing v1/classic profiles on their card style with switcher, while new profiles get v2 without switcher', async () => {
+    // Existing v1 profile: stays on v1, keeps switcher, v2 intro notice remains unseen.
+    writeDataFile({
+      repos: [makeRepo()],
+      settings: { experimentalNewWorktreeCardStyle: true },
+      ui: { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
+    })
+    const existingV1 = createStore()
+    expect(existingV1.getSettings()).toMatchObject({
+      experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: false,
+      worktreeCardStyleInSettings: true
+    })
+    expect(existingV1.getUI().worktreeCardsV2IntroNoticeSeen).not.toBe(true)
+    await closeTestStores()
+
+    // Existing Classic profile: stays on classic, keeps switcher.
+    rmSync(testState.dir, { recursive: true, force: true })
+    writeDataFile({
+      repos: [makeRepo()],
+      settings: { experimentalNewWorktreeCardStyle: false }
+    })
+    const existingClassic = createStore()
+    expect(existingClassic.getSettings()).toMatchObject({
+      experimentalNewWorktreeCardStyle: false,
+      experimentalWorktreeCardV2: false,
+      worktreeCardStyleInSettings: true
+    })
+    await closeTestStores()
+
+    // Fresh profile: starts on v2 with no switcher and all notices marked seen.
+    rmSync(testState.dir, { recursive: true, force: true })
+    const fresh = createStore()
+    expect(fresh.getSettings()).toMatchObject({
+      experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: true,
+      worktreeCardStyleInSettings: false
+    })
+    expect(fresh.getUI()).toMatchObject({
+      worktreeCardsIntroNoticeSeen: true,
+      worktreeCardsUpdateNoticeSeen: true,
+      worktreeCardsV2IntroNoticeSeen: true,
+      worktreeCardsMinimalDisplayIntroSeen: false
+    })
   })
 })

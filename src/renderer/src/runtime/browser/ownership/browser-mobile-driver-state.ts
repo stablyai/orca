@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -13,6 +13,12 @@ import {
 function getServerSnapshot(): number {
   return 0
 }
+
+function getBooleanServerSnapshot(): boolean {
+  return false
+}
+
+const noopSubscribe = (): (() => void) => () => {}
 
 export function useBrowserDriverForPage(
   browserPageId: string | null | undefined
@@ -30,12 +36,28 @@ export function useBrowserDriverForPage(
 export function useBrowserMobileDriverForAny(
   browserPageIds: readonly (string | null | undefined)[]
 ): boolean {
-  const storeVersion = useSyncExternalStore(
-    subscribeBrowserDriverSnapshot,
-    getBrowserDriverSnapshot,
-    getServerSnapshot
+  const cacheRef = useRef<{
+    version: number
+    ids: readonly (string | null | undefined)[]
+    value: boolean
+  } | null>(null)
+  return useSyncExternalStore(
+    browserPageIds.length > 0 ? subscribeBrowserDriverSnapshot : noopSubscribe,
+    () => {
+      if (browserPageIds.length === 0) {
+        return false
+      }
+      const version = getBrowserDriverSnapshot()
+      const cached = cacheRef.current
+      if (cached && cached.version === version && cached.ids === browserPageIds) {
+        return cached.value
+      }
+      const value = hasMobileDriverForAnyBrowserPage(browserPageIds)
+      cacheRef.current = { version, ids: browserPageIds, value }
+      return value
+    },
+    getBooleanServerSnapshot
   )
-  return recomputeOn([storeVersion], () => hasMobileDriverForAnyBrowserPage(browserPageIds))
 }
 
 export function useBrowserMobileDrivenPageIds(

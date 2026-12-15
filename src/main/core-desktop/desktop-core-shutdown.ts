@@ -1,3 +1,4 @@
+import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
@@ -57,6 +58,7 @@ function stopPluginsAndSessions(
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = null
   if (core.runtime) {
+    disposeAgentCliAutoUpdate(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
@@ -70,6 +72,12 @@ function stopPluginsAndSessions(
   core.pluginUpdateReviewNotices = null
   const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
   const codexBackfillRecoveryShutdown = Promise.all([
+    import('../codex/history/rollouts/codex-session-ledger-cache').then(
+      ({ auditCoverageCache, healCache }) => {
+        auditCoverageCache.reset()
+        healCache.reset()
+      }
+    ),
     import('../codex/history/index/codex-state-db-backfill-recovery').then(
       ({ stopCodexStateDbBackfillRecoveries }) => stopCodexStateDbBackfillRecoveries()
     ),
@@ -129,6 +137,7 @@ export function beginDesktopCoreShutdown(
   const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
+  runtime?.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -139,6 +148,7 @@ export function beginDesktopCoreShutdown(
     }
   )
   core.desktopPushService?.stop()
+  core.rateLimits?.stop()
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
     stopPluginsAndSessions(core, trigger)
@@ -164,7 +174,7 @@ export function beginDesktopCoreShutdown(
         )
       : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
-  // The connector was fenced at before-quit; its last turn ends and memory history rows land now.
+  // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
   const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
@@ -206,7 +216,10 @@ export function beginDesktopCoreShutdown(
   const watcherShutdown = finalSaves.then((saves) => saves.watcherShutdown)
   const usageCacheFlush = Promise.all([
     native.stopUsageBackend(),
-    core.usageWorktreeHistory?.flush()
+    (() => {
+      core.usageWorktreeHistory?.dispose()
+      return core.usageWorktreeHistory?.flush()
+    })()
   ]).then(() => {})
   const browserClientHostJoins = native.retireBrowserClientHosts()
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()

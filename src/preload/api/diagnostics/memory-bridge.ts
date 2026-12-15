@@ -6,9 +6,8 @@ import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 
 export const memoryApi = {
-  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot> =>
+  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot | null> =>
     ipcRenderer.invoke('memory:getSnapshot', admission),
-  getAppMemoryTotal: (): Promise<number> => ipcRenderer.invoke('memory:getAppMemoryTotal'),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),
   countHiddenBrowserPages: (hiddenForMs: number): Promise<number> =>

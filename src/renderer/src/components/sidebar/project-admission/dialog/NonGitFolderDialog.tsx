@@ -24,6 +24,7 @@ import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 // Only the paired server can add folder projects on its own SSH host.
 async function addSshFolderProject(args: {
@@ -63,8 +64,8 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
+  const closeModal = appStoreActions.closeModal
+  const addNonGitFolder = appStoreActions.addNonGitFolder
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
 
   const isOpen = activeModal === 'confirm-non-git-folder'

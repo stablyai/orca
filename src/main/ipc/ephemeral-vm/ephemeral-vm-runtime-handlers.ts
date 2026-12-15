@@ -188,7 +188,7 @@ export function registerEphemeralVmRuntimeHandlers(
     'ephemeralVm:getCleanupCommand',
     async (_event, args: { runtimeId: string }): Promise<EphemeralVmCleanupCommandResult> => {
       const userDataPath = app.getPath('userData')
-      const resolved = getRuntimeRecipeContext(store, userDataPath, args.runtimeId)
+      const resolved = await getRuntimeRecipeContext(store, userDataPath, args.runtimeId)
       const payload = buildEphemeralVmRecipeCleanupPayload({
         recipe: resolved.recipe,
         context: {

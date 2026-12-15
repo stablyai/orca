@@ -41,7 +41,7 @@ export function NativeChatRailMessagePanel({
 }: {
   panelRef: React.RefObject<HTMLDivElement | null>
   panelId: string
-  /** Loaded prompts, oldest first. */
+  /** Every prompt, loaded or outline-only, oldest first. */
   items: readonly NativeChatRailItem[]
   /** Each message's place in the whole conversation, as its tick numbers it. */
   positions: ReadonlyMap<string, number>

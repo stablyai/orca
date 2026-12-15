@@ -14,6 +14,7 @@ import {
 import { usableAgentChildLabel } from '../agent-child-row-name'
 import { agentChildRunStateFor } from '../../child-work/agent-status-child-work-display'
 import type { AgentChildWorkView } from '../../child-work/agent-status-child-work-view'
+import { formatContextTokenCount } from '../../../native-chat/native-chat-context-usage-summary'
 import { formatNativeChatDuration } from '../../../native-chat/transcript/turns/native-chat-turn-status'
 
 type TaskKind = AgentSessionBackgroundTask['kind']
@@ -183,22 +184,6 @@ export function backgroundTaskGroupLabel(kind: TaskKind, say: BackgroundTaskSay)
   }
 }
 
-function tokenScaleText(value: number): string {
-  return Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)
-}
-
-/** Locale-neutral compact token literals (18.2k) match the technical mono metadata slot. */
-export function formatBackgroundTaskTokens(totalTokens: number): string {
-  if (totalTokens < 1_000) {
-    return String(totalTokens)
-  }
-  // Round before picking the unit, or 999_950 renders as "1000k" instead of "1m".
-  const thousands = Math.round(totalTokens / 100) / 10
-  return thousands < 1_000
-    ? `${tokenScaleText(thousands)}k`
-    : `${tokenScaleText(Math.round(totalTokens / 100_000) / 10)}m`
-}
-
 export function backgroundTaskElapsedLabel(startedAt: number, now: number): string | null {
   if (startedAt <= 0) {
     return null
@@ -239,7 +224,7 @@ export function backgroundTaskRowElapsedLabel(row: AgentChildRowModel, now: numb
 /** The row's meta slot: tokens, then elapsed. '' when it has neither. */
 export function backgroundTaskRowMeta(row: AgentChildRowModel, now: number): string {
   return [
-    row.totalTokens !== undefined ? formatBackgroundTaskTokens(row.totalTokens) : null,
+    row.totalTokens !== undefined ? formatContextTokenCount(row.totalTokens) : null,
     backgroundTaskRowElapsedLabel(row, now)
   ]
     .filter((part): part is string => part !== null)

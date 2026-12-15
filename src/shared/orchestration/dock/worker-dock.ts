@@ -52,6 +52,8 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     startedAt: z.number().nullable(),
     reason: z.string().nullable(),
     progressNote: z.string().optional(),
+    /** Epoch ms the note was written; absent from older hosts. */
+    progressUpdatedAt: z.number().optional(),
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
@@ -69,7 +71,8 @@ export const WorkerDockIdentity = lazyZodSchema(() =>
     settlement: true
   }).extend({ kind: WorkerDockEntry.shape.kind.optional(), hasModel: z.boolean().default(false) })
 )
-/** Work running in a chat this chat handed work to by mail: a read-only count per owning chat. */
+/** Work running in a chat this chat handed work to by mail, or started by another chat on a Run this
+ *  chat coordinates: a read-only count per owning chat. */
 export const WorkerDockElsewhereEntry = lazyZodSchema(() =>
   z.object({
     /** The owning chat's dock source (its /clear root). */

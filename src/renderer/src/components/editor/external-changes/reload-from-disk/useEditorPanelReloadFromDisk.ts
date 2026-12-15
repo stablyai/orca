@@ -14,6 +14,10 @@ import { runEditorReloadFromDisk, type EditorReloadUi } from './editor-reload-fr
 import { isEditorReloadInFlight, watchExplicitReloads } from './editor-reload-in-flight'
 import { isLocalFileWatchPaused, useLocalFileWatchPaused } from './editor-watch-pause-store'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isUnwatchedWslHostDrivePath,
+  isWslHostDistroDown
+} from '@/lib/workspace/wsl-host-windows-drive-watch'
 
 export const ORCA_EDITOR_REQUEST_RELOAD_FROM_DISK_EVENT = 'orca:editor-request-reload-from-disk'
 
@@ -33,9 +37,23 @@ function localWatchedFilePath(state: AppState, file: OpenFile | null | undefined
     : null
 }
 
+/** A WSL host's Windows-drive file: that host never watches it, so auto-reload is off by design. */
+function isUnwatchedHostFile(state: AppState, file: OpenFile | null | undefined): boolean {
+  return !!file && isUnwatchedWslHostDrivePath(state, file.runtimeEnvironmentId, file.filePath)
+}
+
 export function useEditorFileWatchPaused(file: OpenFile | null): boolean {
   const filePath = useAppStore((state) => localWatchedFilePath(state, file))
-  return useLocalFileWatchPaused(filePath)
+  const unwatched = useAppStore((state) => isUnwatchedHostFile(state, file))
+  return useLocalFileWatchPaused(filePath) || unwatched
+}
+
+/** Whether a reveal or focus should read the file now; a stopped distro waits (E9). */
+function shouldCheckOnReveal(state: AppState, file: OpenFile | undefined): boolean {
+  if (isUnwatchedHostFile(state, file)) {
+    return !isWslHostDistroDown(state, file?.runtimeEnvironmentId)
+  }
+  return isLocalFileWatchPaused(localWatchedFilePath(state, file))
 }
 
 function isReloadRequestDetail(value: unknown): value is EditorRequestReloadFromDiskDetail {
@@ -123,7 +141,7 @@ export function useEditorPanelReloadFromDisk({
 
   const paused = useEditorFileWatchPaused(eligible ? activeFile : null)
   // Why paused-only: a healthy watcher already reloads; this covers a revealed tab or a refocused
-  // window while auto-reload is paused, at zero cost otherwise. Silent by design.
+  // window while auto-reload is paused or the host never watches the file. Silent by design.
   useEffect(() => {
     if (!paused || !isVisible || !activeFileId) {
       return
@@ -140,11 +158,7 @@ export function useEditorPanelReloadFromDisk({
         timer = null
         const state = useAppStore.getState()
         const file = state.openFiles.find((tab) => tab.id === activeFileId)
-        if (
-          running ||
-          isEditorReloadInFlight(activeFileId) ||
-          !isLocalFileWatchPaused(localWatchedFilePath(state, file))
-        ) {
+        if (running || isEditorReloadInFlight(activeFileId) || !shouldCheckOnReveal(state, file)) {
           return
         }
         running = true

@@ -23,6 +23,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { formatArtifactListPage, formatArtifactShared } from './artifact-format'
 import { printResult } from '../output/command-result-output'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 
 function stringFlag(ctx: HandlerContext, name: string): string | undefined {
   const value = ctx.flags.get(name)
@@ -76,7 +77,7 @@ async function readStdinWithinLimit(maxBytes: number): Promise<string> {
     }
     chunks.push(buffer)
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return decodeInputText(Buffer.concat(chunks), 'stdin')
 }
 
 // Check before reading a large body; only explicit false denies, preserving older-host compatibility.
@@ -126,7 +127,7 @@ async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRe
   const content = remoteInput
     ? await readStdinWithinLimit(ARTIFACT_CLI_MAX_RPC_BYTES)
     : localRead?.status === 'ok'
-      ? localRead.content
+      ? decodeInputText(localRead.bytes, sourceKey)
       : ''
   if (!content) {
     throw new RuntimeClientError('invalid_argument', 'Artifact file is empty.')

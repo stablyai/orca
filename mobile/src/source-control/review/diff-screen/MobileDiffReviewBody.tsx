@@ -10,7 +10,9 @@ import {
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
+import { MobileFileMediaPreview } from '../../../files/media/MobileFileMediaPreview'
 import { MobilePanZoomImage } from '../../../files/media/presentation/MobilePanZoomImage'
+import type { MobileFilePreviewRpcSender } from '../../../files/preview/mobile-file-preview-operations'
 import { filePreviewStylesSheet } from '../../../files/preview/mobile-file-preview-styles'
 import type {
   ReviewDiffState,
@@ -25,6 +27,7 @@ import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Props = {
+  client?: MobileFilePreviewRpcSender | null
   commentsByLine: ReadonlyMap<number, DiffComment[]>
   currentItem: MobileDiffReviewQueueItem | null
   diffState: ReviewDiffState
@@ -49,6 +52,7 @@ type Props = {
 }
 
 export function MobileDiffReviewBody({
+  client = null,
   commentsByLine,
   currentItem,
   diffState,
@@ -133,6 +137,15 @@ export function MobileDiffReviewBody({
       <DiffImage
         key={diffState.dataUri}
         diffState={diffState}
+        title={currentItem?.filePath ?? ''}
+      />
+    )
+  }
+  if (diffState.kind === 'media') {
+    return (
+      <MobileFileMediaPreview
+        media={diffState.media}
+        client={client}
         title={currentItem?.filePath ?? ''}
       />
     )

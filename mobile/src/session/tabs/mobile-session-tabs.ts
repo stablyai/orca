@@ -56,6 +56,7 @@ export type MobileSessionTab =
           | 'launchAgent'
           | 'launchDraft'
           | 'launchDraftCreatedAt'
+          | 'appliedSessionOptions'
           | 'terminalTheme'
           | 'unread'
           | 'unreadAt'
@@ -119,6 +120,11 @@ export type SessionTabsResult = Pick<
   | 'activeTabType'
   | 'navigationIntent'
 > &
-  Partial<Pick<RuntimeMobileSessionTabsResult, 'publicationEpoch'>> & {
+  Partial<
+    Pick<
+      RuntimeMobileSessionTabsResult,
+      'publicationEpoch' | 'agentSenderAssociations' | 'agentSenderAssociationsOmitted'
+    >
+  > & {
     tabs: MobileSessionTab[]
   }

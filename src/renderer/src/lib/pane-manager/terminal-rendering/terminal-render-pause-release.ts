@@ -152,11 +152,11 @@ export function isSynchronizedOutputHeld(terminal: unknown): boolean {
 }
 
 /** Paints an unpaused viewport now: a replacement canvas is blank until it paints, and a DEC 2026 frame parsed before a scheduled paint would hold it blank until the frame closes. */
-export function paintReplacementCanvasNow(terminal: unknown): void {
+export function paintReplacementCanvasNow(terminal: unknown): boolean {
   const service = getRenderService(terminal)
   const rows = (terminal as TerminalWithRenderService | null)?.rows
   if (!service || service._isPaused === true || typeof rows !== 'number' || rows < 1) {
-    return
+    return false
   }
   // This paint covers the full refresh attach queued; drop it first so the next frame repaints only what the paint itself requests (selection restore, later output).
   const debouncer = service._renderDebouncer
@@ -167,12 +167,14 @@ export function paintReplacementCanvasNow(terminal: unknown): void {
   }
   try {
     service.refreshRows(0, rows - 1, true)
+    return true
   } catch {
     // A pane disposed mid-rebuild keeps its scheduled refresh.
     if (debouncer && queued) {
       debouncer._rowStart = queued.start
       debouncer._rowEnd = queued.end
     }
+    return false
   }
 }
 

@@ -33,7 +33,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
 
   /** Headless and phone replies share the per-agent reply policy desktop applies in its renderer. */
   shouldForwardTerminalQueryReply(ptyId: string, reply: string): boolean {
-    return shouldForwardHeadlessTerminalQueryReply(this.ptysById.get(ptyId)?.launchAgent, reply)
+    return shouldForwardHeadlessTerminalQueryReply(
+      this.ptysById.get(ptyId)?.launchAgent ?? this.getPaneAgentForTuiIdle(ptyId),
+      reply
+    )
   }
 
   /** Create runtime emulators with query forwarding and ConPTY DA1 override for seed, hydration and live bytes; daemon emulators use another factory. */

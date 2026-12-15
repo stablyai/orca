@@ -1,12 +1,10 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
-import { hashDaemonHostFile, hashDaemonHostFileAsync } from './daemon-host-file-hash-cache'
+import { hashDaemonHostFileAsync } from './daemon-host-file-hash-cache'
 import { DAEMON_HOST_FS_CONCURRENCY, listDaemonHostTree } from './daemon-host-tree-walk'
 import {
-  inventoryRoots,
   inventoryRootsAsync,
   isRecord,
   isSafeRelativePath,
@@ -15,6 +13,7 @@ import {
 import {
   daemonHostExeName,
   daemonHostProcessPackageDir,
+  daemonHostRustPtyBinPath,
   daemonHostWindowsRegistryDir,
   WINDOWS_REGISTRY_REQUIRED,
   destPath,
@@ -47,15 +46,6 @@ function fingerprintInventory(inventory: Omit<DaemonHostBuildInventory, 'fingerp
   return createHash('sha256').update(JSON.stringify(inventory)).digest('hex')
 }
 
-function listCodeFiles(sourcePath: string, destRel: string): CodeFileSource[] {
-  if (statSync(sourcePath).isFile()) {
-    return [{ sourcePath, destRel }]
-  }
-  return readdirSync(sourcePath)
-    .sort()
-    .flatMap((name) => listCodeFiles(join(sourcePath, name), `${destRel}/${name}`))
-}
-
 export function inventoryFromFiles(
   sources: DaemonHostSources,
   files: DaemonHostBuildFile[]
@@ -70,25 +60,7 @@ export function inventoryFromFiles(
   return { fingerprint: fingerprintInventory(inventory), ...inventory }
 }
 
-/** Fingerprint code and layout without hashing the large Electron executable. */
-export function collectDaemonHostBuildInventory(
-  sources: DaemonHostSources
-): DaemonHostBuildInventory | null {
-  try {
-    const roots = inventoryRoots(sources)
-    if (!roots) {
-      return null
-    }
-    const files = roots
-      .flatMap((root) => listCodeFiles(root.sourcePath, root.destRel))
-      .map((file) => ({ path: file.destRel, sha256: hashDaemonHostFile(file.sourcePath) }))
-    return inventoryFromFiles(sources, files)
-  } catch {
-    return null
-  }
-}
-
-/** Same inventory as collectDaemonHostBuildInventory, read and hashed off the event loop. */
+/** Fingerprint code and layout without hashing the large Electron executable, off the event loop. */
 export async function collectDaemonHostBuildInventoryAsync(
   sources: DaemonHostSources,
   knownRoots?: CodeFileSource[] | null
@@ -122,9 +94,11 @@ function isBuildFile(value: unknown): value is DaemonHostBuildFile {
   )
 }
 
-export function readDaemonHostBuildMarker(root: string): DaemonHostBuildMarker | null {
+export async function readDaemonHostBuildMarker(
+  root: string
+): Promise<DaemonHostBuildMarker | null> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(root, DAEMON_HOST_MARKER_NAME), 'utf8'))
+    const parsed: unknown = JSON.parse(await readFile(join(root, DAEMON_HOST_MARKER_NAME), 'utf8'))
     if (
       !isRecord(parsed) ||
       typeof parsed.version !== 'string' ||
@@ -159,25 +133,12 @@ export function readDaemonHostBuildMarker(root: string): DaemonHostBuildMarker |
   }
 }
 
-export function daemonHostBuildInventoryMatches(
-  root: string,
-  inventory: DaemonHostBuildInventory
-): boolean {
-  try {
-    return inventory.files.every(
-      (file) => hashDaemonHostFile(destPath(root, file.path)) === file.sha256
-    )
-  } catch {
-    return false
-  }
-}
-
 export async function daemonHostBuildInventoryMatchesAsync(
   root: string,
   inventory: DaemonHostBuildInventory
 ): Promise<boolean> {
   try {
-    // A mismatch stops admitting files, as the sync verifier's every() does.
+    // A mismatch stops admitting files.
     await mapWithConcurrencyUntilFailure(
       inventory.files,
       DAEMON_HOST_FS_CONCURRENCY,
@@ -197,22 +158,18 @@ export function daemonHostBuildRuntimeMatches(
   inventory: DaemonHostBuildInventory,
   sources: DaemonHostSources
 ): boolean {
+  // Compute expected paths once, not once per inventory file.
+  const registryRel = toPosixRelative(sources.appDir, daemonHostWindowsRegistryDir(sources))
+  const processHostManifest = `${toPosixRelative(sources.appDir, daemonHostProcessPackageDir(sources))}/package.json`
+  const rustPtyBinRel = toPosixRelative(sources.appDir, daemonHostRustPtyBinPath(sources))
+  const hasFile = (path: string): boolean => inventory.files.some((file) => file.path === path)
   return (
     inventory.runtimeVersion === runtimeVersion() &&
     inventory.executableName === daemonHostExeName(sources.execPath) &&
     inventory.entryRelPath === sources.entryRelPath &&
-    WINDOWS_REGISTRY_REQUIRED.every((relative) =>
-      inventory.files.some(
-        (file) =>
-          file.path ===
-          `${toPosixRelative(sources.appDir, daemonHostWindowsRegistryDir(sources))}/${relative}`
-      )
-    ) &&
-    inventory.files.some(
-      (file) =>
-        file.path ===
-        `${toPosixRelative(sources.appDir, daemonHostProcessPackageDir(sources))}/package.json`
-    )
+    WINDOWS_REGISTRY_REQUIRED.every((relative) => hasFile(`${registryRel}/${relative}`)) &&
+    hasFile(processHostManifest) &&
+    hasFile(rustPtyBinRel)
   )
 }
 

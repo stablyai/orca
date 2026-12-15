@@ -229,9 +229,9 @@ describe('activityInboxKind', () => {
     ).toBe('ask')
   })
 
-  it('drops a stale wait you have read, and keeps one you have not', () => {
+  it('keeps a stale wait listed whether or not you have read it', () => {
     const stale = { paneEntry: entry({ state: 'waiting' }) }
-    expect(activityInboxKind(thread(stale))).toBeNull()
+    expect(activityInboxKind(thread(stale))).toBe('ask')
     expect(activityInboxKind(thread({ ...stale, unread: true }))).toBe('ask')
   })
 

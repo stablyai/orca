@@ -62,8 +62,7 @@ export function useVirtualRowMeasurementSync(args: {
     stickyHeaderIndexes: virtualization.stickyHeaderIndexes,
     virtualItems
   })
-  virtualization.activeStickyHeaderIndexRef.current = activeStickyIndexes.groupIndex
-  virtualization.activeStickyHostIndexRef.current = activeStickyIndexes.hostIndex
+  virtualization.activeStickyRef.current = activeStickyIndexes
 
   const measureMountedRows = useCallback(() => {
     virtualizer.elementsCache.forEach((element) => {

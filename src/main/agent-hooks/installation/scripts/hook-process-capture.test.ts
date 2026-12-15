@@ -107,10 +107,52 @@ describe('Claude hook process capture cache', () => {
         expect(await run(prompt)).toBe(fresh)
         expect((await readFile(cacheFile, 'utf8')).split('\n')[1]).toBe(other)
 
-        // Only the header cache creates the file.
+        // Only the header cache creates the file unless createCacheFile is opted in.
         await rm(cacheFile)
         expect(await run(prompt)).toBe(fresh)
         await expect(readFile(cacheFile)).rejects.toThrow()
+
+        const createScriptPath = join(home, 'antigravity-hook.sh')
+        await writeFile(
+          createScriptPath,
+          [
+            '#!/bin/sh',
+            'orca_hook_tool_event=',
+            'case "${ORCA_ANTIGRAVITY_EVENT:-}" in PreToolUse|PostToolUse) orca_hook_tool_event=1 ;; esac',
+            ...buildPosixHookMetadataCacheLines(),
+            ...buildHookProcessCapture({ reuseOnToolEvents: true, createCacheFile: true }),
+            'printf "%s" "$orca_agent_process"'
+          ].join('\n'),
+          { mode: 0o700 }
+        )
+        const runAgy = async (eventName: string): Promise<string | undefined> => {
+          const result = await runProcess({
+            program: '/bin/sh',
+            args: ['-c', `${HOOK_PARENT_CAPTURE}/bin/sh ${quotePosixShell(createScriptPath)}`],
+            env: {
+              HOME: home,
+              PATH: '/usr/bin:/bin',
+              ORCA_ANTIGRAVITY_EVENT: eventName,
+              ORCA_PANE_KEY: 'presence-test-pane',
+              ORCA_AGENT_LAUNCH_TOKEN: 'launch-1',
+              ORCA_AGENT_HOOK_ENDPOINT: endpoint
+            },
+            timeoutMs: 5000
+          })
+          return readAgentProcessIdentity(result.stdout)?.startTime
+        }
+        expect(await runAgy('PreInvocation')).toBe(fresh)
+        const agyCreated = (await readFile(cacheFile, 'utf8')).split('\n')
+        expect(agyCreated[0]).toBe('')
+        expect(agyCreated[1]).toContain(`"startTime":"${fresh}"`)
+        await writeFile(
+          cacheFile,
+          `\n${process.pid} 8:launch-1 {"pid":${process.pid},"platform":"darwin","startTime":"cached"}\n`
+        )
+        expect(await runAgy('PreToolUse')).toBe('cached')
+        await seed('launch-1')
+        expect(await runAgy('PreInvocation')).toBe(fresh)
+        expect((await readFile(cacheFile, 'utf8')).split('\n')[0]).toBe('header')
 
         // A ps that finds nothing (the recorded process is gone) empties the record instead of keeping it reusable.
         const deadPid = 2 ** 22 + 1

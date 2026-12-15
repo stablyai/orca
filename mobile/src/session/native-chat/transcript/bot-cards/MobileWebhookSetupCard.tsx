@@ -11,8 +11,10 @@ import type { WebhookAdapterId } from '../../../../../../src/shared/connector-we
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {
   webhookErrorMessage,
-  webhookReplyErrorCode
+  webhookReplyErrorCode,
+  type WebhookErrorCode
 } from '../../../../bots/webhooks/mobile-webhook-copy'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
@@ -62,7 +64,9 @@ export function MobileWebhookSetupCard({
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
   const [busy, setBusy] = useState(false)
   // The last action's outcome, said under the card: a refusal, or that a sample went out.
-  const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null)
+  const [note, setNote] = useState<{ text: string; failed: boolean; hostUpdate?: true } | null>(
+    null
+  )
   const [open, setOpen] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const called = hook?.state === 'live' && hook.lastCall !== null
@@ -120,13 +124,21 @@ export function MobileWebhookSetupCard({
     }
   }, [client, hookId, waiting])
 
+  // A computer too old for webhooks is named by the update line, read only when one refuses.
+  const refusalNote = (code: WebhookErrorCode) =>
+    code === 'host_needs_update'
+      ? { text: '', failed: true, hostUpdate: true as const }
+      : { text: webhookErrorMessage(code, botName, t, ''), failed: true }
   // Copy or send, one at a time; a refusal or a sent sample is said under the card.
   const settle = (work: Promise<{ text: string; failed: boolean } | null>): void => {
     setBusy(true)
     setNote(null)
     void work
       .then(setNote, () =>
-        setNote({ text: webhookErrorMessage('failed', botName, t), failed: true })
+        setNote({
+          text: webhookErrorMessage('failed', botName, t, ''),
+          failed: true
+        })
       )
       .finally(() => setBusy(false))
   }
@@ -139,7 +151,7 @@ export function MobileWebhookSetupCard({
       copyPhoneWebhookUrl(client, hookId, clipboard, () => scope === keyScope.current, what).then(
         (result) => {
           if (result.kind === 'refused') {
-            return { text: webhookErrorMessage(result.code, botName, t), failed: true }
+            return refusalNote(result.code)
           }
           if (result.kind === 'dropped') {
             return null
@@ -164,10 +176,7 @@ export function MobileWebhookSetupCard({
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
-            : {
-                text: webhookErrorMessage(webhookReplyErrorCode(reply.error.code), botName, t),
-                failed: true
-              }
+            : refusalNote(webhookReplyErrorCode(reply.error.code))
         )
     )
   }
@@ -217,7 +226,7 @@ export function MobileWebhookSetupCard({
           {pending || !hook ? null : (
             <MobileNativeChatNoticePill
               label={t('chat.botCards.webhookSetup.keyAndSecret', 'Key and signing secret')}
-              Icon={open ? ChevronDown : ChevronRight}
+              TrailingIcon={open ? ChevronDown : ChevronRight}
               onPress={() => setOpen((value) => !value)}
             />
           )}
@@ -250,7 +259,9 @@ export function MobileWebhookSetupCard({
           </View>
         ) : null}
         {note ? (
-          <Text style={[note.failed ? styles.error : styles.muted, meta]}>{note.text}</Text>
+          <Text style={[note.failed ? styles.error : styles.muted, meta]}>
+            {note.hostUpdate ? <WebhookHostUpdateLine /> : note.text}
+          </Text>
         ) : null}
       </MobileBotCardFrame>
       {copied ? (
@@ -315,3 +326,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fieldAction: { color: colors.textPrimary, fontWeight: '600' },
   disabled: { opacity: 0.4 }
 }))
+
+function WebhookHostUpdateLine() {
+  return useHostUpdateToast().message
+}

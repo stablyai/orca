@@ -3,24 +3,15 @@ import { redactKagiSessionToken } from '../../../../shared/browser/navigation/br
 import { webContents } from 'electron'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
-import { createBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-create'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
   type BrowserExtensionCaller
 } from '../api-runtime/browser-extension-namespace-registry'
 import { closeBrowserExtensionPopup } from '../actions/browser-extension-popup-host'
-import {
-  getBrowserExtensionProfile,
-  getBrowserExtensionSessionForProfile
-} from '../profile-sessions/browser-extension-session-loader'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
-import { browserExtensionTabTarget } from './browser-extension-tab-target'
-import { whenBrowserMainWindowReady } from '../../guest-lifecycle/browser-main-window-readiness'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { findDiscardedBrowserTabForPage } from './browser-extension-discarded-tabs'
 import { isBrowserExtensionSidePanelGuest } from '../side-panel/browser-extension-side-panel-guests'
@@ -49,11 +40,12 @@ export type BrowserExtensionTabEntry = {
   active: boolean
 }
 
-/** How long an extension's new tab waits for Orca's window and its restored workspaces. */
-const MAIN_WINDOW_WAIT_MS = 30_000
-
 let activeBrowserPageId: string | null = null
 let lastActivatedTabId: number | null = null
+
+export function getActiveBrowserPageId(): string | null {
+  return activeBrowserPageId
+}
 
 function liveContents(id: number | null | undefined): Electron.WebContents | null {
   const contents = id == null ? undefined : webContents.fromId(id)
@@ -266,60 +258,6 @@ export function mergeNativeTab(
   return { ...orcaTabFields(entry), ...native }
 }
 
-/**
- * The workspace this profile's tabs were last used in: the active page's, else any open tab's.
- * Used only when no workspace is active, so an extension tab still has somewhere to go.
- */
-export function recentWorktreeIdForBrowserProfile(profileId: string): string | undefined {
-  const sess = getBrowserExtensionSessionForProfile(profileId)
-  if (!sess) {
-    return undefined
-  }
-  const pageIds = [
-    ...(activeBrowserPageId ? [activeBrowserPageId] : []),
-    ...browserManager.getWebContentsIdByTabId().keys()
-  ]
-  for (const pageId of pageIds) {
-    const contents = liveContents(browserManager.getGuestWebContentsId(pageId))
-    const worktreeId = browserManager.getWorktreeIdForTab(pageId)
-    if (contents?.session === sess && worktreeId) {
-      return worktreeId
-    }
-  }
-  return undefined
-}
-
-/** Opens a tab through Orca's renderer-owned tab path, in the caller's browser profile. */
-export async function openBrowserExtensionTab(
-  browserProfileId: string,
-  url: string,
-  placement: { active: boolean; worktreeId?: string }
-): Promise<number> {
-  const profile = getBrowserExtensionProfile(browserProfileId)
-  // Why wait: extensions open tabs as they load (onInstalled), before Orca's window can take them.
-  const mainWindow = profile ? await whenBrowserMainWindowReady(MAIN_WINDOW_WAIT_MS) : null
-  if (!mainWindow || !profile) {
-    throw new BrowserExtensionApiError('Orca has no window to open a tab in')
-  }
-  const target = browserExtensionTabTarget(profile, placement, recentWorktreeIdForBrowserProfile)
-  const { browserPageId } = await createBrowserTabInRenderer(
-    { getAuthoritativeWindowId: () => mainWindow.id },
-    url,
-    target.worktreeId,
-    target.profileId,
-    target.partition,
-    placement.active,
-    undefined,
-    target.fallbackWorktreeId
-  )
-  await waitForTabRegistration(browserPageId)
-  const tabId = browserManager.getGuestWebContentsId(browserPageId)
-  if (tabId === null) {
-    throw new BrowserExtensionApiError('The new tab did not finish opening')
-  }
-  return tabId
-}
-
 /** Closes through Orca's close path (pinned-tab guard included); popout tabs close their window. */
 export async function closeBrowserExtensionTab(entry: BrowserExtensionTabEntry): Promise<void> {
   const popout = getPopoutWindowForWebContents(entry.contents)
@@ -332,7 +270,9 @@ export async function closeBrowserExtensionTab(entry: BrowserExtensionTabEntry):
   if (!browserPageId || !mainWindow) {
     throw new BrowserExtensionApiError(`No tab with id: ${entry.contents.id}.`)
   }
-  await closeBrowserTabInRenderer(mainWindow.id, browserPageId, undefined)
+  await closeBrowserTabInRenderer(mainWindow.id, browserPageId, undefined, {
+    allowClientHosted: true
+  })
 }
 
 /** tabs.update({active}): Orca tabs activate through the renderer's tab model; a popout's tab is its window. */

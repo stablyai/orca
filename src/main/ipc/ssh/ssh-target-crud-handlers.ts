@@ -182,16 +182,34 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   return updated
 }
 
-async function removeSshTarget(id: string): Promise<void> {
+/** Refusals that hold before the removal queues; `removeSshTarget` and its preflight share them. */
+function assertRemovalNotRefusedNow(id: string): void {
   assertNotRuntimeOwned(id, 'removed')
   const target = getSshTargetRegistryStore()!.getTarget(id)
   // Queueing would wait out a whole deploy; a claim still being worked on is not abandoned.
   if (target && isManagedOrcadSshTarget(target) && targetLifecycleInFlight.has(id)) {
     throw managedServerHostRemovalError()
   }
+}
+
+async function removeSshTarget(id: string): Promise<void> {
+  assertRemovalNotRefusedNow(id)
   // Rechecked for every host: a deploy queued ahead can claim one that is direct right now.
   await removeRegisteredSshTarget(id, () => assertNotManagedServerHost(id))
   requestDesktopBrowserBridgeReconcile()
+}
+
+/**
+ * Throws the refusal `removeSshTarget` would throw right now, changing nothing, so the renderer
+ * can refuse before irreversible workspace cleanup. `removeSshTarget` still rechecks at delete.
+ */
+async function checkSshTargetRemoval(id: string): Promise<void> {
+  // Removing a missing host is a no-op, but its workspaces must not be forgotten on its behalf.
+  if (!getSshTargetRegistryStore()!.getTarget(id)) {
+    throw new Error('This host was already removed.')
+  }
+  assertRemovalNotRefusedNow(id)
+  await assertNotManagedServerHost(id)
 }
 
 export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void {
@@ -213,6 +231,8 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
   )
 
   handle('ssh:removeTarget', (args: { id: string }) => removeSshTarget(args.id))
+
+  handle('ssh:checkRemoveTarget', (args: { id: string }) => checkSshTargetRemoval(args.id))
 
   handle('ssh:importConfig', async (args?: { reAdopt?: boolean }) => {
     const { targets, repoReadoptions } =

@@ -22,7 +22,12 @@ const PREDICTION_PROMPT = [
   `Reply ${NO_PREDICTION} only if the user has said they are done.`
 ].join(' ')
 
-type PredictionState = { sourceTurnId: string | null; unsupported?: true }
+type PredictionState = {
+  sourceTurnId: string | null
+  /** A finished turn nobody was reading, sampled once a reader returns. */
+  unreadTurnId?: string
+  unsupported?: true
+}
 
 type NotificationEvent = {
   sessionId: string
@@ -40,7 +45,11 @@ function readSampleText(result: unknown): { id: string; text: string } | null {
   return { id: responseId, text: suggestion }
 }
 
-/** Asks Codex for its guess at the user's next prompt after each finished turn a reader shows. */
+function isIdle(session: CodexSession): boolean {
+  return !session.ended && !session.dispatchPending && (session.activeTurnIds?.size ?? 0) === 0
+}
+
+/** Asks Codex for its guess at the user's next prompt after each finished turn, once a reader shows it. */
 export class CodexComposerPredictions {
   private readonly readers = new Set<string>()
   // Per process: a relaunch re-learns whether its Codex supports sampling.
@@ -52,10 +61,15 @@ export class CodexComposerPredictions {
   ) {}
 
   readonly interestChanged = (sessionId: string, wanted: boolean): void => {
-    if (wanted) {
-      this.readers.add(sessionId)
-    } else {
+    if (!wanted) {
       this.readers.delete(sessionId)
+      return
+    }
+    this.readers.add(sessionId)
+    const session = this.sessions.get(sessionId)
+    const state = session && this.states.get(session)
+    if (session && state?.unreadTurnId && isIdle(session)) {
+      this.sampleForReader(sessionId, session, state, state.unreadTurnId)
     }
   }
 
@@ -66,6 +80,7 @@ export class CodexComposerPredictions {
     const state = this.stateFor(session)
     if (event.method === 'turn/started') {
       state.sourceTurnId = null
+      state.unreadTurnId = undefined
       session.events?.setPromptSuggestion?.(null)
       return
     }
@@ -73,16 +88,27 @@ export class CodexComposerPredictions {
       return
     }
     const turnId = readCodexTurnId(event.params)
-    if (
-      !turnId ||
-      state.unsupported ||
-      !this.readers.has(event.sessionId) ||
-      !(this.deps().promptSuggestions?.() ?? false)
-    ) {
+    if (turnId) {
+      this.sampleForReader(event.sessionId, session, state, turnId)
+    }
+  }
+
+  private sampleForReader(
+    sessionId: string,
+    session: CodexSession,
+    state: PredictionState,
+    turnId: string
+  ): void {
+    if (state.unsupported || !(this.deps().promptSuggestions?.() ?? false)) {
       return
     }
+    if (!this.readers.has(sessionId)) {
+      state.unreadTurnId = turnId
+      return
+    }
+    state.unreadTurnId = undefined
     state.sourceTurnId = turnId
-    void this.sample(event.sessionId, session, state, turnId)
+    void this.sample(sessionId, session, state, turnId)
   }
 
   private async sample(
@@ -114,15 +140,13 @@ export class CodexComposerPredictions {
       return
     }
     const suggestion = readSampleText(result)
-    // A send, a new turn or a relaunch since the request makes the guess stale.
+    // A send, a new turn or a relaunch since the request makes the guess stale. A reader that left
+    // meanwhile still gets it: delivery keeps the latest one and restates it when a reader opens.
     if (
       !suggestion ||
       state.sourceTurnId !== turnId ||
       this.sessions.get(sessionId) !== session ||
-      session.ended ||
-      session.dispatchPending ||
-      (session.activeTurnIds?.size ?? 0) > 0 ||
-      !this.readers.has(sessionId)
+      !isIdle(session)
     ) {
       return
     }

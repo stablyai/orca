@@ -28,6 +28,7 @@ import {
 } from '../../project-groups/folder-workspace-path-status'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
+  runtimeVisibleFolderWorkspace,
   runtimeVisibleFolderWorkspaces,
   runtimeVisibleProjectGroups
 } from '../workspaces/catalog/runtime-visible-catalog'
@@ -63,6 +64,10 @@ export class RuntimeProjectGroupController {
 
   listVisibleFolderWorkspaces(): FolderWorkspace[] {
     return runtimeVisibleFolderWorkspaces(this.deps.getStore())
+  }
+
+  getVisibleFolderWorkspace(folderWorkspaceId: string): FolderWorkspace | null {
+    return runtimeVisibleFolderWorkspace(this.deps.getStore(), folderWorkspaceId)
   }
 
   async checkGroupHooks(groupId: string, options: { background?: boolean } = {}) {

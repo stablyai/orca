@@ -98,9 +98,7 @@ export function useTerminalPaneGlobalEffects({
   })
   useTerminalWindowWakeRecovery({
     isVisible: rendererVisible,
-    isChatViewMode,
     managerRef,
-    isActiveRef,
     isVisibleRef,
     panePtyBindingsRef
   })
@@ -122,7 +120,7 @@ export function useTerminalPaneGlobalEffects({
       warmedWhileHiddenRef.current = false
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
-    // Why: recent hidden-worktree panes stay allocation-free; cold ones beyond the LRU cap release GPU backing.
+    // Why: active and hover/neighbor-prewarmed worktrees stay warm; other hidden ones release GPU backing after 30s.
     const container = containerRef.current
     container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
     noteWorktreeSurfaceVisibility(container, isWorktreeActive || warmRendererWhileHidden)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
 import {
@@ -18,7 +19,7 @@ import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type MobilePalette } from '../../theme/mobile-theme'
+import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
@@ -34,7 +35,7 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt } from './mobile-tasks-item-mapping'
+import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -215,7 +216,7 @@ function DetailNavBar({
                   : void model.copyTextToClipboard(copyKey, item.source.url)
             },
             {
-              label: taskExternalOpenLabel(item),
+              label: taskExternalOpenLabel(item, t),
               icon: ExternalLink,
               onPress: () => void openExternalLink(item.source.url)
             },
@@ -240,7 +241,9 @@ function DetailNavBar({
 function PageError({ model }: { model: ConnectionPresentationModel }) {
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return model.error ? (
+  return isTasksGitHubUpdateRefusal(model.error) ? (
+    <TasksGitHubUpdateNotice message={model.error} model={model} />
+  ) : model.error ? (
     <View style={legacyStyles.errorBanner}>
       <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
     </View>
@@ -250,9 +253,10 @@ function PageError({ model }: { model: ConnectionPresentationModel }) {
 function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt)
+  const updated = formatUpdatedAt(item.updatedAt, t)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -261,7 +265,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
       <View style={styles.meta}>
         <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
         <Text style={styles.metaText} numberOfLines={1}>
-          <Text style={[styles.stateWord, { color: glyph.color }]}>{item.status}</Text>
+          <Text style={[styles.stateWord, { color: glyph.color }]}>{taskStatusLabel(item, t)}</Text>
           {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}
         </Text>
       </View>
@@ -399,14 +403,9 @@ function SubIssueList({
 const stylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1, backgroundColor: colors.bgBase },
   scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  heading: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: 6 },
-  title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    color: colors.textPrimary
-  },
+  // The scroll already insets 16, so the title sits at x=16 like the PR and commit titles.
+  heading: { paddingTop: spacing.md, gap: spacing.xsm },
+  title: { ...type.detailTitle, color: colors.textPrimary },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
   stateWord: { fontWeight: '600' },

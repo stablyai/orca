@@ -7,7 +7,6 @@ import { MobileLoadErrorState } from '../components/feedback/MobileStateView'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
-import { automationHostOutdated } from './automation-error'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
@@ -35,6 +34,8 @@ export function AutomationNewButton(props: { disabled: boolean; onPress: () => v
 export function AutomationCatalogNotes(props: {
   connected: boolean
   error: string | null
+  /** The error is a computer too old for phone automations. */
+  hostOutdated: boolean
   failedLoad: boolean
   onRetry: (() => void) | null
 }) {
@@ -46,7 +47,7 @@ export function AutomationCatalogNotes(props: {
           {t('automations.mobile.offlineSaved', 'Offline. Showing saved automations.')}
         </SettingsNote>
       ) : null}
-      {automationHostOutdated(props.error, t) ? (
+      {props.hostOutdated ? (
         <ListGroup>
           <HostUpdateNotice
             variant="row"

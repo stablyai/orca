@@ -100,7 +100,7 @@ export function MobileSlackPostAsPage(props: {
       slackSetPostAs.interpret
     )
     if (!result.ok) {
-      props.showToast(slackErrorMessage(result.error, props.hostName, t), 2400)
+      props.showToast(slackErrorMessage(result, props.hostName, t), 2400)
     }
     const link = result.ok && result.value && 'authorizeUrl' in result.value ? result.value : null
     // Left meanwhile: no link opens from a page that is gone.
