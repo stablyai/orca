@@ -50,6 +50,7 @@ async function callRuntimeStatus<TResult>(
       controller.signal
     )
     updateEnvironmentFromResponse(environment, response)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Both callers pair their status method with its preload result type, which the abortable transport erases.
     return unwrapRuntimeRpcResult(response) as TResult
   } finally {
     if (requestToken && webGitStatusAbortControllers.get(requestToken) === controller) {
