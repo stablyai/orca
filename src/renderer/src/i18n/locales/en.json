@@ -28645,7 +28645,13 @@
       "addEmoji": "Add emoji",
       "addEmojiTooltip": "Add emoji (or type :)",
       "noEmojiFound": "No emoji found",
-      "labels": "Labels: {{labels}}"
+      "labels": "Labels: {{labels}}",
+      "voteApproved": "Approved",
+      "voteChangesRequested": "Changes requested",
+      "votePending": "Awaiting review",
+      "voteUnknown": "Decision unavailable",
+      "noReviewerVotes": "No reviewer decisions",
+      "reviewerVotesUnavailable": "Review information unavailable"
     },
     "attachments": {
       "updateRuntime": "Update the remote runtime to change workspace links",

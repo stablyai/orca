@@ -193,6 +193,40 @@ export function WorktreeCardLinkedItemsSection({
                           })}
                         </div>
                       ) : null}
+                      {item.provider === 'bitbucket' && item.type === 'pr' ? (
+                        <div className="space-y-1 pl-5 text-2xs text-muted-foreground">
+                          {live && 'reviewerVotes' in live && live.reviewerVotes ? (
+                            live.reviewerVotes.length ? (
+                              live.reviewerVotes.map((vote) => (
+                                <div key={vote.id ?? vote.name} className="break-words">
+                                  {vote.name}:{' '}
+                                  {vote.decision === 'approved'
+                                    ? t('workspace.links.voteApproved', 'Approved')
+                                    : vote.decision === 'changes_requested'
+                                      ? t(
+                                          'workspace.links.voteChangesRequested',
+                                          'Changes requested'
+                                        )
+                                      : vote.decision === 'pending'
+                                        ? t('workspace.links.votePending', 'Awaiting review')
+                                        : t('workspace.links.voteUnknown', 'Decision unavailable')}
+                                </div>
+                              ))
+                            ) : (
+                              <div>
+                                {t('workspace.links.noReviewerVotes', 'No reviewer decisions')}
+                              </div>
+                            )
+                          ) : (
+                            <div>
+                              {t(
+                                'workspace.links.reviewerVotesUnavailable',
+                                'Review information unavailable'
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   )
                 })}
