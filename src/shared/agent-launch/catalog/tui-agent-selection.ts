@@ -46,6 +46,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'prime-agent',
   'gemini',
   'aider',
+  'sakana',
   'goose',
   'amp',
   'kilo',

@@ -9,8 +9,33 @@ import type { AgentLaunchSettings } from '../../shared/agent-launch/choices/agen
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 
-type InstalledAgent = { id: TuiAgent; name: string; default: boolean }
+type SakanaHealth = { version: string; acp: boolean; credentialsConfigured: boolean }
+type InstalledAgent = { id: TuiAgent; name: string; default: boolean } & Partial<SakanaHealth>
 type InstalledAgentsResult = { agents: InstalledAgent[] }
+
+export function enabledInstalledAgents(input: {
+  agents: TuiAgent[]
+  sakana?: SakanaHealth
+  settings: Pick<AgentLaunchSettings, 'disabledTuiAgents' | 'defaultTuiAgent'> | null
+}): InstalledAgent[] {
+  const { settings, sakana } = input
+  const disabled = new Set(settings?.disabledTuiAgents ?? [])
+  return input.agents
+    .filter((id) => !disabled.has(id))
+    .map((id) => {
+      const agent: InstalledAgent = {
+        id,
+        name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
+        default: settings?.defaultTuiAgent === id
+      }
+      if (id === 'sakana' && sakana) {
+        agent.version = sakana.version
+        agent.acp = sakana.acp
+        agent.credentialsConfigured = sakana.credentialsConfigured
+      }
+      return agent
+    })
+}
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
   'agent installed': async ({ flags, client, cwd, json }) => {
@@ -24,22 +49,17 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
         ).result.worktree
       : undefined
     const response = await readInstalledAgentsWithFallback(client, worktree)
-    const { settings } = response.result
-    // Launch refuses agents turned off in Settings → Agents, so they are not offered here.
-    const disabled = new Set(settings?.disabledTuiAgents ?? [])
-    const agents = response.result.agents
-      .filter((id) => !disabled.has(id))
-      .map((id) => ({
-        id,
-        name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
-        default: settings?.defaultTuiAgent === id
-      }))
+    const agents = enabledInstalledAgents(response.result)
     printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, formatInstalled)
   }
 }
 
 export function readInstalledAgents(client: RuntimeClient, worktree?: RuntimeWorktreeRecord) {
-  return client.call<{ agents: TuiAgent[]; settings: AgentLaunchSettings | null }>(
+  return client.call<{
+    agents: TuiAgent[]
+    sakana?: SakanaHealth
+    settings: AgentLaunchSettings | null
+  }>(
     'preflight.installedAgents',
     worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
   )
@@ -87,6 +107,13 @@ function formatInstalled({ agents }: InstalledAgentsResult): string {
     return 'No enabled agent CLIs found on this host.'
   }
   return agents
-    .map((agent) => `${agent.id.padEnd(20)} ${agent.name}${agent.default ? ' (default)' : ''}`)
+    .map((agent) => {
+      const label = `${agent.id.padEnd(20)} ${agent.name}${agent.default ? ' (default)' : ''}`
+      if (!agent.version) {
+        return label
+      }
+      const auth = agent.credentialsConfigured ? 'credentials configured' : 'login required'
+      return `${label} ${agent.version} ${agent.acp ? 'ACP' : 'no ACP'} (${auth})`
+    })
     .join('\n')
 }

@@ -24,6 +24,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   gemini: 'gemini',
   antigravity: 'antigravity',
   aider: 'aider',
+  sakana: 'sakana',
   goose: 'goose',
   amp: 'amp',
   kilo: 'kilo',

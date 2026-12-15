@@ -21,6 +21,7 @@ const FALLBACKS: Partial<
   codex: { 'accept-edits': 'ask' },
   copilot: { 'accept-edits': 'ask' },
   kimi: { 'accept-edits': 'ask' },
+  sakana: { 'accept-edits': 'ask', auto: 'ask' },
   goose: { 'accept-edits': 'ask' },
   droid: { 'accept-edits': 'ask' },
   hermes: { auto: 'ask' },
@@ -56,7 +57,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toHaveLength(24)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

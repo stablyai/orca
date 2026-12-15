@@ -19,6 +19,13 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
   // Env as the account binding hands it to a listing: the agent's home variable is always set.
   const cases = [
     {
+      name: 'sakana',
+      agent: 'sakana',
+      env: (): Record<string, string> => ({ HOME: home, SAKANA_HOME: join(home, 'custom') }),
+      files: () =>
+        ['state.json', 'models.json', 'config.toml'].map((file) => join(home, 'custom', file))
+    },
+    {
       name: 'omp',
       agent: 'omp',
       env: (): Record<string, string> => ({

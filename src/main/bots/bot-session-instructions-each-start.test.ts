@@ -33,6 +33,7 @@ describe('standing instructions on every start', () => {
       cursor: true,
       hermes: false,
       kiro: false,
+      sakana: false,
       goose: true,
       aug: true,
       kilo: true,

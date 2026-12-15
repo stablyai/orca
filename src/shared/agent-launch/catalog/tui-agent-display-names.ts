@@ -27,6 +27,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   gemini: 'Gemini',
   antigravity: 'Antigravity',
   aider: 'Aider',
+  sakana: 'Sakana Code',
   goose: 'Goose',
   amp: 'Amp',
   kilo: 'Kilocode',

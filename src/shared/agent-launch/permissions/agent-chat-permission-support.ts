@@ -45,6 +45,7 @@ export const NATIVE_CHAT_AGENTS = [
   'pi',
   'antigravity',
   'hermes',
+  'sakana',
   'goose',
   'aug',
   'kilo',
@@ -76,6 +77,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   cursor: ACP_CHAT_PERMISSION_MODES,
   kimi: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   kiro: ACP_CHAT_PERMISSION_MODES,
+  sakana: ACP_CHAT_PERMISSION_MODES,
   goose: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   droid: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   // Pi asks no approvals, so its chats run with every tool it has, as its terminal does.

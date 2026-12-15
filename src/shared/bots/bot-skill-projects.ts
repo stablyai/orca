@@ -42,6 +42,7 @@ export const BOT_AGENTS_LISTING_LINKED_SKILLS: readonly string[] = [
   'hermes',
   'kimi',
   'kiro',
+  'sakana',
   'goose',
   'kilo',
   'mimo-code',

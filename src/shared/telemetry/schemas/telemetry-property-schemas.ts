@@ -28,6 +28,7 @@ export const AGENT_KIND_VALUES = [
   'gemini',
   'antigravity',
   'aider',
+  'sakana',
   'goose',
   'amp',
   'kilo',

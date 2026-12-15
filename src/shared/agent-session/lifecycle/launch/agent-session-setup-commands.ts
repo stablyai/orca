@@ -68,6 +68,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     remoteLoginCommand: ['kiro-cli', 'login', '--use-device-flow'],
     installCommand: 'curl -fsSL https://cli.kiro.dev/install | bash'
   },
+  {
+    agent: 'sakana',
+    loginCommand: ['sakana', 'login'],
+    remoteLoginCommand: ['sakana', 'login', '--manual']
+  },
   // `goose configure` picks a provider and model and stores their keys; Goose has no separate login.
   {
     agent: 'goose',

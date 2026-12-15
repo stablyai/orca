@@ -10,6 +10,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://aider.chat/docs/'
     },
     {
+      id: 'sakana',
+      label: translate('auto.lib.agent.catalog.sakana_label', 'Sakana Code'),
+      cmd: 'sakana',
+      homepageUrl: 'https://github.com/SakanaAI/SakanaCode'
+    },
+    {
       id: 'goose',
       label: translate('auto.lib.agent.catalog.8da11d876c', 'Goose'),
       cmd: 'goose',

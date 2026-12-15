@@ -1,3 +1,4 @@
+import { FishSymbol } from 'lucide-react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
@@ -39,6 +40,9 @@ export function AgentIcon({
   }
   if (agent === 'droid') {
     return <DroidIcon size={size} className={mutedClass} />
+  }
+  if (agent === 'sakana') {
+    return <FishSymbol size={size} className={mutedClass} />
   }
   if (agent === 'pi') {
     return <PiIcon size={size} className={className} />

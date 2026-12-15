@@ -189,6 +189,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     suppressOscColorQueryReplies: true
   },
   aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
+  // prettier-ignore
+  sakana: { detectCmd: 'sakana', promptInjectionMode: 'stdin-after-start', draftPasteReadySignal: 'render-quiet-after-bracketed-paste' },
   goose: {
     detectCmd: 'goose',
     promptInjectionMode: 'stdin-after-start'

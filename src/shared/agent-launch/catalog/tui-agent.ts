@@ -16,6 +16,7 @@ export type TuiAgent =
   | 'gemini'
   | 'antigravity'
   | 'aider'
+  | 'sakana'
   | 'goose'
   | 'amp'
   | 'kilo' // Kilocode

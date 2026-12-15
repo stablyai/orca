@@ -2808,6 +2808,7 @@
           "zcode_label": "ZCode",
           "jcode_label": "Jcode",
           "freebuff_label": "Freebuff",
+          "sakana_label": "Sakana Code",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI 中国版",

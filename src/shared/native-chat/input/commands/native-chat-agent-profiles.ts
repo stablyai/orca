@@ -118,6 +118,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'kiro',
     skipsSharedSkillFolders: true
   },
+  sakana: null,
   // Goose reports its skills as commands, at rest too.
   goose: null,
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.

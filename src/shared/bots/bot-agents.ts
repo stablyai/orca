@@ -20,6 +20,7 @@ export const BOT_AGENTS = [
   'kimi',
   'kiro',
   'aug',
+  'sakana',
   'goose',
   'kilo',
   'mimo-code',

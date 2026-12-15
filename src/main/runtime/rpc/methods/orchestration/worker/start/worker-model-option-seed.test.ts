@@ -253,6 +253,17 @@ it.each<Scenario>([
     expected: { model: 'gemini-4-neon-medium', permissionMode: 'full-access' }
   },
   {
+    name: 'Sakana overrides the saved reasoning level for just this worker',
+    agent: 'sakana',
+    model: 'fugu-max-v2.0',
+    effort: 'xhigh',
+    settings: {
+      nativeChatPermissionMode: 'ask',
+      agentLaunchChoices: { sakana: { options: { effort: 'high' } } }
+    },
+    expected: { model: 'fugu-max-v2.0', effort: 'xhigh', permissionMode: 'ask' }
+  },
+  {
     name: 'DSH --model and --effort seed structured chat workers directly',
     agent: 'dsh',
     model: 'deepseek-official/deepseek-v4-flash',
