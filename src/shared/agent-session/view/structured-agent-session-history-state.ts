@@ -57,6 +57,7 @@ export function replacePage(
       ? { actionablePromptIds: page.actionablePromptIds }
       : {}),
     ...(page.working !== undefined ? { working: page.working } : {}),
+    ...(page.goalContinues !== undefined ? { goalContinues: page.goalContinues } : {}),
     ...(backgroundTasks !== undefined
       ? { backgroundTasks }
       : page.backgroundTasks !== undefined

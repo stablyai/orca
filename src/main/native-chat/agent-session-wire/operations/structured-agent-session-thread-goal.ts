@@ -170,7 +170,7 @@ export function threadGoalPlan(params: {
 /** Report host-changeable goals separately from goals only the agent’s /goal can change. */
 export function structuredAgentSessionThreadGoalReport(
   hostChangesGoal: boolean,
-  source: Pick<JournalThreadGoalSource, 'goal' | 'ownerFence'>,
+  source: Pick<JournalThreadGoalSource, 'goal' | 'continues' | 'continuedAt' | 'ownerFence'>,
   scope: { contextFloor?: AgentJournalCursor; afterFence?: number }
 ): Pick<AgentSessionOptionsResult, 'threadGoal' | 'reportedThreadGoal'> {
   const { afterFence, ...contextFloor } = scope
@@ -178,9 +178,16 @@ export function structuredAgentSessionThreadGoalReport(
     afterFence !== undefined && source.ownerFence !== undefined && source.ownerFence <= afterFence
       ? null
       : source.goal
+  const continuation =
+    current && source.continues
+      ? {
+          continues: true as const,
+          ...(source.continuedAt !== undefined ? { continuedAt: source.continuedAt } : {})
+        }
+      : {}
   if (hostChangesGoal) {
-    return { threadGoal: { current, ...contextFloor } }
+    return { threadGoal: { current, ...continuation, ...contextFloor } }
   }
   // Sent without a goal too, so a goal the agent sets mid-turn shows from its first journal row.
-  return { reportedThreadGoal: { current, ...contextFloor } }
+  return { reportedThreadGoal: { current, ...continuation, ...contextFloor } }
 }

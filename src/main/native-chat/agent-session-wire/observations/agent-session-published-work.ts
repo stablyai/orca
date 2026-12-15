@@ -12,6 +12,7 @@ export type AgentSessionPublishedWork = Pick<
   | 'actionablePromptIds'
   | 'actionablePrompts'
   | 'working'
+  | 'goalContinues'
   | 'viewKey'
   | 'workViewKey'
   | 'publishedSubmission'
@@ -21,8 +22,24 @@ export type AgentSessionPublishedWork = Pick<
 
 type PublishedWorkFields = Pick<
   AgentSessionHistoryPage,
-  'latestTurn' | 'actionablePromptIds' | 'working'
+  'latestTurn' | 'actionablePromptIds' | 'working' | 'goalContinues'
 >
+
+export function agentSessionPublishedPageWorkFields(
+  page: Pick<
+    AgentSessionHistoryPage,
+    'latestTurn' | 'actionablePromptIds' | 'working' | 'goalContinues'
+  >
+): Partial<PublishedWorkFields> {
+  return {
+    ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
+    ...(page.actionablePromptIds !== undefined
+      ? { actionablePromptIds: page.actionablePromptIds }
+      : {}),
+    ...(page.working !== undefined ? { working: page.working } : {}),
+    ...(page.goalContinues !== undefined ? { goalContinues: page.goalContinues } : {})
+  }
+}
 
 function publishedWorkFields(
   latestTurn: AgentSessionHistoryPage['latestTurn'],
@@ -32,7 +49,8 @@ function publishedWorkFields(
   return {
     latestTurn: work.publishedLatestTurn(latestTurn ?? null),
     ...(Buffer.byteLength(JSON.stringify(ids)) <= 8 * 1024 ? { actionablePromptIds: ids } : {}),
-    working: work.working()
+    working: work.working(),
+    goalContinues: work.goalContinues()
   }
 }
 

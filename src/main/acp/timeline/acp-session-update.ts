@@ -75,7 +75,7 @@ export function acpExtensionSideEvents(
   if (extension) {
     events.push(...context.usage.notification(extension, context.dialect, join, compacting))
   }
-  events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
+  events.push(...context.threadGoal.update(extension?.threadGoal, join, at, context.dialect))
   return events
 }
 

@@ -37,9 +37,19 @@ export type AgentSessionOptionsResult = {
   /** `/compact` takes instructions here; an older host omits this and refuses the field. */
   compactInstructions?: boolean
   /** Offer goal controls only with threadGoal support; current spans the whole journal, including unloaded pages. */
-  threadGoal?: { current: AgentJournalThreadGoal | null; contextFloor?: AgentJournalCursor }
+  threadGoal?: {
+    current: AgentJournalThreadGoal | null
+    continues?: true
+    continuedAt?: number
+    contextFloor?: AgentJournalCursor
+  }
   /** Journal goal changed only by the agent's /goal; separate from threadGoal so older clients never offer host controls. */
-  reportedThreadGoal?: { current: AgentJournalThreadGoal | null; contextFloor?: AgentJournalCursor }
+  reportedThreadGoal?: {
+    current: AgentJournalThreadGoal | null
+    continues?: true
+    continuedAt?: number
+    contextFloor?: AgentJournalCursor
+  }
   /** Present for sessions writing turn context facts; current takes each part from the whole journal, including unloaded pages. */
   contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
   /** This session takes image attachments. Absent = unknown (an older host). */

@@ -6,6 +6,7 @@ import type {
   AgentJournalThreadGoal
 } from '../journal/agent-session-journal-types'
 import {
+  agentSessionThreadGoalContinuation,
   currentAgentSessionThreadGoal,
   isAgentJournalThreadGoalRow
 } from './agent-session-thread-goal'
@@ -16,14 +17,18 @@ export const AGENT_SESSION_GOAL_CHECK_PRESENTATION = 'goal-check'
 export type AgentSessionGoalDisplay = AgentJournalThreadGoal & {
   checks?: number
   lastCheck?: string
+  continues?: true
+  continuedAt?: number
 }
 
 export function agentSessionGoalCheckDisplay(
-  fallback: AgentJournalThreadGoal | null,
+  fallback: AgentSessionGoalDisplay | null,
   items: readonly Pick<AgentJournalRenderItem, 'sequence' | 'body' | 'agentId'>[],
   minimumSequence = 0
 ): AgentSessionGoalDisplay | null {
   let goal = fallback
+  let continues = fallback?.continues
+  let continuedAt = fallback?.continuedAt
   let checks = 0
   let lastCheck: string | undefined
   for (let index = items.length - 1; index >= 0; index--) {
@@ -45,6 +50,9 @@ export function agentSessionGoalCheckDisplay(
     }
     if (isAgentJournalThreadGoalRow(item.body)) {
       goal = currentAgentSessionThreadGoal([item]) ?? null
+      const continuation = agentSessionThreadGoalContinuation(item.body)
+      continues = continuation?.continues
+      continuedAt = continuation?.continuedAt
       break
     }
     if (
@@ -55,5 +63,13 @@ export function agentSessionGoalCheckDisplay(
       lastCheck ??= item.body.text.replace(/^Stop hook feedback: /u, '')
     }
   }
-  return goal && checks ? { ...goal, checks, lastCheck } : goal
+  if (!goal) {
+    return null
+  }
+  return {
+    ...goal,
+    ...(checks ? { checks, lastCheck } : {}),
+    ...(continues ? { continues } : {}),
+    ...(continuedAt !== undefined ? { continuedAt } : {})
+  }
 }

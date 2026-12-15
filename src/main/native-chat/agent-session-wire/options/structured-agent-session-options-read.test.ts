@@ -560,7 +560,7 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
           body: {
             kind: 'status',
             text: goal.objective,
-            threadGoal: { state: 'set', goal }
+            threadGoal: { state: 'set', goal, continues: true, continuedAt: 1000 }
           }
         },
         hidden: false,
@@ -617,7 +617,11 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
     }
 
     // Before switch, Codex owns the active goal.
-    expect((await read()).threadGoal?.current).toEqual(goal)
+    expect((await read()).threadGoal).toMatchObject({
+      current: goal,
+      continues: true,
+      continuedAt: 1000
+    })
 
     // Switch Codex -> Claude: boundary fence advances past the goal's owner_fence.
     record = commitAgentSessionProviderSwitch(record, {
@@ -637,7 +641,9 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
       now: 2000
     })
     expect(record.providerContextBoundary?.afterFence).toBe(3)
-    expect((await read()).reportedThreadGoal?.current).toBeNull()
+    expect((await read()).reportedThreadGoal).toMatchObject({ current: null })
+    expect((await read()).reportedThreadGoal).not.toHaveProperty('continues')
+    expect((await read()).reportedThreadGoal).not.toHaveProperty('continuedAt')
 
     // Switch back Claude -> Codex before sending: restores previous boundary, goal returns.
     record = commitAgentSessionProviderSwitch(record, {
@@ -647,7 +653,13 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
       now: 2500
     })
     expect(record.providerContextBoundary).toBeUndefined()
-    expect((await read()).threadGoal?.current).toEqual(goal)
+    // The restored goal predates this switch fence, so it is not live-continuing until re-reported.
+    expect(record.providerSwitchedAtFence).toBeGreaterThan(2)
+    expect((await read()).threadGoal).toMatchObject({
+      current: goal,
+      continues: true,
+      continuedAt: 1000
+    })
   } finally {
     db.close()
   }

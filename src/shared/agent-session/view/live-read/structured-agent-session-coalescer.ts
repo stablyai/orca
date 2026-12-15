@@ -1,6 +1,7 @@
 import type { AgentSessionSubscribeEvent } from '../../agent-session-wire'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
+  goalContinuesAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
   latestTurnAfterStructuredAgentSessionBatch
 } from '../structured-agent-session-live-turn'
@@ -83,6 +84,7 @@ function mergeBatchHeader(left: Batch, right: Batch): Batch {
     right
   )
   const working = hostWorkingAfterStructuredAgentSessionBatch(left.working, right)
+  const goalContinues = goalContinuesAfterStructuredAgentSessionBatch(left.goalContinues, right)
   return {
     type: 'batch',
     ...(left.commandsChanged || right.commandsChanged ? { commandsChanged: true as const } : {}),
@@ -122,6 +124,7 @@ function mergeBatchHeader(left: Batch, right: Batch): Batch {
     ...(latestTurn !== undefined ? { latestTurn } : {}),
     ...(actionablePromptIds !== undefined ? { actionablePromptIds } : {}),
     ...(working !== undefined ? { working } : {}),
+    ...(goalContinues !== undefined ? { goalContinues } : {}),
     // Only the final merged page can end catch-up.
     ...(right.hasNewer ? { hasNewer: true as const } : {})
   }

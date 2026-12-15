@@ -224,6 +224,8 @@ export type AcpListedChatModel = {
 export type AcpDialect = {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** The agent runs active goals itself, starting follow-up turns without another prompt. */
+  goalContinues?: true
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */

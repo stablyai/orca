@@ -55,6 +55,7 @@ import type { AgentSessionContextUsage } from '../../conversation-context/agent-
 import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
+  goalContinuesAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
   latestTurnAfterStructuredAgentSessionBatch
 } from '../structured-agent-session-live-turn'
@@ -110,6 +111,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   actionablePromptIds?: string[]
   /** Host main-agent work state; older hosts derive from items/submissions. */
   working?: boolean
+  /** Live provider continues an active goal in this provider context. */
+  goalContinues?: boolean
   /** Bump when a live turn revision falls outside the window so whole-journal turn readers refresh. */
   unloadedTurnRevisions?: number
 }
@@ -306,6 +309,7 @@ export function reduceStructuredAgentSession(
       event
     ),
     working: hostWorkingAfterStructuredAgentSessionBatch(state.working, event),
+    goalContinues: goalContinuesAfterStructuredAgentSessionBatch(state.goalContinues, event),
     ...queuePublicationRetainingMail(state.queuedMessages, event, state),
     backgroundTasks,
     ...(activity !== undefined ? { activity } : {}),

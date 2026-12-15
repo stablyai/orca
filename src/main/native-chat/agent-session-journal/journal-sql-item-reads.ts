@@ -21,6 +21,7 @@ import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
 } from './projection/journal-thread-goal-source'
+import { readJournalSqlGoalRow } from './journal-sql-goal-continues'
 import type {
   JournalItemKindsSelection,
   JournalMessageOptions,
@@ -300,23 +301,11 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
   return latestStructuredAgentContextFacts(turns.toReversed())
 }
 
-const readGoalRow = (db: Database.Database, prefix: Prefix) =>
-  db
-    .prepare(`SELECT payload_json, owner_fence FROM journal_items INDEXED BY journal_items_goal_transition
-    WHERE session_id=? AND epoch=? AND hidden=0 AND goal_transition=1 ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
-    .get(...prefix)
-
-/** The newest transition wins; on equal sequence the earlier-admitted row, as a fold scan keeps it. */
-export function readJournalSqlGoalRows(db: Database.Database, prefix: Prefix) {
-  const row = readGoalRow(db, prefix)
-  return row ? [readJournalStoredItem(db, prefix, row.payload_json)] : []
-}
-
 function readThreadGoal(db: Database.Database, prefix: Prefix): JournalThreadGoalSource {
-  const row = readGoalRow(db, prefix)
+  const row = readJournalSqlGoalRow(db, prefix)
   if (!row) {
     return { goal: null, row: null }
   }
-  const source = journalThreadGoalSource([readJournalStoredItem(db, prefix, row.payload_json)])
-  return source.goal ? { ...source, ownerFence: Number(row.owner_fence) } : source
+  const source = journalThreadGoalSource([row.item])
+  return source.goal ? { ...source, ownerFence: row.ownerFence } : source
 }

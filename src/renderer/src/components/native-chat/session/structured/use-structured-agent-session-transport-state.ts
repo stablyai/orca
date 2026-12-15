@@ -45,6 +45,7 @@ export function useStructuredAgentSessionTransportState(
   const turnId = runningStructuredAgentSessionTurnId({ items: rows, latestTurn })
   // Prefer current-provider host evidence; older hosts use the same projection as session lists so chat and sidebar agree.
   const hostWorking = enabled ? state.working : undefined
+  const goalContinues = enabled ? state.goalContinues : undefined
   const isWorking = structuredAgentSessionHostSaysWorking(hostWorking, () =>
     isStructuredAgentSessionMainAgentWorking(turnId, current.submissions, fence)
   )
@@ -98,6 +99,8 @@ export function useStructuredAgentSessionTransportState(
     subagentRoster,
     submissions,
     fence,
+    hostClock: enabled ? state.hostClock : undefined,
+    goalContinues,
     turnId,
     isWorking,
     turnActivity,

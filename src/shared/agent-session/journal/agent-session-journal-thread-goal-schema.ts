@@ -20,7 +20,12 @@ const ThreadGoal = lazyZodSchema(() =>
 export const AgentJournalThreadGoalStateSchema = lazyZodSchema(() =>
   openDiscriminatedUnion(
     z.discriminatedUnion('state', [
-      z.object({ state: z.literal('set'), goal: ThreadGoal }),
+      z.object({
+        state: z.literal('set'),
+        goal: ThreadGoal,
+        continues: z.literal(true).optional(),
+        continuedAt: z.number().finite().optional()
+      }),
       z.object({ state: z.literal('cleared') })
     ])
   )

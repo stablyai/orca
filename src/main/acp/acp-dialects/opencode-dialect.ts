@@ -196,6 +196,7 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
+  goalContinues: true,
   clientCapabilities: {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }

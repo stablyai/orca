@@ -26,6 +26,7 @@ function makePublishedWork(working: boolean): StructuredAgentSessionObservedWork
     actionablePromptIds: () => [],
     actionablePrompts: () => [],
     working: () => working,
+    goalContinues: () => false,
     viewKey: () => `view:${working}`,
     workViewKey: () => `work:${working}`,
     publishedSubmission: (submission) => submission,

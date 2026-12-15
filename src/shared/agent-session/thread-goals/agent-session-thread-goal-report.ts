@@ -45,7 +45,14 @@ export function agentSessionThreadGoalReport(args: {
     report.contextFloor && (!journalEpoch || report.contextFloor.epoch === journalEpoch)
       ? report.contextFloor.sequence
       : 0
-  const goal = agentSessionGoalCheckDisplay(report.current ?? null, journalItems, floor)
+  const fallback = report.current
+    ? {
+        ...report.current,
+        ...(report.continues ? { continues: true as const } : {}),
+        ...(report.continuedAt !== undefined ? { continuedAt: report.continuedAt } : {})
+      }
+    : null
+  const goal = agentSessionGoalCheckDisplay(fallback, journalItems, floor)
   const hostChanges = support !== undefined
   return !hostChanges && goal === null ? null : { goal, hostChanges }
 }
