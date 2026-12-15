@@ -120,6 +120,7 @@ export class AnsweredPrompts {
       return () => {}
     }
     this.shown.delete(paneKey)
+    this.told.set(paneKey, promptId)
     return () => {
       if (!this.shown.has(paneKey)) {
         this.shown.set(paneKey, shown)

@@ -277,4 +277,14 @@ describe('two prompts raised at once', () => {
     r.raise('approval-2')
     expect(r.shown()).toEqual(['approval-1', 'approval-2'])
   })
+
+  it('shows the next prompt after one shown only by the watch snapshot is answered', async () => {
+    const r = (active = rig([approval('approval-1'), approval('approval-2')]))
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    expect(r.shown()).toEqual([])
+
+    expect((await r.seam.answer(r.host, THREAD, 'approval-1', 'allow')).outcome).toBe('accepted')
+    r.setRow('blocked')
+    expect(r.shown()).toEqual(['approval-2'])
+  })
 })
