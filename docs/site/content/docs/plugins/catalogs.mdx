@@ -53,7 +53,13 @@ Orca normally includes the community catalog by default. If you removed it, you 
 
 Use **Refresh catalogs** next to search to pick up new listings. For a single source, open **Catalog sources…** and use its refresh button. The trash button removes a source you added. To uninstall a plugin, use **Installed → ⋯ → Remove…** on its card.
 
-Orca gets updates from the catalog you installed the plugin from. If two catalogs list the same plugin ID, remove the plugin and reinstall it from the desired catalog to switch sources.
+Orca gets updates from the catalog you installed the plugin from. If several catalogs list the same plugin ID, Orca shows a single card using the first listing. Filtering by catalog doesn't change which source the card installs.
+
+To choose a specific source, use the [Orca CLI](/docs/cli/overview) with `--catalog`. If the plugin is already installed from another source, remove it first. Replace the sample ID and URL with your plugin ID and configured catalog URL. On Linux, use `orca-ide` in place of `orca`.
+
+```bash
+orca plugin install acme.dusk --catalog https://github.com/acme/orca-plugins.git
+```
 
 ## If a plugin is missing
 

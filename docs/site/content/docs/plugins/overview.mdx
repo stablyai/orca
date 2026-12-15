@@ -30,7 +30,7 @@ If someone sent you a repository, check which file is at its root. A single plug
 ### From Git
 
 1. Choose **Add plugin → From a Git URL…**.
-2. Paste the plugin repository, release, or tag URL. To request a specific version, append a tag or commit, such as `#v0.1.0`. Without one, Orca looks for the latest version tag.
+2. Paste a release or tag URL to install that version. You can also paste a repository URL and append `#` followed by a tag (such as `#v0.1.0`) or a full 40-character commit SHA. A repository URL alone selects the latest version tag, falling back to the default branch if there are no version tags.
 3. Choose **Continue**, check the resolved version and commit, then choose **Install**. Review any access prompt and check the plugin's switch under **Installed**.
 
 <ImagePlaceholder
@@ -65,4 +65,4 @@ Open **Installed** and use the switch on a card to disable a plugin without remo
 
 **Update plugins automatically** in the Plugins page's **⋯** menu is on by default. Enabled catalog plugins can receive new code with the access you've already approved. Turn this off if you want to review each update yourself.
 
-When an update needs new access, the current version keeps running. Open **Updates** and select **Review update** to see what changed before deciding.
+Open **Updates** to see available versions. For a manual update, select **Update** followed by the version number. If an automatic check flagged new access, the button says **Review update**. The current version keeps running until you approve the change.
