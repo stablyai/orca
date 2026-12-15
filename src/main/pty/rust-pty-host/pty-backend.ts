@@ -124,7 +124,7 @@ export async function getSharedRustPtyHostClient(options?: {
       return noClient(options?.skipPrivateFallback === true)
     }
     let timeoutDetail: RustNativeDaemonLaunchDetail | undefined
-    let spawnErrorDetail: RustNativeDaemonLaunchDetail | undefined
+    let spawnDetail: RustNativeDaemonLaunchDetail | undefined
     for (const binaryPath of candidates) {
       if (epoch !== shutdownEpoch) {
         return noClient()
@@ -144,7 +144,7 @@ export async function getSharedRustPtyHostClient(options?: {
         const ok = await client.ping(5_000)
         if (!ok || epoch !== shutdownEpoch) {
           if (!ok) {
-            spawnErrorDetail = 'ping_failed'
+            spawnDetail = 'ping_failed'
           }
           await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: !ok }))
           if (epoch !== shutdownEpoch) {
@@ -169,7 +169,7 @@ export async function getSharedRustPtyHostClient(options?: {
         if (isRustPtyHostStartupTimeoutError(error)) {
           timeoutDetail = detail
         } else {
-          spawnErrorDetail = detail
+          spawnDetail = detail
         }
         reportedHostPid = null
         if (client?.isDetachedHost) {
@@ -183,12 +183,7 @@ export async function getSharedRustPtyHostClient(options?: {
         failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
       }
       const reason = timeoutDetail ? 'startup_timeout' : 'spawn_error'
-      recordRustPtyHostLaunchStatus(
-        'fallback_node',
-        reason,
-        true,
-        timeoutDetail ?? spawnErrorDetail
-      )
+      recordRustPtyHostLaunchStatus('fallback_node', reason, true, timeoutDetail ?? spawnDetail)
     }
     return noClient(options?.skipPrivateFallback === true)
   })().finally(() => {
