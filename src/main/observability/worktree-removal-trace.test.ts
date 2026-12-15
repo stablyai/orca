@@ -41,10 +41,16 @@ import {
 } from '../workspaces/removal/worktree-removal-table'
 import { deleteCheckedWorkspace } from '../workspaces/cleanup/workspace-cleanup-checked-deletion'
 
+function isRedactableSpan(value: unknown): value is RedactableSpan {
+  return typeof value === 'object' && value !== null && 'name' in value && 'attributes' in value
+}
+
 function makeTestSink(recorded: RedactableSpan[]): TracerSink {
   return {
     push(record) {
-      recorded.push(record as RedactableSpan)
+      if (isRedactableSpan(record)) {
+        recorded.push(record)
+      }
     },
     flush() {},
     close() {}
@@ -125,13 +131,17 @@ describe('worktree removal attribution and tracing', () => {
     expect(pairedCli?.deviceId).toBe(pairedDesktop?.deviceId)
 
     // Unverified capability without paired device stays unknown and never reads clientId.
-    const unverified = worktreeRemovalOriginFromRpcContext({
-      caller: resolveRpcCallerIdentity({
-        clientKind: 'runtime',
-        clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
-      }),
-      ...({ clientId: 'Bearer top-secret-bearer-token' } as Record<string, unknown>)
-    })
+    const unverified = worktreeRemovalOriginFromRpcContext(
+      Object.assign(
+        {
+          caller: resolveRpcCallerIdentity({
+            clientKind: 'runtime',
+            clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+          })
+        },
+        { clientId: 'Bearer top-secret-bearer-token' }
+      )
+    )
     expect(unverified).toEqual({ client: 'unknown' })
 
     const plugin = worktreeRemovalOriginFromRpcContext({
@@ -198,24 +208,24 @@ describe('worktree removal attribution and tracing', () => {
       clientId: 'Bearer secret-web-token'
     }
 
-    const first = rmMethod.handler(
-      {
-        worktree: 'id:repo::wt-1',
-        approvedNestedWorktrees: [{ path: '/ws/wt-1/child', head: 'abc', branch: 'child' }]
-      } as never,
-      mobileCtx as never
-    )
-    const joined = rmMethod.handler(
-      {
-        worktree: 'id:repo::wt-1',
-        approvedNestedWorktrees: [{ path: '/ws/wt-1/child', head: 'abc', branch: 'child' }]
-      } as never,
-      webCtx as never
-    )
+    const rmArgs = {
+      worktree: 'id:repo::wt-1',
+      approvedNestedWorktrees: [{ path: '/ws/wt-1/child', head: 'abc', branch: 'child' }]
+    }
+    const callHandler = (
+      method: { handler: (params: never, context: never) => Promise<unknown> },
+      params: unknown,
+      context: unknown
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal RPC stub params/context to the method handler.
+      method.handler(params as never, context as never)
+
+    const first = callHandler(rmMethod, rmArgs, mobileCtx)
+    const joined = callHandler(rmMethod, rmArgs, webCtx)
     releaseFirst()
     await Promise.all([first, joined])
 
-    await archiveMethod.handler({ worktree: 'id:repo::wt-1' } as never, webCtx as never)
+    await callHandler(archiveMethod, { worktree: 'id:repo::wt-1' }, webCtx)
 
     const removeSpans = spans.filter((s) => s.name === 'worktree.remove')
     expect(removeSpans).toHaveLength(2)
@@ -243,9 +253,9 @@ describe('worktree removal attribution and tracing', () => {
     const store = {
       getGitHubCache: () => ({ pr: {} })
     }
-    const outcome = await deleteCheckedWorkspace({
-      runtime: runtime as never,
-      store: store as never,
+    const checkedArgs = {
+      runtime,
+      store,
       workspace: {
         ref: {
           worktreeId: 'repo::clean',
@@ -257,12 +267,14 @@ describe('worktree removal attribution and tracing', () => {
         repo: { id: 'repo', path: '/repo', name: 'repo' },
         input: { git: { missingCheckout: false } },
         policy: {}
-      } as never,
-      recheck: { action: 'archive', reason: 'stale' } as never,
-      readAutomationIndex: () => ({ status: 'ok', recurringTargetWorktreeIds: new Set() }) as never,
+      },
+      recheck: { action: 'archive', reason: 'stale' },
+      readAutomationIndex: () => ({ status: 'ok', recurringTargetWorktreeIds: new Set() }),
       now: () => 1_700_000_000_000,
       removalOrigin: { client: 'cleanup-runner', runId }
-    })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test provides the subset of cleanup workspace/runtime fields exercised by deleteCheckedWorkspace.
+    const outcome = await deleteCheckedWorkspace(checkedArgs as never)
     expect(outcome.outcome).toBe('archived')
     const span = spans.find((s) => s.name === 'worktree.remove')
     expect(span?.attributes['removal.client']).toBe('cleanup-runner')

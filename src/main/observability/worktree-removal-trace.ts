@@ -209,33 +209,41 @@ export function applyWorktreeRemovalReplaySpanAttributes(
   setOriginIdentityAttributes(span, origin)
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isWorktreeRemovalClient(value: unknown): value is WorktreeRemovalClient {
+  return typeof value === 'string' && KNOWN_CLIENTS.has(value)
+}
+
 function isValidOptionalField(value: unknown, pattern: RegExp): value is string | undefined {
   return value === undefined || (typeof value === 'string' && pattern.test(value))
 }
 
 export function parseWorktreeRemovalOrigin(value: unknown): WorktreeRemovalOrigin | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     return undefined
   }
-  const record = value as Record<string, unknown>
-  if (typeof record.client !== 'string' || !KNOWN_CLIENTS.has(record.client)) {
+  const { client, deviceId, parentDeviceId, windowId, pluginId, runId } = value
+  if (!isWorktreeRemovalClient(client)) {
     return undefined
   }
   if (
-    !isValidOptionalField(record.deviceId, DIGEST_PATTERN) ||
-    !isValidOptionalField(record.parentDeviceId, DIGEST_PATTERN) ||
-    !isValidOptionalField(record.windowId, DIGEST_PATTERN) ||
-    !isValidOptionalField(record.pluginId, DIGEST_PATTERN) ||
-    !isValidOptionalField(record.runId, UUID_PATTERN)
+    !isValidOptionalField(deviceId, DIGEST_PATTERN) ||
+    !isValidOptionalField(parentDeviceId, DIGEST_PATTERN) ||
+    !isValidOptionalField(windowId, DIGEST_PATTERN) ||
+    !isValidOptionalField(pluginId, DIGEST_PATTERN) ||
+    !isValidOptionalField(runId, UUID_PATTERN)
   ) {
     return undefined
   }
   return {
-    client: record.client as WorktreeRemovalClient,
-    ...(record.deviceId ? { deviceId: record.deviceId } : {}),
-    ...(record.parentDeviceId ? { parentDeviceId: record.parentDeviceId } : {}),
-    ...(record.windowId ? { windowId: record.windowId } : {}),
-    ...(record.pluginId ? { pluginId: record.pluginId } : {}),
-    ...(record.runId ? { runId: record.runId } : {})
+    client,
+    ...(deviceId ? { deviceId } : {}),
+    ...(parentDeviceId ? { parentDeviceId } : {}),
+    ...(windowId ? { windowId } : {}),
+    ...(pluginId ? { pluginId } : {}),
+    ...(runId ? { runId } : {})
   }
 }
