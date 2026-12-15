@@ -10,6 +10,10 @@ import {
 } from '../../../shared/agent-hook-listener/providers/codex/codex-hook-rollout-prefetch'
 import { withPrefetchedRolloutReads } from '../../../shared/agent-hook-listener/providers/codex/codex-rollout-prefetch-scope'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import {
+  prefetchAntigravitySwarmForHook,
+  withPrefetchedAntigravitySwarmSnapshot
+} from './server-antigravity-swarm-enrichment'
 
 export type PrefetchedHookScope = {
   run: <T>(fn: () => T) => T
@@ -34,9 +38,15 @@ export class ServerHookTranscriptPrefetch {
       }
     }
     if (source === 'antigravity') {
-      const prefetch = await this.antigravity.prefetch(state, body)
+      const [prefetch, swarmSnapshot] = await Promise.all([
+        this.antigravity.prefetch(state, body),
+        prefetchAntigravitySwarmForHook(state, body)
+      ])
       return {
-        run: (fn) => withPrefetchedAntigravityTranscriptReads(prefetch.reads, fn),
+        run: (fn) =>
+          withPrefetchedAntigravitySwarmSnapshot(swarmSnapshot, () =>
+            withPrefetchedAntigravityTranscriptReads(prefetch.reads, fn)
+          ),
         release: prefetch.release
       }
     }
@@ -55,8 +65,14 @@ export class ServerHookTranscriptPrefetch {
       }))
     }
     if (source === 'antigravity') {
-      return prefetchAntigravityHookTranscriptReadsWithin(state, body).then((reads) => ({
-        run: (fn) => withPrefetchedAntigravityTranscriptReads(reads, fn),
+      return Promise.all([
+        prefetchAntigravityHookTranscriptReadsWithin(state, body),
+        prefetchAntigravitySwarmForHook(state, body)
+      ]).then(([reads, swarmSnapshot]) => ({
+        run: (fn) =>
+          withPrefetchedAntigravitySwarmSnapshot(swarmSnapshot, () =>
+            withPrefetchedAntigravityTranscriptReads(reads, fn)
+          ),
         release: () => undefined
       }))
     }

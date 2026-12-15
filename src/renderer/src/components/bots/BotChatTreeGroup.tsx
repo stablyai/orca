@@ -31,6 +31,12 @@ import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from './bot-session-open'
+import {
+  BotChatSwarmBadge,
+  BotChatSwarmBoardPortal,
+  BotChatSwarmMemberList
+} from './BotChatSwarmSection'
+import { useBotChatSwarmControls } from './use-bot-chat-swarm'
 
 /** A chat's second line in the picker, or just its preview when live state is shown elsewhere. */
 export function BotChatLine({
@@ -220,7 +226,13 @@ export function BotChatTreeGroup({
     ) : stop ? (
       <span className="text-status-warning-text">{usageLimitStopText(t, stop)}</span>
     ) : null
-  const foldable = unfolded !== null && chat.runningTotal + chat.finishedTotal > 0
+  const swarmControls = useBotChatSwarmControls(bot, chat, {
+    enabled: unfolded !== null,
+    workspaceId
+  })
+  const foldable =
+    unfolded !== null &&
+    (chat.runningTotal + chat.finishedTotal > 0 || swarmControls.swarm.hasActivity)
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)
   const source = isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
@@ -313,12 +325,21 @@ export function BotChatTreeGroup({
                 <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} status={status} />
               </span>
               <ChatRowWork chat={chat} />
+              <BotChatSwarmBadge
+                swarm={swarmControls.swarm}
+                onOpenBoard={swarmControls.openBoard}
+              />
             </span>
           </span>
         </div>
       </BotChatContextMenu>
       {open ? (
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
+          <BotChatSwarmMemberList
+            swarm={swarmControls.swarm}
+            onInspectMember={swarmControls.inspectMember}
+            onOpenBoard={swarmControls.openBoard}
+          />
           {workers.map((worker) => (
             <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
           ))}
@@ -342,6 +363,13 @@ export function BotChatTreeGroup({
           />
         </div>
       ) : null}
+      <BotChatSwarmBoardPortal
+        swarm={swarmControls.swarm}
+        open={swarmControls.boardOpen}
+        initialTab={swarmControls.boardTab}
+        initialMemberName={swarmControls.boardMemberName}
+        onClose={swarmControls.closeBoard}
+      />
     </div>
   )
 }

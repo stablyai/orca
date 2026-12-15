@@ -46,7 +46,7 @@ function child(
 }
 
 type ParentRow = Pick<AgentStatusEntry, 'prompt'> &
-  Partial<Pick<AgentStatusEntry, 'model' | 'lastAssistantMessage' | 'children'>>
+  Partial<Pick<AgentStatusEntry, 'agentType' | 'model' | 'lastAssistantMessage' | 'children'>>
 
 const PLUGIN_REVIEW: ParentRow = {
   prompt: 'Orca plugin architecture review',
@@ -66,7 +66,7 @@ function setupRows(worktreeId: string, parents: readonly ParentRow[]) {
       id: `${worktreeId}-tab-${index}`,
       ptyId: null,
       worktreeId,
-      title: 'Claude',
+      title: parent.agentType === 'antigravity' ? 'Antigravity' : 'Claude',
       customTitle: null,
       color: null,
       sortOrder: index,
@@ -214,3 +214,99 @@ export const modelsCompactNarrow = modelRows('compact', 220)
 export const modelsCompactDefault = modelRows('compact', 280)
 export const modelsFullNarrow = modelRows('full', 220)
 export const modelsFullDefault = modelRows('full', 280)
+
+function swarmWorker(
+  id: string,
+  name: string,
+  state: AgentChildWorkView['state'],
+  model: string,
+  startedAgo: number,
+  operation?: { toolName: string; input: string }
+): AgentChildWorkView {
+  return {
+    id,
+    providerId: `swarm-${id}`,
+    kind: 'agent',
+    name,
+    agentType: 'worker',
+    model,
+    state,
+    membership: 'live',
+    ...(operation
+      ? {
+          operation: {
+            toolName: operation.toolName,
+            input: operation.input,
+            basis: 'open' as const,
+            observedAt: now
+          }
+        }
+      : {}),
+    firstObservedAt: now - startedAgo,
+    observedAt: now,
+    stoppable: true,
+    invocation: { invocationId: `swarm-spawn-${id}`, generation: 1 }
+  }
+}
+
+const ANTIGRAVITY_SWARM_ACTIVE: ParentRow = {
+  agentType: 'antigravity',
+  model: 'gemini-3.5-pro',
+  prompt: '/swarm build live swarm board',
+  children: [
+    swarmWorker('core-data', 'core-data', 'working', 'gemini-3.5-pro', 0.3 * HOUR, {
+      toolName: 'run_command',
+      input: 'pnpm test antigravity-swarm-store.test.ts'
+    }),
+    swarmWorker('swarm-ui', 'swarm-ui', 'working', 'gemini-3.5-pro', 0.25 * HOUR, {
+      toolName: 'edit_file',
+      input: 'SwarmBoardSheet.tsx'
+    }),
+    swarmWorker('verifier', 'verifier', 'idle', 'gemini-3.5-flash', 0.4 * HOUR)
+  ]
+}
+
+const ANTIGRAVITY_SWARM_WAITING: ParentRow = {
+  agentType: 'antigravity',
+  model: 'gemini-3.5-pro',
+  prompt: '/swarm deploy release checks',
+  children: [
+    swarmWorker('core-data', 'core-data', 'working', 'gemini-3.5-pro', 0.3 * HOUR, {
+      toolName: 'run_command',
+      input: 'pnpm tc:node'
+    }),
+    swarmWorker('deploy-bot', 'deploy-bot', 'waiting', 'gemini-3.5-pro', 0.15 * HOUR, {
+      toolName: 'ask_permission',
+      input: 'Run integration verification suite'
+    })
+  ]
+}
+
+export const antigravitySwarmCollapsed = defineFixture({
+  width: 300,
+  store: { agentActivityDisplayMode: 'compact' },
+  setup: setup('fixture-agy-swarm-collapsed', [ANTIGRAVITY_SWARM_ACTIVE]),
+  render: () => render('fixture-agy-swarm-collapsed')
+})
+
+export const antigravitySwarmExpanded = defineFixture({
+  width: 300,
+  store: { agentActivityDisplayMode: 'compact' },
+  setup: setup('fixture-agy-swarm-expanded', [ANTIGRAVITY_SWARM_ACTIVE]),
+  render: () => render('fixture-agy-swarm-expanded'),
+  interact: async (frame) => {
+    expand(frame, '[data-agent-child-disclosure-button]')
+    await wait()
+  }
+})
+
+export const antigravitySwarmWaiting = defineFixture({
+  width: 300,
+  store: { agentActivityDisplayMode: 'compact' },
+  setup: setup('fixture-agy-swarm-waiting', [ANTIGRAVITY_SWARM_WAITING]),
+  render: () => render('fixture-agy-swarm-waiting'),
+  interact: async (frame) => {
+    expand(frame, '[data-agent-child-disclosure-button]')
+    await wait()
+  }
+})

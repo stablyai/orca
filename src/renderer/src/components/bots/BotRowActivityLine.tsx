@@ -47,6 +47,41 @@ import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
 
+function hasActiveAntigravityChild(entry: AgentStatusEntry): boolean {
+  if (entry.agentType !== 'antigravity') {
+    return false
+  }
+  if (
+    entry.children?.some(
+      (child) =>
+        child.membership === 'live' &&
+        (child.state === 'working' || child.state === 'blocked' || child.state === 'waiting')
+    )
+  ) {
+    return true
+  }
+  return (
+    entry.subagents?.some(
+      (sub) => sub.state === 'working' || sub.state === 'blocked' || sub.state === 'waiting'
+    ) ?? false
+  )
+}
+
+function hasWaitingAntigravityChild(entry: AgentStatusEntry): boolean {
+  if (entry.agentType !== 'antigravity') {
+    return false
+  }
+  if (
+    entry.children?.some(
+      (child) =>
+        child.membership === 'live' && (child.state === 'blocked' || child.state === 'waiting')
+    )
+  ) {
+    return true
+  }
+  return entry.subagents?.some((sub) => sub.state === 'blocked' || sub.state === 'waiting') ?? false
+}
+
 /** What the bot row's second line says, if anything. `needsYou`, where the caller reads the bot's
  *  Needs you count, is the count the line falls back to. */
 export function useBotRowLine(
@@ -149,23 +184,25 @@ export function useBotRowLine(
       homeStatus === 'permission' ||
       workers.working > 0 ||
       workers.permission > 0 ||
+      entries.some(hasActiveAntigravityChild) ||
       rows.some(
         (row) =>
           row.rowSource !== 'subagent' &&
           (row.state === 'working' || row.state === 'blocked' || row.state === 'waiting')
       ),
-    [homeStatus, rows, workers]
+    [entries, homeStatus, rows, workers]
   )
   const hasNeedsYou = useMemo(
     () =>
       !bot.paused &&
       (pairedServerAsk ||
         workers.permission > 0 ||
+        entries.some(hasWaitingAntigravityChild) ||
         rows.some(
           (row) =>
             row.rowSource !== 'subagent' && (row.state === 'blocked' || row.state === 'waiting')
         )),
-    [bot.paused, pairedServerAsk, rows, workers.permission]
+    [bot.paused, entries, pairedServerAsk, rows, workers.permission]
   )
   const line = selectBotRowLine(
     {
