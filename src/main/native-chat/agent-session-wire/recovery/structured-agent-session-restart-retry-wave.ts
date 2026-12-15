@@ -40,10 +40,12 @@ export function createRetryWaves(
           continue
         }
         const release = ticket.withdraw()
-        if (release) {
-          releases.add(release)
-        }
         const manual = { ...ticket, withdraw: undefined, attempt: exhausted }
+        if (release) {
+          const early = Promise.withResolvers<void>()
+          ticket.release = early.resolve
+          releases.add(Promise.race([early.promise, release]))
+        }
         pending.set(id, manual)
         tickets.set(id, manual)
       }

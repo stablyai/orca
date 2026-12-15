@@ -1,5 +1,6 @@
 // Keep actionable failures after offers are spent; retire on independent startup, a later accepted message, successful retry or dismissal.
 
+import type { RestartContinuationOptions } from './structured-agent-session-restart-resume-contract'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import {
   NO_RECOVERY_DISMISSAL,
@@ -41,6 +42,11 @@ export type StructuredAgentSessionRestartFailureLedger = {
   read: () => Promise<AgentSessionResumeFailureRecord[]>
   /** Saved failure rows a surface can show; retry eligibility is checked separately. */
   list: () => Promise<StructuredAgentSessionResumeFailure[]>
+  releaseWithdrawn: (
+    op: string,
+    wave: RestartContinuationOptions['startRetry'],
+    cancelled: Set<string>
+  ) => Promise<void>
   /** File failures or complete reservations, then reopen only rows still owned by this action. */
   settle: (
     operationId: string,
@@ -225,6 +231,30 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     read,
     list,
     settle,
+    async releaseWithdrawn(op, wave, cancelled) {
+      const capsule = deps.capsule
+      if (!wave || !capsule) {
+        return
+      }
+      const ids = new Set<string>()
+      for (const [id, ticket] of wave) {
+        if (ticket.release) {
+          cancelled.add(id)
+          ids.add(id)
+        }
+      }
+      if (ids.size) {
+        try {
+          await deps.enqueue(() => capsule.rollbackResume(op, deps.now(), ids))
+          ids.forEach((id) => wave.get(id)?.release?.())
+        } catch {
+          // The manual action still waits for normal rollback if early release fails.
+          deps.logger.warn('releasing withdrawn reservations failed', {
+            scope: 'restart-offer-rollback'
+          })
+        }
+      }
+    },
     dismiss: (sessionIds, beforeClearAll, audience) =>
       deps.enqueue(async () => {
         if (audience) {

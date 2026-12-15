@@ -421,6 +421,7 @@ async function createRestartHarness(input: {
   return {
     restartResume,
     attempts,
+    store,
     otherAccount,
     behaviors,
     byId,
@@ -452,7 +453,9 @@ it.each([
   'reserve',
   'replacement',
   'account',
-  'race'
+  'race',
+  'late-stop',
+  'sibling'
 ])('settles restart after %s', (action) => recoveryAction(createRestartHarness, action))
 it('only retries automatic starts before handover and delivers once after a 135 second outage', () =>
   outage(createRestartHarness))

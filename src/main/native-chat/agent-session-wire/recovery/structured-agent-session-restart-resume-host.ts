@@ -250,6 +250,9 @@ export function createStructuredAgentSessionRestartResume(
         options?.recordedSince,
         batch.takenOver
       )
+      if (action && options?.startRetry) {
+        await failures.releaseWithdrawn(action.operationId, options.startRetry, batch.cancelled)
+      }
       await batch.settleWithinDeadline()
       const resumed = action?.outcomes ?? []
       if (action) {

@@ -286,12 +286,12 @@ export class AgentSessionRecoveryCapsule {
     })
   }
 
-  rollbackResume(operationId: string, now: number): Promise<void> {
+  rollbackResume(operationId: string, now: number, ids?: ReadonlySet<string>): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
       const { entries, failed } = normalizeState(state, now)
       const next = entries.map((entry): RecoveryEntry =>
-        this.owns(entry, operationId)
+        this.owns(entry, operationId) && (!ids || ids.has(entry.marker.sessionId))
           ? { state: 'pending', marker: entry.replacement ?? entry.marker }
           : entry
       )

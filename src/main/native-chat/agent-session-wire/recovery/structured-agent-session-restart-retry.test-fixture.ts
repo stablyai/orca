@@ -38,6 +38,41 @@ export async function fleet(createRestartHarness: RestartHarnessFactory) {
 export async function recoveryAction(createRestartHarness: RestartHarnessFactory, action: string) {
   const id = 'chat-worker'
   let manual: Promise<unknown> | undefined
+  if (action === 'sibling') {
+    const pair = await createRestartHarness({
+      sessions: [id, 'chat-other'].map((sessionId) => ({
+        sessionId,
+        behavior: 'offline',
+        delayMs: 0
+      })),
+      answerWaitMs: 120_000,
+      onPublishStatus: (key, phase) => {
+        if (key === id && phase === 'queued' && pair.attempts.length >= 2 && !manual) {
+          manual = pair.restartResume.continueAfterRestart([id], 'manual')
+        }
+      }
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await pair.restartResume.continueAfterRestart(undefined, 'launch', undefined, {
+      automatic: true
+    })
+    pair.behaviors.set('chat-other', 'hang')
+    pair.behaviors.set(id, 'accept')
+    const done = pair.restartResume.startRetryResult(id)
+    await vi.advanceTimersByTimeAsync(60_000)
+    try {
+      await vi.waitFor(() => expect(pair.attempts).toHaveLength(4), { timeout: 3000 })
+      expect(pair.activeSettlementWaits()).toBeGreaterThan(0)
+      expect(await done).toBe(true)
+      await manual
+    } finally {
+      await vi.advanceTimersByTimeAsync(120_001)
+      await vi.waitFor(() =>
+        expect(pair.byId.get('chat-other')!.entry.restartResume).toBeUndefined()
+      )
+    }
+    return
+  }
   const h = await createRestartHarness({
     sessions: [{ sessionId: id, behavior: 'offline', delayMs: 0 }],
     answerWaitMs: 500,
@@ -89,7 +124,23 @@ export async function recoveryAction(createRestartHarness: RestartHarnessFactory
     vi.spyOn(capsule, 'beginResume').mockRejectedValueOnce(new Error('disk'))
     await expect(host.continueAfterRestart([id], 'manual')).rejects.toThrow('disk')
   }
-  if (['file', 'stop', 'reserve'].includes(action)) {
+  if (action === 'late-stop') {
+    const done = host.startRetryResult(id)
+    behaviors.set(id, 'accept')
+    const read = h.store.getRecord.bind(h.store)
+    vi.spyOn(h.otherAccount, 'has').mockImplementationOnce(() => {
+      vi.spyOn(h.store, 'getRecord').mockImplementationOnce((key) => {
+        queueMicrotask(() => host.cancelStartRetry(id))
+        return read(key)
+      })
+      return false
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await done).toBe(false)
+    await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
+    expect(attempts).toEqual([id])
+  }
+  if (['file', 'stop', 'reserve', 'late-stop'].includes(action)) {
     expect(host.startRetryResult(id)).toBeUndefined()
     await vi.waitFor(async () => {
       const { result } = await byId.get(id)!.journal.history({ direction: 'tail', limit: 20 })
@@ -111,9 +162,10 @@ export async function recoveryAction(createRestartHarness: RestartHarnessFactory
       return []
     })
     const first = host.continueAfterRestart([id], 'one')
-    await host.continueAfterRestart([id], 'two')
+    const second = await host.continueAfterRestart([id], 'two')
     gate.resolve()
     await first
+    expect(second.skipped).toEqual([id])
   }
   if (action === 'account') {
     vi.spyOn(capsule, 'dismiss').mockImplementationOnce(async () => {

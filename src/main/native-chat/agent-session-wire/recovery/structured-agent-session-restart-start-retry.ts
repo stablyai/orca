@@ -33,6 +33,7 @@ export type RestartStartRetry = {
   admitted?: boolean
   cancelled?: boolean
   fence?: number
+  release?: () => void
   withdraw?: () => Promise<void> | undefined
   note?: () => Promise<void>
 }
@@ -157,17 +158,18 @@ export function createRestartStartRetries(
       const cancelled = new Set<string>()
       const startedIds = new Set<string>()
       const manual = !options?.automatic && !options?.startRetry
+      const eligible = (id: string) => {
+        const record = recordOf(id)
+        return !!record && (!audience || audience(record.provider))
+      }
       const claim = manual
-        ? waves.takeOver(
-            tickets,
-            sessionIds,
-            (id) => {
-              const record = recordOf(id)
-              return !!record && (!audience || audience(record.provider))
-            },
-            delays.length
-          )
+        ? waves.takeOver(tickets, sessionIds, eligible, delays.length)
         : undefined
+      const kept = claim?.requested
+      if (kept && sessionIds && kept.length !== sessionIds.length) {
+        const admitted = kept.map((sessionId) => ({ sessionId }))
+        progress.skipExcluded(sessionIds, admitted)
+      }
       const note = (id: string) =>
         restartNoteWriter(continuationHost)(
           id,
@@ -226,7 +228,7 @@ export function createRestartStartRetries(
                         (ticket.teardownId !== marker.teardownId ||
                           !(await wanted(marker.sessionId, ticket))))
                   } while (!stale && gate !== waves.dismissal())
-                  if (stale) {
+                  if (stale || pending.get(marker.sessionId) !== ticket) {
                     cancelled.add(marker.sessionId)
                     return false
                   }
