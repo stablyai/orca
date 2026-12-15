@@ -6,13 +6,21 @@ import type {
   RuntimeGitContext
 } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { RefObject } from 'react'
+import type {
+  HostedReviewCreationEligibility,
+  HostedReviewProvider
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type {
   PullRequestFieldRevisions,
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
-import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+import type { PullRequestGenerationOptions as BasePullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+
+export type PullRequestGenerationOptions = BasePullRequestGenerationOptions & {
+  useTemplate?: boolean
+}
 
 export type PullRequestGenerationOutcome = { result: PullRequestGenerationFields | null }
 
@@ -73,4 +81,17 @@ export function createInitialPullRequestFieldRevisions(): PullRequestFieldRevisi
     body: 0,
     draft: 0
   }
+}
+
+export function claimReviewBodyGeneration(
+  provider: HostedReviewProvider | undefined,
+  revisions: RefObject<PullRequestFieldRevisions>
+): boolean {
+  if (provider !== 'bitbucket') {
+    return true
+  }
+  const untouched = revisions.current.body === 0
+  // Generation owns even an empty description; invalidate pending template prefill now.
+  revisions.current = { ...revisions.current, body: revisions.current.body + 1 }
+  return untouched
 }

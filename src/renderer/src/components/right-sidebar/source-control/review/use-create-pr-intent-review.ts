@@ -114,6 +114,7 @@ export function useSourceControlCreatePrIntentReview({
         body: eligibility.provider === 'bitbucket' ? prBody : (eligibility.body ?? prBody),
         draft: currentDefaults.draft
       }
+      let useTemplate = currentDefaults.useTemplate
 
       if (
         shouldGenerateHostedReviewDetailsForIntent(eligibility) &&
@@ -160,6 +161,9 @@ export function useSourceControlCreatePrIntentReview({
             return false
           }
           fields = resolved.fields
+          if (eligibility.provider === 'bitbucket') {
+            useTemplate = false
+          }
         } catch (error) {
           console.warn('[SourceControl] Create PR intent detail generation failed', error)
           setCreatePrIntentNotice(operationStore, {
@@ -215,7 +219,7 @@ export function useSourceControlCreatePrIntentReview({
               body: fields.body,
               draft: fields.draft,
               worktreePath: token.worktreePath,
-              useTemplate: currentDefaults.useTemplate
+              useTemplate
             })
 
             if (result.ok) {

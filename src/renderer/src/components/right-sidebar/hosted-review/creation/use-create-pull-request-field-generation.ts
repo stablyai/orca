@@ -16,22 +16,19 @@ import type { HostedReviewCreationEligibility } from '../../../../../../shared/s
 import type { ResolveSourceControlAiResult } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { PullRequestFieldRevisions } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
-import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
-import type {
-  GenerationSeed,
-  PullRequestGenerationOutcome,
-  PullRequestDraftFields,
-  UseCreatePullRequestDialogFieldsOptions
+import {
+  claimReviewBodyGeneration,
+  type GenerationSeed,
+  type PullRequestGenerationOutcome,
+  type PullRequestGenerationOptions,
+  type PullRequestDraftFields,
+  type UseCreatePullRequestDialogFieldsOptions
 } from './create-pull-request-dialog-field-model'
 
-type CreatePullRequestFieldGenerationOptions = {
+type CreatePullRequestFieldGenerationOptions = PullRequestDraftFields & {
   open: boolean
   submitting: boolean
   resolvedPullRequestAi: ResolveSourceControlAiResult | null
-  base: string
-  title: string
-  body: string
-  draft: boolean
   worktreeId: string | null
   worktreePath: string
   repo?: Pick<Repo, 'sourceControlAi'> | null
@@ -129,6 +126,10 @@ export function useCreatePullRequestFieldGeneration({
       if (!worktreePath || !base.trim() || effectiveGenerating || generateDisabled) {
         return
       }
+      const bitbucket = eligibility?.provider === 'bitbucket'
+      const templateAllowed = claimReviewBodyGeneration(eligibility?.provider, fieldRevisionsRef)
+      const useTemplate = resolvedPrDefaults.useTemplate && templateAllowed
+      options = bitbucket ? { ...options, useTemplate } : options
       if (generation) {
         return await generation.onGenerate(
           { base, title, body, draft },
@@ -176,7 +177,7 @@ export function useCreatePullRequestFieldGeneration({
             body,
             draft,
             provider: eligibility?.provider,
-            useTemplate: resolvedPrDefaults.useTemplate
+            useTemplate
           },
           overrides
         )
