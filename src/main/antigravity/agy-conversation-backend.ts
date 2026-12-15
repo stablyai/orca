@@ -215,7 +215,7 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     return JSON.stringify({ ...recorded, model: valid })
   },
   recordedModel: (cursor, effort) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     const parsed = model && effort ? parseAntigravityLevelModelId(model) : null
     return parsed ? `${parsed.family}${parsed.separator}${effort}` : model
   },
@@ -224,14 +224,14 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   movedBeforeResume: (cursor, launch) =>
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     const { ids, current } = resumeModelInventory(response)
     return Boolean(
       ids.length && ((model && !ids.includes(model)) || (current && !ids.includes(current)))
     )
   },
   offeredResumeModel: (cursor, response) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
   }
 }

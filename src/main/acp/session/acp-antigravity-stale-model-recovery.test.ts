@@ -583,7 +583,7 @@ describe('Antigravity degraded model list recovery', () => {
             kind: 'status',
             tone: 'error',
             failure: {
-              kind: 'providerStartFailed',
+              kind: 'startFailed',
               detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
             }
           })
@@ -591,9 +591,12 @@ describe('Antigravity degraded model list recovery', () => {
       )
     })
 
-    // First resumed child never got a prompt, was stopped, and was not auto-retried.
+    // First resumed child never got a prompt or mode write, was stopped, and was not auto-retried.
     expect(chat.agents).toHaveLength(2)
     expect(chat.agents[1]!.frames.some(({ method }) => method === PROMPT)).toBe(false)
+    expect(
+      chat.agents[1]!.frames.some(({ method }) => method === 'session/set_config_option')
+    ).toBe(false)
 
     // Sending again once models are listed restores model + effort and delivers the same message once.
     expect(await chat.rig.sendNow(followUp.id)).toMatchObject({ ok: true })

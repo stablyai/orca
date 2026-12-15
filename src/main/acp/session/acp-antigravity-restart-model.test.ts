@@ -632,7 +632,7 @@ describe('Antigravity keeps chat model across session restarts', () => {
     })
   })
 
-  it('fails closed with providerStartFailed when a replacement session returns an empty catalog', async () => {
+  it('fails closed with startFailed when a replacement session returns an empty catalog', async () => {
     const chat = await createAntigravityRestartRig({
       initialMcpNames: ['docs_11111111'],
       openBehavior: (openIndex) =>
@@ -659,7 +659,7 @@ describe('Antigravity keeps chat model across session restarts', () => {
           kind: 'status',
           tone: 'error',
           failure: {
-            kind: 'providerStartFailed',
+            kind: 'startFailed',
             detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
           }
         })

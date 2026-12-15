@@ -70,11 +70,23 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
       agentCapabilities: { sessionCapabilities: { resume: {} } }
     })
   )
+  const listedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
   agent.on('session/new', (request) =>
-    agent.reply(request, { sessionId: SESSION, configOptions: modeConfig('default') })
+    agent.reply(request, {
+      sessionId: SESSION,
+      models: listedModels,
+      configOptions: modeConfig('default')
+    })
   )
   agent.on('session/resume', (request) =>
-    agent.reply(request, { sessionId: SESSION, configOptions: modeConfig('default') })
+    agent.reply(request, {
+      sessionId: SESSION,
+      models: listedModels,
+      configOptions: modeConfig('default')
+    })
   )
   agent.on('session/set_config_option', (request) => {
     const value =

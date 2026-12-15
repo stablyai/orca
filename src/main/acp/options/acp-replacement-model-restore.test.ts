@@ -234,7 +234,7 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3.1-pro', effort: 'high' })
   })
 
-  it('fails closed with providerStartFailed when the new session reports an empty model listing', async () => {
+  it('fails closed with startFailed when the new session reports an empty model listing', async () => {
     const pinnedFailure = await runSignInReplacement({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
       intendedOptions: { model: 'gemini-4-neon', effort: 'high' },
@@ -246,7 +246,7 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(pinnedFailure.retry).toBe('never')
     expect(pinnedFailure.fact).toEqual({
-      kind: 'providerStartFailed',
+      kind: 'startFailed',
       detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
     })
 
@@ -260,7 +260,7 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(unpinnedFailure.retry).toBe('never')
     expect(unpinnedFailure.fact).toEqual({
-      kind: 'providerStartFailed',
+      kind: 'startFailed',
       detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
     })
   })
