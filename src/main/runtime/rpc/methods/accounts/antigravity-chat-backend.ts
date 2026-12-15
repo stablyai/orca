@@ -87,14 +87,13 @@ async function hostChatRoute(runtime: OrcaRuntimeService): Promise<void> {
     { startsProgram: true }
   )
   const revisionBefore = antigravityChatSignIn.get().revision
-  const hadSignIn = lastAntigravityAgySignIn() !== null
+  const signInBefore = lastAntigravityAgySignIn()
   if (input) {
     await antigravityAgySignIn(input)
   }
-  // A first answer that changed nothing shown (agy missing, unknown) still updates the rows.
+  // An answer the shown auth doesn't carry (agy missing, unknown) still updates the rows.
   if (
-    !hadSignIn &&
-    lastAntigravityAgySignIn() !== null &&
+    lastAntigravityAgySignIn() !== signInBefore &&
     antigravityChatSignIn.get().revision === revisionBefore
   ) {
     bumpChatSignInInvalidation()
@@ -188,13 +187,15 @@ export async function withAntigravityChatBackend(
     return state
   }
   const env = await cachedHostLaunchEnv(runtime).catch(() => null)
+  // A stalled PATH directory must not hold the read; past the wait, agyInstalled is left unsaid.
   const input = env
-    ? await acpHostBackendInput(
-        ANTIGRAVITY_LAUNCH_SPEC,
-        env,
-        getProfileUserDataPath(),
-        settings
-      ).catch(() => null)
+    ? await withTimeout(
+        acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, env, getProfileUserDataPath(), settings).catch(
+          () => null
+        ),
+        LAUNCH_HOME_WAIT_MS,
+        null
+      )
     : null
   const installed = input ? { agyInstalled: isAbsolute(input.command) } : {}
   const withAdc: AntigravityAccountState =

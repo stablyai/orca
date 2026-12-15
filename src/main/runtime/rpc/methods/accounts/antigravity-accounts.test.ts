@@ -749,14 +749,10 @@ it('list and chat auth detect return immediately from cached host state without 
     login.freshReads = 0
 
     // Neither list nor auth-detect awaits the uncached login shell or a cold ACP timeout.
-    const cold = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
-      agyInstalled?: boolean
-      chatUsesAgy?: boolean
-      chatAgySignedOut?: boolean
-    }
-    expect(cold.agyInstalled).toBe(true)
-    expect(cold.chatUsesAgy).toBeUndefined()
-    expect(cold.chatAgySignedOut).toBeUndefined()
+    const cold = await list.handler({ runtime: 'host' }, { ...context, runtime })
+    expect(cold).toMatchObject({ agyInstalled: true })
+    expect(cold).not.toHaveProperty('chatUsesAgy')
+    expect(cold).not.toHaveProperty('chatAgySignedOut')
 
     const detected = await detect.handler(undefined, { ...context, runtime })
     expect(detected).toMatchObject({ method: 'oauth-personal' })
@@ -773,14 +769,8 @@ it('list and chat auth detect return immediately from cached host state without 
       { antigravityChatAuth: { method: 'oauth-personal' } },
       { publish: false }
     )
-    const warm = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
-      agyInstalled?: boolean
-      chatUsesAgy?: boolean
-      chatAgySignedOut?: boolean
-    }
-    expect(warm.agyInstalled).toBe(true)
-    expect(warm.chatUsesAgy).toBe(true)
-    expect(warm.chatAgySignedOut).toBe(false)
+    const warm = await list.handler({ runtime: 'host' }, { ...context, runtime })
+    expect(warm).toMatchObject({ agyInstalled: true, chatUsesAgy: true, chatAgySignedOut: false })
   } finally {
     vi.useRealTimers()
     signInLaunch.command = '/usr/local/bin/agy'

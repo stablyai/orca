@@ -22,12 +22,15 @@ export type RetainableEntry = {
 export const isEntryUnused = (entry: RetainableEntry): boolean =>
   entry.followers === 0 && entry.inFlight === null
 
+/** Too old or failed to show on reopen, even while a revalidation is still pending. */
+export const isExpiredSnapshot = (entry: RetainableEntry, now: number): boolean =>
+  entry.snapshot.state === null ||
+  entry.snapshot.error !== null ||
+  entry.cachedAt === 0 ||
+  now - entry.cachedAt > STALE_REOPEN_MS
+
 export const isStaleUnusedEntry = (entry: RetainableEntry, now: number): boolean =>
-  isEntryUnused(entry) &&
-  (entry.snapshot.state === null ||
-    entry.snapshot.error !== null ||
-    entry.cachedAt === 0 ||
-    now - entry.cachedAt > STALE_REOPEN_MS)
+  isEntryUnused(entry) && isExpiredSnapshot(entry, now)
 
 export function evictUnusedEntries<T extends RetainableEntry>(
   entries: Map<string, T>,

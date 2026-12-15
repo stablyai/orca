@@ -12,6 +12,7 @@ import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import {
   evictUnusedEntries,
   isEntryUnused,
+  isExpiredSnapshot,
   isStaleUnusedEntry,
   reconcileRenames,
   retiredEnvironmentEntries,
@@ -261,7 +262,7 @@ export function useAgyAccountList(
       entry.listeners.add(listener)
       // Passive readers see an entry only while a follower keeps it live, and a new follower never
       // sees an expired or failed list a passive reader kept.
-      const expired = isStaleUnusedEntry(entry, Date.now())
+      const expired = entry.followers === 0 && isExpiredSnapshot(entry, Date.now())
       if (follow && ++entry.followers === 1) {
         if (expired) {
           entry.snapshot = EMPTY_SNAPSHOT
