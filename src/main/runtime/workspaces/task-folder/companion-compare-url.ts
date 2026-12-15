@@ -26,17 +26,18 @@ export async function buildCompanionCompareUrl(
 
 const HTTP_REMOTE = /^(?:git\+)?https?:\/\//i
 
-/** Two HTTP(S) remotes are one service only on the same port; an SSH remote's port is its transport, not the forge's. */
+/** Two HTTP(S) remotes are one service only at one origin (scheme and port); an SSH remote's port is its transport, not the forge's. */
 function isSameForgeService(fetchUrl: string, pushUrl: string): boolean {
-  const fetchHost = parseRemoteWebAddress(fetchUrl)?.host
-  const pushHost = parseRemoteWebAddress(pushUrl)?.host
-  if (!fetchHost || !pushHost) {
+  const fetch = parseRemoteWebAddress(fetchUrl)
+  const push = parseRemoteWebAddress(pushUrl)
+  if (!fetch || !push) {
     return false
   }
   if (HTTP_REMOTE.test(fetchUrl.trim()) && HTTP_REMOTE.test(pushUrl.trim())) {
-    return fetchHost === pushHost
+    // The parsed host drops only its scheme's default port, so http and https on one name are ports 80 and 443.
+    return fetch.protocol === push.protocol && fetch.host === push.host
   }
-  return fetchHost.replace(/:\d+$/, '') === pushHost.replace(/:\d+$/, '')
+  return fetch.host.replace(/:\d+$/, '') === push.host.replace(/:\d+$/, '')
 }
 
 function normalizeRepoPath(rawPath: string): string {

@@ -359,6 +359,24 @@ it('keeps the host-name guess when origin fetches and pushes on different HTTPS 
   )
 })
 
+it('keeps the host-name guess when origin fetches over HTTP and pushes over HTTPS', async () => {
+  detectForge.mockResolvedValue('gitlab')
+  forgeRemote.fetchUrl = 'http://forge.example/team/app.git'
+
+  await expect(pushReportingRemote('https://forge.example/team/app.git')).resolves.toBe(
+    'https://forge.example/team/app/compare/feature%2Flogin?expand=1'
+  )
+})
+
+it('detects the forge when origin fetches and pushes on the default HTTPS port, written or not', async () => {
+  detectForge.mockResolvedValue('gitlab')
+  forgeRemote.fetchUrl = 'https://forge.example:443/team/app.git'
+
+  await expect(pushReportingRemote('https://forge.example/team/app.git')).resolves.toBe(
+    'https://forge.example/team/app/-/merge_requests/new?merge_request[source_branch]=feature%2Flogin'
+  )
+})
+
 it('detects the forge when origin fetches over HTTPS on a port and pushes over SSH', async () => {
   detectForge.mockResolvedValue('gitlab')
   forgeRemote.fetchUrl = 'https://forge.example:8443/team/app.git'
