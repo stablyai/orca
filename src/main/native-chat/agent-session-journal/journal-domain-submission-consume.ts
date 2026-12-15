@@ -66,6 +66,7 @@ export function nextJournalDomainQueueCard(
 ): JournalDomainQueuePick {
   const { steer, automatic } = selection
   let after: { position: number; messageId: string } | undefined
+  let personalTurn: boolean | undefined
   let pastUnavailableMail = false
   let pastWaitingPick = false
   let pastHeldCard = false
@@ -169,12 +170,32 @@ export function nextJournalDomainQueueCard(
       }
       let owed: QueuedMessageOwed | undefined
       if (mail && card.body.from) {
-        owed = selection.mail?.find(
+        const decision = selection.mail?.find(
           ([sender]) => sender === journalMailSenderKey(card.body.from!)
         )?.[1]
-        if (owed === undefined) {
+        if (decision === undefined) {
           return { kind: 'needs-custody', source: card.body.from }
         }
+        if (
+          steer &&
+          selection.activeTurnItemId &&
+          decision === 'owed-after-person' &&
+          card.deliveryMode === 'queue'
+        ) {
+          // Agent mail also has the user role. Check the admitted opener once in the claim snapshot.
+          personalTurn ??= Boolean(
+            db
+              .prepare(`SELECT 1 AS found FROM journal_items t
+            JOIN journal_submission_attempts s ON s.session_id=t.session_id AND s.epoch=t.epoch
+              AND s.item_id=t.opener_item_id AND s.current=1
+            WHERE t.session_id=? AND t.epoch=? AND t.item_id=? AND s.admitted_personal=1`)
+              .get(target.sessionId, target.epoch, selection.activeTurnItemId)
+          )
+          if (personalTurn) {
+            continue
+          }
+        }
+        owed = decision === 'owed-after-person' ? 'owed' : decision
         if (owed === 'unavailable') {
           pastUnavailableMail = true
           continue

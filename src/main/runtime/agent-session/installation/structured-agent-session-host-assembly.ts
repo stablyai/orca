@@ -147,6 +147,7 @@ export async function installOnJournal(
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
     ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
     ...(deps.queuedAgentMessageOwed ? { queuedAgentMessageOwed: deps.queuedAgentMessageOwed } : {}),
+    ...(deps.queueHomeReport ? { queueHomeReport: deps.queueHomeReport } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),

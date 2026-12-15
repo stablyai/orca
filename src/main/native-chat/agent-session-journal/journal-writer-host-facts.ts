@@ -14,7 +14,9 @@ import type {
 } from './queued-messages/queued-message-pause-marks'
 import type { JournalAutomaticSubmissionFacts } from './journal-automatic-submission'
 
-export type JournalMailCustody = readonly (readonly [string, QueuedMessageOwed])[]
+// A routine report is still owed. Only an automatic handover into a person's turn should wait.
+export type JournalMailDecision = QueuedMessageOwed | 'owed-after-person'
+export type JournalMailCustody = readonly (readonly [string, JournalMailDecision])[]
 
 export type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'store' }>
 

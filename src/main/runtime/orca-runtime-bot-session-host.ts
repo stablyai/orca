@@ -1,3 +1,8 @@
+import {
+  orchestrationMailNotice,
+  type AgentMessageSource
+} from '../../shared/agent-session/journal/agent-session-message-source'
+import { botQueueFollowUps } from '../../shared/bots/bot-follow-up-behavior'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -31,6 +36,50 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
 
   private readonly wiredBotLookup = createBotLookupIndex(() => this.wiredBots())
+
+  private queueHomeReport(sessionId: string, from: AgentMessageSource): boolean {
+    if (!botQueueFollowUps(this.store?.getSettings?.())) {
+      return false
+    }
+    const notice = orchestrationMailNotice(from)
+    if (
+      !notice?.messages.length ||
+      notice.itemOwner ||
+      from.senders.some((sender) => sender.toConversation) ||
+      !this.wiredBots().some((bot) => bot.chatSessionId === sessionId)
+    ) {
+      return false
+    }
+    // Reuse durable message IDs. The live preference and priority never become journal data.
+    const db = this.getExistingOrchestrationDb()
+    return notice.messages.every(({ messageId }) => {
+      const report = db?.getMessageById(messageId)
+      if (
+        report?.type !== 'worker_done' ||
+        report.priority !== 'normal' ||
+        !report.payload ||
+        report.thread_id ||
+        report.reply_to ||
+        report.answer_sender_snapshot ||
+        report.from_handle.startsWith('orca:')
+      ) {
+        return false
+      }
+      try {
+        const payload: unknown = JSON.parse(report.payload)
+        return (
+          !!payload &&
+          typeof payload === 'object' &&
+          !('_orcaLifecycleRejection' in payload) &&
+          'outcome' in payload &&
+          payload.outcome === 'succeeded'
+        )
+      } catch {
+        // An unrecognized report keeps its ordinary delivery path.
+        return false
+      }
+    })
+  }
 
   /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
   botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
@@ -73,6 +122,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
       }),
+      queueHomeReport: (sessionId: string, from: AgentMessageSource) =>
+        this.queueHomeReport(sessionId, from),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),

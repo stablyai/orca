@@ -63,10 +63,10 @@ async function personQueued(): Promise<{ working: string; followUp: string }> {
 }
 
 /** Another agent's mail; the card id when it queued, or the send id when it ran at once. */
-async function mail(): Promise<{ queued?: string; sent?: string }> {
+async function mail(from = MAIL): Promise<{ queued?: string; sent?: string }> {
   const send = rig.send('update the install docs', 'queue-if-active', {
     internal: true,
-    from: MAIL
+    from
   })
   const result = await send.result
   if (!result.ok) {
@@ -135,4 +135,42 @@ describe("another agent's mail after a failed turn", () => {
     await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
     expect(await rig.handoff(followUp)).toBeUndefined()
   })
+})
+
+it('allows other mail through, then releases a queued Home report once the personal turn ends', async () => {
+  rig = await createQueuedMessageTestRig({
+    hostDeps: {
+      queueHomeReport: (_, from) =>
+        from.orchestration?.message === 'mail-notice' &&
+        from.orchestration.messages[0]?.messageId === 'done'
+    }
+  })
+  rig.adapter.steeringMode = () => 'inject'
+  const working = await rig.workingSend()
+  await rig.settleAccepted(working, 'working')
+  await providerTurn(working, 'running')
+
+  const report = await mail({
+    ...MAIL,
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'term_b',
+      dispatchId: null,
+      messages: [{ messageId: 'done', runId: 'run', from: 'worker' }]
+    }
+  })
+  const urgent = await mail()
+  await eventually(async () =>
+    expect((await rig.handoff(urgent.queued!))?.handedOverAt).toBeDefined()
+  )
+  expect(await rig.handoff(report.queued!)).toBeUndefined()
+  await rig.settleAccepted(await rig.handoffId(urgent.queued!), 'alert')
+  await providerTurn(working, 'completed')
+  await eventually(async () =>
+    expect((await rig.handoff(report.queued!))?.handedOverAt).toBeDefined()
+  )
+  await rig.settleAccepted(await rig.handoffId(report.queued!), 'report')
+  await rig.host.wakeQueuedMessages.andDeliver(SESSION)
+  const input = await journal().reads.input({ kind: 'linked-to', messageId: report.queued! })
+  expect(input.submissions).toHaveLength(1)
 })
