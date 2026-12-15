@@ -32,6 +32,7 @@ export type AcpCompaction = {
   reply: string
   failure?: AcpTurnFailureEvidence
   startedId?: string
+  completedId?: string
   cancelledId?: string
   /** The agent restated context usage during the compaction. */
   usageReported?: true
@@ -55,6 +56,9 @@ export function readAcpCompactionUpdate(
   if (report) {
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId
+    }
+    if (report.status === 'completed') {
+      compaction.completedId = report.compactionId
     }
     if (report.status === 'cancelled') {
       compaction.cancelledId = report.compactionId
@@ -167,12 +171,20 @@ export function acpCompactionEnd(
   // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
   const cancelled =
     compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
+  const completed =
+    compaction.completedId !== undefined &&
+    (compaction.startedId === undefined || compaction.completedId === compaction.startedId)
+  const endedNormally =
+    stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
+  const unconfirmed =
+    endedNormally &&
+    input.dialect.compactionIsSilent &&
+    !completed &&
+    compaction.reply.trim() !== ''
   const verdict = structuredCompactionOutcome({
-    // Normal completion implies compaction unless the reply or a report says otherwise.
-    compacted:
-      stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled,
+    compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,
-    failed: detail ? { detail } : {}
+    failed: unconfirmed ? null : { detail }
   })
   if (verdict.outcome === 'cancellation') {
     return [end(input.cancel === 'close' ? undefined : 'cancellation')]
