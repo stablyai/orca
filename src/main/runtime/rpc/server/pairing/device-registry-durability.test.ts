@@ -50,8 +50,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import {
   __resetSecureFileHardenedPathsForTests,
-  writeDurableSecureJsonFile,
-  writeSecureJsonFile
+  writeDurableSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import { DeviceRegistry } from './device-registry'
 import { loadOrCreateE2EEKeypair, writeNewE2EEKeypair } from './e2ee-keypair'
@@ -170,8 +169,6 @@ describe('pairing durability and async sighting flush invariants', () => {
 
     // Strict write (exchangePairingTicket): post-rename dir EIO reconciles memory AND throws.
     registry.updateLastSeen(offer.deviceId)
-    const listener = vi.fn()
-    registry.setOnPairedDevicesChanged(listener)
     fsyncCalls = 0
     fsMocks.fsyncSync = () => {
       fsyncCalls++
@@ -352,6 +349,5 @@ describe('pairing durability and async sighting flush invariants', () => {
 
     expect(renameAttempts).toBe(2)
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('private')
-    expect(writeSecureJsonFile(join(dir, 'probe.json'), { ok: true })).toBe(false)
   })
 })

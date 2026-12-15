@@ -1,4 +1,4 @@
-import { withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
+import { usesLegacyE2EE, withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
 import { DeviceRegistryStore } from './device-registry-store'
 import type { DeviceEntry } from './device-entry'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -92,7 +92,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     const updated = withDeviceSighting(seen(existing, seenAt, sourceClass), seenAt, framing)
     const metadataChanged =
       updated.lastSourceClass !== existing.lastSourceClass ||
-      updated.legacyE2EEAuthAt !== existing.legacyE2EEAuthAt
+      usesLegacyE2EE(updated) !== usesLegacyE2EE(existing)
     this.devices = this.devices.map((device) => (device === existing ? updated : device))
     this.dirtyGeneration++
     const lastPersistedAt = this.lastPersistedSightingAt.get(deviceId) ?? existing.lastSeenAt
@@ -168,10 +168,13 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
         const nextDelay = this.queuedFlushDelayMs
         this.queuedFlushDelayMs = Number.POSITIVE_INFINITY
         if (
-          this.dirtyGeneration > batchDirtyGeneration ||
-          (result === 'stale' &&
-            (this.dirtyGeneration > this.persistedGeneration || this.deferredRetryPending))
+          this.dirtyGeneration > this.persistedGeneration &&
+          (this.dirtyGeneration > batchDirtyGeneration || result === 'stale')
         ) {
+          this.scheduleLastSeenFlush(
+            Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
+          )
+        } else if (result === 'stale' && this.deferredRetryPending) {
           this.scheduleLastSeenFlush(
             Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
           )
@@ -184,7 +187,10 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
         const nextDelay = this.queuedFlushDelayMs
         this.queuedFlushDelayMs = Number.POSITIVE_INFINITY
         console.error('[runtime] Failed to persist device lastSeen:', error)
-        if (this.dirtyGeneration > batchDirtyGeneration) {
+        if (
+          this.dirtyGeneration > this.persistedGeneration &&
+          this.dirtyGeneration > batchDirtyGeneration
+        ) {
           this.scheduleLastSeenFlush(
             Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
           )

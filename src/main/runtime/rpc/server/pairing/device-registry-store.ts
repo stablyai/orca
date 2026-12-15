@@ -227,7 +227,7 @@ export class DeviceRegistryStore {
     return written
   }
 
-  protected saveDeferredAsync(
+  protected async saveDeferredAsync(
     snapshotDevices: readonly DeviceEntry[],
     batchWriteGeneration: number,
     batchDirtyGeneration: number,
