@@ -244,6 +244,11 @@ async function runCodexLoginProcess(
     }
 
     const onClose = async (closeEventCode: number | null): Promise<void> => {
+      if (settled) {
+        return
+      }
+      // The process already exited; stop timers before async exit/credential reads.
+      detachTimersAndListeners()
       const relayExitCode = spawnConfig.interactiveLogin
         ? await spawnConfig.interactiveLogin.readExitCode()
         : undefined
@@ -260,13 +265,7 @@ async function runCodexLoginProcess(
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
         output
       })
-      settle(() => {
-        if (failure) {
-          rejectPromise(failure)
-        } else {
-          resolvePromise()
-        }
-      })
+      settle(() => (failure ? rejectPromise(failure) : resolvePromise()))
     }
 
     child.stdout?.on('data', readStdout)

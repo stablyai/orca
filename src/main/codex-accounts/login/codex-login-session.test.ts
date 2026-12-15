@@ -159,6 +159,33 @@ describe('runCodexLoginSession Windows interactive login', () => {
     await expect(promise).rejects.toThrow('Codex login exited with code 1.')
   })
 
+  it('clears the login timeout once the process closes so async verification cannot time out', async () => {
+    vi.useFakeTimers()
+    try {
+      const home = createTempHome()
+      const deferredExitCode = Promise.withResolvers<number | null>()
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      resolveCodexCommandAsync.mockResolvedValue('C:\\Tools\\codex.exe')
+      readExitCode.mockReturnValueOnce(deferredExitCode.promise)
+      const child = createFakeChild()
+      const promise = runCodexLoginSession(home, {
+        wslCommand: 'wsl.exe',
+        spawn: () => child,
+        killProcessTree: vi.fn(),
+        setCancel: vi.fn(),
+        onAuthUrl: vi.fn()
+      })
+      await Promise.resolve()
+      writeFileSync(join(home, 'auth.json'), createValidCodexAuth('late@example.test'))
+      child.emit('close', 0)
+      await vi.advanceTimersByTimeAsync(200_000)
+      deferredExitCode.resolve(null)
+      await expect(promise).resolves.toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('preserves explicit cancellation', async () => {
     const home = createTempHome()
     const { promise, cancel } = runWindowsCodexLogin(home, {

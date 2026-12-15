@@ -170,8 +170,13 @@ export async function runClaudeCommandProcess(
       }
     }
     const onDone = async (exitEventCode: number | null): Promise<void> => {
-      if (terminationPending) {
+      if (terminationPending || settled) {
         return
+      }
+      // The process already exited; stop the login timeout before async exit/credential reads.
+      if (timeout) {
+        clearTimeout(timeout)
+        timeout = null
       }
       const relayExitCode = interactiveLogin ? await interactiveLogin.readExitCode() : undefined
       if (terminationPending || settled) {
