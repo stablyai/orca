@@ -87,9 +87,13 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     paneKey: status.paneKey,
     stateHistory: [],
     ...(status.agentType ? { agentType: status.agentType } : {}),
-    // The session's model and switch command outlive the turn; the picker needs them (#26191).
-    ...(status.model ? { model: status.model } : {}),
-    ...(status.modelSwitchCommand ? { modelSwitchCommand: status.modelSwitchCommand } : {}),
+    // The model outlives the turn, not the agent: a shell title means it quit (#26191).
+    ...(terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
+      ? {}
+      : {
+          ...(status.model ? { model: status.model } : {}),
+          ...(status.modelSwitchCommand ? { modelSwitchCommand: status.modelSwitchCommand } : {})
+        }),
     ...(status.terminalHandle ? { terminalHandle: status.terminalHandle } : {}),
     ...(status.orchestration ? { orchestration: status.orchestration } : {}),
     ...(status.worktreeId ? { worktreeId: status.worktreeId } : {}),

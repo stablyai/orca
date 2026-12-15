@@ -117,7 +117,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           ...captureSessionMetadata,
           '    if (!isOmpRuntime()) return',
           '    updateModelMetadata(event)',
-          "    post('model_select')",
+          "    post('model_select', ompUnwrittenSessionFields())",
           '  })',
           ''
         ]
