@@ -72,15 +72,22 @@ const FILE_STORE_ENV_KEYS = [
 ] as const
 const FILE_STORE_ENV_KEY_SET: ReadonlySet<string> = new Set(FILE_STORE_ENV_KEYS)
 
-/** agy keeps its login in a file, not a keyring, in a remote or WSL session. */
+const isForcedFileStorage = (value: string | undefined): boolean =>
+  /^(?:1|true)$/i.test(value ?? '')
+
+/** agy keeps its login in a file, not a keyring, in a remote or WSL session or when told to. */
 export function forcesAntigravityFileStore(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): boolean {
+  // agy 1.5.23 accepts only `1` or `true` in any case for AGY_CLI_FORCE_FILE_TOKEN_STORAGE.
   return platform !== 'win32'
-    ? FILE_STORE_ENV_KEYS.some((name) => Boolean(env[name]))
-    : Object.entries(env).some(
-        ([key, value]) => Boolean(value) && FILE_STORE_ENV_KEY_SET.has(key.toUpperCase())
+    ? isForcedFileStorage(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) ||
+        FILE_STORE_ENV_KEYS.some((name) => Boolean(env[name]))
+    : Object.entries(env).some(([key, value]) =>
+        key.toUpperCase() === 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
+          ? isForcedFileStorage(value)
+          : Boolean(value) && FILE_STORE_ENV_KEY_SET.has(key.toUpperCase())
       )
 }
 

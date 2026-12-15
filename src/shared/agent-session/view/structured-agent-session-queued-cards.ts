@@ -1,5 +1,6 @@
 // Derive hold labels on the client; the wire carries queue state, not presentation wording.
 
+import { acpSteerCommandText } from '../requests/acp-command-text'
 import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import { readAutomationRunMessage } from '../../automations/automation-run-message'
@@ -63,7 +64,7 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** A command card while the agent works: it offers no send until the agent is idle. */
+  /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
   returnedReason?: string | null
@@ -72,24 +73,36 @@ export type QueuedMessageCard = {
   from?: AgentMessageSource
   /** Owning bot preserved on an edited item-mail card after `from` is removed. */
   itemOwner?: BotItemOwner
+  /** An automation's run, never the viewer's own message. */
+  automationRun?: true
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
   switchesTo?: string
-  /** Targets a different agent than the chat currently runs; cannot steer or send while busy. */
+  /** Targets another agent than the chat currently runs; it never steers into a running turn. */
   targetsOtherAgent?: true
+  /** This message cannot use the running agent's non-interrupting steering command. */
+  interruptsTurn?: true
 }
 
 export function queuedMessageCardText(body: AgentSessionQueuedMessage['body']): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-export function queuedMessageCardImages(
-  body: AgentSessionQueuedMessage['body']
-): Pick<QueuedMessageCard, 'images'> {
+export function queuedMessageCardContent(
+  body: AgentSessionQueuedMessage['body'],
+  chatAgent: string | undefined
+): Pick<QueuedMessageCard, 'text' | 'images' | 'interruptsTurn'> {
   const images = body.blocks.flatMap((block) => (block.type === 'image-ref' ? [block] : []))
-  return images.length > 0 ? { images } : {}
+  return {
+    text: queuedMessageCardText(body),
+    ...(images.length > 0 ? { images } : {}),
+    ...(chatAgent === 'hermes' && !acpSteerCommandText(body) ? { interruptsTurn: true } : {})
+  }
 }
+
+/** Agents whose adapter can end just the running turn (`interruptTurn`). */
+const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 type QueuedMessageCardSession = {
   queuePaused?: boolean
@@ -124,11 +137,15 @@ export function projectQueuedMessageCards(
   const handedOff = handedOffQueuedMessageIds(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
   )
-  const ordered = [...(queuedMessages ?? [])]
+  const sorted = [...(queuedMessages ?? [])].sort((left, right) => left.position - right.position)
+  // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
+  const leading = sorted.find(
+    (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
+  )?.messageId
+  const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
-    .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
   const cards = ordered.map((message) => {
@@ -165,25 +182,28 @@ export function projectQueuedMessageCards(
       message.body.origin === 'automation-run'
         ? readAutomationRunMessage(message.body.automationRun)
         : undefined
-    const text = queuedMessageCardText(message.body)
+    const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
       messageId: message.messageId,
       position: message.position,
-      text,
+      ...content,
       // Waiting agent mail may go straight to the transcript without rendering a queue card.
       get displayText() {
         return (
           run?.automation.name ??
-          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? text) : undefined)
+          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? content.text) : undefined)
         )
       },
-      ...queuedMessageCardImages(message.body),
       state: message.state,
       hold,
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined || targetsOtherAgent) && session.agentWorking
+      ...((message.body.command !== undefined ||
+        (targetsOtherAgent &&
+          (message.messageId !== leading ||
+            !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))) &&
+      session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
@@ -195,6 +215,7 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
+      ...(run ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })
@@ -266,14 +287,15 @@ export function queuedMessagesQueuePause(
   return agentMailWaiting || cards.some((card) => card.resumeEligible) ? queuePause : null
 }
 
-/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands and cross-agent cards never steer. */
-export function queuedMessageCardSteers(
+const canSendQueuedHead = (
   card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>
-): boolean {
-  return (
-    card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
-  )
-}
+): boolean =>
+  card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
+
+/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands, cross-agent and interrupting cards never steer. */
+export const queuedMessageCardSteers = (
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn'>
+): boolean => canSendQueuedHead(card) && !card.interruptsTurn
 
 /** The first eligible waiting card that will move the chat to another agent, or null. */
 export function queuedAgentSwitch(
@@ -283,12 +305,15 @@ export function queuedAgentSwitch(
   return match?.switchesTo ? { agent: match.switchesTo, messageId: match.messageId } : null
 }
 
-/** The card Cmd/Ctrl+Shift+Enter steers: the head only, never one behind it. */
-export function headSteerableQueuedMessageCard(
-  cards: readonly QueuedMessageCard[]
+/** The shortcut sends only the head. A live non-interrupting steer requires a steerable head; idle or interrupting sends do not. */
+export function headSendableQueuedMessageCard(
+  cards: readonly QueuedMessageCard[],
+  agentWorking: boolean,
+  steerInterrupts = false
 ): QueuedMessageCard | null {
   const head = cards[0]
-  return head && queuedMessageCardSteers(head) ? head : null
+  const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
+  return head && eligible(head) ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */

@@ -3,7 +3,6 @@
 // the full build, and the window must keep showing what it showed.
 import type * as RuntimeRpcCallModule from '../../rpc/calls/runtime-rpc-call'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -50,8 +49,17 @@ bindAppLiveTabTitleStore(store)
 const WT = 'repo-1::/work/feature'
 const NOTES = '/work/feature/notes.txt'
 const SHELL_TITLE = 'user@host: /work/feature'
+const SPLIT_LEAF_A = '00000000-0000-4000-8000-000000000001'
+const SPLIT_LEAF_B = '00000000-0000-4000-8000-000000000002'
+const SPLIT_ROOT = {
+  type: 'split' as const,
+  direction: 'vertical' as const,
+  ratio: 0.5,
+  first: { type: 'leaf' as const, leafId: SPLIT_LEAF_A },
+  second: { type: 'leaf' as const, leafId: SPLIT_LEAF_B }
+}
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
+describe('frame apply races', () => {
   let main: TabsDrawnFromMain | undefined
   let seq = 1000
   const errors: string[] = []
@@ -98,6 +106,23 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
       throw new Error('expected a single-pane terminal')
     }
     return { tabId: tab.id, leafId: root.leafId }
+  }
+
+  async function sleepingSplitInMain(): Promise<{ tabId: string }> {
+    const tab = store.getState().createTab(WT)
+    store.getState().setTabLayout(tab.id, {
+      root: SPLIT_ROOT,
+      activeLeafId: SPLIT_LEAF_A,
+      expandedLeafId: null,
+      ptyIdsByLeafId: {}
+    })
+    main = await drawTabsFromMain({
+      getState: () => store.getState(),
+      setState: (patch) => store.setState(patch),
+      subscribe: (listener) => store.subscribe(listener)
+    })
+    await main.settle()
+    return { tabId: tab.id }
   }
 
   async function frame(changes: WorkspaceLayoutRecordChanges): Promise<void> {
@@ -198,6 +223,191 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     expect(isEntityOpenPending(WT, NOTES)).toBe(false)
     expect(store.getState().activeFileIdByWorktree[WT]).not.toBe(NOTES)
     expect(errors).toEqual([])
+  })
+
+  it('resolves activeLeafId like a full build when an inactive split sibling binds ahead of its binding frame', async () => {
+    const { tabId } = await sleepingSplitInMain()
+    const before = store.getState().terminalLayoutsByTabId[tabId]!
+
+    // Inactive sibling finishes resuming and writes its PTY binding locally while activeLeafId stays on the unbound pane.
+    store.getState().setTabLayout(tabId, {
+      ...before,
+      activeLeafId: SPLIT_LEAF_A,
+      ptyIdsByLeafId: { [SPLIT_LEAF_B]: 'pty-b' }
+    })
+
+    // Main's binding frame for the sibling arrives with the same ptyIdsByLeafId map the store already holds.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }]
+      }
+    })
+
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({
+      [SPLIT_LEAF_B]: 'pty-b'
+    })
+
+    // Active pane finishes resuming and restores activeLeafId before main's second binding frame flushes.
+    store.getState().setTabLayout(tabId, {
+      ...store.getState().terminalLayoutsByTabId[tabId]!,
+      activeLeafId: SPLIT_LEAF_A,
+      ptyIdsByLeafId: { [SPLIT_LEAF_B]: 'pty-b', [SPLIT_LEAF_A]: 'pty-a' }
+    })
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, ptyId: 'pty-a' }]
+      }
+    })
+
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({
+      [SPLIT_LEAF_A]: 'pty-a',
+      [SPLIT_LEAF_B]: 'pty-b'
+    })
+  })
+
+  it('reconciles pane bindings and activeLeafId on a live-title-only frame when a pane wrote ahead of main', async () => {
+    const { tabId } = await sleepingSplitInMain()
+    const before = store.getState().terminalLayoutsByTabId[tabId]!
+
+    // Inactive sibling writes its binding locally before main sends any bindings frame.
+    store.getState().setTabLayout(tabId, {
+      ...before,
+      activeLeafId: SPLIT_LEAF_A,
+      ptyIdsByLeafId: { [SPLIT_LEAF_B]: 'pty-b' }
+    })
+
+    // A live-title-only paneTrees frame flushes while main's cache still has no bindings.
+    await frame({
+      paneTrees: {
+        set: [
+          {
+            tabId,
+            root: SPLIT_ROOT,
+            panes: [{ leafId: SPLIT_LEAF_A }, { leafId: SPLIT_LEAF_B, liveTitle: SHELL_TITLE }]
+          }
+        ]
+      }
+    })
+
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({})
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    // Once main's cache binds the sibling, a live-title-only frame also resolves an unbound activeLeafId.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }]
+      }
+    })
+    store.getState().setTabLayout(tabId, {
+      ...store.getState().terminalLayoutsByTabId[tabId]!,
+      activeLeafId: SPLIT_LEAF_A,
+      ptyIdsByLeafId: { [SPLIT_LEAF_B]: 'pty-b' }
+    })
+    await frame({
+      paneTrees: {
+        set: [
+          {
+            tabId,
+            root: SPLIT_ROOT,
+            panes: [{ leafId: SPLIT_LEAF_A }, { leafId: SPLIT_LEAF_B, liveTitle: 'Updated title' }]
+          }
+        ]
+      }
+    })
+
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
+  })
+
+  it('keeps activeLeafId on a still-resuming pane during unmounted phone wake when the sibling binds first', async () => {
+    const { tabId } = await sleepingSplitInMain()
+
+    // Phone wake starts both panes on an unmounted tab (no local renderer binding writes).
+    await frame({
+      bindings: {
+        set: [
+          { leafId: SPLIT_LEAF_A, status: 'starting' },
+          { leafId: SPLIT_LEAF_B, status: 'starting' }
+        ]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    // Inactive sibling finishes resuming first while the active pane is still starting.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({
+      [SPLIT_LEAF_B]: 'pty-b'
+    })
+
+    // Active pane finishes resuming second; focus remains on it without needing a mounted manager.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, ptyId: 'pty-a' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({
+      [SPLIT_LEAF_A]: 'pty-a',
+      [SPLIT_LEAF_B]: 'pty-b'
+    })
+  })
+
+  it('moves activeLeafId to the bound sibling when a resuming pane fails or ends without binding', async () => {
+    const { tabId } = await sleepingSplitInMain()
+
+    await frame({
+      bindings: {
+        set: [
+          { leafId: SPLIT_LEAF_A, status: 'starting' },
+          { leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }
+        ]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    // Resume fails: the failed pane must not hold focus over the live bound sibling.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, status: 'failed', statusReason: 'spawn failed' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
+
+    // Start cleared without binding (status removed) also falls back to the bound sibling.
+    store.getState().setTabLayout(tabId, {
+      ...store.getState().terminalLayoutsByTabId[tabId]!,
+      activeLeafId: SPLIT_LEAF_A
+    })
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, status: 'resuming' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    await frame({
+      bindings: {
+        removed: [SPLIT_LEAF_A]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
   })
 
   describe('the oracle still fails a title the tab bar shows wrong', () => {

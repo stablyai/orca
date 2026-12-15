@@ -1,9 +1,11 @@
 import { usePairedActivityRefresh } from './use-paired-activity-refresh'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -69,9 +71,9 @@ export function useBotHostRead<T, S = T>(
   )
   // A new chat, thread or turn of the Home chat re-reads at once, for a read that shows them.
   const followsChats = read.kinds.some((kind) => CHAT_KINDS.includes(kind))
-  const chatsKey = useAppStore((s) =>
+  const chatsKey = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     followsChats && workspaceId
-      ? (s.unifiedTabsByWorktree[workspaceId] ?? [])
+      ? (unifiedTabsByWorktree[workspaceId] ?? [])
           .flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
           .join('|')
       : ''
@@ -85,8 +87,8 @@ export function useBotHostRead<T, S = T>(
         )
       : ''
   )
-  const chatState = useAppStore((s) =>
-    followsChats && statusPaneKey ? s.agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
+  const chatState = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
+    followsChats && statusPaneKey ? agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
   )
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -160,6 +162,12 @@ export function useBotHostRead<T, S = T>(
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
+      // A timer's re-read, not a person's: it goes out background, so it never keeps an idle host
+      // awake (E9). A gesture on that host still counts.
+      const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
+      if (environmentId) {
+        noteRelayedHostCatchUp(environmentId)
+      }
       read.request({ hostId, id: botId })
     }
   }, [read, botId, hostId])

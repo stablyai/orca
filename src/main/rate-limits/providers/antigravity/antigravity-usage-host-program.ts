@@ -44,16 +44,11 @@ const MIN_PROXY_FAILOVER_REMAINING_MS = 3_000
 // Keyed by runner so production `runProcess` shares one bounded cache while test mocks stay isolated.
 const verifiedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
 
-function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const upperKey = key.toUpperCase()
-  return env[key] ?? Object.entries(env).find(([envKey]) => envKey.toUpperCase() === upperKey)?.[1]
-}
+const readEnvCaseInsensitive = (env: NodeJS.ProcessEnv, key: string): string | undefined =>
+  env[key] ?? Object.entries(env).find(([k]) => k.toUpperCase() === key.toUpperCase())?.[1]
 
-function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
-  )
-}
+const definedEnv = (env: NodeJS.ProcessEnv): Record<string, string> =>
+  Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined))
 
 export function resolveAntigravityHostHome(
   env: NodeJS.ProcessEnv,
@@ -209,11 +204,17 @@ export async function verifyHostAntigravityVersion(
   return { supported: true, version }
 }
 
+export type HostAntigravityRunOptions = { env?: NodeJS.ProcessEnv; cwd?: string }
+
 export type HostAntigravityRunner = {
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
-  run: (args: readonly string[], timeoutMs: number) => Promise<AntigravityVersionProbeResult>
+  run: (
+    args: readonly string[],
+    timeoutMs: number,
+    options?: HostAntigravityRunOptions
+  ) => Promise<AntigravityVersionProbeResult>
   verifyVersion: () => Promise<AntigravityVersionCheck>
 }
 
@@ -253,9 +254,8 @@ export async function prepareHostAntigravityRunner(
   if (options.signal?.aborted) {
     return null
   }
-  const runWithEnv = (args: readonly string[], timeoutMs: number, runEnv: NodeJS.ProcessEnv) => {
-    let cwd = initialCwd
-    return withHiddenProbeCwdRecovery(
+  const runWithEnv = (args: readonly string[], timeoutMs: number, runEnv = env, cwd = initialCwd) =>
+    withHiddenProbeCwdRecovery(
       cwd,
       (nextCwd) =>
         runCommand({
@@ -270,11 +270,11 @@ export async function prepareHostAntigravityRunner(
         }),
       { signal: options.signal }
     )
-  }
   // agy is a Go CLI that reads only proxy env vars; resolve Settings or OS system proxy only for /usage.
-  const run: HostAntigravityRunner['run'] = async (args, timeoutMs) => {
+  const run: HostAntigravityRunner['run'] = async (args, timeoutMs, runOptions) => {
+    const baseRunEnv = runOptions?.env ?? env
     const deadline = now() + timeoutMs
-    const resolved = await resolveConfiguredOrSystemProxyEnv(env, {
+    const resolved = await resolveConfiguredOrSystemProxyEnv(baseRunEnv, {
       settings: options.networkProxySettings,
       targetUrls: ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
       platform,
@@ -290,7 +290,7 @@ export async function prepareHostAntigravityRunner(
     if (resolved.source === 'conflicting-system-proxy') {
       return emptyProbeResult({ proxyError: ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON })
     }
-    const attempts = [resolved.env ?? env, ...resolved.fallbackEnvs]
+    const attempts = [resolved.env ?? baseRunEnv, ...resolved.fallbackEnvs]
     let result = emptyProbeResult({ timedOut: true })
     let sawModelTurn = false
     for (let i = 0; i < attempts.length; i += 1) {
@@ -298,7 +298,7 @@ export async function prepareHostAntigravityRunner(
       if (i === 0 ? remainingMs <= 0 : remainingMs < MIN_PROXY_FAILOVER_REMAINING_MS) {
         break
       }
-      result = await runWithEnv(args, remainingMs, attempts[i]!)
+      result = await runWithEnv(args, remainingMs, attempts[i]!, runOptions?.cwd)
       sawModelTurn ||= stdoutShowsModelTurn(result.stdout)
       const done =
         i + 1 === attempts.length ||

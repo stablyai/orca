@@ -79,6 +79,7 @@ import { DelegatedPhoneServerOfferParamsSchema } from '../remote-runtime/pairing
 import { RegisterDeviceKeyParamsSchema } from '../remote-runtime/pairing/device-key-registration-contract'
 import { DeclareOrcaAccountParamsSchema } from '../remote-runtime/pairing/paired-desktop-account-contract'
 import {
+  DesktopOpenMobilePairingParamsSchema,
   PairedDesktopCreateMobileOfferParamsSchema,
   PairedDesktopRevokeMobileParamsSchema
 } from '../remote-runtime/pairing/paired-desktop-mobile-offer-contract'
@@ -168,6 +169,7 @@ import {
   AutomationId,
   AutomationList,
   AutomationRunCancel,
+  AutomationRunNow,
   AutomationRuns,
   AutomationUpdate
 } from './automations/automation-params'
@@ -208,6 +210,13 @@ import {
   BotGitHubDefaultBot,
   BotGitHubUnlink,
   BotGitHubUsers,
+  BotIMessageSetup,
+  BotLarkAppId,
+  BotLarkConnectManual,
+  BotLarkDisconnect,
+  BotLarkPeople,
+  BotLarkQrSession,
+  BotLarkStartQr,
   BotLinearDefaultBot,
   BotLinearMembers,
   BotLinearWorkspace,
@@ -219,6 +228,12 @@ import {
   BotSlackSetUp,
   BotSlackSetUpForAccount,
   BotSlackTeam,
+  BotTelegramConnectToken,
+  BotTelegramDisconnect,
+  BotTelegramId,
+  BotTelegramPairingId,
+  BotTelegramPeople,
+  BotTelegramStartPairing,
   ConnectorConnectCancel,
   ConnectorConnectRedeemParams,
   ConnectorConnectStart,
@@ -269,6 +284,7 @@ import {
 } from './bots-look-around-params'
 import {
   BotActivityRead,
+  BotAsks,
   BotChat,
   BotChatAdoptContinuedHome,
   BotChatOpen,
@@ -350,8 +366,12 @@ import {
   Keypress,
   LimitParam,
   ProfileClearCookies,
+  ProfileCookieRefreshSource,
   ProfileDelete,
   ProfileImportFromBrowser,
+  ProfileImportSitesFromBrowser,
+  ProfileListSourceSites,
+  ProfileRefreshCookies,
   Scroll,
   Select,
   SelectorPath,
@@ -498,6 +518,7 @@ import {
   FileSearch,
   FileTreePath,
   FileUnwatch,
+  HostPathsExist,
   ResolveTerminalPath,
   ServerDirectoryBrowse
 } from './filesystem/files-params'
@@ -634,9 +655,15 @@ import {
   GmailSendParams
 } from './google-write-params'
 import {
+  AgentCliAutoPlanParams,
+  AgentCliAutoResultParams,
+  AgentCliAutoRunParams,
+  AgentCliConsentGetParams,
+  AgentCliConsentSetParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
 } from './host-management/agent-cli-update-params'
+import { DiagnosticsMemoryParams } from './host-management/diagnostics-memory-params'
 import { EnvironmentDoctorParams } from './host-management/environment-doctor-params'
 import {
   ManagedRuntimeAgentParams,
@@ -870,6 +897,8 @@ import {
   ProjectHostSetupDelete,
   ProjectHostSetupExistingFolder,
   ProjectHostSetupUpdate,
+  ProjectList,
+  ProjectReadInlineIcons,
   ProjectSecretBindingDelete,
   ProjectSecretBindingSet,
   ProjectSecretBindingsList,
@@ -953,6 +982,7 @@ import {
   WorktreeSelector as WorktreeSelectorOfGitCoreParams
 } from './source-control/git-core-params'
 import {
+  GitBulkDiscard,
   GitBulkPaths,
   GitBulkStage,
   GitCheckout,
@@ -968,7 +998,8 @@ import {
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
   GitSwitchBranch,
-  GitTargetedRemote
+  GitTargetedRemote,
+  GitUpstreamStatusParams
 } from './source-control/git-params'
 import {
   GitTaskFolderCommitMember,
@@ -1000,6 +1031,7 @@ import {
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
+  HostedReviewDetectProvider,
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
 import {
@@ -1046,15 +1078,23 @@ import {
   QueuedMessagesSendAllParams,
   RespondParams,
   SendParams,
-  SetOptionParams
+  SetOptionParams,
+  SetTargetSelectionParams
 } from './structured-agent-session/structured-agent-session-core-params'
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
+import {
+  AgentSessionMcpAppCallToolParams,
+  AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppModelContextParams,
+  AgentSessionMcpAppReadResourceParams
+} from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
 import {
   AcknowledgeAttentionParams,
   AgentsParams,
   AvailabilityParams,
   BackgroundCommandParams,
+  CommandsParams,
   ConversationCommandParams,
   FindParams,
   HandoffStatusParams,
@@ -1152,7 +1192,16 @@ import {
   WebhooksList
 } from './webhooks-params'
 import {
+  WindowClaimParams,
+  WindowDestinationsParams,
+  WindowFocusParams,
+  WindowMoveTabsParams,
+  WindowReleaseParams
+} from './window-ownership/window-ownership-params'
+import {
+  WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
+  WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
@@ -1300,9 +1349,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentActivity.marks': AgentActivityMarksParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
+  'agentCliUpdate.autoPlan': AgentCliAutoPlanParams,
+  'agentCliUpdate.autoReceipts': null,
+  'agentCliUpdate.autoResult': AgentCliAutoResultParams,
+  'agentCliUpdate.autoRun': AgentCliAutoRunParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
+  'agentCliUpdate.consentGet': AgentCliConsentGetParams,
+  'agentCliUpdate.consentSet': AgentCliConsentSetParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
+  'agentHooks.getClaudeSideloadPolicy': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
@@ -1312,7 +1368,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
   'agentSession.close': OptionsParams,
-  'agentSession.commands': OptionsParams,
+  'agentSession.commands': CommandsParams,
   'agentSession.continuationContext': ContinuationContextParams,
   'agentSession.continueInterrupted': ContinueInterruptedParams,
   'agentSession.conversationCommand': ConversationCommandParams,
@@ -1330,6 +1386,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
+  'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,
+  'agentSession.mcpAppDocument': AgentSessionMcpAppDocumentParams,
+  'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
+  'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
@@ -1358,6 +1418,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.send': SendParams,
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
+  'agentSession.setTargetSelection': SetTargetSelectionParams,
   'agentSession.signInEnv': OptionsParams,
   'agentSession.skipAsyncQuestions': SkipAsyncQuestionsParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
@@ -1397,7 +1458,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
-  'automation.runNow': AutomationId,
+  'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
@@ -1411,6 +1472,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
   'bots.agentChoices': BotAgentChoices,
+  'bots.asks': BotAsks,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
@@ -1482,6 +1544,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.stop': BotGroupStop,
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
+  'bots.imessage.setup': BotIMessageSetup,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
   'bots.import.sources': BotImportSources,
@@ -1503,6 +1566,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
   'bots.kickoff.retry': BotChat,
+  'bots.lark.cancelQr': BotLarkQrSession,
+  'bots.lark.checkApproval': BotLarkAppId,
+  'bots.lark.completePairing': BotLarkAppId,
+  'bots.lark.connectManual': BotLarkConnectManual,
+  'bots.lark.disconnect': BotLarkDisconnect,
+  'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.people': BotLarkPeople,
+  'bots.lark.pollQr': BotLarkQrSession,
+  'bots.lark.startQr': BotLarkStartQr,
+  'bots.lark.state': null,
   'bots.linear.members': BotLinearMembers,
   'bots.linear.setDefaultBot': BotLinearDefaultBot,
   'bots.linear.state': null,
@@ -1551,6 +1624,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.telegram.cancelPairing': BotTelegramPairingId,
+  'bots.telegram.checkPrivacy': BotTelegramId,
+  'bots.telegram.claimState': BotTelegramId,
+  'bots.telegram.clearWebhookAndConnect': BotTelegramPairingId,
+  'bots.telegram.connectToken': BotTelegramConnectToken,
+  'bots.telegram.disconnect': BotTelegramDisconnect,
+  'bots.telegram.exportDiagnostics': BotTelegramId,
+  'bots.telegram.people': BotTelegramPeople,
+  'bots.telegram.pollPairing': BotTelegramPairingId,
+  'bots.telegram.retry': BotTelegramId,
+  'bots.telegram.startPairing': BotTelegramStartPairing,
+  'bots.telegram.state': null,
   'bots.templates.suggest': null,
   'bots.tidyUp.get': BotTidyUpAct,
   'bots.tidyUp.now': BotTidyUpAct,
@@ -1652,11 +1737,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
   'browser.profileClearGoogleCookies': ProfileClearCookies,
+  'browser.profileCookieRefreshSource': ProfileCookieRefreshSource,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
   'browser.profileImportFromBrowser': ProfileImportFromBrowser,
+  'browser.profileImportSitesFromBrowser': ProfileImportSitesFromBrowser,
   'browser.profileList': null,
+  'browser.profileListSourceSites': ProfileListSourceSites,
+  'browser.profileRefreshCookies': ProfileRefreshCookies,
   'browser.readImage': ReadImage,
   'browser.readPrintPdf': ReadPrintPdf,
   'browser.releaseDownloadCopy': ReleaseDownloadCopy,
@@ -1735,6 +1824,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
   'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,
@@ -1742,7 +1832,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.fileRead': DesktopBrowserBridgeFileReadParams,
   'desktopBrowserBridge.result': DesktopBrowserBridgeResultParams,
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
-  'diagnostics.memory': null,
+  'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,
@@ -1772,6 +1862,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.createFile': FileMutationOpen,
   'files.delete': FileDelete,
   'files.formatText': FileFormatText,
+  'files.hostPathsExist': HostPathsExist,
   'files.list': WorktreeSelector,
   'files.listAll': FileListAll,
   'files.listMarkdownDocuments': WorktreeSelector,
@@ -1820,7 +1911,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.blame': GitBlame,
   'git.branchCompare': GitBranchCompare,
   'git.branchDiff': GitBranchDiff,
-  'git.bulkDiscard': GitBulkPaths,
+  'git.bulkDiscard': GitBulkDiscard,
   'git.bulkStage': GitBulkStage,
   'git.bulkUnstage': GitBulkPaths,
   'git.cancelGenerateCommitMessage': WorktreeSelectorOfGitCoreParams,
@@ -1869,7 +1960,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
-  'git.upstreamStatus': GitTargetedRemote,
+  'git.upstreamStatus': GitUpstreamStatusParams,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,
@@ -2001,6 +2092,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'host.wsl.listDistros': null,
   'hostedReview.create': HostedReviewCreate,
   'hostedReview.createStacked': HostedReviewCreate,
+  'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'jira.addIssueComment': IssueCommentOfJiraParams,
@@ -2274,8 +2366,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'preflight.refreshAgents': PreflightAgentRefresh,
   'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
   'project.deleteSecretBinding': ProjectSecretBindingDelete,
-  'project.list': null,
+  'project.list': ProjectList,
   'project.listSecretBindings': ProjectSecretBindingsList,
+  'project.readInlineIcons': ProjectReadInlineIcons,
   'project.setSecretBinding': ProjectSecretBindingSet,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
@@ -2487,8 +2580,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.rotate': WebhookRotate,
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
+  'window.claim': WindowClaimParams,
+  'window.destinations': WindowDestinationsParams,
+  'window.focus': WindowFocusParams,
+  'window.list': null,
+  'window.moveTabs': WindowMoveTabsParams,
+  'window.release': WindowReleaseParams,
+  'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
+  'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.oldOrcaChats': null,
   'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':

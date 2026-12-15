@@ -9,6 +9,7 @@ import { BotItemsStore } from '../../../bots/bot-items-store'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import type { RpcContext } from '../core'
+import { BOT_METHODS } from './bots'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { itemsSeenOf, itemsViewerOf, markItemsSeen, ownerActor } from './bots-items-owner-person'
 
@@ -422,6 +423,36 @@ it('keeps the host owner unread intact when a paired teammate opens Items', asyn
   await markItemsSeen(samPairedCtx, BOT.id, comment.eventId!)
   expect(itemsSeenOf(hostOwnerCtx, savedBot)).toBe(comment.eventId)
   expect(savedBot.itemsSeenBy?.['acct-dana']).toBe(comment.eventId)
+})
+
+it("lists each paired account's own seen cursor on the bot", async () => {
+  const bot = { ...BOT, itemsSeen: 6, itemsSeenBy: { 'acct-dana': 1 } }
+  const listing = BOT_METHODS.find((entry) => entry.name === 'bots.list')!
+  const forAccount = async (accountId: string) => {
+    const context = {
+      caller: { kind: 'paired-device', deviceId: 'desktop' },
+      runtime: {
+        bots: { listing: () => ({ bots: [bot], botsEnabled: true }) },
+        pairedDeviceAccount: () => ({ id: accountId }),
+        getConnectorCloud: () => ({
+          signedInAccount: () => 'acct-owner',
+          botListFacts: () => ({})
+        }),
+        getWebhooks: () => null,
+        servesWithoutWindow: () => false,
+        getUIState: () => ({}),
+        getExistingOrchestrationDb: () => null,
+        listAutomationsForScope: () => ({ automations: [] }),
+        botItems: { needsYouCounts: () => null }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies the bots.list ports and paired caller used by the handler.
+    return listing.handler(undefined, context as unknown as RpcContext)
+  }
+
+  expect((await forAccount('acct-dana')).bots[0]?.itemsSeen).toBe(1)
+  expect((await forAccount('acct-owner')).bots[0]?.itemsSeen).toBe(6)
+  expect((await forAccount('acct-new')).bots[0]?.itemsSeen).toBeUndefined()
 })
 
 it('keeps the paired accountId as viewer with a fallback name when a paired claim has a blank display name', () => {

@@ -80,7 +80,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readable: held.readable,
     agentName: structuredAgentLabel(agent)
   })
-  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible)
+  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible, agent)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
   // Kept with the chat tab for this conversation and deleted when it settles, so replacements never pile up.
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
@@ -117,9 +117,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const prompts = pendingStructuredSessionPrompts(transportState)
   const isWorking = transportState.isWorking || transportState.queueSendsNext
   // Resolved per send, so a send's alternate flips the setting before the queue's own rules.
+  // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
     capability: queueCapability,
-    followUpsQueue: queueFollowUps,
+    followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
     session: transportState,
@@ -271,6 +272,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     retainHistory,
     trimHistory,
     prompts,
+    awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
     heldNotices: held.notices,

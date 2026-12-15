@@ -1,3 +1,4 @@
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { TabSplitTarget, TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
@@ -79,13 +80,14 @@ export function createTabsGroupActions(
   'ensureWorktreeRootGroup' | 'focusGroup' | 'closeEmptyGroup' | 'createEmptySplitGroup'
 > {
   return {
-    ensureWorktreeRootGroup: (worktreeId, orderSlot) => {
+    ensureWorktreeRootGroup: (worktreeId, orderSlot, options) => {
       const existingGroups = get().groupsByWorktree[worktreeId] ?? []
       if (!orderSlot && existingGroups.length > 0) {
         return get().activeGroupIdByWorktree[worktreeId] ?? existingGroups[0].id
       }
 
-      let groupId = workspaceRootGroupId(worktreeId)
+      // Main makes an open naming an unknown id a new group of this window, and refuses a hidden one.
+      let groupId = options?.freshId ? createBrowserUuid() : workspaceRootGroupId(worktreeId)
       set((state) => {
         const groups = state.groupsByWorktree[worktreeId] ?? []
         const reserved =
@@ -150,6 +152,7 @@ export function createTabsGroupActions(
     },
 
     focusGroup: (worktreeId, groupId) => {
+      clearPendingFrameDrawnFollow(worktreeId)
       let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
@@ -165,14 +168,7 @@ export function createTabsGroupActions(
             activeGroupIdByWorktree: nextActiveGroupIdByWorktree
           }
         }
-        const activeSurfacePatch = buildActiveSurfacePatch(
-          {
-            ...state,
-            activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-          },
-          worktreeId,
-          groupId
-        )
+        const activeSurfacePatch = buildActiveSurfacePatch(state, worktreeId, groupId)
         if (
           groupAlreadyFocused &&
           activeSurfacePatchMatchesState(state, worktreeId, activeSurfacePatch)

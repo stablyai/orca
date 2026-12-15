@@ -109,6 +109,14 @@ export class ProviderUsageGate {
     return true
   }
 
+  /** Skipped now for a missing credential, as opposed to turned off. */
+  isMissingCredentialSkip(provider: 'opencode-go' | 'zcode', hasPairedViewer: boolean): boolean {
+    return (
+      this.configuredOnlySkipped.has(provider) &&
+      this.getPolicy(provider, hasPairedViewer) === 'configured-only'
+    )
+  }
+
   isConfiguredOnlySkipped(provider: 'opencode-go' | 'zcode'): boolean {
     return this.configuredOnlySkipped.has(provider)
   }
@@ -210,17 +218,21 @@ export class ProviderUsageGate {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
+    kimiReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
     let sharedReEnabled = false
     let antigravityReEnabled = false
+    let kimiReEnabled = false
     let configuredOnlyChanged = false
 
     const markReEnabled = (provider: GatedUsageProvider): void => {
       if (provider === 'antigravity') {
         antigravityReEnabled = true
+      } else if (provider === 'kimi') {
+        kimiReEnabled = true
       } else {
         sharedReEnabled = true
       }
@@ -262,7 +274,8 @@ export class ProviderUsageGate {
       if (
         policy === 'configured-only' &&
         (provider === 'opencode-go' || provider === 'zcode') &&
-        this.isConfiguredOnlySkipped(provider)
+        this.isConfiguredOnlySkipped(provider) &&
+        !(state[slot] === disabledSnapshot && this.peekSuspendedReading(provider))
       ) {
         continue
       }
@@ -276,9 +289,10 @@ export class ProviderUsageGate {
     return {
       nextState,
       stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled,
+      reEnabled: sharedReEnabled || antigravityReEnabled || kimiReEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      kimiReEnabled,
       configuredOnlyChanged
     }
   }

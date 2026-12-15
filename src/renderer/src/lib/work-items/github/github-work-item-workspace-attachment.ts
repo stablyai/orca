@@ -10,6 +10,30 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 
 type GitHubWorkItemType = GitHubWorkItem['type']
 
+export function buildGithubWorkItemWorkspaceAttachmentIndex(
+  worktrees: readonly Worktree[]
+): ReadonlyMap<string, readonly Worktree[]> {
+  const index = new Map<string, Worktree[]>()
+  for (const worktree of worktrees) {
+    if (worktree.isArchived) {
+      continue
+    }
+    for (const item of getWorkspaceAttachments(worktree)) {
+      if (item.provider !== 'github' || item.number == null) {
+        continue
+      }
+      const key = `${item.type}:${item.number}`
+      const bucket = index.get(key)
+      if (!bucket) {
+        index.set(key, [worktree])
+      } else if (bucket.at(-1) !== worktree) {
+        bucket.push(worktree)
+      }
+    }
+  }
+  return index
+}
+
 export function findGithubWorkItemWorkspaceAttachment(
   worktrees: readonly Worktree[],
   repoId: string | null | undefined,

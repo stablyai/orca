@@ -144,13 +144,7 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   ) {
     return false
   }
-  if (
-    sameHost &&
-    sameMachine &&
-    owner.bootIdentity &&
-    currentBoot &&
-    owner.bootIdentity !== currentBoot
-  ) {
+  if (sameHost && sameMachine && owner.bootIdentity && currentBoot && !sameBoot) {
     // Clones repeat machine-id and hostname; only a record older than this boot is this machine's.
     return !profileStateAccessWrittenThisBoot(path)
   }
@@ -170,8 +164,10 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
     }
   }
   const recordedStart = owner.processStartIdentity
-  // Absolute Windows creation times also detect PID reuse across reboots.
-  const canCompareStart = sameBoot || (process.platform === 'win32' && sameMachine && sameHost)
+  // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
+  const canCompareStart =
+    sameBoot ||
+    (process.platform === 'win32' && sameHost && (sameMachine || owner.machineIdentity == null))
   const actualStart =
     !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
   return (

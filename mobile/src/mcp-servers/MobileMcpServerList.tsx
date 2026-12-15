@@ -111,11 +111,14 @@ function McpServerRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
-  const orcaNeedsSignIn = server.signIn !== undefined && server.signIn.state !== 'signed-in'
-  const problemNeedsSignIn = !server.signIn && problem?.kind === 'sign-in'
+  // Only the host says a key is missing: an older host's unreadable entry may still be a sign-in.
+  const keyMissing = server.keyMissing === true
+  const orcaNeedsSignIn =
+    !keyMissing && server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const problemNeedsSignIn = !keyMissing && !server.signIn && problem?.kind === 'sign-in'
   const needsSignIn = orcaNeedsSignIn || problemNeedsSignIn
   const canOrcaSignIn = orcaNeedsSignIn && server.transport === 'http'
-  const failed = !needsSignIn && problem?.kind === 'failed'
+  const failed = !keyMissing && !needsSignIn && problem?.kind === 'failed'
   const where = isAllMcpWorkspaces(server.workspaces, props.workspaceNames)
     ? null
     : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
@@ -136,16 +139,18 @@ function McpServerRow(props: {
       emphasis="content"
       title={mcpServerTitle(server)}
       subtitle={
-        needsSignIn
-          ? botToolSignInUnreadable(server.signIn)
-            ? t('mcpServers.signInAgain', 'Sign in again')
-            : t('mcpServers.needsSignIn', 'Needs sign-in')
-          : failed
-            ? failureText
-            : line
+        keyMissing
+          ? t('bots.tools.keyMissing', 'Saved key is missing')
+          : needsSignIn
+            ? botToolSignInUnreadable(server.signIn) || server.signIn?.state === 'lost'
+              ? t('mcpServers.signInAgain', 'Sign in again')
+              : t('mcpServers.needsSignIn', 'Needs sign-in')
+            : failed
+              ? failureText
+              : line
       }
       subtitleIcon={
-        needsSignIn ? (
+        keyMissing || needsSignIn ? (
           <McpStatusDot tone="amber" />
         ) : failed ? (
           <McpStatusDot tone="red" />

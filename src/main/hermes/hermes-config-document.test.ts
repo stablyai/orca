@@ -3,11 +3,11 @@ import { parse } from 'yaml'
 import {
   disablePlugin,
   enablePlugin,
+  HERMES_CLIENT_ENV_PASSTHROUGH,
   installOrcaStatusConfig,
   removeOrcaStatusConfig,
   updateConfigContent
 } from './hermes-config-yaml'
-import { HERMES_CLIENT_ENV_PASSTHROUGH } from './hermes-managed-plugin-source'
 
 const fixture = [
   '# Operator documentation',

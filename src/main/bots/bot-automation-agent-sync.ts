@@ -51,19 +51,37 @@ export function withBotAutomationAgents<A extends BotAutomationAgent>(
   return next
 }
 
+export type BotAutomationSync = {
+  entries: readonly { id: string; updates: { agentId: Bot['agent'] } }[]
+  results: Promise<readonly { id: string; error?: unknown }[] | void>
+}
+
 /** After the bot's agent changed: each of its automations that follows it records the new agent. */
 export async function syncBotAutomationAgents(
   automations: readonly BotAutomationAgent[],
   bot: Bot,
-  update: (automationId: string, agentId: Bot['agent']) => Promise<unknown>
+  updateMany: (entries: BotAutomationSync['entries']) => BotAutomationSync['results']
 ): Promise<void> {
+  const entries: { id: string; updates: { agentId: Bot['agent'] } }[] = []
   for (const automation of automations) {
     if (automation.bot?.botId !== bot.id) {
       continue
     }
     const agent = runAgent(automation, [bot])
     if (agent !== null && agent !== automation.agentId) {
-      await update(automation.id, agent)
+      entries.push({ id: automation.id, updates: { agentId: agent } })
+    }
+  }
+  if (entries.length === 0) {
+    return
+  }
+  const results = await updateMany(entries)
+  for (const result of results ?? []) {
+    if ('error' in result && result.error !== undefined) {
+      console.warn(
+        `[bots] could not move automation ${result.id} to its bot's new agent`,
+        result.error
+      )
     }
   }
 }

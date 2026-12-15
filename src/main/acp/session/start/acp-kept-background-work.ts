@@ -5,6 +5,7 @@ import {
 } from '../../../native-chat/agent-session-timeline/provider-timeline-rows'
 import { backgroundTaskBlocks } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { ACP_WAKE_TASK_WORK } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 
 /** Saved rows read at once; every carried task is read, in batches of this many. */
@@ -24,7 +25,8 @@ export async function carryKeptAcpBackgroundWork(
   // One that ended while Orca was closed is restated too: its replayed end then settles the row.
   const carried = (group: string) =>
     kept ? [...kept.openWork(group), ...kept.openWork(group, true)] : []
-  const taskIds = carried('task')
+  const wakeTaskIds = new Set(carried(ACP_WAKE_TASK_WORK))
+  const taskIds = [...new Set([...carried('task'), ...wakeTaskIds])]
   const translator = child.lane?.translator
   const subagentIds = carried('subagent')
   if (translator && subagentIds.length > 0) {
@@ -53,7 +55,7 @@ export async function carryKeptAcpBackgroundWork(
     for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
       const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
       for (const live of blocks.map((block) =>
-        translator.backgroundTasks.restate(block, namespace)
+        translator.backgroundTasks.restate(block, namespace, wakeTaskIds.has(block.taskId))
       )) {
         if (live) {
           child.lane?.publishChildWork(live)

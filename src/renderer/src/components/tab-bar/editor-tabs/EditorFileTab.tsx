@@ -14,6 +14,7 @@ import { useWorktreeById } from '@/store/workspaces/selection/use-selected-workt
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../shared/git/status/git-status-labels'
 import { getUntitledFileRoot } from '@/components/editor/panel/untitled-rename/untitled-file-rename-path'
@@ -26,12 +27,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
+import { appStoreActions } from '@/store/actions'
 
 export default function EditorFileTab({
   file,
@@ -54,14 +56,12 @@ export default function EditorFileTab({
   dropIndicator
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
-  const placedElsewhere = useAppStore((state) =>
-    file.tabId
-      ? editorTabWorkspace(state.unifiedTabsByWorktree, file.tabId) !== file.worktreeId
-      : false
+  const placedElsewhere = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
+    file.tabId ? editorTabWorkspace(unifiedTabsByWorktree, file.tabId) !== file.worktreeId : false
   )
   const worktree = useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))
-  const repo = useAppStore((state) =>
-    worktree ? resolveReviewRepository(state.repos, worktree) : null
+  const repo = useAppStoreKey('repos', (repos) =>
+    worktree ? resolveReviewRepository(repos, worktree) : null
   )
   const isConflictReview = file.mode === 'conflict-review'
   const customEditor = useTabCustomEditor(file)
@@ -90,10 +90,11 @@ export default function EditorFileTab({
     mode: file.mode,
     diffSource: file.diffSource
   })
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   // Why: the stored flag outlives the setting (sessions persist it, other windows change it), so preview-ness is derived, never reconciled.
-  const isPreviewTab = useAppStore(
-    (s) => file.isPreview === true && s.settings?.editorPreviewTabsEnabled !== false
+  const isPreviewTab = useAppStoreKey(
+    'settings',
+    (settings) => file.isPreview === true && settings?.editorPreviewTabsEnabled !== false
   )
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
@@ -200,7 +201,7 @@ export default function EditorFileTab({
   }, [menuOpen])
 
   const dragListeners = isRenaming ? undefined : listeners
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
     disabled: isRenaming
   })
@@ -217,6 +218,7 @@ export default function EditorFileTab({
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       style={tabStatusVariables}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,

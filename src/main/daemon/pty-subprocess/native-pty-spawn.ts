@@ -70,13 +70,13 @@ export async function spawnNativeDaemonPty(args: {
     args.assertCreateAllowed?.()
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
-    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
-    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
-    // Establish the host job before spawning so Windows PTYs inherit membership.
+    // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
     }
+    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
+    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
+    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
     const attempt = Promise.withResolvers<PtyCreationDisposition>()

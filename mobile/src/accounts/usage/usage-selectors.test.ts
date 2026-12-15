@@ -121,4 +121,42 @@ describe('getOtherUsageProviders', () => {
     expect(others.map((entry) => entry.provider)).toEqual(['grok'])
     expect(others[0]?.error).toBe('Grok usage is not available yet for Grok Build 2.0 sign-ins')
   })
+
+  it('decodes opencode-go and antigravity when hosts omit optional fields or include a malformed bucket', () => {
+    const snap = AccountsSnapshotSchema.parse({
+      claude: { accounts: [], activeAccountId: null },
+      codex: { accounts: [], activeAccountId: null },
+      rateLimits: {
+        claude: null,
+        codex: null,
+        inactiveClaudeAccounts: [],
+        inactiveCodexAccounts: [],
+        opencodeGo: {
+          provider: 'opencode-go',
+          status: 'ok',
+          updatedAt: 200,
+          session: { usedPercent: 8, windowMinutes: 300 },
+          weekly: { usedPercent: 93, windowMinutes: 10080 },
+          monthly: { usedPercent: 95, windowMinutes: 43200.5 }
+        },
+        antigravity: {
+          provider: 'antigravity',
+          status: 'ok',
+          updatedAt: 200,
+          session: { usedPercent: 0, windowMinutes: 300 },
+          weekly: { usedPercent: 100, windowMinutes: 10080 },
+          buckets: [
+            { name: 'Gemini', usedPercent: 25, windowMinutes: 300 },
+            { name: '', usedPercent: 50, windowMinutes: 300 }
+          ]
+        }
+      }
+    })
+
+    const others = getOtherUsageProviders(snap)
+    expect(others.map((entry) => entry.provider)).toEqual(['opencode-go', 'antigravity'])
+    expect(others[0]?.monthly?.windowMinutes).toBe(43201)
+    expect(others[1]?.buckets).toHaveLength(1)
+    expect(others[1]?.buckets?.[0]?.name).toBe('Gemini')
+  })
 })

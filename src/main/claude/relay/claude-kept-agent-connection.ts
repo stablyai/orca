@@ -53,9 +53,9 @@ export function keptClaudeAgentRelay(
   return isKeptConnection(connection) ? connection.kept : null
 }
 
-/** The one note a chat shows when its kept agent couldn't take a message and a new one did; every
- *  message that agent turned away shares it. */
-export function noteKeptClaudeAgentReplaced(session: {
+/** The one note a chat shows when its agent (kept or faulted) couldn't take a message and a new one
+ *  did; every message that agent turned away shares it. */
+export function noteClaudeAgentReplaced(session: {
   events: StructuredAgentSessionEventSink | undefined
   acquisitionGeneration: string
 }): void {
@@ -316,7 +316,12 @@ export async function openKeptClaudeAgentConnection(
     executableMissing: false,
     get exitVerdict() {
       const verdict = managed.rootVerdict === 'exited' ? 'exited' : 'live'
-      return { root: verdict, tree: verdict } as const
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
+      return {
+        root: verdict,
+        tree: verdict,
+        ...(outcomeLost ? { outcomeLost: true as const } : {})
+      } as const
     },
     pauseReading: () => {
       if (!closing && !terminalError) {

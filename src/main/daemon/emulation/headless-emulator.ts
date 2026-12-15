@@ -11,8 +11,10 @@ import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/termin
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   canSuspendHeadlessTerminal,
+  flushHeadlessParseBarrier,
   trackModifyOtherKeys,
-  trackProtectedContent
+  trackProtectedContent,
+  writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
   readHeadlessExtraSuspendState,
@@ -33,14 +35,7 @@ import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
-import {
-  isHeadlessCursorOnEmptyPromptLine,
-  readHeadlessTerminalRows,
-  readHeadlessTerminalBottomLines,
-  readHeadlessTerminalLines,
-  readHeadlessTerminalVisibleRange,
-  type HeadlessTerminalRow
-} from './headless-terminal-rows'
+import * as emulatorRows from './headless-terminal-rows'
 
 /** windowsPty: ConPTY repaints its own grid after a resize, so growing rows must not pull scrollback. */
 export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
@@ -68,7 +63,7 @@ type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: st
 
 export class HeadlessEmulator {
   protected terminal: Terminal
-  protected serializer: SerializeAddon
+  private _serializer: SerializeAddon | null = null
   private oscText: TerminalOscCwdTitleScanner
   private readonly pathFlavor?: 'posix' | 'win32'
   private readonly remotePosixFileUriAuthority: boolean
@@ -103,8 +98,6 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
-    this.serializer = new SerializeAddon()
-    this.terminal.loadAddon(this.serializer)
     trackModifyOtherKeys(this.terminal)
     trackProtectedContent(this.terminal)
 
@@ -117,6 +110,14 @@ export class HeadlessEmulator {
     if (this.onQueryReply) {
       this.terminal.onData((reply) => this.emitQueryReply(reply))
     }
+  }
+
+  protected get serializer(): SerializeAddon {
+    if (!this._serializer) {
+      this._serializer = new SerializeAddon()
+      this.terminal.loadAddon(this._serializer)
+    }
+    return this._serializer
   }
 
   /** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply. */
@@ -183,29 +184,33 @@ export class HeadlessEmulator {
     this.onQueryReply = null
   }
 
-  write(data: string, opts: HeadlessEmulatorWriteOptions = {}): Promise<void> {
-    if (this.disposed || this.tryWriteSync(data, opts)) {
+  writeFireAndForget(data: string): void {
+    if (!this.disposed && !this.tryWriteSync(data)) {
+      void this.write(data)
+    }
+  }
+
+  write(data: string, opts?: HeadlessEmulatorWriteOptions): Promise<void> {
+    if (this.disposed || (data && this.tryWriteSync(data, opts))) {
       return Promise.resolve()
     }
-    const { forwardQueryReplies, preScannedEscapeTail, preScannedOscTitle } = opts
-    const forward = forwardQueryReplies === true
-    this.oscText.scanOrApplyPreScanned(data, preScannedOscTitle)
+    if (!data) {
+      return flushHeadlessParseBarrier(this.terminal, this.pendingAsyncWrites)
+    }
+    const forward = opts?.forwardQueryReplies === true
+    this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
-      this.terminal.write('', () => {
-        this.queryReplyForwardingDepth += 1
-      })
+      writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
     }
     this.pendingAsyncWrites += 1
     return new Promise<void>((resolve) => {
       this.terminal.write(data, () => {
         this.pendingAsyncWrites -= 1
-        if (forward) {
-          this.queryReplyForwardingDepth -= 1
-        }
+        this.queryReplyForwardingDepth -= forward ? 1 : 0
         this.partialEscapeTail = advancePreScannedPartialEscapeTail(
           this.partialEscapeTail,
           data,
-          preScannedEscapeTail
+          opts?.preScannedEscapeTail
         )
         resolve()
       })
@@ -225,27 +230,23 @@ export class HeadlessEmulator {
     return !this.disposed && this.tryWriteSync(data)
   }
 
-  private tryWriteSync(data: string, opts: HeadlessEmulatorWriteOptions = {}): boolean {
+  private tryWriteSync(data: string, opts?: HeadlessEmulatorWriteOptions): boolean {
     const core = (this.terminal as TerminalWithSynchronousWrite)._core
     if (typeof core?.writeSync !== 'function') {
       return false
     }
-    this.oscText.scanOrApplyPreScanned(data, opts.preScannedOscTitle)
-    const forward = opts.forwardQueryReplies === true
-    if (forward) {
-      this.queryReplyForwardingDepth += 1
-    }
+    this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
+    const forwardDelta = opts?.forwardQueryReplies === true ? 1 : 0
+    this.queryReplyForwardingDepth += forwardDelta
     try {
       core.writeSync(data)
     } finally {
-      if (forward) {
-        this.queryReplyForwardingDepth -= 1
-      }
+      this.queryReplyForwardingDepth -= forwardDelta
     }
     this.partialEscapeTail = advancePreScannedPartialEscapeTail(
       this.partialEscapeTail,
       data,
-      opts.preScannedEscapeTail
+      opts?.preScannedEscapeTail
     )
     return true
   }
@@ -270,11 +271,12 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
+    const { cwd, lastTitle } = this.oscText
     return buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
-      this.oscText.cwd,
-      this.oscText.lastTitle,
+      cwd,
+      lastTitle,
       this.restoredOscLinks,
       this.partialEscapeTail,
       opts
@@ -295,23 +297,23 @@ export class HeadlessEmulator {
   }
 
   isCursorOnEmptyPromptLine(): boolean {
-    return isHeadlessCursorOnEmptyPromptLine(this.terminal)
+    return emulatorRows.isHeadlessCursorOnEmptyPromptLine(this.terminal)
   }
 
   getVisibleLines(): string[] {
-    return readHeadlessTerminalLines(this.terminal)
+    return emulatorRows.readHeadlessTerminalLines(this.terminal)
   }
 
   getBottomVisibleLines(maxNonBlank: number, maxRows: number): string[] {
-    return readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
+    return emulatorRows.readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
-  getVisibleRows(options?: TerminalGridReadOptions): HeadlessTerminalRow[] {
-    return readHeadlessTerminalRows(this.terminal, undefined, options)
+  getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
   }
 
-  getBufferTailRows(limit: number): HeadlessTerminalRow[] {
-    return readHeadlessTerminalRows(this.terminal, limit)
+  getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
   }
 
   get isSynchronizedOutput(): boolean {
@@ -319,7 +321,7 @@ export class HeadlessEmulator {
   }
 
   getVisibleBufferRange() {
-    return readHeadlessTerminalVisibleRange(this.terminal)
+    return emulatorRows.readHeadlessTerminalVisibleRange(this.terminal)
   }
 
   getCursorLineContext(rowsAbove = this.terminal.rows, options?: TerminalGridReadOptions) {
@@ -327,7 +329,7 @@ export class HeadlessEmulator {
   }
 
   getBufferTailLines(limit: number): string[] {
-    return readHeadlessTerminalLines(this.terminal, limit)
+    return emulatorRows.readHeadlessTerminalLines(this.terminal, limit)
   }
 
   captureExtraSuspendState(): HeadlessEmulatorExtraSuspendState {

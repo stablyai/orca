@@ -42,6 +42,24 @@ describe('stripCredentialsFromMessage', () => {
 })
 
 describe('normalizeGitErrorMessage', () => {
+  it.each(['\n', '\r\n'])(
+    'keeps the configured ref when pull cannot fetch its upstream (%j)',
+    (eol) => {
+      const error = new Error(
+        [
+          'Command failed: git pull',
+          "Your configuration specifies to merge with the ref 'refs/heads/feature'",
+          'from the remote, but no such ref was fetched.',
+          ''
+        ].join(eol)
+      )
+
+      expect(normalizeGitErrorMessage(error, 'pull')).toBe(
+        "Your configuration specifies to merge with the ref 'refs/heads/feature' from the remote, but no such ref was fetched."
+      )
+    }
+  )
+
   it.each([
     'https://user:sec\x1b[1 qret@example.com/repo.git',
     'https://sec\x1b]8;;https://example.org\x07ret\x1b]8;;\x07@example.com/repo.git'
@@ -312,6 +330,18 @@ describe('normalizeGitErrorMessage', () => {
     )
 
     expect(normalizeGitErrorMessage(error, 'fetch')).toBe(expected)
+  })
+
+  it('keeps an emoji straddling the cause-line cap whole', () => {
+    const error = new Error(`fatal: ${'x'.repeat(492)}😀 tail`)
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(`fatal: ${'x'.repeat(492)}...`)
+  })
+
+  it('keeps an emoji straddling a newline-free stderr window cap whole', () => {
+    const error = new Error(`x😀${'a'.repeat(65_535)}`)
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(`${'a'.repeat(500)}...`)
   })
 
   it('ignores the partial first line of the stderr window', () => {

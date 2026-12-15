@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  readRuntimeHostContact,
+  type RuntimeHostContact
+} from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { findLastVisitedLiveWorkspaceId } from '@/store/slices/ui/workspace-navigation-history'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
@@ -12,11 +16,13 @@ import {
   type ExecutionHostId,
   type ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
+import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AiVaultSessionResumeTargetState } from '../session-actions/ai-vault-session-resume'
 
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { translate } from '@/i18n/i18n'
+import { noteAiVaultHostScopeChosen } from './ai-vault-host-scope-choice'
 import type { Translate } from '@/i18n/use-translate'
 
 export type AiVaultHostScopeOption = {
@@ -79,6 +85,7 @@ export function useAiVaultExecutionHostScope(args: {
 
   const handleExecutionHostScopeChange = useCallback(
     (nextScope: ExecutionHostScope) => {
+      noteAiVaultHostScopeChosen(nextScope)
       userChangedHostScopeRef.current = nextScope !== defaultExecutionHostScope
       setExecutionHostScope(nextScope)
     },
@@ -99,7 +106,7 @@ export function useAiVaultPanelHostScope(
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeHostOptions = useMemo(
     () => buildRuntimeAiVaultHostScopeOptions(runtimeEnvironments),
     [runtimeEnvironments]
@@ -109,8 +116,8 @@ export function useAiVaultPanelHostScope(
     [runtimeHostOptions]
   )
   // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's (#40727).
-  const navHistory = useAppStore((s) => s.worktreeNavHistory)
-  const navHistoryIndex = useAppStore((s) => s.worktreeNavHistoryIndex)
+  const navHistory = useAppStoreKey('worktreeNavHistory')
+  const navHistoryIndex = useAppStoreKey('worktreeNavHistoryIndex')
   const lastVisitedWorkspaceId = useMemo(
     () =>
       workspaceId === null
@@ -195,46 +202,56 @@ export function buildAiVaultHostScopeOptions(args: {
   return options
 }
 
-export function useAiVaultSessionHostRefreshEvents(
-  error: string | null,
-  refresh: (args: { background: boolean; force: boolean }) => Promise<void>
-): void {
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
-  const sshGenerationRef = useRef(sshConnectedGeneration)
-  useEffect(() => {
-    if (sshConnectedGeneration <= sshGenerationRef.current) {
-      return
-    }
-    sshGenerationRef.current = sshConnectedGeneration
-    if (error !== null) {
-      void refresh({ background: true, force: false })
-    }
-  }, [sshConnectedGeneration, error, refresh])
+export type RuntimeHostContacts = ReadonlyMap<string, RuntimeHostContact>
 
-  // Refocus checks the shared host cache without forcing another transcript scan.
-  useEffect(() => {
-    const onRefocus = (): void => {
-      if (document.visibilityState !== 'visible') {
-        return
-      }
-      void refresh({ background: true, force: false })
-    }
-    const unsubscribeWindowFocus = window.api.aiVault.onWindowFocused?.(onRefocus)
-    document.addEventListener('visibilitychange', onRefocus)
-    return () => {
-      unsubscribeWindowFocus?.()
-      document.removeEventListener('visibilitychange', onRefocus)
-    }
-  }, [refresh])
+/** Contact with each runtime host the scope scans, read as its scan is requested. */
+export function readRuntimeHostContactsInScope(scope: ExecutionHostScope): RuntimeHostContacts {
+  const host = parseExecutionHostId(scope)
+  const environmentIds =
+    scope === ALL_EXECUTION_HOSTS_SCOPE
+      ? useAppStore.getState().runtimeEnvironments.map((environment) => environment.id)
+      : host?.kind === 'runtime'
+        ? [host.environmentId]
+        : []
+  return new Map(environmentIds.map((id) => [id, readRuntimeHostContact(id)]))
+}
 
-  // Workspace cleanup can delete transcripts of deleted workspaces while this list is open.
-  useEffect(
-    () =>
-      onWorkspaceCleanupRunFinished(({ run }) => {
-        if ((run.chatHistory?.deleted ?? 0) > 0) {
-          void refresh({ background: true, force: false })
-        }
-      }),
-    [refresh]
-  )
+/**
+ * The contact of each runtime host the result could not reach, as of its request; absent when there is none.
+ * A host the catalog did not list yet at request time falls back to its contact now, so its next regain rescans.
+ */
+export function collectRuntimeHostIssueContacts(
+  result: AiVaultListResult,
+  contactsAtRequest: RuntimeHostContacts
+): RuntimeHostContacts | undefined {
+  const runtimeHostIssueContacts = new Map<string, RuntimeHostContact>()
+  for (const issue of result.issues) {
+    const host = issue.kind === 'host' ? parseExecutionHostId(issue.executionHostId) : null
+    if (host?.kind === 'runtime') {
+      runtimeHostIssueContacts.set(
+        host.environmentId,
+        contactsAtRequest.get(host.environmentId) ?? readRuntimeHostContact(host.environmentId)
+      )
+    }
+  }
+  return runtimeHostIssueContacts.size > 0 ? runtimeHostIssueContacts : undefined
+}
+
+export function sameRuntimeHostContacts(
+  a: RuntimeHostContacts | undefined,
+  b: RuntimeHostContacts | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b || a.size !== b.size) {
+    return false
+  }
+  for (const [environmentId, contact] of a) {
+    const other = b.get(environmentId)
+    if (other?.marks !== contact.marks || other.wslReady !== contact.wslReady) {
+      return false
+    }
+  }
+  return true
 }

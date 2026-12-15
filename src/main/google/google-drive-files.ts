@@ -100,21 +100,32 @@ export function allDrives(url: URL): URL {
   return url
 }
 
+async function findDriveFile(
+  api: GoogleApi,
+  id: string,
+  headers?: Record<string, string>
+): Promise<DriveFile | null> {
+  const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}`))
+  url.searchParams.set('fields', FILE_FIELDS)
+  return api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema), headers)
+}
+
 export async function getDriveFile(
   api: GoogleApi,
   id: string,
   headers?: Record<string, string>
 ): Promise<DriveFile> {
-  const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}`))
-  url.searchParams.set('fields', FILE_FIELDS)
-  const file = await api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema), headers)
+  const file = await findDriveFile(api, id, headers)
   if (!file) {
-    throw new GoogleToolError(
-      `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`
-    )
+    throw unseenDriveFile(api, id)
   }
   return file
 }
+
+const unseenDriveFile = (api: GoogleApi, id: string) =>
+  new GoogleToolError(
+    `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`
+  )
 
 /** A folder by id, link, name, or "root" for My Drive; a name matching several is refused. */
 export async function resolveFolder(
@@ -127,11 +138,14 @@ export async function resolveFolder(
   }
   const id = driveIdOf(trimmed)
   if (id) {
-    const file = await getDriveFile(api, id)
-    if (file.mimeType !== FOLDER_TYPE) {
-      throw new GoogleToolError(`${inlineName(file.name)} is a file, not a folder.`)
+    // A bare id-shaped ref may be a folder's name instead; a link only ever names an id.
+    const file = id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id)
+    if (file) {
+      if (file.mimeType !== FOLDER_TYPE) {
+        throw new GoogleToolError(`${inlineName(file.name)} is a file, not a folder.`)
+      }
+      return { id: file.id, name: file.name }
     }
-    return { id: file.id, name: file.name }
   }
   const url = allDrives(new URL(`${DRIVE}/files`))
   url.searchParams.set(
@@ -151,6 +165,9 @@ export async function resolveFolder(
   )
   const [only, ...others] = found.files
   if (!only) {
+    if (id) {
+      throw unseenDriveFile(api, id)
+    }
     throw new GoogleToolError(
       `No folder named "${inlineName(trimmed)}" in ${api.email}'s Drive. \`orca drive search\` finds it; \`orca drive mkdir\` makes one.`
     )

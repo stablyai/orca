@@ -3,14 +3,30 @@ import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { runAsWslUserAct as runScopedWslUserAct } from '../discovery/wsl-user-act-scope'
-import { noteWslDistroWoken, noteWslDistrosRunning } from '../discovery/wsl-background-distro-gate'
+import {
+  isWslUserActFor,
+  runAsWslUserAct as runScopedWslUserAct
+} from '../discovery/wsl-user-act-scope'
+import {
+  noteWslDistroWoken,
+  noteWslDistrosRunning,
+  wasWslDistroMayHaveStoppedSince
+} from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
   refreshWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import {
+  assertWslBridgePathOnline,
+  WslBridgeOfflineError
+} from '../host-lifecycle/wsl-bridge-offline'
+
+export {
+  assertWslBridgePathOnline,
+  WslBridgeOfflineError
+} from '../host-lifecycle/wsl-bridge-offline'
 
 export {
   blockedWslDistroForPath,
@@ -87,33 +103,74 @@ export async function guardWslUncPathAccess<T>(
   access: () => Promise<T>,
   options: { wake?: boolean; wslDistro?: string | null } = {}
 ): Promise<T> {
+  assertWslBridgePathOnline(path)
   if (options.wake) {
     await refreshWslMappedDriveFromGate(path)
+    const actStartedAt = performance.now()
     const result = await runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access)
-    noteWslDistroWokenForPath(path, options.wslDistro)
+    noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
     return result
   }
   await assertWslUncPathRunning(path, options.wslDistro)
   return access()
 }
 
-/** A user act's touch of `path` (or its Git) succeeded: its distro runs now, so waiting work resumes. */
-export function noteWslDistroWokenForPath(path: string, wslDistro?: string | null): void {
+/**
+ * A user act's touch of `path` (or its Git), begun at `actStartedAt`, succeeded: its distro runs
+ * now, so waiting work resumes.
+ */
+export function noteWslDistroWokenForPath(
+  path: string,
+  wslDistro: string | null | undefined,
+  actStartedAt: number
+): void {
   const distros = wslDistrosForPath(path, wslDistro)
   for (const distro of distros) {
-    noteWslDistroWoken(distro)
+    noteWslDistroWoken(distro, actStartedAt)
   }
   if (distros.length > 0) {
     noteWslDistrosRunning(distros)
   }
 }
 
-/** Throws when a background touch of `path` (or its Git) would boot a distro, or WSL can't say it won't. */
+/**
+ * For background work that passed the gate for `path` and then touches its share several times:
+ * the returned check throws once any of its distros may have stopped since. A read begun before a
+ * `wsl --terminate` must not keep touching the share: a 9P touch after the stop boots it again.
+ * A user act may start the distro, so a check made inside one for that distro never throws.
+ */
+export function wslStopTripwireForPath(path: string, wslDistro?: string | null): () => void {
+  const distros = wslDistrosForPath(path, wslDistro)
+  if (distros.length === 0) {
+    return () => {}
+  }
+  const since = performance.now()
+  return () => {
+    const stopped = distros.find(
+      (distro) => !isWslUserActFor(distro) && wasWslDistroMayHaveStoppedSince(distro, since)
+    )
+    if (stopped) {
+      // Background work refused: a retry would be background work too, so it starts nothing.
+      throw new WslDistroStoppedError(stopped, { retryStartsIt: false })
+    }
+  }
+}
+
+/** Throws when a background touch of `path` (or its Git) would boot a distro, or WSL can't say it won't.
+ *  `fresh`: only a running-list read started now counts, never one trusted from the last 15 s. */
 export async function assertWslUncPathRunning(
   path: string,
-  wslDistro?: string | null
+  wslDistro?: string | null,
+  options: { fresh?: boolean } = {}
 ): Promise<void> {
-  const blocked = await blockedWslDistroForPath(path, wslDistro)
+  const blocked = await blockedWslDistroForPath(
+    path,
+    wslDistro,
+    options.fresh ? { leaseMs: 0, fresh: true } : {}
+  )
+  if (blocked?.state === 'offline') {
+    throw new WslBridgeOfflineError(blocked.distro)
+  }
   if (blocked?.state === 'stopped') {
     throw new WslDistroStoppedError(blocked.distro)
   }

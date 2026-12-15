@@ -1,7 +1,10 @@
 import { terminalPendingReason } from './new-tab-agent-menu-model'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
 import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
-import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import {
+  isAgentMenuZeroReady,
+  listAgentMenuRows
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -42,6 +45,35 @@ export { useTabAgentMenuLaunch, type QuickLaunchAgentMenuItemsProps }
 
 const PLACEHOLDER_WIDTHS = ['w-3/5', 'w-1/2', 'w-2/3', 'w-2/5', 'w-3/4', 'w-1/3', 'w-4/5', 'w-1/4']
 
+export function AgentMenuLoadingRows({
+  count,
+  variant
+}: {
+  count: number
+  variant: 'launch' | 'create'
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {PLACEHOLDER_WIDTHS.slice(0, count).map((width) => (
+        <DropdownMenuItem
+          key={width}
+          variant={variant}
+          disabled
+          aria-label={t(
+            'auto.components.tab.bar.QuickLaunchButton.agentsLoading',
+            'Loading agents'
+          )}
+        >
+          <span aria-hidden="true" className="flex h-[1lh] flex-1 items-center">
+            <span className={cn('h-2 rounded-full bg-muted', width)} />
+          </span>
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+}
+
 function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): React.JSX.Element {
   useUiLanguageRevision()
   const detectionTarget = useAgentDetectionTargetForWorktree(props.worktreeId)
@@ -73,21 +105,7 @@ export function ProjectedAgentMenuItems({
     // Why: rows fill in once when every answer is known, instead of reshuffling under the pointer.
     return (
       <>
-        {PLACEHOLDER_WIDTHS.slice(0, model.placeholderCount).map((width) => (
-          <DropdownMenuItem
-            key={width}
-            variant="launch"
-            disabled
-            aria-label={t(
-              'auto.components.tab.bar.QuickLaunchButton.agentsLoading',
-              'Loading agents'
-            )}
-          >
-            <span aria-hidden="true" className="flex h-[1lh] flex-1 items-center">
-              <span className={cn('h-2 rounded-full bg-muted', width)} />
-            </span>
-          </DropdownMenuItem>
-        ))}
+        <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
         <OpenAgentSettingsMenuItem />
       </>
     )
@@ -149,11 +167,12 @@ export function ProjectedAgentMenuItems({
           hideAgentSettings
         />
       ) : (
-        rows.map((row, index) => {
+        listAgentMenuRows(rows).map((row, index, listedRows) => {
           const { agent } = row
           const label = getCatalogEntry(agent)?.label ?? agent
           // Chat rows come first; the rows that open a terminal start their own group.
-          const startsCliGroup = row.kind === 'cli' && index > 0 && rows[index - 1]?.kind !== 'cli'
+          const startsCliGroup =
+            row.kind === 'cli' && index > 0 && listedRows[index - 1]?.kind !== 'cli'
           if (row.kind === 'chat-unavailable') {
             return (
               <DropdownMenuItem key={rowId(row)} variant="launch" disabled>
