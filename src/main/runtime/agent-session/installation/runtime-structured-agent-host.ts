@@ -24,8 +24,8 @@ import type { StructuredAgentId } from '../../../../shared/agent-session/lifecyc
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController } from '../../terminal/lifecycle/pty-worktree-refresh'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
-import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
+import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as TabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
+import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport as CreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
@@ -56,9 +56,7 @@ import {
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-
-type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
-type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
+import { resolveProjectCatalogEnvironment } from '../../project-context/project-catalog-environment'
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
@@ -122,6 +120,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
+      resolveProjectEnvironment: (scope) => resolveProjectCatalogEnvironment(this.store, scope),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
         : {})

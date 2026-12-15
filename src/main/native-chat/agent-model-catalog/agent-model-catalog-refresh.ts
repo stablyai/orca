@@ -3,10 +3,10 @@ import type { AgentModelCatalogAdmission } from './agent-model-catalog-admission
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
+  AgentModelCatalogLaunch,
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
 } from './agent-model-catalog-service-contract'
-import type { AgentModelCatalogReadRecords } from './agent-model-catalog-running-account'
 import {
   agentModelCatalogDefaultFollowsAccount,
   agentModelCatalogListedDefault
@@ -22,18 +22,7 @@ import {
 } from './agent-model-catalog-snapshot'
 import type { AgentModelCatalogReadOperation } from './agent-model-catalog-operation'
 
-/** What a refresh resolves, captured when it starts; no reader's session, deadline or callback. */
-export type AgentModelCatalogLaunch = {
-  agent: string
-  records: AgentModelCatalogReadRecords
-  workspacePath?: string | null
-  inSessionWorkspace?: true
-  legacy?: boolean
-  /** Resolves saved scope only and lists nothing (a saved-only read, or a deleted chat's). */
-  passive: boolean
-  bindingKey: string
-  identity: string
-}
+export type { AgentModelCatalogLaunch } from './agent-model-catalog-service-contract'
 
 export type AgentModelCatalogRefresh = {
   current: () => boolean
@@ -103,7 +92,7 @@ export function createAgentModelCatalogRefreshes(context: {
       if (!facts) {
         return
       }
-      const { record, scoped, workspacePath, folder, base, probeHome } = facts
+      const { record, scoped, workspacePath, folder, base, probeHome, projectContext } = facts
       const bound: AgentModelCatalogBinding = {
         identity: launch.identity,
         agent,
@@ -149,7 +138,8 @@ export function createAgentModelCatalogRefreshes(context: {
           base,
           probeHome,
           current,
-          { current, signal }
+          { current, signal },
+          projectContext
         )
       )
       if (!scope) {
@@ -182,7 +172,8 @@ export function createAgentModelCatalogRefreshes(context: {
           resolved,
           probe,
           probeHome,
-          workspacePath: cwd ?? folder
+          workspacePath: cwd ?? folder,
+          context: projectContext
         })
         const attach = (holder: AbortSignal) => {
           if (holder.aborted || !current()) {

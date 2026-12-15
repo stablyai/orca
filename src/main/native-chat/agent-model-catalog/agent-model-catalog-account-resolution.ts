@@ -29,18 +29,43 @@ export async function resolveAgentModelCatalogAccount(
   if (!current()) {
     return null
   }
+  const workspaceId =
+    launch.workspaceId ?? scoped?.location.workspaceId ?? record?.location.workspaceId
+  const executionHostId =
+    launch.executionHostId ?? scoped?.location.executionHostId ?? record?.location.executionHostId
+  const project = await deps
+    .resolveProjectEnvironment?.({
+      ...(workspacePath !== undefined ? { workspacePath } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(launch.projectId ? { projectId: launch.projectId } : {}),
+      ...(executionHostId ? { executionHostId } : {})
+    })
+    .catch(() => null)
+  if (!current()) {
+    return null
+  }
+  const projectId = project?.projectId ?? launch.projectId
   const account = scoped
-    ? recordCatalogKey(scoped, folder)
-    : await newChatCatalogKey(deps, agent, folder)
+    ? recordCatalogKey(scoped, folder, projectId)
+    : await newChatCatalogKey(deps, agent, folder, {
+        ...(projectId ? { projectId } : {}),
+        ...(executionHostId ? { executionHostId } : {})
+      })
   if (!current() || !account) {
     return null
   }
+  const projectEnv = project?.env ?? {}
   return {
     record,
     scoped,
     workspacePath,
     folder,
     base: account.fingerprint,
-    probeHome: account.accountHome
+    probeHome: account.accountHome,
+    projectContext: {
+      ...(projectId ? { projectId } : {}),
+      ...(executionHostId ? { executionHostId } : {}),
+      ...(Object.keys(projectEnv).length > 0 ? { projectEnv } : {})
+    }
   }
 }

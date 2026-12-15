@@ -8,10 +8,7 @@ import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
-import {
-  overlayEnvironmentVariables,
-  overlayLaunchEnvironment
-} from '../../../shared/shell/launch/environment-overlay'
+import { overlayLaunchEnvironment } from '../../../shared/shell/launch/environment-overlay'
 
 import {
   assertStructuredAgentResolutionCurrent,
@@ -28,6 +25,7 @@ import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-c
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import { resolveAcpLaunchEnvironment } from './acp-launch-environment'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
@@ -143,12 +141,7 @@ async function readAcpLaunchInvocation(
 ): Promise<AcpLaunchInvocation> {
   const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const base = await deps.resolveEnvironment()
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = baseSpec.account.environment(
-    accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
-  )
+  const env = await resolveAcpLaunchEnvironment(baseSpec, accountHome, deps)
   const commandSettings = deps.resolveCommandSettings?.()
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth

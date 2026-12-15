@@ -168,8 +168,31 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
-            : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
+            : typeof ctx.runtime.resolveStructuredAgentCatalogLocation === 'function'
+              ? ctx.runtime.resolveStructuredAgentCatalogLocation(worktree)
+              : ctx.runtime
+                  .resolveStructuredAgentCatalogWorkspacePath(worktree)
+                  .then((workspacePath) =>
+                    workspacePath === null
+                      ? null
+                      : { workspacePath, workspaceId: worktree, executionHostId: 'local' as const }
+                  )
         const later = !waits && isFloatingWorkspaceSelector(worktree)
+        const catalogLocation = (
+          location: Awaited<NonNullable<typeof resolving>> | null | undefined
+        ) => ({
+          workspacePath: location?.workspacePath ?? null,
+          ...(location
+            ? {
+                workspaceId: location.workspaceId,
+                executionHostId: location.executionHostId
+              }
+            : {})
+        })
+        const resolvedLocation =
+          resolving && !later
+            ? await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
+            : undefined
         const request = {
           ...params,
           agent: optionCatalogAgent(params.agent),
@@ -183,26 +206,25 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             ? { workspacePath: launchDirectory }
             : !resolving
               ? {}
-              : {
-                  // Past the read's own budget, a stalled mount reads as a workspace this host
-                  // can't inspect: no default and no exact listing.
-                  workspacePath: later
-                    ? null
-                    : await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
-                })
+              : later
+                ? { workspacePath: null }
+                : catalogLocation(resolvedLocation))
         }
         const follows = later && resolving && !params.savedOnly
         if (follows) {
           // The listing for the folder it resolves to starts once it does, inside this read's own
           // budget and retirement; the answer says so, so the picker follows with a waiting read.
           const operation = catalog.captureRead({ ...request, deadline })
-          void withTimeout(resolving, Math.max(0, deadline - Date.now()), null).then(
-            (workspacePath) => {
-              if (workspacePath && operation.current()) {
-                void catalog.demand({ ...request, workspacePath, deadline, operation })
-              }
+          void withTimeout(resolving, Math.max(0, deadline - Date.now()), null).then((location) => {
+            if (location?.workspacePath && operation.current()) {
+              void catalog.demand({
+                ...request,
+                ...catalogLocation(location),
+                deadline,
+                operation
+              })
             }
-          )
+          })
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
         const demands = !waits && !params.savedOnly && !follows
