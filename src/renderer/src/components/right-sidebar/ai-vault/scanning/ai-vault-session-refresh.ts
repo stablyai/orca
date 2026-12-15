@@ -200,7 +200,7 @@ export function useAiVaultSessionRefresh(
         const previous = conditionalSnapshotRef.current
         const result = await refreshAiVaultSessionList(
           request,
-          { force: args.force, poll: args.poll, requestToken: requestTokenRef.current },
+          { force: args.force, poll: args.poll === true, requestToken: requestTokenRef.current },
           previous?.scopeKey === scanKey ? previous : undefined
         )
         // Reject superseded or old-scope replies before they can repaint History.
