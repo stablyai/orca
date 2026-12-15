@@ -77,13 +77,20 @@ const BotLookSchema = lazyZodSchema(() =>
       .optional(),
     closeReviews: z
       .array(
-        z.object({ sourceSessionId: z.string(), sessionId: z.string(), startedAt: z.number() })
+        z.object({
+          sourceSessionId: z.string(),
+          sessionId: z.string(),
+          startedAt: z.number(),
+          inputVersion: z.string().max(64).optional(),
+          settled: z.boolean().optional()
+        })
       )
       .optional()
   })
 )
 
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotLookSchema) }))
+const MAX_CLOSE_REVIEW_RESERVATIONS = 128
 
 export type LookAroundStoreIo = {
   read: () => string | null
@@ -157,27 +164,58 @@ export class BotLookAroundStore {
     return this.owners().closeReview.get(sessionId) ?? null
   }
 
-  hasCloseReview(botId: string, sourceSessionId: string): boolean {
-    return (this.get(botId).closeReviews ?? []).some(
-      (row) => row.sourceSessionId === sourceSessionId
-    )
-  }
-
   beginCloseReview(
     botId: string,
     sourceSessionId: string,
+    inputVersion: string,
     sessionId: string,
     startedAt: number
   ): boolean {
     return this.update(botId, (state) => {
       const reviews = state.closeReviews ?? []
-      if (reviews.some((review) => review.sourceSessionId === sourceSessionId)) {
+      const existing = reviews.find((review) => review.sourceSessionId === sourceSessionId)
+      if (
+        existing?.inputVersion === inputVersion ||
+        (existing && existing.inputVersion !== undefined && existing.settled !== true)
+      ) {
         return { state, result: false }
       }
+      const retained = reviews.filter((review) => review.sourceSessionId !== sourceSessionId)
+      if (!existing && retained.length >= MAX_CLOSE_REVIEW_RESERVATIONS) {
+        const oldestSettled = retained.findIndex(
+          (review) => review.settled === true || review.inputVersion === undefined
+        )
+        if (oldestSettled === -1) {
+          return { state, result: false }
+        }
+        retained.splice(oldestSettled, 1)
+      }
       return {
-        state: { ...state, closeReviews: [...reviews, { sourceSessionId, sessionId, startedAt }] },
+        state: {
+          ...state,
+          closeReviews: [
+            ...retained,
+            { sourceSessionId, sessionId, startedAt, inputVersion, settled: false }
+          ]
+        },
         result: true
       }
+    })
+  }
+
+  settleCloseReview(botId: string, sourceSessionId: string, inputVersion: string): void {
+    this.update(botId, (state) => {
+      const reviews = state.closeReviews ?? []
+      const index = reviews.findIndex(
+        (review) =>
+          review.sourceSessionId === sourceSessionId && review.inputVersion === inputVersion
+      )
+      if (index === -1 || reviews[index]?.settled === true) {
+        return { state, result: undefined }
+      }
+      const next = [...reviews]
+      next[index] = { ...next[index]!, settled: true }
+      return { state: { ...state, closeReviews: next }, result: undefined }
     })
   }
 

@@ -44,7 +44,7 @@ process.stdin.on('data', chunk => {
       sessionNumber += 1
       let soul = ''
       try { soul = fs.readFileSync(path.join(process.cwd(), 'SOUL.md'), 'utf8') } catch {}
-      record({ method: 'session/new-readback', cwd: process.cwd(), learnedRuleLoaded: soul.includes('Owner prefers concise answers.') })
+      record({ method: 'session/new-readback', cwd: process.cwd(), learnedRuleLoaded: soul.includes('Owner prefers concise answers.'), exampleRuleLoaded: soul.includes('Include one concrete example.') })
       emit({ jsonrpc: '2.0', id, result: {
         sessionId: 'orca-e2e-session-' + sessionNumber,
         configOptions: [
@@ -56,12 +56,22 @@ process.stdin.on('data', chunk => {
     } else if (method === 'session/prompt') {
       const text = JSON.stringify(params)
       const review = text.includes('Review the owner-authored chat messages below')
-      record({ method: 'session/prompt-classification', review, ownerPreferenceSeen: text.includes('I prefer concise answers.') })
+      record({ method: 'session/prompt-classification', review, ownerPreferenceSeen: text.includes('I prefer concise answers.'), examplePreferenceSeen: text.includes('Always include one concrete example.') })
+      const concise = text.includes('I prefer concise answers.')
+      const example = text.includes('Always include one concrete example.')
       const response = review
-        ? '{"guidance":["Owner prefers concise answers."]}'
-        : fs.readFileSync(path.join(process.cwd(), 'SOUL.md'), 'utf8').includes('Owner prefers concise answers.')
-          ? 'I will keep replies concise.'
-          : 'Synthetic provider received the owner message.'
+        ? JSON.stringify({ guidance: [
+            ...(concise ? ['Owner prefers concise answers.'] : []),
+            ...(example ? ['Include one concrete example.'] : [])
+          ] })
+        : (() => {
+            const soul = fs.readFileSync(path.join(process.cwd(), 'SOUL.md'), 'utf8')
+            return soul.includes('Owner prefers concise answers.') && soul.includes('Include one concrete example.')
+              ? 'I will keep replies concise and include one concrete example.'
+              : soul.includes('Owner prefers concise answers.')
+                ? 'I will keep replies concise.'
+                : 'Synthetic provider received the owner message.'
+          })()
       emit({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: response } } } })
       emit({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } })
     } else if (method === 'session/set_config_option') {
@@ -161,7 +171,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function openBotHome(page: Page, botId: string): Promise<string> {
+async function openNewBotChat(page: Page, botId: string): Promise<string> {
   const opened = requireRuntimeResult(
     await runtimeCall(page, 'bots.session.start', { botId, agent: 'antigravity' }),
     isStartedChat
@@ -206,7 +216,7 @@ async function closeSessionTab(page: Page, sessionId: string): Promise<void> {
     .toBe(false)
 }
 
-test('native × close persists owner guidance from the opt-in UI and loads it in the next chat', async ({
+test('native × close reviews owner side chats once per new input, then loads guidance in the next chat', async ({
   electronApp,
   orcaPage
 }) => {
@@ -227,7 +237,7 @@ test('native × close persists owner guidance from the opt-in UI and loads it in
     }),
     isCreatedBot
   )
-  const disabledSessionId = await openBotHome(orcaPage, disabledBot.bot.id)
+  const disabledSessionId = await openNewBotChat(orcaPage, disabledBot.bot.id)
   const disabledSoulPath = join(profile.userData, 'bots', disabledBot.bot.folder, 'SOUL.md')
   const disabledSoulBefore = readFileSync(disabledSoulPath, 'utf8')
   await closeSessionTab(orcaPage, disabledSessionId)
@@ -264,7 +274,7 @@ test('native × close persists owner guidance from the opt-in UI and loads it in
     }),
     isCreatedBot
   )
-  const sourceSessionId = await openBotHome(orcaPage, reviewBot.bot.id)
+  const sourceSessionId = await openNewBotChat(orcaPage, reviewBot.bot.id)
   const botHome = join(profile.userData, 'bots', reviewBot.bot.folder)
   const soulPath = join(botHome, 'SOUL.md')
   const tracePath = join(test.info().outputDir, 'fake-provider-trace.jsonl')
@@ -286,13 +296,47 @@ test('native × close persists owner guidance from the opt-in UI and loads it in
 
   await runtimeCall(orcaPage, 'agentSession.close', { sessionId: sourceSessionId })
   await expect.poll(() => readFileSync(soulPath, 'utf8')).toBe(soulAfterClose)
-  await openBotHome(orcaPage, reviewBot.bot.id)
+
+  await runtimeCall(orcaPage, 'bots.chats.open', {
+    bot: reviewBot.bot.id,
+    chatId: sourceSessionId,
+    focus: true
+  })
   await expect(orcaPage.getByRole('button', { name: /^Close tab / }).last()).toBeVisible()
-  await orcaPage
-    .getByRole('textbox', { name: 'Ask anything, @ or /' })
-    .fill('How should you reply?')
-  await orcaPage.getByRole('textbox', { name: 'Ask anything, @ or /' }).press('Enter')
-  await expect(orcaPage.getByText('I will keep replies concise.', { exact: true })).toBeVisible({
+  await composer.fill('Always include one concrete example.')
+  await composer.press('Enter')
+  await expect(
+    orcaPage.getByText('Synthetic provider received the owner message.', { exact: true })
+  ).toBeVisible({ timeout: 30_000 })
+  await closeSessionTab(orcaPage, sourceSessionId)
+  await expect
+    .poll(() => readFileSync(soulPath, 'utf8'))
+    .toContain('- Include one concrete example.')
+  const soulAfterSecondClose = readFileSync(soulPath, 'utf8')
+  expect(soulAfterSecondClose).toContain('- Owner prefers concise answers.')
+  await runtimeCall(orcaPage, 'agentSession.close', { sessionId: sourceSessionId })
+  await expect.poll(() => readFileSync(soulPath, 'utf8')).toBe(soulAfterSecondClose)
+
+  const traceBeforeNextChat = readFileSync(tracePath, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line): unknown => JSON.parse(line))
+    .filter(isRecord)
+  expect(
+    traceBeforeNextChat.filter(
+      (entry) => entry.method === 'session/prompt-classification' && entry.review
+    )
+  ).toHaveLength(2)
+
+  await openNewBotChat(orcaPage, reviewBot.bot.id)
+  await expect(orcaPage.getByRole('button', { name: /^Close tab / }).last()).toBeVisible()
+  await composer.fill('How should you reply?')
+  await composer.press('Enter')
+  await expect(
+    orcaPage.getByText('I will keep replies concise and include one concrete example.', {
+      exact: true
+    })
+  ).toBeVisible({
     timeout: 30_000
   })
 
@@ -301,6 +345,7 @@ test('native × close persists owner guidance from the opt-in UI and loads it in
     .filter(Boolean)
     .map((line): unknown => JSON.parse(line))
     .filter(isRecord)
+
   expect(
     trace.some(
       (entry) =>
@@ -312,10 +357,19 @@ test('native × close persists owner guidance from the opt-in UI and loads it in
   expect(
     trace.some(
       (entry) =>
+        entry.method === 'session/prompt-classification' &&
+        entry.review === true &&
+        entry.examplePreferenceSeen === true
+    )
+  ).toBe(true)
+  expect(
+    trace.some(
+      (entry) =>
         entry.method === 'session/new-readback' &&
         typeof entry.cwd === 'string' &&
         entry.cwd.endsWith(`/bots/${reviewBot.bot.folder}`) &&
-        entry.learnedRuleLoaded === true
+        entry.learnedRuleLoaded === true &&
+        entry.exampleRuleLoaded === true
     )
   ).toBe(true)
 })

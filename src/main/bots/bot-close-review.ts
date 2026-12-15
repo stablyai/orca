@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { containsSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
@@ -15,12 +16,37 @@ import { ownerTypedSegments } from './bot-memory-ops-pilot'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 import { requireStructuredHost } from './bot-chat-session'
+import { isUntaggedUserMessage } from './bot-turn-rows'
+import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
 const SECTION_START = '<!-- Orca learned owner guidance -->'
 const SECTION_END = '<!-- End Orca learned owner guidance -->'
 const MAX_OWNER_CHARS = 12_000
 const MAX_GUIDANCE = 8
 const MAX_GUIDANCE_CHARS = 240
+const closeReviewQueues = new Map<string, Promise<void>>()
+
+function ownerInputVersion(
+  journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>
+): string | null {
+  const hash = createHash('sha256').update(journal.cursor.epoch)
+  let hasInput = false
+  for (const item of journal.items) {
+    if (
+      item.body.kind !== 'message' ||
+      !isUntaggedUserMessage(item.body) ||
+      ownerTypedSegments(nativeChatProseToMarkdown(item.body.blocks).trim()).length === 0
+    ) {
+      continue
+    }
+    hasInput = true
+    hash.update(
+      JSON.stringify([item.sequence, item.sequenceIndex ?? 0, item.itemId, item.revision])
+    )
+  }
+  return hasInput ? hash.digest('hex') : null
+}
 
 function reviewPrompt(lines: readonly string[], existing: readonly string[]): string {
   return [
@@ -125,7 +151,16 @@ function ownerChat(bot: Bot, sessionId: string): boolean {
 }
 
 /** The close is already committed before this runs; it never holds the tab-close RPC open. */
-export async function reviewClosedBotChat(
+export function reviewClosedBotChat(
+  runtime: OrcaRuntimeService,
+  sourceSessionId: string
+): Promise<void> {
+  return runKeyedSerializedOperation(closeReviewQueues, sourceSessionId, () =>
+    reviewClosedBotChatNow(runtime, sourceSessionId)
+  )
+}
+
+async function reviewClosedBotChatNow(
   runtime: OrcaRuntimeService,
   sourceSessionId: string
 ): Promise<void> {
@@ -167,6 +202,10 @@ export async function reviewClosedBotChat(
     return
   }
   const journal = await botChatReads(runtime).messagesSince(sourceSessionId, 0)
+  const inputVersion = ownerInputVersion(journal)
+  if (inputVersion === null) {
+    return
+  }
   const ownerLines = ownerChatLines(journal, 0)
     .filter((line) => line.by === 'owner')
     .flatMap((line) => ownerTypedSegments(line.text))
@@ -220,6 +259,7 @@ export async function reviewClosedBotChat(
   const reserved = runtime.lookAround.beginCloseReview(
     bot.id,
     sourceSessionId,
+    inputVersion,
     reviewSessionId,
     startedAt
   )
@@ -257,5 +297,7 @@ export async function reviewClosedBotChat(
       botId: bot.id,
       reason: error instanceof Error ? error.name : 'unknown'
     })
+  } finally {
+    runtime.lookAround.settleCloseReview(bot.id, sourceSessionId, inputVersion)
   }
 }
