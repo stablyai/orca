@@ -170,7 +170,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
-      const urlEnd = scanUrl(
+      const { end: urlEnd, scanEnd } = scanUrl(
         text,
         end,
         stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, lineId, underscoreId) : null
@@ -184,8 +184,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       } else {
         appendChunk(escapeHtml(rawUrl))
       }
+      if (scanEnd > urlEnd) {
+        appendChunk(escapeHtml(text.slice(urlEnd, scanEnd)))
+      }
       lastWasBreak = false
-      pattern.lastIndex = lastIndex = urlEnd
+      pattern.lastIndex = lastIndex = scanEnd
     } else {
       const ch: '*' | '_' | '~' = code0 === 42 ? '*' : code0 === 95 ? '_' : '~'
       if (ch === '~' && token.length !== 2 && token.length !== 4) {

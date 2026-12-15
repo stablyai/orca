@@ -53,4 +53,26 @@ describe('bare URLs in phone notes', () => {
 
     expect(currentMarkdown(scope)).toBe(markdown)
   })
+
+  it.each(['2*3 https://x.test/b** z*', '__https://x.test/b*_. z__'])(
+    'keeps %s byte-identical around trailing emphasis punctuation',
+    (markdown) => {
+      expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+    }
+  )
+
+  it('keeps complete trailing character references inside the link', () => {
+    expect(links('https://x.test/a&amp;.')).toEqual([
+      { href: 'https://x.test/a&', text: 'https://x.test/a&' }
+    ])
+    expect(links('https://x.test/a&amp;')).toEqual([
+      { href: 'https://x.test/a&', text: 'https://x.test/a&' }
+    ])
+  })
+
+  it('keeps escaped emphasis delimiters inside the link', () => {
+    expect(surface('*https://x.test/a\\* more*').html).toBe(
+      '<p><em><a href="https://x.test/a\\*" data-bare-url="https://x.test/a\\*">https://x.test/a\\*</a> more</em></p>'
+    )
+  })
 })

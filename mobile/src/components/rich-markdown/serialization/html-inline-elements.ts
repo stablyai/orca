@@ -2,11 +2,12 @@ import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
+import { encodeStars, hasRawUnder, isBareUrl } from './html-emphasis-delimiter'
 import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
 import { codeFenceFor } from './markdown-code-fence'
 import { encodeImageAltText, encodeLiteralEntities } from './markdown-escaping'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
+import { safeBareUrlTrailLength, type InlineOpenMark } from './markdown-bare-url-trailing'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 export const LINE_BREAK_TAG = '<br />'
@@ -134,4 +135,36 @@ export function encodeStarRun(
   const skipClose: 0 | 1 | 2 =
     !hasWs && prevKind === 3 && exp !== 0 && prev.length === exp && prev[0] === '*' ? exp : 0
   return encodeStars(value, skipClose, !hasWs && prevKind === 2 && (prev === '_' || prev === '__'))
+}
+
+export type EncodeTextMarksState = {
+  value: string
+  parts: string[]
+  kinds: number[]
+  openMarks: readonly InlineOpenMark[]
+  starDepth: number
+  underDepth: number
+  markKind: 'strong' | 'em' | 'strike' | null
+  hasWs: boolean
+}
+
+export function encodeTextMarks(state: EncodeTextMarksState): [string, boolean] {
+  const { parts, kinds, openMarks, starDepth, underDepth, markKind, hasWs } = state
+  let value = state.value
+  const trailLen =
+    !hasWs && /^https?:\/\//i.test(parts.at(-1) ?? '')
+      ? safeBareUrlTrailLength(parts, openMarks, value)
+      : 0
+  const underValue = trailLen > 0 ? value.slice(trailLen) : value
+  const hasUnder = underDepth > 0 && underValue.includes('_') && hasRawUnder(underValue)
+  if (starDepth > 0 && value.includes('*')) {
+    if (trailLen > 0) {
+      const head = value.slice(0, trailLen)
+      const tail = value.slice(trailLen)
+      value = head + (tail.includes('*') ? encodeStarRun(tail, head, 0, markKind, false) : tail)
+    } else {
+      value = encodeStarRun(value, parts.at(-1) ?? '', kinds.at(-1) ?? 1, markKind, hasWs)
+    }
+  }
+  return [value, hasUnder]
 }

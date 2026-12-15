@@ -1,6 +1,7 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
+import { trimBareUrlEnd } from './markdown-bare-url-trailing'
 
 const BARE_URL_BODY = /[^\s<>]*/y
 
@@ -210,71 +211,27 @@ export function scanLink(
   return [null, crossed]
 }
 
-// GFM trims trailing sentence punctuation and unmatched closing parens/brackets off a bare URL.
-function trimBareUrlEnd(text: string, start: number, end: number): number {
-  let openParen = 0
-  let closeParen = 0
-  let openBracket = 0
-  let closeBracket = 0
-  for (let i = start; i < end; i++) {
-    const code = text.charCodeAt(i)
-    if (code === 40) {
-      openParen++
-    } else if (code === 41) {
-      closeParen++
-    } else if (code === 91) {
-      openBracket++
-    } else if (code === 93) {
-      closeBracket++
-    }
-  }
-  while (end > start) {
-    const code = text.charCodeAt(end - 1)
-    if (code === 41) {
-      if (closeParen <= openParen) {
-        break
-      }
-      closeParen--
-    } else if (code === 93) {
-      if (closeBracket <= openBracket) {
-        break
-      }
-      closeBracket--
-    } else if (
-      code !== 33 &&
-      code !== 34 &&
-      code !== 39 &&
-      code !== 42 &&
-      code !== 44 &&
-      code !== 46 &&
-      code !== 58 &&
-      code !== 59 &&
-      code !== 63 &&
-      code !== 95 &&
-      code !== 126
-    ) {
-      break
-    }
-    end--
-  }
-  return end
-}
-
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
+export type BareUrlScan = { end: number; scanEnd: number }
+
 export function scanUrl(
   text: string,
   schemeEnd: number,
   canCloseAt: ((char: '*' | '_' | '~', start: number, end: number) => boolean) | null
-): number {
+): BareUrlScan {
+  const finish = (scanEnd: number): BareUrlScan => ({
+    end: trimBareUrlEnd(text, schemeEnd, scanEnd),
+    scanEnd
+  })
   if (!canCloseAt) {
     BARE_URL_BODY.lastIndex = schemeEnd
     BARE_URL_BODY.exec(text)
-    return trimBareUrlEnd(text, schemeEnd, BARE_URL_BODY.lastIndex)
+    return finish(BARE_URL_BODY.lastIndex)
   }
   for (let i = schemeEnd; i < text.length;) {
     const code = text.charCodeAt(i)
     if (code === 60 || code === 62 || isSpaceCode(code)) {
-      return trimBareUrlEnd(text, schemeEnd, i)
+      return finish(i)
     }
     if (code === 42 || code === 95 || code === 126) {
       if (code !== 126) {
@@ -292,12 +249,12 @@ export function scanUrl(
         runEnd++
       }
       if (canCloseAt(code === 42 ? '*' : code === 95 ? '_' : '~', i, runEnd)) {
-        return trimBareUrlEnd(text, schemeEnd, i)
+        return finish(i)
       }
       i = runEnd
     } else {
       i++
     }
   }
-  return trimBareUrlEnd(text, schemeEnd, text.length)
+  return finish(text.length)
 }
