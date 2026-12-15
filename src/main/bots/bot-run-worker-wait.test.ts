@@ -43,28 +43,23 @@ const turnRow = (
 ) => row(id, { kind: 'turn', turnId: turn.turnId ?? id, ...turn })
 const replyRow = (id: string, turnId: string, text: string) =>
   row(id, { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }, turnId)
-const workerFrom = (messageId: string) => ({
-  kind: 'agent' as const,
-  senders: [],
-  orchestration: {
-    message: 'mail-notice' as const,
-    mailbox: 'run:r1',
-    dispatchId: null,
-    messages: [{ messageId, runId: 'r1', from: 'dispatch:d-1' }]
-  }
-})
 const mailRow = (id: string, messageId: string) =>
   row(id, {
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: 'Reported.' }],
-    from: workerFrom(messageId)
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'run:r1',
+        dispatchId: null,
+        messages: [{ messageId, runId: 'r1', from: 'dispatch:d-1' }]
+      }
+    }
   })
-const sub = (
-  clientMessageId: string,
-  turnItemId?: string,
-  providerItemId: string | null = null
-) => ({
+const sub = (clientMessageId: string, providerItemId: string | null = null) => ({
   clientMessageId,
   fence: 1,
   payloadFingerprint: 'fp',
@@ -72,8 +67,7 @@ const sub = (
   providerItemId,
   reason: null,
   submittedAt: 1_000,
-  resolvedAt: 1_000,
-  ...(turnItemId ? { answeredInTurn: { turnItemId, via: 'start' as const } } : {})
+  resolvedAt: 1_000
 })
 const doneTurn = (
   turnId: string,
@@ -112,7 +106,6 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       waiting: true,
       workers: null
     })
-
     const wakeOpener = agentJournalSubmissionKey('mail-1')
     const m1 = { ...none, matchedMailMessageIds: new Set(['m1']) }
     expect(
@@ -125,10 +118,9 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
         m1
       )
     ).toMatchObject({ waiting: true, turnItemId: 'turn-1' })
-
     const t2 = doneTurn('t2', { userItemId: 'claude:p2', startedAt: 5_000, completedAt: 6_000 })
     const withWake = {
-      submissions: [sub('run-msg'), sub('mail-1', undefined, 'claude:p2')],
+      submissions: [sub('run-msg'), sub('mail-1', 'claude:p2')],
       items: [
         ...base.items,
         mailRow(wakeOpener, 'm1'),
@@ -141,79 +133,77 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       message: 'Review done.'
     })
     const t3 = doneTurn('t3', { originTurnItemId: 'turn-2', startedAt: 7_000, completedAt: 8_000 })
-    const nested = {
-      submissions: withWake.submissions,
-      items: [...withWake.items, turnRow('turn-3', t3), replyRow('a-3', 'turn-3', 'Nested done.')]
-    }
-    expect(res(nested, sent, m1)).toEqual({ outcome: 'success', message: 'Nested done.' })
-    // A5: empty wake never falls back to Turn 1's hand-off line.
+    expect(
+      res(
+        {
+          ...withWake,
+          items: [...withWake.items, turnRow('turn-3', t3), replyRow('a-3', 'turn-3', 'Nested.')]
+        },
+        sent,
+        m1
+      )
+    ).toEqual({ outcome: 'success', message: 'Nested.' })
     expect(res({ ...withWake, items: withWake.items.slice(0, -1) }, sent, m1)).toEqual({
       outcome: 'success',
       message: ''
     })
-
     const cut: AgentJournalTurnLifecycle = { ...t1, state: 'interrupted', outcome: undefined }
     const contId = agentJournalSubmissionKey('1700000000000-0123456789abcdef0123456789abcdef')
-    const contOpener = row(contId, {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: AGENT_SESSION_RESTART_CONTINUATION_MESSAGE }]
-    })
-    const contRun: AgentJournalTurnLifecycle = {
-      turnId: 't2',
-      state: 'running',
-      userItemId: contId,
-      startedAt: 3_000
-    }
+    const contHead = [
+      turnRow('turn-1', cut),
+      row(contId, {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: AGENT_SESSION_RESTART_CONTINUATION_MESSAGE }]
+      })
+    ]
     const cutSent = { itemId: 'turn-1', turn: cut }
-    const contHead = [turnRow('turn-1', cut), contOpener]
-    expect(
-      res(
-        { submissions: [sub('run-msg')], items: [...contHead, turnRow('turn-2', contRun)] },
-        cutSent,
-        none
-      )
-    ).toMatchObject({ waiting: true })
     const contDone = doneTurn('t2', { userItemId: contId, startedAt: 3_000, completedAt: 4_000 })
     expect(
       res(
         {
           submissions: [sub('run-msg')],
-          items: [
-            ...contHead,
-            turnRow('turn-2', contDone),
-            replyRow('a-2', 'turn-2', 'After restart.')
-          ]
+          items: [...contHead, turnRow('turn-2', { ...contDone, state: 'running' })]
         },
         cutSent,
         none
       )
-    ).toEqual({ outcome: 'success', message: 'After restart.' })
+    ).toMatchObject({ waiting: true })
+    expect(
+      res(
+        {
+          submissions: [sub('run-msg')],
+          items: [...contHead, turnRow('turn-2', contDone), replyRow('a-2', 'turn-2', 'After.')]
+        },
+        cutSent,
+        none
+      )
+    ).toEqual({ outcome: 'success', message: 'After.' })
   })
 
   it('alerts at 6h and 15m on read error, polls every 10s, delivers late answer, and wakes on closed chat', async () => {
     vi.useFakeTimers()
-    let awake = 0
-    let wall = 10_000
-    let snap: BotRunWorkersSnapshot | 'throw' = {
+    let [awake, wall, reads, closed, settled] = [0, 10_000, 0, false, false]
+    let snap: BotRunWorkersSnapshot = {
       workerActivity: 'working',
       matchedMailMessageIds: new Set(),
       hasUnreadMail: false
     }
-    let reads = 0
     let emitSub: ((e: { type: string }) => void) | undefined
-    let closed = false
-    const items = [
-      turnRow(
-        'turn-1',
-        doneTurn('t1', {
-          userItemId: agentJournalSubmissionKey('run-msg'),
-          startedAt: 9_000,
-          completedAt: 10_000
-        })
-      ),
-      replyRow('a-1', 'turn-1', 'Handed off.')
-    ]
+    const t1 = doneTurn('t1', {
+      userItemId: agentJournalSubmissionKey('run-msg'),
+      startedAt: 9_000,
+      completedAt: 10_000
+    })
+    const items = [turnRow('turn-1', t1), replyRow('a-1', 'turn-1', 'Handed off.')]
+    const opWin = async () => ({
+      snapshot: {
+        sessionId: SESSION_ID,
+        cursor: { epoch: 'e', sequence: items.length },
+        items: [...items],
+        submissions: [sub('run-msg')]
+      }
+    })
     const awakeHost = {
       subscribeTurnCompletions: () => () => {},
       subscribe: async (l: { emit: (e: { type: string }) => void }) => (
@@ -224,20 +214,9 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       journalReads: async () =>
         closed
           ? Promise.reject(new Error('journal_closed'))
-          : {
-              queue: async () => ({ kind: 'get' as const, card: null }),
-              operationWindow: async () => ({
-                snapshot: {
-                  sessionId: SESSION_ID,
-                  cursor: { epoch: 'e', sequence: items.length },
-                  items: [...items],
-                  submissions: [sub('run-msg')]
-                }
-              })
-            }
+          : { queue: async () => ({ kind: 'get' as const, card: null }), operationWindow: opWin }
     }
     const alerts: string[] = []
-    let settled = false
     const runWatch = (readWorkers: () => Promise<BotRunWorkersSnapshot>) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements BotTurnHost surface.
       watchBotTurnEnds(awakeHost as never, {
@@ -248,9 +227,7 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
         { sessionId: SESSION_ID, clientMessageId: 'run-msg', fingerprint: 'fp' },
         { onStillWaiting: (id) => alerts.push(id) }
       )
-    const endedPromise = runWatch(
-      async () => ((reads += 1), snap === 'throw' ? Promise.reject(new Error('down')) : snap)
-    ).finally(() => (settled = true))
+    const endedPromise = runWatch(async () => ((reads += 1), snap)).finally(() => (settled = true))
     await vi.advanceTimersByTimeAsync(CONVERSATION_WORKERS_POLL_MS * 2 + 100)
     expect([settled, reads >= 3, alerts]).toEqual([false, true, []])
     awake = CONVERSATION_WORKERS_MAX_RUNNING_MS
@@ -296,11 +273,13 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
     expect(await ended2).toEqual({ unavailable: 'unread' })
   })
 
-  it('attributes SQLite worker mail, stamps ACP wake originTurn, and falls through to run place in thread chats', () => {
+  it('attributes SQLite worker mail and open dispatches', () => {
     const db = new OrchestrationDb(':memory:')
     const since = sqliteUtcDateTime(Date.now() - 60_000)
     const run = db.createRun({ objective: 'C', coordinatorHandle: null, coordinatorPaneKey: null })
     const task = db.createTask({ runId: run.id, taskTitle: 'R', spec: 'R' })
+    const readMail = (messageIds: string[] = []) =>
+      readBotRunWorkerMail(db, { sessionId: SESSION_ID, since, messageIds })
     if (!isOrcaSessionId(SESSION_ID) || !isOrcaSessionId(WORKER_ID)) {
       throw new Error('bad id')
     }
@@ -313,37 +292,36 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
     const cands = readConnectorWorkerCandidates(db, [SESSION_ID], Date.now(), since).candidates
     expect(cands.map((c) => c.row.dispatchId)).toEqual([d.id])
     expect(readConnectorWorkerCandidates(db, [SESSION_ID], Date.now()).candidates).toEqual([])
-    const r0 = readBotRunWorkerMail(db, { sessionId: SESSION_ID, since, messageIds: [] })
-    expect(r0.hasUnreportedOpenDispatch).toBe(true)
-    const addM = (id: string, from: string, type: 'worker_done' | 'escalation', payload?: string) =>
-      db.insertMessage({
-        id,
-        runId: run.id,
-        from,
-        to: `run:${run.id}`,
-        subject: id,
-        body: id,
-        type,
-        payload
-      })
-    addM('m1', `dispatch:${d.id}`, 'worker_done')
-    addM('m2', 'orca:worker-stop', 'escalation', JSON.stringify({ dispatchId: d.id }))
-    const mail = readBotRunWorkerMail(db, {
-      sessionId: SESSION_ID,
-      since,
-      messageIds: ['m1', 'm2']
+    expect(readMail().hasUnreportedOpenDispatch).toBe(true)
+    const to = `run:${run.id}`
+    db.insertMessage({
+      id: 'm1',
+      runId: run.id,
+      from: `dispatch:${d.id}`,
+      to,
+      subject: '1',
+      body: '1',
+      type: 'worker_done'
     })
-    expect([mail.hasDispatches, mail.hasUnreadMail, mail.hasUnreportedOpenDispatch]).toEqual([
-      true,
-      true,
-      false
-    ])
-    expect(mail.matchedMessageIds.sort()).toEqual(['m1', 'm2'])
+    db.insertMessage({
+      id: 'm2',
+      runId: run.id,
+      from: 'orca:worker-stop',
+      to,
+      subject: '2',
+      body: '2',
+      type: 'escalation',
+      payload: JSON.stringify({ dispatchId: d.id })
+    })
+    const m = readMail(['m1', 'm2'])
+    expect([
+      m.hasDispatches,
+      m.hasUnreadMail,
+      m.hasUnreportedOpenDispatch,
+      m.matchedMessageIds.sort()
+    ]).toEqual([true, true, false, ['m1', 'm2']])
     db.db.prepare('UPDATE messages SET read = 1').run()
-    expect(
-      readBotRunWorkerMail(db, { sessionId: SESSION_ID, since, messageIds: [] })
-        .hasUnreportedOpenDispatch
-    ).toBe(false)
+    expect(readMail().hasUnreportedOpenDispatch).toBe(false)
     db.close()
   })
 })

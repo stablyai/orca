@@ -188,3 +188,20 @@ it('resolves a cross-machine bot sender from the paired host catalog without sub
   expect(nonBot.result.current).toBeNull()
   expect(subscribeSpy).not.toHaveBeenCalled()
 })
+
+it('maps the internal orca:automations sender address to the plain Automations label', () => {
+  const sender: AgentMessageSender = {
+    party: { address: 'orca:automations', terminalHandle: null, orcaSessionId: null },
+    name: null
+  }
+  const paired: AgentMessageSender = {
+    party: { address: 'orca:automations on Studio Mac', terminalHandle: null, orcaSessionId: null },
+    name: null
+  }
+  expect(renderHook(() => useAgentMessageSenderName(sender, HOME)).result.current).toBe(
+    'Automations'
+  )
+  expect(renderHook(() => useAgentMessageSenderName(paired, HOME)).result.current).toBe(
+    'Automations on Studio Mac'
+  )
+})
