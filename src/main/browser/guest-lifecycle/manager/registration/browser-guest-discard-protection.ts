@@ -16,7 +16,7 @@ import {
   BROWSER_GUEST_PROTECTION_REPORT,
   type BrowserGuestDiscardProtection
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { createBrowserGuestUnresponsiveRecorder } from '../../../../window/renderer-recovery/unresponsive-transition-trace'
+import { createUnresponsiveTransitionRecorder } from '../../../../window/renderer-recovery/unresponsive-transition-trace'
 
 type ProtectionOwner = {
   generation: string | null
@@ -242,7 +242,13 @@ export function installBrowserGuestDiscardProtection(
       publish()
     }
   }
-  const guestUnresponsive = createBrowserGuestUnresponsiveRecorder(guest.id)
+  const guestUnresponsive = createUnresponsiveTransitionRecorder(
+    'guest',
+    `browser-guest:${guest.id}`,
+    {
+      guestWebContentsId: guest.id
+    }
+  )
   const unresponsive = (): void => {
     owner.unavailable = true
     guestUnresponsive.onUnresponsive()

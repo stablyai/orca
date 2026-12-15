@@ -1,27 +1,11 @@
+import type * as Electron from 'electron'
 import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
 
-export type FocusedTargetElectronApi = {
-  app: {
-    on(event: string, listener: () => void): unknown
-    off(event: string, listener: () => void): unknown
-  }
-  BrowserWindow: {
-    getFocusedWindow(): {
-      id: number
-      isDestroyed(): boolean
-      isVisible(): boolean
-      isMinimized(): boolean
-    } | null
-  }
-  webContents: {
-    getFocusedWebContents(): {
-      id: number
-      isDestroyed(): boolean
-      getType(): string
-      hostWebContents?: { id: number; isDestroyed(): boolean } | null
-    } | null
-  }
-}
+// Type-only: injected by the Electron host so plain-Node bundles never load electron.
+export type FocusedTargetElectronApi = Pick<
+  typeof Electron,
+  'app' | 'BrowserWindow' | 'webContents'
+>
 
 let electronApi: FocusedTargetElectronApi | null = null
 let lastWindowFocusAt: number | null = null

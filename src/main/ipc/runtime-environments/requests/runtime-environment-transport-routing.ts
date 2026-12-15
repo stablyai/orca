@@ -39,6 +39,7 @@ import {
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
+const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type CallOptions = {
   prepareGuard?: Rpc.RuntimeRequestGuard
@@ -79,7 +80,14 @@ export async function callPairedRuntimeEnvironment(
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   return traceTrackedRpcCall(
-    { scope: 'remote', method, environmentId: selector, params, signals: [options?.signal] },
+    {
+      scope: 'remote',
+      method,
+      // A selector may be the user's environment name; trace only opaque ids.
+      ...(ENVIRONMENT_ID_PATTERN.test(selector) ? { environmentId: selector } : {}),
+      params,
+      signals: [options?.signal]
+    },
     () =>
       callPairedRuntimeEnvironmentInner(
         userDataPath,

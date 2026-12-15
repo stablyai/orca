@@ -35,10 +35,15 @@ export function beginTrackedRpcCall(
     params?: unknown
   },
   now: () => number = () => performance.now()
-): (outcome: SlowRpcOutcome, resolvedEnvironmentId?: string) => void {
+): (outcome: SlowRpcOutcome) => void {
+  const requestedMs = requestedWaitMs(call.params)
+  // An open-ended wait (orchestration.check --wait, terminal.wait without timeout) is never a stall.
+  if (requestedMs === 0 && isOpenEndedWait(call.method, call.params)) {
+    return () => undefined
+  }
   const startMs = now()
-  // Long-polls and waits (peerMailPull, terminal.wait) are only slow past the wait they asked for.
-  const thresholdMs = SLOW_RPC_THRESHOLD_MS + requestedWaitMs(call.params)
+  // Long-polls and bounded waits are only slow past the wait they asked for.
+  const thresholdMs = SLOW_RPC_THRESHOLD_MS + requestedMs
   let token: number | null = null
   if (inFlightCalls.size < MAX_IN_FLIGHT_RPC_ENTRIES) {
     token = nextInFlightToken++
@@ -46,7 +51,7 @@ export function beginTrackedRpcCall(
   }
 
   let finished = false
-  return (outcome: SlowRpcOutcome, resolvedEnvironmentId?: string) => {
+  return (outcome: SlowRpcOutcome) => {
     if (finished) {
       return
     }
@@ -79,7 +84,7 @@ export function beginTrackedRpcCall(
     }
     rateLimitByMethod.set(key, { lastEmittedAt: endMs, suppressedCount: 0 })
 
-    const environmentId = resolvedEnvironmentId ?? call.environmentId
+    const { environmentId } = call
     startSpan('runtime.rpc.slow', {
       kind: call.scope === 'remote' ? 'client' : 'server',
       attributes: {
@@ -121,6 +126,13 @@ export function describeStalledInFlightRpcCalls(
   }
   result.stalledRpcCount = stalledCount
   return result
+}
+
+function isOpenEndedWait(method: string, params: unknown): boolean {
+  return (
+    /(?:\.wait|Wait|\.await)$/.test(method) ||
+    (!!params && typeof params === 'object' && Reflect.get(params, 'wait') === true)
+  )
 }
 
 function requestedWaitMs(params: unknown): number {

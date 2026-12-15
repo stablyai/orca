@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { describeFocusedTarget } from '../../diagnostics/focused-target-snapshot'
 import { describeStalledInFlightRpcCalls } from '../../observability/slow-rpc-trace'
@@ -7,77 +8,31 @@ import { describeStalledInFlightRpcCalls } from '../../observability/slow-rpc-tr
 // Coalesce hang flapping so it cannot evict the 30-entry breadcrumb ring.
 export const UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS = 60_000
 
-/** Trace coalesced unresponsive/responsive transitions on secondary windows with focus and in-flight RPC context. */
-export function trackSecondaryWindowUnresponsive(
-  window: BrowserWindow,
-  windowKind: string,
-  now: () => number = Date.now
-): void {
-  const windowId = window.id
-  let unresponsiveSince: number | null = null
-
-  window.on('unresponsive', () => {
-    if (unresponsiveSince === null) {
-      unresponsiveSince = now()
-    }
-    recordCoalescedDurableCrashBreadcrumb({
-      name: 'renderer_unresponsive',
-      data: {
-        windowKind,
-        windowId,
-        ...describeFocusedTarget(),
-        ...describeStalledInFlightRpcCalls()
-      },
-      coalesceKey: `secondary-window-renderer-unresponsive:${windowId}`,
-      minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
-    })
-  })
-
-  window.on('responsive', () => {
-    if (unresponsiveSince === null) {
-      return
-    }
-    const hungForMs = now() - unresponsiveSince
-    unresponsiveSince = null
-    recordCoalescedDurableCrashBreadcrumb({
-      name: 'renderer_responsive',
-      data: {
-        windowKind,
-        windowId,
-        hungForMs,
-        ...describeFocusedTarget()
-      },
-      coalesceKey: `secondary-window-renderer-responsive:${windowId}`,
-      minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
-    })
-  })
-
-  window.webContents.on('destroyed', () => {
-    unresponsiveSince = null
-  })
+export type UnresponsiveTransitionRecorder = {
+  onUnresponsive: () => void
+  onResponsive: () => void
+  reset: () => void
 }
 
-/** Create coalesced unresponsive/responsive breadcrumb recorders for a browser guest webview. */
-export function createBrowserGuestUnresponsiveRecorder(
-  guestWebContentsId: number,
+/** Coalesced unresponsive/responsive breadcrumbs with focus and stalled in-flight RPC context. */
+export function createUnresponsiveTransitionRecorder(
+  prefix: 'renderer' | 'guest',
+  key: string,
+  data: CrashReportBreadcrumbData,
   now: () => number = Date.now
-): { onUnresponsive: () => void; onResponsive: () => void; reset: () => void } {
+): UnresponsiveTransitionRecorder {
   let unresponsiveSince: number | null = null
+  const record = (state: 'unresponsive' | 'responsive', extra: CrashReportBreadcrumbData): void =>
+    recordCoalescedDurableCrashBreadcrumb({
+      name: `${prefix}_${state}`,
+      data: { ...data, ...extra, ...describeFocusedTarget() },
+      coalesceKey: `${key}-${state}`,
+      minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
+    })
   return {
     onUnresponsive: () => {
-      if (unresponsiveSince === null) {
-        unresponsiveSince = now()
-      }
-      recordCoalescedDurableCrashBreadcrumb({
-        name: 'guest_unresponsive',
-        data: {
-          guestWebContentsId,
-          ...describeFocusedTarget(),
-          ...describeStalledInFlightRpcCalls()
-        },
-        coalesceKey: `browser-guest-unresponsive:${guestWebContentsId}`,
-        minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
-      })
+      unresponsiveSince ??= now()
+      record('unresponsive', describeStalledInFlightRpcCalls())
     },
     onResponsive: () => {
       if (unresponsiveSince === null) {
@@ -85,19 +40,22 @@ export function createBrowserGuestUnresponsiveRecorder(
       }
       const hungForMs = now() - unresponsiveSince
       unresponsiveSince = null
-      recordCoalescedDurableCrashBreadcrumb({
-        name: 'guest_responsive',
-        data: {
-          guestWebContentsId,
-          hungForMs,
-          ...describeFocusedTarget()
-        },
-        coalesceKey: `browser-guest-responsive:${guestWebContentsId}`,
-        minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS
-      })
+      record('responsive', { hungForMs })
     },
     reset: () => {
       unresponsiveSince = null
     }
   }
+}
+
+export function trackSecondaryWindowUnresponsive(window: BrowserWindow, windowKind: string): void {
+  const windowId = window.id
+  const recorder = createUnresponsiveTransitionRecorder(
+    'renderer',
+    `secondary-window-renderer:${windowId}`,
+    { windowKind, windowId }
+  )
+  window.on('unresponsive', recorder.onUnresponsive)
+  window.on('responsive', recorder.onResponsive)
+  window.webContents.on('destroyed', recorder.reset)
 }

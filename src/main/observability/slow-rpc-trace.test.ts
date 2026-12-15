@@ -175,7 +175,7 @@ describe('slow-rpc-trace', () => {
     expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
   })
 
-  it('counts a long-poll as slow or stalled only past the wait it requested', () => {
+  it('counts waits as slow or stalled only past the wait they requested', () => {
     let now = 0
     const clock = () => now
     const params = { waitMs: 20_000 }
@@ -195,6 +195,15 @@ describe('slow-rpc-trace', () => {
     now += 5_000 + SLOW_RPC_THRESHOLD_MS
     expect(describeStalledInFlightRpcCalls(clock).stalledRpc0).toBe('local:terminal.wait:7000ms')
     finishStuck('ok')
+    expect(spans).toHaveLength(1)
+
+    const finishOpenWait = beginTrackedRpcCall(
+      { scope: 'local', method: 'orchestration.check', params: { wait: true } },
+      clock
+    )
+    now += 600_000
+    expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
+    finishOpenWait('ok')
     expect(spans).toHaveLength(1)
   })
 })
