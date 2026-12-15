@@ -14,7 +14,8 @@ function paragraphMarkdown(nodes: Iterable<Node>): string {
   return escapeFenceLikeLines(
     inlineNodesMarkdown(nodes)
       .trim()
-      .replace(/(\n[ \t]*\n)[ \t]+/g, '$1')
+      .replace(/\n[ \t]+(?=\n)/g, '\n')
+      .replace(/(\n\n)[ \t]+/g, '$1')
   )
 }
 
