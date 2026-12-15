@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useId, type Dispatch, type SetStateAction } from 'react'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   TerminalQuickCommand,
@@ -51,9 +51,10 @@ export function TerminalQuickCommandScopeField({
   setDraft
 }: TerminalQuickCommandScopeFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const scopeLabelId = useId()
   return (
     <div className="space-y-2">
-      <Label>
+      <Label id={scopeLabelId}>
         {t(
           'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.c25cf350ef',
           'Scope'
@@ -83,6 +84,7 @@ export function TerminalQuickCommandScopeField({
           }}
           className="justify-start"
           variant="outline"
+          aria-labelledby={scopeLabelId}
         >
           <ToggleGroupItem value="global" className={QUICK_COMMAND_TOGGLE_ITEM_CLASS}>
             {t(
