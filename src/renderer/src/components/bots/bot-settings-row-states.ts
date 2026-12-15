@@ -2,7 +2,11 @@
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { BotTools } from '../../../../shared/bot-tools'
-import type { BotLookAround, LookAroundEvery } from '../../../../shared/bots/bot-look-around'
+import {
+  lookAroundCustomOf,
+  type BotLookAround,
+  type LookAroundEvery
+} from '../../../../shared/bots/bot-look-around'
 import {
   botLookAroundLine,
   botTidyUpLine,
@@ -63,9 +67,22 @@ const LOOK_AROUND_SHORT: Record<LookAroundEvery, () => string> = {
   mornings: () => translate('bots.settingsView.lookAroundShort.mornings', 'Mornings')
 }
 
-/** "4h"; null while it is off, as its switch says. */
+/** "4h", or "30m" for custom hours; null while it is off, as its switch says. */
 export function lookAroundValue(setting: BotLookAround): string | null {
-  return setting.on ? LOOK_AROUND_SHORT[setting.every]() : null
+  if (!setting.on) {
+    return null
+  }
+  const custom = lookAroundCustomOf(setting)
+  if (custom) {
+    return custom.intervalMinutes % 60 === 0
+      ? translate('bots.settingsView.lookAroundShort.customHours', '{{hours}}h', {
+          hours: custom.intervalMinutes / 60
+        })
+      : translate('bots.settingsView.lookAroundShort.customMinutes', '{{minutes}}m', {
+          minutes: custom.intervalMinutes
+        })
+  }
+  return LOOK_AROUND_SHORT[setting.every]()
 }
 
 /** "Every day" or "Every 7 days"; null while it is off, as its switch says. */

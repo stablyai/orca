@@ -1,7 +1,7 @@
 // The line under a bot's Look around and Memory upkeep settings, for the desktop and the phone.
-import { lookedDay, type BotLookAround } from './bot-look-around'
+import { deviceTimeZone, lookedDay, type BotLookAround } from './bot-look-around'
 import { lookAroundEveryLabel } from './bot-look-around-every-label'
-import type { BotTidyUp } from './bot-tidy-up'
+import { formatTidyUpTime, type BotTidyUp } from './bot-tidy-up'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
@@ -45,7 +45,17 @@ export function botLookAroundLine(
   if (!setting.on) {
     return t('bots.settingsPage.off', 'Off')
   }
-  const every = lookAroundEveryLabel(setting.every, t)
+  const hours = lookAroundEveryLabel(setting, t, (time) =>
+    formatTidyUpTime(time, (date, options) => words.format(date.getTime(), options))
+  )
+  // Hours in another zone than this device's would read as local ones.
+  const every =
+    setting.timeZone && setting.timeZone !== deviceTimeZone()
+      ? t('bots.lookAroundEvery.inZone', '{{schedule}} ({{zone}})', {
+          schedule: hours,
+          zone: setting.timeZone
+        })
+      : hours
   return lastLookedAt
     ? `${every} · ${t('bots.settingsPage.lastLooked', 'last looked {{when}}', {
         when: lookedWhen(lastLookedAt, now, words)

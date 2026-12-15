@@ -2,9 +2,11 @@ import { useState, type ReactNode } from 'react'
 import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
+  lookAroundCustomOf,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   type BotLookAround,
-  type BotUpNext
+  type BotUpNext,
+  type LookAroundEvery
 } from '../../../src/shared/bots/bot-look-around'
 import { lookAroundEveryLabel } from '../../../src/shared/bots/bot-look-around-every-label'
 import { ListRow } from '../components/list/ListGroup'
@@ -57,7 +59,7 @@ export function MobileLookAroundSection(props: {
             <DrillRow
               key="every"
               label={t('bots.lookAround.every', 'How often')}
-              value={lookAroundEveryLabel(setting.every, t)}
+              value={lookAroundEveryLabel(setting, t)}
               detail
               disabled={props.disabled}
               onPress={() => props.onOpen('every')}
@@ -167,6 +169,14 @@ export function MobileLookAroundPage(props: {
     props.page === 'every'
       ? t('bots.lookAround.every', 'How often')
       : t('bots.lookAround.focus', 'Look for')
+  const everyChoices: { id: LookAroundEvery | 'custom'; label: string }[] =
+    LOOK_AROUND_EVERY_CHOICES.map((id) => ({
+      id,
+      label: lookAroundEveryLabel({ every: id }, t)
+    }))
+  if (lookAroundCustomOf(setting)) {
+    everyChoices.push({ id: 'custom', label: lookAroundEveryLabel(setting, t) })
+  }
   return (
     <>
       <SheetHeader
@@ -188,14 +198,14 @@ export function MobileLookAroundPage(props: {
       {props.banner}
       {props.page === 'every' ? (
         <ChoiceRows
-          choices={LOOK_AROUND_EVERY_CHOICES.map((id) => ({
-            id,
-            label: lookAroundEveryLabel(id, t)
-          }))}
-          selected={setting.every}
+          // Custom hours are set on the desktop or by the bot; the phone lists them to show what is picked.
+          choices={everyChoices}
+          selected={lookAroundCustomOf(setting) ? 'custom' : setting.every}
           disabled={props.disabled}
           onSelect={(every) => {
-            props.save({ every })
+            if (every !== 'custom') {
+              props.save({ every })
+            }
             props.onBack()
           }}
         />

@@ -7726,7 +7726,11 @@
       "every4h": "Every 4 hours, 8 AM to 8 PM",
       "every2h": "Every 2 hours, 8 AM to 8 PM",
       "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
+      "mornings": "Each morning at 8 AM",
+      "customHour": "Every hour, {{from}} to {{to}}",
+      "customHours": "Every {{hours}} hours, {{from}} to {{to}}",
+      "customMinutes": "Every {{minutes}} minutes, {{from}} to {{to}}",
+      "inZone": "{{schedule}} ({{zone}})"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

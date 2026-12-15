@@ -137,6 +137,7 @@ const upNextSchema = lazyZodSchema(() =>
       lastLookedAt: salvagedOptional('lastLookedAt', z.number()),
       tookMs: salvagedOptional('tookMs', z.number()),
       nextAt: salvagedOptional('nextAt', z.number()),
+      timeZone: salvagedOptional('timeZone', z.string()),
       running: z.boolean(),
       seenAt: z.number(),
       error: salvagedOptional('error', z.string())

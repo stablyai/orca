@@ -6,6 +6,7 @@ import { containsSecretLike } from '../../shared/crash-reporting/crash-report-re
 import type { Bot } from '../../shared/bot-types'
 import {
   botLookAround,
+  deviceTimeZone,
   lookAroundSupported,
   SUGGESTION_LIMITS,
   type BotUpNext,
@@ -331,7 +332,11 @@ export function lookAroundUpNext(
     return undefined
   }
   const state = store.get(bot.id)
-  const upNext = upNextState(state, nextAt)
+  const upNext = {
+    ...upNextState(state, nextAt),
+    // The zone this host reads the hours in, so a client can say it when it is not the viewer's.
+    timeZone: botLookAround(bot).timeZone ?? deviceTimeZone()
+  }
   return {
     state: dueNow && !upNext.running ? { ...upNext, dueNow: true } : upNext,
     items: upNextItems(state, now)

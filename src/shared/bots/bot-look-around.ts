@@ -6,6 +6,14 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { containsSecretLike } from '../crash-reporting/crash-report-redaction'
 import type { BotAgent } from '../bot-types'
 import { startOfLocalDay } from '../automations/scheduling/automation-cron-occurrence'
+import {
+  customSlotMinutes,
+  LOOK_AROUND_CUSTOM_DEFAULTS,
+  lookAroundCustomProblem,
+  LookAroundCustomSchema,
+  LookAroundTimeZoneSchema,
+  type LookAroundCustom
+} from './bot-look-around-custom'
 
 /** Only these agents have a place where Orca can hold a run to reads. */
 export const LOOK_AROUND_AGENTS = ['claude', 'codex'] as const satisfies readonly BotAgent[]
@@ -14,6 +22,8 @@ export function lookAroundSupported(agent: string): boolean {
   return LOOK_AROUND_AGENTS.some((entry) => entry === agent)
 }
 
+/** The fixed schedules, kept as shortcuts next to Custom. While custom hours run, `every` holds
+ *  the nearest of them, so a client that predates Custom shows a preset instead of failing. */
 export const LOOK_AROUND_EVERY_CHOICES = [
   'every-4h',
   'every-2h',
@@ -49,7 +59,12 @@ export const BotLookAroundSchema = lazyZodSchema(() =>
     /** What to look for, in the owner's words; empty means anything waiting on them. */
     focus: z.string().max(LOOK_AROUND_FOCUS_MAX_LENGTH),
     /** When it was last turned on; a slot before it is never caught up. Absent: on all along. */
-    since: z.number().optional()
+    since: z.number().optional(),
+    /** Own interval and hours, run while `custom.on`; kept while a preset is picked, so Custom returns to them. */
+    custom: LookAroundCustomSchema.optional().catch(undefined),
+    /** The zone the hours are read in, taken from the client that set them. Absent (a setting saved
+     *  before this existed): the clock of the computer running the bot. */
+    timeZone: LookAroundTimeZoneSchema.optional().catch(undefined)
   })
 )
 
@@ -60,6 +75,11 @@ export const LOOK_AROUND_DEFAULTS: BotLookAround = {
   every: 'every-4h',
   weekdaysOnly: true,
   focus: ''
+}
+
+/** The zone this device's clock is in; a client stamps it on the hours it sets. */
+export function deviceTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
 }
 
 /** The bot's setting, or the defaults when it has never been changed. */
@@ -74,32 +94,88 @@ export function lookedDay(at: number, now: number): 'today' | 'yesterday' | 'ear
   return day === today ? 'today' : day === startOfLocalDay(today - 1) ? 'yesterday' : 'earlier'
 }
 
+/** The preset nearest to custom hours, by looks a day, for clients that know only presets. */
+function nearestPreset(custom: LookAroundCustom): LookAroundEvery {
+  const looks = customSlotMinutes(custom).length
+  return looks >= 5
+    ? 'every-2h'
+    : looks >= 3
+      ? 'every-4h'
+      : looks === 2
+        ? 'twice-daily'
+        : 'mornings'
+}
+
 /** Only the fields an edit names change, so two quick edits never undo each other. Turning it on
- *  stamps when, so a slot from before is never caught up. */
+ *  stamps when, so a slot from before is never caught up. Picking a preset turns custom hours off;
+ *  while they run, `every` follows them. */
 export function patchLookAround(
   setting: BotLookAround,
-  patch: Partial<Omit<BotLookAround, 'since'>>,
+  patch: Partial<Omit<BotLookAround, 'since' | 'custom'>> & { custom?: Partial<LookAroundCustom> },
   now: number
 ): BotLookAround {
   const on = patch.on ?? setting.on
   const since = on && !setting.on ? now : setting.since
+  let custom = setting.custom
+  if (patch.custom) {
+    custom = { ...LOOK_AROUND_CUSTOM_DEFAULTS, ...setting.custom, ...patch.custom }
+  } else if (patch.every !== undefined && custom?.on) {
+    custom = { ...custom, on: false }
+  }
+  const running = custom?.on && !lookAroundCustomProblem(custom) ? custom : null
+  const timeZone = patch.timeZone ?? setting.timeZone
   return {
     on,
-    every: patch.every ?? setting.every,
+    every: running ? nearestPreset(running) : (patch.every ?? setting.every),
     weekdaysOnly: patch.weekdaysOnly ?? setting.weekdaysOnly,
     focus: patch.focus ?? setting.focus,
-    ...(since !== undefined ? { since } : {})
+    ...(since !== undefined ? { since } : {}),
+    ...(custom ? { custom } : {}),
+    ...(timeZone ? { timeZone } : {})
   }
 }
 
-/** The schedule as a cron line the automation scheduler evaluates, on the host's wall clock. */
-export function lookAroundSchedule(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>): string {
-  return `0 ${LOOK_AROUND_EVERY[setting.every].join(',')} * * ${setting.weekdaysOnly ? '1-5' : '*'}`
+/** The custom interval and hours while they run; a saved one that can't run reads as the preset. */
+export function lookAroundCustomOf(
+  setting: Pick<BotLookAround, 'custom'>
+): LookAroundCustom | null {
+  return setting.custom?.on && !lookAroundCustomProblem(setting.custom) ? setting.custom : null
 }
 
-/** Hours between looks, for "one interval after the first conversation". */
-export function lookAroundIntervalMs(every: LookAroundEvery): number {
-  const [first, second] = LOOK_AROUND_EVERY[every]
+/** What `orca bot look-around set` leaves running: `custom` is its choice for `--every` (a preset
+ *  turns custom off), or absent `--every` keeps what runs. Returns the full custom hours with
+ *  what the edit names laid over what is saved (or the defaults), or why they can't run. */
+export function lookAroundCustomAfter(
+  before: Pick<BotLookAround, 'custom'>,
+  choice: LookAroundEvery | 'custom' | undefined,
+  named: Partial<Omit<LookAroundCustom, 'on'>> | undefined
+): { custom?: LookAroundCustom } | { problem: string } {
+  const runsCustom = choice === undefined ? before.custom?.on === true : choice === 'custom'
+  if (!runsCustom) {
+    return named ? { problem: '--interval, --from and --to need --every custom.' } : {}
+  }
+  const custom = { ...LOOK_AROUND_CUSTOM_DEFAULTS, ...before.custom, ...named, on: true }
+  const problem = lookAroundCustomProblem(custom)
+  return problem ? { problem } : { custom }
+}
+
+/** Minutes after midnight each look starts at on a day the setting runs, earliest first. */
+export function lookAroundSlotMinutes(setting: Pick<BotLookAround, 'every' | 'custom'>): number[] {
+  const custom = lookAroundCustomOf(setting)
+  return custom
+    ? customSlotMinutes(custom)
+    : LOOK_AROUND_EVERY[setting.every].map((hour) => hour * 60)
+}
+
+/** The least time between two looks on a day, for "one interval after the first conversation";
+ *  one look a day waits a day, as Each morning does. */
+export function lookAroundIntervalMs(setting: Pick<BotLookAround, 'every' | 'custom'>): number {
+  const custom = lookAroundCustomOf(setting)
+  if (custom) {
+    const gap = customSlotMinutes(custom).length === 1 ? 24 * 60 : custom.intervalMinutes
+    return gap * 60 * 1000
+  }
+  const [first, second] = LOOK_AROUND_EVERY[setting.every]
   const gap = first !== undefined && second !== undefined ? second - first : 24
   return gap * 60 * 60 * 1000
 }
@@ -135,6 +211,8 @@ export type UpNextState = {
   /** How long the last look took. */
   tookMs?: number
   nextAt?: number
+  /** The zone the host reads the hours in: the setting's, else the host computer's own. */
+  timeZone?: string
   /** A slot the host slept through is owed now; it starts once the host is in full wake. */
   dueNow?: true
   running: boolean

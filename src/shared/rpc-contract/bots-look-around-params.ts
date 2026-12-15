@@ -5,6 +5,8 @@ import {
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   SUGGESTION_LIMITS
 } from '../bots/bot-look-around'
+import { LookAroundTimeZoneSchema } from '../bots/bot-look-around-custom'
+import { TidyUpTimeSchema } from '../bots/bot-tidy-up'
 import { OFFER_SOURCES } from '../bots/bot-connector-offer'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
@@ -49,9 +51,20 @@ export const BotLookAroundSet = lazyZodSchema(() =>
     botId: OptionalString,
     callerSessionId: OptionalString,
     on: z.boolean().optional(),
-    every: z.enum(LOOK_AROUND_EVERY_CHOICES).optional(),
+    // `custom` runs the hours below, or the saved ones; a preset turns them off.
+    every: z.enum([...LOOK_AROUND_EVERY_CHOICES, 'custom']).optional(),
     weekdaysOnly: z.boolean().optional(),
-    focus: z.string().trim().max(LOOK_AROUND_FOCUS_MAX_LENGTH).optional()
+    focus: z.string().trim().max(LOOK_AROUND_FOCUS_MAX_LENGTH).optional(),
+    /** Only the named parts change; the host checks the result (see `lookAroundCustomProblem`). */
+    custom: z
+      .object({
+        intervalMinutes: z.number().int().optional(),
+        from: TidyUpTimeSchema.optional(),
+        to: TidyUpTimeSchema.optional()
+      })
+      .optional(),
+    /** The zone the hours are read in; absent keeps the one saved. */
+    timeZone: LookAroundTimeZoneSchema.optional()
   })
 )
 

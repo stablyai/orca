@@ -77,7 +77,8 @@ export function LookAroundRow({
   if (folded && !isBotRowTrouble(rowState)) {
     return null
   }
-  const every = everyText(setting)
+  // A setting saved without a zone is read on the host's clock, so name that zone.
+  const every = everyText({ ...setting, timeZone: setting.timeZone ?? state?.timeZone })
   const dueNow = setting.on && !looking && state?.dueNow === true
   // Due or looking, its next is the panel's clock standing in until the host says: no time to say.
   const nextAt = setting.on && !looking && state?.dueNow !== true ? row.nextAt : null
