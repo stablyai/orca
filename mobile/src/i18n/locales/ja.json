@@ -7325,7 +7325,8 @@
       "moreCount_one": "他 {{count}} 件",
       "membersHere_one": "{{names}} が参加しています。",
       "stoppedBeforeReply": "返信する前に停止しました",
-      "noReply": "返信なしで終了しました"
+      "noReply": "返信なしで終了しました",
+      "continuedInNextMessage": "次のメッセージで続行しました"
     },
     "templates": {
       "title": "ボットテンプレート",

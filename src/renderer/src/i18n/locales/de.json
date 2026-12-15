@@ -2563,7 +2563,9 @@
       },
       "noDiscordBots": "Noch keine Bots auf Discord",
       "noTelegramBots": "Noch keine Bots auf Telegram",
-      "noLarkBots": "Noch keine Bots auf Feishu / Lark"
+      "noLarkBots": "Noch keine Bots auf Feishu / Lark",
+      "queueFollowUps": "Folgenachrichten bei laufender Bot-Aufgabe einreihen",
+      "queueFollowUpsDescription": "Wenn aktiviert, wartet deine Nachricht, bis der Bot fertig ist. Sonst liest er sie beim nächsten Schritt. Slack-Nachrichten sind davon ausgenommen."
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",
@@ -32942,7 +32944,8 @@
       "notStarted": "Nicht gestartet",
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
-      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut."
+      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut.",
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
     },
     "googleSetup": {
       "receipt": {
@@ -34405,6 +34408,23 @@
       "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
       "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
       "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
+    },
+    "followUpsChangeNotice": {
+      "title": "Bots bearbeiten Folgenachrichten jetzt schneller",
+      "howItWorks": "So funktioniert’s"
+    },
+    "followUpsChangeDialog": {
+      "title": "Nachrichten an einen beschäftigten Bot",
+      "description": "Was passiert, wenn du einem Bot während der Arbeit schreibst?",
+      "steerTitle": "Beim nächsten Schritt lesen",
+      "steerTag": "Neuer Standard",
+      "steerDescription": "Korrekturen kommen früher an. Der Bot kann sein Vorgehen während der Arbeit ändern.",
+      "queueTitle": "Bis zum Abschluss warten",
+      "queueTag": "Bisher",
+      "queueDescription": "Die aktuelle Arbeit läuft ungestört weiter. Deine Nachricht wartet, bis sie an der Reihe ist.",
+      "footnote": "Slack-Nachrichten sind davon ausgenommen. Du kannst dies jederzeit unter Einstellungen › Bots ändern.",
+      "usePrevious": "Bisherige Option verwenden",
+      "keepNew": "Neuen Standard behalten"
     }
   },
   "plugins": {

@@ -1562,7 +1562,9 @@
       },
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
-      "noLarkBots": "飞书 / Lark 上还没有 bots"
+      "noLarkBots": "飞书 / Lark 上还没有 bots",
+      "queueFollowUps": "bot 工作时将后续消息排队",
+      "queueFollowUpsDescription": "开启后，机器人会等当前任务完成再处理新消息。关闭后，机器人会在下一步处理新消息。Slack 消息不受影响。"
     },
     "automaticUpdates": {
       "title": "更新方式",
@@ -32757,7 +32759,8 @@
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
-      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。"
+      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
+      "continuedInNextMessage": "已在你的下一条消息中继续"
     },
     "settingsView": {
       "project": "项目",
@@ -34477,6 +34480,23 @@
       "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
       "invalidOwner": "请输入电子邮件地址，或带 + 和国家/地区代码的电话号码。",
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
+    },
+    "followUpsChangeNotice": {
+      "title": "机器人现在能更快处理后续消息",
+      "howItWorks": "了解详情"
+    },
+    "followUpsChangeDialog": {
+      "title": "给正在工作的机器人发消息",
+      "description": "机器人正在工作时，你发的新消息会如何处理？",
+      "steerTitle": "在下一步处理",
+      "steerTag": "新的默认方式",
+      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
+      "queueTitle": "等待任务完成",
+      "queueTag": "原来的方式",
+      "queueDescription": "当前任务不会中断，新消息会排队等待。",
+      "footnote": "Slack 消息不受影响。你可以随时在「设置 › 机器人」中更改此选项。",
+      "usePrevious": "恢复原来的方式",
+      "keepNew": "保留新默认方式"
     }
   },
   "speechModelUpdate": {

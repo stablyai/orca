@@ -2553,7 +2553,9 @@
       },
       "noDiscordBots": "Discord'da henüz bot yok",
       "noTelegramBots": "Telegram'da henüz bot yok",
-      "noLarkBots": "Feishu / Lark üzerinde henüz bot yok"
+      "noLarkBots": "Feishu / Lark üzerinde henüz bot yok",
+      "queueFollowUps": "Bot çalışırken takip mesajlarını sıraya al",
+      "queueFollowUpsDescription": "Açıksa mesajınız botun işini bitirmesini bekler. Kapalıysa bot mesajı bir sonraki adımda okur. Slack mesajları etkilenmez."
     },
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
@@ -32068,7 +32070,8 @@
       },
       "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "claimWindowFailed": "Bu grup bu pencereye eklenemedi.",
-      "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin."
+      "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin.",
+      "continuedInNextMessage": "Sonraki mesajınızla devam etti"
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
@@ -34329,6 +34332,23 @@
       "ownerPlaceholder": "+1 415 555 0123 veya maya@example.com",
       "invalidOwner": "Bir e-posta adresi veya + ve ülke koduyla bir telefon numarası girin.",
       "sameOwner": "Bu Mac’teki hesaplardan farklı bir adres kullanın."
+    },
+    "followUpsChangeNotice": {
+      "title": "Botlar artık takip mesajlarını daha hızlı işliyor",
+      "howItWorks": "Nasıl çalışır?"
+    },
+    "followUpsChangeDialog": {
+      "title": "Meşgul bir bota gönderilen mesajlar",
+      "description": "Bot çalışırken mesaj gönderdiğinizde ne olur?",
+      "steerTitle": "Sonraki adımda oku",
+      "steerTag": "Yeni varsayılan",
+      "steerDescription": "Düzeltmeler daha erken ulaşır. Bot görev sırasında yön değiştirebilir.",
+      "queueTitle": "Bitene kadar bekle",
+      "queueTag": "Önceki",
+      "queueDescription": "Mevcut iş kesintiye uğramaz ve mesajınız sırasını bekler.",
+      "footnote": "Slack mesajları etkilenmez. Bunu istediğiniz zaman Ayarlar › Botlar bölümünden değiştirebilirsiniz.",
+      "usePrevious": "Önceki ayarı kullan",
+      "keepNew": "Yeni varsayılanı koru"
     }
   },
   "plugins": {

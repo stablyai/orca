@@ -2021,7 +2021,9 @@
       },
       "noDiscordBots": "Aucun bot sur Discord pour le moment",
       "noTelegramBots": "Aucun bot sur Telegram pour le moment",
-      "noLarkBots": "Aucun bot sur Feishu / Lark pour le moment"
+      "noLarkBots": "Aucun bot sur Feishu / Lark pour le moment",
+      "queueFollowUps": "Mettre les messages en attente pendant le travail du bot",
+      "queueFollowUpsDescription": "Si cette option est activée, le message attend que le bot ait terminé. Sinon, le bot le lit à l’étape suivante. Les messages Slack ne sont pas concernés."
     },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",
@@ -33336,7 +33338,8 @@
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
       "pickLocalBot": "Choisissez un bot sur cet ordinateur",
       "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre.",
-      "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez."
+      "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez.",
+      "continuedInNextMessage": "Poursuivi avec votre message suivant"
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
@@ -35151,6 +35154,23 @@
       "ownerPlaceholder": "+1 415 555 0123 ou maya@example.com",
       "invalidOwner": "Saisissez une adresse e-mail ou un numéro de téléphone avec + et l’indicatif du pays.",
       "sameOwner": "Utilisez une adresse différente de celles des comptes sur ce Mac."
+    },
+    "followUpsChangeNotice": {
+      "title": "Les bots traitent désormais les messages de suivi plus vite",
+      "howItWorks": "Comment ça marche"
+    },
+    "followUpsChangeDialog": {
+      "title": "Messages à un bot occupé",
+      "description": "Que se passe-t-il lorsque vous envoyez un message à un bot en plein travail ?",
+      "steerTitle": "Lire à l’étape suivante",
+      "steerTag": "Nouveau réglage par défaut",
+      "steerDescription": "Les corrections arrivent plus tôt. Le bot peut changer de direction en cours de tâche.",
+      "queueTitle": "Attendre la fin de la tâche",
+      "queueTag": "Ancien réglage",
+      "queueDescription": "Le travail en cours se poursuit sans interruption et votre message attend son tour.",
+      "footnote": "Les messages Slack ne sont pas concernés. Vous pouvez modifier ce choix à tout moment dans Paramètres › Bots.",
+      "usePrevious": "Revenir à l’ancien réglage",
+      "keepNew": "Garder le nouveau réglage"
     }
   },
   "plugins": {
