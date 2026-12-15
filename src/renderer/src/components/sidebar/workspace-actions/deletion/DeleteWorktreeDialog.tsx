@@ -3,6 +3,7 @@ import { DialogWarning } from '@/components/ui/dialog-parts'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import './delete-worktree-flow'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
@@ -46,13 +47,13 @@ import { appStoreActions } from '@/store/actions'
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const { closeModal, removeWorktree, clearWorktreeDeleteState } = appStoreActions
   const { updateSettingsOrThrow, openSettingsTarget, openSettingsPage } = appStoreActions
   const allWorktrees = useAllWorktrees()
-  const repos = useAppStore((s) => s.repos)
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
+  const repos = useAppStoreKey('repos')
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
   const { hostOptions } = useSidebarHostScopeOptions()
   const hostLabelById = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
@@ -111,7 +112,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     },
     t
   )
-  const deleteStateByWorktreeId = useAppStore((s) => s.deleteStateByWorktreeId)
+  const deleteStateByWorktreeId = useAppStoreKey('deleteStateByWorktreeId')
   const lineageDelete = useMemo(
     (): ReturnType<typeof getWorkspaceDeleteLineage> =>
       !isBatchDelete && worktree

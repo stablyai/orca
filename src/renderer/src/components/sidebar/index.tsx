@@ -1,13 +1,7 @@
 import React, { useEffect, useMemo } from 'react'
-import {
-  DndContext,
-  MouseSensor,
-  TouchSensor,
-  pointerWithin,
-  useSensor,
-  useSensors
-} from '@dnd-kit/core'
+import { DndContext, pointerWithin } from '@dnd-kit/core'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
@@ -46,7 +40,11 @@ import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/Stal
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
-import { SidebarSectionDragOverlay, sidebarSectionDragModifiers } from './SidebarSectionDragOverlay'
+import {
+  SidebarSectionDragOverlay,
+  sidebarSectionDragModifiers,
+  useSidebarSectionDragSensors
+} from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { selectSidebarBotsShown } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
@@ -89,33 +87,32 @@ function Sidebar({
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
   // Why the saved choice: a rail page only hides the rows (zero width, inert), so their drafts, open dialogs, sort
   // session and smart-sort latch survive the visit; only the user's own collapse unmounts them.
-  const rowsMounted = useAppStore((s) => s.sidebarOpen)
+  const rowsMounted = useAppStoreKey('sidebarOpen')
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
-  const sidebarWidth = useAppStore((s) => s.sidebarWidth)
-  const setSidebarWidth = appStoreActions.setSidebarWidth
-  const repoCount = useAppStore((s) => s.repos.length)
-  const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
-  const settings = useAppStore((s) => s.settings)
+  const sidebarWidth = useAppStoreKey('sidebarWidth')
+  const { setSidebarWidth, setAgentDashboardDrawerOpen, fetchAllWorktrees } = appStoreActions
+  const repoCount = useAppStoreKey('repos', (s) => s.length)
+  const startupWorktreeRefreshCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
+  const settings = useAppStoreKey('settings')
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
   const botScoped = isBotWindow()
   const tabWindow = isTabWindow()
   const workspaceScoped = isSingleWorkspaceWindow()
   const setScoped = projectScoped || botScoped || workspaceScoped
-  const sidebarBody = useAppStore((s) =>
-    setScoped ? 'workspaces' : (s.sidebarBody ?? 'workspaces')
+  const sidebarBody = useAppStoreKey('sidebarBody', (s) =>
+    setScoped ? 'workspaces' : (s ?? 'workspaces')
   )
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
   // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
-  const agentDashboardDrawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
-  const setAgentDashboardDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
-  const agentReadFilter = useAppStore((s) => s.agentsReadFilter)
+  const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
+  const agentReadFilter = useAppStoreKey('agentsReadFilter')
   const setAgentReadFilter = appStoreActions.setAgentsReadFilter
-  const agentGroupBy = useAppStore((s) => s.agentsGroupBy)
+  const agentGroupBy = useAppStoreKey('agentsGroupBy')
   const setAgentGroupBy = appStoreActions.setAgentsGroupBy
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
@@ -147,8 +144,7 @@ function Sidebar({
     }),
     [agentsCollapsedGroupKeys]
   )
-  const fetchAllWorktrees = appStoreActions.fetchAllWorktrees
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
@@ -201,17 +197,15 @@ function Sidebar({
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
-  const projectsFirst = useAppStore((s) => s.sidebarProjectsFirst)
+  const projectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
-  const sidebarSectionDragSensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
-  )
+  const sidebarSectionDragSensors = useSidebarSectionDragSensors()
   // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
   const botsShown = useAppStore((s) => !setScoped && selectSidebarBotsShown(s))
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
-  const projectsCollapsed = useAppStore(
-    (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+  const projectsCollapsed = useAppStoreKey(
+    'collapsedGroups',
+    (collapsedGroups) => botsShown && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {

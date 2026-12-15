@@ -43,6 +43,11 @@ describe('known secret values', () => {
     expect(redactString(`plain abcdefgh and ghp_${'B'.repeat(36)}`)).toBe(
       'plain [redacted] and [redacted:github-token]'
     )
+
+    // The JWT detector scans instead of using a regex; a value holding a JWT's start still takes it all.
+    rememberKnownSecretValue('zq-value-eyJ')
+    const jwtRest = `${'H'.repeat(12)}.${'P'.repeat(12)}.${'S'.repeat(12)}`
+    expect(redactString(`token zq-value-eyJ${jwtRest} end`)).toBe('token [redacted:jwt] end')
   })
 
   it('leaves the rest of a credential a known value starts to the detectors after it', () => {
