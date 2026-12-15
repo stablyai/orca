@@ -247,7 +247,8 @@ function cardDisplayMenuFixture({
               experimentalNewWorktreeCardStyle: true,
               experimentalWorktreeCardV2: !prFocused,
               worktreeCardProjectBadge: true,
-              worktreeCardProjectName: true
+              worktreeCardProjectName: true,
+              uiLanguage: locale
             }
           : null
       })),
