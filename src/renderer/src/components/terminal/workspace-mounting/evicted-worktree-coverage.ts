@@ -1,5 +1,4 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { useAppStore } from '../../../store/index'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import { clearPreservedParkedWatcherEviction } from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
@@ -8,98 +7,23 @@ import {
   BackgroundMountTabOwners,
   revealActivationDeferredTabs
 } from './background-terminal-worktree-mount'
+import {
+  forgetEvictedWorktreeForCoverage,
+  syncWorktreeTabIndexIfChanged,
+  type AppStoreState,
+  type CoverageSnapshot,
+  type EvictedWorktreeCoverageTracker
+} from './evicted-worktree-coverage-tracker'
 import { MountedTerminalWorktrees } from './split-group-mount'
 import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
-type AppStoreState = ReturnType<typeof useAppStore.getState>
-
-type CoverageSnapshot = {
-  evictedVer: number
-  parking: boolean
-  sshParking: boolean
-  pairedEnvs: ReadonlySet<string>
-  providerRev: number
-  restrictionsVer: number
-  tabs: TerminalParkingFoundation['tabsByWorktree']
-  layouts: AppStoreState['terminalLayoutsByTabId']
-  ptys: AppStoreState['ptyIdsByTabId']
-  relayPtys: AppStoreState['lastKnownRelayPtyIdByTabId']
-  sleeping: AppStoreState['sleepingAgentSessionsByPaneKey']
-}
-
-export type EvictedWorktreeCoverageTracker = {
-  evicted: Set<string>
-  evictedVersion: number
-  tabIdsByWorktree: Map<string, Set<string>>
-  tabOwnerByTabId: Map<string, string>
-  lastPruneCatalog: ReadonlySet<string> | null
-  lastPruneMembershipRevision: number
-  lastPruneRestrictionsVersion: number
-  lastCoverage: CoverageSnapshot | null
-}
-
-export function createEvictedWorktreeCoverageTracker(): EvictedWorktreeCoverageTracker {
-  return {
-    evicted: new Set(),
-    evictedVersion: 0,
-    tabIdsByWorktree: new Map(),
-    tabOwnerByTabId: new Map(),
-    lastPruneCatalog: null,
-    lastPruneMembershipRevision: -1,
-    lastPruneRestrictionsVersion: -1,
-    lastCoverage: null
-  }
-}
-
-function clearWorktreeTabIndex(tracker: EvictedWorktreeCoverageTracker, worktreeId: string): void {
-  const previous = tracker.tabIdsByWorktree.get(worktreeId)
-  if (!previous) {
-    return
-  }
-  for (const tabId of previous) {
-    if (tracker.tabOwnerByTabId.get(tabId) === worktreeId) {
-      tracker.tabOwnerByTabId.delete(tabId)
-    }
-  }
-  tracker.tabIdsByWorktree.delete(worktreeId)
-}
-
-function syncWorktreeTabIndex(
-  tracker: EvictedWorktreeCoverageTracker,
-  worktreeId: string,
-  tabs: readonly Pick<TerminalTab, 'id'>[]
-): void {
-  clearWorktreeTabIndex(tracker, worktreeId)
-  const next = new Set<string>()
-  for (const tab of tabs) {
-    next.add(tab.id)
-    tracker.tabOwnerByTabId.set(tab.id, worktreeId)
-  }
-  tracker.tabIdsByWorktree.set(worktreeId, next)
-}
-
-export function recordEvictedWorktreeForCoverage(
-  tracker: EvictedWorktreeCoverageTracker,
-  worktreeId: string,
-  tabs: readonly Pick<TerminalTab, 'id'>[]
-): void {
-  if (!tracker.evicted.has(worktreeId)) {
-    tracker.evicted.add(worktreeId)
-    tracker.evictedVersion += 1
-  }
-  syncWorktreeTabIndex(tracker, worktreeId, tabs)
-}
-
-export function forgetEvictedWorktreeForCoverage(
-  tracker: EvictedWorktreeCoverageTracker,
-  worktreeId: string
-): void {
-  if (tracker.evicted.delete(worktreeId)) {
-    tracker.evictedVersion += 1
-  }
-  clearWorktreeTabIndex(tracker, worktreeId)
-}
+export {
+  createEvictedWorktreeCoverageTracker,
+  forgetEvictedWorktreeForCoverage,
+  recordEvictedWorktreeForCoverage,
+  type EvictedWorktreeCoverageTracker
+} from './evicted-worktree-coverage-tracker'
 
 function visitAddressedRecordKeys(
   next: Readonly<Record<string, unknown>> | undefined,
@@ -132,6 +56,12 @@ function collectDirtyEvictedWorktrees(
     if (id !== undefined && tracker.evicted.has(id)) {
       dirty.add(id)
     }
+  }
+  if (tracker.pendingRecheckIds.size > 0) {
+    for (const id of tracker.pendingRecheckIds) {
+      addEvicted(id)
+    }
+    tracker.pendingRecheckIds.clear()
   }
   if (restrictionsVer !== prev.restrictionsVer || restrictionsVer === -1) {
     const delta = trackedRestrictions?.readChangedWorktreeIdsSince(prev.restrictionsVer)
@@ -171,8 +101,9 @@ function reconcileOneEvictedWorktree(
   const mounted = controller.mountedWorktreeIdsRef.current
   const restrictions = controller.backgroundMountTabIdsByWorktreeRef.current
   const deferred = controller.activationDeferredMountTabIdsByWorktreeRef.current
-  const worktreeTabs = controller.tabsByWorktree[id] ?? []
-  syncWorktreeTabIndex(tracker, id, worktreeTabs)
+  const rawTabs = controller.tabsByWorktree[id]
+  syncWorktreeTabIndexIfChanged(tracker, id, rawTabs)
+  const worktreeTabs = rawTabs ?? []
   if (worktreeTabs.length === 0) {
     return
   }
@@ -274,12 +205,13 @@ export function reconcileEvictedMountedWorktreeCoverage(
   const prev = tracker.lastCoverage
   const globalChanged =
     prev === null ||
-    prev.evictedVer !== tracker.evictedVersion ||
     prev.parking !== controller.terminalParkingEnabled ||
     prev.sshParking !== controller.terminalSshParkingEnabled ||
-    prev.pairedEnvs !== controller.pairedRuntimeParkingEnvironmentIds ||
-    prev.providerRev !== controller.terminalProviderSnapshotCapabilityRevision
+    prev.pairedEnvs !== controller.pairedRuntimeParkingEnvironmentIds
 
+  if (globalChanged) {
+    tracker.pendingRecheckIds.clear()
+  }
   const targets = globalChanged
     ? tracker.evicted
     : collectDirtyEvictedWorktrees(
@@ -303,11 +235,9 @@ export function reconcileEvictedMountedWorktreeCoverage(
     tracker.evicted.size === 0
       ? null
       : {
-          evictedVer: tracker.evictedVersion,
           parking: controller.terminalParkingEnabled,
           sshParking: controller.terminalSshParkingEnabled,
           pairedEnvs: controller.pairedRuntimeParkingEnvironmentIds,
-          providerRev: controller.terminalProviderSnapshotCapabilityRevision,
           restrictionsVer: trackedRestrictions ? trackedRestrictions.version : -1,
           tabs: controller.tabsByWorktree,
           layouts: storeState.terminalLayoutsByTabId,

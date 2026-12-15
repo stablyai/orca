@@ -248,7 +248,7 @@ export function reconcileMountedWorktreeLruEviction(
       recordEvictedWorktreeForCoverage(
         recency.coverage,
         candidate.id,
-        controller.tabsByWorktree[candidate.id] ?? []
+        controller.tabsByWorktree[candidate.id]
       )
       excess -= 1
     }
