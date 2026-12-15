@@ -12,7 +12,7 @@ import {
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
-import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
+import { mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
 import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
 import {
   resolveMobileNativeChatRowProps,
@@ -95,7 +95,19 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
         </MobileNativeChatQuietTurnContext.Provider>
       </View>
       {turnDiff ? (
-        <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.inTurn }}>
+        <View
+          style={{
+            paddingTop: mobileNativeChatTurnDiffGap({
+              message,
+              hidden: (props.foldedAway === true && !props.receipt) || props.joinsWorkRun === true,
+              bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
+              receipt: props.receipt !== undefined,
+              workRun: props.workRun,
+              actions: message.role === 'assistant' && !props.withoutMeta,
+              liveReasoning: props.reasoningIsLive === true
+            })
+          }}
+        >
           <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} />
         </View>
       ) : null}

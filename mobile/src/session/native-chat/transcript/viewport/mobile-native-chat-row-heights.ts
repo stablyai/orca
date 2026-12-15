@@ -45,7 +45,8 @@ export type RowDisclosure = Pick<
   | 'turnDiff'
   | 'workRun'
   | 'rowGap'
->
+> &
+  Partial<Pick<MobileNativeChatTurnRow, 'withoutMeta'>>
 
 export type ResolveRowDisclosure = (
   index: number,
@@ -99,8 +100,8 @@ function rowDisclosureState(
         (r.turnDiff !== undefined ? 32 : 0) |
         (r.hasReceipt ? 64 : 0) |
         ((r.workRun?.length ?? 0) << 7)) +
-        // The gap is part of the row's measured height, so a new neighbour re-measures it.
-        (r.rowGap ?? 0) * 2 ** 32
+        // The gap and a reply's copy and ⋯ are in its measured height: a new neighbour re-measures it.
+        ((r.rowGap ?? 0) * 2 ** 32 + (r.withoutMeta === false ? 2 ** 40 : 0))
 }
 
 // Assumes resolveRow is pure with respect to its function identity (new closure on any disclosure/receipt change).

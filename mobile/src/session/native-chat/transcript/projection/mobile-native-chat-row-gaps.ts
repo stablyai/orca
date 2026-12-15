@@ -243,3 +243,11 @@ export function mobileNativeChatFooterGap(
   }
   return 0
 }
+
+/** The gap between a row's own lines and the turn diff under them; none when the diff is all it draws,
+ *  since the list's gap above the row already spaces it. */
+export function mobileNativeChatTurnDiffGap(row: Omit<MobileNativeChatRowShape, 'diff'>): number {
+  const content = row.hidden ? null : mobileNativeChatContentEdges(row)
+  const above = row.bar === 'below' ? 'line' : (content?.bottom ?? (row.bar ? 'line' : null))
+  return above ? mobileNativeChatGap(above, 'card') : 0
+}

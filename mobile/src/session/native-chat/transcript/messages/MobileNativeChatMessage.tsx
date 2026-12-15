@@ -384,8 +384,12 @@ function MobileNativeChatMessageImpl({
         {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
         {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
         {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
-        {isChatTurn && !agentFrom && !withoutMeta ? (
-          <MobileNativeChatMessageMeta message={message} rewindable={rewindable} />
+        {isChatTurn && !agentFrom ? (
+          <MobileNativeChatMessageMeta
+            message={message}
+            rewindable={rewindable}
+            screenReaderOnly={withoutMeta}
+          />
         ) : null}
       </View>
       {turnStatusAbove ? null : statusRow}
