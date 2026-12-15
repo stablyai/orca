@@ -51,6 +51,10 @@ describe('a notebook that is not formatted the way Jupyter writes it', () => {
     ]
   }
   const jupyter = `${JSON.stringify(root, null, 1)}\n`
+  const rawAndEscaped = {
+    ...root,
+    cells: [root.cells[0], { ...root.cells[1], source: ['<b>'] }]
+  }
   it.each([
     ['Jupyter, the control', jupyter],
     ['Colab', JSON.stringify(root, null, 2)],
@@ -67,7 +71,11 @@ describe('a notebook that is not formatted the way Jupyter writes it', () => {
     ],
     ['escaped angle brackets only', jupyter.replace('<', '\\u003c').replace('>', '\\u003e')],
     ['escaped non-ASCII', jupyter.replace('é', '\\u00e9').replace('😀', '\\ud83d\\ude00')],
-    ['a literal \\u003c in text', jupyter.replace('<é & 😀>', '\\\\u003c')]
+    ['a literal \\u003c in text', jupyter.replace('<é & 😀>', '\\\\u003c')],
+    [
+      'an escaped < in one string and a raw < in another',
+      `${JSON.stringify(rawAndEscaped, null, 1)}\n`.replace('<', '\\u003c')
+    ]
   ])('keeps its format when cells change: %s', (_, content) => {
     expect(updateIpynbCellSource(content, 0, 'new')).toBe(content.replace('old', 'new'))
     expect(moveIpynbCell(moveIpynbCell(content, 0, 1), 1, -1)).toBe(content)

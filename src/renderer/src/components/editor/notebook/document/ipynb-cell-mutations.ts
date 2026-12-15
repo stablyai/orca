@@ -52,6 +52,29 @@ const ESCAPED_CHARACTERS = [
   { raw: /[\u0080-\uffff]/g, escape: /(?<!\\)(?:\\\\)*\\u(?!00[0-7])[\da-f]{4}/ }
 ]
 
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/g
+
+/** Gives each string the spelling it had in `body`, so a file that mixes escaped and raw forms keeps both. */
+function restoreStringSpellings(body: string, text: string): string {
+  const spellings = new Map<string, string>()
+  for (const token of body.match(JSON_STRING) ?? []) {
+    if (token.includes('\\')) {
+      const value: string = JSON.parse(token)
+      // Only spellings JSON.stringify would not write itself need restoring.
+      if (token !== JSON.stringify(value) && !spellings.has(value)) {
+        spellings.set(value, token)
+      }
+    }
+  }
+  if (spellings.size === 0) {
+    return text
+  }
+  return text.replace(JSON_STRING, (token) => {
+    const value: string = token.includes('\\') ? JSON.parse(token) : token.slice(1, -1)
+    return spellings.get(value) ?? token
+  })
+}
+
 /** Writes `root` the way `content` is formatted, so a diff of the file shows only what changed. */
 function serializeNotebook(content: string, root: Record<string, unknown>): string {
   const body = content.trim()
@@ -72,6 +95,7 @@ function serializeNotebook(content: string, root: Record<string, unknown>): stri
       )
     }
   }
+  text = restoreStringSpellings(body, text)
   const trailing = content.slice(content.trimEnd().length)
   return withByteOrderMarkOf(content, restoreEol(text, detectDominantEol(content)) + trailing)
 }
