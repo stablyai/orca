@@ -14,7 +14,36 @@ import { registerProjectGroupHandlers } from '../ipc/repos/project-group-handler
 import { registerFolderWorkspaceHandlers } from '../ipc/repos/folder-workspace-handlers'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { configureWindowsHostGitEnvironmentReadiness } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { installProjectRuntimeGitRouter } from '../workspaces/execution-host/project-runtime-git-router'
+
+export async function installBackendWindowsGitEnvironment(
+  store: Pick<Store, 'getSettings' | 'onSettingsChanged'>,
+  isPackaged: boolean
+): Promise<() => void> {
+  const { createWindowsShellPathHydration } =
+    await import('../startup/shell-environment/windows-shell-path-hydration')
+  const hydration = createWindowsShellPathHydration()
+  const apply = (settings: ReturnType<Store['getSettings']>): void => {
+    const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
+    if (isPackaged) {
+      void hydration.hydrate(shell, ps)
+    } else {
+      hydration.configure(shell, ps)
+    }
+  }
+  apply(store.getSettings())
+  configureWindowsHostGitEnvironmentReadiness(hydration.whenReady)
+  const unsubscribe = store.onSettingsChanged((updates, settings) => {
+    if ('terminalWindowsShell' in updates || 'terminalWindowsPowerShellImplementation' in updates) {
+      apply(settings)
+    }
+  })
+  return () => {
+    unsubscribe()
+    configureWindowsHostGitEnvironmentReadiness(null)
+  }
+}
 
 export function registerBackendCatalogIpcHandlers(options: {
   registrar: IpcHandleRegistrar

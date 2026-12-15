@@ -75,7 +75,7 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
-6 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handler references moved from ipc/repos.ts plus one Git router install at backend utility startup
+7 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 3 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime, acquireProfileStateRuntimeAdmission and catalog Git router registration
 2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation

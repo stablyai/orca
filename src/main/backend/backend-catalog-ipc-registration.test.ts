@@ -7,11 +7,18 @@ import {
   closeTestStores,
   createStore,
   makeRepo,
-  testState
+  testState,
+  withPlatform
 } from '../persistence/persistence-test-harness'
 import { getCompletedNestedRepoScan } from '../ipc/repos/nested-repo-scan-ipc'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
+import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
+import { prepareWindowsHostGitEnvironment } from '../git/command-runner/host-routing/windows-host-git-environment'
+import * as windowsShell from '../startup/shell-environment/windows-shell-path-hydration'
+import {
+  installBackendWindowsGitEnvironment,
+  registerBackendCatalogIpcHandlers
+} from './backend-catalog-ipc-registration'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 
 vi.mock('../window/app-window-routing', () => {
@@ -126,5 +133,52 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     host.dispose()
     await closeTestStores()
     await rm(testState.dir, { recursive: true, force: true })
+  }
+})
+
+it('refreshes the first backend Git environment after the Windows profile loads', async () => {
+  const probe = Promise.withResolvers<void>()
+  const hydration = windowsShell.createWindowsShellPathHydration({
+    configure: () => {},
+    resolveGitBashPath: () => null,
+    resolvePowerShellChain: (family) => [family],
+    hydrate: async () => {
+      await probe.promise
+      return { ok: true, segments: ['C:\\profile-git'], failureReason: 'none' }
+    },
+    merge: (segments) => {
+      process.env.Path = segments.join(';')
+      return segments
+    }
+  })
+  const factory = vi
+    .spyOn(windowsShell, 'createWindowsShellPathHydration')
+    .mockReturnValue(hydration)
+  const settings = getDefaultPersistedState(tmpdir()).settings
+  const store = { getSettings: () => settings, onSettingsChanged: () => () => {} }
+  const git = {
+    binary: 'git',
+    command: 'git',
+    args: ['init'],
+    cwd: 'C:\\repo',
+    wsl: null,
+    wslMode: null
+  }
+  vi.stubEnv('Path', 'C:\\Windows')
+  try {
+    await withPlatform('win32', async () => {
+      const cleanup = await installBackendWindowsGitEnvironment(store, true)
+      try {
+        const ready = prepareWindowsHostGitEnvironment(git, { Path: 'C:\\Windows' })
+        probe.resolve()
+        expect(await ready).toEqual({ Path: 'C:\\profile-git' })
+      } finally {
+        cleanup()
+      }
+      expect(prepareWindowsHostGitEnvironment(git, undefined)).toBeNull()
+    })
+  } finally {
+    factory.mockRestore()
+    vi.unstubAllEnvs()
   }
 })

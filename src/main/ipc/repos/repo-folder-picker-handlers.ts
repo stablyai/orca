@@ -29,31 +29,30 @@ export function registerRepoFolderPickerHandlers(
   getDefaultPath: (event: IpcMainInvokeEvent) => Promise<string | undefined> | string | undefined,
   ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
-  let resolvingPath = false
+  let pickerInFlight = false
   const pick = async (event: IpcMainInvokeEvent, multi: boolean) => {
-    if (resolvingPath) {
+    if (pickerInFlight) {
       return []
     }
-    resolvingPath = true
-    let defaultPath: string | undefined
+    pickerInFlight = true
     try {
-      defaultPath = await getDefaultPath(event)
+      const defaultPath = await getDefaultPath(event)
+      if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame) {
+        return []
+      }
+      const properties: OpenDialogOptions['properties'] = ['openDirectory']
+      if (multi) {
+        properties.push('multiSelections')
+      }
+      // macOS creates typed partial paths with createDirectory enabled. Defer creation to submit.
+      const result = await showSingleFlightOpenDialog(
+        { defaultPath, properties },
+        resolveSenderWindow(event.sender) ?? getMainWindow()
+      )
+      return result.canceled ? [] : result.filePaths
     } finally {
-      resolvingPath = false
+      pickerInFlight = false
     }
-    if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame) {
-      return []
-    }
-    const properties: OpenDialogOptions['properties'] = ['openDirectory']
-    if (multi) {
-      properties.push('multiSelections')
-    }
-    // macOS creates typed partial paths with createDirectory enabled. Defer creation to submit.
-    const result = await showSingleFlightOpenDialog(
-      { defaultPath, properties },
-      resolveSenderWindow(event.sender) ?? getMainWindow()
-    )
-    return result.canceled ? [] : result.filePaths
   }
   ipc.handle('repos:pickFolder', async (event) => (await pick(event, false))[0] ?? null)
   ipc.handle('repos:pickFolders', (event) => pick(event, true))

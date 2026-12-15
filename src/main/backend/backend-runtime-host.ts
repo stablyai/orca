@@ -1,4 +1,7 @@
-import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
+import {
+  installBackendWindowsGitEnvironment,
+  registerBackendCatalogIpcHandlers
+} from './backend-catalog-ipc-registration'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
@@ -124,14 +127,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerPublisherCleanup) => {
-        installBackendAgentStatusPublisher({
-          runtime,
-          agentHookServer,
-          hostSend,
-          registerCleanup: registerPublisherCleanup
-        })
-      },
+      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
+        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -139,7 +136,13 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: (store) => prepareBackendFirstRunEducation(store, config),
+      prepareFirstRunEducation: async (store) => {
+        // First desktop callback after store load, before worktree recovery can launch Git.
+        if (process.platform === 'win32') {
+          registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
+        }
+        await prepareBackendFirstRunEducation(store, config)
+      },
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
