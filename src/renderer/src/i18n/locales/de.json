@@ -18574,7 +18574,6 @@
           "16a9f0446a": "Keine Ghostty-Einstellungen zum Importieren gefunden",
           "ad19e5c916": "Wird importiert…",
           "906c4373fe": "Einstellungen",
-          "moreTerminalOptions": "Weitere Terminaloptionen für Schriftart, Cursor und Farbpalette unter <settings>Einstellungen → Terminal</settings>",
           "8ca01945f2": "Trennlinien"
         },
         "use": {
@@ -20592,7 +20591,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Arbeitsbereich anhand der ersten Agentennachricht automatisch benennen",
             "731c5573df": "Anhand der ersten Nachricht automatisch benennen"
           },
           "ContextualTourOverlaySurface": {
@@ -20648,15 +20646,15 @@
                     "creation": {
                       "project": {
                         "title": "Projekt auswählen",
-                        "body": "Orca isoliert jede Aufgabe in einem eigenen Worktree, der vom Basis-Branch abzweigt."
+                        "body": "Jede Aufgabe erhält einen eigenen Worktree und einen eigenen Branch."
                       },
                       "name": {
-                        "title": "Benennen oder mit vorhandener Arbeit starten",
-                        "body": "Mit einer verknüpften Aufgabe starten, um einen kurzen Issue- oder PR-Namen zu erhalten. Oder leer lassen, um den Namen automatisch anhand der ersten Agentennachricht zu erzeugen."
+                        "title": "Arbeitsbereich benennen",
+                        "body": "Verknüpfe ein Issue oder einen PR, oder lass das Feld für die automatische Benennung leer."
                       },
                       "agent": {
-                        "title": "Agenten für den Arbeitsbeginn auswählen",
-                        "body": "Den Agenten auswählen, der beim Erstellen dieses Worktrees geöffnet werden soll."
+                        "title": "Agent auswählen",
+                        "body": "Wird beim Erstellen dieses Worktrees geöffnet."
                       }
                     }
                   },
@@ -20714,7 +20712,7 @@
                       },
                       "scratchpad": {
                         "title": "Oder als Notizblock verwenden",
-                        "body": "Agenten, temporäre Terminals, Notizen und Browser-Tabs öffnen, ohne den aktuellen Worktree unübersichtlich zu machen."
+                        "body": "Öffne Agenten, Terminals, Notizen und Browser-Tabs, ohne deinen aktuellen Arbeitsbereich zu überladen."
                       }
                     }
                   },
@@ -21993,22 +21991,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} zweimal drücken"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Stern vergeben — vielen Dank!",
-            "githubOpened": "GitHub geöffnet",
-            "opening": "Wird geöffnet…",
-            "starring": "Stern wird vergeben…",
-            "openGithub": "GitHub öffnen",
-            "starOnGithub": "Stern auf GitHub vergeben",
-            "onboardingCompleted": "Einführung abgeschlossen!",
-            "body": "Wenn dir Orca bisher gefällt, hilft ein Stern auf GitHub anderen Entwicklern, die App zu entdecken.",
-            "dismiss": "Ausblenden",
-            "later": "Später"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "Kopieren"
@@ -22869,11 +22851,11 @@
           "title": "Wie möchtest du mit Agenten arbeiten?",
           "pickWhereAgentsOpen": "Wähle, wo neue Agenten geöffnet werden."
         },
-        "agentChat": {
-          "subtitle": "Wähle einen Agenten für die Chat-Oberfläche. Agenten ohne Chat-Unterstützung werden stattdessen in einem Terminal geöffnet."
-        },
         "agentTerminal": {
           "subtitle": "Orca funktioniert mit jedem CLI-Agenten. Wähle den, den du am häufigsten nutzen wirst."
+        },
+        "agentChat": {
+          "subtitleShort": "Neue Agenten starten damit. Du kannst das jederzeit in den Einstellungen ändern."
         }
       },
       "skipConfirmation": {
@@ -22888,25 +22870,21 @@
         },
         "looks": {
           "activeNow": "jetzt",
-          "browsePlugins": "Plugins durchsuchen",
           "browseThemePlugins": "Design-Plugins durchsuchen",
           "colorMode": "Farbmodus",
           "darkLook": "Dunkler Look",
           "darkLooks": "Dunkle Looks",
           "lightLook": "Heller Look",
           "lightLooks": "Helle Looks",
-          "moreThemes": "Weitere Designs",
           "next": "Weitere Looks",
           "orcaDark": "Orca Dunkel",
           "orcaLight": "Orca Hell",
-          "pluginsHint": "Weitere Designs gibt es als Plugins.",
           "previous": "Vorherige Looks",
           "showsWhenDark": "Wird angezeigt, wenn dein System dunkel ist",
           "showsWhenLight": "Wird angezeigt, wenn dein System hell ist",
           "slotLabel": "Zu bearbeitender Look",
           "sourceBuiltIn": "Integriert",
-          "sourceCommunity": "Terminal-Palette",
-          "themes": "Design"
+          "sourceCommunity": "Terminal-Palette"
         },
         "changeAnyTime": "Jederzeit in den Einstellungen änderbar."
       },
@@ -22924,13 +22902,12 @@
         "useAgentOwnSettings": "Eigene Einstellungen von {{agent}} verwenden",
         "useOwnSettings": "Eigene Einstellungen verwenden",
         "saveError": "Berechtigungen konnten nicht geändert werden. Versuche es erneut.",
+        "overridePrecedence": "Individuelle Agentenberechtigungen können diesen Schalter überschreiben.",
         "ownSettingsDescription": "„Aus“ verwendet die eigenen Einstellungen jedes Agenten. Individuelle Agentenberechtigungen können diesen Schalter überschreiben."
       },
       "agentStep": {
         "worksInChat": "Funktioniert in der Chat-Oberfläche",
-        "chatAgents": "Agenten für die Chat-Oberfläche",
         "terminalAgents": "Als Terminal-Agenten verfügbar",
-        "terminalAgentsHint": "Keine Unterstützung für die Chat-Oberfläche, daher werden diese in einem Terminal geöffnet.",
         "chatAvailable": "Chat verfügbar",
         "agentsOpenIn": "Agenten starten in der",
         "terminalUi": "Terminal-Oberfläche",
@@ -22943,7 +22920,9 @@
         "terminalTipWeb": "Du kannst jederzeit unter <em>Einstellungen → Checkliste für den Einstieg</em> zurückwechseln. Über das Menü <em>+</em> kannst du außerdem jeden Agenten in einem Terminal starten.",
         "terminalTipCaption": "Klicke in der Tab-Leiste auf <em>+</em> und wähle einen mit <em>(CLI)</em> markierten Agenten. Ist die CLI eines Chat-Agenten installiert, fahre mit der Maus über seine Zeile und klicke auf das Terminal-Symbol, um die CLI zu verwenden.",
         "chatTip": "Möchtest du auch den Chat? Aktiviere ihn jederzeit unter <em>Einstellungen → Chat-Oberfläche</em>.",
-        "turnOnChat": "Jetzt aktivieren"
+        "turnOnChat": "Jetzt aktivieren",
+        "opensInTerminal": "Wird in einem Terminal geöffnet",
+        "notInstalled": "Nicht installiert"
       },
       "agentSurface": {
         "chat": {
@@ -26546,6 +26525,9 @@
         },
         "split": {
           "bodyWithoutShortcut": "Klicke mit der rechten Maustaste auf den Bereich, um Optionen zum Teilen zu sehen."
+        },
+        "parallel": {
+          "folderBody": "Öffne einen weiteren Arbeitsbereich, um parallele Aufgaben getrennt zu halten."
         }
       },
       "badgeNew": "Neu",
@@ -26560,6 +26542,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "Tabs des entfernten Browsers werden jetzt auf diesem Gerät dargestellt. Localhost-Seiten laufen über den freigegebenen Host; andere Websites laden über dein Netzwerk."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Wähle das Projekt für diesen Arbeitsbereich aus."
+        },
+        "name": {
+          "folderBody": "Für automatische Benennung leer lassen."
+        },
+        "agent": {
+          "folderBody": "Wird beim Erstellen dieses Arbeitsbereichs geöffnet."
         }
       }
     },

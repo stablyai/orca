@@ -1,16 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
+import {
+  selectOnboardingSettled,
+  selectProactiveSurfaceBusy
+} from '@/store/onboarding/onboarding-settled-gate'
 import { whenAgentTerminalAppears } from '../agent-presence/agent-terminal-presence'
 
 const OFFER_TOAST_ID = 'claude-theme-sync-offer'
 
-function isOfferDue(state: AppState): boolean {
-  return state.settings?.claudeCodeThemeSyncOffer === 'pending'
+// Why wait for settled and idle: new users should meet this after onboarding, not stacked on a tour.
+function isOfferDue(
+  state: Pick<AppState, 'settings' | 'persistedUIReady' | 'onboardingSettled'>
+): boolean {
+  return state.settings?.claudeCodeThemeSyncOffer === 'pending' && selectOnboardingSettled(state)
 }
 
 function showClaudeThemeSyncOffer(): void {
@@ -64,15 +71,31 @@ function showClaudeThemeSyncOffer(): void {
   })
 }
 
-/** Offers theme sync once, when Claude Code first runs in an Orca terminal. */
+/** Offers theme sync once, when Claude Code runs in an Orca terminal after onboarding settles. */
 export function useClaudeThemeSyncOffer(): void {
   const due = useAppStore(isOfferDue)
+  const [deferred, setDeferred] = useState(false)
+  const blocked = useAppStore((s) => deferred && selectProactiveSurfaceBusy(s))
+  const triggeredRef = useRef(false)
 
   useEffect(() => {
     // Why: a paired web client's Claude runs on the host, whose settings this window does not own.
-    if (!due || isPairedWebClientWindow()) {
+    if (!due || blocked || triggeredRef.current || isPairedWebClientWindow()) {
       return
     }
-    return whenAgentTerminalAppears('claude', showClaudeThemeSyncOffer)
-  }, [due])
+    if (deferred) {
+      setDeferred(false)
+    }
+    return whenAgentTerminalAppears('claude', () => {
+      if (triggeredRef.current) {
+        return
+      }
+      if (selectProactiveSurfaceBusy(useAppStore.getState())) {
+        setDeferred(true)
+        return
+      }
+      triggeredRef.current = true
+      showClaudeThemeSyncOffer()
+    })
+  }, [due, blocked, deferred])
 }

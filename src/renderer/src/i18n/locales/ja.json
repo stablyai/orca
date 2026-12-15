@@ -17527,7 +17527,6 @@
           "16a9f0446a": "インポートする Ghostty 設定が見つかりません",
           "ad19e5c916": "インポート中…",
           "906c4373fe": "設定",
-          "moreTerminalOptions": "フォント、カーソル、パレットなどのターミナルオプションは <settings>設定 → ターミナル</settings>から変更できます",
           "8ca01945f2": "ディバイダー"
         },
         "use": {
@@ -19545,7 +19544,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "最初の Agent メッセージからワークスペース名を自動生成",
             "731c5573df": "最初のメッセージから自動で名前を付ける"
           },
           "ContextualTourOverlaySurface": {
@@ -19601,15 +19599,15 @@
                     "creation": {
                       "project": {
                         "title": "プロジェクトを選ぶ",
-                        "body": "Orca は各タスクをベースブランチから分岐した専用のワークツリーに分離します。"
+                        "body": "各タスクに専用のワークツリーとブランチが作られます。"
                       },
                       "name": {
-                        "title": "名前を付けるか、既存の作業から始める",
-                        "body": "リンクされたタスクから始めると、短い issue 名や PR 名が使われます。空欄のままにすると、最初の Agent メッセージから自動で名前が付きます。"
+                        "title": "ワークスペースに名前を付ける",
+                        "body": "Issue や PR をリンクするか、空欄のまま自動命名します。"
                       },
                       "agent": {
-                        "title": "作業を開始する Agent を選ぶ",
-                        "body": "このワークツリーが作成されたときに開く Agent を選びます。"
+                        "title": "Agent を選ぶ",
+                        "body": "このワークツリーの作成時に開きます。"
                       }
                     }
                   },
@@ -19667,7 +19665,7 @@
                       },
                       "scratchpad": {
                         "title": "スクラッチパッドとしても使える",
-                        "body": "集中しているワークツリーを散らかさずに、Agent、一時的なターミナル、ノート、ブラウザタブを開けます。"
+                        "body": "現在のワークスペースを散らかさずに、Agent、ターミナル、メモ、ブラウザタブを開けます。"
                       }
                     }
                   },
@@ -20946,22 +20944,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} を 2 回押す"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "スターを付けました。ありがとうございます！",
-            "githubOpened": "GitHub を開きました",
-            "opening": "開いています…",
-            "starring": "スターを付けています…",
-            "openGithub": "GitHub を開く",
-            "starOnGithub": "GitHub でスターを付ける",
-            "onboardingCompleted": "初期設定が完了しました！",
-            "body": "ここまでの Orca を気に入っていただけたら、GitHub でスターを付けると他の開発者が見つけやすくなります。",
-            "dismiss": "閉じる",
-            "later": "後で"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "コピー"
@@ -21837,11 +21819,11 @@
           "title": "Agent とどのように作業しますか？",
           "pickWhereAgentsOpen": "新しい Agent を開く場所を選択してください。"
         },
-        "agentChat": {
-          "subtitle": "チャット UI 対応の Agent を選択してください。チャットに対応していない Agent は代わりにターミナルで開きます。"
-        },
         "agentTerminal": {
           "subtitle": "Orca はすべての CLI Agent で使えます。最もよく使うものを選択してください。"
+        },
+        "agentChat": {
+          "subtitleShort": "新規 Agent はこれで起動します。設定からいつでも変更できます。"
         }
       },
       "skipConfirmation": {
@@ -21856,25 +21838,21 @@
         },
         "looks": {
           "activeNow": "現在",
-          "browsePlugins": "プラグインを見る",
           "browseThemePlugins": "テーマプラグインを見る",
           "colorMode": "カラーモード",
           "darkLook": "ダークルック",
           "darkLooks": "ダークルック",
           "lightLook": "ライトルック",
           "lightLooks": "ライトルック",
-          "moreThemes": "その他のテーマ",
           "next": "その他のルック",
           "orcaDark": "Orca ダーク",
           "orcaLight": "Orca ライト",
-          "pluginsHint": "その他のテーマはプラグインとして入手できます。",
           "previous": "前のルック",
           "showsWhenDark": "システムがダークのときに表示",
           "showsWhenLight": "システムがライトのときに表示",
           "slotLabel": "編集するルック",
           "sourceBuiltIn": "組み込み",
-          "sourceCommunity": "ターミナルパレット",
-          "themes": "テーマ"
+          "sourceCommunity": "ターミナルパレット"
         },
         "changeAnyTime": "設定でいつでも変更できます。"
       },
@@ -21892,13 +21870,12 @@
         "useAgentOwnSettings": "{{agent}} 独自の設定を使用",
         "useOwnSettings": "独自の設定を使用",
         "saveError": "権限を変更できませんでした。もう一度お試しください。",
+        "overridePrecedence": "個々の Agent の権限は、このスイッチより優先される場合があります。",
         "ownSettingsDescription": "オフにすると各 Agent 独自の設定を使用します。個々の Agent の権限は、このスイッチより優先される場合があります。"
       },
       "agentStep": {
         "worksInChat": "チャット UI で使用可能",
-        "chatAgents": "チャット UI 対応の Agent",
         "terminalAgents": "ターミナル Agent として利用可能",
-        "terminalAgentsHint": "チャット UI に対応していないため、ターミナルで開きます。",
         "chatAvailable": "チャット対応",
         "agentsOpenIn": "Agent を開く場所",
         "terminalUi": "ターミナル UI",
@@ -21911,7 +21888,9 @@
         "terminalTipWeb": "<em>設定 → オンボーディングチェックリスト</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
         "terminalTipCaption": "タブバーの <em>+</em> をクリックし、<em>(CLI)</em> と表示された Agent を選択します。チャット Agent の CLI がインストールされている場合は、その行にカーソルを合わせてターミナルアイコンをクリックすると CLI を使用できます。",
         "chatTip": "チャットも使いたい場合は、<em>設定 → チャット UI</em> でいつでもオンにできます。",
-        "turnOnChat": "今すぐオンにする"
+        "turnOnChat": "今すぐオンにする",
+        "opensInTerminal": "ターミナルで開く",
+        "notInstalled": "未インストール"
       },
       "agentSurface": {
         "chat": {
@@ -25514,6 +25493,9 @@
         "splitChatPane": {
           "title": "チャットの横にペインを開く",
           "action": "ペインを分割"
+        },
+        "parallel": {
+          "folderBody": "別のワークスペースを開いて、並行作業を分けて進められます。"
         }
       },
       "badgeNew": "新機能",
@@ -25528,6 +25510,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "リモートブラウザのタブがこのデバイス上でレンダリングされるようになりました。localhost のページは共有ホストを経由し、その他のサイトはお使いのネットワークから読み込まれます。"
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "このワークスペースのプロジェクトを選択します。"
+        },
+        "name": {
+          "folderBody": "空欄のままにすると自動命名されます。"
+        },
+        "agent": {
+          "folderBody": "このワークスペースの作成時に開きます。"
         }
       }
     },

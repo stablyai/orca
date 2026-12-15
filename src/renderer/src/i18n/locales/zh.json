@@ -17527,7 +17527,6 @@
           "16a9f0446a": "找不到要导入的 Ghostty 设置",
           "ad19e5c916": "导入中…",
           "906c4373fe": "设置",
-          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>",
           "8ca01945f2": "分隔线"
         },
         "use": {
@@ -19545,7 +19544,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "根据第一条智能体消息自动命名工作区",
             "731c5573df": "根据第一条消息自动命名"
           },
           "ContextualTourOverlaySurface": {
@@ -19601,15 +19599,15 @@
                     "creation": {
                       "project": {
                         "title": "选择项目",
-                        "body": "Orca 会把每个任务隔离到基于基础分支创建的独立工作树中"
+                        "body": "每个任务都有独立的工作树和分支。"
                       },
                       "name": {
-                        "title": "命名，或从已有工作开始",
-                        "body": "从关联的任务开始，可以得到简短的议题或 PR 名称；也可以留空，根据你发给智能体的第一条消息自动命名"
+                        "title": "为工作区命名",
+                        "body": "关联议题或 PR，或留空以自动命名。"
                       },
                       "agent": {
-                        "title": "选择由哪个智能体开始工作",
-                        "body": "选择创建此工作树时要打开的智能体"
+                        "title": "选择智能体",
+                        "body": "创建此工作树时自动打开。"
                       }
                     }
                   },
@@ -19667,7 +19665,7 @@
                       },
                       "scratchpad": {
                         "title": "也可当作草稿区使用",
-                        "body": "打开智能体、临时终端、笔记和浏览器标签页，同时不会弄乱你正在专注的工作树"
+                        "body": "打开智能体、终端、笔记和浏览器标签页，而不打乱当前工作区。"
                       }
                     }
                   },
@@ -20945,22 +20943,6 @@
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "双击 {{value0}}"
-      },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "已Star，谢谢！",
-            "githubOpened": "已打开 GitHub",
-            "opening": "正在打开…",
-            "starring": "正在Star…",
-            "openGithub": "打开 GitHub",
-            "starOnGithub": "在 GitHub 上点击 Star",
-            "onboardingCompleted": "入门流程已完成！",
-            "body": "如果你目前喜欢 Orca，在 GitHub 上点击 Star 可以帮助其他开发者发现它",
-            "dismiss": "关闭",
-            "later": "稍后"
-          }
-        }
       },
       "nativeChat": {
         "contextMenu": {
@@ -24404,11 +24386,11 @@
           "title": "你希望如何使用智能体？",
           "pickWhereAgentsOpen": "选择新智能体在哪里打开"
         },
-        "agentChat": {
-          "subtitle": "选择一个聊天界面智能体，不支持聊天的智能体会改在终端中打开"
-        },
         "agentTerminal": {
           "subtitle": "Orca 支持所有 CLI 智能体，选择你最常用的那个"
+        },
+        "agentChat": {
+          "subtitleShort": "新智能体将默认使用此项，可随时在设置中更改。"
         }
       },
       "skipConfirmation": {
@@ -24423,25 +24405,21 @@
         },
         "looks": {
           "activeNow": "当前",
-          "browsePlugins": "浏览插件",
           "browseThemePlugins": "浏览主题插件",
           "colorMode": "颜色模式",
           "darkLook": "深色外观",
           "darkLooks": "深色外观",
           "lightLook": "浅色外观",
           "lightLooks": "浅色外观",
-          "moreThemes": "更多主题",
           "next": "更多外观",
           "orcaDark": "Orca 深色",
           "orcaLight": "Orca 浅色",
-          "pluginsHint": "更多主题以插件形式提供",
           "previous": "上一组外观",
           "showsWhenDark": "系统为深色时显示",
           "showsWhenLight": "系统为浅色时显示",
           "slotLabel": "要编辑的外观",
           "sourceBuiltIn": "内置",
-          "sourceCommunity": "终端调色板",
-          "themes": "主题"
+          "sourceCommunity": "终端调色板"
         },
         "changeAnyTime": "可随时在设置中更改"
       },
@@ -24459,13 +24437,12 @@
         "useAgentOwnSettings": "使用 {{agent}} 自己的设置",
         "useOwnSettings": "使用各自的设置",
         "saveError": "无法更改权限，请重试",
+        "overridePrecedence": "单个智能体的权限设置可覆盖此开关",
         "ownSettingsDescription": "关闭时使用各智能体自己的设置，单个智能体的权限设置可覆盖此开关"
       },
       "agentStep": {
         "worksInChat": "支持聊天界面",
-        "chatAgents": "聊天界面智能体",
         "terminalAgents": "可作为终端智能体使用",
-        "terminalAgentsHint": "不支持聊天界面，因此会改用终端",
         "chatAvailable": "支持聊天",
         "agentsOpenIn": "智能体打开方式",
         "terminalUi": "终端界面",
@@ -24478,7 +24455,9 @@
         "terminalTipWeb": "可随时在<em>设置 → 入门清单</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
         "terminalTipCaption": "点击标签栏中的 <em>+</em>，然后选择标有 <em>(CLI)</em> 的智能体，如果已安装聊天智能体的 CLI，将鼠标悬停在其所在行上并点击终端图标即可使用 CLI",
         "chatTip": "也想用聊天？可随时在<em>设置 → 聊天界面</em>中开启",
-        "turnOnChat": "立即开启"
+        "turnOnChat": "立即开启",
+        "opensInTerminal": "在终端中打开",
+        "notInstalled": "未安装"
       },
       "agentSurface": {
         "chat": {
@@ -25500,6 +25479,9 @@
         },
         "split": {
           "bodyWithoutShortcut": "右键点击窗格查看拆分选项"
+        },
+        "parallel": {
+          "folderBody": "打开另一个工作区，让并行任务保持分离。"
         }
       },
       "badgeNew": "新功能",
@@ -25514,6 +25496,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "远程浏览器标签页现在会在此设备上渲染。localhost 页面通过共享主机，其他网站从你的网络加载。"
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "选择此工作区所属的项目。"
+        },
+        "name": {
+          "folderBody": "留空即可自动命名。"
+        },
+        "agent": {
+          "folderBody": "创建此工作区时自动打开。"
         }
       }
     },
