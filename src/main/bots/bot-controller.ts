@@ -45,6 +45,7 @@ import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { assertBotNotProtected } from './bot-protection'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -328,6 +329,7 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId, includePending)
+      assertBotNotProtected(bot)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)

@@ -4,6 +4,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { BotDeleteParams } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { assertBotNotProtected } from '../../../bots/bot-protection'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
@@ -135,6 +136,9 @@ export async function deleteBotHandler(
   runtime: OrcaRuntimeService
 ): Promise<{ deleted: boolean }> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+  if (bot) {
+    assertBotNotProtected(bot)
+  }
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
     refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
