@@ -14,6 +14,18 @@ export function agentSurfaceName(surface: AgentPickerSurface, t: Translate): str
     : t('agentPicker.surfaceTerminal', 'Terminal')
 }
 
+/** The field's accessible name: "Select agent", then the shown choice and where it opens. */
+export function agentPickerTriggerName(
+  selectLabel: string,
+  shownLabel: string,
+  surface: AgentPickerSurface | undefined,
+  t: Translate
+): string {
+  return shownLabel === selectLabel
+    ? selectLabel
+    : `${selectLabel}, ${shownLabel}${surface ? `, ${agentSurfaceName(surface, t)}` : ''}`
+}
+
 /** The agent field's closed face: an icon, the label and its muted detail. `muted` reads the label as
  *  a placeholder, for a choice that names no agent. */
 export function AgentLaunchPickerTriggerLabel({

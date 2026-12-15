@@ -18,7 +18,7 @@ import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
 import { AgentInstallOffers } from './AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
+import { AgentLaunchPickerTrigger, agentPickerTriggerName } from './AgentLaunchPickerTriggerLabel'
 import { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
@@ -63,6 +63,7 @@ export const AgentLaunchPicker = memo(
     value,
     draftForEntry,
     agent,
+    retainAgent,
     disabled,
     setupDisabled: disableSetup,
     selectAgentOnTab,
@@ -99,6 +100,8 @@ export const AgentLaunchPicker = memo(
     value?: AgentPickerDraft
     draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
     agent: AgentPickerEntry['agent'] | null
+    /** The form keeps `agent` where its host runs none: opening shows its entry, as typing does. */
+    retainAgent?: boolean
     disabled?: boolean
     /** Agents only: no models, effort or Open as. */
     setupDisabled?: boolean
@@ -262,14 +265,12 @@ export const AgentLaunchPicker = memo(
             : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
-    const triggerName =
-      shownLabel === selectLabel
-        ? selectLabel
-        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
+    const triggerName = agentPickerTriggerName(selectLabel, shownLabel, surfaceAside, t)
     const close = useCallback(() => setOpen(false), [setOpen])
     const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
+    const installOffers = zeroReady && !(retainAgent && entry)
     const settled = model.state === 'settled'
-    const tabbed = settled && !setupDisabled && !zeroReady
+    const tabbed = settled && !setupDisabled && !installOffers
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -350,7 +351,7 @@ export const AgentLaunchPicker = memo(
                   : 'min-w-64'
             }
           >
-            {zeroReady ? (
+            {installOffers ? (
               <AgentInstallOffers
                 model={model}
                 entries={entries}

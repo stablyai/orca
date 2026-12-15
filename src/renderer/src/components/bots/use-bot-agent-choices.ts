@@ -10,11 +10,9 @@ import type {
 } from '../agent/launch-menu/new-tab-agent-menu-model'
 import {
   botAgentChoices,
-  botAgentUnavailableHere,
-  readyBotDefaultAgent,
-  rowsKeepingBotAgent
+  botSavedAgentUnavailable,
+  readyBotDefaultAgent
 } from '../../../../shared/bots/bot-agent-choices'
-import type { ChatUnavailableReason } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 
 export type BotAgentMenu = {
@@ -63,26 +61,20 @@ export function useBotAgentMenu(
   }
 }
 
-export type BotSettingsAgentMenu = Pick<BotAgentMenu, 'model' | 'choices'> & {
-  /** Why the bot's own agent can't run here as it is now; none while it can or the menu loads. */
-  unavailable: ChatUnavailableReason | 'off' | undefined
-}
-
-/** An existing bot's Settings picker: only the agents enabled in Agent settings and installed on the
- *  host, not the chats that would install one first. The bot's own agent is always offered, with a
- *  row of its own when the host has none, so the picker never hides or empties around it. */
+/** An existing bot's Settings picker: the agents its host runs as it is now, not chats that would
+ *  install one first, then the bot's own agent, with why that one can't run there. */
 export function useBotSettingsAgentMenu(
   hostId: ExecutionHostId,
   current: BotAgent
-): BotSettingsAgentMenu {
-  const { model: hostModel, preferences } = useBotHostAgentMenuObservation(hostId, true)
+): Pick<BotAgentMenu, 'model' | 'choices'> & {
+  unavailable: ReturnType<typeof botSavedAgentUnavailable>
+} {
+  const { model, preferences } = useBotHostAgentMenuObservation(hostId, true)
+  const ready = botAgentChoices(model, undefined, true)
   return {
-    model:
-      hostModel.state === 'settled'
-        ? { ...hostModel, rows: [...rowsKeepingBotAgent(hostModel.rows, current, hostId)] }
-        : hostModel,
-    choices: botAgentChoices(hostModel, current, true),
-    unavailable: botAgentUnavailableHere(current, hostModel, preferences.disabledTuiAgents)
+    model,
+    choices: ready.includes(current) ? ready : [...ready, current],
+    unavailable: botSavedAgentUnavailable(current, model, ready, preferences.disabledTuiAgents)
   }
 }
 

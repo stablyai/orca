@@ -105,15 +105,14 @@ function useBotAgentPickerEntries(
   withPermission: boolean,
   hostPermission: BotHostPermissionState,
   hostLabel: string | null,
-  computerLabel: string | null,
-  ownStatus: string | undefined
+  computerLabel: string | null
 ) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
   const badgeLabel = botDefaultPermissionBadgeLabel(t)
   const hostName =
     computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputerDetail', 'This computer')
-  const projected = observed
+  const entries = observed
     .filter(
       (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
     )
@@ -135,23 +134,18 @@ function useBotAgentPickerEntries(
               t
             })
           : undefined
-      // An agent whose chat installs it first already says so; any other reason is said instead.
-      const installFirst = entry.rows.some((row) => row.kind === 'chat' && row.setup)
-      const statusLabel = own && !installFirst ? ownStatus : undefined
       const signature = JSON.stringify([
         own && setup.launch,
         permissionMode,
         withPermission,
-        defaultPermission,
-        statusLabel
+        defaultPermission
       ])
       const previous = projections.get(entry)
       if (previous && previous.signature === signature) {
         return previous.entry
       }
-      const next: AgentPickerEntry = {
+      const projected: AgentPickerEntry = {
         ...entry,
-        ...(statusLabel ? { statusLabel } : {}),
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
         surfaces: ['chat'],
         defaultSurface: 'chat',
@@ -166,7 +160,7 @@ function useBotAgentPickerEntries(
       }
       const projection: Projection = {
         signature,
-        entry: next,
+        entry: projected,
         draft: {
           agent: entry.agent,
           surface: 'chat',
@@ -178,16 +172,9 @@ function useBotAgentPickerEntries(
         }
       }
       projections.set(entry, projection)
-      projections.set(next, projection)
-      return next
+      projections.set(projected, projection)
+      return projected
     })
-  // The bot's own agent, when it can't run here, follows the agents that can.
-  const entries = ownStatus
-    ? [
-        ...projected.filter((entry) => entry.agent !== setup.agent),
-        ...projected.filter((entry) => entry.agent === setup.agent)
-      ]
-    : projected
   const draftForEntry = useCallback(
     (entry: AgentPickerEntry) => projections.get(entry)?.draft ?? agentPickerDraft(entry, 'chat'),
     [projections]
@@ -229,9 +216,8 @@ type BotAgentLaunchPickerProps = {
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
-  /** Why the agent in `value` can't run here as it is now: it follows the agents that can, and
-   *  search says why in place of an install label. */
-  ownStatus?: string
+  /** Settings: the bot keeps `value`'s agent even where its host runs none, so opening shows it. */
+  retainAgent?: boolean
   /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
   onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
 }
@@ -291,7 +277,7 @@ function BotAgentLaunchPickerInner({
   disabled,
   inherit,
   keptPermission,
-  ownStatus,
+  retainAgent,
   onChange,
   menuOpen: controlledMenuOpen,
   onMenuOpenChange,
@@ -331,8 +317,7 @@ function BotAgentLaunchPickerInner({
     withPermission,
     hostPermission,
     hostLabel,
-    computerLabel,
-    ownStatus
+    computerLabel
   )
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined
@@ -392,6 +377,7 @@ function BotAgentLaunchPickerInner({
         entries={entries}
         defaultModelLabel={hintedModel?.label}
         agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}
+        retainAgent={retainAgent}
         {...(inherit?.chosen
           ? {
               triggerLabel: inherit.label,

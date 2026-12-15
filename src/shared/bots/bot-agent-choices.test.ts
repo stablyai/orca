@@ -4,11 +4,13 @@ import {
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import {
   botAgentChoices,
   botHomeOffers,
   botAgentsNotRunnable,
   botNewChatAgents,
+  botSavedAgentUnavailable,
   hostNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
@@ -227,5 +229,66 @@ describe('botAgentsNotRunnable', () => {
     expect(missing.claude).toBeUndefined()
     expect(missing.grok).toBe('not-installed')
     expect(missing.codex).toBe('off')
+  })
+})
+
+describe('botSavedAgentUnavailable', () => {
+  const paired = toRuntimeExecutionHostId('env1')
+  it.each<[string, BotAgentMenuModel, string[], ReturnType<typeof botSavedAgentUnavailable>]>([
+    ['nothing while the menu loads', { state: 'loading' }, ['claude'], undefined],
+    ['nothing while it runs', settled([{ kind: 'chat', agent: 'claude' }]), [], undefined],
+    ['off by the host’s list, though detection omits it', settled([], []), ['claude'], 'off'],
+    ['off when detected with no row', settled([], ['claude']), [], 'off'],
+    [
+      'off by the list over the reason its row gives',
+      settled([{ kind: 'chat-unavailable', agent: 'claude', reason: 'wsl' }]),
+      ['claude'],
+      'off'
+    ],
+    [
+      'no chat when only its CLI is here',
+      settled([{ kind: 'cli', agent: 'claude' }]),
+      [],
+      'not-on-host'
+    ],
+    [
+      'no chat when only its terminal is here',
+      settled([{ kind: 'terminal', agent: 'claude' }]),
+      [],
+      'not-on-host'
+    ],
+    [
+      'its chat row’s own reason',
+      settled([
+        { kind: 'chat-unavailable', agent: 'claude', reason: 'wsl' },
+        { kind: 'cli', agent: 'claude' }
+      ]),
+      [],
+      'wsl'
+    ],
+    [
+      'not installed when its chat only installs it first',
+      settled([{ kind: 'chat', agent: 'claude', setup: true }], []),
+      [],
+      'not-installed'
+    ],
+    ['not installed when the host lacks it', settled([], []), [], 'not-installed'],
+    ['a failed check when the host could not be asked', settled([], null), [], 'check-failed'],
+    // A paired host's own list decides, whatever this computer turns off.
+    [
+      'running on a paired host that keeps it on',
+      settled([{ kind: 'chat', agent: 'claude', executionHostId: paired }]),
+      [],
+      undefined
+    ],
+    [
+      'off on a paired host that turns it off',
+      settled([{ kind: 'chat', agent: 'codex', executionHostId: paired }], ['codex']),
+      ['claude'],
+      'off'
+    ]
+  ])('%s', (_case, model, disabled, expected) => {
+    const ready = botAgentChoices(model, undefined, true)
+    expect(botSavedAgentUnavailable('claude', model, ready, disabled)).toBe(expected)
   })
 })

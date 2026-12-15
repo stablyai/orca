@@ -1,207 +1,252 @@
-// A bot's Settings > Agent and model offers only the agents enabled and installed on its host, never
-// the chats that would install an agent first, and always the bot's own agent, saying why it can't run.
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+// @vitest-environment happy-dom
+// A bot's Settings > Agent: the real picker lists only the agents its host runs as it is now, keeps
+// the bot's own agent in the field, and says under it why that agent can't run here.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type * as Inventory from '@/components/agent/use-agent-launch-picker-inventory'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { BotAgent } from '../../../../../shared/bot-types'
+import {
+  agentPickerEntriesFromRows,
+  type AgentPickerEntry
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { Bot, BotAgent } from '../../../../../shared/bot-types'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 
 const host = vi.hoisted(() => {
-  const rows: NewTabAgentMenuRow[] = []
-  const detectedIds: TuiAgent[] = []
-  const disabledTuiAgents: string[] = []
-  return { rows, detectedIds, disabledTuiAgents }
+  const state: { model: NewTabAgentMenuModel | undefined; disabledTuiAgents: string[] } = {
+    model: undefined,
+    disabledTuiAgents: []
+  }
+  return state
 })
 
-// The host's agent menu as the observation publishes it.
 vi.mock('@/components/agent/launch-menu/use-new-tab-agent-menu-rows', () => ({
   useAgentMenuObservation: () => ({
-    model: {
-      state: 'settled',
-      rows: host.rows,
-      detection: { detectedIds: host.detectedIds, isLoading: false }
-    },
+    model: host.model,
     preferences: { disabledTuiAgents: host.disabledTuiAgents }
   })
 }))
-// The picker's entries come from the menu rows, as the inventory builds them before reading catalogs.
+// The real inventory, with one model per agent so search can find (or not find) an agent's models.
 vi.mock('@/components/agent/use-agent-launch-picker-inventory', async (importOriginal) => {
-  const picker = await import('../../../../../shared/agent-launch/picker/agent-launch-picker')
-  const seeds =
-    await import('../../../../../shared/agent-launch/picker/agent-launch-picker-defaults')
+  const actual = await importOriginal<typeof Inventory>()
+  const withModels = new WeakMap<AgentPickerEntry, AgentPickerEntry>()
+  const modelFor = (entry: AgentPickerEntry): AgentPickerEntry => {
+    const cached = withModels.get(entry)
+    if (cached) {
+      return cached
+    }
+    const next: AgentPickerEntry = {
+      ...entry,
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 1,
+        models: [
+          {
+            id: `${entry.agent}-turbo`,
+            label: `${entry.agent} Turbo`,
+            isDefault: true,
+            efforts: []
+          }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    withModels.set(entry, next)
+    return next
+  }
   return {
-    ...(await importOriginal<object>()),
+    ...actual,
     useAgentLaunchPickerInventory: (
-      _worktreeId: string | undefined,
-      model: { state: string; rows?: NewTabAgentMenuRow[] }
-    ) =>
-      model.state === 'settled'
-        ? picker.agentPickerEntriesFromRows(
-            model.rows ?? [],
-            host.detectedIds,
-            (agent) => seeds.agentPickerChoiceSeeds(agent, null),
-            (agent) => agent,
-            null
-          )
-        : []
+      ...args: Parameters<typeof actual.useAgentLaunchPickerInventory>
+    ) => actual.useAgentLaunchPickerInventory(...args).map(modelFor)
   }
 })
-// The dropdown itself: the agent rail it would show and the real search rows for those agents, or its
-// empty state.
-vi.mock('@/components/agent/AgentLaunchPicker', async (importOriginal) => {
-  const { Command, CommandList } = await import('@/components/ui/command')
-  const { AgentPickerSearchResults } = await import('@/components/agent/agent-picker-search-rows')
-  return {
-    ...(await importOriginal<object>()),
-    AgentLaunchPicker: ({ entries }: { entries: readonly AgentPickerEntry[] }) =>
-      entries.length ? (
-        <>
-          <ul>
-            {entries.map((entry) => (
-              <li key={entry.agent} data-agent={entry.agent} />
-            ))}
-          </ul>
-          <section data-search="">
-            <Command>
-              <CommandList>
-                <AgentPickerSearchResults
-                  agents={entries}
-                  results={[]}
-                  choices={[]}
-                  query=""
-                  onPick={() => {}}
-                  onPickAgent={() => {}}
-                />
-              </CommandList>
-            </Command>
-          </section>
-        </>
-      ) : (
-        <p>No agents detected</p>
-      )
-  }
-})
-vi.mock('@/components/wsl-host-mark/WslHostMark', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useWslHostDistro: () => null
+vi.mock('@/runtime/hosts/installation/use-managed-runtime-install', () => ({
+  useManagedRuntimeInstall: () => ({ kind: 'inactive' })
 }))
 vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   botHostTarget: () => ({ kind: 'local' })
 }))
-vi.mock('@/components/bots/bot-home-chat-confirm', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('@/components/bots/bot-home-chat-confirm', () => ({
   useConfirmBotAgentSwitch: () => async () => true
 }))
-vi.mock('@/i18n/use-translate', async (importOriginal) => ({
+vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useTranslate: () => (_key: string, fallback: string) => fallback
+  openBotChat: async () => {}
 }))
 vi.mock('./use-bot-settings-model', () => ({ useBotSettingsModel: () => undefined }))
 
 import { BotAgentSettings } from './BotGeneralSettings'
 
-function render(agent: BotAgent): {
-  agents: string[]
-  html: string
-  searchStatus: (agent: string) => string | undefined
-} {
-  const html = renderToStaticMarkup(
-    <BotAgentSettings bot={makeTestBot({ agent })} update={async () => null} />
-  )
-  const search = html.slice(html.indexOf('<section data-search=""'))
+afterEach(cleanup)
+
+function settledModel(rows: NewTabAgentMenuRow[], detectedIds: TuiAgent[]): NewTabAgentMenuModel {
   return {
-    agents: [...html.matchAll(/data-agent="([^"]+)"/g)].map((match) => match[1]),
-    html,
-    // What search says beside the agent's name (the inventory here labels agents by id).
-    searchStatus: (name) =>
-      new RegExp(
-        `>${name}</span>(?:<span class="text-xs text-muted-foreground">([^<]*)</span>)?`
-      ).exec(search)?.[1]
+    state: 'settled',
+    rows,
+    detection: {
+      detectedIds,
+      isLoading: false,
+      detectionFailed: false,
+      isRefreshing: false,
+      needsServerUpdate: false,
+      refresh: async () => []
+    }
   }
 }
 
 function hostHas(rows: NewTabAgentMenuRow[], detectedIds: TuiAgent[], disabled: string[]): void {
-  host.rows.splice(0, host.rows.length, ...rows)
-  host.detectedIds.splice(0, host.detectedIds.length, ...detectedIds)
-  host.disabledTuiAgents.splice(0, host.disabledTuiAgents.length, ...disabled)
+  host.model = settledModel(rows, detectedIds)
+  host.disabledTuiAgents = disabled
 }
 
+function renderSettings(agent: BotAgent, update = vi.fn(async (): Promise<Bot | null> => null)) {
+  const bot = makeTestBot({ agent })
+  return render(
+    <TooltipProvider>
+      <BotAgentSettings bot={bot} update={update} />
+    </TooltipProvider>
+  )
+}
+
+const trigger = () =>
+  document.querySelector<HTMLButtonElement>('[data-agent-launch-picker-trigger]')!
+const railAgents = () => screen.queryAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))
+const options = () => screen.queryAllByRole('option').map((option) => option.textContent ?? '')
+
+async function openPicker(): Promise<void> {
+  await act(async () => {
+    fireEvent.pointerDown(trigger(), { button: 0, ctrlKey: false })
+  })
+}
+
+async function typeOnTrigger(key: string): Promise<void> {
+  await act(async () => {
+    fireEvent.keyDown(trigger(), { key })
+  })
+}
+
+async function search(query: string): Promise<void> {
+  const input = document.querySelector<HTMLInputElement>('[cmdk-input]')!
+  await act(async () => {
+    fireEvent.change(input, { target: { value: query } })
+  })
+}
+
+/** The warning under the field, a polite status region (the menu portals after it). */
+const warning = (): string | null =>
+  screen.getAllByRole('status', { hidden: true })[0]?.textContent ?? null
+
 describe('BotAgentSettings agent picker', () => {
-  it('offers only the agents enabled and installed here, then the bot’s own agent', () => {
-    // Codex and Grok run here; Claude, the bot's agent, is turned off in Agent settings, so the menu
-    // has no row for it; Kimi and Cursor are only chats that would install them first. Claude can't
-    // run here, so it follows the agents that can.
+  it('opens on a saved agent that only installs first, as typing does, on a host that runs none', async () => {
+    const setupOnly: NewTabAgentMenuRow[] = [
+      { kind: 'chat', agent: 'kimi', setup: true },
+      { kind: 'chat', agent: 'cursor', setup: true }
+    ]
+    hostHas(setupOnly, [], [])
+    renderSettings('kimi')
+    expect(warning()).toBe('Not installed')
+    await openPicker()
+    expect(railAgents()).toEqual(['Kimi'])
+    expect(screen.queryByText('No agents detected')).toBeNull()
+    cleanup()
+
+    renderSettings('kimi')
+    await typeOnTrigger('k')
+    expect(railAgents()).toEqual(['Kimi'])
+  })
+
+  it('leaves the install offers to other pickers on a host that runs none', async () => {
+    const model = settledModel([{ kind: 'chat', agent: 'kimi', setup: true }], [])
+    const entries =
+      model.state === 'settled'
+        ? agentPickerEntriesFromRows(
+            model.rows,
+            [],
+            () => ({ terminal: {}, structured: {} }),
+            String,
+            null
+          )
+        : []
+    render(
+      <TooltipProvider>
+        <AgentLaunchPicker model={model} entries={entries} agent="kimi" onPick={vi.fn()} />
+      </TooltipProvider>
+    )
+    await openPicker()
+    expect(railAgents()).toEqual([])
+    expect(screen.getByText('No agents detected')).toBeTruthy()
+  })
+
+  it('keeps a turned-off saved agent in the field, says why, and offers only agents that run', async () => {
+    // Claude, the bot's agent, is off; Codex and Grok run; Kimi would only install first.
     hostHas(
       [
         { kind: 'cli', agent: 'codex', chat: true },
         { kind: 'chat', agent: 'grok' },
-        { kind: 'chat', agent: 'kimi', setup: true },
-        { kind: 'chat', agent: 'cursor', setup: true }
+        { kind: 'chat', agent: 'kimi', setup: true }
       ],
       ['codex', 'grok'],
       ['claude']
     )
-    expect(render('claude').agents).toEqual(['codex', 'grok', 'claude'])
+    renderSettings('claude')
+    expect(trigger().getAttribute('aria-label')).toContain('Claude')
+    expect(warning()).toBe('Off in Agent settings')
+    await openPicker()
+    expect(railAgents()).toEqual(['Codex', 'Grok'])
+    await search('turbo')
+    expect(options()).toEqual(['codex Turbo', 'grok Turbo'])
+    await search('kimi')
+    expect(options()).toEqual([])
+    await search('claude')
+    expect(options()).toEqual([])
   })
 
-  it('keeps the bot’s own agent in the picker, and says why, when nothing else runs here', () => {
-    // Codex, the bot's agent, is turned off; every other agent would install first.
-    hostHas(
-      [
-        { kind: 'chat', agent: 'kimi', setup: true },
-        { kind: 'chat', agent: 'cursor', setup: true }
-      ],
-      [],
-      ['codex']
-    )
-    const { agents, html } = render('codex')
-    expect(agents).toEqual(['codex'])
-    expect(html).not.toContain('No agents detected')
-    expect(html).toContain('Off in Agent settings')
+  it('offers nothing to edit for a turned-off saved agent when no agent runs here', async () => {
+    hostHas([{ kind: 'chat', agent: 'kimi', setup: true }], [], ['codex'])
+    renderSettings('codex')
+    expect(trigger().getAttribute('aria-label')).toContain('Codex')
+    expect(warning()).toBe('Off in Agent settings')
+    await openPicker()
+    expect(railAgents()).toEqual([])
+    expect(options()).toEqual([])
   })
 
-  it('says in search that the bot’s own agent is off, not that it needs installing', () => {
-    // Codex, the bot's agent, is installed but turned off; Kimi would really install first.
-    hostHas(
-      [
-        { kind: 'chat', agent: 'claude' },
-        { kind: 'chat', agent: 'kimi', setup: true }
-      ],
-      ['claude'],
-      ['codex']
-    )
-    const { searchStatus } = render('codex')
-    expect(searchStatus('codex')).toBe('Off in Agent settings')
-  })
-
-  it('says in search why the bot’s own agent has no chat here, and lists it after the ones that run', () => {
-    // Claude, the bot's agent, runs in a terminal here but has no chat on this host; Codex runs.
+  it('says a saved agent with only a terminal here has no chat on this host', async () => {
     hostHas(
       [
         { kind: 'cli', agent: 'codex', chat: true },
-        { kind: 'chat-unavailable', agent: 'claude', reason: 'not-on-host' },
         { kind: 'cli', agent: 'claude' }
       ],
       ['codex', 'claude'],
       []
     )
-    const { agents, searchStatus } = render('claude')
-    expect(agents).toEqual(['codex', 'claude'])
-    expect(searchStatus('claude')).toBe('No chat on this host')
+    renderSettings('claude')
+    expect(warning()).toBe('No chat on this host')
+    await openPicker()
+    expect(railAgents()).toEqual(['Codex'])
   })
 
-  it('still says a bot’s own agent that would install first needs installing', () => {
-    hostHas(
-      [
-        { kind: 'chat', agent: 'claude' },
-        { kind: 'chat', agent: 'kimi', setup: true }
-      ],
-      ['claude'],
-      []
+  it('clears the warning once the bot switches to an agent that runs here', async () => {
+    hostHas([{ kind: 'chat', agent: 'codex' }], ['codex'], ['claude'])
+    const update = vi.fn(async (): Promise<Bot | null> => makeTestBot({ agent: 'codex' }))
+    const view = renderSettings('claude', update)
+    expect(warning()).toBe('Off in Agent settings')
+    await openPicker()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Codex' }))
+    })
+    expect(update).toHaveBeenCalledWith({ agent: 'codex', launch: null })
+    view.rerender(
+      <TooltipProvider>
+        <BotAgentSettings bot={makeTestBot({ agent: 'codex' })} update={update} />
+      </TooltipProvider>
     )
-    expect(render('kimi').searchStatus('kimi')).toBe('Install required')
+    expect(warning()).toBe('')
   })
 })
