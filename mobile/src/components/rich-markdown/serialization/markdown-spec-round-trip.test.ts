@@ -52,6 +52,13 @@ const CORPUS: readonly string[] = [
   '[foo`](/uri)`',
   '![foo](/url "title")',
   '![foo](<url>)',
+  // #69790: parens in a link address or title
+  'See [Wikipedia](https://en.wikipedia.org/wiki/Foo_(bar)) and ![Logo](https://example.com/a_(b).png)',
+  '[Docs](https://example.com/docs "Read (the) docs")',
+  '[a](x"y)',
+  '`[fake](url "` [ok](https://example.com/ok)',
+  '[a](x "unclosed) and [b](y)',
+  '([t](C:\\dir\\)) and (see [t](http://x/a(b) here)',
   // #69878: blank lines at the end of a code block
   '```\nconst x = 1\n\n```',
   '```\nconst x = 1\n\n\n```',
