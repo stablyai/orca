@@ -164,8 +164,8 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
       if (existing) {
         const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
         const offered = widen
-          ? (await this.replaceRowLockedAsync(existing.deviceId, () => ({
-              ...existing,
+          ? (await this.replaceRowLockedAsync(existing.deviceId, (device) => ({
+              ...device,
               pairingReach: 'network'
             })))
             ? { ...existing, pairingReach: 'network' as const }
@@ -205,7 +205,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     options: PendingOfferOptions = {}
   ): Promise<TokenDeviceEntry> {
     return this.runSerializedForegroundSave(() => {
-      // Re-listed per attempt: an offer that pairs mid-write is no longer pending and survives.
+      // Re-listed per attempt: an offer that pairs mid-write survives. Publish prunes dropped tokens.
       const retain = (current: DeviceEntry[]): DeviceEntry[] => {
         const pending = new Set<string>(
           pendingPairingOffers(current, scope, this.seenDeviceIds)
@@ -216,7 +216,6 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
             )
             .map((d) => d.deviceId)
         )
-        this.dropSessionTokens(pending)
         return current.filter((d) => !pending.has(d.deviceId))
       }
       return this.persistNewOfferAsync(retain, name, scope, pairingReach, grants, options)

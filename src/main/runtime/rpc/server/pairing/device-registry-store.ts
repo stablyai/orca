@@ -258,6 +258,8 @@ export class DeviceRegistryStore {
           this.writer.getRemovedIds()
         )
         this.devices = merged
+        // An in-flight foreground save must re-plan over this write rather than retry its stale plan.
+        this.writeGeneration++
         this.pruneSessionTokens(merged)
         this.recordPublishedAt(persisted, Date.now())
         if (batchDirtyGeneration > this.persistedGeneration) {
