@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
@@ -213,7 +214,8 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   // chats have one.
   const sharedHome =
     bot && sharedBotHostOf(bot.hostId) ? folderWorkspaceKey(bot.folderWorkspaceId) : null
-  const localTabs = useAppStore(
+  const localTabs = useAppStoreFields(
+    ['unifiedTabsByWorktree'],
     useShallow((s) =>
       sharedHome
         ? (s.unifiedTabsByWorktree[sharedHome] ?? []).flatMap((tab) =>

@@ -10,7 +10,7 @@ import type { RichMarkdownEditorScope } from '../document/document-scope'
 /** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
 export function isBlockStart(line: string): boolean {
   return (
-    /^( {0,3}```| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    /^( {0,3}(?:```|~~~)| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
     isThematicBreak(line)
   )
 }

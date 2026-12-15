@@ -10,6 +10,7 @@ import {
 import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
 import { appStoreActions } from '@/store/actions'
 export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
@@ -25,7 +26,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     taskResumeApplied,
     githubMode
   } = model
-  const collections = useAppStore((s) => s.githubSourceCollections)
+  const collections = useAppStoreKey('githubSourceCollections')
   // Why a string snapshot: only the selected owners' lifetimes re-render this view, not other owners' publications.
   const ownerContexts = useSyncExternalStore(collections.subscribe, () =>
     JSON.stringify(selectedRepos.map((repo) => collections.context(repo)))

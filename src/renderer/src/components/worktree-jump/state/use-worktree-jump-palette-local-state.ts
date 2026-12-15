@@ -5,7 +5,7 @@ import {
   buildPaletteFilterFromSidebarScope,
   type PaletteFilterState
 } from '@/components/cmd-j/palette-filter'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
@@ -19,7 +19,8 @@ export function useWorktreeJumpPaletteLocalState({
   createLookupGuard: WorktreePaletteRequestGuard
   visible: boolean
 }) {
-  const sidebarScope = useAppStore(
+  const sidebarScope = useAppStoreFields(
+    ['filterRepoIds', 'visibleWorkspaceHostIds', 'workspaceHostScope'],
     useShallow((state) => ({
       filterRepoIds: state.filterRepoIds,
       visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
@@ -27,7 +28,7 @@ export function useWorktreeJumpPaletteLocalState({
     }))
   )
   // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
-  const seededQuery = useAppStore((state) => {
+  const seededQuery = useAppStoreFields(['activeModal', 'modalData'], (state) => {
     const seed = state.activeModal === 'worktree-palette' ? state.modalData.query : undefined
     return typeof seed === 'string' ? seed : ''
   })
