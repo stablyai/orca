@@ -151,12 +151,17 @@ export function MobileQueuedMessageComposer({
         filePaths={context?.filePaths}
         onNeedFiles={context?.onNeedFiles}
         fileReference={context?.fileReference}
-        onPickSkill={(skill) =>
+        onPickSkill={({ name, path, token }) => {
           updateMobileNativeChatDraftInputs(editor.scopeKey, (current) => ({
             ...current,
-            skills: [...current.skills.filter(({ name }) => name !== skill.name), skill]
+            // As a composer pick: it replaces the file its name held, or drops it when it names none.
+            skills: [
+              ...current.skills.filter((held) => held.name !== name),
+              ...(path ? [{ name, path }] : [])
+            ]
           }))
-        }
+          editor.pickSkill?.(token)
+        }}
         attachments={[...inputs.images]}
         onRemoveAttachment={editor.imagesCapable ? editor.removeImage : undefined}
         onAttachImage={

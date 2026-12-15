@@ -44,6 +44,8 @@ export type MobileQueuedMessageInlineEditor = {
   canSave: boolean
   insertDictation?: (insert: (draft: string) => string) => boolean
   change: (text: string) => void
+  /** Lets a skill picked during the edit keep reading as chat, as a composer pick does. */
+  pickSkill?: (token: string) => void
   save: () => Promise<boolean>
   removeImage: (id: string) => void
   cancel: () => void

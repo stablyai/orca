@@ -13,7 +13,9 @@ import {
 } from './mobile-native-chat-offline-sends'
 import type { MobileQueuedMessageInlineEditor } from '../../input/queued-messages/mobile-queued-message-edit-draft'
 
-type Edit = { scope: string; key: string; messageId: string; text: string }
+type Edit = { scope: string; key: string; messageId: string; text: string; origin: string | null }
+
+const leadingToken = (text: string): string => text.split(/\s/, 1)[0]
 
 function closeOfflineEdit(
   edit: Edit,
@@ -65,7 +67,7 @@ export function useMobileOfflineQueuedEdit(
     if (!send) {
       return false
     }
-    const next = { scope, key, messageId: id, text: send.text }
+    const next = { scope, key, messageId: id, text: send.text, origin: send.skillOrigin }
     active.current = next
     updateMobileNativeChatDraftInputs(key, () => ({
       images: send.images,
@@ -80,7 +82,13 @@ export function useMobileOfflineQueuedEdit(
   }
   const change = (text: string) => {
     if (active.current?.key === edit.key) {
-      active.current = { ...active.current, text }
+      // Like the composer, an origin that stops leading the text stops counting.
+      const { origin } = active.current
+      active.current = {
+        ...active.current,
+        text,
+        origin: leadingToken(text) === origin ? origin : null
+      }
       setEdit(active.current)
     }
   }
@@ -131,9 +139,14 @@ export function useMobileOfflineQueuedEdit(
           images: draft.images,
           files: draft.files,
           skills: draft.skills,
-          skillOrigin:
-            current.text.split(/\s/, 1)[0] === queued.skillOrigin ? queued.skillOrigin : null
+          skillOrigin: leadingToken(current.text) === current.origin ? current.origin : null
         })
+      },
+      pickSkill: (token) => {
+        if (active.current?.key === edit.key) {
+          active.current = { ...active.current, origin: token }
+          setEdit(active.current)
+        }
       },
       removeImage: (id) => {
         if (active.current?.key === edit.key) {

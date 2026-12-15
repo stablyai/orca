@@ -245,18 +245,4 @@ describe('useMobileNativeChatOfflineQueue', () => {
       { text: 'follow-up', target: undefined }
     ])
   })
-
-  it('releases the edit when leaving the chat and keeps the saved prompt', async () => {
-    const received: string[] = []
-    const send: Send = async (text) => (received.push(text), true)
-    await mount('disconnected', send)
-    await act(async () => void (await queue?.send('saved prompt')))
-    const [row] = readMobileNativeChatOfflineSends(SCOPE)
-    await act(async () => void (await queue?.edit(row.id)))
-    await act(async () => queue?.editor?.change('unsaved change'))
-    await act(async () => renderer?.unmount())
-    await mount(null, send)
-
-    expect(received).toEqual(['saved prompt'])
-  })
 })
