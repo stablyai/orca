@@ -31121,6 +31121,8 @@
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
+        "stopPicture": "Stop generating picture",
+        "stopTip": "Generating… click to stop",
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
         "signIn": "Sign in",
         "signInAgent": "Sign in to {{agent}}",

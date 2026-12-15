@@ -4,7 +4,9 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { mascotAvatar, PICKABLE_BOT_MASCOT_IDS } from '../../../../shared/bot-avatar'
 import { BotPictureButton } from './BotPictureButton'
+import { BotPictureStopFrame } from './BotPictureStopButton'
 import { refreshAvatarCapability } from './avatar-generation-capability-store'
+import { startAvatarRequest } from './avatar-generation-requests'
 import type { BotPictureCustom, BotPictureValue } from './BotPicturePicker'
 
 const bot: Bot = {
@@ -42,14 +44,16 @@ const EMOJI: BotPictureCustom = { src: null, fallback: '🦊', after: 0, descrip
 
 function Picture({
   initial,
-  custom = UPLOAD
+  custom = UPLOAD,
+  owner = bot
 }: {
   initial: BotPictureValue
   custom?: BotPictureCustom
+  owner?: Bot
 }): React.JSX.Element {
   // The saved avatar matches the selection, as after it was applied.
   const shown: Bot = {
-    ...bot,
+    ...owner,
     avatar:
       initial.kind === 'mascot'
         ? mascotAvatar(PICKABLE_BOT_MASCOT_IDS[initial.index])
@@ -73,12 +77,14 @@ function Picture({
   }
   return (
     <div className="flex h-[380px] items-start gap-4 p-6">
-      <BotPictureButton
-        bot={shown}
-        picture={picture}
-        avatarClassName="size-12 rounded-lg text-xl"
-      />
-      <div className="pt-3 text-lg font-semibold">{bot.name}</div>
+      <BotPictureStopFrame bot={shown}>
+        <BotPictureButton
+          bot={shown}
+          picture={picture}
+          avatarClassName="size-12 rounded-lg text-xl"
+        />
+      </BotPictureStopFrame>
+      <div className="pt-3 text-lg font-semibold">{owner.name}</div>
     </div>
   )
 }
@@ -128,4 +134,35 @@ export const emoji = defineFixture({
   setup: withoutGenerate,
   render: () => <Picture initial={{ kind: 'custom' }} custom={EMOJI} />,
   interact: openPicture
+})
+
+// Its own bot id: a run for the shared one would show its spinner in the fixtures rendered after.
+const making: Bot = { ...bot, id: 'perf-generating' }
+
+// A picture being made: a click on it still opens the picker; the corner mark stops the run.
+export const generating = defineFixture({
+  width: 420,
+  setup: () => {
+    const runtime: unknown = window.api.runtime
+    Reflect.set(window.api, 'runtime', {
+      ...(typeof runtime === 'object' ? runtime : {}),
+      call: async ({ method }: { method: string }) =>
+        method === 'bots.avatar.read'
+          ? { ok: true, result: { revision: 0 } }
+          : { ok: false, error: { code: 'runtime_error', message: method } }
+    })
+    Reflect.set(window.api, 'avatarGeneration', {
+      capability: async () => ({ agents: [] }),
+      generate: () => new Promise(() => {}),
+      cancel: async () => {}
+    })
+    refreshAvatarCapability()
+    startAvatarRequest({
+      description: 'a fox in a hat',
+      agent: 'codex',
+      owner: { kind: 'bot', bot: making },
+      host: { landed: () => {}, failed: () => {}, ended: () => {} }
+    })
+  },
+  render: () => <Picture initial={{ kind: 'mascot', index: 0 }} owner={making} />
 })

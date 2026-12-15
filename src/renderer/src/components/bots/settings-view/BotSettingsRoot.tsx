@@ -36,6 +36,7 @@ import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bo
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotNameInlineEdit } from '../BotNameInlineEdit'
 import { BotPictureButton } from '../BotPictureButton'
+import { BotPictureStopFrame } from '../BotPictureStopButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
 import { botAgentLabel } from '../bot-presentation'
 import {
@@ -292,14 +293,16 @@ export function BotSettingsRoot({
       {sharingCopy ? <BotShareFlow bot={bot} onClose={() => setSharingCopy(false)} /> : null}
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <fieldset disabled={controlsOff} className="contents">
-            <BotPictureButton
-              bot={bot}
-              picture={picture}
-              avatarClassName="size-8 rounded-lg text-sm"
-              className="rounded-lg"
-            />
-          </fieldset>
+          <BotPictureStopFrame bot={bot}>
+            <fieldset disabled={controlsOff} className="contents">
+              <BotPictureButton
+                bot={bot}
+                picture={picture}
+                avatarClassName="size-8 rounded-lg text-sm"
+                className="rounded-lg"
+              />
+            </fieldset>
+          </BotPictureStopFrame>
           <div className="min-w-0 flex-1">
             <fieldset disabled={controlsOff} className="contents">
               <BotNameInlineEdit

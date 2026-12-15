@@ -15,6 +15,7 @@ import type {
 import { botErrorMessage } from './bot-presentation'
 import { keepSavedPictureDescription } from './generated-avatar-descriptions'
 import { beginAutomaticBotPictureUpload, botPictureOpsOpen } from './bot-picture-ops'
+import { notify } from './avatar-generation-request-registry'
 
 /** The last picture made: the square 512 px PNG an upload would save, and what it was asked for. */
 export type GeneratedAvatar = { png: string; description: string }
@@ -111,6 +112,8 @@ export function tryApply(request: Request, finish: (request: Request, saved?: Bo
   }
   // Claimed before the upload starts, so nothing else can issue it.
   request.status = 'applying'
+  // Rows showing Stop drop it: an upload can't be taken back.
+  notify()
   const { png, description } = request.made
   const automatic = beginAutomaticBotPictureUpload(botRefKey(ref))
   const upload = async (): Promise<Bot> => {

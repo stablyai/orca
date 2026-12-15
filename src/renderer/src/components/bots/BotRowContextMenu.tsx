@@ -11,6 +11,7 @@ import {
   Pencil,
   Play,
   Settings,
+  Square,
   SquareArrowOutUpRight,
   Trash2,
   UserPlus,
@@ -48,6 +49,7 @@ import type { BotWindowClaim } from '../../../../shared/window-ownership/window-
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { botErrorMessage } from './bot-presentation'
+import { stopBotPictureGeneration, useBotPictureStoppable } from './avatar-generation-requests'
 import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
@@ -212,8 +214,15 @@ export function BotRowMenuItems({
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
+  const pictureStoppable = useBotPictureStoppable(bot)
   return (
     <>
+      {pictureStoppable ? (
+        <ContextMenuItem onSelect={() => stopBotPictureGeneration(bot)}>
+          <Square className="size-3.5" />
+          {t('bots.avatar.generate.stopPicture', 'Stop generating picture')}
+        </ContextMenuItem>
+      ) : null}
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
