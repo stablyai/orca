@@ -3,11 +3,11 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { LiveHandoverAttemptResult } from './daemon-live-handover'
-import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
+import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import type { DaemonProcessHandle } from './daemon-spawner'
 
 export type StaleDaemonReplacementDeps = {
-  cleanupIdleDaemon?: typeof cleanupDaemonForProtocol
+  cleanupIdleDaemon: typeof cleanupDaemonForProtocol
 }
 
 /**
@@ -31,9 +31,9 @@ export async function replaceStaleOrMismatchedDaemon(
       incumbentClient?: DaemonClient
     }) => Promise<LiveHandoverAttemptResult>
   },
-  deps: StaleDaemonReplacementDeps = {}
+  deps: StaleDaemonReplacementDeps
 ): Promise<DaemonProcessHandle | null> {
-  const cleanupIdle = deps.cleanupIdleDaemon ?? cleanupDaemonForProtocol
+  const cleanupIdle = deps.cleanupIdleDaemon
   let adoptedForCleanup: DaemonClient | undefined = params.takeAdoptionClient?.() ?? undefined
   if (!adoptedForCleanup) {
     params.releaseAdoptionClient()

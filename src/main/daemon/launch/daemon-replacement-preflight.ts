@@ -170,15 +170,18 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        return await replaceStaleOrMismatchedDaemon({
-          runtimeDir,
-          stalePackagedBundle,
-          pidRecordPid: pidRecord?.pid,
-          releaseAdoptionClient,
-          takeAdoptionClient,
-          preserveDaemon,
-          tryLiveHandover
-        })
+        return await replaceStaleOrMismatchedDaemon(
+          {
+            runtimeDir,
+            stalePackagedBundle,
+            pidRecordPid: pidRecord?.pid,
+            releaseAdoptionClient,
+            takeAdoptionClient,
+            preserveDaemon,
+            tryLiveHandover
+          },
+          { cleanupIdleDaemon: cleanupDaemonForProtocol }
+        )
       }
       const attributionHealth = await getMacDaemonTccAttributionHealth(
         runtimeDir,

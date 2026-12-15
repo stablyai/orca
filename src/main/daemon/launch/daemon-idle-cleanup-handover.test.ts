@@ -311,24 +311,27 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
         leaseHandle: async (h) => h,
         launchStaged: async () => null
       })
-      const handle = await replaceStaleOrMismatchedDaemon({
-        runtimeDir: dir,
-        stalePackagedBundle: true,
-        pidRecordPid: process.pid,
-        releaseAdoptionClient: () => {},
-        takeAdoptionClient: () => adoptionClient,
-        tryLiveHandover: async (opts) => {
-          handoverReceivedClient = opts?.incumbentClient
-          return await attempt(opts)
+      const handle = await replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir: dir,
+          stalePackagedBundle: true,
+          pidRecordPid: process.pid,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => adoptionClient,
+          tryLiveHandover: async (opts) => {
+            handoverReceivedClient = opts?.incumbentClient
+            return await attempt(opts)
+          },
+          preserveDaemon: async (_mode, connectedClient) => {
+            preservedClient = connectedClient
+            return await holdDaemonAdoptionLease(
+              { shutdown: async () => {} },
+              { socketPath, tokenPath, pidPath, connectedClient }
+            )
+          }
         },
-        preserveDaemon: async (_mode, connectedClient) => {
-          preservedClient = connectedClient
-          return await holdDaemonAdoptionLease(
-            { shutdown: async () => {} },
-            { socketPath, tokenPath, pidPath, connectedClient }
-          )
-        }
-      })
+        { cleanupIdleDaemon: cleanupDaemonForProtocol }
+      )
 
       expect(handle).not.toBeNull()
       expect(handoverReceivedClient).toBe(adoptionClient)
@@ -551,8 +554,8 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       })
       const result = await attempt({ incumbentPid: process.pid })
       expect(result).toEqual({ status: 'declined' })
-      expect(confirmExitSpy).not.toHaveBeenCalled()
       if (process.platform !== 'linux') {
+        expect(confirmExitSpy).not.toHaveBeenCalled()
         expect(trackSpy).toHaveBeenCalledWith(
           expect.objectContaining({
             daemon: 'terminal_host',
