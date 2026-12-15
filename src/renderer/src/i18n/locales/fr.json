@@ -25497,7 +25497,6 @@
       "agentStep": {
         "worksInChat": "Fonctionne dans l'interface de chat",
         "terminalAgents": "Disponibles comme agents de terminal",
-        "chatAvailable": "Chat disponible",
         "agentsOpenIn": "Mode d'ouverture des agents",
         "terminalUi": "Interface du terminal",
         "noAgentsForChat": "<em>Aucun agent trouvé dans votre PATH.</em> L'interface de chat fonctionne avec {{agents}}. Installez-en un, ou continuez et ajoutez un agent plus tard.",

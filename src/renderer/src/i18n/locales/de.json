@@ -22918,7 +22918,6 @@
       "agentStep": {
         "worksInChat": "Funktioniert in der Chat-Oberfläche",
         "terminalAgents": "Als Terminal-Agenten verfügbar",
-        "chatAvailable": "Chat verfügbar",
         "agentsOpenIn": "Agenten starten in der",
         "terminalUi": "Terminal-Oberfläche",
         "noAgentsForChat": "<em>Keine Agenten in deinem PATH gefunden.</em> Die Chat-Oberfläche funktioniert mit {{agents}}. Installiere einen oder fahre fort und füge später einen Agenten hinzu.",

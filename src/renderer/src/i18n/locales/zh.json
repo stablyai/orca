@@ -24449,7 +24449,6 @@
       "agentStep": {
         "worksInChat": "支持聊天界面",
         "terminalAgents": "可作为终端智能体使用",
-        "chatAvailable": "支持聊天",
         "agentsOpenIn": "智能体打开方式",
         "terminalUi": "终端界面",
         "noAgentsForChat": "<em>未在 PATH 中找到智能体</em>，聊天界面支持 {{agents}}，可安装其中一个，或先继续，稍后再添加智能体",
