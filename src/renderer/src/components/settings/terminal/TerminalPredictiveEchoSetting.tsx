@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isOwnedSshTargetId,
   toRuntimeExecutionHostId,
@@ -56,8 +56,8 @@ export function TerminalPredictiveEchoSetting({
 }: TerminalPredictiveEchoSettingProps): React.JSX.Element {
   const t = useTranslate()
   const scopeId = useId()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const storeUpdateSettings = appStoreActions.updateSettings
   const storeUpdateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)

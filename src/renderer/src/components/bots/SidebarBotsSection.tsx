@@ -6,6 +6,7 @@ import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -81,8 +82,7 @@ export function SidebarBotsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
-  const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
-  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
+  const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(BOTS_GROUP_KEY))
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||
@@ -195,8 +195,9 @@ export function SidebarBotsSection({
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
   const { open: searchOpen, endForReveal } = search
+  const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // Only the saved order can be dragged, as for workspaces.
-  const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
+  const draggable = useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual') && !searchOpen
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
   // with no bot: a list loading or kept from before, a failed read or a homeless bot never offers it.
   const knownNoBot = useKnownNoBot(!windowScoped && !hasEntries)
@@ -215,7 +216,8 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const drag = useBotSidebarReorder(entries, listRef)
+  const drag = useBotSidebarReorder(entries, listRef, draggable)
+
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
@@ -228,10 +230,10 @@ export function SidebarBotsSection({
       endForReveal()
       setPendingRenameKey(entryKey)
       if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
-        toggleCollapsedGroup(BOTS_GROUP_KEY)
+        appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
       }
     },
-    [endForReveal, toggleCollapsedGroup]
+    [endForReveal]
   )
   if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
     setPendingRenameKey(null)
@@ -243,7 +245,7 @@ export function SidebarBotsSection({
   }, [pendingRenameKey, collapsed])
   const toggleBots = (): void => {
     if (!search.endForFold()) {
-      toggleCollapsedGroup(BOTS_GROUP_KEY)
+      appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
     }
   }
   const collapseLabel = collapsed
@@ -318,17 +320,15 @@ export function SidebarBotsSection({
             {/* Shares offered to this account sit first, where each agent will join the list. */}
             {collapsed || windowScoped ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
-            {savedEntries.length > 0 && entries.length === 0 ? (
-              collapsed ? null : (
-                <div className="px-4 text-xs text-muted-foreground">
-                  {t('bots.options.noneMatch', 'No bots match these filters.')}
-                </div>
-              )
+            {collapsed ? null : savedEntries.length > 0 && entries.length === 0 ? (
+              <div className="px-4 text-xs text-muted-foreground">
+                {t('bots.options.noneMatch', 'No bots match these filters.')}
+              </div>
             ) : entries.length === 0 && unresolvedClaims.length === 0 ? (
-              collapsed || hasRequests || windowScoped || !knownNoBot ? null : (
+              hasRequests || windowScoped || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
-            ) : collapsed ? null : (
+            ) : (
               <>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
@@ -337,15 +337,16 @@ export function SidebarBotsSection({
                     revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                     previewId={keyboardPreview?.botEntryKey}
                     renderEntry={(entry, index) => {
-                      const entryDrag: BotSidebarEntryDrag | undefined = draggable
-                        ? {
-                            index,
-                            dragging: drag.state.draggingGroupId === entry.id,
-                            settling: drag.state.draggingGroupId !== null,
-                            offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
-                            onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
-                          }
-                        : undefined
+                      const entryDrag: BotSidebarEntryDrag | undefined =
+                        draggable || (windowDrag && entry.kind === 'bot')
+                          ? {
+                              index,
+                              dragging: drag.state.draggingGroupId === entry.id,
+                              settling: drag.state.draggingGroupId !== null,
+                              offset: drag.offsets?.get(entry.id) ?? 0,
+                              onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
+                            }
+                          : undefined
                       const entrySelection = selectionForEntry(entry)
                       const rename = {
                         beginRename: pendingRenameKey === entry.id,

@@ -12,7 +12,13 @@ import { watchHostDeviceKeyMigration } from './mobile-host-device-key-migration'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) =>
-    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff)
+    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff),
+  getRandomValues: <T extends Uint8Array>(array: T): T => {
+    for (let index = 0; index < array.length; index += 1) {
+      array[index] = (index * 37 + 11) & 0xff
+    }
+    return array
+  }
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
@@ -310,8 +310,8 @@ export function useLineageRowProjection({
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
-  const statusLane = useAppStore((s) =>
-    newCardStyle && !newCardStyleV2 ? s.worktreeCardProperties.includes('status') : false
+  const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
+    newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
   )
   const projection = useMemo(
     () =>
