@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BridgeSessionBack } from './bridge-host-back'
 import { parseMobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
@@ -8,7 +9,12 @@ import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed
 const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
 
 function isRelayedGroupRoute(route: BridgeInitRoute): boolean {
-  return GROUP_ROUTE_PATHNAME.test(route.pathname) && Boolean(route.params?.executionHost)
+  const executionHost = route.params?.executionHost
+  return (
+    GROUP_ROUTE_PATHNAME.test(route.pathname) &&
+    Boolean(executionHost) &&
+    executionHost !== LOCAL_EXECUTION_HOST_ID
+  )
 }
 
 /** Document capabilities survive connection rebuilds, but never a different document's ready. */

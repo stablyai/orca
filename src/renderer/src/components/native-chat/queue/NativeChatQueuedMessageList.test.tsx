@@ -334,11 +334,11 @@ it('opens a list the person had folded in one activation once the dock folds it 
   renderQueue(controller([card(1), card(2)]))
   const fold = screen.getByRole('button', { name: /^(Queued|[0-9]+ queued)/i })
   fireEvent.click(fold)
-  expect(document.querySelector('ul')!.hidden).toBe(true)
+  expect(document.querySelector('ul')!.closest('[hidden]')).not.toBeNull()
   const root = document.querySelector('[data-native-chat-root]')!
   await act(async () => root.setAttribute('data-native-chat-dock-fit', 'queue'))
   fireEvent.click(fold)
-  expect(document.querySelector('ul')!.hidden).toBe(false)
+  expect(document.querySelector('ul')!.closest('[hidden]')).toBeNull()
   expect(fold.getAttribute('aria-expanded')).toBe('true')
 })
 

@@ -61,9 +61,6 @@ export async function resolvePythonFromImport(
       return []
     }
     if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
-      if (params.passive) {
-        return []
-      }
       // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
       const reexported = followReexport
         ? await followModuleScopeReexport(

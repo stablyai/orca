@@ -19,6 +19,7 @@ import { TerminalTccAttributionNotice } from '../../developer-permissions/Termin
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type ConfirmKind = 'killOne'
 
@@ -98,7 +99,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t load sessions.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       }
@@ -194,7 +195,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t kill session.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       } finally {

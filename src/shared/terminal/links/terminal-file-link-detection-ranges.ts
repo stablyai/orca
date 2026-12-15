@@ -2,7 +2,8 @@ import { parseExplicitFileLinkTarget } from '../../file-links/explicit-file-link
 import { splitPathLineHash } from './terminal-file-url-target'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
-const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'"])
+// Why: a TUI icon or Crush's inline-code padding (`\u00a0\uFE0E`) leaves a variation selector before a path, which would make `/abs/a.ts` look relative.
+const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'", '\uFE0E', '\uFE0F'])
 const TRAILING_TRIM_CHARS = new Set([')', ']', '}', '"', "'", ',', ';', '.', ':'])
 
 export const ROOTED_PATH_START_PATTERN = /^(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/
