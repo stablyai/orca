@@ -2,6 +2,7 @@ import type { MobileComposerCreateSelection } from '../../source-selection/mobil
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, View, Text, TextInput } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
+import { createOrcaQueryClient } from '../../../query/orca-query-client'
 import * as z from 'zod'
 import {
   getRepoExecutionHostId,
@@ -67,36 +68,39 @@ export function useWorkspaceRepos(
       (!!source.baseBranch ||
         (source.item.provider !== 'linear' &&
           (source.item.type === 'pr' || source.item.type === 'mr'))))
-  const [edits, setEdits] = useState<{ scope: string; choices: Choices }>()
+  // The form remounts on each opening. Keep visited hosts and edits until then, even across group switches.
+  const [catalogs] = useState(createOrcaQueryClient)
+  const [edits, setEdits] = useState(() => new Map<string, Choices>())
   const exec = repo ? getRepoExecutionHostId(repo) : null
   const queryKey = ['create-repos', hostId, exec]
-  const query = useQuery({
-    queryKey,
-    enabled: false,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    gcTime: 0,
-    queryFn: async () => {
-      if (!client) {
-        return null
+  const query = useQuery(
+    {
+      queryKey,
+      enabled: false,
+      retry: false,
+      gcTime: Infinity,
+      queryFn: async () => {
+        if (!client) {
+          return null
+        }
+        const [reply, host] = await Promise.all([
+          client.sendRequest('project.list', { deferInlineIcons: true }),
+          client.sendRequest('projectHostSetup.list', {})
+        ])
+        if (!host.ok) {
+          throw new Error(host.error.message)
+        }
+        if (!reply.ok) {
+          throw new Error(reply.error.message)
+        }
+        return {
+          projects: catalog.parse(reply.result).projects,
+          setups: setups.parse(host.result).setups
+        }
       }
-      const [reply, host] = await Promise.all([
-        client.sendRequest('project.list', { deferInlineIcons: true }),
-        client.sendRequest('projectHostSetup.list', {})
-      ])
-      if (!host.ok) {
-        throw new Error(host.error.message)
-      }
-      if (!reply.ok) {
-        throw new Error(reply.error.message)
-      }
-      return {
-        projects: catalog.parse(reply.result).projects,
-        setups: setups.parse(host.result).setups
-      }
-    }
-  })
+    },
+    catalogs
+  )
   const members = useMemo(() => {
     if (!repo || supported === false || !query.data) {
       return []
@@ -124,7 +128,7 @@ export function useWorkspaceRepos(
   }, [query.data, repo, supported])
   const pickerKey = JSON.stringify([queryKey, repo?.id])
   const scope = JSON.stringify([pickerKey, members.map((m) => [m.id, m.anchor])])
-  const choices = scope === edits?.scope ? edits.choices : new Map<string, Choice>()
+  const choices = edits.get(scope) ?? new Map<string, Choice>()
   const rows = members.map((m) => ({
     ...m,
     ...(choices.get(m.id) ?? { included: true, base: '' })
@@ -142,7 +146,9 @@ export function useWorkspaceRepos(
     : undefined
   function edit(id: string, choice: Choice) {
     lockAutoSelection()
-    setEdits({ scope, choices: new Map(choices).set(id, choice) })
+    setEdits((previous) =>
+      new Map(previous).set(scope, new Map(previous.get(scope)).set(id, choice))
+    )
   }
   return {
     scope: pickerKey,
