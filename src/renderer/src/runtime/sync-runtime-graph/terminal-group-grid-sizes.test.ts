@@ -167,8 +167,10 @@ describe('getCachedTerminalGroupGridSizes', () => {
       expect(callsAfterPadding).toBeGreaterThan(callsAfterFont)
 
       // Letter spacing changes cell width, so a cached measurement would size panes wrong.
+      // Keep padding as in the previous call so only spacing changes.
       const remeasuredSpacing = getCachedTerminalGroupGridSizes(14, {
         ...settings,
+        terminalPaddingX: 12,
         terminalLetterSpacing: 2
       })
       const callsAfterSpacing = querySpy.mock.calls.length
