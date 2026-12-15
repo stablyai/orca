@@ -24,7 +24,9 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   private readonly windowsByKey = new Map<string, Entry>()
   private readonly bySender = new Map<number, Entry>()
 
-  constructor(private readonly session: PtyIpcSession) {}
+  constructor(private readonly session: PtyIpcSession) {
+    session.runtime?.setDesktopTerminalConsumerAvailable(false)
+  }
 
   admit(binding: BackendDocumentBinding, send: (frame: BackendStreamFrame) => boolean): void {
     if (binding.trust !== 'full' || binding.role !== 'main') {
@@ -57,6 +59,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     const entry: Entry = { binding, events, retired: false, slot: holders.registerWindow(window) }
     this.bySender.set(webContentsId, entry)
     this.windowsByKey.set(windowKey, entry)
+    this.session.runtime?.setDesktopTerminalConsumerAvailable(true)
     if (windowKey === 'main') {
       this.session.setDefaultWindow(window)
     }
@@ -74,6 +77,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       return
     }
     this.bySender.delete(binding.webContentsId)
+    this.session.runtime?.setDesktopTerminalConsumerAvailable(this.bySender.size > 0)
     if (reason === 'closed') {
       this.windowsByKey.delete(binding.windowKey)
       entry.events.emit('destroyed')

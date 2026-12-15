@@ -19,8 +19,7 @@ import { acquireBackendPort } from '../backend/acquire-backend-port'
 let connection: BackendPortRpc | undefined
 let transport: ReturnType<typeof demuxBackendPort> | undefined
 let lastIncarnation: string | undefined
-const portOpenListeners = new Set<() => void>()
-let endStream: (() => void) | undefined
+const portOpenListeners = new Set<(replacement: boolean) => void>()
 const reconnectListeners = new Set<() => void>()
 const streamListeners = new Map<string, Set<(payload: unknown) => void>>()
 let connecting:
@@ -65,8 +64,6 @@ function publishConnection(next: boolean): void {
     const previous = connection
     connection = undefined
     transport = undefined
-    endStream?.()
-    endStream = undefined
     const pending = connecting
     connecting = undefined
     previous?.close()
@@ -107,7 +104,7 @@ function runAttempt(
             return false
           }
           client.notePeerActivity()
-          streamListeners.get(frame.c)?.forEach((listener) => listener(frame.p))
+          dispatchStream(frame.c, frame.p)
           return true
         },
         () => client.close()
@@ -133,15 +130,13 @@ function runAttempt(
             }
           : undefined
       )
-      const restarted = lastIncarnation !== undefined && lastIncarnation !== incarnation
+      const replacement = lastIncarnation !== undefined
+      const restarted = replacement && lastIncarnation !== incarnation
       lastIncarnation = incarnation
       transport = next
       connection = client
       connecting = undefined
-      portOpenListeners.forEach((listener) => listener())
-      if (streamListeners.size) {
-        endStream = client.beginStream()
-      }
+      portOpenListeners.forEach((listener) => listener(replacement))
       entry.resolve(client)
       publishConnection(true)
       if (restarted) {
@@ -205,6 +200,10 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))
   }
+  // Delivery totals belong to the current port. Never carry them through an acquisition.
+  if (!connection && method === 'pty:reportRendererDeliveryState') {
+    return Promise.reject(new Error('Terminal delivery is disconnected.'))
+  }
   return connection
     ? connection.call(method, params)
     : connect().then((client) => client.call(method, params))
@@ -217,8 +216,15 @@ export function sendStream(frame: BackendStreamFrame): boolean {
   return transport.sendStream(frame)
 }
 
-export function onPortOpen(listener: () => void): void {
+export function onPortOpen(listener: (replacement: boolean) => void): () => void {
   portOpenListeners.add(listener)
+  return () => {
+    portOpenListeners.delete(listener)
+  }
+}
+
+export function dispatchStream(channel: string, payload: unknown): void {
+  streamListeners.get(channel)?.forEach((listener) => listener(payload))
 }
 
 export function streamListenerCount(channel: string): number {
@@ -226,12 +232,8 @@ export function streamListenerCount(channel: string): number {
 }
 
 export function onStream(channel: string, listener: (payload: unknown) => void): () => void {
-  if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !streamListeners.size) {
-    if (connection) {
-      endStream = connection.beginStream()
-    } else {
-      void connect().catch(() => {})
-    }
+  if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !streamListeners.size && !connection) {
+    void connect().catch(() => {})
   }
   const listeners = streamListeners.get(channel) ?? new Set()
   streamListeners.set(channel, listeners)
@@ -240,10 +242,6 @@ export function onStream(channel: string, listener: (payload: unknown) => void):
     listeners.delete(listener)
     if (!listeners.size && streamListeners.get(channel) === listeners) {
       streamListeners.delete(channel)
-      if (!streamListeners.size) {
-        endStream?.()
-        endStream = undefined
-      }
     }
   }
 }

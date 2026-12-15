@@ -104,9 +104,14 @@ function attachPtyPushListeners(): void {
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
-  const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
+  const unsubscribeReset = window.api.pty.onDeliveryReset?.(() => {
     resetProcessedPtyCharTotals()
     resetReceivedPtyCharTotals()
+  })
+  if (unsubscribeReset) {
+    unsubscribes.push(unsubscribeReset)
+  }
+  const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
     for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
       recover()
     }

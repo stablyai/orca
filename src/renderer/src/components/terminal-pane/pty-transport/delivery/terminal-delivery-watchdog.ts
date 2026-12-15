@@ -41,6 +41,7 @@ let stallStreakTicks = 0
 let lastHealAtMs: number | null = null
 let healCount = 0
 let tickInFlight = false
+let deliveryGeneration = 0
 
 /** Count receipt before parse-deferred ACKs so main can distinguish lost delivery from pending parsing; one Map upsert per chunk. */
 export function recordPtyDataReceived(ptyId: string, chars: number): void {
@@ -49,6 +50,8 @@ export function recordPtyDataReceived(ptyId: string, chars: number): void {
 }
 
 export function resetReceivedPtyCharTotals(): void {
+  deliveryGeneration++
+  lastHealAtMs = null
   receivedPtyCharTotals.clear()
   stallStreakTicks = 0
 }
@@ -86,10 +89,14 @@ async function runWatchdogTick(): Promise<void> {
     stallStreakTicks = 0
     return
   }
+  const generation = deliveryGeneration
   const health = await report({
     receivedCharsByPty: Object.fromEntries(receivedPtyCharTotals),
     processedCharsByPty: getProcessedPtyCharTotals()
-  })
+  }).catch(() => null)
+  if (generation !== deliveryGeneration) {
+    return
+  }
   if (!health || !isMainDeliveryStalled(health)) {
     stallStreakTicks = 0
     return
@@ -120,13 +127,17 @@ async function healDeadPushDelivery(
   // Read before reattach: zero listeners implicates app detachment; existing listeners implicate delivery below the emitter.
   const listenerCountBeforeReattach = window.api?.pty?.getPtyDataListenerCount?.() ?? null
   deps.reattachPushListeners()
+  const generation = deliveryGeneration
   const healed = await report({
     receivedCharsByPty: Object.fromEntries(receivedPtyCharTotals),
     processedCharsByPty: getProcessedPtyCharTotals(),
     heal: true,
     rendererPtyDataListenerCount: listenerCountBeforeReattach
-  })
-  const writtenOff = healed?.writtenOff ?? []
+  }).catch(() => null)
+  if (!healed || generation !== deliveryGeneration) {
+    return
+  }
+  const writtenOff = healed.writtenOff ?? []
   if (writtenOff.length > 0) {
     deliverPulledPtyModelRestoreMarkers(
       writtenOff.map((entry) => ({

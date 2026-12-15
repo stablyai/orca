@@ -14,6 +14,7 @@ import {
   sendPty,
   invokePty,
   getPtyDataListenerCount,
+  writePty,
   ptyReconnectApi
 } from './pty-direct-port-bridge'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
@@ -123,7 +124,7 @@ export const ptySessionControlApi = {
   ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
     ipcRenderer.invoke('pty:attachPane', request),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
-    sendPty('pty:write', { id, data, inputKind })
+    writePty({ id, data, inputKind })
   },
   noteUserInput: (): void => sendPty('pty:noteUserInput'),
   writeAccepted: (

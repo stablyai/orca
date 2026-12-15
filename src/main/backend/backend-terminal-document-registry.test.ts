@@ -1,3 +1,4 @@
+import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { afterEach, expect, it } from 'vitest'
 import type { BackendDocumentBinding } from '../../shared/backend/backend-service-contract'
 import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
@@ -102,5 +103,41 @@ it('shares one holder identity for control and direct calls, data, side effects 
     if (session.flushTimer) {
       clearTimeout(session.flushTimer)
     }
+  }
+})
+
+it('publishes runtime facts while a full desktop window holds the terminal', () => {
+  const runtime = new OrcaRuntimeService(null, undefined, {
+    onTerminalSideEffects: sendTerminalSideEffects
+  })
+  const session = createPtyIpcSession({ runtime })
+  wirePtyIpcSession(session)
+  const registry = new BackendTerminalDocumentRegistry(session)
+  const main = document(1, 'main')
+  const second = document(2, 'secondary')
+  const frames: BackendStreamFrame[] = []
+  const send = (frame: BackendStreamFrame): boolean => {
+    frames.push(frame)
+    return true
+  }
+  const ptyId = 'folder:f-1@@serve-1'
+  const bell = (): void => runtime.emitDaemonPtyTransientFact(ptyId, { kind: 'bell' })
+  try {
+    bell()
+    registry.admit(main, () => true)
+    registry.admit(second, send)
+    registry.bindPtyToWindow(ptyId, 'secondary')
+    registry.onRetire(main, 'closed')
+    runtime['setTerminalSideEffectConsumerAvailable'](false)
+    bell()
+    expect(frames).toEqual([
+      { t: 'pty', c: 'pty:sideEffect', p: { ptyId, seq: 0, facts: [{ kind: 'bell' }] } }
+    ])
+    registry.onRetire(second, 'replaced')
+    expect(runtime['terminalSideEffectLocalConsumerAvailable']).toBe(false)
+    bell()
+    expect(frames).toHaveLength(1)
+  } finally {
+    registry.dispose()
   }
 })

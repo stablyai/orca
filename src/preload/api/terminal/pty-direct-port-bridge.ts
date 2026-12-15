@@ -1,6 +1,8 @@
+import type { TerminalInputKind } from '../../../shared/terminal/input/terminal-input-kind'
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '../../../shared/backend/desktop-core-owner-switch'
 import {
+  dispatchStream,
   invokeDirect,
   onPortOpen,
   onReconnected,
@@ -30,6 +32,18 @@ export function sendPty(channel: string, ...args: [] | [unknown]): void {
   sendStream({ t: 'pty', c: channel, p: args[0] })
 }
 
+export function writePty(payload: {
+  id: string
+  data: string
+  inputKind: TerminalInputKind
+}): void {
+  if (!direct) {
+    ipcRenderer.send('pty:write', payload)
+  } else if (!sendStream({ t: 'pty', c: 'pty:write', p: payload })) {
+    dispatchStream('pty:writeUnavailable', { id: payload.id })
+  }
+}
+
 export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   if (!direct) {
     return ipcRenderer.invoke(channel, payload)
@@ -50,4 +64,12 @@ export function getPtyDataListenerCount(): number {
   return direct ? streamListenerCount('pty:data') : ipcRenderer.listenerCount('pty:data')
 }
 
-export const ptyReconnectApi = direct ? { onReconnected } : {}
+function onDeliveryReset(listener: () => void): () => void {
+  return onPortOpen((replacement) => {
+    if (replacement) {
+      listener()
+    }
+  })
+}
+
+export const ptyReconnectApi = direct ? { onReconnected, onDeliveryReset } : {}
