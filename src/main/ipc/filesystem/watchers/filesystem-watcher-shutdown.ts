@@ -12,6 +12,7 @@ export async function closeAllWatchers(): Promise<void> {
   watcherLifecycleState.unwatchableRoots.clear()
   watcherLifecycleState.suspendedLocalWatcherListeners.clear()
   watcherLifecycleState.cancelledLocalInstallWaiters.clear()
+  watcherLifecycleState.pendingLocalDocumentAuths.clear()
   for (const retry of watcherLifecycleState.pendingLocalCapacityRetries.values()) {
     retry.cancelWait()
   }

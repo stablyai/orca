@@ -41,6 +41,7 @@ export async function closeLocalWatcherForWorktreePath(
     s.pendingLocalInstallPromises,
     s.pendingLocalCapacityRetries,
     s.cancelledLocalInstallWaiters,
+    s.pendingLocalDocumentAuths,
     s.pendingLocalUnsubscribesByRoot,
     s.failedLocalUnsubscribes,
     s.suspendedLocalWatcherListeners,
@@ -78,6 +79,8 @@ async function closeLocalWatcherRoot(
       }
     }
   }
+  // Cancel unauthenticated document watches without snapshotting them for post-failure restore.
+  watcherLifecycleState.pendingLocalDocumentAuths.delete(rootKey)
   // Restore owns retries after this close; waiters must not install independently.
   watcherLifecycleState.cancelledLocalInstallWaiters.delete(rootKey)
   if (suspended.listeners.size > 0) {

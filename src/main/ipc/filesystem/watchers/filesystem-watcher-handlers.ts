@@ -10,12 +10,7 @@ import type {
 } from '../../../../shared/file-watch/filesystem-change-event'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../access/filesystem-auth'
 import { resolveLocalFileRequestPath } from '../access/local-file-access-resolution'
-import {
-  addCancelledInstallWaiter,
-  forgetCancelledInstallWaiter,
-  registerWatcherSenderCleanup,
-  takeCancelledInstallWaiter
-} from './filesystem-watcher-listener-lifecycle'
+import { registerWatcherSenderCleanup } from './filesystem-watcher-listener-lifecycle'
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import {
   getLocalWatcherRoot,
@@ -24,6 +19,26 @@ import {
 } from './filesystem-watcher-paths'
 
 let localSubscriptionModule: typeof FilesystemWatcherLocalSubscription | null = null
+
+function takePendingDocumentAuth(rootKey: string, senderId: number, token: symbol): boolean {
+  const tokens = watcherLifecycleState.pendingLocalDocumentAuths.get(rootKey)
+  if (tokens?.get(senderId) !== token) {
+    return false
+  }
+  tokens.delete(senderId)
+  if (tokens.size === 0) {
+    watcherLifecycleState.pendingLocalDocumentAuths.delete(rootKey)
+  }
+  return true
+}
+
+function forgetPendingDocumentAuth(rootKey: string, senderId: number): void {
+  const tokens = watcherLifecycleState.pendingLocalDocumentAuths.get(rootKey)
+  tokens?.delete(senderId)
+  if (tokens?.size === 0) {
+    watcherLifecycleState.pendingLocalDocumentAuths.delete(rootKey)
+  }
+}
 
 export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
   ipcMain.handle(
@@ -41,32 +56,29 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
       watcherLifecycleState.localWatchersClosed = false
       const generation = watcherLifecycleState.localWatcherLifecycleGeneration
       const senderSignal = registerWatcherSenderCleanup(event.sender)
+      let authKey: string | null = null
+      let authToken: symbol | null = null
       if (doc !== undefined) {
-        const target = getLocalWatcherRoot(worktreePath, doc)
-        const waiters = watcherLifecycleState.cancelledLocalInstallWaiters
-        const authToken = addCancelledInstallWaiter(
-          waiters,
-          target.key,
-          event.sender,
-          target.documentPath
-        )
-        let resolved: string
+        authKey = getLocalWatcherRoot(worktreePath, doc).key
+        authToken = Symbol('document-auth')
+        const tokens =
+          watcherLifecycleState.pendingLocalDocumentAuths.get(authKey) ?? new Map<number, symbol>()
+        tokens.set(event.sender.id, authToken)
+        watcherLifecycleState.pendingLocalDocumentAuths.set(authKey, tokens)
         try {
           const scope = access?.kind === 'user-file' ? ({ kind: 'user-file' } as const) : undefined
-          resolved = await resolveLocalFileRequestPath(doc, scope, store!)
+          const resolved = await resolveLocalFileRequestPath(doc, scope, store!)
           if (!(await resolveSafeLocalDocumentPath(resolved))) {
             throw new Error(PATH_ACCESS_DENIED_MESSAGE)
           }
         } catch (error) {
-          takeCancelledInstallWaiter(waiters, target.key, event.sender.id, authToken)
+          takePendingDocumentAuth(authKey, event.sender.id, authToken)
           throw error
         }
-        const stillWanted = takeCancelledInstallWaiter(
-          waiters,
-          target.key,
-          event.sender.id,
-          authToken
-        )
+      }
+      localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')
+      if (authKey !== null && authToken !== null) {
+        const stillWanted = takePendingDocumentAuth(authKey, event.sender.id, authToken)
         if (
           !stillWanted ||
           watcherLifecycleState.localWatchersClosed ||
@@ -76,7 +88,6 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
           return 'unavailable'
         }
       }
-      localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')
       await localSubscriptionModule.subscribeLocalWatcher(
         worktreePath,
         event.sender,
@@ -95,13 +106,9 @@ export function registerFilesystemWatcherHandlers(store?: RuntimeStore): void {
       if (args.connectionId) {
         return undefined
       }
-      if (args.documentPath !== undefined && !localSubscriptionModule) {
+      if (args.documentPath !== undefined) {
         const { key } = getLocalWatcherRoot(args.worktreePath, args.documentPath)
-        forgetCancelledInstallWaiter(
-          watcherLifecycleState.cancelledLocalInstallWaiters,
-          key,
-          event.sender.id
-        )
+        forgetPendingDocumentAuth(key, event.sender.id)
       }
       return localSubscriptionModule?.unsubscribeLocalWatcher(
         args.worktreePath,

@@ -95,9 +95,7 @@ function cleanupInFlightLocalInstallsForSender(senderId: number): void {
   for (const [rootKey, retry] of watcherLifecycleState.pendingLocalCapacityRetries) {
     retry.listeners.delete(senderId)
     if (retry.listeners.size === 0) {
-      retry.cancelWait()
-      watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
-      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+      clearLocalCapacityRetry(rootKey)
     }
   }
 }
@@ -177,6 +175,12 @@ export function registerWatcherSenderCleanup(sender: WebContents): AbortSignal {
 }
 
 function cleanupLocalWatchersForSender(senderId: number): void {
+  for (const [key, tokens] of watcherLifecycleState.pendingLocalDocumentAuths) {
+    tokens.delete(senderId)
+    if (tokens.size === 0) {
+      watcherLifecycleState.pendingLocalDocumentAuths.delete(key)
+    }
+  }
   for (const key of Array.from(watcherLifecycleState.cancelledLocalInstallWaiters.keys())) {
     forgetCancelledInstallWaiter(watcherLifecycleState.cancelledLocalInstallWaiters, key, senderId)
   }

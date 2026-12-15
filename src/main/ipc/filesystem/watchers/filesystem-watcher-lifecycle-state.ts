@@ -50,5 +50,7 @@ export const watcherLifecycleState = {
   pendingLocalInstallPromises: new Map<string, Promise<LocalWatcherInstallResult>>(),
   pendingLocalCapacityRetries: new Map<string, LocalWatcherCapacityRetry>(),
   localSubscribeTimeoutAttempts: new Map<string, number>(),
-  cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>()
+  cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>(),
+  // Cancel-only pre-auth document watch tokens; never promoted into suspended removal snapshots.
+  pendingLocalDocumentAuths: new Map<string, Map<number, symbol>>()
 }

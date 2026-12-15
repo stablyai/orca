@@ -349,6 +349,21 @@ describe('local single-document shallow watches', () => {
     expect(watcherLifecycleState.localWatchersClosed).toBe(true)
     expect(subscribeMock).not.toHaveBeenCalled()
 
+    // Removal racing with pending auth cancels pre-auth request without snapshotting it for failed-removal restore.
+    let rejectAuth!: (err: Error) => void
+    resolveLocalFileMock.mockImplementationOnce(
+      () => new Promise<string>((_resolve, reject) => (rejectAuth = reject))
+    )
+    const pendingRemovalWatch = watch(sender, {
+      worktreePath: repoDir,
+      documentPath: docInIgnored
+    })
+    await closeLocalWatcherForWorktreePath(repoDir)
+    rejectAuth(new Error('Access denied'))
+    await expect(pendingRemovalWatch).rejects.toThrow('Access denied')
+    await restoreLocalWatcherAfterFailedRemoval(repoDir)
+    expect(subscribeMock).not.toHaveBeenCalled()
+
     // Crash fuse on a local document opened from a WSL worktree schedules cooldown retry, not unavailable.
     subscribeMock.mockRejectedValueOnce(
       new WatcherProcessFailure('watcher unavailable', 'supervisor', 'process_unavailable')
