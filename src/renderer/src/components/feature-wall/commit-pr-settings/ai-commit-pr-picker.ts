@@ -6,7 +6,7 @@ import type { SourceControlTextActionId } from '../../../../../shared/source-con
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { sourceControlModelLabel, sourceControlThinkingLabel } from './source-control-model-label'
 import type { CommitMessageAiSettings } from '../../../../../shared/source-control/ai/generation/commit-message-ai-types'
 import {
@@ -97,7 +97,7 @@ export function useCommitMessagePickerDetection(
   executionHostId: ExecutionHostId | undefined,
   enabled: boolean
 ): { entries: AgentPickerEntry[]; model: NewTabAgentMenuModel } {
-  const disabledTuiAgents = useAppStore((state) => state.settings?.disabledTuiAgents)
+  const disabledTuiAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   const detectionTarget = useMemo(
     () =>
       enabled

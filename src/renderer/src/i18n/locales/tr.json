@@ -17865,7 +17865,8 @@
                   "continueRebase": "Rebase’e devam et",
                   "titleContinueRebase": "Duraklatılmış rebase’e devam et",
                   "rebaseFromNamedBase": "{{baseRef}} üzerinden rebase et",
-                  "rebaseDirtyHint": "Rebase etmeyi deneyin; git önce yerel değişiklikleri commit'lemenizi veya stash etmenizi gerektirebilir"
+                  "rebaseDirtyHint": "Rebase etmeyi deneyin; git önce yerel değişiklikleri commit'lemenizi veya stash etmenizi gerektirebilir",
+                  "statusPullFirst": "Önce Pull yapın"
                 }
               },
               "primary": {
@@ -27361,7 +27362,9 @@
         "fastForward": "Fast-forward engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin.",
         "pull": "Pull engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin."
       },
-      "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin."
+      "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin.",
+      "divergedTwinsPull": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendi sürümünüzü korumak için Force Push yapın.",
+      "divergedTwinsForcePush": "Rebase sonrası {{upstream}} dalını güncellemek için Force Push yapın."
     },
     "submodule": {
       "worktreeOnlyLabel": "Alt modül içinde stage'e ekle",

@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
@@ -53,8 +54,11 @@ function EditorPanelInner({
   isCmdSaveOwner?: boolean
   markdownAnnotationsEnabled?: boolean
 } = {}): React.JSX.Element | null {
-  const openFiles = useAppStore((s) => s.openFiles)
-  const activeFileId = useAppStore((s) => activeFileIdProp ?? s.activeFileId)
+  const openFiles = useAppStoreKey('openFiles')
+  const activeFileId = useAppStoreKey(
+    'activeFileId',
+    (activeFileId) => activeFileIdProp ?? activeFileId
+  )
   const activeViewStateId = activeViewStateIdProp ?? activeFileId
   const activeFile = openFiles.find((f) => f.id === activeFileId) ?? null
   const markdownDocumentStateFileId = activeFile
@@ -69,7 +73,7 @@ function EditorPanelInner({
       : false
   )
   const markFileDirty = appStoreActions.markFileDirty
-  const pendingEditorReveal = useAppStore((s) => s.pendingEditorReveal)
+  const pendingEditorReveal = useAppStoreKey('pendingEditorReveal')
   // Git refreshes for other worktrees must not wake every mounted editor pane.
   const gitStatusEntries = useAppStore((s) =>
     selectEditorPanelGitStatusEntries(s, activeWorktreeId)
@@ -77,26 +81,19 @@ function EditorPanelInner({
   const gitBranchEntries = useAppStore((s) =>
     selectEditorPanelGitBranchEntries(s, activeWorktreeId)
   )
-  const markdownViewMode = useAppStore((s) => s.markdownViewMode)
-  const markdownDefaultViewMode = useAppStore((s) => s.settings?.markdownDefaultViewMode)
+  const markdownViewMode = useAppStoreKey('markdownViewMode')
+  const markdownDefaultViewMode = useAppStoreKey('settings', (s) => s?.markdownDefaultViewMode)
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
-  const markdownRichModeSizeOverridden = useAppStore(
-    (s) => activeFileId !== null && s.markdownRichModeSizeOverride[activeFileId] === true
-  )
-  const editorViewMode = useAppStore((s) => s.editorViewMode)
+  const markdownRichModeSizeOverridden =
+    useAppStoreEntry('markdownRichModeSizeOverride', activeFileId) ?? false
+  const editorViewMode = useAppStoreKey('editorViewMode')
   const setEditorViewMode = appStoreActions.setEditorViewMode
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const isMarkdownFrontmatterVisible = useAppStore((s) =>
-    markdownDocumentStateFileId
-      ? (s.markdownFrontmatterVisible[markdownDocumentStateFileId] ?? true)
-      : true
-  )
+  const isMarkdownFrontmatterVisible =
+    useAppStoreEntry('markdownFrontmatterVisible', markdownDocumentStateFileId || null) ?? true
   const setMarkdownFrontmatterVisible = appStoreActions.setMarkdownFrontmatterVisible
-  const isMarkdownTableOfContentsVisible = useAppStore((s) =>
-    markdownDocumentStateFileId
-      ? (s.markdownTableOfContentsVisible[markdownDocumentStateFileId] ?? false)
-      : false
-  )
+  const isMarkdownTableOfContentsVisible =
+    useAppStoreEntry('markdownTableOfContentsVisible', markdownDocumentStateFileId || null) ?? false
   const setMarkdownTableOfContentsVisible = appStoreActions.setMarkdownTableOfContentsVisible
   const clearUntitled = appStoreActions.clearUntitled
   const editorDraftSelector = useMemo(
@@ -104,10 +101,12 @@ function EditorPanelInner({
     [activeFile]
   )
   const editorDrafts = useAppStore(editorDraftSelector)
-  const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
+  const diffDefaultView = useAppStoreKey('settings', (s) => s?.diffDefaultView)
   const updateSettings = appStoreActions.updateSettings
   const customEditors = useFileCustomEditors(activeFileId, activeFile?.filePath)
-  const markdownReviewNotesEnabled = useAppStore((s) => isMarkdownReviewNotesEnabled(s.settings))
+  const markdownReviewNotesEnabled = useAppStoreKey('settings', (settings) =>
+    isMarkdownReviewNotesEnabled(settings)
+  )
   const panelRef = useRef<HTMLDivElement>(null)
   const [copiedPathToast, setCopiedPathToast] = useState<{ fileId: string; token: number } | null>(
     null

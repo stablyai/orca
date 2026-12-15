@@ -7,6 +7,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
@@ -38,8 +39,8 @@ function useFileLinkHostEpoch(
   connectionId: string | null | undefined,
   runtimeEnvironmentId: string | null
 ): FileLinkHostEpoch {
-  const sshUp = useAppStore((s) => {
-    const state = connectionId ? s.sshConnectionStates.get(connectionId) : undefined
+  const sshUp = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
+    const state = connectionId ? sshConnectionStates.get(connectionId) : undefined
     return state?.status === 'connected' ? String(state.connectionGeneration ?? 0) : null
   })
   const runtimeStatus = useRuntimeHostStatusSelector(runtimeEnvironmentId, (status) =>

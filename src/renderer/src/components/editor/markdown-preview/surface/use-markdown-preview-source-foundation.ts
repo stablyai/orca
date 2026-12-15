@@ -7,6 +7,7 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { useDocumentImageRuntimeContext } from './use-document-image-runtime-context'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { prewarmMarkdownPreviewLocalImages } from '../links/markdown-preview-local-images'
 import type { MarkdownPreviewSearchInstance } from '../search/markdown-preview-search'
@@ -70,15 +71,15 @@ export function useMarkdownPreviewSourceFoundation({
   const activateMarkdownLink = appStoreActions.activateMarkdownLink
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
-  const frontmatterVisibleByFile = useAppStore((s) => s.markdownFrontmatterVisible)
+  const frontmatterVisibleByFile = useAppStoreKey('markdownFrontmatterVisible')
   const addDiffComment = appStoreActions.addDiffComment
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
   const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const sourceOpenFile = useAppStore((s) =>
-    findMarkdownPreviewSourceOpenFile(s.openFiles, {
+  const sourceOpenFile = useAppStoreKey('openFiles', (openFiles) =>
+    findMarkdownPreviewSourceOpenFile(openFiles, {
       sourceFileId,
       filePath,
       sourceWorktreeId,
@@ -195,7 +196,7 @@ export function useMarkdownPreviewSourceFoundation({
       (comment) => isMarkdownComment(comment) && matchesPath(comment.filePath)
     )
   }, [allDiffComments, sourceRelativePath, sourceRoutingWorktreeId])
-  const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
+  const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
   const editorFontSize = computeEditorFontSize(14, editorFontZoomLevel)
   const isDark = useDocumentDarkTheme()
 

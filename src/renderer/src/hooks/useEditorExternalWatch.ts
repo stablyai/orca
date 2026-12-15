@@ -1,6 +1,7 @@
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
@@ -52,7 +53,8 @@ export function useEditorExternalWatch(): void {
   const heldWatchRootsRef = useRef<HeldWatchRoots>(new Map())
   const fsChangedHandlerRef = useRef<FsChangedHandler | null>(null)
   const [symlinkedFolders] = useState(() => new SymlinkedTabFolderWatches(warnExternalWatchFailure))
-  const tabFoldersKey = useAppStore(
+  const tabFoldersKey = useAppStoreFields(
+    ['openFiles'],
     useCallback(
       (state) => selectLocalTabFoldersKey(state.openFiles, snapshot.targets),
       [snapshot.targets]

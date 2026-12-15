@@ -17865,7 +17865,8 @@
                   "titleContinueRebase": "繼續已暫停的重定基底",
                   "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
                   "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
-                  "statusStashFirst": "請先儲藏"
+                  "statusStashFirst": "請先儲藏",
+                  "statusPullFirst": "請先拉取"
                 }
               },
               "primary": {
@@ -27361,7 +27362,9 @@
         "fastForward": "快轉遭阻擋 — 請先移動、移除或新增未追蹤的檔案。",
         "pull": "拉取遭阻擋 — 請先移動、移除或新增未追蹤的檔案。"
       },
-      "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。"
+      "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
+      "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
+      "divergedTwinsForcePush": "變基後請強制推送以更新 {{upstream}}。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模組內暫存",
