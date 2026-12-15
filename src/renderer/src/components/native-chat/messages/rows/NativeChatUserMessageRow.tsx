@@ -281,7 +281,7 @@ export function NativeChatUserMessageRow({
         <NativeChatDeliveryLine
           notice={{
             waiting: true,
-            text: t('components.native-chat.steer.unread', 'Steer · waiting to be read')
+            text: t('components.native-chat.steer.unread', 'Waiting to be read')
           }}
           rowId={message.id}
         />

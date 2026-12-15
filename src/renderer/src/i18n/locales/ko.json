@@ -24209,7 +24209,7 @@
       "steer": {
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
-        "unread": "지금 보내기 · 읽기 대기 중"
+        "unread": "읽기 대기 중"
       },
       "mcpApp": {
         "closed": "{{server}} 앱이 닫혔습니다",

@@ -2313,7 +2313,7 @@
       "steer": {
         "notAnswered": "Sans réponse",
         "notAnsweredStop": "Sans réponse avant l’arrêt",
-        "unread": "Orienter · en attente de lecture"
+        "unread": "En attente de lecture"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",

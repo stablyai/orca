@@ -2345,7 +2345,7 @@
       "steer": {
         "notAnswered": "Без ответа",
         "notAnsweredStop": "Без ответа до остановки",
-        "unread": "Указание агенту · ожидает прочтения"
+        "unread": "Ожидает прочтения"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",

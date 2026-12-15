@@ -26543,7 +26543,7 @@
       "steer": {
         "notAnswered": "Não respondida",
         "notAnsweredStop": "Não respondida antes de Parar",
-        "unread": "Orientar · aguardando leitura"
+        "unread": "Aguardando leitura"
       },
       "mcpApp": {
         "closed": "O app {{server}} foi fechado",
