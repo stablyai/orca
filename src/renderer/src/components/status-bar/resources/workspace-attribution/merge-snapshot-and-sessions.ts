@@ -155,7 +155,6 @@ export function mergeSnapshotAndSessions(
     groups.addChatRowGroup(part)
   }
 
-  // A server's sample is cached as this machine's is: chat-only rows keep their groups.
   for (const host of ctx.runtimeHostResources ?? []) {
     const place = (wt: WorktreeMemory) => pairedSamplePlacement(ctx, host, wt)
     const hit = chatRowGroupsFor(cache, host.hostId, host.worktrees, inputs)

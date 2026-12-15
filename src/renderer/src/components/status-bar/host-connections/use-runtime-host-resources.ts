@@ -5,7 +5,6 @@ import { readRuntimeHostResources, type RuntimeHostResourceResult } from './runt
 const RUNTIME_RESOURCE_TIMEOUT_MS = 5_000
 
 function callDiagnosticsMemory(environmentId: string, manual: boolean): Promise<unknown> {
-  // Older servers ignore includeAgents and reply without agents and chats.
   return callRuntimeRpc<unknown>(
     { kind: 'environment', environmentId },
     'diagnostics.memory',

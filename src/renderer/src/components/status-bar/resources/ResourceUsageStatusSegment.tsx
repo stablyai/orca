@@ -142,7 +142,7 @@ export const ResourceUsageStatusSegment = React.memo(
           >
             {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex h-10 shrink-0 items-stretch gap-4 border-b border-border px-3">
+              <div className="flex h-10 shrink-0 items-stretch justify-between gap-2 border-b border-border px-3">
                 <TabsList variant="line" size="header">
                   <TabsTrigger value="resources">
                     <Activity aria-hidden="true" className="size-3" />
@@ -169,8 +169,7 @@ export const ResourceUsageStatusSegment = React.memo(
                     ) : null}
                   </TabsTrigger>
                 </TabsList>
-                <div className="min-w-0 flex-1" />
-                <div className="flex items-center gap-0.5">
+                <div className="flex shrink-0 items-center gap-0.5">
                   {controller.machine.hasOtherMachines && (
                     <UsageMachineSwitcher machine={controller.machine} iconOnly />
                   )}

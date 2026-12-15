@@ -32,6 +32,7 @@ export function UsageMachineSwitcher({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [focusedIndex, setFocusedIndex] = useState(0)
   const hasOpened = useLatchedOpen(open)
@@ -62,7 +63,7 @@ export function UsageMachineSwitcher({
         className={cn(
           'inline-flex h-[22px] min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] font-medium transition-colors',
           'hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:outline-none',
-          'data-[state=open]:bg-accent data-[state=open]:text-foreground',
+          'aria-expanded:bg-accent aria-expanded:text-foreground',
           isLocal || iconOnly ? 'text-muted-foreground' : 'text-foreground',
           iconOnly && 'h-6 gap-0.5 rounded-md px-1'
         )}
@@ -77,7 +78,8 @@ export function UsageMachineSwitcher({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       {iconOnly ? (
-        <Tooltip>
+        // Why: an open picker owns Escape; a tooltip layered over it would take it.
+        <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
           <TooltipTrigger asChild>{trigger}</TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
             {shownLabel}
