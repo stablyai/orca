@@ -2,6 +2,7 @@ import { applyFitScale } from './fit-scale'
 import { isAlternateBufferActive } from '../surface-input/mouse-input-encoding'
 import { updateScrollIndicator } from './viewport-transform'
 import { emitKeyboardAvoidanceMetrics } from './keyboard-avoidance-metrics'
+import { resizeTerminal } from './resize-terminal'
 import type { TerminalDocumentScope } from '../document-scope'
 
 // Rewrap scrollback after PTY width changes; skip alternate screens, whose full repaints can lose SGR under local resize.
@@ -19,7 +20,7 @@ export function reflow(scope: TerminalDocumentScope, cols: number, rows: number)
   const wasAtBottom = buffer.viewportY >= buffer.baseY
   const distanceFromBottom = buffer.baseY - buffer.viewportY
   scope.initRows = nextRows
-  scope.term.resize(nextCols, nextRows)
+  resizeTerminal(scope, nextCols, nextRows)
   const rewrapped = scope.term.buffer.active
   if (wasAtBottom) {
     scope.term.scrollToBottom()

@@ -33,6 +33,7 @@ import { assertPluginSystemEnabled } from '../../../../plugins/development/plugi
 
 import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
 import {
+  ensurePluginRuntimeForRpc,
   getPluginInstallServicesForRpc,
   setPluginInstallServicesForRpc,
   type PluginInstallRpcServices
@@ -45,6 +46,7 @@ type ResolvedPluginInstallRpcServices = Omit<PluginInstallRpcServices, 'catalogs
 }
 
 async function requireInstallServices(): Promise<ResolvedPluginInstallRpcServices> {
+  await ensurePluginRuntimeForRpc()
   const services = getPluginInstallServicesForRpc()
   if (!services) {
     throw new Error('Plugin installs are not available on this runtime')

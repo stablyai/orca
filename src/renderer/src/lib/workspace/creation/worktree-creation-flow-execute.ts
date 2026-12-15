@@ -30,8 +30,11 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isDirectUserPairedRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -130,6 +133,7 @@ export async function executeWorktreeCreation(
     if (recoverWorktreeLegacyPreparation(creationId, preparedRequest, error)) {
       return
     }
+    verifyRefusingHost(creationHostId, error)
     showWorktreeCreationError(
       useAppStore.getState(),
       creationId,
@@ -219,4 +223,28 @@ export async function executeWorktreeCreation(
     creationHostId,
     shouldActivateOnCompletion
   })
+}
+
+/** A refused request may beat host status there; one forced check lets the failed card offer Re-pair. */
+function verifyRefusingHost(hostId: string | null | undefined, error: unknown): void {
+  const host = hostId ? parseExecutionHostId(hostId) : null
+  if (host?.kind !== 'runtime' || !(error instanceof RuntimeRpcCallError)) {
+    return
+  }
+  const environment = useAppStore
+    .getState()
+    .runtimeEnvironments.find((entry) => entry.id === host.environmentId)
+  // Managed, Connect and Relay hosts own their recovery; a forced check would bypass their backoff.
+  if (
+    error.code !== 'unauthorized' ||
+    !environment ||
+    !isDirectUserPairedRuntimeEnvironment(environment)
+  ) {
+    return
+  }
+  void window.api.runtimeEnvironments
+    .getStatus({ selector: host.environmentId, timeoutMs: 10_000, force: true })
+    .catch(() => null)
+    .then(() => useAppStore.getState().readRuntimeHostStatusSnapshots())
+    .catch(() => {})
 }
