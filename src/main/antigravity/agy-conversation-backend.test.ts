@@ -516,38 +516,46 @@ it('treats configOptions as authoritative over diverging legacy models while pre
   ).toBeUndefined()
 })
 
+const makeDualCfg = (
+  modelCurrent: string,
+  modelOpts: [string, string][],
+  effortCurrent: string,
+  effortOpts: string[]
+) => [
+  {
+    id: 'model',
+    category: 'model' as const,
+    name: 'Model',
+    type: 'select' as const,
+    currentValue: modelCurrent,
+    options: modelOpts.map(([value, name]) => ({ value, name }))
+  },
+  {
+    id: 'thought_level',
+    category: 'thought_level' as const,
+    name: 'Thought Level',
+    type: 'select' as const,
+    currentValue: effortCurrent,
+    options: effortOpts.map((value) => ({ value, name: value }))
+  }
+]
+const makeDualModels = (currentModelId: string, rows: [string, string][]) => ({
+  currentModelId,
+  availableModels: rows.map(([modelId, name]) => ({ modelId, name }))
+})
+
 it('preserves grouped gateway selectors with non-standard sibling levels, single colon variants, and custom live effort levels', () => {
   const groupedWithExtraHigh = {
-    models: {
-      currentModelId: 'copilot/vega:low',
-      availableModels: [
-        { modelId: 'copilot/vega:low', name: 'Vega · Copilot (Low)' },
-        { modelId: 'copilot/vega:high', name: 'Vega · Copilot (High)' },
-        { modelId: 'copilot/vega:extra-high', name: 'Vega · Copilot (Extra High)' }
-      ]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: 'vega-·-copilot',
-        options: [{ value: 'vega-·-copilot', name: 'Vega · Copilot' }]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'low',
-        options: [
-          { value: 'low', name: 'Low' },
-          { value: 'high', name: 'High' },
-          { value: 'extra-high', name: 'Extra High' }
-        ]
-      }
-    ]
+    models: makeDualModels('copilot/vega:low', [
+      ['copilot/vega:low', 'Vega · Copilot (Low)'],
+      ['copilot/vega:high', 'Vega · Copilot (High)'],
+      ['copilot/vega:extra-high', 'Vega · Copilot (Extra High)']
+    ]),
+    configOptions: makeDualCfg('vega-·-copilot', [['vega-·-copilot', 'Vega · Copilot']], 'low', [
+      'low',
+      'high',
+      'extra-high'
+    ])
   }
   const vegaRecorded = AGY_CONVERSATION_BACKEND.record({}, groupedWithExtraHigh)
   expect(readAgyConversationBackend(vegaRecorded)?.model).toBe('copilot/vega:low')
@@ -567,31 +575,11 @@ it('preserves grouped gateway selectors with non-standard sibling levels, single
   ).toBe('copilot/vega:extra-high')
 
   const singleColonVariant = {
-    models: {
-      currentModelId: 'copilot/custom:high',
-      availableModels: [
-        { modelId: 'copilot/custom', name: 'Custom' },
-        { modelId: 'copilot/custom:high', name: 'Custom (High)' }
-      ]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: 'copilot/custom',
-        options: [{ value: 'copilot/custom', name: 'Custom' }]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'high',
-        options: [{ value: 'high', name: 'High' }]
-      }
-    ]
+    models: makeDualModels('copilot/custom:high', [
+      ['copilot/custom', 'Custom'],
+      ['copilot/custom:high', 'Custom (High)']
+    ]),
+    configOptions: makeDualCfg('copilot/custom', [['copilot/custom', 'Custom']], 'high', ['high'])
   }
   const singleColonRecorded = AGY_CONVERSATION_BACKEND.record({}, singleColonVariant)
   expect(readAgyConversationBackend(singleColonRecorded)?.model).toBe('copilot/custom:high')
@@ -603,34 +591,14 @@ it('preserves grouped gateway selectors with non-standard sibling levels, single
   ).toBe('copilot/custom:high')
 
   const customLiveEffort = {
-    models: {
-      currentModelId: 'gemini-4-neon-turbo',
-      availableModels: [
-        { modelId: 'gemini-4-neon-turbo', name: 'Gemini 4 Neon (Turbo)' },
-        { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }
-      ]
-    },
-    configOptions: [
-      {
-        id: 'model',
-        category: 'model' as const,
-        name: 'Model',
-        type: 'select' as const,
-        currentValue: 'gemini-4-neon',
-        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
-      },
-      {
-        id: 'thought_level',
-        category: 'thought_level' as const,
-        name: 'Thought Level',
-        type: 'select' as const,
-        currentValue: 'turbo',
-        options: [
-          { value: 'turbo', name: 'Turbo' },
-          { value: 'high', name: 'High' }
-        ]
-      }
-    ]
+    models: makeDualModels('gemini-4-neon-turbo', [
+      ['gemini-4-neon-turbo', 'Gemini 4 Neon (Turbo)'],
+      ['gemini-4-neon-high', 'Gemini 4 Neon (High)']
+    ]),
+    configOptions: makeDualCfg('gemini-4-neon', [['gemini-4-neon', 'Gemini 4 Neon']], 'turbo', [
+      'turbo',
+      'high'
+    ])
   }
   const customEffortRecorded = AGY_CONVERSATION_BACKEND.record({}, customLiveEffort)
   expect(readAgyConversationBackend(customEffortRecorded)?.model).toBe('gemini-4-neon-turbo')
@@ -707,33 +675,8 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
     AGY_CONVERSATION_BACKEND.offeredResumeModel?.(bareCursor, driftedDualField)
   ).toBeUndefined()
 
-  const makeCfg = (
-    modelCurrent: string,
-    modelOpts: [string, string][],
-    effortCurrent: string,
-    effortOpts: string[]
-  ) => [
-    {
-      id: 'model',
-      category: 'model' as const,
-      name: 'Model',
-      type: 'select' as const,
-      currentValue: modelCurrent,
-      options: modelOpts.map(([value, name]) => ({ value, name }))
-    },
-    {
-      id: 'thought_level',
-      category: 'thought_level' as const,
-      name: 'Thought Level',
-      type: 'select' as const,
-      currentValue: effortCurrent,
-      options: effortOpts.map((value) => ({ value, name: value }))
-    }
-  ]
-  const makeModels = (currentModelId: string, rows: [string, string][]) => ({
-    currentModelId,
-    availableModels: rows.map(([modelId, name]) => ({ modelId, name }))
-  })
+  const makeCfg = makeDualCfg
+  const makeModels = makeDualModels
 
   const groupedConfig = makeCfg(
     'gemini-4-neon-·-copilot',
@@ -849,4 +792,44 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   expect(AGY_CONVERSATION_BACKEND.record({}, standaloneColon)).toBe(
     '{"v":1,"auth":"agy-login","model":"foo:low","mcp":[]}'
   )
+
+  const gatewayBaseDual = {
+    models: makeModels('foo', [
+      ['foo', 'Foo'],
+      ['foo:low', 'Foo (Low)']
+    ]),
+    configOptions: makeCfg(
+      'foo',
+      [
+        ['foo', 'Foo'],
+        ['foo:low', 'Foo (Low)']
+      ],
+      'high',
+      ['low', 'high']
+    )
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(bareFooCursor, gatewayBaseDual)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(bareFooCursor, gatewayBaseDual)).toBe('foo')
+
+  const concreteColonEffort = {
+    models: makeModels('foo:custom:high', [
+      ['foo:custom:low', 'Foo (Custom Low)'],
+      ['foo:custom:high', 'Foo (Custom High)']
+    ]),
+    configOptions: makeCfg(
+      'foo:custom:high',
+      [
+        ['foo', 'Foo'],
+        ['foo:custom:low', 'Foo (Custom Low)'],
+        ['foo:custom:high', 'Foo (Custom High)']
+      ],
+      'custom:high',
+      ['custom:low', 'custom:high']
+    )
+  }
+  const concreteColonCursor = AGY_CONVERSATION_BACKEND.record({}, concreteColonEffort)
+  expect(concreteColonCursor).toBe('{"v":1,"auth":"agy-login","model":"foo:custom:high","mcp":[]}')
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(concreteColonCursor, concreteColonEffort)
+  ).toBe(false)
 })

@@ -147,30 +147,35 @@ function measureSparseDisjoint(size: number) {
 
 // Guards PR #69565: Antigravity resumeModelInventory must stay linear in M, A, and E without M * E cross-product or duplicate rebuilds.
 it('scales linearly with models, availableModels, and live efforts while reusing inventory across resume checks', () => {
-  const small = measureResumeReads(20)
-  const large = measureResumeReads(200)
+  vi.useFakeTimers()
+  try {
+    const small = measureResumeReads(20)
+    const large = measureResumeReads(200)
 
-  expect(small.reusedOnSecondCall).toBe(true)
-  expect(large.reusedOnSecondCall).toBe(true)
+    expect(small.reusedOnSecondCall).toBe(true)
+    expect(large.reusedOnSecondCall).toBe(true)
 
-  expect(small.optionReads).toBeLessThanOrEqual(20 * 2)
-  expect(large.optionReads).toBeLessThanOrEqual(200 * 2)
-  expect(large.optionReads / small.optionReads).toBeLessThanOrEqual(11)
+    expect(small.optionReads).toBeLessThanOrEqual(20 * 2)
+    expect(large.optionReads).toBeLessThanOrEqual(200 * 2)
+    expect(large.optionReads / small.optionReads).toBeLessThanOrEqual(11)
 
-  expect(small.availableReads).toBeLessThanOrEqual(20 * EFFORTS.length * 4)
-  expect(large.availableReads).toBeLessThanOrEqual(200 * EFFORTS.length * 4)
-  expect(large.availableReads / small.availableReads).toBeLessThanOrEqual(11)
+    expect(small.availableReads).toBeLessThanOrEqual(20 * EFFORTS.length * 4)
+    expect(large.availableReads).toBeLessThanOrEqual(200 * EFFORTS.length * 4)
+    expect(large.availableReads / small.availableReads).toBeLessThanOrEqual(11)
 
-  expect(small.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
-  expect(large.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
+    expect(small.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
+    expect(large.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
 
-  // Independently growing M = A = E = 20 vs 200 stays linear in both reads and Set.has lookups (no M * E cross-product).
-  const sparseSmall = measureSparseDisjoint(20)
-  const sparseLarge = measureSparseDisjoint(200)
-  expect(sparseLarge.optionReads).toBeLessThanOrEqual(200 * 2)
-  expect(sparseLarge.availableReads).toBeLessThanOrEqual(200 * 4)
-  expect(sparseLarge.effortReads).toBeLessThanOrEqual(200 * 2)
-  expect(sparseLarge.effortReads / sparseSmall.effortReads).toBeLessThanOrEqual(11)
-  expect(sparseLarge.setLookups).toBeLessThanOrEqual(200 * 25)
-  expect(sparseLarge.setLookups / sparseSmall.setLookups).toBeLessThanOrEqual(11)
+    // Independently growing M = A = E = 20 vs 200 stays linear in both reads and Set.has lookups (no M * E cross-product).
+    const sparseSmall = measureSparseDisjoint(20)
+    const sparseLarge = measureSparseDisjoint(200)
+    expect(sparseLarge.optionReads).toBeLessThanOrEqual(200 * 2)
+    expect(sparseLarge.availableReads).toBeLessThanOrEqual(200 * 4)
+    expect(sparseLarge.effortReads).toBeLessThanOrEqual(200 * 2)
+    expect(sparseLarge.effortReads / sparseSmall.effortReads).toBeLessThanOrEqual(11)
+    expect(sparseLarge.setLookups).toBeLessThanOrEqual(200 * 25)
+    expect(sparseLarge.setLookups / sparseSmall.setLookups).toBeLessThanOrEqual(11)
+  } finally {
+    vi.useRealTimers()
+  }
 })

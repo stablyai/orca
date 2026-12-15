@@ -154,7 +154,9 @@ function resumeModelInventory(response: AgyResponse): ResumeInventory {
               efforts.has(modelId.slice(i + 1))
             ) {
               concrete.add(modelId)
-              expanded.add(fam)
+              if (!avail.has(fam)) {
+                expanded.add(fam)
+              }
             }
           }
         }
@@ -193,9 +195,8 @@ function startupCursorModel(response: AgyResponse): string | undefined {
   const { model, effort } = acpCurrentModelAndEffort(AGY_INVALID_MODEL, cfg, models)
   if (model?.includes(':') && effort) {
     const listed = acpListedModels(acpSelectByCategory(cfg, 'model'), models)
-    const split = ANTIGRAVITY_MODEL_VARIANT_FAMILIES.splitCurrent(model, listed)
-    if (split && split.effort !== effort) {
-      return undefined
+    if (ANTIGRAVITY_MODEL_VARIANT_FAMILIES.splitCurrent(model, listed)) {
+      return model.endsWith(`:${effort}`) ? validCursorModel(model) : undefined
     }
   }
   return validCursorModel(acpConcreteModelId(model, effort, models, AGY_MODEL_DIALECT, cfg))
