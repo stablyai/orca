@@ -18,11 +18,7 @@ vi.mock('../bots/bot-chat-session', () => ({
 import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
-import {
-  linkedSlackThread,
-  readThreadMute,
-  writeLinkFact
-} from '../external-conversations/external-conversation-link-writes'
+import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { writeLink } from '../external-conversations/external-conversation-links'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
@@ -68,12 +64,10 @@ async function runChat(keepsThread: boolean) {
       agent: 'claude',
       paneKey: 'pane-run',
       bot: { kind: 'bot', botId: 'bot1' },
-      createdAt: 1
+      createdAt: 1,
+      ...(keepsThread ? { slackThread: THREAD } : {})
     }
   )
-  if (keepsThread) {
-    writeLinkFact(store, RUN, { slackThread: THREAD })
-  }
   await store.flushPendingOrThrowAsync()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
   const context = {
@@ -96,7 +90,6 @@ async function runChat(keepsThread: boolean) {
   const mute = {
     waiting: new Map<string, Promise<unknown>>(),
     read: (key: ConnectorConversation) => readThreadMute(store, key),
-    thread: (key: ConnectorConversation) => linkedSlackThread(store, key),
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     queued: (_key: ConnectorConversation, work?: () => Promise<unknown>) =>
@@ -165,7 +158,7 @@ it('leaves the thread an automation run answers, from its own turn or a personâ€
 
   expect(await reply('thanks')).toMatchObject({ muted: true })
   expect(await reply('one more', true)).toBe('send')
-  expect(readThreadMute(store, RUN)).toEqual({ botId: 'bot1', muted: false })
+  expect(readThreadMute(store, RUN)).toMatchObject({ botId: 'bot1', muted: false })
 
   runningTurn({
     kind: 'message',
