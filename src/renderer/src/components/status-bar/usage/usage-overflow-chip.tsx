@@ -12,14 +12,22 @@ export function UsageOverflowChip({
   display,
   hostLabel
 }: {
-  hidden: readonly ProviderRateLimits[]
+  hidden: readonly { p: ProviderRateLimits; account?: { shortLabel: string } }[]
   providerCount: number
   display: UsagePercentageDisplay
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const names = hidden
-    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .map(({ p, account }) => {
+      const title = formatUsageChipTitle(
+        p,
+        getStatusBarUsageSections(p, 'compact', t)[0],
+        display,
+        t
+      )
+      return account ? `${title} (${account.shortLabel})` : title
+    })
     .join(', ')
   return (
     <span

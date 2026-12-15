@@ -223,6 +223,8 @@ type ProviderSegmentProps = {
   barMode?: StatusBarUsageMode
   /** Remote host the readings come from; the chip tooltip would otherwise hide the row's. */
   hostLabel?: string
+  /** A saved Claude account's own chip: every tooltip names the account. */
+  accountLabel?: string
   countdownActive?: boolean
   /** Off-layout copy read only for its width: tooltips can't change width, so it builds none. */
   measuring?: boolean
@@ -245,6 +247,7 @@ export function ProviderSegment({
   mode = 'verbose',
   barMode = mode,
   hostLabel,
+  accountLabel,
   countdownActive = true,
   measuring = false
 }: ProviderSegmentProps): React.JSX.Element {
@@ -281,11 +284,13 @@ export function ProviderSegment({
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
   const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
+  const titled = (title: string | undefined): string | undefined =>
+    measuring ? undefined : [accountLabel, title].filter(Boolean).join('\n') || undefined
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
     return (
-      <span className={`${chipClass} text-muted-foreground`}>
+      <span className={`${chipClass} text-muted-foreground`} title={titled(undefined)}>
         <ProviderIcon provider={provider} size={12} />
         <span>{provider === 'antigravity' ? '--' : '···'}</span>
       </span>
@@ -293,8 +298,9 @@ export function ProviderSegment({
   }
 
   const description = getUsageChipDescription(p, t)
-  const chipTitle =
-    description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
+  const chipTitle = description
+    ? titled([description, hostLabel].filter(Boolean).join('\n'))
+    : undefined
 
   // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
   if (p.apiSpend) {
@@ -352,7 +358,7 @@ export function ProviderSegment({
   // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
   if (p.status === 'error' && !hasData) {
     return (
-      <span className={`${chipClass} text-muted-foreground`}>
+      <span className={`${chipClass} text-muted-foreground`} title={titled(undefined)}>
         <ProviderIcon provider={provider} size={12} />
         {!compact && <span className="text-[11px] font-medium">{statusLabel}</span>}
       </span>
@@ -382,7 +388,7 @@ export function ProviderSegment({
       : undefined
 
   return (
-    <span className={chipClass} title={compactTitle}>
+    <span className={chipClass} title={titled(compactTitle)}>
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />

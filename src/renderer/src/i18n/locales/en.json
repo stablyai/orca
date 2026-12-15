@@ -7370,6 +7370,7 @@
             "3bbf140864": "MiniMax Usage",
             "remoteServerLabel": "Remote server",
             "grokUsageMenu": "Grok Usage",
+            "claudeAccountUsageMenu": "Claude Usage ({{account}})",
             "floatingTerminalNewActivity": "{{label}}, new activity",
             "4fba7dc1e7": "{{value0}} bal",
             "4025a6f62f": "Unlimited",

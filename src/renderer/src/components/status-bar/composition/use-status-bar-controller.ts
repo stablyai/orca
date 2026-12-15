@@ -22,7 +22,7 @@ import {
   usageRowSignInOpensSettings
 } from '../usage/usage-provider-settings-target'
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { useStatusBarVisibilityMenuState } from './use-status-bar-visibility-menu-state'
 import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
@@ -33,6 +33,7 @@ import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usag
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { getClaudeAccountChips } from '../accounts/claude-account-meters'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
   const t = useTranslate()
@@ -56,6 +57,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const statusBarItems = useAppStore((s) => s.statusBarItems)
+  const hiddenClaudeAccountIds = useAppStore((s) => s.hiddenStatusBarClaudeAccountIds)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
@@ -72,22 +74,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageEmptyStateDismissed = useAppStore((s) => s.usageEmptyStateDismissed)
   const mountedRef = useRef(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
+  const { menuOpen, setMenuOpen, menuPoint, setMenuPoint } = useStatusBarVisibilityMenuState()
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
   }, [])
-  useEffect(() => {
-    if (!menuOpen) {
-      return
-    }
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [menuOpen])
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
@@ -192,7 +185,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showDeepSeek ? visibleDeepSeek : null
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const claudeAccounts = getClaudeAccountChips(
+    ownerUsage,
+    settings,
+    hiddenClaudeAccountIds,
+    rosterProviders,
+    visibleClaude !== null && isStatusBarItemAvailable('claude', detectedAgentIds)
+  )
+  const hasVisibleUsageMeters = claudeAccounts.usageChips.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
     empty: isUsageEmptyState(rateLimits, usageSettings),
@@ -273,6 +273,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
+    claudeAccounts,
     detectedAgentIds,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,

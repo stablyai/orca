@@ -15,6 +15,7 @@ import { togglePluginsSettings } from '@/components/settings/navigation/open-plu
 import { shouldShowPluginsStatusSegment } from '@/components/app-rail/plugins-rail-page-visibility'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
@@ -32,6 +33,7 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    claudeAccounts,
     detectedAgentIds,
     menuOpen,
     menuPoint,
@@ -41,6 +43,7 @@ export function StatusBarVisibilityMenu({
     statusBarItems,
     toggleStatusBarItem
   } = controller
+  const hiddenClaudeAccountIds = useAppStore((s) => s.hiddenStatusBarClaudeAccountIds)
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
     useAppStore((s) => shouldShowPluginsStatusSegment(s.settings)) && !isPairedWebClientWindow()
@@ -69,6 +72,25 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.3885eb74d8', 'Claude Usage')}
           </DropdownMenuCheckboxItem>
         )}
+        {claudeAccounts.meters.map((meter) => (
+          <DropdownMenuCheckboxItem
+            key={meter.accountId}
+            checked={!hiddenClaudeAccountIds.includes(meter.accountId)}
+            onCheckedChange={() => {
+              recordFeatureInteraction('usage-tracking')
+              appStoreActions.toggleStatusBarClaudeAccount(meter.accountId)
+            }}
+          >
+            <ClaudeIcon size={14} />
+            {t(
+              'auto.components.status.bar.StatusBar.claudeAccountUsageMenu',
+              'Claude Usage ({{account}})',
+              {
+                account: meter.shortLabel
+              }
+            )}
+          </DropdownMenuCheckboxItem>
+        ))}
         {isStatusBarItemAvailable('codex', detectedAgentIds) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('codex')}

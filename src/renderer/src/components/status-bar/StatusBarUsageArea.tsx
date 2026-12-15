@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useEffect, useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -34,6 +34,7 @@ import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
+import { appStoreActions } from '@/store/actions'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
@@ -63,6 +64,7 @@ export function StatusBarUsageArea({
     remoteOwner,
     rosterProviders,
     showEmptyUsageCta,
+    claudeAccounts,
     statusBarUsageMode,
     usageMachine,
     usageSurface,
@@ -70,10 +72,11 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const { shown: shownClaudeAccountMeters, usageChips } = claudeAccounts
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
-    provider: p.provider,
+  const chipFacts: UsageChipFacts[] = usageChips.map(({ key, p }) => ({
+    provider: key,
     urgent: isUsageUrgent(p),
     percentage: [
       usageChipShowsPercentage(p, levelMode(0), t),
@@ -86,17 +89,41 @@ export function StatusBarUsageArea({
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
-  const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
-  const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const shownChips = usageChips.filter((chip) => !usageLayout.collapsed.includes(chip.key))
+  const hiddenChips = usageChips.filter((chip) => usageLayout.collapsed.includes(chip.key))
+  const showUnitLabel = shownChips.some(({ p }) => usageChipShowsPercentage(p, usageMode, t))
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
-  const alertDescription = rosterProviders
-    .map((p) => getUsageChipDescription(p, t))
+  const alertDescription = usageChips
+    .map(({ p }) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
+  const remoteOwned = remoteOwner !== null
+  const shownAccountIds = shownClaudeAccountMeters.map((meter) => meter.accountId).join(',')
+  // Why local only: a remote owner's own refresh already re-reads its saved accounts.
+  const fetchAccountReadings = (force: boolean): void => {
+    if (shownAccountIds && !remoteOwned) {
+      void appStoreActions.fetchInactiveClaudeAccountUsage(false, force)
+    }
+  }
+  useEffect(() => {
+    // Why once per shown set: readings live only in memory, and the main process debounces repeats.
+    if (shownAccountIds && !remoteOwned) {
+      void appStoreActions.fetchInactiveClaudeAccountUsage()
+    }
+  }, [shownAccountIds, remoteOwned])
+  const handleUsageOpenChange = (open: boolean): void => {
+    if (open) {
+      fetchAccountReadings(false)
+    }
+    handleUsageMenuOpenChange(open)
+  }
+  const handleRefreshAll = (): Promise<void> => {
+    fetchAccountReadings(true)
+    return handleRefresh()
+  }
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
   // every provider. Its form is chosen from widths measured off-layout (see useUsageRowWidths).
@@ -116,11 +143,7 @@ export function StatusBarUsageArea({
           ) : null
         ) : usageSurface === 'menu' ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
-            <DropdownMenu
-              open={usageMenuOpen}
-              onOpenChange={handleUsageMenuOpenChange}
-              modal={false}
-            >
+            <DropdownMenu open={usageMenuOpen} onOpenChange={handleUsageOpenChange} modal={false}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -140,26 +163,39 @@ export function StatusBarUsageArea({
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {usageChips.length === 0 ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
                   ) : null}
-                  {shownProviders.map((p) => (
-                    <ClippedRowProviderSegment
-                      key={p.provider}
-                      p={p}
-                      compact={usageCompact}
-                      display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ))}
-                  {hiddenProviders.length > 0 ? (
+                  {shownChips.map(({ key, p, account }) => {
+                    const segment = (
+                      <ClippedRowProviderSegment
+                        p={p}
+                        compact={usageCompact}
+                        display={usagePercentageDisplay}
+                        mode={usageMode}
+                        barMode={statusBarUsageMode}
+                        hostLabel={remoteOwner?.label}
+                        accountLabel={account?.label}
+                      />
+                    )
+                    // Why opacity only: a fade cannot change the widths the row layout was measured at.
+                    return account ? (
+                      <span
+                        key={key}
+                        className="inline-flex animate-in fade-in-0 duration-200 motion-reduce:animate-none"
+                      >
+                        {segment}
+                      </span>
+                    ) : (
+                      <React.Fragment key={key}>{segment}</React.Fragment>
+                    )
+                  })}
+                  {hiddenChips.length > 0 ? (
                     <UsageOverflowChip
-                      hidden={hiddenProviders}
-                      providerCount={rosterProviders.length}
+                      hidden={hiddenChips}
+                      providerCount={usageChips.length}
                       display={usagePercentageDisplay}
                       hostLabel={remoteOwner?.label}
                     />
@@ -197,11 +233,12 @@ export function StatusBarUsageArea({
                     remoteOwner.wslDistro !== undefined
                   }
                   providers={rosterProviders}
+                  claudeAccounts={shownClaudeAccountMeters}
                   display={usagePercentageDisplay}
                   machine={usageMachine}
                   statusBarUsageMode={statusBarUsageMode}
                   isRefreshing={isRefreshing || anyFetching}
-                  onRefresh={handleRefresh}
+                  onRefresh={handleRefreshAll}
                   isProviderRefreshing={isProviderRefreshing}
                   onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
                   onOpenProvider={handleOpenProviderAccounts}
@@ -269,7 +306,7 @@ export function StatusBarUsageArea({
             <TooltipTrigger asChild>
               <button
                 data-usage-refresh=""
-                onClick={handleRefresh}
+                onClick={handleRefreshAll}
                 disabled={isRefreshing}
                 className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
                 aria-label={t(
@@ -299,11 +336,11 @@ export function StatusBarUsageArea({
           <span data-measure-unit="" className="inline-flex">
             <UsageUnitLabel display={usagePercentageDisplay} />
           </span>
-          {rosterProviders.flatMap((p) =>
+          {usageChips.flatMap(({ key, p }) =>
             USAGE_ROW_LEVELS.map((level, index) => (
               <span
-                key={`${p.provider}-${index}`}
-                data-measure-chip={p.provider}
+                key={`${key}-${index}`}
+                data-measure-chip={key}
                 data-measure-level={index}
                 className="inline-flex"
               >
@@ -322,7 +359,7 @@ export function StatusBarUsageArea({
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}
-              providerCount={rosterProviders.length}
+              providerCount={usageChips.length}
               display={usagePercentageDisplay}
             />
           </span>

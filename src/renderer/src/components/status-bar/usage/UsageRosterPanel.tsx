@@ -31,8 +31,11 @@ import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-l
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
+import type { ClaudeAccountMeter } from '../accounts/claude-account-meters'
 
 type ProviderId = ProviderRateLimits['provider']
+
+const NO_CLAUDE_ACCOUNTS: readonly ClaudeAccountMeter[] = []
 
 export function UsageRow({
   p,
@@ -44,7 +47,8 @@ export function UsageRow({
   noteId,
   onRefresh,
   isRefreshing = false,
-  action
+  action,
+  accountLabel
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
@@ -56,12 +60,14 @@ export function UsageRow({
   onRefresh?: () => void
   isRefreshing?: boolean
   action?: React.ReactNode
+  /** A saved account's own row is named by the account; its icon already says which provider. */
+  accountLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
-  const name = getUsageRowProviderName(p)
+  const name = accountLabel ?? getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
@@ -213,6 +219,7 @@ export function UsageRow({
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
+  claudeAccounts = NO_CLAUDE_ACCOUNTS,
   display,
   statusBarUsageMode,
   isRefreshing,
@@ -229,6 +236,8 @@ export function UsageRosterPanel({
   renderRow
 }: {
   providers: ProviderRateLimits[]
+  /** Saved Claude accounts no runtime is using; their rows follow the Claude row. */
+  claudeAccounts?: readonly ClaudeAccountMeter[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
@@ -265,6 +274,32 @@ export function UsageRosterPanel({
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(providers)
+  const accountRows = claudeAccounts.map((meter) => (
+    <DropdownMenuItem
+      key={`claude:${meter.accountId}`}
+      disabled={!actionsAvailable}
+      onSelect={() => onOpenProvider('claude')}
+      className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+    >
+      <div className="flex min-w-0 flex-1 animate-in fade-in-0 duration-200 motion-reduce:animate-none">
+        <UsageRow
+          p={meter.limits}
+          accountLabel={meter.label}
+          display={display}
+          state={getUsageRosterRowState(
+            meter.limits,
+            hasUsageData(meter.limits),
+            t,
+            statusBarUsageMode
+          )}
+          showSignInAction={false}
+          now={now}
+          mode={statusBarUsageMode}
+          isRefreshing={meter.limits.status === 'fetching'}
+        />
+      </div>
+    </DropdownMenuItem>
+  ))
 
   const refreshContext = React.useMemo(
     () =>
@@ -276,6 +311,64 @@ export function UsageRosterPanel({
         : null,
     [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
+
+  const renderProviderRow = (p: ProviderRateLimits): React.ReactNode => {
+    const hasAnyWindow = hasUsageData(p)
+    const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+    const showSignInAction = actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
+    const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
+    const providerRefreshing = isProviderRefreshing?.(p.provider) ?? false
+    const showRowRefresh =
+      actionsAvailable &&
+      !showSignInAction &&
+      Boolean(onRefreshProvider) &&
+      needsUsageRefresh(p, now)
+    const buildRow = (action?: React.ReactNode): React.ReactNode => (
+      <UsageRow
+        noteId={noteId}
+        p={p}
+        display={display}
+        state={state}
+        showSignInAction={showSignInAction}
+        now={now}
+        mode={statusBarUsageMode}
+        onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
+        isRefreshing={providerRefreshing}
+        action={action}
+      />
+    )
+    const rowNode = buildRow()
+    if (showSignInAction) {
+      return (
+        <DropdownMenuItem
+          key={p.provider}
+          onSelect={() => onSignIn(p.provider)}
+          className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+        >
+          {rowNode}
+        </DropdownMenuItem>
+      )
+    }
+    const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+    if (custom) {
+      return (
+        <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
+          {custom}
+        </UsageProviderRefreshContext.Provider>
+      )
+    }
+    return (
+      <DropdownMenuItem
+        key={p.provider}
+        aria-describedby={noteId}
+        disabled={!actionsAvailable}
+        onSelect={() => onOpenProvider(p.provider)}
+        className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+      >
+        {rowNode}
+      </DropdownMenuItem>
+    )
+  }
 
   const showMachineSwitcher =
     machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
@@ -305,64 +398,10 @@ export function UsageRosterPanel({
         </div>
       </div>
       <div className="border-t border-border/70" />
-      {sorted.map((p) => {
-        const hasAnyWindow = hasUsageData(p)
-        const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
-        const showSignInAction =
-          actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
-        const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
-        const providerRefreshing = isProviderRefreshing?.(p.provider) ?? false
-        const showRowRefresh =
-          actionsAvailable &&
-          !showSignInAction &&
-          Boolean(onRefreshProvider) &&
-          needsUsageRefresh(p, now)
-        const buildRow = (action?: React.ReactNode): React.ReactNode => (
-          <UsageRow
-            noteId={noteId}
-            p={p}
-            display={display}
-            state={state}
-            showSignInAction={showSignInAction}
-            now={now}
-            mode={statusBarUsageMode}
-            onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
-            isRefreshing={providerRefreshing}
-            action={action}
-          />
-        )
-        const rowNode = buildRow()
-        if (showSignInAction) {
-          return (
-            <DropdownMenuItem
-              key={p.provider}
-              onSelect={() => onSignIn(p.provider)}
-              className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
-            >
-              {rowNode}
-            </DropdownMenuItem>
-          )
-        }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
-        if (custom) {
-          return (
-            <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
-              {custom}
-            </UsageProviderRefreshContext.Provider>
-          )
-        }
-        return (
-          <DropdownMenuItem
-            key={p.provider}
-            aria-describedby={noteId}
-            disabled={!actionsAvailable}
-            onSelect={() => onOpenProvider(p.provider)}
-            className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
-          >
-            {rowNode}
-          </DropdownMenuItem>
-        )
-      })}
+      {sorted.flatMap((p) =>
+        p.provider === 'claude' ? [renderProviderRow(p), ...accountRows] : [renderProviderRow(p)]
+      )}
+      {sorted.some((p) => p.provider === 'claude') ? null : accountRows}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}

@@ -158,6 +158,8 @@ export type UISlicePreferences = {
   setAgentDashboardDrawerOpen: (open: boolean) => void
   statusBarItems: StatusBarItem[]
   toggleStatusBarItem: (item: StatusBarItem) => void
+  hiddenStatusBarClaudeAccountIds: string[]
+  toggleStatusBarClaudeAccount: (accountId: string) => void
   statusBarVisible: boolean
   setStatusBarVisible: (v: boolean) => void
   usagePercentageDisplay: UsagePercentageDisplay
