@@ -38,7 +38,7 @@ function readItem<T extends Nodes>(node: T, text: string): T | undefined {
   return { ...node, children }
 }
 
-function hasNestedBlock(item: ListItem | undefined): boolean {
+function hasNestedBlockInOpenItem(item: ListItem | undefined): boolean {
   // A bare list marker or unfinished fence opener can still become paragraph text.
   return (
     item?.children.some((node) => {
@@ -80,7 +80,10 @@ export function appendToTightList(
     return
   }
   // Avoid retrying a known unsupported tail on every reveal.
-  if (hasNestedBlock(previousItem) || hasNestedBlock(list.children.at(-1))) {
+  if (
+    previousItem?.children.some((node) => node.type !== 'paragraph') ||
+    hasNestedBlockInOpenItem(list.children.at(-1))
+  ) {
     return
   }
 
