@@ -239,27 +239,33 @@ it('does not stamp duplicate continued-outside dividers across consecutive exter
   expect(finalDividers).toHaveLength(2)
 })
 
+// Perf contract: repeat focus must skip filesystem probes for a missing transcript during cooldown (#69397).
 it('caches missing transcript ENOENT under the 30 s cooldown with zero FS calls on repeat focus', async () => {
-  const sessionId = 'perf-missing-cooldown'
-  const harness = await setupAntigravityReconcileHarness(sessionId)
-  const live = await harness.openForWrite()
-  await seedCompletedNativeTurn(live, {
-    sessionId,
-    clientMessageId: 'msg-missing-1',
-    prompt: 'No transcript on disk',
-    reply: 'Still works.',
-    turnIndex: 1
-  })
-  await live.close()
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    const sessionId = 'perf-missing-cooldown'
+    const harness = await setupAntigravityReconcileHarness(sessionId)
+    const live = await harness.openForWrite()
+    await seedCompletedNativeTurn(live, {
+      sessionId,
+      clientMessageId: 'msg-missing-1',
+      prompt: 'No transcript on disk',
+      reply: 'Still works.',
+      turnIndex: 1
+    })
+    await live.close()
 
-  const opened = await harness.openAtRest()
-  expect(getReconcileCacheEntry(sessionId)).toMatchObject({
-    outcome: 'cooldown',
-    cacheKey: 'missing'
-  })
+    const opened = await harness.openAtRest()
+    expect(getReconcileCacheEntry(sessionId)).toMatchObject({
+      outcome: 'cooldown',
+      cacheKey: 'missing'
+    })
 
-  resetCounts()
-  await harness.refreshAtRest(opened)
-  await harness.refreshAtRest(opened)
-  expect(fsCalls).toEqual({ stat: 0, readdir: 0, open: 0, readFile: 0 })
+    resetCounts()
+    await harness.refreshAtRest(opened)
+    await harness.refreshAtRest(opened)
+    expect(fsCalls).toEqual({ stat: 0, readdir: 0, open: 0, readFile: 0 })
+  } finally {
+    vi.useRealTimers()
+  }
 })

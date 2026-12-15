@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// Perf contract: returning to a chat refreshes history without redundant listeners or reports (#69397).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AppState } from '@/store/types'
@@ -65,6 +66,7 @@ let visibilityState: DocumentVisibilityState = 'visible'
 
 describe('structured read owner focus and retained-tab refresh', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     visibilityState = 'visible'
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibilityState)
     mocks.call.mockClear()
@@ -80,6 +82,7 @@ describe('structured read owner focus and retained-tab refresh', () => {
   afterEach(() => {
     resetStructuredAgentSessionReadOwnersForTests()
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('sends one fresh sequenced shown=true on window focus while visible, and zero when hidden or disposed', async () => {
