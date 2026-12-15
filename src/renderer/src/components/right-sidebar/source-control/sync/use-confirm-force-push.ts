@@ -5,6 +5,7 @@ import { persistConfirmationSkipPreference } from '@/components/dismiss/confirma
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveRemoteOperationErrorMessage } from '@/lib/source-control/remote/source-control-remote-error'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { tryResolveGitOperationTarget } from '@/store/slices/editor/git/git-operation-target'
@@ -26,6 +27,24 @@ export type ForcePushConfirmRequest = {
 const shortBranch = (branch: string | null | undefined): string | null =>
   branch ? branch.replace(/^refs\/heads\//, '') : null
 
+/** The current branch, or undefined when the read failed: reported like a failed push so it stays blocked. */
+async function readForcePushBranch(context: RuntimeGitContext): Promise<string | null | undefined> {
+  try {
+    const status = await getRuntimeGitStatus(context, {
+      admissionTier: 'interactive',
+      includeLineStats: false
+    })
+    // A failed git status resolves with readError rather than rejecting.
+    if (status.readError !== undefined) {
+      throw new Error(status.readError)
+    }
+    return shortBranch(status.branch)
+  } catch (error) {
+    toast.error(resolveRemoteOperationErrorMessage(error, { isForcePush: true }))
+    return undefined
+  }
+}
+
 /** Every desktop Force Push asks first; settles false when dismissed or the branch changed while asking. */
 export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Promise<boolean> {
   const confirm = useConfirmationDialog()
@@ -39,27 +58,10 @@ export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Pro
       const target = tryResolveGitOperationTarget(useAppStore.getState(), worktreeId, {
         runtimeTarget: runtimeTarget ?? undefined
       })
-      // undefined means the read failed: reported like a failed push, and the push stays blocked.
-      const readBranch = async (): Promise<string | null | undefined> => {
-        if (!target) {
-          return null
-        }
-        try {
-          const context = { target, worktreeId, worktreePath, connectionId }
-          const status = await getRuntimeGitStatus(context, {
-            admissionTier: 'interactive',
-            includeLineStats: false
-          })
-          // A failed git status resolves with readError rather than rejecting.
-          if (status.readError !== undefined) {
-            throw new Error(status.readError)
-          }
-          return shortBranch(status.branch)
-        } catch (error) {
-          toast.error(resolveRemoteOperationErrorMessage(error, { isForcePush: true }))
-          return undefined
-        }
-      }
+      const readBranch = (): Promise<string | null | undefined> =>
+        target
+          ? readForcePushBranch({ target, worktreeId, worktreePath, connectionId })
+          : Promise.resolve(null)
       const branchAtOpen = shortBranch(branch) ?? (await readBranch())
       if (branchAtOpen === undefined) {
         return false
