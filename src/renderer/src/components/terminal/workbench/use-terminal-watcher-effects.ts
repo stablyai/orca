@@ -14,6 +14,7 @@ import {
   pruneParkedTerminalWatchers,
   terminalWatcherLiveWorkspaceIds
 } from '../../terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
+import { clearPreservedParkedWatcherEviction } from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
 
 import { useAppStore } from '@/store'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
@@ -161,6 +162,7 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
     }
     const syncEntriesByWorktreeId = new Map<string, ParkedTerminalTabWatcherSyncEntry>()
     for (const workspaceId of dirty) {
+      clearPreservedParkedWatcherEviction(workspaceId)
       if (!workspaceSurfaceIdSet.has(workspaceId)) {
         continue
       }

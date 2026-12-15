@@ -8,10 +8,10 @@ import {
   createFencedMonacoRegistry,
   disposeClosedEditorModels,
   disposeClosedCheckDetailsReadingCache,
-  disposeClosedGitGraphHistory,
   keptClosedEditorTabs,
   type ClosedEditorTab
 } from './closed-editor-tab-disposal'
+import { disposeRegisteredGitGraphHistory } from '../../git-graph/git-graph-disposer-registry'
 import {
   hasDiffViewerModelPaths,
   type DisposableMonacoModel
@@ -223,10 +223,7 @@ export function attachClosedEditorTabCleanup(
   ): boolean => {
     const liveFile = liveFiles.get(descriptor.id)
     if (descriptor.mode === 'git-graph' && liveFile?.mode !== 'git-graph') {
-      disposeClosedGitGraphHistory(
-        descriptor.id,
-        () => store.getState().openFiles.find((f) => f.id === descriptor.id)?.mode !== 'git-graph'
-      )
+      disposeRegisteredGitGraphHistory(descriptor.id)
     }
     if (!liveFile) {
       dropRenamedBufferLineEnding(descriptor.id)

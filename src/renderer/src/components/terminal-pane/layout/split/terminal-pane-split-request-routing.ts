@@ -165,8 +165,11 @@ export function hasTerminalPaneSplitMountLease(tabId: string, worktreeId?: strin
 }
 
 export function hasAnyTerminalPaneSplitMountLeaseForWorktree(worktreeId: string): boolean {
+  if (splitMountLeasesByTarget.size === 0 && mountHoldsByTarget.size === 0) {
+    return false
+  }
   for (const lease of splitMountLeasesByTarget.values()) {
-    if (lease.worktreeId === worktreeId) {
+    if (lease.worktreeId === worktreeId || lease.worktreeId === undefined) {
       return true
     }
   }

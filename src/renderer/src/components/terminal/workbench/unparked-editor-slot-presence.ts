@@ -3,6 +3,11 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 // Tracks live (unparked or still disposing) editor slots per worktree so split-layout release waits for safe parking.
 const unparkedCountByWorktree = new Map<string, number>()
 const listenersByWorktree = new Map<string, Set<() => void>>()
+let unparkedEditorSlotPresenceRevision = 0
+
+export function getUnparkedEditorSlotPresenceRevision(): number {
+  return unparkedEditorSlotPresenceRevision
+}
 
 function notify(worktreeId: string): void {
   listenersByWorktree.get(worktreeId)?.forEach((listener) => listener())
@@ -28,6 +33,7 @@ export function markEditorSlotUnparked(worktreeId: string): () => void {
   const becameActive = !unparkedCountByWorktree.has(worktreeId)
   unparkedCountByWorktree.set(worktreeId, (unparkedCountByWorktree.get(worktreeId) ?? 0) + 1)
   if (becameActive) {
+    unparkedEditorSlotPresenceRevision += 1
     notify(worktreeId)
   }
   let released = false
@@ -41,6 +47,7 @@ export function markEditorSlotUnparked(worktreeId: string): () => void {
       unparkedCountByWorktree.set(worktreeId, count)
     } else {
       unparkedCountByWorktree.delete(worktreeId)
+      unparkedEditorSlotPresenceRevision += 1
       notify(worktreeId)
     }
   }
