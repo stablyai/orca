@@ -32,6 +32,7 @@ describe('editJsoncPath', () => {
     expect(editJsoncPath(BOM, ['a'], undefined)).toBe(BOM)
     expect(editJsoncPath('{"a":[1,2]}', ['a', -1], undefined)).toBe('{"a":[1,2]}')
     expect(editJsoncPath('{"a":1', ['a'], 2)).toBe('{"a":1')
+    expect(editJsoncPath('/* unterminated', ['a'], 1)).toBe('/* unterminated')
   })
 
   it('preserves UTF-8 BOM, comments, duplicate-key last-wins semantics, and minified single-line inserts', () => {

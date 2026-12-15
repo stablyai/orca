@@ -273,7 +273,11 @@ export function editJsoncPath(
     return raw
   }
 
-  if (errors.length > 0 && skipTrivia(text, 0) !== text.length) {
+  // ParseErrorCode.ValueExpected (4) is the only expected error on empty/comment-only input.
+  if (
+    errors.length > 0 &&
+    (skipTrivia(text, 0) !== text.length || errors.some((error) => error.error !== 4))
+  ) {
     return raw
   }
 
