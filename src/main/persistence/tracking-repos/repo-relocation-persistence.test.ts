@@ -2,6 +2,10 @@ import { expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import { composeWorktreeId } from '../../../shared/worktree/id'
+import {
+  migrateLegacyWorktreeMetadata,
+  peekWorktreeMetaForHost
+} from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { applyRepoRelocationToState } from './repo-relocation-persistence'
 import { rebaseIfInside } from './repo-relocation-session-paths'
@@ -154,3 +158,80 @@ it('merges tabs and open files already under a nested destination without rebasi
     '/a/new/file'
   ])
 })
+
+it.each(['canonical', 'legacy', 'shared'])(
+  'merges populated physical and alias rows without losing review notes (%s)',
+  (storage) => {
+    const state = getDefaultPersistedState('/home/sample')
+    const repo = { id: 'app', path: '/alias', displayName: 'app', badgeColor: 'blue', addedAt: 1 }
+    state.repos = [repo]
+    const physical = composeWorktreeId('app', '/old')
+    const alias = composeWorktreeId('app', '/alias')
+    const target = composeWorktreeId('app', '/new')
+    const note = (worktreeId: string, id: string, body: string, updatedAt: number) => ({
+      worktreeId,
+      id,
+      body,
+      filePath: 'README.md',
+      lineNumber: 1,
+      side: 'modified' as const,
+      createdAt: 1,
+      updatedAt
+    })
+    for (const id of [physical, alias]) {
+      const main = id === physical
+      state.worktreeMeta[id] = mergeWorktreeMetaForWrite(
+        undefined,
+        {
+          displayName: main ? 'Main' : '',
+          comment: main ? '' : 'Alias notes',
+          isPinned: !main,
+          priorWorktreeIds: [main ? 'previous-main' : 'previous-alias'],
+          diffComments: [
+            note(id, main ? 'a' : 'b', main ? 'first' : 'second', 1),
+            note(id, 'shared', main ? 'draft' : 'edited', main ? 1 : 2)
+          ]
+        },
+        { hostId: 'local', instanceId: main ? 'main' : 'link' }
+      )
+      if (storage !== 'legacy') {
+        migrateLegacyWorktreeMetadata(state, id, 'local')
+      }
+    }
+    const remote = mergeWorktreeMetaForWrite(
+      undefined,
+      { comment: 'Remote only' },
+      { hostId: 'ssh:other', instanceId: 'other' }
+    )
+    if (storage === 'shared') {
+      state.worktreeMeta[alias] = remote
+    }
+    const moves = new Map([
+      [physical, target],
+      [alias, target]
+    ])
+    applyRepoRelocationToState(state, repo, '/alias', '/new', moves, { physicalRoot: '/old' })
+    const row = peekWorktreeMetaForHost({ state }, target, 'local')
+    expect(row?.diffComments).toEqual([
+      note(target, 'a', 'first', 1),
+      note(target, 'shared', 'edited', 2),
+      note(target, 'b', 'second', 1)
+    ])
+    expect(row).toMatchObject({
+      instanceId: 'main',
+      displayName: 'Main',
+      comment: 'Alias notes',
+      isPinned: true
+    })
+    expect(row?.priorWorktreeIds?.toSorted()).toEqual(
+      [physical, alias, 'previous-main', 'previous-alias'].sort()
+    )
+    expect(state.worktreeMeta[target]).toBe(row)
+    if (storage === 'shared') {
+      expect(peekWorktreeMetaForHost({ state }, alias, 'ssh:other')).toBe(remote)
+    }
+    for (const id of [physical, alias]) {
+      expect(peekWorktreeMetaForHost({ state }, id, 'local')).toBeUndefined()
+    }
+  }
+)

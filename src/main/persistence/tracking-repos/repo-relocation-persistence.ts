@@ -12,9 +12,13 @@ import {
 } from '../../../shared/worktree/host-qualified-identity'
 import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { migrateWorktreeMetadataLocator } from '../loading-store/worktree-metadata/worktree-identity-metadata'
+import {
+  migrateWorktreeMetadataLocator,
+  pruneUnreferencedWorktreeIdentityMeta
+} from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { ownsRawIdBucket } from '../loading-store/workspace-lineage/metadata-lineage-operations'
+import { mergeRelocationMetadata } from './repo-relocation-metadata'
 import { relocationSessionPaths } from './repo-relocation-session-paths'
 import { getAutomationRunRepoId } from '../../../shared/automations/history/automation-run-identity'
 import {
@@ -139,11 +143,13 @@ export function applyRepoRelocationToState(
   const paths = relocationSessionPaths(oldPath, newPath, options?.physicalRoot)
   repo.path = newPath
   rebaseRepoPaths(repo, paths.path, worktreeIds, options)
+  const retired = new Set<string>()
   let identityMigrated = false
   for (const [oldWorktreeId, newWorktreeId] of worktreeIds) {
     if (oldWorktreeId === newWorktreeId) {
       continue
     }
+    mergeRelocationMetadata(state, oldWorktreeId, newWorktreeId, hostId, retired)
     const owns = (id: string) => ownsRawIdBucket(state, hostWorktreeTarget({ id, hostId }))
     const legacyChanged =
       owns(oldWorktreeId) && owns(newWorktreeId)
@@ -161,6 +167,11 @@ export function applyRepoRelocationToState(
       identityMigrated = true
     }
     rebaseWorktreeDiffComments(state, oldWorktreeId, newWorktreeId, hostId)
+  }
+
+  if (retired.size) {
+    pruneUnreferencedWorktreeIdentityMeta(state, retired)
+    identityMigrated = true
   }
 
   // An empty alias must not create placeholder metadata before its physical sibling moves.
