@@ -224,12 +224,30 @@ export function collectSymbolCaptures(
   for (const { name, node } of grammar.query.captures(tree.rootNode)) {
     if (name === 'import') {
       importNodes.push(node)
-    } else if (name === 'name' && node.text === symbolName && !seen.has(node.startIndex)) {
+    } else if (
+      name === 'name' &&
+      node.text === symbolName &&
+      !seen.has(node.startIndex) &&
+      !(node.parent && isOverloadSignature(node.parent))
+    ) {
       seen.add(node.startIndex)
       definitionNodes.push(node)
     }
   }
   return { definitionNodes, importNodes }
+}
+
+/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+export function isOverloadSignature(decl: Node): boolean {
+  if (decl.type !== 'function_signature') {
+    return false
+  }
+  for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === 'ambient_declaration') {
+      return false
+    }
+  }
+  return true
 }
 
 export function nodeToSite(node: Node): SymbolDefinitionSite {
