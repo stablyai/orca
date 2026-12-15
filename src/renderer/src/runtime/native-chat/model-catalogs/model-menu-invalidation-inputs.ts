@@ -31,7 +31,7 @@ const REVISION_MAP_CAP = 512
 let nextRevision = 0
 const revisions = new Map<string, number>()
 
-function setRevision(key: string, rev: number): void {
+const setRevision = (key: string, rev: number) => {
   revisions.delete(key)
   revisions.set(key, rev)
   if (revisions.size > REVISION_MAP_CAP) {

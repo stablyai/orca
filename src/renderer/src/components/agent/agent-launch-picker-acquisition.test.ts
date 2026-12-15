@@ -294,7 +294,7 @@ it('a failed launch support read keeps the listed default once host settings alr
   stop()
 })
 
-it('scoped invalidation requeues only matching canonical agents and leaves unrelated rows intact', async () => {
+it('scoped invalidation requeues only matching canonical agents', async () => {
   const entries = (['claude', 'claude-agent-teams', 'codex', 'antigravity'] as const).map(
     (agent) => ({ ...ENTRY, agent, label: agent })
   )
@@ -307,22 +307,17 @@ it('scoped invalidation requeues only matching canonical agents and leaves unrel
     'scoped-invalidation',
     entries,
     {
-      catalog: async (entry) => {
-        const next = (counts.get(entry.agent) ?? 0) + 1
-        counts.set(entry.agent, next)
-        return catalog(`${entry.agent}-v${next}`)
+      catalog: async (e) => {
+        const n = (counts.get(e.agent) ?? 0) + 1
+        counts.set(e.agent, n)
+        return catalog(`${e.agent}-v${n}`)
       },
-      subscribeInvalidation: (listener) => {
-        invalidate = listener
-        return () => (invalidate = undefined)
-      },
+      subscribeInvalidation: (l) => ((invalidate = l), () => (invalidate = undefined)),
       support: async () => undefined
     },
     { publish: (next) => (shown = next), selected: () => 'antigravity' }
   )
-  for (let i = 0; i < 4; i++) {
-    await settle()
-  }
+  await Promise.all([settle(), settle(), settle(), settle()])
   expect(ids()).toEqual(['claude-v1', 'claude-agent-teams-v1', 'codex-v1', 'antigravity-v1'])
   invalidate?.(new Set(['antigravity']))
   expect(shown[3].catalogRead).toBe('pending')

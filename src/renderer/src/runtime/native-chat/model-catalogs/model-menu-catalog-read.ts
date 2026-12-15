@@ -15,6 +15,7 @@ export type ModelMenuReadScope = {
 type Request = {
   live: boolean
   claims: Set<{ signal: AbortSignal }>
+  stop?: () => void
   completion: Promise<AgentSessionModelCatalogResult>
 }
 const pending = new Map<string, Request>()
@@ -64,7 +65,8 @@ export async function readModelMenuCatalog(
           )
         })
         .finally(() => {
-          stop()
+          record.stop?.()
+          record.stop = undefined
           if (pending.get(key) === record) {
             pending.delete(key)
           }
@@ -73,13 +75,15 @@ export async function readModelMenuCatalog(
     request = record
     pending.set(key, record)
     const canonicalAgent = optionCatalogAgent(scope.agent)
-    const stop = subscribeModelMenuInvalidation(
+    record.stop = subscribeModelMenuInvalidation(
       scope.target,
       (agents) => {
         if (agents && !agents.has(canonicalAgent)) {
           return
         }
         record.live = false
+        record.stop?.()
+        record.stop = undefined
         if (pending.get(key) === record) {
           pending.delete(key)
         }
@@ -95,6 +99,8 @@ export async function readModelMenuCatalog(
     current.claims.delete(claim)
     if (!current.claims.size) {
       current.live = false
+      current.stop?.()
+      current.stop = undefined
       if (pending.get(key) === current) {
         pending.delete(key)
       }
