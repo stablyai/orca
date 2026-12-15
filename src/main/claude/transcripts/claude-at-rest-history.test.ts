@@ -83,6 +83,21 @@ it('imports a final reply followed by hook metadata exactly once and declines un
   expect(await countStatuses(journal)).toBe(1)
 })
 
+it('imports the unpinned Git worktree bucket only when its path is known', async () => {
+  const { view, journal, logger } = await setup({
+    unpinned: true,
+    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Outside', 'Worktree reply')]
+  })
+  const reconciler = createClaudeAtRestHistoryReconciler()
+  const location = { ...view.location, workspaceId: 'unknown' }
+  await reconciler.reconcile({ record: { ...view, location }, journal, logger })
+  expect(reconciler.cacheSize).toBe(0)
+  await reconciler.reconcile({ record: { ...view, launchDirectory: '/pinned' }, journal, logger })
+  expect(await readTexts(journal)).toEqual(['Initial prompt', 'Initial reply'])
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(await readTexts(journal)).toContain('Worktree reply')
+})
+
 it('preserves project and profile isolation', async () => {
   const reconciler = createClaudeAtRestHistoryReconciler()
   const profile = await mkdtemp(join(tmpdir(), 'orca-claude-profile-b-'))

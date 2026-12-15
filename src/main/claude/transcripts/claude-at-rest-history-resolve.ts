@@ -1,17 +1,38 @@
 // Resolves an admitted Claude session JSONL strictly inside the conversation's own profile and project.
 
-import { lstat, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat } from 'node:fs/promises'
+import { join, sep } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
-  encodeClaudeProjectPaths,
-  isClaudeProjectOwnBucketName
+  encodeClaudeProjectPath,
+  encodeClaudeProjectPaths
 } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
 import type { AtRestHistoryResolveResult } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 
-const CLAUDE_HASHED_BUCKET_MIN_LENGTH = 200
+const BUCKET_LIMIT = 200
+
+function projectBuckets(cwd: string): Set<string> {
+  const encodedPaths = encodeClaudeProjectPaths(cwd)
+  const buckets = new Set(encodedPaths)
+  if (encodedPaths.every((path) => path.length <= BUCKET_LIMIT)) {
+    return buckets
+  }
+  const native = cwd.replaceAll('/', sep).replace(sep === '/' ? /\/+$/ : /\\+$/, '')
+  for (const path of new Set([cwd, cwd.normalize('NFC'), native, native.normalize('NFC')])) {
+    const encoded = encodeClaudeProjectPath(path)
+    if (encoded.length > BUCKET_LIMIT) {
+      // Claude truncates the encoded name but hashes the original UTF-16 path.
+      let hash = 0
+      for (let i = 0; i < path.length; i++) {
+        hash = (31 * hash + path.charCodeAt(i)) | 0
+      }
+      buckets.add(`${encoded.slice(0, BUCKET_LIMIT)}-${Math.abs(hash).toString(36)}`)
+    }
+  }
+  return buckets
+}
 
 async function lstatEntry(
   path: string,
@@ -47,67 +68,24 @@ export async function resolveAdmittedClaudeTranscriptPath(
   }
   const projectsDir = join(admittedHome, 'projects')
   const fileName = `${providerSessionId}.jsonl`
-  const matches = new Set<string>()
-  const checkedBuckets = new Set<string>()
-  const encoded = encodeClaudeProjectPaths(cwd)
-
-  const checkFile = async (candidate: string): Promise<boolean> => {
-    const status = await lstatEntry(candidate, 'file', signal, assertCurrent)
-    if (status === 'unavailable') {
-      return false
+  let transcriptPath: string | undefined
+  for (const bucket of projectBuckets(cwd)) {
+    const dir = join(projectsDir, bucket)
+    const directory = await lstatEntry(dir, 'directory', signal, assertCurrent)
+    if (directory === 'missing') {
+      continue
     }
-    if (status === 'match') {
-      matches.add(candidate)
-    }
-    return matches.size <= 1
-  }
-
-  for (const bucket of encoded) {
-    checkedBuckets.add(bucket)
-    const bucketDir = join(projectsDir, bucket)
-    const dirStatus = await lstatEntry(bucketDir, 'directory', signal, assertCurrent)
-    if (
-      dirStatus === 'unavailable' ||
-      (dirStatus === 'match' && !(await checkFile(join(bucketDir, fileName))))
-    ) {
+    if (directory === 'unavailable') {
       return { kind: 'unavailable' }
     }
-  }
-
-  if (encoded.some((value) => value.length > CLAUDE_HASHED_BUCKET_MIN_LENGTH)) {
-    signal.throwIfAborted()
-    assertCurrent?.()
-    let buckets
-    try {
-      buckets = await waitForPromiseWithSignal(
-        readdir(projectsDir, { withFileTypes: true }),
-        signal
-      )
-    } catch (error) {
-      signal.throwIfAborted()
-      if (!isMissingTranscriptPathError(error)) {
-        return { kind: 'unavailable' }
-      }
-      buckets = []
+    const candidate = join(dir, fileName)
+    const file = await lstatEntry(candidate, 'file', signal, assertCurrent)
+    if (file === 'unavailable' || (file === 'match' && transcriptPath)) {
+      return { kind: 'unavailable' }
     }
-    for (const bucket of buckets) {
-      signal.throwIfAborted()
-      assertCurrent?.()
-      if (
-        bucket.isDirectory() &&
-        !checkedBuckets.has(bucket.name) &&
-        encoded.some((value) => isClaudeProjectOwnBucketName(bucket.name, value)) &&
-        !(await checkFile(join(projectsDir, bucket.name, fileName)))
-      ) {
-        return { kind: 'unavailable' }
-      }
+    if (file === 'match') {
+      transcriptPath = candidate
     }
   }
-
-  if (matches.size === 0) {
-    return { kind: 'missing' }
-  }
-  return matches.size === 1
-    ? { kind: 'found', transcriptPath: [...matches][0]! }
-    : { kind: 'unavailable', error: new Error('ambiguous-claude-transcript') }
+  return transcriptPath ? { kind: 'found', transcriptPath } : { kind: 'missing' }
 }

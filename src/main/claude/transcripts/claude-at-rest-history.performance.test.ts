@@ -55,24 +55,33 @@ const WITH_EXTERNAL_TURN = [
   ...claudeTurn('1', 'd0', 10, 'Terminal follow-up', 'Terminal reply')
 ]
 
-it('warm unchanged reopen costs 1 async stat, 0 readdir, 0 opens/reads, and 0 SQLite writes', async () => {
-  const { view, journal, logger } = await fixture.setupClaudeAtRestHarness({
-    sessionId: 'perf-warm-claude',
-    rows: WITH_EXTERNAL_TURN
-  })
-  const reconciler = createClaudeAtRestHistoryReconciler()
+it.each([
+  { launchDirectory: '/repo', transcriptCwd: '/repo' },
+  { launchDirectory: '/abcd'.repeat(52), transcriptCwd: `${'-abcd'.repeat(40)}-hw3q9s` }
+])(
+  'reopens worktree bucket %# with one stat and no directory scan, reads or writes',
+  async (paths) => {
+    const { view, journal, logger } = await fixture.setupClaudeAtRestHarness({
+      ...paths,
+      unpinned: true,
+      rows: WITH_EXTERNAL_TURN
+    })
+    const reconciler = createClaudeAtRestHistoryReconciler()
 
-  await reconciler.reconcile({ record: view, journal, logger })
-  const cursorAfterSync = journal.cursor()
-  const appendSpy = vi.spyOn(journal, 'appendSteps')
-  resetCounts()
-  await reconciler.reconcile({ record: view, journal, logger })
-  expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
-  expect(appendSpy).not.toHaveBeenCalled()
-  expect(journal.cursor()).toEqual(cursorAfterSync)
-  reconciler.forget(view.sessionId)
-  expect(reconciler.cacheSize).toBe(0)
-})
+    await reconciler.reconcile({ record: view, journal, logger })
+    expect(fsCalls.readdir).toBe(0)
+    expect(await readTexts(journal)).toContain('Terminal reply')
+    const cursorAfterSync = journal.cursor()
+    const appendSpy = vi.spyOn(journal, 'appendSteps')
+    resetCounts()
+    await reconciler.reconcile({ record: view, journal, logger })
+    expect(fsCalls).toEqual({ stat: 1, lstat: 0, readdir: 0, open: 0, readFile: 0 })
+    expect(appendSpy).not.toHaveBeenCalled()
+    expect(journal.cursor()).toEqual(cursorAfterSync)
+    reconciler.forget(view.sessionId)
+    expect(reconciler.cacheSize).toBe(0)
+  }
+)
 
 it('holds ENOENT negative-lookup cooldown for 30 s before re-resolving on demand', async () => {
   let clock = TEST_NOW

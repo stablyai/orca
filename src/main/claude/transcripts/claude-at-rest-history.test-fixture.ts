@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -101,6 +102,7 @@ export async function setupClaudeAtRestHarness(
     transcriptHome?: string
     transcriptCwd?: string
     launchDirectory?: string
+    unpinned?: boolean
     withRunningTurn?: boolean
     rewind?: AgentSessionRecord['rewind']
   } = {}
@@ -124,7 +126,8 @@ export async function setupClaudeAtRestHarness(
   const record = {
     ...base,
     sessionId: options.sessionId ?? 'claude-at-rest-chat',
-    launchDirectory,
+    location: { ...base.location, workspaceId: composeWorktreeId('repo', launchDirectory) },
+    launchDirectory: options.unpinned ? undefined : launchDirectory,
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
     ...(options.rewind ? { rewind: options.rewind } : {}),
     lease: {

@@ -1,6 +1,7 @@
 // Reconciles an idle Claude structured chat journal with completed external terminal turns on disk
 // without spawning a Claude process, using the shared bounded file-proof cache.
 
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import {
@@ -107,10 +108,13 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         launched && isLegacyAgentSessionAccountHome(launched)
           ? launched.path
           : record.accountHome.path
+      const cwd = record.launchDirectory?.trim()
+        ? record.launchDirectory
+        : splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
       const cursor = journal.cursor()
       const identityKey = buildAtRestHistoryIdentityKey({
         sessionId: record.sessionId,
-        runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}:${record.launchDirectory ?? ''}`,
+        runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}:${cwd ?? ''}`,
         provider: record.provider,
         home: admittedHome,
         head: `${providerSessionId}:${leafUuid}`,
@@ -152,7 +156,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           const resolved = await resolveAdmittedClaudeTranscriptPath(
             admittedHome,
             providerSessionId,
-            record.launchDirectory,
+            cwd,
             controller.signal,
             assertCurrent
           )
@@ -196,7 +200,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           leafUuid,
           claudeConfigDir: admittedHome,
           transcriptPath: proof.transcriptPath,
-          ...(record.launchDirectory ? { cwd: record.launchDirectory } : {}),
+          ...(cwd ? { cwd } : {}),
           sink: createAtRestHistorySink(journal, record.currentFence, async () => {
             const rechecked = await cache.statAdmittedFile(
               proof.transcriptPath,
