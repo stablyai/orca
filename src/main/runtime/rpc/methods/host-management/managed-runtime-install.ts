@@ -145,7 +145,7 @@ function acpInstallation(
     }
     try {
       const { command } = resolveAcpLaunchCommand(spec, env, { commandSettings, dataDirectory })
-      return isExternalAcpCommandActive(spec, command, releases, env, commandSettings)
+      return await isExternalAcpCommandActive(spec, command, releases, env, commandSettings)
     } catch (error) {
       // An unrunnable Command setting refuses start; it is not an external runtime copy.
       if (isAgentSessionPreSpawnError(error)) {
