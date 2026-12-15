@@ -35,6 +35,27 @@ describe('an indented code block in a note', () => {
     expect(surface(saved).editor.querySelector('h1, ul')).toBeNull()
   })
 
+  // CommonMark: a tab after one to three spaces is one code indent; tabs after it stay in the code.
+  it('reads a space-and-tab indent as one code indent', () => {
+    const { editor } = surface('    a\n \t- literal\n  \t\tdeeper')
+
+    expect(editor.querySelector('pre')?.textContent).toBe('a\n- literal\n\tdeeper')
+    expect(editor.querySelector('ul')).toBeNull()
+  })
+
+  it('ends the code at its last code line, not at an indented blank after it', () => {
+    const { editor } = surface('    a\n      \n    \nnext')
+
+    expect(editor.querySelector('pre')?.textContent).toBe('a')
+    expect(editor.querySelector('p')?.textContent).toBe('next')
+  })
+
+  it('keeps an indented blank line between code lines', () => {
+    expect(surface('    a\n      \n    b').editor.querySelector('pre')?.textContent).toBe(
+      'a\n  \nb'
+    )
+  })
+
   it('keeps an indented paragraph after a list item as text', () => {
     expect(surface('- a\n\n    more about a').editor.querySelector('pre')).toBeNull()
   })
