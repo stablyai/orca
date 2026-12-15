@@ -21,9 +21,14 @@ import {
   automaticAccountSwitchOnwardStoppedText,
   automaticAccountSwitchReasonText
 } from '../../providers/accounts/automatic-switch-reason'
+import type { JournalWriterPublication } from '../agent-session-journal/journal-writer-changes'
+import type { StructuredAgentSessionHostSession } from './host/structured-agent-session-host-types'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
 import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentSessionAttachContext } from './acquisition/structured-agent-session-attach-context'
+import { sameAccountHome } from './recovery/structured-agent-session-usage-limit-relaunch'
 
 /** Writing the same id again revises the note in place. */
 export async function writeStructuredAgentSessionOrcaNote(
@@ -39,6 +44,99 @@ export async function writeStructuredAgentSessionOrcaNote(
   })
 }
 
+export async function stageUsageLimitAccountMove(
+  context: Pick<StructuredAgentSessionAttachContext, 'deps' | 'sessions' | 'now'>,
+  sessionId: string,
+  before: AgentSessionRecord['launchedAccount'],
+  startedFor: string
+): Promise<void> {
+  const after = context.deps.store.getRecord(sessionId)
+  const session = context.sessions.get(sessionId)
+  if (
+    !before ||
+    !after?.launchedAccount ||
+    !session?.child ||
+    session.child.fence !== after.launchedAccount.fence ||
+    after.location.wslDistro !== null ||
+    after.launchedAccount.fence === before.fence
+  ) {
+    return
+  }
+  const movedHome = Boolean(
+    before.accountHome &&
+    after.launchedAccount.accountHome &&
+    !sameAccountHome(before.accountHome, after.launchedAccount.accountHome)
+  )
+  const movedId = Boolean(
+    before.accountId !== undefined &&
+    after.launchedAccount.accountId !== undefined &&
+    before.accountId !== after.launchedAccount.accountId
+  )
+  if (!movedHome && !movedId) {
+    return
+  }
+  try {
+    const child = session.child
+    const auto = context.deps.usageLimitAutoContinue
+    const label =
+      (after.launchedAccount.accountId
+        ? auto?.accountLabel?.(after.provider, after.launchedAccount.accountId)?.label?.trim()
+        : undefined) ||
+      auto?.launchedAccountLabel?.(after)?.label?.trim() ||
+      auto?.usableStartAccount?.(after, context.now())?.label?.trim()
+    if (!label) {
+      return
+    }
+    const cut = await session.journal.reads.usageLimitCut({ excludeSubmission: startedFor })
+    if (cut && !cut.signedOut) {
+      child.pendingAccountMove = {
+        submissions: new Set([startedFor]),
+        turnItemId: cut.turnItemId,
+        label
+      }
+    }
+  } catch {
+    // A missing notice must never block the send.
+  }
+}
+
+/** Immediate, late and echoed acceptances all commit a provider receipt. */
+export function publishAcceptedAccountMove(
+  session: StructuredAgentSessionHostSession,
+  publication: JournalWriterPublication
+): void {
+  const child = session.child
+  const move = child?.pendingAccountMove
+  if (!child || !move) {
+    return
+  }
+  if (publication.resetPrompts) {
+    delete child.pendingAccountMove
+    return
+  }
+  for (const dispatch of publication.promptDispatches ?? []) {
+    if (dispatch.state === 'rejected') {
+      move.submissions.delete(dispatch.clientMessageId)
+    }
+  }
+  if (!publication.receipts.some((receipt) => move.submissions.has(receipt.clientMessageId))) {
+    return
+  }
+  delete child.pendingAccountMove
+  void session.journal
+    .appendItem(
+      { provider: 'orca', clientMessageId: automaticSwitchNoteClientMessageId(move.turnItemId) },
+      {
+        kind: 'status',
+        text: automaticSwitchMovedToSentence(move.label),
+        tone: 'notice',
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      },
+      { fence: child.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    .catch(() => {})
+}
+
 /** Writes one Orca switch notice per cut identity, revising in place only when text changes. */
 export function createAutomaticSwitchNoteWriter(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
@@ -47,7 +145,7 @@ export function createAutomaticSwitchNoteWriter(
 ) {
   const checked = new WeakMap<AgentSessionJournal, string>()
   const noted = new Map<string, { id: string; text: string }>()
-  const pendingMoved = new Map<
+  const pendingReasons = new Map<
     string,
     { id: string; cut: HostUsageLimitCut; text: string; hop?: number }
   >()
@@ -118,11 +216,11 @@ export function createAutomaticSwitchNoteWriter(
           noted.delete(key)
         }
       }
-      for (const [key, entry] of pendingMoved) {
+      for (const [key, entry] of pendingReasons) {
         if (!isOpen(entry.id)) {
-          pendingMoved.delete(key)
+          pendingReasons.delete(key)
         } else if (canWrite() && (await write(entry.id, entry.cut, entry.text, entry.hop))) {
-          pendingMoved.delete(key)
+          pendingReasons.delete(key)
         }
       }
     },
@@ -131,54 +229,24 @@ export function createAutomaticSwitchNoteWriter(
       label: string,
       canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
-      if (!('reasons' in result)) {
-        const text =
-          result.movedFrom && result.movedTo
-            ? automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
-            : result.movedTo
-              ? automaticSwitchMovedToSentence(result.movedTo)
-              : `Switched this host to the next ${label} account automatically.`
-        for (const cut of result.handled?.length ? result.handled : [result]) {
-          if (isOpen(cut.id)) {
-            const key = noteKey(cut.id, cut.cut, result.hop)
-            if (await write(cut.id, cut.cut, text, result.hop)) {
-              pendingMoved.delete(key)
+      // A failed sign-in during a continuation has its own per-hop notice.
+      if (!('reasons' in result) && result.movedFrom && result.movedTo) {
+        const text = automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
+        for (const { id, cut } of result.handled?.length ? result.handled : [result]) {
+          if (isOpen(id)) {
+            const key = noteKey(id, cut, result.hop)
+            if (await write(id, cut, text, result.hop)) {
+              pendingReasons.delete(key)
             } else {
-              pendingMoved.set(key, {
-                id: cut.id,
-                cut: cut.cut,
-                text,
-                ...(result.hop !== undefined ? { hop: result.hop } : {})
-              })
+              pendingReasons.set(key, { id, cut, text, hop: result.hop })
             }
           }
         }
-        for (const { cut, reason, onwardFrom, hop, profiles } of result.skippedReasons ?? []) {
-          if (canWriteReason(cut)) {
-            const text = onwardFrom
-              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-              : automaticAccountSwitchReasonText(reason, label, profiles)
-            const wrote = await write(cut.id, cut.cut, text, hop)
-            if (onwardFrom || reason === 'stays-on-profile') {
-              const key = noteKey(cut.id, cut.cut, hop)
-              if (wrote) {
-                pendingMoved.delete(key)
-              } else {
-                pendingMoved.set(key, {
-                  id: cut.id,
-                  cut: cut.cut,
-                  text,
-                  ...(hop !== undefined ? { hop } : {})
-                })
-              }
-            }
-          }
-        }
-        return true
       }
+      const reasons = 'reasons' in result ? result.reasons : (result.skippedReasons ?? [])
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
-      let ok = !result.deferred?.length
-      for (const { cut, reason, onwardFrom, hop, profiles } of result.reasons) {
+      let ok = !('reasons' in result && result.deferred?.length)
+      for (const { cut, reason, onwardFrom, hop, profiles } of reasons) {
         if (canWriteReason(cut)) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
@@ -187,9 +255,9 @@ export function createAutomaticSwitchNoteWriter(
           if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)
             if (wrote) {
-              pendingMoved.delete(key)
+              pendingReasons.delete(key)
             } else {
-              pendingMoved.set(key, {
+              pendingReasons.set(key, {
                 id: cut.id,
                 cut: cut.cut,
                 text,

@@ -136,7 +136,18 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
-    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCut: async (options) =>
+      (
+        await read(
+          {
+            kind: 'usage-limit-cut',
+            ...(options?.excludeSubmission !== undefined
+              ? { excludeSubmission: options.excludeSubmission }
+              : {})
+          },
+          options
+        )
+      ).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>

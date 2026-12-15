@@ -170,7 +170,7 @@ for (const agent of ['claude', 'codex'] as const) {
   it(`stays silent on moved switch and announces on stays, switching off, or left candidates (${agent})`, async () => {
     const ctx = await setupQuietSwitchRig(agent)
     try {
-      // 1. Successful switch ('moved'): silent on feed, 'moved' for awaitLimitSwitch, "Moved to" note written.
+      // 1. Successful switch ('moved'): silent on feed, 'moved' for awaitLimitSwitch, no divider without a new launch.
       let releaseMove!: () => void
       const moveGate = new Promise<void>((r) => (releaseMove = r))
       ctx.setSwitch(async ({ cuts }) => {
@@ -191,7 +191,7 @@ for (const agent of ['claude', 'codex'] as const) {
       const movedNotes = (await readTestJournalSnapshot(ctx.journal)).items
         .map((item) => (item.body.kind === 'status' ? item.body.text : ''))
         .filter((text) => text.includes('Moved to next@example.test.'))
-      expect(movedNotes).toHaveLength(1)
+      expect(movedNotes).toHaveLength(0)
 
       // 2. Failed switch ('stays'): held until sweep settles, then announces the exact failure once.
       ctx.bumpState()
@@ -331,7 +331,7 @@ it('keeps the failed turn when switching turns off before handover', async () =>
   }
 })
 
-it('keeps published status working while switching, folds Failed after into Moved to, and restores failure on stays', async () => {
+it('keeps published status working while switching, keeps the failure until a new launch, and restores failure on stays', async () => {
   const userKey = (id: string) => agentJournalItemKey({ provider: 'orca', clientMessageId: id })
   const ctx = await setupQuietSwitchRig('claude')
   const addUser = (id: string) =>
@@ -366,7 +366,9 @@ it('keeps published status working while switching, folds Failed after into Move
     expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
     await eventually(async () => {
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
-      expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
+      expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))?.verdict).toBe(
+        'failure'
+      )
     })
     ctx.bumpState()
     let releaseStays!: () => void

@@ -1,3 +1,4 @@
+import { automaticSwitchMovedTurnItemId } from '../journal/automatic-switch-note'
 import { noteRevisedInPlace, positionsRevisedFrom } from './revised-in-place-lists'
 import { onlyStreamedTextChanged } from './structured-agent-session-streamed-text-rows'
 import type {
@@ -35,6 +36,7 @@ import {
 function drawsOnlyItsOwnRow(item: AgentJournalRenderItem): boolean {
   return (
     isQuestionNeutralAgentJournalItem(item) &&
+    !automaticSwitchMovedTurnItemId(item) &&
     !isAgentSessionContextClear(item.body) &&
     !(item.body.kind === 'message' && item.body.command)
   )

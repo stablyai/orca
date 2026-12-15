@@ -447,7 +447,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
         isSupersededRun: () => superseded,
-        isEnabled: () => false,
+        isEnabled: () => true,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
         automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -532,13 +532,13 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
         item.body.kind === 'status' &&
         item.body.text === 'Switched this host to the next OpenCode account automatically.'
     )
-    expect(note).toBeDefined()
+    expect(note).toBeUndefined()
   } finally {
     await rig?.dispose()
   }
 })
 
-it('writes one in-place Orca reason notice per skip reason, revises in place when state changes or a switch succeeds, and writes no note for agents without a switch adapter', async () => {
+it('writes one in-place Orca reason notice per skip reason, revises in place when state changes, and writes no note for agents without a switch adapter', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-reasons-'))
   let settings = getDefaultSettings(root)
   const makeAccount = (id: string) => ({
@@ -634,7 +634,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     }
     const auto = {
       isAccountSwitchingEnabled: () => true,
-      isEnabled: () => false,
+      isEnabled: () => true,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
       automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -704,7 +704,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
           settings = { ...settings, accountCooldowns: {} }
           transcript = undefined
         },
-        'Moved to next@example.test.'
+        'All saved Claude accounts are out of usage. This chat will continue once one resets.'
       ]
     ]
     for (const [i, [setup, expected]] of steps.entries()) {
@@ -715,6 +715,13 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
       await rig.host.usageLimitContinue.tick()
       expect(await readNotices(journal)).toEqual([expected])
     }
+
+    transcript = transcriptPath
+    stateVersion = 'switched'
+    now += 1_000
+    const beforeSwitch = await readNotices(journal)
+    await rig.host.usageLimitContinue.tick()
+    expect(await readNotices(journal)).toEqual(beforeSwitch)
 
     // Agents without a switch adapter get no automatic-switch note (the usage-limit stop card stands alone).
     unsupportedRig = await createQueuedMessageTestRig({
@@ -736,7 +743,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     await unsupportedRig.host.usageLimitContinue.tick()
     expect(await readNotices(otherJournal)).toEqual([])
 
-    // Writer attempts remaining cuts after one write fails and revises all handled cuts on move.
+    // Writer attempts remaining cuts after one write fails.
     let failNext = true
     const realHost = rig.host
     const realRecord = rig.store.getRecord(SESSION)!
@@ -793,19 +800,6 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     expect(await readNotices(journal)).toContain(
       'All saved Claude accounts are out of usage. This chat will continue once one resets.'
     )
-    failNext = true
-    await writer.writeResult(
-      { ...cutBad, movedTo: 'later@example.test', handled: [cutBad, cutGood] },
-      'Claude',
-      () => true
-    )
-    expect(
-      (await readNotices(journal)).filter((t) => t === 'Moved to later@example.test.')
-    ).toHaveLength(1)
-    await writer.flush()
-    expect(
-      (await readNotices(journal)).filter((t) => t === 'Moved to later@example.test.')
-    ).toHaveLength(2)
   } finally {
     await unsupportedRig?.dispose()
     await rig?.dispose()

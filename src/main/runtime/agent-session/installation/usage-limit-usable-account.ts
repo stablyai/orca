@@ -57,6 +57,28 @@ export function accountCoolingDownOrSpent(
   return until
 }
 
+/** Label of the Claude/Codex account currently selected for a host chat, even if cooling down/spent. */
+export function claudeCodexSelectedAccountLabel(
+  record: Pick<AgentSessionRecord, 'provider' | 'location'>,
+  settings: UsableAccountSettings
+): { label: string } | null {
+  const { provider } = record
+  if ((provider !== 'claude' && provider !== 'codex') || record.location.wslDistro !== null) {
+    return null
+  }
+  const activeId = hostSelectionId(provider, settings)
+  const accounts =
+    (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
+  const account = activeId !== null ? accounts.find((a) => a.id === activeId) : undefined
+  if (!account) {
+    return null
+  }
+  const label =
+    getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, account.id) ??
+    account.email
+  return label ? { label } : null
+}
+
 /** Label of the Claude/Codex account a host chat would start on now when settings and cached usage
  *  show it usable; null when known signed out, cooling down, spent, or unsupported. */
 export function claudeCodexUsableStartAccount(

@@ -44,6 +44,7 @@ import {
   refusedStructuredAgentSessionStart,
   structuredAgentSessionStartParams
 } from './structured-agent-session-start-eligibility'
+import { stageUsageLimitAccountMove } from '../structured-agent-session-orca-note'
 
 /** Preserve attach refusal verdicts so callers distinguish recovery in progress from permanent loss. */
 export type StructuredAgentSessionResumeOutcome =
@@ -184,6 +185,7 @@ async function runStart(
     return eligible
   }
   const { params, startupOptions } = eligible
+  const launchedBefore = context.deps.store.getRecord(sessionId)?.launchedAccount
   let attached: AgentSessionMutationResult<AgentSessionAttachResult>
   let acquisitionError: unknown
   let aborted = false
@@ -229,6 +231,9 @@ async function runStart(
       aborted,
       expired
     })
+  }
+  if (published && startedFor !== undefined) {
+    await stageUsageLimitAccountMove(context, sessionId, launchedBefore, startedFor)
   }
   return published
     ? { ok: true }

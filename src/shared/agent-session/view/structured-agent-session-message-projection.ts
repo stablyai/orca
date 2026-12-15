@@ -1,3 +1,7 @@
+import {
+  indexTranscriptBoundaries,
+  visibleTranscriptItems
+} from './structured-agent-session-visible-items'
 import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
 import type {
   AgentJournalMessageItem,
@@ -191,22 +195,20 @@ export function projectStructuredAgentSessionMessageRows(
   // Avoid placement work on every stream commit when no stopped sends exist.
   const placement =
     stoppedBeforeStart.size > 0 ? placeStoppedSends(items, submissions, stoppedBeforeStart) : null
+  const { clearSequences, dividers } = indexTranscriptBoundaries(items)
   const { shown: inPlace, resent } = structuredAgentSessionRejectedShownInPlace(
     submissions,
     structuredAgentSessionCommandItemIds(items),
-    items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
+    clearSequences
   )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
-  const visibleItems: AgentJournalRenderItem[] = []
-  const unsentItems: AgentJournalRenderItem[] = []
-  for (const item of items) {
-    if (inPlace.has(item.itemId)) {
-      unsentItems.push(item)
-    } else if (!rejected.has(item.itemId) && !replacedFailures.has(item.itemId)) {
-      visibleItems.push(item)
-    }
-  }
-  const journalled = new Set(visibleItems.map((item) => item.itemId))
+  const { visibleItems, unsentItems, journalled } = visibleTranscriptItems(
+    items,
+    inPlace,
+    rejected,
+    replacedFailures,
+    dividers
+  )
   const submissionsByItemId = new Map(
     submissions.map((submission) => [
       agentJournalSubmissionKey(submission.clientMessageId),

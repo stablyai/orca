@@ -220,7 +220,7 @@ export function createAccountSwitchController(
             movedAny ||= movedList.some((c) => !verdicts.wasSwitched(c.id, c.cut))
             skipped.delete(provider)
             record(moved)
-            if (active()) {
+            if (active() && (moved.skippedReasons?.length || moved.movedFrom)) {
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {

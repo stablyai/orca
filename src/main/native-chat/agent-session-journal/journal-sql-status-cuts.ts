@@ -45,7 +45,8 @@ function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem[
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
-  budget?: JournalCutRowBudget
+  budget?: JournalCutRowBudget,
+  excludeSubmission?: string
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -60,9 +61,11 @@ export function latestRequestBoundary(
   if (isJournalCutBudgetExhausted(budget)) {
     return { kind: 'bounded' }
   }
-  if (hasPendingJournalSubmission(state, floor)) {
+  if (excludeSubmission === undefined && hasPendingJournalSubmission(state, floor)) {
     return { kind: 'none' }
   }
+  const excludedItemId =
+    excludeSubmission !== undefined ? agentJournalSubmissionKey(excludeSubmission) : undefined
   const commands = commandTurnsByBody((id) => {
     const item = state.displayed(id)
     return item && (!floor || item.sequence > floor) ? item.body : null
@@ -77,6 +80,7 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
+      item.itemId === excludedItemId ||
       isStructuredAgentSessionNonRequestRow(item, commands) ||
       returnedToCard(state, item) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
@@ -164,9 +168,14 @@ export function usageLimitCutForBoundary(
 
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  excludeSubmission?: string
 ): HostUsageLimitCut | null {
-  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
+  return usageLimitCutForBoundary(
+    state,
+    latestRequestBoundary(state, floor, undefined, excludeSubmission),
+    floor
+  )
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
