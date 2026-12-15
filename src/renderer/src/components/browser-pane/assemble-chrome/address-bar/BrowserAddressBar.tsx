@@ -28,6 +28,7 @@ import BrowserAddressBarSuggestionList from './BrowserAddressBarSuggestionList'
 import { BrowserLoadProgress } from './browser-load-progress'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import BrowserHistoryDialog from '../../history/BrowserHistoryDialog'
+import { BrowserBookmarkStar } from '../../bookmarks/BrowserBookmarkStar'
 import { clearTimerRef, useClearTimersOnFormUnmount } from './use-browser-address-bar-close-timers'
 import { splitUnfocusedBrowserAddress } from './browser-address-display'
 
@@ -418,6 +419,7 @@ export default function BrowserAddressBar({
           </PopoverContent>
         )}
       </Popover>
+      {window.api?.browser?.bookmarks ? <BrowserBookmarkStar pageId={pageId} /> : null}
       <BrowserHistoryDialog
         pageId={pageId}
         onNavigate={onNavigate}
