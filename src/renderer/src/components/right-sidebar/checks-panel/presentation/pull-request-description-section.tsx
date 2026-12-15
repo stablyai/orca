@@ -192,7 +192,12 @@ export function PullRequestDescriptionSection(props: {
                   }
                 }}
               >
-                <CommentMarkdown content={loadedBody} bodyImageUrls={bodyImageUrls} />
+                <CommentMarkdown
+                  content={loadedBody}
+                  bodyImageUrls={bodyImageUrls}
+                  variant="document"
+                  className="min-w-0 max-w-full overflow-hidden break-words text-xs leading-relaxed [&_a]:break-all [&_code]:break-words [&_h1]:mb-1 [&_h1]:mt-3 [&_h1]:text-sm [&_h2]:mb-1 [&_h2]:mt-3 [&_h2]:text-[13px] [&_h3]:mb-1 [&_h3]:mt-2.5 [&_h3]:text-xs [&_pre]:max-w-full"
+                />
               </div>
               {overflow || expanded ? (
                 <button

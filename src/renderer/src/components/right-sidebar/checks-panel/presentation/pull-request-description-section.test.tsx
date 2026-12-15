@@ -98,4 +98,23 @@ describe('PullRequestDescriptionSection', () => {
     expect(empty.className).not.toContain('italic')
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
   })
+
+  it('preserves block heading, paragraph, and list structure in markdown bodies', () => {
+    const body = '## Summary\n\nAdds jittered backoff.\n\n## Details\n\n- Caps delay at 30s.'
+    render(
+      <PullRequestDescriptionSection
+        repo={null}
+        pr={null}
+        descriptionState={{ status: 'loaded', data: { body }, empty: false }}
+        onBodySaved={vi.fn()}
+      />
+    )
+    const summaryHeading = screen.getByRole('heading', { level: 2, name: 'Summary' })
+    const detailsHeading = screen.getByRole('heading', { level: 2, name: 'Details' })
+    const paragraph = screen.getByText('Adds jittered backoff.')
+    expect(summaryHeading.tagName).toBe('H2')
+    expect(detailsHeading.tagName).toBe('H2')
+    expect(paragraph.tagName).toBe('P')
+    expect(screen.getByText('Caps delay at 30s.').closest('li')).toBeTruthy()
+  })
 })
