@@ -1,0 +1,12 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { GoogleCallParams as Call, GoogleRef as Ref } from './google-call-params'
+
+export const DrivePermissionsParams = lazyZodSchema(() =>
+  z.object({
+    ...Call,
+    ref: Ref,
+    pageToken: z.string().min(1).max(2_048).optional(),
+    limit: z.number().int().min(1).max(50).optional()
+  })
+)

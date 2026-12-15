@@ -961,6 +961,7 @@
     "google.drive.list",
     "google.drive.mkdir",
     "google.drive.move",
+    "google.drive.permissions",
     "google.drive.read",
     "google.drive.search",
     "google.drive.share",
