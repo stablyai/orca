@@ -170,7 +170,7 @@ export async function reviewClosedBotChat(
   const ownerLines = ownerChatLines(journal, 0)
     .filter((line) => line.by === 'owner')
     .flatMap((line) => ownerTypedSegments(line.text))
-  if (journal.length > 0 && ownerLines.length === 0) {
+  if (journal.items.length > 0 && ownerLines.length === 0) {
     console.warn('[bots] skipped close review because owner authorship could not be verified', {
       botId: bot.id,
       sourceSessionId
