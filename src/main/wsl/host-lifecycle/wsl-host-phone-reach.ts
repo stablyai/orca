@@ -1,4 +1,3 @@
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import {
@@ -7,7 +6,10 @@ import {
   wslHostUnavailableForPhoneMessage,
   wslHostRunRefusal
 } from './wsl-host-add-admission'
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+import {
+  RelayedClientRefusal,
+  type RelayedClientAudience
+} from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -23,6 +25,7 @@ const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
   'runtime.clientEvents.subscribe',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeAvailability',
   'agentSession.subscribeTurnCompletions'
 ])
 
@@ -58,14 +61,17 @@ export function wslHostPhoneRefusal(
   reach: WslHostPhoneReach,
   distro: string,
   audience: RelayedClientAudience = 'phone'
-): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
+): RelayedClientRefusal {
+  // Rewordable: a grant sync's status read is shared by every client opening a link to the host.
+  return new RelayedClientRefusal(
     'remote_runtime_unavailable',
-    reach === 'stopped'
-      ? wslHostStoppedForPhoneMessage(distro, audience)
-      : reach === 'hidden'
-        ? wslHostHiddenFromPhoneMessage(distro, audience)
-        : wslHostUnavailableForPhoneMessage(distro, audience)
+    (worded) =>
+      reach === 'stopped'
+        ? wslHostStoppedForPhoneMessage(distro, worded)
+        : reach === 'hidden'
+          ? wslHostHiddenFromPhoneMessage(distro, worded)
+          : wslHostUnavailableForPhoneMessage(distro, worded),
+    audience
   )
 }
 

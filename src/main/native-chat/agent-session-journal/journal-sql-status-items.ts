@@ -34,6 +34,10 @@ export function* sqlJournalStatusItems(
   switch (selection.kind) {
     case 'clear':
       predicates.push('context_clear=1')
+      // The visible-position index walks the whole chat when it has never been cleared.
+      if (hasJournalLookupIndex(scope.db, 'journal_items_context_clear')) {
+        indexedBy = 'INDEXED BY journal_items_context_clear'
+      }
       single = true
       break
     case 'boundary':

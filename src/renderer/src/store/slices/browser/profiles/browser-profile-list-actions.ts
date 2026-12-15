@@ -11,6 +11,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
@@ -100,7 +101,8 @@ export function createBrowserProfileListActions(
             executorRuntimeId: result.executorRuntimeId
           }
         } catch {
-          if (isLatest()) {
+          // A host removed while its listing was out keeps no empty list behind.
+          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
             set((s) => profileListByHostUpdate(s, [], hostId))
           }
         }

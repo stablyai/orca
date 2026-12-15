@@ -1,6 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import { copyFile, readFile, rename, stat, unlink } from 'node:fs/promises'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { orcadCandidateUncommitted } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import {
@@ -54,6 +55,9 @@ export async function liveHandoverDeclineReason(
     procRoot?: string
   }
 ): Promise<string | null> {
+  if (orcadCandidateUncommitted()) {
+    return 'update candidate is not committed yet; keeping the running daemon so rollback preserves open terminals'
+  }
   const platform = options?.platform ?? process.platform
   if (platform === 'linux') {
     if (!options?.runtimeDir) {
@@ -135,6 +139,23 @@ export function classifyHandoverFailureDetail(
   if (msg.includes('private host is active')) {
     return 'private_host_active'
   }
+  if (stage === 'staged_launch') {
+    // Classify only the primary error line so child stderr tails cannot hijack early-exit classification.
+    const primaryLine = msg.split('\n', 1)[0] ?? msg
+    if (/exited-before-ready|exited during startup/.test(primaryLine)) {
+      return 'staged_launch_exited_early'
+    }
+    if (/deadline|timed out|timeout/.test(primaryLine)) {
+      return 'staged_launch_timeout'
+    }
+    if (/bootstrap-refused|launchd refused/.test(primaryLine)) {
+      return 'staged_launch_bootstrap_refused'
+    }
+    if (/prepare-failed|could not write the macos terminal service job/.test(primaryLine)) {
+      return 'staged_launch_prepare_failed'
+    }
+    return 'staged_launch_failed'
+  }
   if (msg.includes('timed out connecting') || msg.includes('timed out waiting')) {
     return 'connect_timeout'
   }
@@ -142,9 +163,6 @@ export function classifyHandoverFailureDetail(
     return msg.includes('timed out') || msg.includes('timeout')
       ? 'connect_timeout'
       : 'connect_failed'
-  }
-  if (stage === 'staged_launch') {
-    return 'staged_launch_failed'
   }
   if (stage === 'rebind') {
     return 'rebind_failed'
