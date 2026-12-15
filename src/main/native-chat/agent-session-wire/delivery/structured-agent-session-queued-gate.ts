@@ -5,7 +5,7 @@ import { structuredAgentSessionChildAcceptsInput } from './structured-agent-sess
 import { codexTurnOptionsDiffer } from '../options/structured-agent-session-message-options'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
@@ -65,15 +65,9 @@ export function canSteerStructuredQueuedMessage(
   },
   card: QueuedMessageRow
 ): boolean {
-  const effectiveOptions = queuedCardOptionsSupersededByProviderSwitch(
-    card.queuedAt,
-    input.record?.providerSwitchedAt
-  )
-    ? undefined
-    : (card.options ?? undefined)
+  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
-    !input.record.pendingProviderSwitch &&
     input.work &&
     input.child &&
     structuredAgentSessionChildAcceptsInput({ ...input, current: true }) &&

@@ -32,10 +32,13 @@ import {
 } from './ssh-worktree-fallback'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import {
+  hostWorktreeTarget,
+  type HostWorktreeTarget
+} from '../../../../shared/worktree/host-qualified-identity'
 
 export function registerHostCatalogHandlers(
-  context: WorktreeIpcContext,
+  context: Pick<WorktreeIpcContext, 'store'>,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { store } = context
@@ -138,6 +141,7 @@ export function registerHostCatalogHandlers(
       }
       const allMeta = readAllWorktreeMetaForHost(store, requestedExecutionHostId)
       const forgottenWorktreeIds: string[] = []
+      const targetsToRemove: HostWorktreeTarget[] = []
       for (const worktreeId of worktreeIds) {
         const meta = typeof worktreeId === 'string' ? allMeta[worktreeId] : undefined
         if (!meta || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
@@ -147,14 +151,17 @@ export function registerHostCatalogHandlers(
         if (meta.hostId && meta.hostId !== requestedExecutionHostId) {
           continue
         }
-        store.removeWorktreeMeta(
+        targetsToRemove.push(
           hostWorktreeTarget({ id: worktreeId, hostId: requestedExecutionHostId })
         )
-        // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
-        agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)
         forgottenWorktreeIds.push(worktreeId)
       }
-      if (forgottenWorktreeIds.length > 0) {
+      if (targetsToRemove.length > 0) {
+        store.removeWorktreeMetaBatch(targetsToRemove)
+        for (const worktreeId of forgottenWorktreeIds) {
+          // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
+          agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)
+        }
         const snapshotDirectory = store.getProfileStorageDirectory()
         const targets = forgottenWorktreeIds.map((worktreeId) => ({
           worktreeId,

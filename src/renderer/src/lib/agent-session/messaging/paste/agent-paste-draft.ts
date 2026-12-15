@@ -197,11 +197,17 @@ async function sendBracketedPasteToAgent(args: {
       await new Promise<void>((resolve) =>
         window.setTimeout(resolve, AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS)
       )
+      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+        return pasted
+      }
       const submitted = await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
         await new Promise<void>((resolve) => window.setTimeout(resolve, submitRetryDelayMs))
+        if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+          return submitted
+        }
         try {
           await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
         } catch {

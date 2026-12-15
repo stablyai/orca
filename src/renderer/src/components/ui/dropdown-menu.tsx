@@ -8,9 +8,10 @@ import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
-import { keepFocusWhileMenuCloses } from './menu-item-closing-focus'
+import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import { MENU_SURFACE_CLASS } from './menu-surface'
+import { SECURITY_SURFACE_CLASS } from './security-surface'
 import {
   MENU_ITEM_INDICATOR_CLASS,
   MENU_LABEL_CLASS,
@@ -76,6 +77,7 @@ function DropdownMenuContent({
   style,
   density = 'default',
   variant = 'default',
+  surface,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
   portalContainer?: HTMLElement | null
@@ -83,6 +85,8 @@ function DropdownMenuContent({
   density?: MenuDensity
   /** `picker`: flush content whose own rows run edge to edge. */
   variant?: 'default' | 'picker'
+  /** Keep host-owned colors on a menu portaled out of a security dialog. */
+  surface?: 'security'
   // Radix consumes this at its opening focus scope but omits it from the public Menu props.
   onOpenAutoFocus?: (event: Event) => void
 }) {
@@ -100,6 +104,7 @@ function DropdownMenuContent({
               className={cn(
                 'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
                 MENU_SURFACE_CLASS,
+                surface === 'security' && SECURITY_SURFACE_CLASS,
                 dropdownMenuContentVariants({ density, variant }),
                 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
                 className
@@ -160,8 +165,8 @@ function DropdownMenuItem({
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
         className
       )}
-      onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
-      onPointerLeave={keepFocusWhileMenuCloses(onPointerLeave)}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     />
   )
@@ -238,15 +243,19 @@ function DropdownMenuLabel({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
   inset?: boolean
-  variant?: 'title'
+  /** `create`: muted caption aligned to the `variant="create"` item rail. */
+  variant?: 'title' | 'create'
 }) {
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
+      data-variant={variant}
       className={cn(
         MENU_LABEL_CLASS,
         variant === 'title' && 'pb-0 text-sm text-foreground',
+        variant === 'create' &&
+          'flex min-w-0 items-baseline gap-1 px-2 pt-1 pb-[3px] leading-[15px] font-normal',
         className
       )}
       {...props}

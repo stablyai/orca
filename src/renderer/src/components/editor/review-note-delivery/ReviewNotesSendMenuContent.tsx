@@ -7,8 +7,7 @@ import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilit
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { toast } from 'sonner'
-import { shallow } from 'zustand/shallow'
-import { useShallow } from 'zustand/react/shallow'
+import { shallow, useShallow } from '@/store/shallow'
 import {
   selectLiveAgentStatusEntriesForWorktree,
   selectTerminalLayoutsForWorktree

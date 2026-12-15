@@ -171,6 +171,7 @@ export function provenOutcome(
 ): Partial<LegacyJournalRetirementOutcome> {
   return {
     outcome,
+    ...(outcome === 'delete_failed' ? { delete_step: 'helper', delete_errno: 'other' } : {}),
     // Counts that cover every page; a walk resumed from progress without them covers fewer.
     completeness: proven.whole ? 'complete' : 'partial',
     cumulative: proven.whole && proven.counts !== null,
@@ -179,6 +180,14 @@ export function provenOutcome(
     sourceBytes: sourceBytes(observation),
     activeMs
   }
+}
+
+export function createLegacyRetirementHold(
+  layout: JournalLegacyProof['layout'],
+  { proof, store }: LegacyProofObservation,
+  { counts, whole }: JournalLegacyProof['walked']
+): LegacySourceHeld {
+  return { version: 2, phase: 'held', layout, proof, store, counts, whole }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1,7 +1,7 @@
 // Structural DataTransfer shapes so desktop and the phone's page read paste events with one rule.
-type ClipboardFileLike = { readonly name: string }
+export type ClipboardFileLike = { readonly name: string }
 
-type ClipboardDataLike<F extends ClipboardFileLike> = {
+export type ClipboardDataLike<F extends ClipboardFileLike> = {
   readonly items: ArrayLike<{ readonly type: string; getAsFile: () => F | null }>
   readonly files: ArrayLike<F>
   getData: (format: string) => string
@@ -46,7 +46,7 @@ export function textOnlyLabelsCopiedFiles(text: string, files: readonly string[]
   const names = files.map(lastPathSegment).sort()
   const labels = text
     .trim()
-    .split(/\r\n|\r|\n/)
+    .split(/\r\n|\r|\n/, names.length + 1)
     .map((line) => labelledFileName(line.trim()))
     .sort()
   return labels.length === names.length && labels.every((label, i) => label === names[i])

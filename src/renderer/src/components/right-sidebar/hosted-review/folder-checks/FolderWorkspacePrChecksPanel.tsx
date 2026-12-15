@@ -23,6 +23,7 @@ import { createParentPrChecksProjectionSelector } from './parent-pr-checks-proje
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { FolderWorkspaceEmptyState } from '../../folder-workspaces/folder-workspace-empty-state'
+import { appStoreActions } from '@/store/actions'
 
 type FolderWorkspacePrChecksPanelProps = {
   isVisible?: boolean
@@ -40,9 +41,9 @@ export default function FolderWorkspacePrChecksPanel({
   )
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
-  const fetchPRChecks = useAppStore((s) => s.fetchPRChecks)
-  const fetchPRCheckDetails = useAppStore((s) => s.fetchPRCheckDetails)
+  const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
+  const fetchPRChecks = appStoreActions.fetchPRChecks
+  const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
   const [refreshOutcomes, setRefreshOutcomes] = useState<
     ReadonlyMap<string, ParentPrChecksRefreshOutcome>
   >(() => new Map())

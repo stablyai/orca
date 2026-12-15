@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { claudeProfileHistoryDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -12,6 +13,7 @@ import type { AiVaultScanOptions } from '../session-scanner-types'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { antigravitySessionSlotRoots } from '../../antigravity/antigravity-session-slot-lookup'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
@@ -35,6 +37,7 @@ type LocalAiVaultScanRoots = Required<
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
     | 'antigravityChatBrainDir'
+    | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
     | 'folderWorkspacePathsById'
   >
@@ -44,8 +47,21 @@ export async function localAiVaultScanRoots(): Promise<LocalAiVaultScanRoots> {
   return (await resolveLocalAiVaultScanRoots()).roots
 }
 
+/** Search always indexes Antigravity IDE/Hub roots too, so prepare WSL summary readers for all of them. */
+export async function localSessionSearchScanRoots(): Promise<LocalAiVaultScanRoots> {
+  return (
+    await resolveLocalAiVaultScanRoots({
+      includeAntigravitySummaryReaders: true,
+      includeAntigravityIdeSessions: true
+    })
+  ).roots
+}
+
 /** `wslConfirmed` is false when no confirmed running list was read: WSL rows are then unknown, not gone. */
-export async function resolveLocalAiVaultScanRoots(): Promise<{
+export async function resolveLocalAiVaultScanRoots(options?: {
+  includeAntigravitySummaryReaders?: boolean
+  includeAntigravityIdeSessions?: boolean
+}): Promise<{
   roots: LocalAiVaultScanRoots
   wslConfirmed: boolean
 }> {
@@ -57,6 +73,15 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
     scanWslHomeDirs()
   ])
   const devinAccountCliDirs = managedDevinCliDirectories()
+  const antigravityOrigins =
+    options?.includeAntigravitySummaryReaders === true
+      ? options.includeAntigravityIdeSessions === true
+        ? ANTIGRAVITY_HISTORY_ROOTS
+        : (['antigravity-cli'] as const)
+      : ([] as const)
+  const wslAntigravitySummaryDbs = wsl.homes.flatMap((home) =>
+    antigravityOrigins.map((origin) => join(home, '.gemini', origin, 'conversation_summaries.db'))
+  )
   return {
     wslConfirmed: wsl.confirmed,
     roots: {
@@ -70,14 +95,17 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
       devinAccountCliDirs,
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
         : {}),
-      wslOpenCodeReaders: await prepareOpenCodeWslReaders(
-        wsl.homes,
-        [defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) => join(dir, 'sessions.db'))
-      ),
+      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
+        ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
+          join(dir, 'sessions.db')
+        ),
+        ...wslAntigravitySummaryDbs
+      ]),
       // Runtime-addressed callers restamp host-local results at the RPC edge instead of rescanning.
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }

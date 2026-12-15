@@ -6,6 +6,7 @@ import {
   isOrcadExecutableArtifact,
   orcadArtifactFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
@@ -16,7 +17,7 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import type { RemoteInstallModel } from './remote-install-model'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import { probeRemoteInstallCompleteCommands } from './remote-install-completeness-command'
 import {
   localInstallGateFile,
   lockLocalInstallDescriptor,
@@ -108,13 +109,15 @@ export async function verifyLocalInstallArtifacts(
   model: RemoteInstallModel,
   signal?: AbortSignal
 ): Promise<void> {
-  const result = await execCommand(
-    conn,
-    probeRemoteInstallCompleteCommand(host, directory, model.requiredArtifacts(host)),
-    { signal }
-  )
-  if (result.trim() !== 'OK') {
-    throw new Error(`The installed Orca bundle at ${directory} is missing required artifacts.`)
+  for (const command of probeRemoteInstallCompleteCommands(
+    host,
+    directory,
+    model.requiredArtifacts(host)
+  )) {
+    const result = await execCommand(conn, command, { signal })
+    if (result.trim() !== 'OK') {
+      throw new Error(`The installed Orca bundle at ${directory} is missing required artifacts.`)
+    }
   }
 }
 
@@ -133,17 +136,13 @@ export function executablePermissionsCommand(
   )
   if (standalone) {
     const standaloneBin = joinRemotePath(host, directory, orcadStandaloneExecutable(target))
-    const optionalExecutables = [
-      ...orcadArtifactFilenames(target, [])
-        .filter((artifact) => isOrcadExecutableArtifact(artifact) && !artifact.includes('node-pty'))
-        .map((artifact) =>
-          quotePosixShell(joinRemotePath(host, directory, ...artifact.split('/')))
-        ),
-      ...browsers
-    ]
+    const requiredStandalone = orcadStandaloneArtifactFilenames(target, [])
+      .filter(isOrcadExecutableArtifact)
+      .map((artifact) => quotePosixShell(joinRemotePath(host, directory, ...artifact.split('/'))))
+    const allRequired = [...new Set([quotePosixShell(standaloneBin), ...requiredStandalone])]
     return (
-      `chmod 755 ${quotePosixShell(standaloneBin)} && ` +
-      `for executable in ${optionalExecutables.join(' ')}; do ` +
+      `chmod 755 ${allRequired.join(' ')} && ` +
+      `for executable in ${[...browsers].join(' ')}; do ` +
       'if [ -f "$executable" ]; then chmod 755 "$executable" || exit $?; fi; done'
     )
   }

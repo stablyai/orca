@@ -56,7 +56,7 @@ export function worktreeCatalogHygienePlan(
       // so desktop readers can reuse fresh runtime observations without launching a second Git scan.
       // Only mark prune started immediately when this caller owns hygiene; otherwise claimWorktreeCatalogHygiene marks it on claim.
       const hygieneDue = isLocalWorktreeMetadataPruneDue(repo.id)
-      const capturedGeneration = getLocalWorktreeMetadataPruneInputsGeneration()
+      const capturedGeneration = getLocalWorktreeMetadataPruneInputsGeneration(repo.id)
       const markedStarted = claimsHygiene && hygieneDue
       if (markedStarted) {
         unclaimedExpectationByRepo.delete(repo.id)

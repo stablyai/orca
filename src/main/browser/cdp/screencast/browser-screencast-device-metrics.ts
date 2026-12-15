@@ -70,12 +70,9 @@ export function createBrowserScreencastDeviceMetrics(
     clearAppliedMetrics()
   }
   const onStartNavigation = (
-    _event: unknown,
-    _url: string,
-    isInPlace: boolean,
-    isMainFrame: boolean
+    details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
   ): void => {
-    if (isMainFrame && !isInPlace) {
+    if (details.isMainFrame && !details.isSameDocument) {
       invalidateForNavigation()
     }
   }

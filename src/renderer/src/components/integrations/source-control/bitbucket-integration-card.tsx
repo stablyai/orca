@@ -1,6 +1,7 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, GitPullRequestArrow, LoaderCircle, Unlink } from 'lucide-react'
+import { ExternalLink, LoaderCircle, Unlink } from 'lucide-react'
+import { BitbucketIcon } from '../../icons/BitbucketIcon'
 import type { BitbucketConnectionStatus } from '../../../../../shared/bitbucket/bitbucket-credentials'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -23,7 +24,7 @@ import {
   bitbucketDisconnect,
   BitbucketCredentialsHostOutdatedError
 } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
-import { useBitbucketHostScope } from './bitbucket-host-scope'
+import { usePreflightHostScope } from './preflight-host-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 
 const API_TOKEN_DOCS_URL = 'https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/'
@@ -51,7 +52,14 @@ function BitbucketHostIntegrationCard({
   // Why only the target frozen: the key pins it, while the scope copy follows live focus changes.
   const [target] = useState(card.host?.target ?? null)
   const remoteHost = target?.kind === 'environment'
-  const accountScope = useBitbucketHostScope(card.host)
+  const accountScope = usePreflightHostScope(
+    card.host,
+    { kind: 'local' },
+    t(
+      'auto.components.settings.bitbucket.integration.card.scopeFollowsWorkspace',
+      'Checked on the host that runs the open workspace. Credentials saved here are stored on that host.'
+    )
+  )
   const { statuses, unavailable, refresh } = card
   const status = unavailable ? 'unavailable' : statuses.bitbucketStatus
   const connected = status === 'connected'
@@ -148,7 +156,7 @@ function BitbucketHostIntegrationCard({
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<BitbucketIcon className="size-5" />}
       name="Bitbucket"
       description={
         connected

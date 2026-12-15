@@ -24,6 +24,7 @@ import {
 } from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
+import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   acceptProviderWriterClose,
   closeProviderProcess,
@@ -36,12 +37,18 @@ import {
 
 export { STDERR_TAIL_MAX_CHARS }
 
+export type ProviderRelayStopReason = ProviderRelayFailure | 'idle-stopped' | 'cap-stopped'
+
 export type ProviderProcessExit = {
   code: number | null
   signal: NodeJS.Signals | null
   processless: boolean
   /** Root absence is known independently of the missing CLI wait status. */
   outcomeLost?: true
+  /** The CLI's native owner ended without reporting it, as when both are killed from outside Orca. */
+  ownerLost?: true
+  /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
+  relayStop?: ProviderRelayStopReason
 }
 
 type ManagedProviderProcessOptions = {
@@ -153,7 +160,8 @@ export function spawnManagedProviderProcess(
       code,
       signal,
       processless: false,
-      ...(child.outcomeLost ? { outcomeLost: true } : {})
+      // Only a native owner loses an outcome; Orca never signals it, and it ignores TERM, INT and HUP.
+      ...(child.outcomeLost ? { outcomeLost: true, ownerLost: true } : {})
     })
   const onChildError = (error: unknown): void => {
     spawnFailed ||= child.pid === undefined

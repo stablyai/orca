@@ -93,3 +93,46 @@ it.skipIf(!bun)('keeps Bun read-only connections truly read-only, TEMP tables in
     busy: { ...readOnly, read: 2 }
   })
 })
+
+const CLOSE_WHILE_READER_OPEN_CHILD = `
+import { join } from 'node:path'
+import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
+
+const directory = process.argv.at(-1)
+const dbPath = join(directory, 'concurrent-close.db')
+const writer = new SyncDatabase(dbPath, { timeout: 10_000 })
+writer.exec('PRAGMA journal_mode = WAL; CREATE TABLE t(x); INSERT INTO t VALUES(1)')
+
+const reader = new SyncDatabase(dbPath, { readonly: true })
+reader.exec('BEGIN DEFERRED')
+const countBefore = Number(reader.prepare('SELECT count(*) AS n FROM t').get().n)
+
+writer.exec('INSERT INTO t VALUES(2)')
+const started = Date.now()
+writer.close()
+const closeMs = Date.now() - started
+
+reader.exec('COMMIT')
+const countAfter = Number(reader.prepare('SELECT count(*) AS n FROM t').get().n)
+reader.close()
+
+console.log(JSON.stringify({ countBefore, countAfter, closeMs }))
+`
+
+it.skipIf(!bun)('does not block writable close() on concurrent WAL readers under Bun', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-close-'))
+  directories.push(directory)
+  const child = spawnSync(bun!, ['-e', CLOSE_WHILE_READER_OPEN_CHILD, directory], {
+    encoding: 'utf8',
+    timeout: 15_000
+  })
+  expect(child.stderr).toBe('')
+  expect(child.status).toBe(0)
+  const result: { countBefore: number; countAfter: number; closeMs: number } = JSON.parse(
+    child.stdout
+  )
+  expect(result.countBefore).toBe(1)
+  expect(result.countAfter).toBe(2)
+  // PASSIVE checkpoint returns immediately instead of waiting for the 10s busy timeout.
+  expect(result.closeMs).toBeLessThan(2_000)
+})

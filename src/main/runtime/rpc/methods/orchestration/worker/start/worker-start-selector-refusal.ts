@@ -8,6 +8,8 @@ export type WorkerStartSelectorLabel = {
   value: string
   /** What the value should have named, when the flag's own noun would mislead. */
   subject?: string
+  /** Set when the workspace selector was inherited from `--retry-of`. */
+  retryOf?: string
 }
 
 const SUBJECTS: Record<WorkerStartFlag, string> = {
@@ -15,6 +17,73 @@ const SUBJECTS: Record<WorkerStartFlag, string> = {
   '--repo': 'repo',
   '--terminal': 'terminal',
   '--from': 'terminal'
+}
+
+export function retryWorkspaceGoneError(
+  retryOf: string,
+  worktree?: string,
+  options?: { effectsApplied?: boolean }
+): OrchestrationError {
+  const effectsApplied = options?.effectsApplied ?? false
+  const suffix = effectsApplied ? '' : ' Nothing was started; no effects were applied.'
+  const message = worktree
+    ? `The workspace Dispatch ${retryOf}'s worker ran in (${worktree}) no longer exists; pass --worktree to choose where to start the retry.${suffix}`
+    : `Dispatch ${retryOf} has no recorded workspace to reuse; pass --worktree to choose where to start the retry.${suffix}`
+  return new OrchestrationError('worker_workspace_gone', message, {
+    effectsApplied,
+    retryOf,
+    ...(worktree ? { flag: '--worktree', value: worktree } : {})
+  })
+}
+
+export function retryRemoteHostMismatchError(
+  retryOf: string,
+  serverName: string
+): OrchestrationError {
+  return new OrchestrationError(
+    'invalid_argument',
+    `Dispatch ${retryOf} ran on '${serverName}'; retry with --on '${serverName}' or pass --worktree. Nothing was started; no effects were applied.`,
+    { effectsApplied: false, retryOf, server: serverName }
+  )
+}
+
+/** Turns a remote server's worktree miss into a missing-retry-workspace error when `--worktree` was inherited. */
+export function translateRemoteRetryWorkspaceError(
+  error: unknown,
+  params: {
+    inheritedWorktree?: boolean
+    retryOf?: string
+    worktree?: string
+    effectsApplied?: boolean
+  }
+): unknown {
+  if (
+    !params.inheritedWorktree ||
+    !params.retryOf ||
+    !(error instanceof Error) ||
+    !('code' in error)
+  ) {
+    return error
+  }
+  if (error.code === 'worktree_not_found_on_server') {
+    return retryWorkspaceGoneError(params.retryOf, params.worktree, {
+      effectsApplied: params.effectsApplied
+    })
+  }
+  if (error.code !== 'selector_not_found') {
+    return error
+  }
+  const data = 'data' in error && error.data && typeof error.data === 'object' ? error.data : null
+  const flag = data && 'flag' in data ? data.flag : undefined
+  if (
+    flag === '--worktree' ||
+    (flag === undefined && params.worktree && error.message.includes(params.worktree))
+  ) {
+    return retryWorkspaceGoneError(params.retryOf, params.worktree, {
+      effectsApplied: params.effectsApplied
+    })
+  }
+  return error
 }
 
 /** Runs before the start is accepted, so a bare not-found names its flag and says nothing started. */
@@ -28,6 +97,9 @@ export async function refuseUnmatchedWorkerSelector<T>(
     if (!(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
     }
+    if (label.retryOf) {
+      throw retryWorkspaceGoneError(label.retryOf, label.value)
+    }
     const { flag, value, subject = SUBJECTS[flag] } = label
     throw new OrchestrationError(
       'selector_not_found',
@@ -37,19 +109,24 @@ export async function refuseUnmatchedWorkerSelector<T>(
   }
 }
 
-/** The flag that named the worker's workspace or repo; --terminal supplies it when --worktree is absent. */
+/** The flag that named the worker's workspace or repo; --terminal or --retry-of supplies it when --worktree is absent. */
 export function workerStartTargetLabel(args: {
   createsWorktree: boolean
   requestedWorktree: string
   worktree?: string
   repo?: string
   terminal?: string
+  retryOf?: string
+  inheritedWorktree?: boolean
 }): WorkerStartSelectorLabel {
-  const { requestedWorktree: value, repo, terminal } = args
+  const { requestedWorktree: value, repo, terminal, retryOf, inheritedWorktree } = args
   if (args.createsWorktree) {
     return repo
       ? { flag: '--repo', value: repo }
       : { flag: '--worktree', value, subject: "repo for the caller's workspace" }
+  }
+  if (inheritedWorktree && retryOf) {
+    return { flag: '--worktree', value, retryOf }
   }
   return args.worktree || !terminal
     ? { flag: '--worktree', value }

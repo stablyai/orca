@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
 import { claudeVersionReaches } from '../cli-capabilities/claude-hook-event-versions'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 export const CLAUDE_DIFF_PANEL_FIRST_VERSION = '2.1.260'
 
@@ -22,7 +23,7 @@ export function claudeDiffPanelStorePath(configDir: string): string {
 
 async function readJsonObject(path: string): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+    const parsed = parseJsonWithoutByteOrderMark(await readFile(path, 'utf8'))
     return isRecord(parsed) ? parsed : null
   } catch {
     return null

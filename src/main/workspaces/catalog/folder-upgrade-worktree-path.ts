@@ -11,12 +11,30 @@ import {
   dedupeWorktreesByPath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 
+// Set by main and a backend core; a worker reads the snapshot's `wslBridgeOffline` instead.
+let bridgeOfflinePath: (path: string) => boolean = () => false
+
+export function setFolderUpgradeBridgeOfflineCheck(check: (path: string) => boolean): void {
+  bridgeOfflinePath = check
+}
+
+/** An offline bridge project (slice 10) can't be re-read over 9P; keep the recorded upgrade. */
+export function folderUpgradeBridgeOffline(repo: {
+  path: string
+  wslBridgeOffline?: boolean
+}): boolean {
+  return repo.wslBridgeOffline === true || bridgeOfflinePath(repo.path)
+}
+
 function stillNamesRegisteredCheckout(repo: Repo, gitRoot: string): boolean {
   if (areWorktreePathsEqual(repo.path, gitRoot)) {
     return true
   }
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     return false
+  }
+  if (folderUpgradeBridgeOffline(repo)) {
+    return true
   }
   try {
     // A symlink may have been retargeted since the upgrade.
@@ -26,12 +44,23 @@ function stillNamesRegisteredCheckout(repo: Repo, gitRoot: string): boolean {
   }
 }
 
-async function stillNamesRegisteredCheckoutAsync(repo: Repo, gitRoot: string): Promise<boolean> {
+type FolderUpgradeRepo = Pick<
+  Repo,
+  'kind' | 'path' | 'folderUpgradeGitRootPath' | 'connectionId' | 'executionHostId'
+> & { wslBridgeOffline?: boolean }
+
+async function stillNamesRegisteredCheckoutAsync(
+  repo: FolderUpgradeRepo,
+  gitRoot: string
+): Promise<boolean> {
   if (areWorktreePathsEqual(repo.path, gitRoot)) {
     return true
   }
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     return false
+  }
+  if (folderUpgradeBridgeOffline(repo)) {
+    return true
   }
   try {
     const [repoRealPath, gitRootRealPath] = await Promise.all([
@@ -45,7 +74,7 @@ async function stillNamesRegisteredCheckoutAsync(repo: Repo, gitRoot: string): P
 }
 
 function rewriteFolderUpgradeWorktrees(
-  repo: Repo,
+  repo: FolderUpgradeRepo,
   gitRoot: string,
   worktrees: GitWorktreeInfo[]
 ): GitWorktreeInfo[] {
@@ -74,7 +103,7 @@ export function preserveFolderUpgradeWorktreePath(
 }
 
 export async function preserveFolderUpgradeWorktreePathAsync(
-  repo: Repo,
+  repo: FolderUpgradeRepo,
   worktrees: GitWorktreeInfo[]
 ): Promise<GitWorktreeInfo[]> {
   const gitRoot = repo.folderUpgradeGitRootPath

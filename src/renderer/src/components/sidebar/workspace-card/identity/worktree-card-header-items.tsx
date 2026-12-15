@@ -1,5 +1,5 @@
 import React from 'react'
-import { FolderMinus, House, Server, ServerOff, Star, Trash2 } from 'lucide-react'
+import { FolderMinus, House, Star, Trash2 } from 'lucide-react'
 
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -14,6 +14,7 @@ import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktr
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
+export { WorktreeCardRuntimeHostMark } from './worktree-card-runtime-host-mark'
 
 export function WorktreeCardRepoChip({
   repo,
@@ -43,6 +44,7 @@ export function WorktreeCardRepoChip({
           value0: repo.displayName
         })}
         data-worktree-card-identity-indicator=""
+        data-window-marker-avatar=""
         // Why: the card activates on pointerdown; pressing the mark opens its editor instead.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerMove={(event) => {
@@ -62,53 +64,6 @@ export function WorktreeCardRepoChip({
         <RepoMark repo={repo} />
       </button>
     </ProjectPeekPopover>
-  )
-}
-
-export function WorktreeCardRuntimeHostMark({
-  disconnected,
-  hostLabel
-}: {
-  disconnected: boolean
-  hostLabel: string | null
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="shrink-0 inline-flex items-center">
-          {disconnected ? (
-            // This surface shows runtime disconnection passively; reconnect controls belong to host management.
-            <ServerOff className="size-3 text-destructive" />
-          ) : (
-            <Server className="size-3 text-muted-foreground" />
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        {disconnected
-          ? hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnectedNamed',
-                '{{hostName}} disconnected',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnected',
-                'Server disconnected'
-              )
-          : hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProjectNamed',
-                'Project on {{hostName}}',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProject',
-                'Project on Orca server'
-              )}
-      </TooltipContent>
-    </Tooltip>
   )
 }
 
@@ -143,7 +98,9 @@ export function createIndicatorHoverHandlers(
       next instanceof Element &&
       root.contains(next) &&
       !next.closest('[data-worktree-card-identity-indicator]') &&
-      !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
+      !root.querySelector(
+        '[data-worktree-card-identity-indicator]:focus-visible, [data-worktree-card-identity-indicator] :focus-visible'
+      )
     ) {
       onHoverOpenChange(true)
     }
@@ -334,10 +291,11 @@ export function WorktreeCardDeleteQuickAction({
         <button
           type="button"
           data-workspace-board-preserve-open=""
+          data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}
           className={cn(
-            'inline-flex size-4 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
+            'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
             'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}

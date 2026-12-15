@@ -1,4 +1,5 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { writeRemoteStreamedClipboardText } from './run-remote-browser-clipboard-command'
 import type { BrowserAgentPointerPoint } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserScreencastDriverResult,
@@ -11,7 +12,10 @@ import type {
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isRemoteBrowserPageMissingCode } from './remote-browser-stream-errors'
+import {
+  isPermanentRemoteBrowserStreamFailure,
+  isRemoteBrowserPageMissingCode
+} from './remote-browser-stream-errors'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
@@ -131,6 +135,7 @@ export async function openRemoteBrowserScreencastStream(
         contextMenus: 1,
         // A web client's picked files have no paths to stage on the host, and it can't save a printed PDF or a download.
         ...(isWebClientLocation() ? {} : { fileChoosers: 1, prints: 1, downloadCopyStreams: 1 }),
+        clipboardWrites: 1,
         agentCursor: 1,
         driverEvents: 1,
         downloads: 1,
@@ -158,6 +163,10 @@ export async function openRemoteBrowserScreencastStream(
         }
         if (isRemoteBrowserPageMissingCode(error.code)) {
           events.onPageMissing()
+          return
+        }
+        if (isPermanentRemoteBrowserStreamFailure(error)) {
+          events.onFailed(error.message)
           return
         }
         events.onTransportError(error.message)
@@ -249,6 +258,8 @@ function dispatchScreencastResponse(
     showRemoteBrowserDownloadNotice(event, dialogPage.target)
   } else if (event.type === 'print') {
     void saveRemoteBrowserPagePrint(dialogPage, event)
+  } else if (event.type === 'clipboardWrite' && document.hasFocus()) {
+    void writeRemoteStreamedClipboardText({ clipboardText: event.text })
   } else if (event.type === 'viewportUpdated') {
     events.onViewportUpdated?.(event)
   } else if (event.type === 'viewportUpdateFailed') {

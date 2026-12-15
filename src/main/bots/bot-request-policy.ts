@@ -94,6 +94,8 @@ export type BotRequestCheck = {
   type: string | undefined
   /** Sent by a worker that bot started, acting for it. */
   fromWorker?: boolean
+  /** Sent from a bot group member session, which can only reach chats inside its group room. */
+  inGroup?: boolean
 }
 
 /** Every rule but the duplicate send, which the database checks as it stores. */
@@ -113,8 +115,9 @@ export function botRequestRefusal(check: BotRequestCheck): BotRequestRefusal | n
         }
       : {
           code: 'bot_self',
-          message:
-            'You are already in that chat; nothing was sent. Do the work here, or send it to another of your chats with --chat <id> (`orca bot chats` lists them) or --chat new.'
+          message: check.inGroup
+            ? 'You are already in that chat; nothing was sent. Do the work here.'
+            : 'You are already in that chat; nothing was sent. Do the work here, or send it to another of your chats with --chat <id> (`orca bot chats` lists them) or --chat new.'
         }
   }
   if (target.paused) {

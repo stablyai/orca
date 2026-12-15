@@ -8,14 +8,19 @@ import type * as ReleaseInstall from './managed-runtime-release-install'
 import type * as FsPromises from 'node:fs/promises'
 
 const installs = vi.hoisted((): { margin?: number }[] => [])
-const disk = vi.hoisted(() => ({ unreadable: false }))
+const disk = vi.hoisted((): { unreadable: boolean; freeBytes?: number } => ({ unreadable: false }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
-    statfs: (...args: Parameters<typeof actual.statfs>) =>
-      disk.unreadable ? Promise.reject(new Error('ENOSYS: statfs')) : actual.statfs(...args)
+    statfs: async (...args: Parameters<typeof actual.statfs>) => {
+      if (disk.unreadable) {
+        throw new Error('ENOSYS: statfs')
+      }
+      const space = await actual.statfs(...args)
+      return disk.freeBytes === undefined ? space : { ...space, bsize: 1, bavail: disk.freeBytes }
+    }
   }
 })
 
@@ -50,6 +55,7 @@ let data: string
 beforeEach(async () => {
   installs.length = 0
   disk.unreadable = false
+  disk.freeBytes = undefined
   data = await mkdtemp(join(tmpdir(), 'orca-runtime-space-'))
   const folder = join(data, 'agent-runtimes', 'server', '1.5.0')
   await mkdir(folder, { recursive: true })
@@ -94,21 +100,38 @@ it('keeps 2 GB more free for an automatic update than for one the user started',
   expect(installs).toEqual([{ margin: 2 * 1024 ** 3 }, { margin: undefined }])
 })
 
+function installNeeding(neededBytes: number, automaticFreeSpaceMarginBytes?: number) {
+  return installRuntimeRelease({
+    agent: 'server-agent',
+    runtime: { label: 'Server' },
+    root: join(data, 'agent-runtimes', 'other'),
+    pin: { ...pinFor('1.5.2', NEW), archiveBytes: neededBytes },
+    fetcher: async () => new Response(new Uint8Array(NEW)),
+    automaticFreeSpaceMarginBytes,
+    signal: new AbortController().signal,
+    publish: () => undefined,
+    commit: () => undefined
+  })
+}
+
 it('refuses an install that would leave less than its margin free', async () => {
-  await expect(
-    installRuntimeRelease({
-      agent: 'server-agent',
-      runtime: { label: 'Server' },
-      root: join(data, 'agent-runtimes', 'other'),
-      pin: pinFor('1.5.2', NEW),
-      fetcher: async () => new Response(new Uint8Array(NEW)),
-      automaticFreeSpaceMarginBytes: Number.MAX_SAFE_INTEGER,
-      signal: new AbortController().signal,
-      publish: () => undefined,
-      commit: () => undefined
-    })
-  ).rejects.toThrow(
-    /^Orca updates Server by itself only with \d+ MB free, and this host has \d+ MB\. Update needs \d+ MB\.$/
+  disk.freeBytes = 1024 ** 3
+  await expect(installNeeding(0, 2 * 1024 ** 3)).rejects.toThrow(
+    'Orca updates Server by itself only with 2.0 GB free, and this host has 1.0 GB. Update needs 256.0 MB.'
+  )
+})
+
+it('shows the refused threshold above the free space even within a rounding step of it', async () => {
+  disk.freeBytes = Math.round(2.13 * 1024 ** 3)
+  await expect(installNeeding(150 * 1024 ** 2, 2 * 1024 ** 3)).rejects.toThrow(
+    'Orca updates Server by itself only with 2.2 GB free, and this host has 2.1 GB. Update needs 406.0 MB.'
+  )
+})
+
+it('rounds the required free space up so it never reads below the enforced bytes', async () => {
+  disk.freeBytes = 1024 ** 2
+  await expect(installNeeding(700 * 1024 ** 2 + 40_000)).rejects.toThrow(
+    'Server needs 956.1 MB of free disk space to install.'
   )
 })
 

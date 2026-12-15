@@ -12,6 +12,7 @@ import { holdNotesForSend, isNoteInFlight } from '@/components/notes/delivery/no
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { recomputeOn } from '@/lib/recompute-on'
 import { browserAnnotationsStillSendable } from './browser-annotations-still-sendable'
+import { appStoreActions } from '@/store/actions'
 
 export { browserAnnotationsStillSendable }
 
@@ -89,20 +90,19 @@ export function useBrowserPageAnnotationSend({
     () => [...new Set(sendableAnnotations.flatMap((annotation) => annotation.imagePaths ?? []))],
     [sendableAnnotations]
   )
-  const openAgentSendPopoverTargetMode = useAppStore((s) => s.openAgentSendPopoverTargetMode)
-  const closeAgentSendPopoverTargetMode = useAppStore((s) => s.closeAgentSendPopoverTargetMode)
+  const openAgentSendPopoverTargetMode = appStoreActions.openAgentSendPopoverTargetMode
+  const closeAgentSendPopoverTargetMode = appStoreActions.closeAgentSendPopoverTargetMode
   const activeAgentSendTargetModeId = useAppStore((s) => s.agentSendPopoverTargetMode?.id ?? null)
   const annotationBannerSendModeId = `browser-annotations:${browserTabId}:banner`
   const annotationTraySendModeId = `browser-annotations:${browserTabId}:tray`
   const annotationBannerSendOpen = activeAgentSendTargetModeId === annotationBannerSendModeId
   const annotationTraySendOpen = activeAgentSendTargetModeId === annotationTraySendModeId
-  const deleteBrowserPageAnnotation = useAppStore((s) => s.deleteBrowserPageAnnotation)
-  const updateBrowserPageAnnotation = useAppStore((s) => s.updateBrowserPageAnnotation)
-  const clearBrowserPageAnnotations = useAppStore((s) => s.clearBrowserPageAnnotations)
-  const removeDeliveredBrowserPageAnnotations = useAppStore(
-    (s) => s.removeDeliveredBrowserPageAnnotations
-  )
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const deleteBrowserPageAnnotation = appStoreActions.deleteBrowserPageAnnotation
+  const updateBrowserPageAnnotation = appStoreActions.updateBrowserPageAnnotation
+  const clearBrowserPageAnnotations = appStoreActions.clearBrowserPageAnnotations
+  const removeDeliveredBrowserPageAnnotations =
+    appStoreActions.removeDeliveredBrowserPageAnnotations
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useLayoutEffect(() => {
     browserAnnotationsRef.current = browserAnnotations

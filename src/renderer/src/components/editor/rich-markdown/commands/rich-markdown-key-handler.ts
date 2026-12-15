@@ -3,6 +3,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 
 import type { Editor } from '@tiptap/react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import { useAppStore } from '@/store/index'
 import { isMarkdownPreviewFindShortcut } from '../../markdown-preview/search/markdown-preview-search'
 import { handleRichMarkdownAddReviewNoteShortcut } from '../review/rich-markdown-annotation-shortcut'
@@ -92,7 +93,12 @@ export function createRichMarkdownKeyHandler(
     }
 
     // Offer the familiar Mod+Shift+X alternative to Tiptap’s Mod+Shift+S.
-    if (mod && event.shiftKey && event.key.toLowerCase() === 'x') {
+    if (
+      mod &&
+      event.shiftKey &&
+      !event.altKey &&
+      keyTokenFromInput(event, getShortcutPlatform()) === 'X'
+    ) {
       event.preventDefault()
       ctx.editorRef.current?.chain().focus().toggleStrike().run()
       return true
@@ -103,7 +109,7 @@ export function createRichMarkdownKeyHandler(
         editor: ctx.editorRef.current,
         event,
         isEditing: ctx.isEditingLinkRef.current,
-        isMac: ctx.isMac,
+        platform: getShortcutPlatform(),
         root: ctx.rootRef.current,
         setEditing: ctx.setIsEditingLink,
         setLinkBubble: ctx.setLinkBubble

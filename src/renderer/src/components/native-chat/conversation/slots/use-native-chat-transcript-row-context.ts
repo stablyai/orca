@@ -1,12 +1,18 @@
 import { useMemo } from 'react'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { agentHostName } from '../../../../../../shared/agent-launch/catalog/agent-host-name'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import type { StructuredAgentSessionHostWork } from '../../session/structured/use-structured-agent-session-transport-state'
 
 type NativeChatTranscriptRowContextInput = Omit<
   NativeChatTranscriptRowContext,
-  'agentName' | 'actionablePromptIds' | 'timedRows' | 'heldTextSession' | 'savesAsRepliesGrow'
+  | 'agentName'
+  | 'hostAgentName'
+  | 'actionablePromptIds'
+  | 'timedRows'
+  | 'heldTextSession'
+  | 'savesAsRepliesGrow'
 > & {
   session: Pick<NativeChatLiveSession, 'agent' | 'sessionId'>
   hostWork: StructuredAgentSessionHostWork | undefined
@@ -27,16 +33,17 @@ export function useNativeChatTranscriptRowContext({
   onToggleExpandedTurn,
   onOpenSubagent,
   onScrollMessageToTop,
-  readerAtEnd,
   onRevealDiff
 }: NativeChatTranscriptRowContextInput): NativeChatTranscriptRowContext {
+  const actionablePromptIds = hostWork?.actionablePromptIds
   return useMemo<NativeChatTranscriptRowContext>(
     () => ({
       turnBot,
       agentName: structuredAgentLabel(agent),
+      hostAgentName: agentHostName(agent),
       heldTextSession: sessionId ?? undefined,
       savesAsRepliesGrow: agent === 'claude' || agent === 'codex',
-      actionablePromptIds: hostWork?.actionablePromptIds,
+      actionablePromptIds,
       expandSignal,
       revealedDiff,
       taskListPredecessors,
@@ -48,14 +55,13 @@ export function useNativeChatTranscriptRowContext({
       onToggleExpandedTurn,
       onOpenSubagent,
       onScrollMessageToTop,
-      readerAtEnd,
       onRevealDiff
     }),
     [
       agent,
       sessionId,
       turnBot,
-      hostWork,
+      actionablePromptIds,
       expandSignal,
       expandedTurnIds,
       latestTurnKey,
@@ -65,7 +71,6 @@ export function useNativeChatTranscriptRowContext({
       runtimeContext,
       structuredAttachments,
       onScrollMessageToTop,
-      readerAtEnd,
       taskListPredecessors,
       onOpenSubagent,
       onToggleExpandedTurn

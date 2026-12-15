@@ -104,27 +104,32 @@ export function readBrowserExtensionCommands(
 ): BrowserExtensionCommand[] {
   const commands = asRecord(manifest?.commands) ?? {}
   let assigned = 0
-  return Object.entries(commands).map(([name, raw]) => {
-    const command = asRecord(raw) ?? {}
-    const suggested = asRecord(command.suggested_key)
-    // Why: Chrome also accepts one string, which is the default for every platform.
-    const wanted = suggested
-      ? (suggested[PLATFORM_KEYS[platform] ?? ''] ?? suggested.default)
-      : command.suggested_key
-    const binding =
-      typeof wanted === 'string' && assigned < MAX_SUGGESTED_SHORTCUTS
-        ? parseExtensionShortcut(wanted, platform)
-        : null
-    if (binding) {
-      assigned++
-    }
-    return {
-      name,
-      description: typeof command.description === 'string' ? command.description : '',
-      shortcut: binding ? formatShortcut(binding, platform) : '',
-      binding
-    }
-  })
+  return Object.entries(commands)
+    .filter(([name]) => !name.startsWith('_') || EXECUTE_ACTION_COMMANDS.has(name))
+    .map(([name, raw]) => {
+      const command = asRecord(raw) ?? {}
+      const suggested = asRecord(command.suggested_key)
+      // Why: Chrome also accepts one string, which is the default for every platform.
+      const wanted = suggested
+        ? (suggested[PLATFORM_KEYS[platform] ?? ''] ?? suggested.default)
+        : command.suggested_key
+      const binding =
+        typeof wanted === 'string' && assigned < MAX_SUGGESTED_SHORTCUTS
+          ? parseExtensionShortcut(wanted, platform)
+          : null
+      if (binding) {
+        assigned++
+      }
+      return {
+        name,
+        description:
+          typeof command.description === 'string' && !EXECUTE_ACTION_COMMANDS.has(name)
+            ? command.description
+            : '',
+        shortcut: binding ? formatShortcut(binding, platform) : '',
+        binding
+      }
+    })
 }
 
 const KEY_ALIASES: Record<string, string> = {

@@ -1,15 +1,12 @@
 // Main restores unshown live terminals and reconnect facts at startup/window load, including headless hosts.
 
+import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
-import {
-  recordPtySurface,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../../terminal/surface/pty-recorded-surface-topology'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import {
   placeUnshownLiveTerminals,
@@ -80,7 +77,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
   /** Place this workspace's unshown terminals before the window sweep reads its listing. */
   async placeUnshownLiveTerminalsOf(worktreeSelector: string): Promise<void> {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector)
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !worktreeId) {
+    if (!worktreeId) {
       return
     }
     try {
@@ -93,7 +90,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
   /** First-surface creation waits for the current applicable pass, excluding queued passes. Cap at FIRST_SURFACE_PLACEMENT_WAIT_MS; slower placement may leave an extra tab. */
   protected livePlacementSettledFor(command: WindowLayoutCommand): Promise<unknown> | null {
     const pass = this.placementPass
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !('initial' in command) || !command.initial || !pass) {
+    if (!('initial' in command) || !command.initial || !pass) {
       return null
     }
     // A sweep's pass places only its own workspace's terminals: another workspace waits for none.
@@ -145,12 +142,14 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
         censusRead = inventory !== null
         return inventory && { ...inventory, workspaceIds }
       },
+      // A teammate's terminal comes back in their own list, never as a tab of the host's window.
       ptys: () =>
-        scope === 'all'
-          ? this.ptysById.values()
-          : [...this.ptysById.values()].filter((pty) =>
-              [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId))
-            ),
+        [...this.ptysById.values()].filter(
+          (pty) =>
+            !teammateOfPty(pty) &&
+            (scope === 'all' ||
+              [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId)))
+        ),
       paneOf: (pty) => this.paneOfPty(pty),
       // Window spawns hold the workspace lock through pane recording; pending registration also reserves its binding.
       isStillBinding: (pty) =>
@@ -163,14 +162,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
         const pty = this.ptysById.get(ptyId)
         const pane = parsePaneKey(paneKey)
         if (pty && pane) {
-          // This claim has no graph standing; a later window graph wins.
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            pane.tabId,
-            paneKey,
-            SURFACE_CLAIM_WITHOUT_STANDING
-          )
+          recordPtySurface(this.terminalIdentity, pty)
           followExportedPaneKeys(this.ptysById.values(), (record) => this.paneOfPty(record).paneKey)
         }
       }

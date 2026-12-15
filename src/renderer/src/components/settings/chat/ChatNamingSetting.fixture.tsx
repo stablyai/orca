@@ -2,16 +2,19 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { ChatNamingSetting } from './ChatNamingSetting'
+import { appStoreActions } from '@/store/actions'
 
 function ChatNamingPreview(): React.JSX.Element | null {
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   return settings ? (
     <ChatNamingSetting
       settings={settings}
       updateSettings={updateSettings}
       writeSourceControlAiSettings={async () => {}}
+      hostScope={LOCAL_SETTINGS_HOST_SCOPE}
       forceVisible
     />
   ) : null

@@ -10,6 +10,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+import type { ProviderAccountOrder } from '../../../../../shared/agent-accounts/provider-account-order'
 
 const SAMPLE_ENTRIES = [
   {
@@ -90,6 +91,7 @@ function ProviderAccountsFixture({
   count: number
 }): React.JSX.Element {
   const [activeId, setActiveId] = useState<string | null>(count > 0 ? 'a1' : null)
+  const [order, setOrder] = useState<ProviderAccountOrder>({})
   const settings = getDefaultSettings('/fixture')
   const claudeList = provider === 'claude' ? makeClaudeAccounts(count) : []
   const codexList = provider === 'codex' ? makeCodexAccounts(count) : []
@@ -133,6 +135,11 @@ function ProviderAccountsFixture({
 
   const model: AccountsPaneSectionModel = {
     settings,
+    accountOrder: {
+      value: order,
+      save: (accountProvider, ids) =>
+        setOrder((previous) => ({ ...previous, [accountProvider]: ids }))
+    },
     accountOwner: { kind: 'local' },
     updateSettings: () => {},
     updateSettingsOrThrow: () => {},
@@ -229,6 +236,11 @@ export const claudeManyNarrow = defineFixture({
 export const codexMany = defineFixture({
   width: 640,
   render: () => <ProviderAccountsFixture provider="codex" count={25} />
+})
+
+export const codexThree = defineFixture({
+  width: 640,
+  render: () => <ProviderAccountsFixture provider="codex" count={3} />
 })
 
 function ScopeSwitchFixture(): React.JSX.Element {
@@ -329,4 +341,70 @@ function ScopeSwitchFixture(): React.JSX.Element {
 export const claudeScopeSwitch = defineFixture({
   width: 640,
   render: () => <ScopeSwitchFixture />
+})
+
+export const claudeSystemDefaultExpired = defineFixture({
+  width: 640,
+  render: () => {
+    const settings = getDefaultSettings('/fixture')
+    const claudeAccounts: ClaudeRateLimitAccountsState = {
+      accounts: [],
+      activeAccountId: null,
+      systemDefaultEmail: 'alex-eng@acme.dev',
+      systemDefaultNeedsSignIn: 'expired'
+    }
+    const model: AccountsPaneSectionModel = {
+      settings,
+      accountOwner: { kind: 'local' },
+      updateSettings: () => {},
+      updateSettingsOrThrow: () => {},
+      searchQuery: '',
+      recordFeatureInteraction: () => {},
+      wslSupportedPlatform: true,
+      wslAvailable: true,
+      wslDistros: ['Ubuntu'],
+      wslCapabilitiesLoading: false,
+      localAccountRuntime: { runtime: 'host', label: 'Windows' },
+      localAccountRuntimeSentenceLabel: 'Windows',
+      isRemoteAccountScope: false,
+      remoteServerName: null,
+      remoteAccountScopeNotice: null,
+      accountRuntime: { runtime: 'host', label: 'Windows' },
+      accountRuntimeSentenceLabel: 'Windows',
+      accountRuntimeUnavailable: false,
+      accountVisibilityOptions: { remoteOwner: false, ownerPlatform: 'win32' },
+      claudeAccounts,
+      claudeAction: 'idle',
+      visibleClaudeAccounts: [],
+      systemClaudeActive: true,
+      setRemoveClaudeTarget: () => {},
+      setRenameTarget: () => {},
+      renameAccount: async () => {},
+      renamingAccountKeys: new Set(),
+      runClaudeAccountAction: async () => {},
+      codexAccounts: { accounts: [], activeAccountId: null },
+      codexAction: 'idle',
+      visibleCodexAccounts: [],
+      systemCodexActive: true,
+      systemCodexNeedsSignIn: false,
+      systemCodexMissingSignIn: false,
+      systemCodexIdentity: undefined,
+      activeCodexAuthWarning: null,
+      activeCodexAccountId: null,
+      codexConfigSync: null,
+      codexConfigSyncWarning: null,
+      codexRateLimits: null,
+      codexRateLimitTarget: { runtime: 'host', wslDistro: null },
+      claudeAccountUsage: new Map(),
+      codexAccountUsage: new Map(),
+      setRemoveCodexTarget: () => {},
+      runCodexAccountAction: async () => {},
+      recordOpenCodeSettingEdit: () => {}
+    }
+    return (
+      <div className="settings-view-shell bg-background p-4 text-foreground">
+        {renderClaudeAccountsSection(model)}
+      </div>
+    )
+  }
 })

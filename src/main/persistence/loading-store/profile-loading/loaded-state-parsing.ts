@@ -122,7 +122,7 @@ export class LoadedStateParsingOperations {
         rawSavedProfile = parsed
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
-        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(parsed)
+        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
         this.runtime.originalExperimentalNativeChat =
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }
@@ -267,7 +267,7 @@ export class LoadedStateParsingOperations {
       ...this.cohorts.carryChatUiChoices(
         this.cohorts.seedDeleteOrcaChatsWithWorkspace(
           this.cohorts.keepMobileButtonForExistingProfiles(
-            this.cohorts.keepAppRailOffForExistingProfiles(
+            this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
               this.cohorts.seedWorktreeCardStyle(
                 this.cohorts.keepResumeOnRestartOffForExistingProfiles(
                   this.cohorts.migrateTelemetry(

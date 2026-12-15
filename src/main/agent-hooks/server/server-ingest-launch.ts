@@ -16,6 +16,10 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
     if (!parsedPaneKey || paneKey.length > MAX_PANE_KEY_LEN) {
       return
     }
+    const worktreeId = this.filedHookWorkspace(paneKey, event.worktreeId?.trim() || undefined, null)
+    if (worktreeId === null) {
+      return
+    }
     const previous = this.state.lastStatusByPaneKey.get(paneKey)
     // Check saved turn authority before the new process forgets its predecessor's exit.
     const savedIdentity = !previous ? this.paneAgentIdentity(paneKey) : null
@@ -38,7 +42,11 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
       savedIdentity &&
       !savedIdentity.ended &&
       savedIdentity.status.agentType === event.agentType &&
-      sameAgentStatusTerminalOwner(savedIdentity.status, { ...event, connectionId: null }) &&
+      sameAgentStatusTerminalOwner(savedIdentity.status, {
+        ...event,
+        worktreeId,
+        connectionId: null
+      }) &&
       agentProviderSessionsEqual(
         event.agentType,
         savedIdentity.status.providerSession,
@@ -70,7 +78,7 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
       Pick<EnrichedAgentHookEventPayload, 'retainedForLiveness'> = {
       paneKey,
       tabId: parsedPaneKey.tabId,
-      ...(event.worktreeId?.trim() ? { worktreeId: event.worktreeId.trim() } : {}),
+      ...(worktreeId ? { worktreeId } : {}),
       connectionId: null,
       providerSession: event.providerSession,
       providerSessionOnly: true,

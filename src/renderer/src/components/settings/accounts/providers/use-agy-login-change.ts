@@ -38,14 +38,18 @@ export function documentShown(): boolean {
 
 /** Whether the window is shown, calling `shown` each time it is shown again. macOS can leave the
  *  document reporting hidden after display sleep; input then proves it shown. */
-function useWindowShown(shown: () => void): boolean {
+function useWindowShown(active: boolean, shown: () => void): boolean {
   const [visible, setVisible] = useState(documentShown)
   const latestShown = useRef(shown)
   useEffect(() => {
     latestShown.current = shown
   })
   useEffect(() => {
+    if (!active) {
+      return
+    }
     let before = documentShown()
+    setVisible(before)
     const update = () => {
       const now = documentShown()
       if (now !== before) {
@@ -62,7 +66,7 @@ function useWindowShown(shown: () => void): boolean {
       document.removeEventListener('visibilitychange', update)
       unregister()
     }
-  }, [])
+  }, [active])
   return visible
 }
 
@@ -123,7 +127,8 @@ export function useAgyLoginChange(
   follow: boolean,
   state: AntigravityAccountState | null,
   reread: () => void,
-  loginChanged: () => void
+  loginChanged: () => void,
+  watchExpiry = follow
 ): boolean {
   // Showing the window again opens a new stream, whose first answer reads once, since the host
   // stops watching while nothing follows; a host without the stream reads on showing instead.
@@ -132,7 +137,7 @@ export function useAgyLoginChange(
   useEffect(() => {
     latestReread.current = reread
   })
-  const visible = useWindowShown(() => {
+  const visible = useWindowShown(watchExpiry, () => {
     if (follow && !streamed.current) {
       reread()
     }
@@ -159,7 +164,7 @@ export function useAgyLoginChange(
     if (answered.current.login !== shownLogin) {
       answered.current = { login: shownLogin, at: Date.now() }
     }
-    if (left === null || !visible || shownLogin === null) {
+    if (!watchExpiry || left === null || !visible || shownLogin === null) {
       return
     }
     const remaining = left - (Date.now() - answered.current.at)
@@ -168,6 +173,6 @@ export function useAgyLoginChange(
       Math.min(Math.max(remaining, 0) + 1000, LONGEST_TIMEOUT_MS)
     )
     return () => clearTimeout(timer)
-  }, [left, visible, shownLogin])
+  }, [watchExpiry, left, visible, shownLogin])
   return visible
 }

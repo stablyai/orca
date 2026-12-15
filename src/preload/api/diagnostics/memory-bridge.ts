@@ -6,7 +6,7 @@ import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 
 export const memoryApi = {
-  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot> =>
+  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot | null> =>
     ipcRenderer.invoke('memory:getSnapshot', admission),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),

@@ -80,7 +80,7 @@ export function ReviewNotesBotFamilyMenuItems({
     [bot, sourceWorktreeId, chatTree, linkedItem, hostOffline]
   )
 
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
 
   // Include running workers dispatched to workspaces outside the bot's home folder.
   const chatTreeRunningWorktreeIdsKey = useMemo(() => {

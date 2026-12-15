@@ -17,6 +17,7 @@ export type NativeChatEventPlanInput = {
   quiet?: { rows: ReadonlySet<number>; turns: ReadonlySet<string> }
   /** A turn that draws its diff or opened pull requests after its last row. */
   turnEndsDrawing?: (turnKey: string) => boolean
+  separatesEvents?: (message: NativeChatMessage) => boolean
 }
 
 /** What a row is about: its Dispatch or automation run, or null when it never merges. */
@@ -68,7 +69,7 @@ export function mergedRunFailures(message: NativeChatMessage): MergedRunFailure[
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
   messages: T,
-  { turnKeys, workers, quiet, turnEndsDrawing }: NativeChatEventPlanInput
+  { turnKeys, workers, quiet, turnEndsDrawing, separatesEvents }: NativeChatEventPlanInput
 ): T | NativeChatMessage[] {
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const lastRowByTurn = new Map<string, number>()
@@ -94,7 +95,9 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
     if (barHere && bar.above) {
       settle()
     }
-    if (!quiet?.rows.has(index) && !rowDrawsNothing(message)) {
+    if (separatesEvents?.(message)) {
+      settle()
+    } else if (!quiet?.rows.has(index) && !rowDrawsNothing(message)) {
       const about = eventSubject(message, workers)
       if (about === null || about !== subject) {
         settle()

@@ -30,10 +30,14 @@ export type PluginWorkerHookDecision = z.infer<typeof pluginWorkerHookDecisionSc
 /** Runs one worker's handlers for a hook in registration order; the host validates the outcome. */
 export async function runPluginWorkerHookHandlers(
   handlers: Iterable<PluginHookHandler>,
-  payload: unknown
+  payload: unknown,
+  signal?: AbortSignal
 ): Promise<PluginWorkerHookDecision> {
   let current = payload
   for (const handler of handlers) {
+    if (signal?.aborted) {
+      return { decision: 'continue', payload: current }
+    }
     const next: PluginHookNext = (event) => new PluginHookContinue(event ?? current)
     const returned = await handler(current, next)
     if (returned instanceof PluginHookContinue) {

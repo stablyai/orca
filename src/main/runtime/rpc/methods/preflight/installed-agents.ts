@@ -17,10 +17,7 @@ import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { chatProgramInstalled } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { AgentSessionAgentAvailability } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-
-const CHAT_AVAILABILITY_WAIT_MS = 5_000
+import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
 
 type InstalledAgentsRuntime = Pick<
   OrcaRuntimeService,
@@ -30,41 +27,7 @@ type InstalledAgentsRuntime = Pick<
   | 'resolveAgentDetectionHost'
   | 'resolveOrchestrationWorkerServer'
   | 'callOrchestrationWorkerServer'
-> &
-  Partial<Pick<OrcaRuntimeService, 'subscribeStructuredAgentAvailability'>>
-
-function installedChatOnlyAgents(runtime: InstalledAgentsRuntime): Promise<readonly string[]> {
-  if (!runtime.subscribeStructuredAgentAvailability) {
-    return Promise.resolve([])
-  }
-  return new Promise((resolve) => {
-    let release: (() => void) | null = null
-    let done = false
-    const settle = (entries: readonly AgentSessionAgentAvailability[]) => {
-      if (done) {
-        return
-      }
-      done = true
-      clearTimeout(timer)
-      release?.()
-      resolve(
-        entries
-          .filter(
-            (entry) =>
-              isTuiAgent(entry.agent) &&
-              entry.state !== 'refused' &&
-              chatProgramInstalled(entry.chatProgram ?? 'unknown')
-          )
-          .map((entry) => entry.agent)
-      )
-    }
-    const timer = setTimeout(() => settle([]), CHAT_AVAILABILITY_WAIT_MS)
-    release = runtime.subscribeStructuredAgentAvailability?.((entries) => settle(entries)) ?? null
-    if (done) {
-      release?.()
-    }
-  })
-}
+>
 
 type AgentHostRead =
   | { method: 'preflight.installedAgents' }
@@ -167,28 +130,40 @@ export function listInstalledWorkspaceAgents(
     runtime,
     params,
     { method: 'preflight.installedAgents' },
-    (host) => readInstalledAgentsOnHost(runtime, host)
+    (host, workspacePath) => readInstalledAgentsOnHost(runtime, host, undefined, workspacePath)
   )
 }
 
 export async function readInstalledAgentsOnHost(
   runtime: InstalledAgentsRuntime,
   host: AgentDetectionHost,
-  onlyTuiAgent?: TuiAgent
+  onlyTuiAgent?: TuiAgent,
+  workspacePath?: string
 ) {
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-  const [terminalAgents, chatAgents] = await Promise.all([
-    detectAgentsOnHost(host, onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides),
-    host.kind === 'local' && !getPreflightWslTarget(host.context)
-      ? installedChatOnlyAgents(runtime)
-      : Promise.resolve([])
-  ])
+  const terminalAgents = await detectAgentsOnHost(host, {
+    ...overrides,
+    ...(onlyTuiAgent ? { onlyTuiAgent } : {}),
+    ...(workspacePath ? { cwd: workspacePath } : {})
+  })
   const agents = [...terminalAgents]
-  for (const agent of chatAgents) {
-    if ((!onlyTuiAgent || agent === onlyTuiAgent) && !agents.includes(agent)) {
-      agents.push(agent)
+  const known = new Set(terminalAgents)
+  if (
+    host.kind === 'local' &&
+    !getPreflightWslTarget(host.context) &&
+    (!onlyTuiAgent || !known.has(onlyTuiAgent))
+  ) {
+    const chatAgents = await installedStructuredChatAgents(runtime, {
+      onlyAgent: onlyTuiAgent,
+      skipAgents: known,
+      ...(workspacePath ? { cwd: workspacePath } : {})
+    })
+    for (const agent of chatAgents) {
+      if (isTuiAgent(agent)) {
+        agents.push(agent)
+      }
     }
   }
   return {

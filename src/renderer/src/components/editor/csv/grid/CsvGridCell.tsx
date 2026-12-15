@@ -1,6 +1,7 @@
 import { Textarea } from '@/components/ui/textarea'
 import { CsvCellValue } from './CsvCellValue'
 import { csvCellIsSelected } from './csv-cell-selection'
+import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -76,10 +77,11 @@ export function CsvGridCell({
             if (event.nativeEvent.isComposing) {
               return
             }
-            const modifier = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-            if (modifier && event.key.toLowerCase() === 's') {
+            if (editorShortcutMatches('editor.save', event)) {
               event.preventDefault()
-              interaction?.save()
+              if (!event.repeat) {
+                interaction?.save()
+              }
             } else if (event.key === 'Escape') {
               event.preventDefault()
               interaction?.cancel()

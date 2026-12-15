@@ -17,12 +17,16 @@ export type DriveListView = {
   /** The folder listed, when it was a folder listing or a search inside one. */
   folder?: { id: string; name: string }
   files: DriveFileSummary[]
+  /** Google could not search every drive; the returned files may omit matches. */
+  incompleteSearch?: true
   nextPageToken?: string
 }
 
 export type DriveReadView = {
   account: string
   file: DriveFileSummary
+  /** A link to read on with, when the file was named by a link carrying its resource key. */
+  ref?: string
   /** How the text was made, e.g. "Doc as Markdown" or "PDF text, 12 pages". */
   source: string
   text: string

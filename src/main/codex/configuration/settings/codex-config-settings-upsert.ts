@@ -171,6 +171,7 @@ function scanTablePlacement(
   let hasDottedKey = false
   let blocksNewTable = false
   let lastDottedKeyIndex = -1
+  let inDottedKeyMultilineValue = false
   const bareKeyIndexes = new Map<string, number>()
   const dottedKeyIndexes = new Map<string, number>()
   const blockedAbsentKeys = new Set<string>()
@@ -216,6 +217,7 @@ function scanTablePlacement(
         if (isAssignment && parsed.segments[0] === tableName && parsed.segments.length > 1) {
           hasDottedKey = true
           lastDottedKeyIndex = index
+          inDottedKeyMultilineValue = true
           const promotedKey = parsed.segments.length === 2 ? parsed.segments[1] : null
           if (promotedKey && updates.has(promotedKey)) {
             dottedKeyIndexes.set(promotedKey, index)
@@ -242,8 +244,14 @@ function scanTablePlacement(
           blockedAbsentKeys.add(descendantKey)
         }
       }
+    } else if (inDottedKeyMultilineValue) {
+      // Advance past continuation lines so new keys are not spliced inside a multiline value.
+      lastDottedKeyIndex = index
     }
     state = updateTomlLineScanState(state, line)
+    if (isTomlStructuralLine(state)) {
+      inDottedKeyMultilineValue = false
+    }
   }
   if (tableBodyActive) {
     tableBodyEndIndex = lines.length

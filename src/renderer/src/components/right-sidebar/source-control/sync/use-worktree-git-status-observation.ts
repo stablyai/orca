@@ -1,4 +1,4 @@
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type { SourceControlScope } from '../panel/worktree-scope'
 import {
   sourceControlFileWatchRuntimeEnvironmentId,
@@ -16,7 +16,7 @@ import {
   windowPollSlowdown
 } from '@/lib/window-activity/window-visibility-interval'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
-import { useRefreshOnHostContact } from './use-refresh-on-host-contact'
+import { useRefreshOnHostContact, useWslStatusRecovery } from './use-refresh-on-host-contact'
 import { useGitStatusWindowPresence } from './use-git-status-window-presence'
 import {
   hasInteractiveActiveGitStatusConsumer,
@@ -27,6 +27,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
+import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -35,8 +36,7 @@ import {
   type GitStatusRefreshReason,
   type GitStatusRefreshScheduler
 } from './git-status-refresh-scheduler'
-
-const NO_OWNER_FILES: OpenFile[] = []
+import { appStoreActions } from '@/store/actions'
 
 const STATUS_SAFETY_INTERVAL_MS = 60_000
 const STATUS_ACTIVITY_DEBOUNCE_MS = 125
@@ -64,26 +64,22 @@ export function useWorktreeGitStatusObservation(
   const fileWatchRuntimeEnvironmentId = useAppStore((state) =>
     owner ? sourceControlFileWatchRuntimeEnvironmentId(state, owner) : undefined
   )
-  const updateWorktreeGitIdentity = useAppStore((s) => s.updateWorktreeGitIdentity)
-  const setGitStatus = useAppStore((s) => s.setGitStatus)
+  const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
+  const setGitStatus = appStoreActions.setGitStatus
   const huge = useAppStore((s) =>
     activeWorktreeId ? s.gitStatusHugeByWorktree[activeWorktreeId] : undefined
   )
-  const fetchUpstreamStatus = useAppStore((s) => s.fetchUpstreamStatus)
-  const setUpstreamStatus = useAppStore((s) => s.setUpstreamStatus)
-  const openFiles = useAppStore((s) => (owner ? NO_OWNER_FILES : s.openFiles))
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
+  const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
+  const setUpstreamStatus = appStoreActions.setUpstreamStatus
   const pollingAllowed = useAppStore((s) =>
     owner
       ? options.enabled === true
       : shouldPollActiveGitStatus({
           activeWorktreeId,
           worktreePath: activeWorktree?.path ?? null,
-          rightSidebarOpen: s.rightSidebarOpen,
-          rightSidebarTab: s.rightSidebarTab,
-          rightSidebarExplorerView: s.rightSidebarExplorerView,
+          rightSidebarOpen: selectRightSidebarPanelsShown(s),
+          rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
+          rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
         })
   )
@@ -93,9 +89,9 @@ export function useWorktreeGitStatusObservation(
       : hasInteractiveActiveGitStatusConsumer({
           activeWorktreeId,
           worktreePath: activeWorktree?.path ?? null,
-          rightSidebarOpen: s.rightSidebarOpen,
-          rightSidebarTab: s.rightSidebarTab,
-          rightSidebarExplorerView: s.rightSidebarExplorerView,
+          rightSidebarOpen: selectRightSidebarPanelsShown(s),
+          rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
+          rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
         })
   )
@@ -254,7 +250,7 @@ export function useWorktreeGitStatusObservation(
   )
 
   useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)
-
+  useWslStatusRecovery(activeWorktreeId, statusSchedulerRef, canApplyScheduledStatusRef)
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, activeExecutionHostId)
   useGitStatusTurnCompletion(
     ownerTarget,
@@ -301,11 +297,9 @@ export function useWorktreeGitStatusObservation(
     runtimeEnvironmentId: fileWatchRuntimeEnvironmentId,
     fetchStatus: fetchStatusOnChangeSignal,
     gitStatusHugeByWorktree: activeWorktreeId ? { [activeWorktreeId]: huge } : {},
+    interactiveConsumerVisible,
     isConnectionReady: () => isActiveConnectionReady,
-    openFiles,
-    rightSidebarExplorerView,
-    rightSidebarOpen,
-    rightSidebarTab,
+    ownerScoped: owner !== null,
     worktreePath
   })
 

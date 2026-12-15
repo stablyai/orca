@@ -1,5 +1,5 @@
-// Agent and model: the agents this bot's computer can run; switching asks first, as the desktop does,
-// because the Home Chat starts over on the new agent.
+// Agent and model: the agents this bot's computer can run; switching asks first
+// because it changes the bot's Home Chat and default agent for new work.
 import { useState, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react-native'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
@@ -8,9 +8,10 @@ import {
   botLaunchWithPicks,
   type BotLaunch
 } from '../../../src/shared/bots/bot-launch'
+import { modelPickerSections } from '../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
-import { ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
 import {
   CheckRow,
   ChoiceRows,
@@ -45,23 +46,33 @@ export function MobileBotAgentPage(props: {
   const choices = useNewBotAgentChoices(props.client)?.agents ?? null
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
+  const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
   const modelChoices = useBotModelChoices(props.client, props.online, bot)
+  const closePicking = () => {
+    setPicking(null)
+    setLegacyToggled(null)
+  }
   useBackClaim(
     picking || switching
       ? () => {
-          setPicking(null)
+          closePicking()
           setSwitching(null)
           return true
         }
       : null
   )
   const { model, modelId, effort } = modelChoices ?? {}
+  const selectedModelId = model?.id ?? modelId ?? ''
+  const currentModelIsLegacy = Boolean(
+    modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
+  )
+  const legacyExpanded = legacyToggled ?? currentModelIsLegacy
   const pick = (optionId: 'model' | 'effort', value: string) => {
-    setPicking(null)
+    closePicking()
     const pickedModel = optionId === 'model' ? value : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
     const launch = pickedModel
-      ? botLaunchWithPicks(bot.launch, [{ modelId: pickedModel, optionId, value }])
+      ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
       : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: value } })
     if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
       props.onLaunch(launch)
@@ -80,21 +91,46 @@ export function MobileBotAgentPage(props: {
             }
             onBack={{
               label: t('bots.settings.backToAgent', 'Back to Agent and model'),
-              onPress: () => setPicking(null)
+              onPress: closePicking
             }}
           />
           {props.banner}
           {picking === 'model' ? (
-            <ChoiceRows
-              choices={modelChoices.models.map((choice) => ({
-                id: choice.id,
-                label: choice.label,
-                ...(choice.description ? { description: choice.description } : {})
-              }))}
-              selected={model?.id ?? modelId ?? ''}
-              disabled={props.disabled}
-              onSelect={(id) => pick('model', id)}
-            />
+            (() => {
+              const sections = modelPickerSections({
+                models: modelChoices.models,
+                current: selectedModelId || undefined,
+                expanded: legacyExpanded
+              })
+              const renderModel = (choice: (typeof sections.rows)[number]) => (
+                <CheckRow
+                  key={choice.id}
+                  label={choice.label}
+                  detail={choice.description}
+                  radio
+                  checked={choice.id === selectedModelId}
+                  disabled={props.disabled}
+                  onPress={() => pick('model', choice.id)}
+                />
+              )
+              return (
+                <ListGroup>
+                  {sections.rows.map(renderModel)}
+                  {(sections.legacy?.rows ?? []).map(renderModel)}
+                  {sections.legacy ? (
+                    <ListRow
+                      key="more-models"
+                      title={
+                        legacyExpanded
+                          ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
+                          : t('chat.sessionOptionRows.moreModels', 'More models')
+                      }
+                      onPress={() => setLegacyToggled(!legacyExpanded)}
+                    />
+                  ) : null}
+                </ListGroup>
+              )
+            })()
           ) : effort ? (
             <ChoiceRows
               choices={effort.option.kind.choices.map((choice) => ({
@@ -119,17 +155,14 @@ export function MobileBotAgentPage(props: {
           })}
           message={[
             t(
-              'bots.agentSwitch.description',
-              '{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.',
+              'bots.agentSwitch.continueDescription',
+              '{{name}}’s Home Chat continues on {{agent}}. {{agent}} also becomes the default for automations, new Slack threads, Look around, Memory upkeep and new side chats.',
               { name: bot.name, agent }
             ),
             '',
-            t('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors'),
-            t('bots.agentSwitch.notKept', 'Not kept: the current conversation'),
             t(
-              'bots.agentSwitch.threads',
-              'Slack threads already running stay on {{agent}} until they finish',
-              { agent: botAgentLabel(bot.agent) }
+              'bots.agentSwitch.staysSame',
+              'Stays the same: this conversation, memory, skills, tools and items. Other chats and Slack threads keep their agent.'
             )
           ].join('\n')}
           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}

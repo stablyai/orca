@@ -28,6 +28,10 @@ export class SqlQueuedMessageEditLeases {
     this.schedule()
   }
 
+  hasActiveLease(): boolean {
+    return this.deadline !== null && this.deadline > this.now()
+  }
+
   async acquire(key: EditLeaseKey, input: { messageId: string; fingerprint: string }) {
     return (await this.write({ kind: 'acquire', ...key, ...input })).result!
   }

@@ -62,10 +62,7 @@ export class AcpSessionRuntime {
     output: Writable,
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
-    this.prompts = new AcpPromptRequest(
-      options.retryBusyPrompts === true,
-      options.concurrentPrompts === true
-    )
+    this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
     this.peer = new AcpJsonRpcPeer(
       input,
       output,
@@ -209,6 +206,16 @@ export class AcpSessionRuntime {
     )
   }
 
+  // This command's end_turn belongs only to its own request. Leave the primary prompt slot alone.
+  steerCommand(text: string, settled?: () => void): Promise<PromptResponse> {
+    const prompt: PromptRequest['prompt'] = [{ type: 'text', text: `/steer ${text}` }]
+    const params = { sessionId: this.sessionId(), prompt }
+    // Clear the receipt before another update in the same read can reach the primary prompt.
+    return this.call('session/prompt', params, PromptResponseSchema, settled, 30_000, {
+      rejected: settled
+    })
+  }
+
   /** Stop and steering share this notification; the adapter owns their completion policy. */
   cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
     if (!this.started) {
@@ -238,7 +245,8 @@ export class AcpSessionRuntime {
   async setModel(
     modelId: string,
     meta?: Meta,
-    timeoutMs: number | null = null
+    timeoutMs: number | null = null,
+    received?: (response: SetSessionModelResponse) => void
   ): Promise<SetSessionModelResponse> {
     const params: SetSessionModelRequest = {
       sessionId: this.sessionId(),
@@ -249,7 +257,7 @@ export class AcpSessionRuntime {
       'session/set_model',
       params,
       SetSessionModelResponseSchema,
-      undefined,
+      received,
       timeoutMs
     )
   }
