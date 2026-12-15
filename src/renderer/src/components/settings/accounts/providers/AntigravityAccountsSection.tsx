@@ -137,7 +137,9 @@ export function AntigravityAccountsSection({
     disabled: !chatsHere || agyInstalled !== true
   })
   const directory = useContext(ProviderDirectory)
-  const chatAuth = useAntigravityChatAuth(owner, chatsHere, () => reread())
+  // A pick moves new chats between agy's own home and Orca's, which the description follows.
+  const reread = () => void run('List', undefined, true)
+  const chatAuth = useAntigravityChatAuth(owner, chatsHere, reread)
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
 
   useEffect(() => {
@@ -241,8 +243,6 @@ export function AntigravityAccountsSection({
     )
   }
 
-  // A pick moves new chats between agy's own home and Orca's, which the description follows.
-  const reread = () => void run('List', undefined, true)
   // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
   // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
   // first value, so the first sign-in after mount re-reads too.
