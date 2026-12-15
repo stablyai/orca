@@ -499,6 +499,7 @@ describe('prepareWeixinMedia', () => {
     const fromMediaKey = await prepareWeixinMedia(
       message(
         image({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a number where the wire says string is the case under test
           aeskey: 123 as unknown as string,
           media: { encrypt_query_param: 'numeric-aeskey', aes_key: KEY.toString('base64') }
         })
@@ -513,6 +514,7 @@ describe('prepareWeixinMedia', () => {
         type: 4,
         file_item: {
           file_name: 'numbers.bin',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a number where the wire says string is the case under test
           media: { encrypt_query_param: 'numeric-key', aes_key: 123 as unknown as string }
         }
       }),
@@ -525,6 +527,7 @@ describe('prepareWeixinMedia', () => {
       message(
         image({
           media: {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a number where the wire says string is the case under test
             encrypt_query_param: 123 as unknown as string,
             aes_key: KEY.toString('base64')
           }
@@ -540,9 +543,12 @@ describe('prepareWeixinMedia', () => {
   it('counts an item whose shape cannot be read and says so, without guessing at it', async () => {
     const { server, cdn } = await harness()
     const prepared = await prepareWeixinMedia(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a malformed item is the case under test
       message(null as unknown as WeixinMessageItem, {
         item_list: [
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a shape the parser must reject is the case under test
           { type: 2, image_item: 'not an object' } as unknown as WeixinMessageItem,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a wrong-typed discriminant is the case under test
           { type: '2' } as unknown as WeixinMessageItem,
           { type: 1, text_item: { text: 'hello' } }
         ]
