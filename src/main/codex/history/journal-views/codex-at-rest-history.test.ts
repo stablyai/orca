@@ -233,22 +233,19 @@ it('declines truncated, inode-replaced, rewound, and missing-answer states; guar
 
   const running = await f.setup({ sid: 'codex-running', running: true, rows: f.EXT })
   await f.sync(running, rec)
-  expect(readAgentJournalTurn((await running.journal.reads.runningTurn())?.item.body)?.state).toBe(
-    'running'
-  )
+  const runTurn = (await running.journal.reads.runningTurn())?.item.body
+  expect(readAgentJournalTurn(runTurn)?.state).toBe('running')
 
-  const pendingFork = await f.setup({
-    sid: 'codex-pending-rewind',
-    rewind: {
-      operationId: 'rw-1',
-      callerKey: 'c-1',
-      itemId: 'i-1',
-      expectedEpoch: 'e-1',
-      phase: 'completed',
-      providerFork: { sessionId: 'f', sourceSessionId: f.THREAD, replacesSessionId: f.THREAD }
-    },
-    rows: f.EXT
-  })
+  const fork = { sessionId: 'f', sourceSessionId: f.THREAD, replacesSessionId: f.THREAD }
+  const rw = {
+    operationId: 'rw-1',
+    callerKey: 'c-1',
+    itemId: 'i-1',
+    expectedEpoch: 'e-1',
+    phase: 'completed' as const,
+    providerFork: fork
+  }
+  const pendingFork = await f.setup({ sid: 'codex-pending-rewind', rewind: rw, rows: f.EXT })
   await f.sync(pendingFork, rec)
   expect(await f.texts(pendingFork.journal)).toEqual(INIT)
 

@@ -114,6 +114,8 @@ export const texts = async (j: OpenJournal) =>
 export const statuses = async (j: OpenJournal) =>
   (await tail(j)).filter((i) => i.body.kind === 'status').length
 
+const ROOT_OPT = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE } as const
+
 export async function appendOrcaTurn(
   j: OpenJournal,
   sid: string,
@@ -123,8 +125,11 @@ export async function appendOrcaTurn(
 ) {
   const cid = `orca-${tid}`
   const tk = codexTurnLifecycleIdentity(sid, tid)
-  const sc = { kind: 'turn' as const, turnItemId: agentJournalItemKey(tk) }
-  const b = (role: 'user' | 'assistant', text: string) => ({
+  const scOpt = {
+    fence: 1,
+    turnScope: { kind: 'turn' as const, turnItemId: agentJournalItemKey(tk) }
+  }
+  const msg = (role: 'user' | 'assistant', text: string) => ({
     kind: 'message' as const,
     role,
     blocks: [{ type: 'text' as const, text }]
@@ -138,17 +143,14 @@ export async function appendOrcaTurn(
       outcome: 'success',
       userItemId: `orca:${cid}`
     },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    ROOT_OPT
   )
-  await j.appendItem({ provider: 'orca', clientMessageId: cid }, b('user', u), {
-    fence: 1,
-    turnScope: sc
-  })
+  await j.appendItem({ provider: 'orca', clientMessageId: cid }, msg('user', u), scOpt)
   if (a !== undefined) {
     await j.appendItem(
       { provider: 'codex', threadId: THREAD, turnId: tid, ordinal: 1 },
-      b('assistant', a),
-      { fence: 1, turnScope: sc }
+      msg('assistant', a),
+      scOpt
     )
   }
 }
@@ -168,53 +170,40 @@ export async function setup(o: SetupOpts = {}) {
   const sid = o.sid ?? 'codex-at-rest-chat'
   const home = join(root, 'codex-home')
   const dayDir = join(home, 'sessions', '2026', '12', '15')
-  const file = join(
-    dayDir,
-    `rollout-2026-12-15T00-00-00-${THREAD}${o.zst ? '.jsonl.zst' : '.jsonl'}`
-  )
+  const ext = o.zst ? '.jsonl.zst' : '.jsonl'
+  const file = join(dayDir, `rollout-2026-12-15T00-00-00-${THREAD}${ext}`)
   if (o.write !== false) {
     await mkdir(dayDir, { recursive: true })
     await writeRows(file, o.rows ?? BASE, { zst: o.zst })
   }
+  const handle = codexProviderHandle(THREAD)
   const base = baseCodexRecord({
-    chain: [
-      {
-        linkId: 'l1',
-        handle: codexProviderHandle(THREAD),
-        origin: 'created',
-        mintedAtFence: 1,
-        observedAt: NOW
-      }
-    ]
+    chain: [{ linkId: 'l1', handle, origin: 'created', mintedAtFence: 1, observedAt: NOW }]
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture record for Codex at-rest tests.
-  const view = agentSessionConversationView({
+  const rec: AgentSessionRecord = {
     ...base,
     sessionId: sid,
     location: { ...base.location, workspaceId: composeWorktreeId('repo', join(root, 'repo')) },
     accountHome: { variable: 'CODEX_HOME', path: home },
     ...(o.rewind && { rewind: o.rewind })
-  } as AgentSessionRecord)
-  const db = await dbHarness.openTestAgentSessionDatabase(join(root, 'state'))
+  }
+  const view = agentSessionConversationView(rec)
+  const journalDatabase = await dbHarness.openTestAgentSessionDatabase(join(root, 'state'))
   const { logger } = recordingStructuredAgentSessionLogger()
   const { journal } = (
-    await openStructuredAgentSessionConversationJournal({ journalDatabase: db, logger }, view, {
+    await openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
       acquisition: true
     })
   ).session
   closers.push(() => journal.close())
-  await appendOrcaTurn(
-    journal,
-    sid,
-    'turn-0',
-    'Initial prompt',
-    o.noAns ? undefined : 'Initial reply'
-  )
+  const initReply = o.noAns ? undefined : 'Initial reply'
+  await appendOrcaTurn(journal, sid, 'turn-0', 'Initial prompt', initReply)
   if (o.running) {
+    const id = codexTurnLifecycleIdentity(sid, 'turn-running')
     await journal.appendItem(
-      codexTurnLifecycleIdentity(sid, 'turn-running'),
+      id,
       { kind: 'turn', turnId: 'turn-running', state: 'running', startedAt: NOW + 7_000 },
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      ROOT_OPT
     )
   }
   return { root, dayDir, file, view, journal, logger }

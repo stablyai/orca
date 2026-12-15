@@ -11,12 +11,8 @@ import { createAtRestHistorySink } from '../../../native-chat/agent-session-wire
 import * as catchUp from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import * as source from '../../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
-import { admitTranscriptPath } from '../../../native-chat/transcript-discovery/transcript-path-admission'
 import { selectCodexHistoryTurn } from '../../structured/threads/codex-structured-thread-history-pages'
-import {
-  COMPRESSED_ROLLOUT_SUFFIX,
-  rolloutTwinPath
-} from '../rollouts/codex-rollout-compressed-twin'
+import * as twin from '../rollouts/codex-rollout-compressed-twin'
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 import { createCodexHistoryImportPlan } from './codex-history-import-plan'
 import { readCodexHistoryJournalView } from './codex-history-journal-view'
@@ -34,29 +30,31 @@ export type CodexAtRestHistoryReconciler = {
   readonly cacheSize: number
 }
 
-const isSafeId = (id: string) => id.length > 0 && id !== '.' && id !== '..' && !/[/\\\0]/.test(id)
-const boundaryOf = (c: { epoch: string; sequence: number }) => `${c.epoch}:${c.sequence}`
-
-export function createCodexAtRestHistoryReconciler(options?: {
+type RunCtx = { signal: AbortSignal; assertCurrent?: () => void }
+type Options = {
   cache?: source.AtRestHistorySourceCache
   now?: () => number
   timeoutMs?: number
   maxBytes?: number
   maxRecords?: number
-}): CodexAtRestHistoryReconciler {
-  const {
-    cache = source.createAtRestHistorySourceCache({ now: options?.now }),
-    timeoutMs = CODEX_AT_REST_TIMEOUT_MS,
-    maxBytes = CODEX_AT_REST_MAX_BYTES,
-    maxRecords = CODEX_AT_REST_MAX_RECORDS
-  } = options ?? {}
+}
+const isSafeId = (id: string) => id.length > 0 && id !== '.' && id !== '..' && !/[/\\\0]/.test(id)
+const boundaryOf = (c: { epoch: string; sequence: number }) => `${c.epoch}:${c.sequence}`
+
+export function createCodexAtRestHistoryReconciler(
+  options: Options = {}
+): CodexAtRestHistoryReconciler {
+  const cache = options.cache ?? source.createAtRestHistorySourceCache({ now: options.now })
+  const timeoutMs = options.timeoutMs ?? CODEX_AT_REST_TIMEOUT_MS
+  const maxBytes = options.maxBytes ?? CODEX_AT_REST_MAX_BYTES
+  const maxRecords = options.maxRecords ?? CODEX_AT_REST_MAX_RECORDS
 
   const resolveProof = async (
     sessionsDir: string,
     threadId: string,
     token: source.AtRestHistorySourceToken,
-    ctx: { signal: AbortSignal; assertCurrent?: () => void }
-  ): Promise<source.AtRestHistoryFileProof | null> => {
+    ctx: RunCtx
+  ) => {
     const found = await findCodexStoreRollout(sessionsDir, threadId, {
       strictErrors: true,
       singleHome: true,
@@ -69,45 +67,33 @@ export function createCodexAtRestHistoryReconciler(options?: {
       }
       return undefined
     })
-    if (!found) {
-      if (found === null) {
-        cache.recordMissing(token, ctx)
-      }
-      return null
-    }
-    const admitted = await admitTranscriptPath(sessionsDir, found)
-    ctx.signal.throwIfAborted()
-    ctx.assertCurrent?.()
+    const admitted = found ? await rolloutRead.admitCodexRolloutPath(sessionsDir, found, ctx) : null
     const statted =
-      admitted && (await cache.statAdmittedFile(admitted.path, ctx.signal, ctx.assertCurrent))
-    if (statted?.kind === 'missing') {
+      admitted?.kind === 'found'
+        ? await cache.statAdmittedFile(admitted.path, ctx.signal, ctx.assertCurrent)
+        : null
+    if (found === null || admitted?.kind === 'missing' || statted?.kind === 'missing') {
       cache.recordMissing(token, ctx)
     }
     return statted?.kind === 'found' ? statted.proof : null
   }
 
-  const promoteTwin = async (
-    sessionsDir: string,
-    cached: source.AtRestHistoryFileProof,
-    ctx: { signal: AbortSignal; assertCurrent?: () => void }
-  ): Promise<source.AtRestHistoryFileProof | null> => {
-    if (!cached.transcriptPath.toLowerCase().endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+  const promoteTwin = async (dir: string, cached: source.AtRestHistoryFileProof, ctx: RunCtx) => {
+    if (!cached.transcriptPath.toLowerCase().endsWith(twin.COMPRESSED_ROLLOUT_SUFFIX)) {
       return null
     }
-    const twinPath = rolloutTwinPath(cached.transcriptPath)
-    const twin = await cache.statAdmittedFile(twinPath, ctx.signal, ctx.assertCurrent)
-    if (twin.kind !== 'found' || (cached.size > 0 && twin.proof.mtimeMs < cached.mtimeMs)) {
+    const twinPath = twin.rolloutTwinPath(cached.transcriptPath)
+    const st = await cache.statAdmittedFile(twinPath, ctx.signal, ctx.assertCurrent)
+    if (st.kind !== 'found' || (cached.size > 0 && st.proof.mtimeMs < cached.mtimeMs)) {
       return null
     }
-    const admitted = await admitTranscriptPath(sessionsDir, twinPath)
-    ctx.signal.throwIfAborted()
-    ctx.assertCurrent?.()
-    if (!admitted) {
+    const admitted = await rolloutRead.admitCodexRolloutPath(dir, twinPath, ctx)
+    if (admitted.kind !== 'found') {
       return null
     }
     const re =
       admitted.path === twinPath
-        ? twin
+        ? st
         : await cache.statAdmittedFile(admitted.path, ctx.signal, ctx.assertCurrent)
     return re.kind === 'found' ? re.proof : null
   }
@@ -193,7 +179,7 @@ export function createCodexAtRestHistoryReconciler(options?: {
         const prevClean = probed.kind === 'unchanged' ? undefined : probed.previousCleanProof
         const isTwinSwitch =
           prevClean !== undefined &&
-          rolloutTwinPath(prevClean.transcriptPath) === proof.transcriptPath
+          twin.rolloutTwinPath(prevClean.transcriptPath) === proof.transcriptPath
         if (prevClean && !isTwinSwitch && source.isAtRestHistoryProofRegressed(prevClean, proof)) {
           cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
           return
@@ -260,9 +246,8 @@ export function createCodexAtRestHistoryReconciler(options?: {
             })
             try {
               let groupId: unknown
-              for (const turn of suffix.map((item) =>
-                rolloutRead.toCodexAtRestTurnRecord(threadId, item)
-              )) {
+              for (const item of suffix) {
+                const turn = rolloutRead.toCodexAtRestTurnRecord(threadId, item)
                 check()
                 if (!selectCodexHistoryTurn(turn, view)) {
                   continue
@@ -285,12 +270,8 @@ export function createCodexAtRestHistoryReconciler(options?: {
           }
         })
         if (outcome === 'committed' || outcome === 'checked') {
-          cache.commitClean(token, {
-            proof,
-            boundary: boundaryOf(journal.cursor()),
-            offset: proof.size,
-            ...ctx
-          })
+          const boundary = boundaryOf(journal.cursor())
+          cache.commitClean(token, { proof, boundary, offset: proof.size, ...ctx })
         } else if (declined && !sourceChanged && !controller.signal.aborted) {
           cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
         }

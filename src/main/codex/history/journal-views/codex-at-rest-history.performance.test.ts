@@ -14,21 +14,21 @@ const ZERO_FS = { stat: 0, lstat: 0, readdir: 0, open: 0, readFile: 0 }
 const fsCalls = vi.hoisted(() => ({ stat: 0, lstat: 0, readdir: 0, open: 0, readFile: 0 }))
 const fsHang = vi.hoisted(() => ({ stat: false, open: false }))
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof FsPromises>()
-  const count =
-    <K extends keyof typeof fsCalls>(k: K, fn: (...a: never[]) => unknown) =>
-    (...a: never[]) => (fsCalls[k]++, fn(...a))
+  const a = await importOriginal<typeof FsPromises>()
+  const c =
+    <K extends keyof typeof fsCalls>(k: K, fn: (...x: never[]) => unknown) =>
+    (...x: never[]) => (fsCalls[k]++, fn(...x))
   return {
-    ...actual,
-    stat: count('stat', (...a: Parameters<typeof actual.stat>) =>
-      fsHang.stat ? new Promise(() => {}) : actual.stat(...a)
+    ...a,
+    stat: c('stat', (...x: Parameters<typeof a.stat>) =>
+      fsHang.stat ? new Promise(() => {}) : a.stat(...x)
     ),
-    lstat: count('lstat', actual.lstat),
-    readdir: count('readdir', actual.readdir),
-    open: count('open', (...a: Parameters<typeof actual.open>) =>
-      fsHang.open ? new Promise(() => {}) : actual.open(...a)
+    lstat: c('lstat', a.lstat),
+    readdir: c('readdir', a.readdir),
+    open: c('open', (...x: Parameters<typeof a.open>) =>
+      fsHang.open ? new Promise(() => {}) : a.open(...x)
     ),
-    readFile: count('readFile', actual.readFile)
+    readFile: c('readFile', a.readFile)
   }
 })
 const reset = () => Object.assign(fsCalls, ZERO_FS)

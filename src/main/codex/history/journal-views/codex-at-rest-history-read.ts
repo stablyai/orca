@@ -1,5 +1,10 @@
 // Reads and validates completed same-thread turns from a paginated Codex rollout on disk.
 
+import { realpath } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/session-path-absence'
 import { codexHistoryRootStart } from '../../../native-chat/agent-session-journal/history-import/journal-codex-history-placement'
 import * as local from '../../../native-chat/transcript-history/codex/codex-local-history'
 import { CODEX_ROLLOUT_MAX_BYTES_ERROR } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
@@ -38,7 +43,7 @@ const isDeterministic = (err: unknown) =>
       (err.message.startsWith('The conversation ') &&
         err.message !== 'The conversation history source changed during import.')))
 
-export async function readCodexAtRestRolloutTurns(input: {
+type ReadInput = {
   filePath: string
   sessionsDir: string
   threadId: string
@@ -47,7 +52,8 @@ export async function readCodexAtRestRolloutTurns(input: {
   maxBytes: number
   maxRecords: number
   onDecline: () => void
-}): Promise<readonly CodexAtRestRolloutTurn[] | null> {
+}
+export async function readCodexAtRestRolloutTurns(input: ReadInput) {
   const expectedId = input.threadId.toLowerCase()
   const turns = new Map<string, CodexAtRestRolloutTurn>()
   const order: string[] = []
@@ -57,14 +63,13 @@ export async function readCodexAtRestRolloutTurns(input: {
   const decline = (reason: string): never => {
     throw new DeclineError(reason)
   }
-  const ensureTurn = (id: string): CodexAtRestRolloutTurn => {
-    let turn = turns.get(id)
-    if (!turn) {
-      turn = { id, status: 'inProgress', items: new Map(), runningItemIds: new Set() }
-      turns.set(id, turn)
+  const ensureTurn = (id: string) => {
+    let t = turns.get(id)
+    if (!t) {
+      turns.set(id, (t = { id, status: 'inProgress', items: new Map(), runningItemIds: new Set() }))
       order.push(id)
     }
-    return turn
+    return t
   }
 
   const visitRecord = (d: local.CodexHistoryRecord): void => {
@@ -166,12 +171,8 @@ export async function readCodexAtRestRolloutTurns(input: {
 
   try {
     await local.readCodexLocalHistory({
-      filePath: input.filePath,
+      ...input,
       roots: [input.sessionsDir],
-      signal: input.signal,
-      assertCurrent: input.assertCurrent,
-      maxBytes: input.maxBytes,
-      maxRecords: input.maxRecords,
       strictLines: true,
       visitRecord,
       visit: () => {}
@@ -211,11 +212,16 @@ export function selectCodexAtRestSuffixTurns(
   }
   if (view.covered?.size) {
     const byId = new Map(turns.map((t, i) => [t.id, i]))
-    const indices = [...view.covered].map((id) => byId.get(id))
-    const suffix = indices.every((i) => i !== undefined)
-      ? turns.slice(Math.max(...(indices as number[])) + 1)
-      : null
-    return suffix?.every(isComplete) ? suffix : null
+    let maxIdx = -1
+    for (const id of view.covered) {
+      const i = byId.get(id)
+      if (i === undefined) {
+        return null
+      }
+      maxIdx = Math.max(maxIdx, i)
+    }
+    const suffix = turns.slice(maxIdx + 1)
+    return suffix.every(isComplete) ? suffix : null
   }
   if (view.importedAt !== null && turns.every((t) => t.startedAt !== undefined)) {
     const overlap = turns.some((t) => t.startedAt! * 1000 <= view.importedAt!)
@@ -225,15 +231,43 @@ export function selectCodexAtRestSuffixTurns(
   return null
 }
 
-export const toCodexAtRestTurnRecord = (
-  threadId: string,
-  t: CodexAtRestRolloutTurn
-): Record<string, unknown> => ({
+export const toCodexAtRestTurnRecord = (threadId: string, t: CodexAtRestRolloutTurn) => ({
   id: t.id,
   threadId,
   status: t.status,
-  ...(t.startedAt !== undefined ? { startedAt: t.startedAt } : {}),
-  ...(t.completedAt !== undefined ? { completedAt: t.completedAt } : {}),
-  ...(t.durationMs !== undefined ? { durationMs: t.durationMs } : {}),
+  ...(t.startedAt !== undefined && { startedAt: t.startedAt }),
+  ...(t.completedAt !== undefined && { completedAt: t.completedAt }),
+  ...(t.durationMs !== undefined && { durationMs: t.durationMs }),
   items: [...t.items.values()]
 })
+
+export async function admitCodexRolloutPath(
+  root: string,
+  candidate: string,
+  ctx: { signal: AbortSignal; assertCurrent?: () => void }
+) {
+  if (
+    !isAbsolute(root) ||
+    !isAbsolute(candidate) ||
+    isWslUncPath(root) ||
+    isWslUncPath(candidate)
+  ) {
+    return { kind: 'rejected' as const }
+  }
+  ctx.signal.throwIfAborted()
+  ctx.assertCurrent?.()
+  try {
+    const [realRoot, path] = await waitForPromiseWithSignal(
+      Promise.all([realpath(resolve(root)), realpath(resolve(candidate))]),
+      ctx.signal
+    )
+    ctx.assertCurrent?.()
+    const rel = relative(realRoot, path)
+    const ok = rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+    return ok ? { kind: 'found' as const, path } : { kind: 'rejected' as const }
+  } catch (error) {
+    ctx.signal.throwIfAborted()
+    const kind = isMissingTranscriptPathError(error) ? ('missing' as const) : ('rejected' as const)
+    return { kind }
+  }
+}
