@@ -263,11 +263,11 @@ describe.skipIf(!isWindows || !e2eOptIn || process.env.CI !== 'true')(
         '--no-screenshot',
         '--json'
       ])
-      await waitForState((state) => state.dialogOpen, 'dialog open')
+      await waitForState((state) => state.dialog === 'behind', 'dialog behind the holder window')
       // Home does nothing in a message box; --restore-window has to raise the dialog, since its owner is disabled.
       await press('Home', '--restore-window', '--no-screenshot')
       await press('Return', '--no-screenshot')
-      const after = await waitForState((state) => !state.dialogOpen, 'dialog answered')
+      const after = await waitForState((state) => state.dialog === 'closed', 'dialog answered')
       expect(after.confirms, after.events.join('\n')).toBe(1)
     })
   }

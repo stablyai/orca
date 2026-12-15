@@ -30,7 +30,7 @@ const WindowsFormsFixtureStateSchema = FixtureActivationSchema.extend({
   checked: z.boolean(),
   combo: z.string(),
   listTop: z.number(),
-  dialogOpen: z.boolean(),
+  dialog: z.enum(['closed', 'open', 'behind']),
   confirms: z.number()
 })
 
