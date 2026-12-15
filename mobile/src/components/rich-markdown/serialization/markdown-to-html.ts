@@ -15,6 +15,14 @@ export function isBlockStart(line: string): boolean {
   )
 }
 
+function isTableBodyRow(line: string): boolean {
+  return (
+    line.includes('|') &&
+    !/^ {0,3}(?:#{1,6}[ \t]+|>|(?:[-*+]|\d{1,9}[.)])[ \t]+)/.test(line) &&
+    openingFence(line) === null
+  )
+}
+
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
 const withoutTrailingSpaces = (markdown: string) =>
   markdown
@@ -166,11 +174,7 @@ export function markdownToHtml(
       const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
       const rows: string[][] = []
-      while (
-        index < lines.length &&
-        (lines[index] ?? '').includes('|') &&
-        (lines[index] ?? '').trim()
-      ) {
+      while (index < lines.length && isTableBodyRow(lines[index]!)) {
         rows.push(splitTableRow(lines[index] ?? ''))
         index += 1
       }

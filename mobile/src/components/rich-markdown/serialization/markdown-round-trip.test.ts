@@ -709,6 +709,19 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
+  it.each([
+    '## Deploy | Rollback',
+    '> Deploy | Rollback',
+    '2. Deploy | Rollback',
+    '```text title="Deploy | Rollback"\nrun deploy\n```'
+  ])('keeps a block beginning with %s outside the table when saving', (block) => {
+    const table = '| Service | Status |\n| --- | --- |\n| ## API | Ready |'
+    const { scope, editor } = surface(`${table}\n${block}\n\nFollow the runbook.`)
+    editor.lastElementChild!.textContent = 'Follow the new runbook.'
+
+    expect(currentMarkdown(scope)).toBe(`${table}\n\n${block}\n\nFollow the new runbook.`)
+  })
+
   it('keeps the column alignment of a table when a cell is edited', () => {
     const table = (price: string) =>
       `| Item | Size | Price | Note |\n| :--- | :---: | ---: | --- |\n| Tea | L | ${price} | hot |`
