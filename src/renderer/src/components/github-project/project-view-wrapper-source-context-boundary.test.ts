@@ -1,5 +1,24 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { GitHubProjectRow } from '../../../../shared/github/project-types'
+
+function componentSource(relativePath: string): string {
+  return readFileSync(new URL(relativePath, import.meta.url), 'utf8')
+}
+
+function sourceBetween(source: string, startMarker: string, endMarker: string): string {
+  const start = source.indexOf(startMarker)
+  if (start < 0) {
+    throw new Error(`Missing source start marker: ${startMarker}`)
+  }
+
+  const end = source.indexOf(endMarker, start + startMarker.length)
+  if (end < 0) {
+    throw new Error(`Missing source end marker: ${endMarker}`)
+  }
+
+  return source.slice(start, end)
+}
 
 describe('ProjectViewWrapper GitHub source context boundary', () => {
   it('builds project work items with a host-pinned repository identity', async () => {
@@ -39,8 +58,8 @@ describe('ProjectViewWrapper GitHub source context boundary', () => {
   })
 
   it('threads the matched repo source context into direct start assignment', () => {
-    const actionSource = componentSource('useProjectRowActions.ts')
-    const wrapperSource = componentSource('ProjectViewWrapper.tsx')
+    const actionSource = componentSource('./row-actions/useProjectRowActions.ts')
+    const wrapperSource = componentSource('./ProjectViewWrapper.tsx')
     const startSection = sourceBetween(actionSource, 'const startWork = useCallback(', 'return {')
     const onUseSection = sourceBetween(wrapperSource, 'onUse={(item) => {', 'onClose=')
 
