@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
@@ -19,6 +22,8 @@ export type NativeChatFileLinkContext = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId: string | null
+  /** The host the files were selected on, for a context whose caller names one (the Inbox). */
+  hostId?: ExecutionHostId
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
   /** Where relative paths resolve when not worktreePath: a group member's own folder, a
@@ -139,7 +144,8 @@ function workspaceContext(
     resolved && {
       worktreeId: resolved.worktreeId,
       worktreePath: resolved.worktreePath,
-      runtimeEnvironmentId: resolved.runtimeEnvironmentId
+      runtimeEnvironmentId: resolved.runtimeEnvironmentId,
+      hostId: LOCAL_EXECUTION_HOST_ID
     }
   )
 }
