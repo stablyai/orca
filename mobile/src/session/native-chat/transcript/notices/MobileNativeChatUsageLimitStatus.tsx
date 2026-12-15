@@ -1,49 +1,25 @@
 import { useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { ArrowLeftRight, Gauge, Play } from 'lucide-react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { ArrowLeftRight, ChevronRight, Gauge, Play } from 'lucide-react-native'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { feedback, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
-import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
+import { ListRow } from '../../../../components/list/ListRow'
+import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
+import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { nativeChatUsageLimitStatusText } from './native-chat-usage-limit-copy'
+import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
+import {
+  nativeChatUsageLimitClock,
+  nativeChatUsageLimitMeta,
+  nativeChatUsageLimitTitle
+} from './native-chat-usage-limit-copy'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
-import { EVENT_GLYPH_SIZE, MobileNativeChatEventRow } from '../messages/MobileNativeChatEventRow'
-
-/** A usage stop is a pause, not an error: one quiet line, its reset and actions under it. */
-export function MobileNativeChatUsageLimitRow({
-  notice,
-  text,
-  fontScale,
-  onLongPress,
-  details
-}: {
-  notice: NativeChatTextBlock
-  text: string
-  fontScale: number
-  onLongPress?: () => void
-  details: ReactNode
-}): React.JSX.Element {
-  const colors = useMobileColors()
-  return (
-    <MobileNativeChatEventRow
-      icon={<Gauge size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-      label={text}
-      fontScale={fontScale}
-      onLongPress={onLongPress}
-      wordsLines={0}
-      subtitle={<MobileNativeChatUsageLimitStatus notice={notice} fontScale={fontScale} />}
-      details={details}
-    >
-      {text}
-    </MobileNativeChatEventRow>
-  )
-}
 
 /** True from the reset on; re-renders once when it passes. */
 function useResetPassed(resetsAt: number | undefined): boolean {
@@ -62,22 +38,32 @@ function useResetPassed(resetsAt: number | undefined): boolean {
   return useSyncExternalStore(subscribe, read, read)
 }
 
-/** Under a usage-limit headline: the reset and Orca's plan on one line, then the actions. */
-export function MobileNativeChatUsageLimitStatus({
+/**
+ * A usage stop is a pause, not an error: a card naming the limit and its reset, with the host's
+ * automatic continue as a switch while it waits, and Continue once the reset passed.
+ */
+export function MobileNativeChatUsageLimitCard({
   notice,
-  fontScale
+  fontScale,
+  onLongPress,
+  details
 }: {
   notice: NativeChatTextBlock
   fontScale: number
+  onLongPress?: () => void
+  details?: ReactNode
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
-  const { usageLimit, openAccounts, openAntigravityAccounts } = useContext(
+  const { usageLimit, openAccounts, openAntigravityAccounts, toast } = useContext(
     MobileNativeChatNoticeContext
   )
+  const [open, setOpen] = useMobileNativeChatDisclosure(undefined, false)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const resetsAt = failure?.kind === 'usageLimitReached' ? failure.usageLimit?.resetsAt : undefined
+  const limit = failure?.kind === 'usageLimitReached' ? failure.usageLimit : undefined
+  const resetsAt = limit?.resetsAt
   const actions =
     failure?.kind === 'usageLimitReached' &&
     notice.usageLimitTurnItemId !== undefined &&
@@ -94,19 +80,20 @@ export function MobileNativeChatUsageLimitStatus({
         : Math.min(resetsAt, actions.continueAt)
       : resetsAt
   )
-  // The line names the reset Orca waits for.
+  // The card names the reset Orca waits for.
   const shownAt =
     actions?.autoContinue || movedOutOfQuota ? (actions?.continueAt ?? resetsAt) : resetsAt
   const shownPassed = useResetPassed(shownAt)
   if (failure?.kind !== 'usageLimitReached') {
     return null
   }
-  // Draw the row's actions once, with the host's answer for this cut, rather than adding them late.
+  // Draw the card's actions once, with the host's answer for this cut, rather than adding them late.
   if (actions && actions.canSwitchAccount === undefined) {
     return null
   }
-  const status = nativeChatUsageLimitStatusText(
-    { resetsAt: shownAt, resetPassed: shownPassed, autoContinue: actions?.autoContinue ?? null },
+  const title = nativeChatUsageLimitTitle(limit, t)
+  const meta = nativeChatUsageLimitMeta(
+    { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
     t,
     locale
   )
@@ -115,71 +102,114 @@ export function MobileNativeChatUsageLimitStatus({
     : actions?.canSwitchAccount
       ? (openAccounts ?? null)
       : null
-  const continueNow = actions && resetPassed ? actions.continueNow : null
-  if (!status && !switchAccount && !continueNow) {
-    return null
+  const ready = actions !== null && resetPassed
+  const continueNow = ready ? actions.continueNow : null
+  const auto = actions?.autoContinue && !shownPassed && !ready ? actions : null
+  const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
+  const setAuto = auto?.setAutoContinue ?? null
+  const flip = (on: boolean): void => {
+    void setAuto?.(on).then((ok) => {
+      if (!ok) {
+        toast?.(
+          t('chat.usageLimit.autoContinueFailed', "Couldn't change auto-continue. Try again.")
+        )
+      }
+    })
   }
-  const meta = [styles.meta, scaledType(typography.metaSize, fontScale)]
+  const toggles = details !== undefined && details !== null && details !== false
+  const label = [title, meta].filter(Boolean).join(', ')
+  const header = (
+    <>
+      <Gauge
+        size={16}
+        color={shownPassed ? colors.textMuted : colors.statusAmber}
+        strokeWidth={2}
+      />
+      <Text style={[styles.title, chatRowType(fontScale)]} numberOfLines={1}>
+        {title}
+      </Text>
+      {meta ? (
+        <Text style={[styles.meta, chatMetaType(fontScale)]} numberOfLines={1}>
+          {meta}
+        </Text>
+      ) : null}
+      {toggles ? (
+        <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+          <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+        </DisclosureChevron>
+      ) : null}
+    </>
+  )
   return (
-    <View style={styles.block}>
-      {status ? (
-        <Text selectable={INLINE_TEXT_SELECTION} style={meta}>
-          {status}
-          {actions?.cancel ? (
-            <>
-              {' · '}
-              <Text
-                accessibilityRole="button"
-                accessibilityState={{ disabled: actions.cancelling }}
-                onPress={actions.cancelling ? undefined : actions.cancel}
-                style={[styles.link, actions.cancelling && styles.disabled]}
-              >
-                {t('chat.usageLimit.autoContinueCancel', "Don't continue")}
-              </Text>
-            </>
-          ) : actions?.resume && !shownPassed ? (
-            <>
-              {' · '}
-              <Text
-                accessibilityRole="button"
-                accessibilityState={{ disabled: actions.resuming }}
-                onPress={actions.resuming ? undefined : actions.resume}
-                style={[styles.link, actions.resuming && styles.disabled]}
-              >
-                {t('chat.usageLimit.autoContinueResume', 'Auto-continue on reset')}
-              </Text>
-            </>
-          ) : null}
-        </Text>
+    <View style={styles.card} role="group" aria-label={title}>
+      {toggles || onLongPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={toggles ? { expanded: open } : undefined}
+          accessibilityLiveRegion="polite"
+          onPress={toggles ? () => setOpen(!open) : undefined}
+          onLongPress={onLongPress}
+          style={({ pressed }) => [styles.header, pressed && styles.pressed]}
+        >
+          {header}
+        </Pressable>
+      ) : (
+        <View
+          accessible
+          accessibilityLabel={label}
+          accessibilityLiveRegion="polite"
+          style={styles.header}
+        >
+          {header}
+        </View>
+      )}
+      {toggles && open ? <View style={styles.details}>{details}</View> : null}
+      {auto ? (
+        <View style={styles.row}>
+          <ListRow
+            title={t('chat.usageLimit.autoContinue', 'Auto-continue')}
+            compactText
+            accessory={
+              <MobileSwitch
+                value={autoOn}
+                onValueChange={flip}
+                disabled={setAuto === null || auto.autoContinuePending !== null}
+                accessibilityLabel={
+                  shownAt === undefined
+                    ? t('chat.usageLimit.autoContinue', 'Auto-continue')
+                    : t('chat.usageLimit.autoContinueAt', 'Auto-continue at {{time}}', {
+                        time: nativeChatUsageLimitClock(shownAt, locale)
+                      })
+                }
+              />
+            }
+          />
+        </View>
       ) : null}
-      {actions?.cancelFailed ? (
-        <Text style={meta}>
-          {t(
-            'chat.usageLimit.autoContinueCancelFailed',
-            "Couldn't cancel automatic continuation. Try again."
-          )}
-        </Text>
+      {switchAccount && !ready ? (
+        <View style={styles.row}>
+          <ListRow
+            title={t('chat.usageLimit.switchAccount', 'Switch account')}
+            compactText
+            navigates
+            onPress={switchAccount}
+          />
+        </View>
       ) : null}
-      {actions?.resumeFailed && !shownPassed ? (
-        <Text style={meta}>
-          {t(
-            'chat.usageLimit.autoContinueResumeFailed',
-            "Couldn't re-enable automatic continuation. Try again."
-          )}
-        </Text>
-      ) : null}
-      {continueNow || switchAccount ? (
+      {continueNow || (ready && switchAccount) ? (
         <View style={styles.pills}>
           {continueNow ? (
             <MobileNativeChatNoticePill
               label={t('common.continue', 'Continue')}
               Icon={Play}
+              primary
               onPress={continueNow}
             />
           ) : null}
           {switchAccount ? (
             <MobileNativeChatNoticePill
-              label={t('chat.usageLimit.switchAccount', 'Switch Account')}
+              label={t('chat.usageLimit.switchAccount', 'Switch account')}
               Icon={ArrowLeftRight}
               onPress={switchAccount}
             />
@@ -191,23 +221,44 @@ export function MobileNativeChatUsageLimitStatus({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  block: {
-    marginTop: spacing.xs,
-    gap: spacing.sm
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.surface,
+    backgroundColor: colors.chatPanel,
+    overflow: 'hidden'
+  },
+  header: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  pressed: { backgroundColor: colors.translucentFill },
+  title: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontWeight: '600'
   },
   meta: {
+    flexShrink: 1,
     color: colors.textMuted
   },
-  link: {
-    color: colors.textSecondary,
-    textDecorationLine: 'underline'
+  details: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md
   },
-  disabled: {
-    opacity: feedback.disabledOpacity
+  row: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator
   },
   pills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md
   }
 }))

@@ -223,19 +223,18 @@ export function MobileNativeChatOverlayContent({
   const runInTerminal = useCallback((command: string) => runInTerminalRef.current(command), [])
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
-  const agySheet = useMobileAntigravityChatAccountSheet(
-    controller.nativeChatUsageLimit?.antigravityAccounts,
-    onToast
-  )
+  const usageLimit = controller.nativeChatUsageLimit
+  const agySheet = useMobileAntigravityChatAccountSheet(usageLimit?.antigravityAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
   const noticeView = useMemo(
     () => ({
       hostName,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
-      usageLimit: controller.nativeChatUsageLimit,
+      usageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
       ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
+      ...(onToast ? { toast: onToast } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
       ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
@@ -258,9 +257,10 @@ export function MobileNativeChatOverlayContent({
       continuation,
       onClearSendError,
       runInTerminal,
-      controller.nativeChatUsageLimit,
+      usageLimit,
       controller.nativeChatUnresolvedFailureRows,
       onOpenAccounts,
+      onToast,
       accountSignIn,
       agySheet.open,
       cliUpdate

@@ -992,14 +992,7 @@
       "windowWeeklyModel": "на неделю для модели",
       "switchAccount": "Сменить аккаунт",
       "accounts": "Учётные записи",
-      "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту.",
-      "autoContinueCancelFailed": "Не удалось отменить автоматическое продолжение. Попробуйте ещё раз.",
-      "autoContinueCancel": "Не продолжать",
-      "statusResetAt": "Сброшено в {{time}}",
-      "statusResetsAt": "Сброс в {{time}}",
-      "statusContinuesShortly": "Orca скоро продолжит",
-      "statusContinuesThen": "Orca продолжит тогда",
-      "statusWontContinue": "Orca не продолжит автоматически"
+      "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту."
     },
     "useImageUpload": {
       "attachFailed": "Не удалось прикрепить",

@@ -1267,14 +1267,7 @@
       "windowWeeklyModel": "모델별 주간",
       "switchAccount": "계정 전환",
       "accounts": "계정",
-      "accountUnavailable": "이 채팅을 다른 계정으로 옮길 수 없습니다. 다른 에이전트에게 인계하세요.",
-      "autoContinueCancelFailed": "자동 계속을 취소하지 못했습니다. 다시 시도하세요.",
-      "autoContinueCancel": "계속하지 않기",
-      "statusResetAt": "{{time}}에 재설정됨",
-      "statusResetsAt": "{{time}}에 재설정 예정",
-      "statusContinuesShortly": "Orca가 곧 계속합니다",
-      "statusContinuesThen": "그때 Orca가 계속합니다",
-      "statusWontContinue": "Orca가 자동으로 계속하지 않습니다"
+      "accountUnavailable": "이 채팅을 다른 계정으로 옮길 수 없습니다. 다른 에이전트에게 인계하세요."
     },
     "useImageUpload": {
       "attachFailed": "첨부 실패",
