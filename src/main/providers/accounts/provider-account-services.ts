@@ -27,6 +27,7 @@ import {
   installStatusBarUsagePolicySync,
   type ProviderAccountStatusBarVisibilitySource
 } from './status-bar-usage-policy-sync'
+import { isStagedManualAccountSwitchActive } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
 export { installStatusBarUsagePolicySync, type ProviderAccountStatusBarVisibilitySource }
@@ -76,6 +77,9 @@ export function createProviderAccountServices(
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {
+    if (isStagedManualAccountSwitchActive('claude')) {
+      return
+    }
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
       .then(({ releaseIdleChatsOnOtherAccount }) =>
         releaseIdleChatsOnOtherAccount(getStructuredAgentSessionHost(), 'claude', committed)
@@ -87,6 +91,9 @@ export function createProviderAccountServices(
   // agy's saved accounts swap its one login, which a chat's running agy keeps: same as above, and
   // a chat still running a turn on the previous account says so.
   AGY_HOST_SELECTION.onChanged((committed) => {
+    if (isStagedManualAccountSwitchActive('antigravity')) {
+      return
+    }
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
       .then(({ moveChatsToSelectedAccount }) =>
         moveChatsToSelectedAccount(

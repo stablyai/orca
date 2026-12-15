@@ -18,8 +18,9 @@ import type {
   AntigravityAccountSwitchDetails,
   AntigravitySelectionGuard
 } from '../../../../antigravity/native-account-selection-commit'
-import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
 import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
+import { withStagedManualAccountSwitch } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
+import { dismissProviderLimitFloor } from './manual-account-switch-rpc'
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
@@ -31,9 +32,10 @@ type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
  *  agy terminals per the running-sessions setting. */
 export async function selectAntigravityAccount(
   params: AccountSelect,
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  initiatorId = 'local'
 ): Promise<AntigravityAccountSelectResult> {
-  const { target, accountId, answersAsk } = params
+  const { target, accountId, answersAsk, manualSwitchMode } = params
   const service = await getAntigravityAccountService(target)
   if (answersAsk) {
     return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
@@ -42,13 +44,48 @@ export async function selectAntigravityAccount(
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new HostCopyError('antigravitySigningInSelectLater')
   }
-  const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
-    const store = runtime.requireStore?.()
-    const settings = store?.getSettings()
-    if (store && settings) {
-      store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+  const dismissFloor = () => dismissProviderLimitFloor(runtime, 'antigravity')
+  if (manualSwitchMode && target.runtime === 'host') {
+    const before = AGY_HOST_SELECTION.current()
+    let hostChanged = false
+    const result = await withStagedManualAccountSwitch('antigravity', () =>
+      applyAntigravityAccountSelection(
+        runtime,
+        service,
+        params,
+        undefined,
+        () => {
+          hostChanged = true
+        },
+        { stagedManualSwitch: true }
+      )
+    )
+    const acct = result.accounts.find((a) => a.id === accountId)
+    const manualSwitch = await runtime.getManualAccountSwitchHandler().handleCommittedSelection({
+      provider: 'antigravity',
+      previousAccountId: hostChanged ? before : accountId,
+      targetAccountId: accountId,
+      targetLabel: acct?.displayName ?? acct?.email ?? accountId,
+      mode: manualSwitchMode,
+      initiatorId,
+      beforeDismissLimitFloor: dismissFloor
+    })
+    if (hostChanged) {
+      dismissFloor()
     }
-  })
+    return {
+      ...result,
+      manualSwitch,
+      ...(await withAntigravityChatBackend(runtime, target, result))
+    }
+  }
+  const result = await applyAntigravityAccountSelection(
+    runtime,
+    service,
+    params,
+    undefined,
+    dismissFloor
+  )
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 export async function applyAntigravityAccountSelection(
@@ -56,7 +93,8 @@ export async function applyAntigravityAccountSelection(
   service: AntigravityAccountService,
   { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
   guard?: AntigravitySelectionGuard,
-  onPersonMovedHost?: () => void
+  onPersonMovedHost?: () => void,
+  options?: { stagedManualSwitch?: true }
 ): Promise<AntigravityAccountSelectResult> {
   // Undefined until agy's login is written; then the selection/login it replaced (read in the same serialized step).
   const switched: {
@@ -97,7 +135,10 @@ export async function applyAntigravityAccountSelection(
     switched.wroteNative === true && switched.previousSelected === accountId
   const pendingRepair = target.runtime === 'host' && AGY_HOST_SELECTION.hasPendingRepair(accountId)
   const repairingHost = target.runtime === 'host' && (repairedSameSelection || pendingRepair)
-  if (target.runtime === 'host' && (repairingHost || switched.previous !== undefined)) {
+  if (
+    target.runtime === 'host' &&
+    (repairingHost || (switched.previous !== undefined && !options?.stagedManualSwitch))
+  ) {
     // Retire pooled servers BEFORE notifying selection listeners so idle chats on drained pre-repair
     // servers (including B-labelled ones) release in the single selection sweep without duplicate scans.
     retireAgySharedServers(repairingHost ? 'all' : { exceptAccountKey: accountId })
@@ -135,6 +176,9 @@ export async function applyAntigravityAccountSelection(
     ...currentSignIn,
     auth: currentSignIn.auth === 'signedOut' ? 'unknown' : currentSignIn.auth
   })
+  if (options?.stagedManualSwitch) {
+    return state
+  }
   const terminals = runtime.onAntigravityAccountSwitched({
     from: terminalFrom,
     to: accountId,

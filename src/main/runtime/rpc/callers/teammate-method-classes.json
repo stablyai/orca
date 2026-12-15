@@ -688,6 +688,7 @@
     "accounts.removeData",
     "accounts.renameClaude",
     "accounts.renameCodex",
+    "accounts.answerRunningSessions",
     "accounts.selectClaude",
     "accounts.selectCodex",
     "accounts.selectCodexForTarget",

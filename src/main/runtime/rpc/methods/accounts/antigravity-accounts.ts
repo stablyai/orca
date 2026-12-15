@@ -14,6 +14,7 @@ import { agentModelCatalogStore } from '../../../../native-chat/agent-model-cata
 import * as chatSignIn from '../../../../antigravity/antigravity-chat-sign-in'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
+import { rpcInitiatorId } from './manual-account-switch-rpc'
 import { prunePausedAccountsOnStore } from '../../../../../shared/settings/paused-accounts'
 import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
@@ -176,7 +177,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravitySelect',
     ...notShared('accounts-admin'),
     params: paramsSchema.AntigravityAccountSelectParams,
-    handler: (params, ctx) => selectAntigravityAccount(params, ctx.runtime)
+    handler: (params, ctx) => selectAntigravityAccount(params, ctx.runtime, rpcInitiatorId(ctx))
   }),
   defineMethod({
     // The window that switched shows no pane for these: the host moves them by its rule.

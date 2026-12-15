@@ -9,7 +9,12 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
-import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
+import type { ManualAccountSwitchResult } from '../../shared/agent-accounts/manual-account-switch-types'
+import {
+  formatAccountsBlock,
+  formatDataAccounts,
+  printAccountSelectResult
+} from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
@@ -44,12 +49,16 @@ type ClaudeCodexSnapshot = {
 
 function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
   const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
-  const print = async (method: string, accountId: string | null) =>
-    printResult(
-      await client.call<ClaudeRateLimitAccountsState>(method, { accountId }),
-      json,
-      (state) => formatAccountsBlock('Claude', state)
-    )
+  const print = async (method: string, accountId: string | null, isSelect = false) => {
+    const response = await client.call<
+      ClaudeRateLimitAccountsState & { manualSwitch?: ManualAccountSwitchResult }
+    >(method, isSelect ? { accountId, manualSwitchMode: 'cli' } : { accountId })
+    if (isSelect) {
+      printAccountSelectResult(response, json, (state) => formatAccountsBlock('Claude', state))
+    } else {
+      printResult(response, json, (state) => formatAccountsBlock('Claude', state))
+    }
+  }
   return {
     label: 'Claude',
     hasSystemDefault: true,
@@ -60,7 +69,7 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
         formatAccountsBlock('Claude', state)
       )
     },
-    select: (accountId) => print('accounts.selectClaude', accountId),
+    select: (accountId) => print('accounts.selectClaude', accountId, true),
     remove: (accountId) => print('accounts.removeClaude', accountId)
   }
 }
@@ -79,13 +88,17 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
     },
     // Why ForTarget from WSL: plain selectCodex always writes the Windows host slot.
     select: async (accountId) =>
-      printResult(
+      printAccountSelectResult(
         wslTarget
           ? await client.call<CodexRateLimitAccountsState>('accounts.selectCodexForTarget', {
               accountId,
-              target: wslTarget
+              target: wslTarget,
+              manualSwitchMode: 'cli'
             })
-          : await client.call<CodexRateLimitAccountsState>('accounts.selectCodex', { accountId }),
+          : await client.call<CodexRateLimitAccountsState>('accounts.selectCodex', {
+              accountId,
+              manualSwitchMode: 'cli'
+            }),
         json,
         format
       ),
@@ -116,19 +129,24 @@ function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider)
     }
     return { ...response, result: state }
   }
-  const print = async (method: string, accountId: string | null) =>
-    printResult(
-      await client.call<ManagedDataAccountsState>(method, { provider, accountId }),
-      json,
-      (state) => formatDataAccounts(label, state)
+  const print = async (method: string, accountId: string | null, isSelect = false) => {
+    const response = await client.call<ManagedDataAccountsState>(
+      method,
+      isSelect ? { provider, accountId, manualSwitchMode: 'cli' } : { provider, accountId }
     )
+    if (isSelect) {
+      printAccountSelectResult(response, json, (state) => formatDataAccounts(label, state))
+    } else {
+      printResult(response, json, (state) => formatDataAccounts(label, state))
+    }
+  }
   return {
     label,
     hasSystemDefault: true,
     choices: async () =>
       (await read()).result.accounts.map((account) => ({ id: account.id, names: [account.label] })),
     list: () => listDataAccounts(ctx, provider),
-    select: (accountId) => print('accounts.selectData', accountId),
+    select: (accountId) => print('accounts.selectData', accountId, true),
     remove: (accountId) => print('accounts.removeData', accountId)
   }
 }

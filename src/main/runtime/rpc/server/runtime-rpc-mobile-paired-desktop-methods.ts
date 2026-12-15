@@ -66,6 +66,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.list',
   'accounts.renameClaude',
   'accounts.renameCodex',
+  'accounts.answerRunningSessions',
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',

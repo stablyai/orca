@@ -1,6 +1,8 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import type { AccountSwitchRunningSessionsPreference } from '../agent-accounts/manual-account-switch-types'
+import { resolveAccountSwitchRunningSessions } from './account-switch-running-sessions-migration'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
@@ -31,6 +33,7 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
+  accountSwitchRunningSessions?: AccountSwitchRunningSessionsPreference
   accountCooldowns?: AccountCooldowns
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
@@ -50,17 +53,15 @@ export function automaticAccountSwitchAfter(
   if (settings.automaticAccountSwitching !== true) {
     return Infinity
   }
-  if (!provider) {
-    return 0
-  }
-  return Math.max(
-    finiteTimestamp(settings.automaticAccountSwitchHistory?.[provider]?.through),
-    finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
-  )
+  return provider
+    ? Math.max(
+        finiteTimestamp(settings.automaticAccountSwitchHistory?.[provider]?.through),
+        finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
+      )
+    : 0
 }
-function finiteTimestamp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
-}
+const finiteTimestamp = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0
 /** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
 export function dismissAutomaticAccountSwitchCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>,
@@ -68,13 +69,13 @@ export function dismissAutomaticAccountSwitchCuts(
   now = Date.now()
 ): Required<Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>> {
   const floors: AutomaticAccountSwitchFloors = {}
-  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+  for (const p of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
     const floor = Math.max(
-      finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider]),
-      providers.includes(provider) ? now : 0
+      finiteTimestamp(settings.automaticAccountSwitchFloors?.[p]),
+      providers.includes(p) ? now : 0
     )
     if (floor > 0) {
-      floors[provider] = floor
+      floors[p] = floor
     }
   }
   return { automaticAccountSwitchFloors: floors }
@@ -83,9 +84,7 @@ export function cutCooldownResetAt(
   cut: { resetsAt?: number; turnEndedAt: number },
   now: number
 ): number {
-  return cut.resetsAt !== undefined
-    ? cut.resetsAt
-    : Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
+  return cut.resetsAt ?? Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
 }
 export function readAutomaticAccountSwitchHandledCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
@@ -116,25 +115,22 @@ export function nextAutomaticAccountSwitchState(
   now: number,
   extraCooldowns?: Readonly<Record<string, number>>
 ): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
-  const existing = settings.accountCooldowns?.[provider]
   const nextCooldowns: Record<string, number> = {}
-  for (const [key, until] of Object.entries(existing ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = until
+  for (const entries of [
+    Object.entries(settings.accountCooldowns?.[provider] ?? {}),
+    Object.entries(extraCooldowns ?? {})
+  ]) {
+    for (const [key, until] of entries) {
+      if (Number.isFinite(until) && until > now) {
+        nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
+      }
     }
   }
   if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
     nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
   }
-  for (const [key, until] of Object.entries(extraCooldowns ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
-    }
-  }
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  for (const id of handledCutIds) {
-    seen.add(id)
-  }
+  handledCutIds.forEach((id) => seen.add(id))
   return {
     accountCooldowns: { ...settings.accountCooldowns, [provider]: nextCooldowns },
     automaticAccountSwitchHandledCuts: {
@@ -154,6 +150,7 @@ const HostOwnedSettingsSchema = z.object({
   codexShareHistoryAcrossAccounts: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
+  accountSwitchRunningSessions: z.enum(['ask', 'move', 'keep']),
   pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
@@ -197,6 +194,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
+  accountSwitchRunningSessions: 'ask',
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
@@ -279,15 +277,12 @@ const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOw
 export function settingScope(key: keyof GlobalSettings): SettingScope {
   return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
 }
-
-/** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */
 export function hostAcceptsSettingWrite(
   settings: Readonly<Record<string, unknown>>,
   key: HostOwnedSettingKey
 ): boolean {
-  const accepted = settings.hostSettingWrites
-  return Array.isArray(accepted)
-    ? accepted.includes(key)
+  return Array.isArray(settings.hostSettingWrites)
+    ? settings.hostSettingWrites.includes(key)
     : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
 }
 
@@ -308,9 +303,9 @@ export function readHostOwnedSetting<K extends HostOwnedSettingKey>(
   settings: Readonly<Record<string, unknown>>,
   key: K
 ): HostOwnedSettings[K] | undefined {
-  const parsed = HostOwnedSettingsSchema.shape[key].safeParse(settings[key])
+  const { success, data } = HostOwnedSettingsSchema.shape[key].safeParse(settings[key])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: shape[key] is the schema whose output is HostOwnedSettings[K]; TS cannot correlate the generic index.
-  return parsed.success ? (parsed.data as HostOwnedSettings[K]) : undefined
+  return success ? (data as HostOwnedSettings[K]) : undefined
 }
 
 /** The value the host acts on: its saved value, or the fallback when it has none. */
@@ -318,27 +313,29 @@ export function resolveHostOwnedSetting<K extends HostOwnedSettingKey>(
   settings: Readonly<Record<string, unknown>>,
   key: K
 ): HostOwnedSettings[K] {
+  if (key === 'accountSwitchRunningSessions') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed by key check.
+    return resolveAccountSwitchRunningSessions(settings) as HostOwnedSettings[K]
+  }
   return readHostOwnedSetting(settings, key) ?? HOST_OWNED_SETTING_FALLBACKS[key]
 }
-
-/** Every key the host has, so a client can show its value; `withheld` names the ones it has no service for. */
 export function projectHostOwnedSettings(
   settings: Readonly<Record<string, unknown>>,
   withheld: readonly WithholdableHostOwnedSettingKey[] = []
 ): ReportedHostOwnedSettings {
-  const withheldKeys: ReadonlySet<string> = new Set(withheld)
-  const reported = HOST_OWNED_SETTING_KEYS.filter((key) => !withheldKeys.has(key))
-  const automaticAccountSwitching = resolveHostOwnedSetting(settings, 'automaticAccountSwitching')
+  const reported = HOST_OWNED_SETTING_KEYS.filter((k) => !withheld.some((w) => w === k))
+  const auto = resolveHostOwnedSetting(settings, 'automaticAccountSwitching')
   return {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key but the withheld ones is resolved to its schema type.
-    ...(Object.fromEntries(
-      reported.map((key) => [key, resolveHostOwnedSetting(settings, key)])
-    ) as Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey>),
-    experimentalAccountSwitching: automaticAccountSwitching,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key but withheld is resolved.
+    ...(Object.fromEntries(reported.map((k) => [k, resolveHostOwnedSetting(settings, k)])) as Omit<
+      HostOwnedSettings,
+      WithholdableHostOwnedSettingKey
+    >),
+    experimentalAccountSwitching: auto,
     hostSettingWrites: [
       ...reported,
       ...HOST_OWNED_INTEGRATIONS,
-      ...(automaticAccountSwitching ? (['experimentalAccountSwitching'] as const) : [])
+      ...(auto ? (['experimentalAccountSwitching'] as const) : [])
     ]
   }
 }
