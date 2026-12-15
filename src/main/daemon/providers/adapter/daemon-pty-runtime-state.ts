@@ -1,3 +1,5 @@
+import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
+import { StaleBundleRecheck } from './stale-bundle-recheck'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
@@ -33,7 +35,10 @@ import { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 import { HistoryReader } from '../../history/restoration/history-reader'
-import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
+import type {
+  PtyBackgroundStreamEvent,
+  PtyWriteUnavailableEvent
+} from '../../../providers/pty/events'
 import type {
   DaemonPtyRouterDataEvent,
   DaemonPtyRouterExitEvent
@@ -96,15 +101,15 @@ export abstract class DaemonPtyRuntimeState {
   protected respawnAdoptionClosed = false
   protected idleRetirementAdmissionClosed = false
   protected idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
-  protected idleRetirementPromise: Promise<DaemonIdleRetirementResult> | null = null
   protected respawnPromise: Promise<void> | null = null
   protected staleBundleReplacementPromise: Promise<void> | null = null
+  protected readonly staleBundleRecheck = new StaleBundleRecheck()
   protected writeRecoveryPromise: Promise<void> | null = null
   protected writeRecoveryAttempted = false
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []
   protected exitListeners: ((payload: DaemonPtyRouterExitEvent) => void)[] = []
   protected backgroundStreamListeners: ((payload: PtyBackgroundStreamEvent) => void)[] = []
-  protected writeUnavailableListeners: ((payload: { id: string }) => void)[] = []
+  protected writeUnavailableListeners: ((payload: PtyWriteUnavailableEvent) => void)[] = []
   protected removeEventListener: (() => void) | null = null
   protected initialCwds = new Map<string, string>()
   protected wslDistrosBySessionId = new Map<string, string>()
@@ -246,6 +251,7 @@ export abstract class DaemonPtyRuntimeState {
     this.supportsAuthoritativeBufferSnapshots =
       this.protocolVersion >= SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION
     this.supportsStartupIngress = supportsPtyStartupIngress(this.protocolVersion)
+    trackDaemonConnectionOrdinal(this.client)
     this.client.onDisconnected(() => {
       this.ptyInventory.reset()
       if (!this.respawnAdoptionClosed) {

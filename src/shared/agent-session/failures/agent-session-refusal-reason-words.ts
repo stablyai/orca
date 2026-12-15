@@ -1,11 +1,16 @@
 // Require wording and next steps for every new refusal reason at compile time.
 
+import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import type { AgentSessionFailureKind } from './agent-session-failure'
+import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
 import type {
   AgentSessionConversationOwner,
   AgentSessionRefusalReason
 } from './agent-session-refusal-details'
-import type { AgentSessionWriteNoticeSentence } from './agent-session-write-notice-copy'
+import type {
+  AgentSessionWriteNoticeFailurePart,
+  AgentSessionWriteNoticeSentence
+} from './agent-session-write-notice-copy'
 import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 import type { AgentSessionWriteKind, AgentSessionWriteRefusal } from './agent-session-write-failure'
 
@@ -94,6 +99,7 @@ const REASON_WORDS = {
     turnActive: causeWords('turnActive', 'wait', 'waitForTurn'),
     promptPending: causeWords('promptPending', 'actFirst', 'answerFirst'),
     backgroundTasksRunning: causeWords('backgroundTasksRunning', 'wait', 'waitForBackgroundTasks'),
+    workerTaskOpen: causeWords('workerTaskOpen', 'wait', 'waitForWorkerTask'),
     messagesUnsettled: causeWords('messagesUnsettled', 'actFirst', 'settleEarlierMessage'),
     queueTooLarge: causeWords('queueTooLarge', 'actFirst', 'shrinkQueue'),
     // The rewind control words its own refusals; anywhere else says only that it did not happen.
@@ -103,12 +109,17 @@ const REASON_WORDS = {
     // Name the agent that ended before an answer, with sending a message as the next step.
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },
     optionRejected: causeWords('optionRejected', 'retry'),
+    pickDropsApprovals: causeWords('pickDropsApprovals', 'actFirst'),
+    pickUnavailable: causeWords('pickUnavailable', 'actFirst'),
     providerStarting: AGENT_STARTING,
     goalsUnsupported: causeWords('goalsUnsupported', 'hostFinding'),
+    goalsDisabled: causeWords('goalsDisabled', 'actFirst'),
     providerRejected: causeWords('agentRefused', 'retry'),
     providerStartFailed: { fact: 'providerStartFailed', action: 'retry' },
     savedConversationMissing: { fact: 'savedConversationMissing', action: 'goElsewhere' },
+    claudeBackgroundSessionOwned: { fact: 'claudeBackgroundSessionOwned', action: 'actFirst' },
     notSignedIn: { fact: 'notSignedIn', action: 'actFirst' },
+    antigravityAuthUnreachable: { fact: 'antigravityAuthUnreachable', action: 'retry' },
     cliMissing: { fact: 'cliMissing', action: 'actFirst' },
     historyTooLarge: { fact: 'historyTooLarge', action: 'goElsewhere' },
     managedAccountEnvOverride: { fact: 'managedAccountEnvOverride', action: 'actFirst' },
@@ -118,9 +129,13 @@ const REASON_WORDS = {
     historyInOtherAccount: { fact: 'historyInOtherAccount', action: 'actFirst' },
     claudeAccountFolderMissing: { fact: 'claudeAccountFolderMissing', action: 'actFirst' },
     claudeAccountSetupFailed: { fact: 'claudeAccountSetupFailed', action: 'retry' },
+    codexSystemHomeMissing: { fact: 'codexSystemHomeMissing', action: 'actFirst' },
     agentCommandNotRunnable: { fact: 'agentCommandNotRunnable', action: 'actFirst' },
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
+    autoPermissionUnavailable: { fact: 'autoPermissionUnavailable', action: 'actFirst' },
     fullAccessAsRoot: { fact: 'fullAccessAsRoot', action: 'actFirst' },
+    botToolsNeedStatusHooks: { fact: 'botToolsNeedStatusHooks', action: 'actFirst' },
+    botToolsGatewayOutdated: { fact: 'botToolsGatewayOutdated', action: 'actFirst' },
     launchPreparationFailed: { fact: 'launchPreparationFailed', action: 'retry' },
     conversationOpenInTerminal: { fact: 'conversationOpenInTerminal', action: 'actFirst' },
     conversationOpenElsewhere: { fact: 'conversationOpenElsewhere', action: 'actFirst' },
@@ -188,6 +203,8 @@ const REASON_WORDS = {
     journalCorrupt: causeWords('historyUnusable', 'hostFinding'),
     // Says its step despite 'retry' unless a Retry stands beside it: the phone often has none.
     journalUnavailable: causeWords('historyUnavailable', 'retry', 'tryAgain'),
+    // The step stays beside a Retry: retrying before space is freed fails again.
+    journalStorageFull: causeWords('diskFull', 'actFirst', 'freeDiskSpace'),
     // Writes meet newer/read-only databases; reads meet this chat, opened only by an update.
     journalWrittenByNewerOrca: {
       ...causeWords('savedByNewerOrca', 'updateOrca', 'updateOrcaToKeepUsing'),
@@ -238,4 +255,39 @@ export function agentSessionRefusalReasonWords(
   const byReason: Partial<Record<string, AgentSessionRefusalReasonWords>> | undefined =
     REASON_WORDS[failure.code]
   return reason === undefined ? undefined : byReason?.[reason]
+}
+
+/** Enriches failure wording context with the display name of the refusal's named agent. */
+export function agentSessionRefusalAgentContext(
+  failure: AgentSessionWriteRefusal,
+  context: AgentSessionFailureWordsContext
+): AgentSessionFailureWordsContext {
+  const agent =
+    failure.code === 'agent_session_operation_invalid' ? failure.details?.agent : undefined
+  return agent ? { ...context, agentName: TUI_AGENT_DISPLAY_NAMES[agent] } : context
+}
+
+/** Named switch-unavailability failure part when refusal details identify target and current agents. */
+export function agentSessionPickUnavailablePart(
+  failure: AgentSessionWriteRefusal,
+  context: AgentSessionFailureWordsContext
+): AgentSessionWriteNoticeFailurePart | undefined {
+  if (
+    failure.code !== 'agent_session_operation_invalid' ||
+    failure.details?.reason !== 'pickUnavailable'
+  ) {
+    return undefined
+  }
+  const { targetAgent, agent } = failure.details
+  const agentName = agent ? TUI_AGENT_DISPLAY_NAMES[agent] : context.agentName
+  return targetAgent && agentName
+    ? {
+        failure: {
+          kind: 'agentSwitchFailed',
+          agentSwitch: { toAgent: targetAgent, cause: 'unavailable' }
+        },
+        surface: 'rejection',
+        context: { ...context, agentName }
+      }
+    : undefined
 }

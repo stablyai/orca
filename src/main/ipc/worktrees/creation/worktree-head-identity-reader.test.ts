@@ -2,7 +2,17 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { readGitCommonHeadIdentities } from './worktree-head-identity-reader'
+import {
+  createWorktreeHeadIdentityCache,
+  readGitCommonHeadIdentities
+} from './worktree-head-identity-reader'
+import { classifyWorktreeBaseChange } from './worktree-base-directory-event-filter'
+import {
+  FULL_HEAD_IDENTITY_SCOPE,
+  headIdentityEntryKey,
+  mergeHeadIdentityScopes,
+  PACKED_REFS_HEAD_IDENTITY_SCOPE
+} from './worktree-head-identity-scope'
 
 const readIdentities = async (
   ...args: Parameters<typeof readGitCommonHeadIdentities>
@@ -94,5 +104,82 @@ describe('readGitCommonHeadIdentities', () => {
       await writeFile(join(commonDir, 'HEAD'), `ref: ${ref}\n`)
       expect(await readIdentities(commonDir)).toEqual([])
     }
+  })
+
+  it('updates primary, packed, and loose branch refs on packed-refs scope while honoring concurrent HEAD checkouts', async () => {
+    const commonDir = await makeCommonDir()
+    await writeFile(join(commonDir, 'HEAD'), `ref: refs/heads/main\n`)
+
+    const count = 80
+    const packedLines = [
+      '# pack-refs with: peeled fully-peeled sorted',
+      `${OID_A} refs/heads/main`,
+      `${OID_B} refs/heads/target-branch`
+    ]
+    for (let i = 0; i < count; i += 1) {
+      const branch = `refs/heads/wt-${i}`
+      const wtPath = join(dirname(commonDir), '..', `wt-${i}`)
+      await addLinkedWorktree(commonDir, `wt-${i}`, wtPath, `ref: ${branch}`)
+      if (i < 5) {
+        await writeLooseRef(commonDir, branch, OID_A)
+      } else {
+        packedLines.push(`${OID_A} ${branch}`)
+      }
+    }
+    await writeFile(join(commonDir, 'packed-refs'), `${packedLines.join('\n')}\n`)
+
+    const cache = createWorktreeHeadIdentityCache()
+    const cold = await readGitCommonHeadIdentities(commonDir, cache, FULL_HEAD_IDENTITY_SCOPE)
+    expect(cold.complete).toBe(true)
+    expect(cold.identities.length).toBe(count + 1)
+
+    // Move primary packed ref, move a late linked packed ref, move a loose ref, delete a packed ref,
+    // and concurrently switch wt-1's HEAD to another branch in the same merged batch.
+    const movedPackedIndex = count - 1
+    packedLines[1] = `${OID_C} refs/heads/main`
+    packedLines[packedLines.length - 1] = `${OID_B} refs/heads/wt-${movedPackedIndex}`
+    // Remove wt-10 from packed-refs so it no longer resolves.
+    const nextPackedLines = packedLines.filter((line) => !line.endsWith(' refs/heads/wt-10'))
+    await writeFile(join(commonDir, 'packed-refs'), `${nextPackedLines.join('\n')}\n`)
+    await writeLooseRef(commonDir, 'refs/heads/wt-2', OID_C)
+    await writeFile(join(commonDir, 'worktrees', 'wt-1', 'HEAD'), 'ref: refs/heads/target-branch\n')
+
+    const mergedScope = mergeHeadIdentityScopes(PACKED_REFS_HEAD_IDENTITY_SCOPE, {
+      all: false,
+      packedRefs: false,
+      primary: false,
+      listing: false,
+      entryNames: new Set([headIdentityEntryKey('wt-1')])
+    })
+    const warm = await readGitCommonHeadIdentities(commonDir, cache, mergedScope)
+    expect(warm.complete).toBe(true)
+    const byPath = new Map(warm.identities.map((id) => [id.worktreePath, id]))
+    expect(byPath.get(dirname(commonDir))?.head).toBe(OID_C)
+    expect(byPath.get(join(dirname(commonDir), '..', `wt-${movedPackedIndex}`))?.head).toBe(OID_B)
+    expect(byPath.get(join(dirname(commonDir), '..', 'wt-2'))?.head).toBe(OID_C)
+    expect(byPath.get(join(dirname(commonDir), '..', 'wt-1'))).toEqual({
+      worktreePath: join(dirname(commonDir), '..', 'wt-1'),
+      head: OID_B,
+      branch: 'refs/heads/target-branch'
+    })
+    expect(byPath.has(join(dirname(commonDir), '..', 'wt-10'))).toBe(false)
+  })
+
+  it('classifies packed-refs as packed-refs head-move + full git-status invalidation rather than structural worktree change', () => {
+    const change = classifyWorktreeBaseChange(
+      {
+        key: 'git-common:local:/repo/.git',
+        kind: 'git-common',
+        path: '/repo/.git',
+        repos: new Map([['repo-1', { repoId: 'repo-1', repoName: 'repo', nestWorkspaces: true }]])
+      },
+      { type: 'update', path: '/repo/.git/packed-refs' }
+    )
+    expect(change.structureRepoIds).toEqual([])
+    expect(change.headIdentityRepoIds).toEqual(['repo-1'])
+    expect(change.headMoveRepoIds).toEqual(['repo-1'])
+    expect(change.headIdentityScope.all).toBe(false)
+    expect(change.headIdentityScope.packedRefs).toBe(true)
+    expect(change.gitStatusScope.all).toBe(true)
   })
 })

@@ -2,28 +2,43 @@ import { useEffect, useRef } from 'react'
 import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PtyTransport } from '../../pty-transport-types'
 
+/** Arms on a stop or while WSL hosts are off and the host is not Ready; fires once that host is Ready. */
+export function wslHostReturnStep(
+  armedFor: string | null,
+  ownerEnvironmentId: string | null,
+  status: WslHostConnectionState | undefined,
+  refusedUntilReady: boolean
+): { armedFor: string | null; returned: boolean } {
+  if (status === 'distro-stopped' || refusedUntilReady) {
+    return { armedFor: ownerEnvironmentId, returned: false }
+  }
+  if (status !== 'ready' || !ownerEnvironmentId || armedFor !== ownerEnvironmentId) {
+    return { armedFor, returned: false }
+  }
+  return { armedFor: null, returned: true }
+}
+
 /**
- * A pane that met its WSL host stopped gave up; Start revives it, but so must the host coming back
- * on its own (started elsewhere), or the pane stays dead under a stale error once the card goes.
+ * A pane refused by its WSL host (stopped, or waiting on the user's Connect) gave up; the host
+ * reaching Ready by any path must revive it, or the pane stays dead under a stale error.
  */
 export function useRetryPanesWhenWslHostReturns(
   ownerEnvironmentId: string | null,
   /** The owner's WSL host state, from the caller's own subscription (no listener of its own). */
   status: WslHostConnectionState | undefined,
+  /** WSL hosts off and the owner host not Ready: its refusals end when it reaches Ready. */
+  refusedUntilReady: boolean,
   paneTransports: { readonly current: ReadonlyMap<number, PtyTransport> },
-  /** Clears the stop's own error from the panes; their old refusal is no longer true. */
+  /** Clears the refusal errors from the panes; they are no longer true. */
   onHostReturned?: () => void
 ): void {
-  const stoppedHost = useRef<string | null>(null)
+  const armedHost = useRef<string | null>(null)
   useEffect(() => {
-    if (status === 'distro-stopped') {
-      stoppedHost.current = ownerEnvironmentId
+    const step = wslHostReturnStep(armedHost.current, ownerEnvironmentId, status, refusedUntilReady)
+    armedHost.current = step.armedFor
+    if (!step.returned) {
       return
     }
-    if (status !== 'ready' || !ownerEnvironmentId || stoppedHost.current !== ownerEnvironmentId) {
-      return
-    }
-    stoppedHost.current = null
     onHostReturned?.()
     for (const transport of paneTransports.current.values()) {
       // The card's rule: a pane with no server yet is still the workspace's; one on another never met this stop.
@@ -37,5 +52,5 @@ export function useRetryPanesWhenWslHostReturns(
         }
       }
     }
-  }, [status, ownerEnvironmentId, paneTransports, onHostReturned])
+  }, [status, refusedUntilReady, ownerEnvironmentId, paneTransports, onHostReturned])
 }

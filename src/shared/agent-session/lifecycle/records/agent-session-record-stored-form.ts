@@ -53,12 +53,16 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   }
   const {
     sleptAt,
+    reopenedAt,
     lastTurn,
     instructionsKey,
     asyncQuestionsSkippedThrough: skipped,
+    pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
-  } = record
+  }: typeof record & { pendingProviderSwitch?: unknown } = record
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
+  const validReopen =
+    typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey =
     typeof instructionsKey === 'string' &&
     instructionsKey.length > 0 &&
@@ -68,6 +72,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     record: {
       ...rest,
       ...(validSleep ? { sleptAt } : {}),
+      ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
@@ -77,7 +82,9 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     normalized:
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
-      (instructionsKey !== undefined && !validKey)
+      (reopenedAt !== undefined && !validReopen) ||
+      (instructionsKey !== undefined && !validKey) ||
+      Object.hasOwn(record, 'pendingProviderSwitch')
   }
 }
 

@@ -164,6 +164,7 @@ function composer(
       imageAttachments: attachments.imageAttachments,
       structuredTransport: transport,
       isComposing: () => false,
+      classifySend: () => 'chat',
       clearSkillOrigin: () => {},
       setDraft,
       setCaret

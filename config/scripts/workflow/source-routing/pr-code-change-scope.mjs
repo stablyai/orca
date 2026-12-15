@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
+import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
   isCloudTestRunnerInput,
   isWindowsBoundaryPath,
@@ -49,6 +50,7 @@ const GLOBAL_FORCE_PREFIXES = [
   'config/scripts/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs',
+  'config/scripts/workflow/source-routing/pr-added-package-imports',
   'config/scripts/pr-package-test-paths',
   'config/scripts/workflow/source-routing/pr-package-test-paths'
 ]
@@ -78,12 +80,13 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
 ]
 
 const MOBILE_WEB_APP_PREFIXES = [
+  '.github/actions/check-mobile-web-session/',
   '.github/scripts/prepare-ubuntu-apt.sh',
   'config/scripts/build-mobile-web-app',
-  'config/scripts/build/mobile-web-app/build-mobile-web-app',
+  // Every file here feeds the page build (its plugins, chunking, manifest, verifier), so all of it.
+  'config/scripts/build/mobile-web-app/',
   'src/packages/process-host/',
   'config/scripts/verify-mobile-web-app-bundle',
-  'config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle',
   'config/scripts/mobile-web-app-',
   'config/scripts/mobile-web-app/',
   'config/scripts/mobile-web-app/shell/',
@@ -92,22 +95,23 @@ const MOBILE_WEB_APP_PREFIXES = [
   'config/scripts/mobile-web-app/terminal/',
   'config/scripts/mobile-web-app/workspace/',
   'config/scripts/mobile-web-bundle-',
-  'config/scripts/build/mobile-web-app/mobile-web-bundle-',
   'config/scripts/verify-packaged-mobile-web-bundle',
   'config/scripts/desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle',
   'config/scripts/mobile-web-source-line-endings',
-  'config/scripts/build/mobile-web-app/mobile-web-source-line-endings',
   'config/scripts/script-entry-detection',
   'config/scripts/tool-invocation/script-entry-detection',
   'mobile/web-entry/',
   'mobile/app/',
   'mobile/src/',
   'mobile/packages/',
+  // The session check's mock host.
+  'mobile/scripts/mock-server',
+  'mobile/scripts/mobile-lag-scenario.ts',
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
-  // Chat visuals on both mobile surfaces are built from it; their in-page links check runs here.
-  'src/shared/native-chat/visuals/native-chat-visual-shell'
+  // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
+  'src/shared/native-chat/visuals/'
 ]
 
 function changesMobileWebApp(changedFiles) {
@@ -143,9 +147,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/rpc-contract/agent-launch/agent-launch-params',
   'src/shared/agent-session/agent-session-wire',
   'src/shared/agent-session/view/structured-agent-session-projection.ts',
-  'src/shared/agent-session/lifecycle/records/agent-session-record-stored-form.test.ts',
   'src/shared/agent-session/lifecycle/records/agent-session-record-stored-form.ts',
-  'src/shared/agent-session/lifecycle/records/agent-session-record.test-fixture.ts',
   'src/shared/agent-session/lifecycle/agent-session-record.ts',
   'src/shared/agent-session/lifecycle/records/agent-session-turn-record.ts',
   'src/shared/agent-session/lifecycle/operations/agent-session-mutation-envelope.ts',
@@ -219,8 +221,20 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/remote-runtime/remote-runtime-client-capabilities.ts',
   // An older app opening a newer orchestration database (orchestration-delivery-downgrade).
   'src/main/runtime/orchestration/db/',
-  'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew'
+  'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew',
+  // Layout frames, layout.apply wire samples, and release-load saved-session compatibility (v1.4.304).
+  'config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs',
+  'src/shared/workspace-layout/',
+  'src/shared/rpc-contract/workspace-layout/',
+  'src/shared/__fixtures__/layout-owner-written-session',
+  'src/shared/workspace-session/'
 ]
+
+// Live wire-sample producers imported by check-wire-samples-with-release.mjs despite their test-fixture suffix.
+const CROSS_VERSION_WIRE_EXPLICIT_TEST_INPUTS = new Set([
+  'src/shared/workspace-layout/wire-samples/wire-sample-scenario.test-fixture.ts',
+  'src/shared/workspace-layout/commands/workspace-layout-command.test-fixture.ts'
+])
 
 const MANAGED_HOOK_PREFIXES = [
   'config/scripts/smoke-process-host-node18',
@@ -251,6 +265,7 @@ const NATIVE_CACHE_FILES = new Set([
   'config/scripts/native-build/windows/windows-pe-machine.cjs',
   'config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs',
   'config/scripts/native-build/windows/windows-process-tree-creation-time.cjs',
+  'config/scripts/native-build/windows/windows-registry-contract.cjs',
   'config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs',
   'config/scripts/electron-installation/platform-layout/electron-platform-path.mjs',
   'config/scripts/zip-extractor-command.mjs',
@@ -286,8 +301,7 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
   'audit:code-quality:native',
-  'audit:code-quality:type-aware',
-  'audit:anti-slop'
+  'audit:code-quality:type-aware'
 ]
 
 // oxlint positional args name lint trees; --config consumes one value, other listed flags none.
@@ -380,7 +394,10 @@ export function isDaemonInitTestSupportChange(files, modifiedOnly = false) {
   )
 }
 
-export function classifyPrJobs(changedFiles, { allowDaemonInitTestSupport = false } = {}) {
+export function classifyPrJobs(
+  changedFiles,
+  { allowDaemonInitTestSupport = false, addedPackageImport = false } = {}
+) {
   const emptyDiff = changedFiles.length === 0
   const shouldRun = shouldRunPrChecks(changedFiles)
   const forceAll = emptyDiff || changedFiles.some(isGlobalForcePath)
@@ -393,6 +410,7 @@ export function classifyPrJobs(changedFiles, { allowDaemonInitTestSupport = fals
       shouldRun &&
         (forceAll ||
           ALWAYS_ON_CODE_JOBS.has(job) ||
+          (addedPackageImport && ['package', 'package_windows'].includes(job)) ||
           jobDetector(job)(
             ['package', 'package_windows'].includes(job) ? bundleFiles : changedFiles
           ))
@@ -428,7 +446,7 @@ function jobDetector(job) {
     case 'mobile_web_app':
       return changesMobileWebApp
     case 'cross-version-wire':
-      return (files) => files.some((file) => matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES))
+      return (files) => files.some(isCrossVersionWireInput)
     case 'managed_hook_node18':
       return (files) => files.some((file) => matchesPrefix(file, MANAGED_HOOK_PREFIXES))
     case 'package':
@@ -444,31 +462,32 @@ function jobDetector(job) {
   }
 }
 
+function isCrossVersionWireInput(file) {
+  if (
+    file.startsWith('tests/e2e/cross-version-wire/') ||
+    CROSS_VERSION_WIRE_EXPLICIT_TEST_INPUTS.has(file)
+  ) {
+    return true
+  }
+  return !isTestFile(file) && matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES)
+}
+
 function isPackageInput(file, prefixes) {
   return !isTestFile(file) && matchesPrefix(file, prefixes)
 }
 
-// These shared fixtures are consumed only by unit tests.
+// Fixtures, harnesses, and test-support modules consumed only by unit tests or component galleries.
+const UNIT_TEST_SUPPORT_RE =
+  /(?:^|\/)(?:test-support\/|testing\/[^/]+-fixtures?\.[cm]?[jt]sx?$|[^/]+[.-](?:test-fixtures?|test-fixture-contract|test-harness|test-helpers?|test-support|test-utils)\.[cm]?[jt]sx?$|[^/]+\.fixture\.[cm]?[jt]sx?$)/
+
 export function isUnitTestSupportSource(file) {
-  return (
-    file === 'src/renderer/src/store/slices/editor/editor-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/browser/browser-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/linear/linear-slice-test-harness.ts' ||
-    file ===
-      'src/renderer/src/runtime/hosted-terminals/creation/testing/web-runtime-terminal-create.test-fixture.ts' ||
-    file ===
-      'src/renderer/src/runtime/sync-runtime-graph/testing/sync-runtime-graph-test-harness.ts' ||
-    file ===
-      'src/renderer/src/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture.ts' ||
-    file ===
-      'src/renderer/src/components/native-chat/surfaces/integration/NativeChatStructuredSession.test-harness.tsx'
-  )
+  return UNIT_TEST_SUPPORT_RE.test(file)
 }
 
-function isTestFile(file) {
+export function isTestFile(file) {
   return (
     isUnitTestSupportSource(file) ||
-    /\.(?:test|spec)\.(?:js|cjs|mjs|ts|tsx)$/.test(file) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file) ||
     file.includes('/__tests__/')
   )
 }
@@ -513,8 +532,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for await (const chunk of process.stdin) {
     input += chunk
   }
+  const diffBaseIndex = process.argv.indexOf('--diff-base')
+  const diffBase = diffBaseIndex === -1 ? null : process.argv[diffBaseIndex + 1]
   const classification = classifyPrJobs(input.split(/\r?\n/).filter(Boolean), {
-    allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support')
+    allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support'),
+    addedPackageImport: diffBase !== null && prAddsPackageImport(diffBase, isTestFile)
   })
   for (const [name, value] of Object.entries(classification)) {
     process.stdout.write(`${name}=${value ? 'true' : 'false'}\n`)

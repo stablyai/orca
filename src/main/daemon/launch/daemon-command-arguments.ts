@@ -34,12 +34,18 @@ export function parseArgs(argv: string[]): ParsedDaemonArgs {
     } else if (argv[i] === '--log-file' && argv[i + 1]) {
       logFilePath = argv[i + 1]
       i++
-    } else if (argv[i] === '--pid-record' && argv[i + 1]) {
-      pidPath = argv[i + 1]
-      i++
-    } else if (argv[i] === '--launch-nonce' && argv[i + 1]) {
-      launchNonce = argv[i + 1]
-      i++
+    } else if (argv[i] === '--pid-record') {
+      const value = argv[++i]
+      if (!value || !value.trim()) {
+        throw new Error('Daemon argument --pid-record requires a non-empty value')
+      }
+      pidPath = value
+    } else if (argv[i] === '--launch-nonce') {
+      const value = argv[++i]
+      if (!value || !value.trim()) {
+        throw new Error('Daemon argument --launch-nonce requires a non-empty value')
+      }
+      launchNonce = value
     } else if (argv[i] === '--entry-path' && argv[i + 1]) {
       entryPath = argv[i + 1]
       i++

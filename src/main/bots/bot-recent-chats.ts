@@ -1,12 +1,14 @@
 // What a bot's other chats did lately, for each turn of one of its chats: so a chat knows what was
 // already settled elsewhere, whoever asked there.
 
+import { quietBotResultText } from '../../shared/bot-quiet-result'
+import type { BotAgent } from '../../shared/bot-types'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
-import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
+import { fenceQuotedText, inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
-import { readSharedBotChatTree } from './bot-chat-tree-host'
+import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { BOT_ORCA_CLI } from './bot-preamble'
 
 export const BOT_RECENT_CHATS = {
@@ -51,21 +53,24 @@ export type BotRecentChatsSection = { text: string; key: string }
 export function botRecentChatsSection(
   botName: string,
   chats: readonly BotRecentChat[],
-  now: number
+  now: number,
+  agent?: BotAgent
 ): BotRecentChatsSection | null {
   if (chats.length === 0) {
     return null
   }
   const lines = chats.map((chat) => {
     const title = chat.title ? inlineUntrusted(chat.title, BOT_RECENT_CHATS.titleChars) : ''
-    const said = chat.lastSaid ? inlineUntrusted(chat.lastSaid, BOT_RECENT_CHATS.replyChars) : ''
+    // A quiet answer said nothing, and echoing its marker here would prime other chats to repeat it.
+    const words = chat.lastSaid ? quietBotResultText(chat.lastSaid) : ''
+    const said = words ? inlineUntrusted(words, BOT_RECENT_CHATS.replyChars) : ''
     return [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
-      title ? JSON.stringify(title) : '(untitled)',
+      title ? quotedFor(agent, title) : '(untitled)',
       ago(chat.lastActivityAt, now),
-      ...(said ? [`last reply: ${JSON.stringify(said)}`] : []),
+      ...(said ? [`last reply: ${quotedFor(agent, said)}`] : []),
       ...chat.workers.map(
-        (worker) => `worker running: ${JSON.stringify(inlineUntrusted(worker, 80))}`
+        (worker) => `worker running: ${quotedFor(agent, inlineUntrusted(worker, 80))}`
       )
     ].join('  ')
   })
@@ -84,6 +89,7 @@ export async function readBotRecentChats(
   runtime: OrcaRuntimeService,
   botId: string,
   sessionId: string,
+  agent: BotAgent | undefined,
   now = Date.now()
 ): Promise<BotRecentChatsSection | null> {
   const bot = runtime.bots.list().find((entry) => entry.id === botId)
@@ -104,13 +110,16 @@ export async function readBotRecentChats(
     return null
   }
   // Only a chat that will be shown needs its workers; an unreadable tree shows none.
-  const tree = await readSharedBotChatTree(runtime, { botId }).catch(() => null)
+  const tree = await readSharedBotChatTreeParts(runtime, { botId })
+    .then((parts) => parts.tree)
+    .catch(() => null)
   const running = new Map(
     (tree?.chats ?? []).map((chat) => [chat.chatId, chat.running.map((worker) => worker.title)])
   )
   return botRecentChatsSection(
     bot.name,
     shown.map((chat) => ({ ...chat, workers: running.get(chat.id) ?? [] })),
-    now
+    now,
+    agent
   )
 }

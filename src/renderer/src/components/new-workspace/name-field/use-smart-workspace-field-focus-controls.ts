@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
@@ -14,6 +15,9 @@ export function useSmartWorkspaceFieldFocusControls({
   const { disabled, selectedSource, inputRef } = props
   const { mode, crossRepoPrompt } = state
   const [open, setOpen] = useState(false)
+  // The composer dialog opens focused on the name input, unless a source pill replaces it or a
+  // disconnected project leaves it disabled (focus() on a disabled input does nothing).
+  const nameInputFocusRing = useOpeningFocusRing(selectedSource === null && !disabled)
   const [emojiCommandValue, setEmojiCommandValue] = useState('')
   const [emojiCursor, setEmojiCursor] = useState<number | null>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
@@ -100,6 +104,7 @@ export function useSmartWorkspaceFieldFocusControls({
   return {
     open,
     setOpen,
+    nameInputFocusRing,
     emojiCommandValue,
     setEmojiCommandValue,
     emojiCursor,

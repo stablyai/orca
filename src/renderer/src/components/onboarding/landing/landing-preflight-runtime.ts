@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -9,12 +9,13 @@ import {
   hasGitHubBackedProject,
   type PreflightIssue
 } from './landing-preflight-issues'
+import { appStoreActions } from '@/store/actions'
 
 export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[] } {
-  const repos = useAppStore((s) => s.repos)
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const invalidatePreflightStatus = useAppStore((s) => s.invalidatePreflightStatus)
+  const repos = useAppStoreKey('repos')
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const invalidatePreflightStatus = appStoreActions.invalidatePreflightStatus
   const activeRuntimeState = useAppStoreWithHostStatuses((s, statuses) => {
     const environmentId = s.settings?.activeRuntimeEnvironmentId?.trim()
     if (!environmentId) {
@@ -48,10 +49,17 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
     }
 
     void refreshPreflightStatus()
+    // Coalesce back-to-back visibilitychange + focus events fired on the same window activation.
+    let lastActiveRefreshAt = -Infinity
     const handleWindowActive = (): void => {
       if (document.visibilityState === 'visible') {
-        // Focus is a user act on the focused workspace, the only one preflight checks.
-        void refreshPreflightStatus({ force: true, wakeWslDistro: true })
+        const now = performance.now()
+        if (now - lastActiveRefreshAt < 1_000) {
+          return
+        }
+        lastActiveRefreshAt = now
+        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs (E9).
+        void refreshPreflightStatus({ force: true })
       }
     }
     document.addEventListener('visibilitychange', handleWindowActive)

@@ -6,7 +6,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { useAppStore } from '@/store/index'
 import {
   notifyAgentLaunchFailure,
-  agentLaunchRecoveryMessage
+  withheldHostRecoveryMessage
 } from '../../lib/agent-session/launch/failure/agent-launch-failure'
 import { resolveAgentLaunchExecutionContext } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import {
@@ -63,7 +63,7 @@ export async function resolveDismissedOnboardingFolderAgentLaunch(args: {
   if ('unavailable' in context) {
     // A host still connecting is a wait, not a failure, so it gets no message.
     if (!context.unavailable.pending) {
-      notifyAgentLaunchFailure(agent, agentLaunchRecoveryMessage(context.unavailable.recovery))
+      notifyAgentLaunchFailure(agent, withheldHostRecoveryMessage(context.unavailable))
     }
     return { agent, plan }
   }
@@ -107,6 +107,8 @@ export async function revealOnboardingFolderWithAgentLaunch(args: {
     providesInitialSurface = false
   ) =>
     activateAndRevealWorktree(args.worktreeId, {
+      // Why user-open: like a git project add, an empty folder opens on the user's default surface; startup or a provided surface still wins.
+      navigationIntent: 'user-open',
       sidebarRevealBehavior: 'auto',
       ...(args.executionHostId ? { executionHostId: args.executionHostId } : {}),
       ...(startup ? { startup } : {}),

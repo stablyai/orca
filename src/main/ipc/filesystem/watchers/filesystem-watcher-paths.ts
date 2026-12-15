@@ -31,3 +31,5 @@ export function normalizeWatcherEventPath(eventPath: string): string {
   }
   return resolved
 }
+
+export { isFilesystemDriveRoot } from '../../../../shared/file-watch/filesystem-drive-root'

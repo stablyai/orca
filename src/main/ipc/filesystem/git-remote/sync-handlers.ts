@@ -1,9 +1,12 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
 import { gitFetch } from '../../../git/remotes/remote'
 import { gitSyncForkDefaultBranch } from '../../../git/remotes/fork-sync'
+import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
 import { getUpstreamStatus } from '../../../git/source-control/upstream/upstream'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
@@ -22,14 +25,22 @@ import { requireReachableGitRoute } from '../../../providers/execution-host-prov
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext): void {
+export function registerGitRemoteSyncHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'git:upstreamStatus',
     async (
       _event,
-      args: { worktreePath: string; connectionId?: string; pushTarget?: GitPushTarget }
+      args: {
+        worktreePath: string
+        connectionId?: string
+        pushTarget?: GitPushTarget
+        divergedProbeMode?: GitUpstreamDivergedProbeMode
+      }
     ): Promise<GitUpstreamStatus> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
@@ -41,11 +52,16 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
         worktreePath
       )
       await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-      return getUpstreamStatus(worktreePath, args.pushTarget, gitOptions)
+      const divergedProbeMode: GitUpstreamDivergedProbeMode =
+        args.divergedProbeMode === 'fast' ? 'fast' : 'exact'
+      return getUpstreamStatus(worktreePath, args.pushTarget, {
+        ...gitOptions,
+        divergedProbeMode
+      })
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:fetch',
     async (
       _event,
@@ -86,7 +102,7 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:syncFork',
     async (
       _event,
@@ -106,9 +122,17 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
         args.worktreePath,
         worktreePath
       )
-      return gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+      const syncGitOptions = {
         ...gitOptions,
-        admissionTier: 'interactive'
+        admissionTier: 'interactive' as const
+      }
+      return gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+        ...syncGitOptions,
+        resolveForkParent: (_originPath, signal) =>
+          fetchGitHubForkParent(worktreePath, null, {
+            localGitExecOptions: syncGitOptions,
+            signal
+          })
       })
     }
   )
