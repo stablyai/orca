@@ -35,16 +35,13 @@ const refusals = new WeakMap<object, StagedUploadRefusal>()
 const unreachableHosts = new WeakMap<object, string>()
 const tag = <T>(m: WeakMap<object, T>, msg: string, v: T) => {
   const err = new Error(msg)
-  m.set(err, v)
-  return err
+  return (m.set(err, v), err)
 }
 const read = <T>(m: WeakMap<object, T>, c: unknown) =>
   typeof c === 'object' && c ? m.get(c) : undefined
-/** Loads the host-aware half; until it loads, failures stay plain (manual Retry only). */
 export async function loadNativeChatStagedUploadHostWait(): Promise<void> {
   hostWait ??= await import('./native-chat-staged-upload-host-wait').catch(() => null)
 }
-/** A refusal the host itself gave (a skipped file, an old server), which no reconnect fixes. */
 export const hostAnsweredUploadError = (msg: string, r?: Omit<StagedUploadRefusal, 'retryable'>) =>
   tag(refusals, msg, { retryable: false, ...r })
 export const unreachableUploadError = (msg: string, envId: string) =>
@@ -63,7 +60,6 @@ export function uploadFailureReasonFromError(err: unknown): FailureReason | unde
       ? { reason, retryable: true, unreachable: true, environmentId: env }
       : undefined
 }
-/** `cause`: the error behind it; only a host that never answered retries on reconnect. */
 export function failedState(
   reason: string,
   scope: string,
@@ -76,7 +72,6 @@ export function failedState(
     ? { ...base, retryable: false, refusalKind: r.kind, byteLength: r.byteLength }
     : (hostWait?.failedNativeChatStagedUpload(reason, scope, owner) ?? base)
 }
-/** Re-syncs the regain watches when a path enters or leaves waiting on its host. */
 export function syncHostWatches(
   prev: NativeChatStagedUploadState | undefined,
   next: NativeChatStagedUploadState | undefined,
