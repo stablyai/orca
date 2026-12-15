@@ -117,7 +117,10 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
         relativePath: file.relativePath
       })
     },
-    pathExists: async ({ filePath }) => {
+    pathExists: async ({ filePath, withinWorktree }) => {
+      if (withinWorktree !== undefined) {
+        return false
+      }
       try {
         const file = await resolveRuntimeFilePath(filePath)
         await callRuntimeResult('files.stat', {

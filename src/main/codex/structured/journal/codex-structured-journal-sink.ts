@@ -114,13 +114,15 @@ export function appendCodexLifecycleItem(
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
   /** observedAt overrides append time for a delayed first write. */
-  attribution: AgentJournalRowAttribution & { observedAt?: number }
+  attribution: AgentJournalRowAttribution & { observedAt?: number },
+  onCommitted?: StructuredAgentSessionItemCommitted
 ): CodexJournalTranslationAdmission {
   const options = { lifecycle: true, ...attribution }
+  const callback = onCommitted ? [onCommitted] : []
   if (sink.tryAppendItem) {
-    return criticalAdmission(sink.tryAppendItem(identity, body, options))
+    return criticalAdmission(sink.tryAppendItem(identity, body, options, ...callback))
   }
-  sink.appendItem(identity, body, options)
+  sink.appendItem(identity, body, options, ...callback)
   return CODEX_JOURNAL_ADMITTED
 }
 
@@ -187,13 +189,20 @@ export function appendCodexTranslatedItem(
   method: string,
   identity: AgentJournalItemIdentity,
   translated: { body: AgentJournalItemBody | null },
-  attribution: AgentJournalRowAttribution & { observedAt?: number }
+  attribution: AgentJournalRowAttribution & { observedAt?: number },
+  onCommitted?: StructuredAgentSessionItemCommitted
 ): CodexJournalTranslationAdmission {
   if (!translated.body) {
     return CODEX_JOURNAL_ADMITTED
   }
   if (method === 'item/completed') {
-    const admission = appendCodexLifecycleItem(sink, identity, translated.body, attribution)
+    const admission = appendCodexLifecycleItem(
+      sink,
+      identity,
+      translated.body,
+      attribution,
+      onCommitted
+    )
     return admission.accepted ? publishCodexLifecycle(sink) : admission
   }
   const options = requiresTerminalSettlement(translated.body) ? { lifecycle: true } : {}

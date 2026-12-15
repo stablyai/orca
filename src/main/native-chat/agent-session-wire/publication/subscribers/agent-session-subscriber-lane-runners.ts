@@ -13,6 +13,7 @@ import {
   type SubscriberDeliveryRetention
 } from './agent-session-subscriber-delivery-lane'
 import type { Subscriber } from './agent-session-subscribe-input'
+import { publishLiveConfirmedEdit } from '../../journal-ingress/live-confirmed-edits'
 
 type LaneOwner = {
   deliveryPort: () => SubscriberDeliveryPort
@@ -30,7 +31,14 @@ export function subscriberLaneRunners(
   const { sessionId } = subscriber
   return {
     catchUp: ({ journal, port, hostNow, activity }) =>
-      deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: false, activity }),
+      deliverToSubscriber(
+        {
+          ...port,
+          emit: (target, event, options) =>
+            port.emit(target, publishLiveConfirmedEdit(event), options)
+        },
+        { subscriber, journal, hostNow, emitCheckpoint: false, activity }
+      ),
     backgroundTasks: () =>
       republishSubscriberBackgroundTasks(owner.deliveryPort(), subscriber, sessionId, owner.now()),
     contextUsage: (next) => owner.emitContextUsage(subscriber, next),

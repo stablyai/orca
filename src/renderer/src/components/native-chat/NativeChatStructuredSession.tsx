@@ -1,4 +1,5 @@
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
+import { NativeChatEditFollow } from './auto-follow/NativeChatEditFollow'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
@@ -263,6 +264,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               handOff
             )}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
+            <NativeChatEditFollow {...{ activeProps, ownerWorktreeId, hostOutage, controller }} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
                 <NativeChatContextClearFade
