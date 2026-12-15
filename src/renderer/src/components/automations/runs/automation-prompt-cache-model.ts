@@ -1,0 +1,116 @@
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
+import {
+  hasPromptCacheRuns,
+  mergePromptCacheSummaries,
+  promptCacheHitRate,
+  promptCacheTokensSaved,
+  PROMPT_CACHE_HEADLINE_MIN_PROMPT_TOKENS,
+  type PromptCacheBucket,
+  type PromptCacheSummary
+} from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import { formatAutomationTokens } from './automation-usage-model'
+
+export function formatPromptCacheRate(bucket: PromptCacheBucket): string {
+  const rate = promptCacheHitRate(bucket)
+  return rate === null ? '—' : `${Math.round(rate * 100)}%`
+}
+
+export function formatPromptCacheFloor(intlLocale?: string): string {
+  return formatAutomationTokens(PROMPT_CACHE_HEADLINE_MIN_PROMPT_TOKENS, intlLocale)
+}
+
+/** One cell's headline: the first-run rate, else the resumed one; short runs only in the detail. */
+export function promptCacheCellText(
+  summary: PromptCacheSummary | undefined,
+  t: Translate = translate,
+  intlLocale?: string
+): { value: string; detail: string | null } {
+  if (!summary || !hasPromptCacheRuns(summary)) {
+    return {
+      value: t('auto.components.automations.promptCache.noRuns', 'No runs'),
+      detail: null
+    }
+  }
+  const first = summary.first.runs > 0
+  const resumed = summary.resumed.runs > 0
+  const value = first
+    ? t('auto.components.automations.promptCache.firstRate', 'First {{rate}}', {
+        rate: formatPromptCacheRate(summary.first)
+      })
+    : resumed
+      ? t('auto.components.automations.promptCache.resumedRate', 'Resumed {{rate}}', {
+          rate: formatPromptCacheRate(summary.resumed)
+        })
+      : summary.short.runs > 0
+        ? t('auto.components.automations.promptCache.shortOnly', 'Short runs only')
+        : t('auto.components.automations.promptCache.unknown', 'Unknown')
+  const parts: string[] = []
+  if (first && resumed) {
+    parts.push(
+      t('auto.components.automations.promptCache.resumedRate', 'Resumed {{rate}}', {
+        rate: formatPromptCacheRate(summary.resumed)
+      })
+    )
+  }
+  if (first || resumed) {
+    parts.push(
+      t('auto.components.automations.promptCache.saved', '{{tokens}} saved', {
+        tokens: formatAutomationTokens(promptCacheTokensSaved(summary), intlLocale)
+      })
+    )
+  }
+  if (summary.short.runs > 0) {
+    parts.push(
+      t('auto.components.automations.promptCache.shortRuns', '{{count}} under {{floor}} left out', {
+        count: summary.short.runs,
+        floor: formatPromptCacheFloor(intlLocale)
+      })
+    )
+  }
+  return { value, detail: parts.length > 0 ? parts.join(' · ') : null }
+}
+
+export type AutomationPromptCacheRow = {
+  key: string
+  kind: 'bot' | 'automation'
+  label: string
+  summary: PromptCacheSummary
+}
+
+/** A bot's automations count as the bot; any other automation stands alone. */
+export function automationPromptCacheRows(
+  rows: readonly { automation: Automation; usageSummary: AutomationUsageSummary | null }[],
+  botName: (botId: string) => string | null
+): { rows: AutomationPromptCacheRow[]; total: PromptCacheSummary } {
+  const grouped = new Map<
+    string,
+    Omit<AutomationPromptCacheRow, 'summary'> & {
+      summaries: PromptCacheSummary[]
+    }
+  >()
+  for (const { automation, usageSummary } of rows) {
+    const summary = usageSummary?.promptCache
+    if (!summary || !hasPromptCacheRuns(summary)) {
+      continue
+    }
+    const botId = automation.bot?.botId
+    const key = botId ? `bot:${botId}` : `automation:${automation.id}`
+    const entry = grouped.get(key) ?? {
+      key,
+      kind: botId ? ('bot' as const) : ('automation' as const),
+      label: botId ? (botName(botId) ?? automation.name) : automation.name,
+      summaries: []
+    }
+    entry.summaries.push(summary)
+    grouped.set(key, entry)
+  }
+  const result = [...grouped.values()].map(({ summaries, ...row }) => ({
+    ...row,
+    summary: mergePromptCacheSummaries(summaries)
+  }))
+  result.sort((a, b) => promptCacheTokensSaved(b.summary) - promptCacheTokensSaved(a.summary))
+  return { rows: result, total: mergePromptCacheSummaries(result.map((row) => row.summary)) }
+}

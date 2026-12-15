@@ -2,9 +2,10 @@ import React from 'react'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationListArrowKey } from './automation-list-keyboard-navigation'
 import { clampAutomationListSearchQueryInput } from './automation-list-search-query'
-import type { AutomationListFilter } from './automation-list-view'
+import type { AutomationListFilter, AutomationListViewItem } from './automation-list-view'
 import { AutomationListSearchField } from './AutomationListSearchField'
 import { AutomationListFilterMenu } from './AutomationListFilterMenu'
+import { AutomationPromptCacheButton } from './AutomationPromptCacheButton'
 
 type AutomationListToolbarProps = {
   listSearchQuery: string
@@ -15,6 +16,8 @@ type AutomationListToolbarProps = {
   listFilter: AutomationListFilter
   onListFilterChange: (filter: AutomationListFilter) => void
   hostEntries: readonly AutomationHostCatalogEntry[]
+  /** The listed automations, after search and filters; the cache summary covers these. */
+  listItems: readonly AutomationListViewItem[]
 }
 
 export function AutomationListToolbar({
@@ -25,10 +28,12 @@ export function AutomationListToolbar({
   onSearchEnter,
   listFilter,
   onListFilterChange,
-  hostEntries
+  hostEntries,
+  listItems
 }: AutomationListToolbarProps): React.JSX.Element {
   return (
     <>
+      <AutomationPromptCacheButton items={listItems} />
       <AutomationListFilterMenu
         filter={listFilter}
         onChange={onListFilterChange}
