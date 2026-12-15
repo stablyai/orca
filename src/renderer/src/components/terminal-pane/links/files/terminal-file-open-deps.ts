@@ -38,6 +38,38 @@ export type TerminalFileOpenDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
+  openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
+}
+
+type OwnerWindowFileOpen = {
+  filePath: string
+  line: number | null
+  column: number | null
+  destination?: ExplicitFileOpenDestination
+}
+
+/** Hands an Orca-surface open to deps.openInOwnerWindow, keeping where it would have opened here. */
+export function routeFileOpenToOwnerWindow(
+  deps: TerminalFileOpenDeps,
+  open: Omit<OwnerWindowFileOpen, 'destination'> & {
+    worktreeId: string
+    pageDestination: HttpLinkDestination | null
+    isCurrentRequest: () => boolean
+  }
+): boolean {
+  // Why the worktree check: a file the host placed in another workspace is not the bot's to route.
+  if (!deps.openInOwnerWindow || open.worktreeId !== deps.worktreeId || !open.isCurrentRequest()) {
+    return false
+  }
+  const destination =
+    deps.explicitDestination ?? (open.pageDestination === 'orca' ? 'orca-browser' : undefined)
+  return deps.openInOwnerWindow({
+    filePath: open.filePath,
+    line: open.line,
+    column: open.column,
+    ...(destination ? { destination } : {})
+  })
 }
 
 /** A terminal whose workspace host no single owner names: refused, never read as this computer's. */
