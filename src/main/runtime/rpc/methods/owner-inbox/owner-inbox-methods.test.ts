@@ -242,7 +242,7 @@ describe('owner inbox methods', () => {
       db.markAsRead([questionAnswerMailId(read.id)], { kind: 'terminal', handle: 'term_live_a' })
 
       // The launch that asked ends: another agent now runs in the same pane and handle.
-      expect(db.withdrawUnreadQuestionAnswers('launch_a1')).toEqual(['wt_1'])
+      expect(db.withdrawUnreadQuestionAnswers({ launchTokenHash: 'launch_a1' })).toEqual(['wt_1'])
       liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
 
       expect(db.getUnreadMessages('term_live_a')).toEqual([])
@@ -253,6 +253,18 @@ describe('owner inbox methods', () => {
         Promise.resolve().then(() => answer(unread.id, 'Wait', owner))
       ).rejects.toMatchObject({ code: 'asker_unavailable' })
       expect(answerMails()).toHaveLength(1)
+    })
+
+    it('takes back an unread answer by the terminal process when Orca no longer holds the launch token', async () => {
+      const question = await ask(PANE_B, 'Merge now?')
+      await answer(question.id, 'Wait', context('owner'))
+
+      expect(db.withdrawUnreadQuestionAnswers({ processIncarnation: 'pty_b:inc_1' })).toEqual([
+        'wt_1'
+      ])
+
+      expect(db.getUnreadMessages('term_live_b')).toEqual([])
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open', answerText: null })
     })
 
     it('archives a question without answering it, once, with no mail', async () => {

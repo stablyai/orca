@@ -195,7 +195,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     const paneKeys = this.collectPaneKeysForPty(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
     const db = this.getOrchestrationDbIfAvailable?.()
-    takeBackUnreadQuestionAnswers(db, pty.launchToken, this.notifier)
+    takeBackUnreadQuestionAnswers(db, pty, receipt, this.notifier)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
     pty.launchAgent = null
