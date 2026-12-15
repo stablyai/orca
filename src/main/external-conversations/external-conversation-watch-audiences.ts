@@ -1,0 +1,92 @@
+import type { ConversationEvent, ConversationWatchListener } from './external-conversation-events'
+import type { ExternalConversationHost } from './external-conversation-host'
+
+/** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
+ *  each prompt by who raised it, as a cloud whose hello lists prompts.audience does. */
+export function asLocalBridge(host: ExternalConversationHost): ExternalConversationHost {
+  return { ...host, localBridge: true }
+}
+
+/** Told only to a watch that routes prompts by who raised them: a prompt Orca raised, and the start
+ *  and end of a turn its conversation didn't ask for but was shown for its prompt. */
+function audienceOnly(event: ConversationEvent): boolean {
+  return event.kind === 'prompt'
+    ? event.prompt.raisedBy === 'orca'
+    : (event.kind === 'turn-started' || event.kind === 'turn-ended') && event.adopted === true
+}
+
+/**
+ * Who each watch tells prompts to. A local bridge always routes them by who raised them; the cloud
+ * does when its hello says so. While any watch does, the seam shows conversations prompts of turns
+ * they didn't ask for, and a watch that doesn't is never told of them.
+ */
+export class WatchAudiences {
+  private local = 0
+  private generation = 0
+
+  constructor(private readonly cloud: () => boolean) {}
+
+  readonly any = (): boolean => this.local > 0 || this.cloud()
+
+  watch(
+    host: ExternalConversationHost,
+    listener: ConversationWatchListener,
+    start: (listener: ConversationWatchListener) => () => void
+  ): () => void {
+    if (!host.localBridge) {
+      return start((event) => {
+        if (event.kind === 'snapshot' || this.cloud() || !audienceOnly(event)) {
+          listener(event)
+        }
+      })
+    }
+    // Counted before the watch's snapshot, which reads it.
+    const generation = this.generation
+    this.local += 1
+    let release: (() => void) | null = null
+    try {
+      release = start(standingPrompts(listener))
+    } finally {
+      if (!release) {
+        this.local -= 1
+      }
+    }
+    return () => {
+      if (release && generation === this.generation) {
+        this.local -= 1
+      }
+      release?.()
+      release = null
+    }
+  }
+
+  /** Signed out or another account: the seam's events dropped every watch. */
+  reset(): void {
+    this.generation += 1
+    this.local = 0
+  }
+}
+
+/** A bridge posts prompts from prompt events only, so a prompt already pending when it starts
+ *  watching comes as one right after the snapshot, and is not posted again by its next live news. */
+function standingPrompts(listener: ConversationWatchListener): ConversationWatchListener {
+  const restated = new Map<string, string>()
+  return (event) => {
+    if (event.kind === 'prompt') {
+      const again = !event.answered && restated.get(event.paneKey) === event.prompt.promptId
+      restated.delete(event.paneKey)
+      if (again) {
+        return
+      }
+    }
+    listener(event)
+    if (event.kind === 'snapshot') {
+      for (const { conversation, worktreeId, paneKey, prompt } of event.conversations) {
+        if (prompt) {
+          restated.set(paneKey, prompt.promptId)
+          listener({ kind: 'prompt', conversation, worktreeId, paneKey, prompt })
+        }
+      }
+    }
+  }
+}

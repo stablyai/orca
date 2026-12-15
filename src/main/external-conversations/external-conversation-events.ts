@@ -54,7 +54,8 @@ export type ConversationEvent =
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers, when exactly one started it.
-  | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string })
+  // adopted: of a turn its conversation didn't ask for, shown for its prompt.
+  | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string; adopted?: true })
   | (ConversationPane & {
       kind: 'turn-ended'
       /** The ended turn's turn-started `at`; null when its start predates this watch. The cloud ends
@@ -76,6 +77,8 @@ export type ConversationEvent =
       stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
+      /** Of a turn its conversation didn't ask for, shown for its prompt. */
+      adopted?: true
     } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
   // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
   | (ConversationPane &

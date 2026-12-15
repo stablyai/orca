@@ -25,7 +25,7 @@ import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
-import { LocalBridgeWatches } from './external-conversation-local-bridge-watches'
+import { WatchAudiences } from './external-conversation-watch-audiences'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { chatPromptReads } from './external-conversation-prompt-standing'
@@ -68,7 +68,7 @@ export class ExternalConversationSeam {
   private readonly chatDeliveries = new ChatDeliveries((...link) => this.linkChat(...link))
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
-  private readonly localBridges = new LocalBridgeWatches()
+  private readonly audiences = new WatchAudiences(() => this.deps.promptsAudience?.() === true)
   private readonly releaseRemovals: () => void
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
@@ -96,6 +96,7 @@ export class ExternalConversationSeam {
   /** Signed out or switched account: drop what the last account's cloud was shown; keep working. */
   resetAccount(): void {
     this.events?.reset()
+    this.audiences.reset()
     this.chatDeliveries.clear()
   }
 
@@ -180,14 +181,14 @@ export class ExternalConversationSeam {
       chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
-      promptsAudience: () => this.localBridges.any || this.deps.promptsAudience?.() === true,
+      promptsAudience: this.audiences.any,
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),
       ...HOST_CLOCK
     }))
     this.chatDeliveries.stopFollowing()
-    const release = this.localBridges.watch(host, () => events.watch(listener))
+    const release = this.audiences.watch(host, listener, (heard) => events.watch(heard))
     this.deps.watched?.()
     return release
   }

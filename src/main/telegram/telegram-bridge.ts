@@ -33,7 +33,7 @@ import {
   TelegramAnswerProgress
 } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
-import { asLocalBridge } from '../external-conversations/external-conversation-local-bridge-watches'
+import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 
 export { telegramReplyAccount }
 

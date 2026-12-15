@@ -12,7 +12,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ConversationEvent, ConversationWatchListener } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
-import { asLocalBridge } from './external-conversation-local-bridge-watches'
+import { asLocalBridge } from './external-conversation-watch-audiences'
 import { ExternalConversationSeam } from './external-conversation-seam'
 
 const SESSION_ID = 'audience-chat-1'
@@ -82,7 +82,8 @@ const APPROVAL: AgentJournalRenderItem = {
   }
 }
 
-function rig() {
+// pendingAtStart: the turn runs with its approval pending before any watch begins.
+function rig(pendingAtStart = false) {
   const db = new OrchestrationDb(':memory:')
   const link: ExternalConversationLink = {
     source: 'telegram',
@@ -104,6 +105,7 @@ function rig() {
     getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
     updateFolderWorkspace: () => {}
   }
+  let pending = pendingAtStart
   const row: AgentStatusIpcPayload = {
     paneKey: PANE_KEY,
     state: 'working',
@@ -119,9 +121,9 @@ function rig() {
   const chat = {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     publishedWork: () => ({
-      working: true,
+      working: pending,
       activeTurnOpener: MAIL_OPENER,
-      actionablePrompts: [APPROVAL]
+      actionablePrompts: pending ? [APPROVAL] : []
     }),
     subscribeTurnCompletions: (subscriber: { emit: (event: PromptRaised) => void }) => {
       raised.add(subscriber.emit)
@@ -141,7 +143,7 @@ function rig() {
     store,
     receipts: new DeliveryReceipts(() => db),
     onWorkspaceRemoved: () => () => {},
-    readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
+    readHookRow: (paneKey) => (paneKey === PANE_KEY && pending ? row : null),
     onAgentPaneChange: (listener) => {
       paneListeners.add(listener)
       return () => paneListeners.delete(listener)
@@ -159,7 +161,9 @@ function rig() {
       seam.watch(localBridge ? asLocalBridge(host) : host, listener)
       return events
     },
+    seam,
     raiseApproval: () => {
+      pending = true
       for (const listener of paneListeners) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ConversationEvents reads only paneKey.
         listener({ paneKey: PANE_KEY } as AgentPaneChange)
@@ -195,6 +199,7 @@ describe('prompts of a worker-woken turn with no Orca Cloud connection', () => {
     const events = r.watch(true)
     r.raiseApproval()
     expect(events).toEqual([
+      expect.objectContaining({ kind: 'turn-started', adopted: true }),
       expect.objectContaining({
         kind: 'prompt',
         prompt: expect.objectContaining({ promptId: 'approval-1', raisedBy: 'orca' })
@@ -207,5 +212,36 @@ describe('prompts of a worker-woken turn with no Orca Cloud connection', () => {
     const events = r.watch(false)
     r.raiseApproval()
     expect(events).toEqual([])
+  })
+
+  it('stay unsent to a cloud watch without prompts.audience while a local bridge watches', () => {
+    const r = (active = rig())
+    const local = r.watch(true)
+    const cloud = r.watch(false)
+    r.raiseApproval()
+    expect(local.map((event) => event.kind)).toEqual(['turn-started', 'prompt'])
+    expect(cloud).toEqual([])
+  })
+
+  it('stop reaching anyone once the account is reset, though the old bridge watch never released', () => {
+    const r = (active = rig())
+    r.watch(true)
+    r.seam.resetAccount()
+    const cloud = r.watch(false)
+    r.raiseApproval()
+    expect(cloud).toEqual([])
+  })
+
+  it('reach a local bridge that starts watching while the approval is already pending, once', () => {
+    const r = (active = rig(true))
+    const events = r.watch(true)
+    expect(events).toEqual([
+      expect.objectContaining({
+        kind: 'prompt',
+        prompt: expect.objectContaining({ promptId: 'approval-1' })
+      })
+    ])
+    r.raiseApproval()
+    expect(events.map((event) => event.kind)).toEqual(['prompt'])
   })
 })

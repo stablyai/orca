@@ -24,7 +24,7 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
-import { asLocalBridge } from '../external-conversations/external-conversation-local-bridge-watches'
+import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 
 type Seam = Pick<
   ExternalConversationSeam,

@@ -27,7 +27,7 @@ import {
   patchLiveStatusCard,
   releaseTurnSlot
 } from './lark-status-cards'
-import { asLocalBridge } from '../external-conversations/external-conversation-local-bridge-watches'
+import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 
 export { larkReplyAccount } from './lark-reply-drainer'
 
