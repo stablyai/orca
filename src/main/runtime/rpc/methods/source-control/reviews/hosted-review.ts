@@ -6,7 +6,8 @@ import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewDetectProvider,
-  HostedReviewForBranch
+  HostedReviewForBranch,
+  HostedReviewProperties
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 
 export const HOSTED_REVIEW_METHODS = [
@@ -51,6 +52,14 @@ export const HOSTED_REVIEW_METHODS = [
         ...(params.wakeWslDistro === true ? { wakeWslDistro: true } : {})
       })
     }
+  }),
+  defineMethod({
+    name: 'hostedReview.properties',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) => runtime.getHostedReviewProperties(params)
   }),
   defineMethod({
     name: 'hostedReview.getCreationEligibility',
