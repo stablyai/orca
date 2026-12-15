@@ -181,3 +181,90 @@ describe('a person every linked Slack workspace lists', () => {
     )
   })
 })
+
+describe('Slack bots and apps in from= and except=', () => {
+  it('accepts Slack B bot ids directly in from= and except= without searching', async () => {
+    let searched = false
+    const search: TriggerPeopleSearch = async () => {
+      searched = true
+      return []
+    }
+    const rule: AutomationEventTrigger = {
+      id: 'r1',
+      source: 'slack',
+      event: 'mentioned',
+      from: ['B0123BOT'],
+      exceptFrom: ['B0456SKIP']
+    }
+    const [resolved] = (await withTriggerPeople(search, [rule])) ?? []
+    expect(searched).toBe(false)
+    expect(resolved).toMatchObject({
+      from: ['B0123BOT'],
+      exceptFrom: ['B0456SKIP']
+    })
+  })
+
+  it('resolves @Some App to the Slack app labeled "Some App (app)" and bots labeled "(bot)"', async () => {
+    const search: TriggerPeopleSearch = async (_source, query) => {
+      if (query === 'Some App' || query === 'Some App (app)') {
+        return [{ id: 'U0123APP', name: 'Some App (app)' }]
+      }
+      if (query === 'Triage Helper') {
+        return [{ id: 'U0456BOT', name: 'Triage Helper (bot)' }]
+      }
+      return []
+    }
+    const rules: AutomationEventTrigger[] = [
+      { id: 'r1', source: 'slack', event: 'mentioned', from: ['@Some App'] },
+      { id: 'r2', source: 'slack', event: 'mentioned', from: ['@Some App (app)'] },
+      { id: 'r3', source: 'slack', event: 'message', from: ['@Triage Helper'] }
+    ]
+    const resolved = await withTriggerPeople(search, rules)
+    expect(resolved).toMatchObject([
+      { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } },
+      { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } },
+      { from: ['U0456BOT'], names: { U0456BOT: 'Triage Helper (bot)' } }
+    ])
+  })
+
+  it('keeps human lookups unchanged and refuses ambiguity between a person and an app', async () => {
+    const search: TriggerPeopleSearch = async () => [
+      { id: 'U0111SAM', name: 'Sam' },
+      { id: 'U0222APP', name: 'Sam (app)' }
+    ]
+    const fromSam: AutomationEventTrigger = {
+      id: 'r1',
+      source: 'slack',
+      event: 'mentioned',
+      from: ['@Sam']
+    }
+    await expect(withTriggerPeople(search, [fromSam])).rejects.toThrow(
+      /pass one of these ids: U0111SAM \(Sam\), U0222APP \(Sam \(app\)\)$/
+    )
+
+    const [explicitApp] =
+      (await withTriggerPeople(search, [{ ...fromSam, from: ['@Sam (app)'] }])) ?? []
+    expect(explicitApp).toMatchObject({
+      from: ['U0222APP'],
+      names: { U0222APP: 'Sam (app)' }
+    })
+
+    // Guest labels on humans are not stripped, and non-Slack sources keep exact matching.
+    await expect(
+      withTriggerPeople(async () => [{ id: 'W0123SAM', name: 'Sam (guest)' }], [fromSam])
+    ).rejects.toThrow(/pass one of these ids: W0123SAM \(Sam \(guest\)\)$/)
+
+    const linearRule: AutomationEventTrigger = {
+      id: 'r2',
+      source: 'linear',
+      event: 'mentioned',
+      from: ['@Some App']
+    }
+    await expect(
+      withTriggerPeople(
+        async () => [{ id: 'aaaaaaaa-0000-4000-8000-000000000009', name: 'Some App (app)' }],
+        [linearRule]
+      )
+    ).rejects.toThrow(/pass one of these ids: aaaaaaaa-0000-4000-8000-000000000009/)
+  })
+})
