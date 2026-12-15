@@ -1,28 +1,21 @@
 // PR #69736: a pane update used to inventory a whole workspace and visit every coalesced row.
-import { createLocalPaneObservations, type LocalWorkspace } from './frame-local-pane-observations'
+import {
+  createLocalPaneObservations,
+  noteLocalRecord,
+  type LocalWorkspace
+} from './frame-local-pane-observations'
 import { expect, it, onTestFinished } from 'vitest'
-import { holdTabPaneTree } from '../intents/layout-owner-pane-tree-holds'
 import { frameRetiredLocalRowBindingsPatch } from './workspace-layout-frame-builds'
 import {
   seed,
   terminalRow,
-  measureAlignedRetirement
+  measureRetirement,
+  countReads,
+  countHistory,
+  counted,
+  hold
 } from './local-pty-retirement-performance.test-fixture'
 import { LEAF_A, TAB_ID, setupLocal } from './local-pty-retirement.test-fixture'
-function hold(id: string) {
-  const release = holdTabPaneTree(id)
-  onTestFinished(release)
-  return release
-}
-function counted<T>(value: T, read: () => void) {
-  return {
-    enumerable: true,
-    get() {
-      read()
-      return value
-    }
-  }
-}
 it('publishes local replacement and retirement in one store write', async () => {
   const { store, init, bind } = setupLocal([{ leafId: LEAF_A, ptyId: 'old', ptyGeneration: 1 }])
   await init()
@@ -58,9 +51,9 @@ it('checks one changed leaf and skips title, editor, status and repeated binding
       expect(flush({ editorDrafts: { removed: ['a'] } }).visits).toBe(0)
       const starting = { leafId: replacement.leafId, status: 'starting' as const }
       expect(flush({ bindings: { set: [starting] } }).visits).toBe(0)
-      const changed = flush({ bindings: { set: [replacement] } })
-      expect(changed.visits).toBe(1)
-      expect(changed.retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0'])
+      const { visits, retired } = flush({ bindings: { set: [replacement] } })
+      expect(visits).toBe(1)
+      expect(retired?.get('hot')?.get('tab-0')?.ids).toEqual(['old-0-0'])
       expect(flush({ bindings: { set: [replacement] } }).visits).toBe(0)
     }
   }
@@ -81,11 +74,8 @@ it('targets one retired tab and leaves adopted bindings untouched', () => {
     for (const tab of tabs) {
       Object.defineProperty(buckets, tab.id, counted(rows, read))
     }
-    const state = {
-      tabsByWorktree: buckets,
-      ptyIdsByTabId: { 'tab-0': ['old-0-0', 'new'] },
-      terminalLayoutsByTabId: {}
-    }
+    const ptyIdsByTabId = { 'tab-0': ['old-0-0', 'new'] }
+    const state = { tabsByWorktree: buckets, ptyIdsByTabId, terminalLayoutsByTabId: {} }
     const patch = frameRetiredLocalRowBindingsPatch(state, retired!)
     expect(patch.ptyIdsByTabId?.['tab-0']).toEqual(['new'])
     expect(patch.tabsByWorktree).toBeUndefined()
@@ -98,7 +88,7 @@ it('targets one retired tab and leaves adopted bindings untouched', () => {
 it('skips pane binding reads on aligned already-absent candidates at 20 and 200 panes', () => {
   for (const n of [20, 200]) {
     const attached = Array.from({ length: n }, (_, i) => `live-${i}`)
-    const result = measureAlignedRetirement('live-0', attached, ['old'], attached)
+    const result = measureRetirement('live-0', attached, ['old'], attached)
     expect(result.patch).toEqual({})
     expect(result.reads.list).toBeLessThanOrEqual(n)
     expect(result.reads).toMatchObject({ bindingMap: 0, bindings: 0, copies: 0 })
@@ -108,15 +98,15 @@ it('skips attached-list scans when an aligned sibling-bound row qualifies and bo
   for (const n of [20, 200]) {
     const prefix = Array.from({ length: n - 1 }, (_, i) => `live-${i}`)
     const attached = [...prefix, 'old']
-    const single = measureAlignedRetirement('old', attached, ['old'], attached)
+    const single = measureRetirement('old', attached, ['old'], attached)
     expect(single.patch).toEqual({})
     expect(single.reads).toEqual({ list: 0, candidates: 1, bindingMap: 1, bindings: n, copies: 0 })
     const candidates = [...prefix.map((id) => `old-${id}`), 'old']
-    const bound = measureAlignedRetirement('old', attached, candidates, candidates)
+    const bound = measureRetirement('old', attached, candidates, candidates)
     expect(bound.patch).toEqual({})
     expect(bound.reads.list).toBe(0)
     expect(bound.reads.candidates).toBeLessThanOrEqual(2 * n)
-    const retired = measureAlignedRetirement('live-0', attached, candidates, prefix)
+    const retired = measureRetirement('live-0', attached, candidates, prefix)
     expect(retired.patch).toEqual({ ptyIdsByTabId: { 'tab-0': prefix } })
     expect(retired.reads.list).toBeLessThanOrEqual(2 * n - 1)
     expect(retired.reads.candidates).toBeLessThanOrEqual(2 * n)
@@ -126,7 +116,7 @@ it('filters aligned tail retirements in a single prefix pass below 2N reads at 2
   for (const n of [20, 200]) {
     const live = Array.from({ length: n }, (_, i) => `live-${i}`)
     const prefix = live.slice(0, -1)
-    const result = measureAlignedRetirement('live-0', [...prefix, 'old'], ['old'], live)
+    const result = measureRetirement('live-0', [...prefix, 'old'], ['old'], live)
     expect(result.patch.ptyIdsByTabId?.['tab-0']).toEqual(prefix)
     expect(result.patch.tabsByWorktree).toBeUndefined()
     expect(result.reads.list).toBeLessThanOrEqual(2 * n - 1)
@@ -169,10 +159,7 @@ it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (wi
   const terminalLayoutsByTabId = Object.fromEntries(
     tabs
       .filter((_, i) => i % 2 === 0)
-      .map(({ id }, i) => {
-        const ptyIdsByLeafId = { [`${id}-1`]: oldId(2 * i) }
-        return [id, { ...empty, ptyIdsByLeafId }]
-      })
+      .map(({ id }, i) => [id, { ...empty, ptyIdsByLeafId: { [`${id}-1`]: oldId(2 * i) } }])
   )
   const patch = frameRetiredLocalRowBindingsPatch(
     { tabsByWorktree: { hot: countedRows }, ptyIdsByTabId, terminalLayoutsByTabId },
@@ -189,16 +176,6 @@ it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (wi
   // One hint per candidate, one bucket pass, and one fallback read per eligible candidate.
   expect(rowReads).toBeLessThanOrEqual(2 * width + width / 2)
 })
-function countReads<T>(values: T[], read: () => void): T[] {
-  return new Proxy(values, {
-    get(target, key, receiver) {
-      if (typeof key === 'string' && /^\d+$/.test(key)) {
-        read()
-      }
-      return Reflect.get(target, key, receiver)
-    }
-  })
-}
 it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) => {
   for (const sparse of [false, true]) {
     const { flush, tabs, state, tracker } = seed(n, 1)
@@ -255,15 +232,17 @@ it('drops closed held tabs and defers the surviving tab until release without an
     expect(tracker.leafCount('hot')).toBe(width)
   }
 })
-
 it.each([20, 200])('shares one attachment scan across %i held leaves on reconnect', (n) => {
   const { tracker, layout, cache, holds, state, flush } = seed(1, n)
   hold('tab-0')
   const terminal = layout.tabs[0]!.terminal!
-  const ids = terminal.panes.map((_, i) => String(i))
-  const set = terminal.panes.map(({ leafId }, i) => ({ ...replacement, leafId, ptyId: ids[i]! }))
+  const set = terminal.panes.map(({ leafId }, i) => ({ ...replacement, leafId, ptyId: String(i) }))
   let reads = 0
-  state.ptyIdsByTabId['tab-0'] = countReads(ids, () => reads++)
+  const read = () => reads++
+  state.ptyIdsByTabId['tab-0'] = countReads(
+    set.map(({ ptyId }) => ptyId),
+    read
+  )
   flush({ bindings: { set } })
   terminal.panes = set.map(({ leafId }) => ({ leafId, ptyId: `new-${leafId}`, ptyGeneration: 3 }))
   tracker.noteFrame({ type: 'snapshot', epoch: 'a', seq: 3, workspaces: [{ key: 'hot', layout }] })
@@ -288,4 +267,35 @@ it.each([20, 200])('visits %i deferred entries once per release burst', (n) => {
   }
   tracker.observe(cache, ['hot'], holds, state)
   expect(visits).toBe(n)
+})
+// PR #69736: a second held leaf used to scan its history after the shared list shrank.
+it.each([20, 200])('bounds shared attachment shrink with %i predecessors per held leaf', (n) => {
+  const { cache, holds, state, tabs } = seed(1, 2)
+  const observed = new Map<string, LocalWorkspace>()
+  const tracker = createLocalPaneObservations(observed)
+  const observe = () => tracker.observe(cache, ['hot'], holds, state)
+  observe()
+  const release = hold('tab-0')
+  const ws = observed.get('hot')!
+  const panes = tabs[0]!.terminal.panes
+  const binding = (leafId: string, i: number) => ({
+    leafId,
+    ptyId: `prior-${leafId}-${i}`,
+    ptyGeneration: i + 2
+  })
+  const series = (leafId: string) => Array.from({ length: n + 1 }, (_, i) => binding(leafId, i))
+  const history = panes.flatMap(({ leafId }) => series(leafId))
+  state.ptyIdsByTabId['tab-0'] = history.map(({ ptyId }) => ptyId)
+  noteLocalRecord(ws, { key: 'hot', change: 'records', bindings: { set: history } })
+  observe()
+  const counts = countHistory(ws, n)
+  state.ptyIdsByTabId['tab-0'] = countReads(['prior-tab-0-1-0'], () => counts.reads++)
+  const latest = panes.map(({ leafId }) => binding(leafId, n + 1))
+  noteLocalRecord(ws, { key: 'hot', change: 'records', bindings: { set: latest } })
+  expect(observe()).toBeUndefined()
+  release()
+  tracker.released('hot')
+  const ids = observe()?.get('hot')?.get('tab-0')?.ids
+  expect(ids).toEqual(['old-0-0', 'old-0-1', 'prior-tab-0-1-0'])
+  expect(counts).toEqual({ reads: 1, visits: 0, deletes: 0 })
 })

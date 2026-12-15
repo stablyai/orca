@@ -1,4 +1,5 @@
-import { expect } from 'vitest'
+import { expect, onTestFinished } from 'vitest'
+import type { LocalWorkspace } from './frame-local-pane-observations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -7,7 +8,7 @@ import type {
   TerminalTab
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { NO_HELD_TABS } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
+import { holdTabPaneTree, isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import {
   createLocalPaneRetirementTracker,
   frameRetiredLocalRowBindingsPatch
@@ -46,13 +47,7 @@ export function seed(width: number, depth: number) {
       terminal: { root, panes }
     } satisfies PublishedWorkspaceLayout['tabs'][number]
   })
-  const layout: PublishedWorkspaceLayout = {
-    worktreeId: 'hot',
-    groups: [],
-    tabs,
-    editorFiles: [],
-    browserTabs: []
-  }
+  const layout = { worktreeId: 'hot', groups: [], tabs, editorFiles: [], browserTabs: [] }
   const tracker = createLocalPaneRetirementTracker()
   const holds = {
     held: NO_HELD_TABS,
@@ -66,12 +61,7 @@ export function seed(width: number, depth: number) {
     cache[id] = { ...layout, worktreeId: id, tabs: [] }
   }
   const keys = Object.keys(cache)
-  tracker.noteFrame({
-    type: 'snapshot',
-    epoch: 'a',
-    seq: 1,
-    workspaces: keys.map((key) => ({ key, layout: cache[key]! }))
-  })
+  tracker.reset('a')
   const state = { ptyIdsByTabId: { 'tab-0': ['old-0-0'] }, tabsByWorktree: {} }
   tracker.observe(cache, keys, holds, state)
   let seq = 1
@@ -94,77 +84,85 @@ export function seed(width: number, depth: number) {
   }
   return { tracker, flush, layout, tabs, holds, cache, state }
 }
-
-export function terminalRow(
-  id: string,
-  worktreeId: string,
-  sortOrder: number,
-  ptyId: string
-): TerminalTab {
+export function terminalRow(id: string, key: string, order: number, ptyId: string): TerminalTab {
   return {
     id,
-    worktreeId,
+    worktreeId: key,
     title: id,
     createdAt: 1,
-    sortOrder,
+    sortOrder: order,
     color: null,
     customTitle: null,
     ptyId
   }
 }
-
-export function measureAlignedRetirement(
-  rowId: string,
+export function measureRetirement(
+  row: string,
   attached: string[],
-  candidates: string[],
+  prior: string[],
   live: string[]
 ) {
   const id = 'tab-0'
-  const rows = [terminalRow(id, 'hot', 0, rowId)]
   const reads = { list: 0, copies: 0, candidates: 0, bindingMap: 0, bindings: 0 }
-  const list = new Proxy(attached, {
-    get(target, key, receiver) {
-      if (typeof key === 'string' && /^\d+$/.test(key)) {
-        reads.list++
-      } else if (key === 'constructor') {
-        reads.copies++
-      }
-      return Reflect.get(target, key, receiver)
-    }
-  })
-  const ids = new Proxy(candidates, {
-    get(target, key, receiver) {
-      if (typeof key === 'string' && /^\d+$/.test(key)) {
-        reads.candidates++
-      }
-      return Reflect.get(target, key, receiver)
-    }
-  })
+  const listRead = () => reads.list++
+  const copy = () => reads.copies++
+  const list = countReads(attached, listRead, copy)
+  const ids = countReads(prior, () => reads.candidates++)
   const bindings: Record<string, string> = {}
-  for (const [i, ptyId] of live.entries()) {
-    Object.defineProperty(bindings, i, {
-      enumerable: true,
-      get() {
-        reads.bindings++
-        return ptyId
-      }
-    })
-  }
+  live.forEach((ptyId, i) => {
+    const binding = counted(ptyId, () => reads.bindings++)
+    Object.defineProperty(bindings, i, binding)
+  })
+  const layout = { root: null, activeLeafId: null, expandedLeafId: null, ptyIdsByLeafId: bindings }
+  const bindingMap = counted(bindings, () => reads.bindingMap++)
+  Object.defineProperty(layout, 'ptyIdsByLeafId', bindingMap)
   const state = {
-    tabsByWorktree: { hot: rows },
+    tabsByWorktree: { hot: [terminalRow(id, 'hot', 0, row)] },
     ptyIdsByTabId: { [id]: list },
-    terminalLayoutsByTabId: {
-      [id]: {
-        root: null,
-        activeLeafId: null,
-        expandedLeafId: null,
-        get ptyIdsByLeafId() {
-          reads.bindingMap++
-          return bindings
-        }
-      }
-    }
+    terminalLayoutsByTabId: { [id]: layout }
   }
   const retired = new Map([['hot', new Map([[id, { rowIndex: 0, ids }]])]])
   return { patch: frameRetiredLocalRowBindingsPatch(state, retired), reads }
+}
+export function countReads<T>(values: T[], read: () => void, copy?: () => void): T[] {
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        read()
+      } else if (key === 'constructor') {
+        copy?.()
+      }
+      return Reflect.get(target, key, receiver)
+    }
+  })
+}
+export function countHistory(ws: LocalWorkspace, size: number) {
+  const counts = { reads: 0, visits: 0, deletes: 0 }
+  for (const { superseded } of ws.deferred.values()) {
+    expect(superseded?.size).toBe(size)
+    const map = superseded!
+    map.keys = () => {
+      counts.visits += map.size
+      return Map.prototype.keys.call(map)
+    }
+    map.delete = (id) => {
+      counts.deletes++
+      return Map.prototype.delete.call(map, id)
+    }
+  }
+  return counts
+}
+export function counted<T>(value: T, read: () => void) {
+  return {
+    enumerable: true,
+    get() {
+      read()
+      return value
+    }
+  }
+}
+export function hold(id: string) {
+  const release = holdTabPaneTree(id)
+  onTestFinished(release)
+  return release
 }

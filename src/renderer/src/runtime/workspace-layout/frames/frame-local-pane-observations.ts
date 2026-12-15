@@ -163,7 +163,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
           const eligible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
           const next = new Map<string, number>()
           const retain = (id: string) => {
-            const gen = history.get(id)
+            const gen = next.has(id) ? undefined : history.get(id)
             if (id !== last?.ptyId && gen !== undefined && gen < ptyGeneration) {
               next.set(id, gen)
             }
@@ -172,14 +172,14 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
             retain(row.ptyId)
           }
           if (next.size < eligible && attached?.length) {
-            attachments ??= new Map()
-            let cursor = attachments.get(entityId)
+            let cursor = (attachments ??= new Map()).get(entityId)
             if (!cursor) {
               cursor = { set: new Set(), next: 0 }
               attachments.set(entityId, cursor)
             } else {
-              for (const id of history.keys()) {
-                if (cursor.set.has(id)) {
+              const scanPrefix = cursor.set.size < history.size
+              for (const id of scanPrefix ? cursor.set : history.keys()) {
+                if (scanPrefix || cursor.set.has(id)) {
                   retain(id)
                 }
               }

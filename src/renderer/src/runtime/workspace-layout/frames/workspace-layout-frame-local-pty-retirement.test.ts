@@ -49,9 +49,7 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     })
     check.forgetBuilds()
     await bind(2, [pane('pty-new', 2)])
-    expect(check.fullBuilt).toEqual([])
-    expect(check.workspaceBuilt).toEqual([])
-    expect(check.failures).toEqual([])
+    expect(check).toMatchObject({ fullBuilt: [], workspaceBuilt: [], failures: [] })
     const afterFrame = store.getState()
     const bindingsAfter = afterFrame.terminalLayoutsByTabId[TAB_ID]?.ptyIdsByLeafId
     expect(bindingsAfter).toEqual({ [LEAF_A]: 'pty-new' })
@@ -254,8 +252,7 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
     await bind(5, [{ leafId: LEAF_A, ptyId: 'pty-sleep', status: 'sleeping', ptyGeneration: 3 }])
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
-    const layout2 = makeLayout(WT, [pane('pty-epoch2', 4)])
-    const workspaces = [{ key: WT, layout: layout2 }]
+    const workspaces = [{ key: WT, layout: makeLayout(WT, [pane('pty-epoch2', 4)]) }]
     await emit({ type: 'snapshot', epoch: 'epoch-2', seq: 1, workspaces })
     expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-a'])
     store.getState().updateTabPtyId(TAB_ID, 'pty-epoch2', 'pty-a')
