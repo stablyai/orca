@@ -9,3 +9,5 @@ export const DriveRenameParams = lazyZodSchema(() => z.object({ ...Call, ref: Re
 export const DriveCopyParams = lazyZodSchema(() =>
   z.object({ ...Call, ref: Ref, name: Name, folder: Ref.optional() })
 )
+
+export const DriveTrashParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref }))

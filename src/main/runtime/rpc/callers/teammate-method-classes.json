@@ -966,6 +966,7 @@
     "google.drive.rename",
     "google.drive.search",
     "google.drive.share",
+    "google.drive.trash",
     "google.drive.upload",
     "google.gmail.attachment",
     "google.gmail.draft",

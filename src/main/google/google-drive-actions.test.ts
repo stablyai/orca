@@ -9,8 +9,8 @@ vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir:
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { renameDrive, copyDrive } = await import('./google-drive-actions')
-const { DriveRenameParams, DriveCopyParams } =
+const { renameDrive, copyDrive, trashDrive } = await import('./google-drive-actions')
+const { DriveRenameParams, DriveCopyParams, DriveTrashParams } =
   await import('../../shared/rpc-contract/google-drive-actions-params')
 
 const NOW = 1_800_000_000_000
@@ -131,5 +131,37 @@ it('copies bytes into a separate destination file while preserving both link res
     mimeType: 'application/vnd.google-apps.document',
     parents: ['old'],
     bytes: 'original text'
+  })
+})
+
+it('trashes only the named file while retaining the bytes and link needed to restore it', async () => {
+  const stored = {
+    id: ID,
+    name: 'Old budget',
+    mimeType: 'text/plain',
+    trashed: false,
+    bytes: 'preserved'
+  }
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      expect(url.pathname).toBe(`/drive/v3/files/${ID}`)
+      expect(new Headers(init?.headers).get('X-Goog-Drive-Resource-Keys')).toBe(`${ID}/${KEY}`)
+      expect(init?.method).toBe('PATCH')
+      const body = JSON.parse(String(init?.body))
+      expect(body).toEqual({ trashed: true })
+      Object.assign(stored, body)
+      return Response.json(stored)
+    }
+  })
+  const result = await trashDrive(api, DriveTrashParams.parse({ ref: REF }))
+  expect(result).toMatchObject({ file: { id: ID, name: 'Old budget' }, done: 'Moved to trash' })
+  expect(stored).toEqual({
+    id: ID,
+    name: 'Old budget',
+    mimeType: 'text/plain',
+    trashed: true,
+    bytes: 'preserved'
   })
 })

@@ -6,6 +6,13 @@ import { callGoogle, googleCallParams } from './google-call'
 import { formatDriveWrite } from './google-files-format'
 
 export const GOOGLE_DRIVE_ACTION_HANDLERS: Record<string, CommandHandler> = {
+  'drive trash': async ({ flags, client, json }) => {
+    const result = await callGoogle<DriveWriteView>(client, 'google.drive.trash', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref')
+    })
+    printResult(result, json, formatDriveWrite)
+  },
   'drive copy': async ({ flags, client, json }) => {
     const result = await callGoogle<DriveWriteView>(client, 'google.drive.copy', {
       ...googleCallParams(flags),

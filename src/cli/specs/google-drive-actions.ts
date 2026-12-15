@@ -9,6 +9,19 @@ const FILE =
 
 export const GOOGLE_DRIVE_ACTION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['drive', 'trash'],
+    summary: 'Move a Drive file or folder to the trash',
+    usage: 'orca drive trash <file> [--account <email>] [--json]',
+    allowedFlags: flags('ref'),
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      FILE,
+      'Google enforces ownership and shared-drive permissions. This moves the file to Drive trash; it does not permanently delete it. Restore it from Drive while it remains in the trash.'
+    ],
+    examples: ['orca drive trash 1AbC…xyz']
+  },
+  {
     path: ['drive', 'copy'],
     summary: 'Copy a Drive file without downloading it',
     usage: 'orca drive copy <file> <name> [--folder <folder>] [--account <email>] [--json]',
