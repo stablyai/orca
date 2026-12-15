@@ -89,9 +89,53 @@ function createCachedCharacterJoiner(
   }
 }
 
+export type TerminalLigaturesAddonOptions = {
+  /** Pass terminal.options.fontFamily to the addon so it can parse the font's own ligature rules. */
+  useFontGsub?: boolean
+}
+
+function createCachedTerminalProxy(
+  terminal: Terminal,
+  cache: LigatureRangeCache,
+  hideFontFamily: boolean
+): Terminal {
+  const optionsForAddon = hideFontFamily
+    ? new Proxy(terminal.options, {
+        get(options, key) {
+          return key === 'fontFamily' ? undefined : Reflect.get(options, key, options)
+        }
+      })
+    : terminal.options
+  return new Proxy(terminal, {
+    get(target, property) {
+      if (property === 'options') {
+        return optionsForAddon
+      }
+      if (property === 'registerCharacterJoiner') {
+        return (joiner: CharacterJoiner): number =>
+          target.registerCharacterJoiner(createCachedCharacterJoiner(target, joiner, cache))
+      }
+      if (property === 'refresh') {
+        return (start: number, end: number): void => {
+          cache.clear()
+          target.refresh(start, end)
+        }
+      }
+      const value = Reflect.get(target, property, target) as unknown
+      return typeof value === 'function' ? value.bind(target) : value
+    }
+  })
+}
+
 /** Cache exact rows with bounded retention: TUIs repaint unchanged rows while upstream otherwise retries every ligature at every character. */
 export class TerminalLigaturesAddon extends LigaturesAddon {
   private cache: LigatureRangeCache | null = null
+  private readonly useFontGsub: boolean
+
+  constructor(options?: TerminalLigaturesAddonOptions) {
+    super()
+    this.useFontGsub = options?.useFontGsub ?? false
+  }
 
   clearCache(): void {
     this.cache?.clear()
@@ -106,31 +150,8 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
   override activate(terminal: Terminal): void {
     const cache = new LigatureRangeCache()
     this.cache = cache
-    // Without a font family upstream never reads font files (whole-file parse per terminal OOMed renderers) and joins its common-ligature list, as before 1.4.247.
-    const optionsWithoutFontFamily = new Proxy(terminal.options, {
-      get(options, key) {
-        return key === 'fontFamily' ? undefined : Reflect.get(options, key, options)
-      }
-    })
-    const terminalForAddon = new Proxy(terminal, {
-      get(target, property) {
-        if (property === 'options') {
-          return optionsWithoutFontFamily
-        }
-        if (property === 'registerCharacterJoiner') {
-          return (joiner: CharacterJoiner): number =>
-            target.registerCharacterJoiner(createCachedCharacterJoiner(target, joiner, cache))
-        }
-        if (property === 'refresh') {
-          return (start: number, end: number): void => {
-            cache.clear()
-            target.refresh(start, end)
-          }
-        }
-        const value = Reflect.get(target, property, target) as unknown
-        return typeof value === 'function' ? value.bind(target) : value
-      }
-    })
+    // Default hides fontFamily so upstream never parses whole font files (OOM) or prompts for queryLocalFonts.
+    const terminalForAddon = createCachedTerminalProxy(terminal, cache, !this.useFontGsub)
     super.activate(terminalForAddon)
   }
 }

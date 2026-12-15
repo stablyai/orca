@@ -1,6 +1,9 @@
 import type { Terminal } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
+import {
+  resolveTerminalLigaturesEnabled,
+  resolveTerminalLigaturesUseFontGsub
+} from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import type { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
 import {
   getTerminalLigaturesAddonConstructor,
@@ -8,10 +11,18 @@ import {
 } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon-loader'
 
 const ligatureAddonsByTerminal = new WeakMap<Terminal, TerminalLigaturesAddon>()
-const ligatureDesiredByTerminal = new WeakMap<Terminal, boolean>()
+const ligatureDesiredByTerminal = new WeakMap<
+  Terminal,
+  { enabled: boolean; useFontGsub: boolean }
+>()
 
 function attachPreviewLigatures(terminal: Terminal): void {
-  if (!ligatureDesiredByTerminal.get(terminal) || ligatureAddonsByTerminal.has(terminal)) {
+  const desired = ligatureDesiredByTerminal.get(terminal)
+  if (!desired?.enabled) {
+    return
+  }
+  const attached = ligatureAddonsByTerminal.get(terminal)
+  if (attached) {
     return
   }
   const Addon = getTerminalLigaturesAddonConstructor()
@@ -19,7 +30,7 @@ function attachPreviewLigatures(terminal: Terminal): void {
     return
   }
   try {
-    const addon = new Addon()
+    const addon = new Addon({ useFontGsub: desired.useFontGsub })
     terminal.loadAddon(addon)
     ligatureAddonsByTerminal.set(terminal, addon)
     // Why: ligatures can turn on after rows rendered; force a glyph-run recompute.
@@ -38,7 +49,10 @@ export function syncPreviewTerminalLigatures(
     settings?.terminalLigatures,
     settings?.terminalFontFamily
   )
-  ligatureDesiredByTerminal.set(terminal, enabled)
+  const useFontGsub = resolveTerminalLigaturesUseFontGsub(settings?.terminalLigatures)
+  const desired = { enabled, useFontGsub }
+  const previousDesired = ligatureDesiredByTerminal.get(terminal)
+  ligatureDesiredByTerminal.set(terminal, desired)
   const attached = ligatureAddonsByTerminal.get(terminal)
   if (!enabled) {
     if (attached) {
@@ -49,8 +63,18 @@ export function syncPreviewTerminalLigatures(
     }
     return
   }
-  if (attached) {
+  if (
+    attached &&
+    previousDesired?.useFontGsub === useFontGsub &&
+    previousDesired.enabled === enabled
+  ) {
     return
+  }
+  if (attached) {
+    try {
+      attached.dispose()
+    } catch {}
+    ligatureAddonsByTerminal.delete(terminal)
   }
   if (getTerminalLigaturesAddonConstructor()) {
     attachPreviewLigatures(terminal)

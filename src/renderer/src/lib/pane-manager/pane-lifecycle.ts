@@ -42,7 +42,15 @@ import './pane-dom-creation'
 export function openTerminal(
   pane: ManagedPaneInternal,
   // Named rather than positional: two adjacent optional booleans swap silently.
-  { ligatures = false, inlineImages = false }: { ligatures?: boolean; inlineImages?: boolean } = {}
+  {
+    ligatures = false,
+    ligaturesUseFontGsub = false,
+    inlineImages = false
+  }: {
+    ligatures?: boolean
+    ligaturesUseFontGsub?: boolean
+    inlineImages?: boolean
+  } = {}
 ): void {
   const {
     terminal,
@@ -98,6 +106,7 @@ export function openTerminal(
 
   // Configure the first atlas with ligatures instead of immediately rebuilding it.
   if (ligatures) {
+    pane.ligaturesUseFontGsub = ligaturesUseFontGsub
     attachLigatures(pane)
   }
   // Deferred attachment restores Orca's DA1 handler after the addon registers its own.
@@ -158,7 +167,9 @@ export function attachLigatures(pane: ManagedPaneInternal): void {
   }
   panesAwaitingLigaturesAddon.delete(pane)
   try {
-    const ligaturesAddon = new LigaturesAddonConstructor()
+    const ligaturesAddon = new LigaturesAddonConstructor({
+      useFontGsub: pane.ligaturesUseFontGsub ?? false
+    })
     pane.terminal.loadAddon(ligaturesAddon)
     pane.ligaturesAddon = ligaturesAddon
     // Recompute existing glyph runs when ligatures are enabled after rendering, including Settings toggles.
@@ -173,11 +184,21 @@ export function attachLigatures(pane: ManagedPaneInternal): void {
   }
 }
 
-export function setLigaturesEnabled(pane: ManagedPaneInternal, enabled: boolean): void {
+export function setLigaturesEnabled(
+  pane: ManagedPaneInternal,
+  enabled: boolean,
+  useFontGsub = false
+): void {
   if (enabled) {
+    const needsReattach = pane.ligaturesAddon != null && pane.ligaturesUseFontGsub !== useFontGsub
+    pane.ligaturesUseFontGsub = useFontGsub
+    if (needsReattach) {
+      disposeLigatures(pane)
+    }
     rearmTerminalLigaturesAddonLoad()
     attachLigatures(pane)
   } else {
+    pane.ligaturesUseFontGsub = false
     const hadLigatures = pane.ligaturesAddon !== null
     disposeLigatures(pane)
     if (hadLigatures) {

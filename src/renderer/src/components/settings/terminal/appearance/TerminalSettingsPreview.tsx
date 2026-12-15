@@ -25,7 +25,10 @@ import {
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/appearance/terminal-fonts'
-import { resolveTerminalLigaturesEnabled } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
+import {
+  resolveTerminalLigaturesEnabled,
+  resolveTerminalLigaturesUseFontGsub
+} from '../../../../../../shared/terminal/appearance/terminal-ligatures'
 import { normalizeTerminalLineHeight } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { PREVIEW_BUFFER } from './terminal-preview-content'
 import { useTranslate } from '@/i18n/use-translate'
@@ -76,6 +79,7 @@ export function TerminalSettingsPreview({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const terminalRef = useRef<Terminal | null>(null)
   const ligaturesAddonRef = useRef<TerminalLigaturesAddon | null>(null)
+  const ligaturesUseFontGsubRef = useRef(false)
   const skipInitialOptionMutationRef = useRef(false)
   const skipInitialThemeRewriteRef = useRef(false)
 
@@ -266,16 +270,22 @@ export function TerminalSettingsPreview({
       return
     }
     const enabled = resolveTerminalLigaturesEnabled(settings.terminalLigatures, effectiveFontFamily)
+    const useFontGsub = resolveTerminalLigaturesUseFontGsub(settings.terminalLigatures)
     const current = ligaturesAddonRef.current
     if (!enabled) {
       if (current) {
         current.dispose()
         ligaturesAddonRef.current = null
+        ligaturesUseFontGsubRef.current = false
       }
       return
     }
-    if (current) {
+    if (current && ligaturesUseFontGsubRef.current === useFontGsub) {
       return
+    }
+    if (current) {
+      current.dispose()
+      ligaturesAddonRef.current = null
     }
     let cancelled = false
     const attach = (): void => {
@@ -286,16 +296,18 @@ export function TerminalSettingsPreview({
       if (!Addon) {
         return
       }
-      const addon = new Addon()
+      const addon = new Addon({ useFontGsub })
       try {
         terminal.loadAddon(addon)
         ligaturesAddonRef.current = addon
+        ligaturesUseFontGsubRef.current = useFontGsub
         // Repaint prewritten operators after loading ligatures.
         terminal.refresh(0, terminal.rows - 1)
       } catch (err) {
         addon.dispose()
         console.warn('[settings preview] ligatures addon failed to attach', err)
         ligaturesAddonRef.current = null
+        ligaturesUseFontGsubRef.current = false
       }
     }
     if (getTerminalLigaturesAddonConstructor()) {

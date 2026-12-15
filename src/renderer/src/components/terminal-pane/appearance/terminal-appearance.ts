@@ -3,7 +3,10 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
-import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
+import {
+  resolveTerminalLigaturesEnabled,
+  resolveTerminalLigaturesUseFontGsub
+} from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import {
   resolveAppearanceMinimumContrastRatio,
   resolvePaneStyleOptions,
@@ -111,6 +114,7 @@ export function applyTerminalAppearance(
     settings.terminalLigatures,
     settings.terminalFontFamily
   )
+  const ligaturesUseFontGsub = resolveTerminalLigaturesUseFontGsub(settings.terminalLigatures)
 
   // Why first: the fits below measure the --pane-padding-x/y and divider sizes this sets.
   manager.setPaneStyleOptions({
@@ -176,7 +180,7 @@ export function applyTerminalAppearance(
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
     // Why: xterm reads this on each double-click; undefined restores its default, as at creation.
     pane.terminal.options.wordSeparator = settings.terminalWordSeparator
-    manager.setPaneLigaturesEnabled(pane.id, ligaturesEnabled)
+    manager.setPaneLigaturesEnabled(pane.id, ligaturesEnabled, ligaturesUseFontGsub)
     manager.setPaneInlineImagesEnabled(
       pane.id,
       resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)
