@@ -7,6 +7,9 @@ export const DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS: readonly number[] = 
   10_000, 30_000, 90_000, 270_000, 600_000
 ]
 
+/** How long a running agent seen before its final hold is recorded may still release it. */
+const READY_MARK_MS = 60_000
+
 type MailboxRetryState = {
   sessionId: string
   /** Total retry backoffs scheduled for this mailbox since last acceptance/forget (shared across refused and rejected). */
@@ -25,7 +28,9 @@ export class StructuredMailStartRetry {
   private readonly states = new Map<string, MailboxRetryState>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   /** Sessions whose agent came up with no final hold yet to release: the next one recorded is released once. */
-  private readonly readySessions = new Set<string>()
+  private readonly readySessions = new Map<string, number>()
+  /** Mailboxes each session held as final, so a status edge visits only its own. */
+  private readonly finalMailboxes = new Map<string, Set<string>>()
   private readonly delays: readonly number[]
 
   constructor(
@@ -172,11 +177,13 @@ export class StructuredMailStartRetry {
     const held = this.stateFor(mailboxHandle, live[0]!.session_id)
     // A running agent seen before this hold was recorded (a race, or a relaunch) releases it once.
     // This pass still holds, so newer mail waits; the fresh settle probes the oldest released card first.
-    if (owner && this.readySessions.delete(owner)) {
+    if (owner && this.takeReady(owner)) {
       held.released = new Set([...(held.released ?? []), ...live.map((row) => row.operation_id)])
       this.recheck(mailboxHandle)
     }
     held.mode = 'final'
+    const mailboxes = this.finalMailboxes.get(held.sessionId) ?? new Set<string>()
+    this.finalMailboxes.set(held.sessionId, mailboxes.add(mailboxHandle))
     held.finals = live.map((row) => row.operation_id)
     held.deadline = null
     this.clearTimer(mailboxHandle)
@@ -193,16 +200,36 @@ export class StructuredMailStartRetry {
       return
     }
     let released = false
-    for (const state of this.states.values()) {
-      if (state.sessionId === sessionId && state.mode === 'final') {
+    for (const mailboxHandle of this.finalMailboxes.get(sessionId) ?? []) {
+      const state = this.states.get(mailboxHandle)
+      if (state?.sessionId === sessionId && state.mode === 'final') {
         state.mode = null
         state.released = new Set([...(state.released ?? []), ...(state.finals ?? [])])
         released = true
       }
     }
+    this.finalMailboxes.delete(sessionId)
     if (!released) {
-      this.readySessions.add(sessionId)
+      this.markReady(sessionId, Date.now())
     }
+  }
+
+  /** A ready mark lasts only the short race it covers, so marks of chats that never fail drop off. */
+  private markReady(sessionId: string, now: number): void {
+    this.readySessions.delete(sessionId)
+    this.readySessions.set(sessionId, now + READY_MARK_MS)
+    for (const [oldest, expires] of this.readySessions) {
+      if (expires > now) {
+        break
+      }
+      this.readySessions.delete(oldest)
+    }
+  }
+
+  private takeReady(sessionId: string, now = Date.now()): boolean {
+    const expires = this.readySessions.get(sessionId)
+    this.readySessions.delete(sessionId)
+    return expires !== undefined && expires > now
   }
 
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
@@ -244,6 +271,7 @@ export class StructuredMailStartRetry {
 
   forgetSession(sessionId: string): void {
     this.readySessions.delete(sessionId)
+    this.finalMailboxes.delete(sessionId)
     for (const [mailboxHandle, state] of this.states) {
       if (state.sessionId === sessionId) {
         this.forget(mailboxHandle)

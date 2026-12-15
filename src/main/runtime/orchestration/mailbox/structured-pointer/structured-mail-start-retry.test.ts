@@ -705,10 +705,9 @@ describe('structured mail bounded start-failure retries', () => {
 
     expect({
       sends: h.sends.length,
-      operations: new Set(h.sends.map(({ operationId }) => operationId)).size,
       commits: h.commits() - seeded,
       timers: vi.getTimerCount()
-    }).toEqual({ sends: 1, operations: 1, commits: 2, timers: 0 })
+    }).toEqual({ sends: 1, commits: 2, timers: 0 })
     expect(h.unread()).toBe(46)
     expect(h.readHistory().submissions).toMatchObject([
       { dispatchState: 'rejected', rejection: { kind: 'providerStartFailed', startFinal: true } }
@@ -863,5 +862,13 @@ describe('structured mail bounded start-failure retries', () => {
     expect(vi.getTimerCount()).toBe(1)
     retry.scheduleRefused('mailbox', SESSION_A, true)
     expect(vi.getTimerCount()).toBe(0)
+    // A ready mark covers only a short race: an old one releases nothing.
+    const marked = new StructuredMailStartRetry(() => {}, undefined, { agentReady: () => true })
+    marked.statusEdge(SESSION_A, true)
+    vi.setSystemTime(Date.now() + 61_000)
+    const row = { mailbox_handle: 'm', message_id: 'x', session_id: SESSION_A }
+    expect(
+      marked.forMailbox('m', SESSION_A)?.final([{ ...row, operation_id: 'o', minted_at_ms: 0 }])
+    ).toBe(true)
   })
 })
