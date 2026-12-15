@@ -347,6 +347,15 @@ describe('version-manager-shims', () => {
           allowFallbackSearch: false
         })
       ).toBeNull()
+      // A relative PATH entry after the shim resolves against the launch cwd.
+      const relClaude = path.join(home, 'rel-bin', 'claude')
+      await writeExec(relClaude)
+      expect(
+        await resolveActiveAgentCommandCandidate(claudeShim, {
+          env: { HOME: home, PATH: `${miseDir}:${binDir}:rel-bin` },
+          cwd: home
+        })
+      ).toBe(relClaude)
 
       const prevPath = process.env.PATH
       const prevHome = process.env.HOME

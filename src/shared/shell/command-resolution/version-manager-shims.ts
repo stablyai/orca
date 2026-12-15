@@ -2,6 +2,7 @@ import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isRunnableCommandAsync } from './cli-fs-reads'
 import { resolveCliCommandAsync } from './node-cli-command-async-resolution'
+import { pathEnvRelativeTo } from './node-cli-command-resolution'
 import * as sr from './version-manager-shim-roots'
 export * from './version-manager-shim-roots'
 export type ShimProbeRunner = (spec: {
@@ -278,7 +279,8 @@ export async function resolveActiveAgentCommandCandidate(
       ? [basePath, ...extraDirs].filter(Boolean).join(isWin ? ';' : ':')
       : basePath
   const resolved = await resolveCliCommandAsync(commandName, {
-    pathEnv,
+    // Resolve relative PATH entries against the launch cwd, never Orca's own cwd.
+    pathEnv: options.cwd ? pathEnvRelativeTo(pathEnv, options.cwd, platform) : pathEnv,
     platform,
     ...(homePath ? { homePath } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
