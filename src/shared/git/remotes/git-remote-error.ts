@@ -256,7 +256,7 @@ export type GitRemoteOperation = 'push' | 'pull' | 'fast-forward' | 'fetch' | 'u
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
 export const GIT_PULL_FAST_FORWARD_ONLY_MESSAGE =
-  'Your git pull is set to fast-forward only. Run git pull --no-ff in a terminal to merge.'
+  'Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
 
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {

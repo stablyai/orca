@@ -88,10 +88,10 @@ describe('resolveRemoteOperationErrorMessage', () => {
     )
 
     expect(resolveRemoteOperationErrorMessage(wrapped)).toBe(
-      'Pull failed. Your git pull is set to fast-forward only. Run git pull --no-ff in a terminal to merge.'
+      'Pull failed. Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
     )
     expect(resolveRemoteOperationErrorMessage(wrapped, { isSync: true })).toBe(
-      'Sync failed. Your git pull is set to fast-forward only. Run git pull --no-ff in a terminal to merge.'
+      'Sync failed. Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
     )
   })
 })

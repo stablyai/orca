@@ -27382,7 +27382,7 @@
         "pull": "拉取遭阻擋 — 請先移動、移除或新增未追蹤的檔案。"
       },
       "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
-      "pullFastForwardOnly": "你的 git pull 已設為僅允許 fast-forward。請在終端機執行 git pull --no-ff 以合併。",
+      "pullFastForwardOnly": "你的 git pull 已設為僅允許 fast-forward。請在終端機執行 git pull --no-rebase --no-ff 以合併。",
       "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
       "divergedTwinsForcePush": "變基後請強制推送以更新 {{upstream}}。"
     },

@@ -312,7 +312,7 @@ export function resolveRemoteOperationErrorMessage(
       options?.isSync ? 'sync' : 'pull',
       translate(
         'sourceControl.remoteError.pullFastForwardOnly',
-        'Your git pull is set to fast-forward only. Run git pull --no-ff in a terminal to merge.'
+        'Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
       )
     )
   }

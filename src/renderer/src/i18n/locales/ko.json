@@ -27366,7 +27366,7 @@
         "pull": "풀 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요."
       },
       "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요.",
-      "pullFastForwardOnly": "git pull이 fast-forward 전용으로 설정되어 있습니다. 병합하려면 터미널에서 git pull --no-ff를 실행하세요.",
+      "pullFastForwardOnly": "git pull이 fast-forward 전용으로 설정되어 있습니다. 병합하려면 터미널에서 git pull --no-rebase --no-ff를 실행하세요.",
       "divergedTwinsPull": "{{upstream}}에 이 커밋의 다른 버전이 있습니다. 풀해서 둘 다 병합하거나, 강제 푸시로 내 버전을 유지하세요.",
       "divergedTwinsForcePush": "리베이스 후 {{upstream}}을(를) 업데이트하려면 강제 푸시하세요."
     },

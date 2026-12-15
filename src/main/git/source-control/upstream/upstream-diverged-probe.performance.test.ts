@@ -51,8 +51,10 @@ function settle(): void {
 }
 
 beforeEach(async () => {
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-diverged-probe-memo-')))
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'no-global-gitconfig'))
   work = join(root, 'work')
   git(root, ['init', '-q', '--bare', 'remote.git'])
   git(root, ['init', '-q', 'work'])
@@ -68,6 +70,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
 })
@@ -290,5 +293,35 @@ describe('diverged upstream probe memo', () => {
     const status = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
     expect(status).toMatchObject({ hasPatchIdCollision: true, pullFastForwardOnly: true })
     expect(spawned.filter((args) => args[0] === 'config')).toEqual([['config', '--list', '-z']])
+  })
+
+  it('does not double-spawn git config --list -z when nested snapshot loading fails', async () => {
+    const other = join(root, 'other')
+    git(root, ['clone', '-q', join(root, 'remote.git'), 'other'])
+    git(other, ['config', 'user.name', 'Other'])
+    git(other, ['config', 'user.email', 'other@example.invalid'])
+    git(other, ['checkout', '-q', 'feature'])
+    await writeFile(join(other, 'twin.txt'), 'name = "A B"\n')
+    git(other, ['add', 'twin.txt'])
+    git(other, ['commit', '-qm', 'remote twin'])
+    git(other, ['push', '-q', 'origin', 'feature'])
+    git(work, ['fetch', '-q', 'origin'])
+    await commitFile('twin.txt', 'name = "AB"\n')
+    git(work, ['config', 'merge.ff', 'only'])
+    settle()
+
+    const original = gitRunner.gitExecFileAsync
+    const spawned: string[][] = []
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+      spawned.push([...args])
+      if (args[0] === 'config' && args[1] === '--list') {
+        return Promise.reject(new Error('bad config'))
+      }
+      return original(args, options)
+    })
+
+    const status = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(status).toMatchObject({ hasPatchIdCollision: true, pullFastForwardOnly: true })
+    expect(spawned.filter((args) => args[0] === 'config' && args[1] === '--list')).toHaveLength(1)
   })
 })

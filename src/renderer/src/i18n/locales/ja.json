@@ -27366,7 +27366,7 @@
         "pull": "プルがブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。"
       },
       "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。",
-      "pullFastForwardOnly": "git pull が fast-forward のみに設定されています。マージするにはターミナルで git pull --no-ff を実行してください。",
+      "pullFastForwardOnly": "git pull が fast-forward のみに設定されています。マージするにはターミナルで git pull --no-rebase --no-ff を実行してください。",
       "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、フォースプッシュして自分の版を残してください。",
       "divergedTwinsForcePush": "リベース後に {{upstream}} を更新するには、フォースプッシュしてください。"
     },

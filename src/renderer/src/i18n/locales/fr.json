@@ -27854,7 +27854,7 @@
         "pull": "Pull bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis."
       },
       "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant.",
-      "pullFastForwardOnly": "Votre git pull est configuré en fast-forward uniquement. Exécutez git pull --no-ff dans un terminal pour fusionner.",
+      "pullFastForwardOnly": "Votre git pull est configuré en fast-forward uniquement. Exécutez git pull --no-rebase --no-ff dans un terminal pour fusionner.",
       "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
       "divergedTwinsForcePush": "Faites un Force Push pour mettre à jour {{upstream}} après le rebase."
     },

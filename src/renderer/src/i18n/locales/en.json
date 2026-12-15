@@ -27360,7 +27360,7 @@
         "pull": "Pull blocked — move, remove, or add untracked files first."
       },
       "authenticationFailed": "Authentication failed. Check your remote credentials.",
-      "pullFastForwardOnly": "Your git pull is set to fast-forward only. Run git pull --no-ff in a terminal to merge.",
+      "pullFastForwardOnly": "Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.",
       "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
       "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
     },
