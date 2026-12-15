@@ -1,4 +1,5 @@
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
+import { describePluginCapability } from '../../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import type { Translate } from '@/i18n/use-translate'
 import { pluginCapabilityDescription } from '../presentation/plugin-capability-presentation'
@@ -10,18 +11,15 @@ import { updateChanges } from './PluginUpdateCandidate'
  * "Approve & update" must have every line in hand before the button exists.
  */
 export function pluginUpdateAdditions(
-  preview: PluginMarketplaceHostInstallPreview,
+  preview: Pick<
+    PluginMarketplaceHostInstallPreview,
+    'manifest' | 'accessGrowth' | 'repositoryMoved'
+  >,
   installedManifest: PluginManifest | null,
   t: Translate,
   floatingWorkspaceInSettings = false
 ): { lines: string[]; compared: boolean } {
-  // Why main's list: it compares whole grants, so a wider scope of a held kind is new too.
-  const { capabilities, warnings } = updateChanges(
-    preview,
-    t,
-    installedManifest,
-    floatingWorkspaceInSettings
-  )
+  const { warnings } = updateChanges(preview, t, installedManifest, floatingWorkspaceInSettings)
   return {
     lines: [
       // Why no URLs: the version link opens the new repository's history, and "Source" names it.
@@ -34,8 +32,13 @@ export function pluginUpdateAdditions(
           ]
         : []),
       ...warnings,
-      // Why unfiltered: main asks again for every new grant, even one this plugin type can't use yet.
-      ...capabilities.map((kind) => pluginCapabilityDescription(kind, kind, t))
+      // Why main's grants, unfiltered: its comparison decided approval is needed, so the lines name
+      // exactly what it found, even a grant this plugin type can't use yet.
+      ...new Set(
+        (preview.accessGrowth?.addedCapabilities ?? []).map((grant) =>
+          pluginCapabilityDescription(grant.kind, describePluginCapability(grant), t)
+        )
+      )
     ],
     // Why only a missing comparison: a moved source alone still has a comparison to show.
     compared: preview.accessGrowth !== undefined

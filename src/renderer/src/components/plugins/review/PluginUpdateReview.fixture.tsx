@@ -160,7 +160,7 @@ function mermaidManifest(version: string, extra: Record<string, unknown> = {}): 
 
 const mermaidNext = preview(
   mermaidManifest('0.5.0', { execution: 'trusted-worker', main: 'worker.js' }),
-  { capabilities: [], execution: 'trusted-worker', contributions: [] },
+  { capabilities: [], addedCapabilities: [], execution: 'trusted-worker', contributions: [] },
   false
 )
 
@@ -181,6 +181,7 @@ export const newFileTypes = defineFixture({
     <Frame
       next={preview(newEditors, {
         capabilities: [],
+        addedCapabilities: [],
         execution: null,
         contributions: ['customEditors']
       })}
@@ -201,6 +202,7 @@ export const unusableGrant = defineFixture({
     <Frame
       next={preview(manifest('2.3.1'), {
         capabilities: ['terminal:send'],
+        addedCapabilities: [{ kind: 'terminal:send' }],
         execution: null,
         contributions: []
       })}
@@ -210,6 +212,7 @@ export const unusableGrant = defineFixture({
 
 const excalidrawNext = preview(newEditors, {
   capabilities: [],
+  addedCapabilities: [],
   execution: null,
   contributions: ['customEditors']
 })

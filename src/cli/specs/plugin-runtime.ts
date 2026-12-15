@@ -1,7 +1,7 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { EXIT_CODES_NOTE } from './plugin'
-import { PLUGIN_DEV_HOOK_COMMAND_SPEC, PLUGIN_DEV_REQUEST_COMMAND_SPEC } from './plugin-dev-request'
+import { PLUGIN_WORKER_CALL_SPECS } from './plugin-dev-request'
 
 const APPROVE_NOTE =
   'Content-only plugins (themes, icons, syntaxes, translations) need no approval. Anything that runs code or acts in Orca fails with approval_required, which lists exactly what it would be granted, why, and the command to re-run with --approve <fingerprint>. The fingerprint is bound to that plugin, version, files and access; anything different needs a new one.'
@@ -187,8 +187,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
       'orca plugin dev emit acme.notes agent.status.changed --data \'{"workspaceId":null,"paneKey":"p1","state":"done","receivedAt":1}\' --json'
     ]
   },
-  PLUGIN_DEV_HOOK_COMMAND_SPEC,
-  PLUGIN_DEV_REQUEST_COMMAND_SPEC,
+  ...PLUGIN_WORKER_CALL_SPECS,
   {
     path: ['plugin', 'dev', 'unload'],
     summary: 'Remove a development folder from Orca',

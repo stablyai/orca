@@ -77,7 +77,12 @@ function hoverSetup(): void {
     ]),
     official: true,
     bundled: false,
-    accessGrowth: { capabilities: [], execution: null, contributions: ['customEditors'] }
+    accessGrowth: {
+      capabilities: [],
+      addedCapabilities: [],
+      execution: null,
+      contributions: ['customEditors']
+    }
   })
   usePluginUpdateReviewNoticesStore.setState({
     notices: [

@@ -46,7 +46,13 @@ const manifest = pluginManifestSchema.parse({
 const preview = (pluginKey: string): PluginMarketplaceHostInstallPreview =>
   previewFor(pluginKey, manifest, true)
 
-function stubApi(installed: Record<string, { ok: boolean; consentFingerprint?: string }>) {
+type Installed = {
+  ok: boolean
+  consentFingerprint?: string
+  replacedApprovedFingerprint?: string | null
+}
+
+function stubApi(installed: Record<string, Installed>) {
   const consent = vi.fn(async () => [])
   vi.stubGlobal('window', {
     api: {
@@ -99,5 +105,31 @@ describe('installUpdates', () => {
     ])
     expect(result.approved).toHaveLength(1)
     expect(consent).not.toHaveBeenCalled()
+  })
+
+  it('holds a reviewed diff when the install replaced another version than it compared', async () => {
+    const consent = stubApi({
+      'acme.current': {
+        ok: true,
+        consentFingerprint: 'reviewed-acme.current',
+        replacedApprovedFingerprint: 'baseline'
+      },
+      'acme.stale': {
+        ok: true,
+        consentFingerprint: 'reviewed-acme.stale',
+        replacedApprovedFingerprint: null
+      }
+    })
+    const growth = { capabilities: [], addedCapabilities: [], execution: null, contributions: [] }
+    const result = await installUpdates(
+      ['acme.current', 'acme.stale'].map((key) => ({
+        preview: { ...preview(key), accessGrowth: growth, accessGrowthBaseline: 'baseline' },
+        name: key,
+        reviewed: true
+      }))
+    )
+    expect(result.approved.map(({ name }) => name)).toEqual(['acme.current'])
+    expect(result.held.map(({ name }) => name)).toEqual(['acme.stale'])
+    expect(consent).toHaveBeenCalledTimes(1)
   })
 })

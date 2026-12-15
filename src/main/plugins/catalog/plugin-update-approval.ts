@@ -39,6 +39,24 @@ export async function readPreviewAccessGrowth(
   })
 }
 
+/** What an update review may show as additions: only over an approved install, and with the
+ *  approved fingerprint it compared against. Null means the review must show every grant. */
+export async function readUpdatePreviewComparison(
+  source: PluginPolicySource,
+  installed: ValidDiscoveredPlugin | null,
+  preview: Pick<PluginMarketplaceInstallPreview, 'manifest' | 'vmRecipeIdentities'>
+): Promise<{ accessGrowth: PluginUpdateAccessGrowth; accessGrowthBaseline: string } | null> {
+  // Why approved only: additions over a version nobody approved would hide grants it already declares.
+  const predecessor = readApprovedPredecessor(source, installed)
+  if (!predecessor) {
+    return null
+  }
+  return {
+    accessGrowth: await readPreviewAccessGrowth(predecessor, preview),
+    accessGrowthBaseline: predecessor.consentFingerprint
+  }
+}
+
 /**
  * Trust once per access level: an update from the same repository that asks for nothing new keeps
  * the approval of the version it replaces, code changes included. Returns whether it was carried.
@@ -92,7 +110,12 @@ type InstallingPluginService = {
   refresh: () => Promise<void>
 }
 
-export type PluginCatalogInstallOutcome = PluginMarketplaceInstallResult & { needsReview?: boolean }
+export type PluginCatalogInstallOutcome = PluginMarketplaceInstallResult & {
+  needsReview?: boolean
+  /** The approved version this install replaced, read just before it; a reviewed diff is only
+   *  valid over this one. Null when nothing approved was replaced. */
+  replacedApprovedFingerprint?: string | null
+}
 
 /** Installs a catalog release and settles its approval: kept across a same-access update, granted
  *  for a content-only one-click install, else left for review. Shared by Update and auto-update. */
@@ -106,21 +129,27 @@ export async function installCatalogReleaseWithApproval(input: {
 }): Promise<PluginCatalogInstallOutcome> {
   const { pluginService } = input
   // Why read first: the install replaces the version whose approval an update may keep.
-  const predecessor = readApprovedPredecessor(
+  const readBeforeInstall = readApprovedPredecessor(
     pluginService.options,
     pluginService.findValidPlugin(input.pluginKey)
   )
-  const previousVmRecipes = predecessor
-    ? await readPluginVmRecipeIdentities(predecessor.rootDir, predecessor.manifest)
+  const previousVmRecipes = readBeforeInstall
+    ? await readPluginVmRecipeIdentities(readBeforeInstall.rootDir, readBeforeInstall.manifest)
     : null
   const result = await input.install()
   if (!result.ok) {
     return result
   }
+  // Why the install's own read: another install of this key may have replaced it while this one queued.
+  const predecessor =
+    readBeforeInstall && result.replacedContentHash === readBeforeInstall.contentHash
+      ? readApprovedPredecessor(pluginService.options, readBeforeInstall)
+      : null
+  const landed = { ...result, replacedApprovedFingerprint: predecessor?.consentFingerprint ?? null }
   await pluginService.refresh()
   // Why main decides: a repository move must reach review even if the renderer skipped its flag.
   if (result.repositoryMoved) {
-    return { ...result, needsReview: true }
+    return { ...landed, needsReview: true }
   }
   const findValidPlugin = (key: string): ValidDiscoveredPlugin | null =>
     pluginService.findValidPlugin(key)
@@ -134,10 +163,11 @@ export async function installCatalogReleaseWithApproval(input: {
       approve: input.approve
     })
   ) {
-    return { ...result, needsReview: false }
+    return { ...landed, needsReview: false }
   }
   if (!input.enableIfData) {
-    return predecessor ? { ...result, needsReview: true } : result
+    // Why the earlier read: an update of an approved plugin waits for review even when the version it compared is gone.
+    return readBeforeInstall ? { ...landed, needsReview: true } : landed
   }
   const { expectedFingerprint } = input.enableIfData
   const { needsReview } = await enableIfDataPlugin({
@@ -147,5 +177,5 @@ export async function installCatalogReleaseWithApproval(input: {
     findValidPlugin,
     approve: input.approve
   })
-  return { ...result, needsReview }
+  return { ...landed, needsReview }
 }

@@ -292,6 +292,30 @@ describe('installPluginFromLocalPath', () => {
     expect(Object.keys(lock.plugins).sort()).toEqual(['samples.first', 'samples.second'])
   })
 
+  it('reports the version each queued install of one key actually replaced', async () => {
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const sources = await Promise.all([0, 1, 2].map(() => tempRoot('orca-plugin-source-')))
+    await Promise.all(
+      sources.map((source, index) =>
+        writePluginSource(source, { panelEntry: `panel-${index}.html` })
+      )
+    )
+    const first = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath: sources[0]!,
+      hostVersion: '1.4.0'
+    })
+    const [second, third] = await Promise.all(
+      [sources[1]!, sources[2]!].map((sourcePath) =>
+        installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+      )
+    )
+    expect(first).toMatchObject({ ok: true, replacedContentHash: null })
+    // Why: both queued behind the first, but the third replaces the second, not the first.
+    expect(second).toMatchObject({ ok: true, replacedContentHash: first.ok && first.contentHash })
+    expect(third).toMatchObject({ ok: true, replacedContentHash: second?.ok && second.contentHash })
+  })
+
   it('copies a plugin reached through a linked source directory as a real directory without .git', async () => {
     const parent = await tempRoot('orca-plugin-linked-')
     const realSource = join(parent, 'real-source')

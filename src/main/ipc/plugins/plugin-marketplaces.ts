@@ -1,6 +1,6 @@
 import {
   installCatalogReleaseWithApproval,
-  readPreviewAccessGrowth
+  readUpdatePreviewComparison
 } from '../../plugins/catalog/plugin-update-approval'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -159,11 +159,12 @@ export function registerPluginMarketplaceHandlers(
     // updates, and a stale catalog would offer the installed version back ("2.3.1 → 2.3.1").
     await refreshInstalledPluginCatalog(services, pluginKey)
     const preview = await services.installer.previewInstalledUpdate(pluginKey)
-    const installed = pluginService.findValidPlugin(pluginKey)
-    if (!installed) {
-      return preview
-    }
-    return { ...preview, accessGrowth: await readPreviewAccessGrowth(installed, preview) }
+    const comparison = await readUpdatePreviewComparison(
+      pluginService.options,
+      pluginService.findValidPlugin(pluginKey),
+      preview
+    )
+    return comparison ? { ...preview, ...comparison } : preview
   })
   ipc.handle('plugins:getRollbackVersion', (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
