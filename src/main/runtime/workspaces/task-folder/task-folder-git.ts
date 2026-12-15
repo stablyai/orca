@@ -3,6 +3,7 @@ import path from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
+import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
 import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
@@ -150,6 +151,45 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
+const memberFetches = new RuntimeRemoteFetchController()
+
+// Only advance the new checkout. A sibling can switch to a local base during a fetch.
+async function inferRefreshedStart(args: MemberBase): Promise<string | undefined> {
+  const { repoPath } = args
+  const head = await runTaskFolderGit(repoPath, ['symbolic-ref', '--quiet', 'HEAD'])
+  const upstream = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
+  let ref = upstream
+  if (!ref) {
+    const fallback = head.replace(/^refs\/heads\//, '')
+    const originHead = await runTaskFolderGit(repoPath, [
+      'symbolic-ref',
+      '--quiet',
+      'refs/remotes/origin/HEAD'
+    ]).catch(() => '')
+    ref = `refs/remotes/origin/${fallback}`
+    if (originHead ? ref !== originHead : !['main', 'master'].includes(fallback)) {
+      return undefined
+    }
+    await runTaskFolderGit(repoPath, ['show-ref', '--verify', '--quiet', ref])
+  }
+  const wslDistro = parseWslUncPath(repoPath)?.distro
+  const options = wslDistro ? { wslDistro } : {}
+  const base = await resolveRemoteTrackingBase(repoPath, ref, options)
+  if (!base || base.branch === 'HEAD') {
+    return undefined
+  }
+  assertSafeGitArg(base.remote, 'remote')
+  if (!(await memberFetches.getOrStartRemoteTrackingBaseRefresh(repoPath, base, options)).ok) {
+    args.onWarning?.(
+      `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the local checkout.`
+    )
+    return undefined
+  }
+  const oid = await runTaskFolderGit(repoPath, ['rev-parse', '--verify', `${base.ref}^{commit}`])
+  await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', oid])
+  return oid
+}
+
 async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
@@ -170,6 +210,9 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   const candidates = override
     ? expand(override)
     : [...expand(args.requestedBaseBranch), ...expand(projectBase)]
+  if (args.refreshRemoteBase && !candidates.length && !args.requestedBaseBranch?.trim()) {
+    return inferRefreshedStart(args).catch(() => undefined)
+  }
   const wslDistro = parseWslUncPath(args.repoPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
   for (const ref of candidates) {
