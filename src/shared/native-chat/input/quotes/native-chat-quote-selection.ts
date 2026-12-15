@@ -4,6 +4,7 @@ import {
   serializeVisibleRangeText,
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
+import { rangeTouchesBlockMarkers } from '../../../markdown/markdown-selection-block-markers'
 import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
@@ -224,8 +225,44 @@ export function readNativeChatQuotableSelection(
   if (!edges || !source || !source.contains(edges.last)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root).trim()
+  const text = nativeChatQuoteSelectionText(selection, root, source).trim()
   return text === '' ? null : { text, range }
+}
+
+function nativeChatQuoteSelectionText(
+  selection: Selection,
+  root: Element,
+  source: Element
+): string {
+  const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+  if (!range) {
+    return ''
+  }
+  const common = range.commonAncestorContainer
+  const commonElement = common instanceof Element ? common : (common.parentElement ?? null)
+  if (commonElement?.closest(SECRET_SELECTOR)) {
+    return ''
+  }
+  const bounded = source.contains(range.commonAncestorContainer)
+    ? range
+    : (boundedRangeInRoot(range, source) ?? range)
+  if (!rangeTouchesBlockMarkers(bounded, source)) {
+    return nativeChatSelectionText(selection, root)
+  }
+  const formulaTrim = trimZeroOverlapFormulaEndpoints(bounded)
+  if (formulaTrim?.empty) {
+    return ''
+  }
+  let active = bounded
+  if (formulaTrim) {
+    const trimmed = bounded.cloneRange()
+    trimmed.setStart(formulaTrim.startNode, formulaTrim.startOffset)
+    trimmed.setEnd(formulaTrim.endNode, formulaTrim.endOffset)
+    active = source.contains(trimmed.commonAncestorContainer)
+      ? trimmed
+      : (boundedRangeInRoot(trimmed, source) ?? trimmed)
+  }
+  return serializeVisibleRangeText(active, source, { preserveBlockMarkers: true })
 }
 
 export function formatNativeChatQuote(text: string): string {

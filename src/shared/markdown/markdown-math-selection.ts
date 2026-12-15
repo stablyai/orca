@@ -13,6 +13,19 @@ import {
   formulaHasVisibleOverlap,
   trimZeroOverlapFormulaEndpoints
 } from './markdown-math-overlap'
+import {
+  elementBlockMarkerFrame,
+  enclosingListItemFrame,
+  findSingleListItemOwnTarget,
+  prependFormulaListMarker
+} from './markdown-selection-block-markers'
+import {
+  appendSelectionBufferText,
+  blockEnterLineBreaks,
+  blockExitLineBreaks,
+  createSelectionTextBuffer,
+  type SelectionTextBuffer
+} from './markdown-selection-line-writer'
 
 export { trimZeroOverlapFormulaEndpoints }
 
@@ -27,18 +40,25 @@ export function markdownMathSelectionText(selection: Selection, root: Element): 
 
 /** Range-level entry point for callers that already bounded an overshoot range without mutating `Selection`. */
 export function markdownMathRangeText(sourceRange: Range, root: Element): string | null {
-  return serializeSelectionRange(sourceRange, root, true)
+  return serializeSelectionRange(sourceRange, root, true, false)
 }
 
-/** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, and formula TeX while skipping hidden/secret/select-none subtrees. */
-export function serializeVisibleRangeText(sourceRange: Range, root: Element): string {
-  return serializeSelectionRange(sourceRange, root, false) ?? ''
+/** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, formula TeX, and optionally list/blockquote markers while skipping hidden/secret/select-none subtrees. */
+export function serializeVisibleRangeText(
+  sourceRange: Range,
+  root: Element,
+  options?: { preserveBlockMarkers?: boolean }
+): string {
+  return (
+    serializeSelectionRange(sourceRange, root, false, options?.preserveBlockMarkers === true) ?? ''
+  )
 }
 
 function serializeSelectionRange(
   sourceRange: Range,
   root: Element,
-  requireFormula: boolean
+  requireFormula: boolean,
+  preserveBlockMarkers: boolean
 ): string | null {
   if (sourceRange.collapsed) {
     return null
@@ -52,16 +72,22 @@ function serializeSelectionRange(
   const caches = createStyleCaches()
   const containingFormula = container.closest<HTMLElement>('[data-math-source]')
   if (containingFormula && root.contains(containingFormula)) {
-    return !isHiddenLeaf(containingFormula, caches) &&
-      formulaHasVisibleOverlap(range, containingFormula)
-      ? (containingFormula.dataset.mathSource ?? '')
-      : null
+    if (
+      isHiddenLeaf(containingFormula, caches) ||
+      !formulaHasVisibleOverlap(range, containingFormula)
+    ) {
+      return null
+    }
+    const source = containingFormula.dataset.mathSource ?? ''
+    return preserveBlockMarkers
+      ? prependFormulaListMarker(containingFormula, source, range, root, caches)
+      : source
   }
   const formulas = collectSelectedFormulas(container, range, caches)
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  return serializeRangeWithFormulas(range, root, container, formulas, caches, preserveBlockMarkers)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
@@ -109,9 +135,11 @@ export function copyMarkdownMathSelection(
 
 function serializeRangeWithFormulas(
   range: Range,
+  root: Element,
   container: Element,
   formulas: readonly HTMLElement[],
-  caches: StyleCaches
+  caches: StyleCaches,
+  preserveBlockMarkers: boolean
 ): string {
   const first = formulas.at(0)
   const last = formulas.at(-1)
@@ -121,13 +149,20 @@ function serializeRangeWithFormulas(
   if (last?.contains(range.endContainer)) {
     range.setEndAfter(last)
   }
+  const singleItemTarget = preserveBlockMarkers
+    ? findSingleListItemOwnTarget(range, root, caches)
+    : null
   const out: SelectionText = {
-    parts: [],
-    lastChar: '',
-    lineBreaks: 0,
-    space: false,
+    ...createSelectionTextBuffer(preserveBlockMarkers),
     admittedFormulas: new Set(formulas),
-    caches
+    caches,
+    singleItemTarget
+  }
+  const enclosingFrame = preserveBlockMarkers
+    ? enclosingListItemFrame(container, range, root, singleItemTarget, caches)
+    : null
+  if (enclosingFrame) {
+    out.prefixStack.push(enclosingFrame)
   }
   if (isClosedDetails(container)) {
     const summary = firstDirectSummary(container, caches)
@@ -136,6 +171,9 @@ function serializeRangeWithFormulas(
     }
   } else {
     appendSelectedChildren(container, range, out)
+  }
+  if (enclosingFrame) {
+    out.prefixStack.pop()
   }
   const text = out.parts.join('')
   // Native copy keeps a last row's empty-cell tabs and `<pre>` trailing newlines, but drops a fully empty last row.
@@ -175,13 +213,10 @@ const HIDDEN_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
-type SelectionText = {
-  parts: string[]
-  lastChar: string
-  lineBreaks: number
-  space: boolean
+type SelectionText = SelectionTextBuffer & {
   admittedFormulas: Set<Element>
   caches: StyleCaches
+  singleItemTarget: Element | null
 }
 
 /** Only the boundary children need range checks; the siblings between them are fully selected. */
@@ -213,13 +248,13 @@ function appendSelectionText(
     const data = node.data.slice(node === range.startContainer ? range.startOffset : 0, end)
     // Text without whitespace reads the same either way, so it skips the style lookup.
     if (!/[\t\n\f\r ]/.test(data) || (parent && elementPreservesNewlines(parent, out.caches))) {
-      appendText(out, data)
+      appendSelectionBufferText(out, data)
       return
     }
     // Like CSS, runs of collapsible whitespace show as one space, and not at a line's edges.
     const collapsed = data.replace(/[\t\n\f\r ]+/g, ' ')
     out.space ||= collapsed.startsWith(' ')
-    appendText(out, collapsed.replace(/^ | $/g, ''))
+    appendSelectionBufferText(out, collapsed.replace(/^ | $/g, ''))
     out.space ||= collapsed.endsWith(' ')
     return
   }
@@ -234,7 +269,7 @@ function appendSelectionText(
     // Display equations are block spans, so they start and end their own line.
     const lineBreaks = getComputedStyle(node).display === 'block' ? 1 : 0
     out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
-    appendText(out, formula)
+    appendSelectionBufferText(out, formula)
     out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
     return
   }
@@ -247,7 +282,7 @@ function appendSelectionText(
       return
     }
     out.space = false
-    appendText(out, '\n')
+    appendSelectionBufferText(out, '\n')
     return
   }
   // A cell after its row's first is tab-separated unless a br ended its line.
@@ -258,10 +293,19 @@ function appendSelectionText(
     out.lastChar !== '\n'
   ) {
     out.space = false
-    appendText(out, '\t')
+    appendSelectionBufferText(out, '\t')
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
-  out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
+  out.lineBreaks = Math.max(
+    out.lineBreaks,
+    blockEnterLineBreaks(node, lineBreaks, out.preserveBlockMarkers)
+  )
+  const frame = out.preserveBlockMarkers
+    ? elementBlockMarkerFrame(node, range, out.singleItemTarget, out.caches)
+    : null
+  if (frame) {
+    out.prefixStack.push(frame)
+  }
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
     if (summary && (contained || range.intersectsNode(summary))) {
@@ -274,24 +318,11 @@ function appendSelectionText(
   } else {
     appendSelectedChildren(node, range, out)
   }
-  out.lineBreaks = Math.max(out.lineBreaks, node.tagName === 'P' ? 2 : lineBreaks)
-}
-
-function appendText(out: SelectionText, value: string): void {
-  if (!value) {
-    return
+  if (frame) {
+    out.prefixStack.pop()
   }
-  if (out.lastChar) {
-    // A line already ended by a br or preserved newline needs one newline fewer.
-    const lineBreaks = out.lineBreaks - (out.lastChar === '\n' ? 1 : 0)
-    if (lineBreaks > 0) {
-      out.parts.push('\n'.repeat(lineBreaks))
-    } else if (out.space && out.lastChar !== '\t' && out.lastChar !== '\n') {
-      out.parts.push(' ')
-    }
-  }
-  out.parts.push(value)
-  out.lastChar = value.slice(-1)
-  out.lineBreaks = 0
-  out.space = false
+  out.lineBreaks = Math.max(
+    out.lineBreaks,
+    blockExitLineBreaks(node, lineBreaks, out.preserveBlockMarkers)
+  )
 }
