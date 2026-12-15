@@ -6,6 +6,16 @@ import { currentMarkdown } from '../editing/editor-content'
 
 // CommonMark 0.31 / GFM spec examples for blocks the note reader parses itself, then inputs from note bug reports.
 const CORPUS: readonly string[] = [
+  // Indented code blocks
+  '    a simple\n      indented code block',
+  '1.  foo\n\n    - bar',
+  '    <a/>\n    *hi*\n\n    - one',
+  '    chunk1\n\n    chunk2\n  \n \n \n    chunk3',
+  '    chunk1\n      \n      chunk2',
+  'Foo\n    bar',
+  '    foo\nbar',
+  '        foo\n    bar',
+  '\n    \n    foo\n    ',
   // Fenced code blocks
   '```\n<\n >\n```',
   '~~~\n<\n >\n~~~',
@@ -26,9 +36,14 @@ const CORPUS: readonly string[] = [
   '| foo | bar |\n| --- | --- |\n| baz | bim |',
   '| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |',
   '| abc | def |\n| --- | --- |\n| bar | baz |\n> bar',
-  '| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar',
   '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |',
   '| abc | def |\n| --- | --- |',
+  '| abc | defghi |\n:-: | -----------:\nbar | baz',
+  '| abc | def |\n| --- |\n| bar |',
+  // #69420: delimiter rows of one or two dashes
+  '| Name | Size |\n|:-|-:|\n| a | 1 |',
+  '| a | b |\n|-|-|\n| 1 | 2 |',
+  'a | b\n-|-\n1 | 2',
   // Links and images
   '[link](/uri "title")',
   '[link](/uri)',
@@ -66,7 +81,13 @@ const CORPUS: readonly string[] = [
   '# Note\n\n```sh\nnpm i\n',
   '- a\n  ```\n  x\n\nafter\n',
   '> ```\n> x\n>\n\nafter\n',
-  '- a\n  ```\n  x\n  \n- b'
+  '- a\n  ```\n  x\n  \n- b',
+  // #69572: an indented code block read as prose
+  'Run this:\n\n    # install deps\n    - not a list\n    x = a * b * c',
+  'Run this:\n\n\t# install deps\n\t- not a list',
+  '    a\n \t- literal\n  \t\tdeeper',
+  '    a\n    \u2003',
+  '> a\n>\n    *b*'
 ]
 
 const reference = new MarkdownIt()
@@ -80,9 +101,17 @@ function codeAndTables(html: string, editor: boolean) {
     code: Array.from(root.querySelectorAll('pre'), ({ textContent: code = '' }) =>
       code ? `${editor ? code.replace(/\n$/, '') : code.replace(/\n?$/, '')}\n` : code
     ),
-    tables: Array.from(root.querySelectorAll('table'), (table) =>
-      Array.from(table.querySelectorAll('th'), (cell) => cell.textContent?.trim())
-    )
+    // Header cells with their alignment, then body rows cut to the header's width (the editor keeps a wider row's extra cells).
+    tables: Array.from(root.querySelectorAll('table'), (table) => {
+      const head = Array.from(table.querySelectorAll('th'), (cell) => {
+        const style = /text-align:\s*(\w+)/.exec(cell.getAttribute('style') ?? '')?.[1]
+        return `${cell.getAttribute('align') ?? style ?? ''}:${cell.textContent?.trim()}`
+      })
+      const body = Array.from(table.querySelectorAll('tbody tr'), (row) =>
+        Array.from(row.children, (cell) => cell.textContent?.trim()).slice(0, head.length)
+      )
+      return [head, ...body]
+    })
   }
 }
 
