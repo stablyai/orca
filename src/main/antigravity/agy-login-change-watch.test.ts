@@ -129,28 +129,24 @@ vi.mock('./native-macos-credentials', async (original) => ({
   }
 }))
 
-// Production watches from the watcher child; these tests drive the same entries with an in-process fs.watch.
+// The child owns production watches. Observe the same files here without depending on macOS
+// directory FSEvents, whose delayed registration and blocking teardown motivated the child.
 vi.mock('../filesystem/directory-entry-watch', async () => {
-  const { watch } = await import('node:fs')
+  const { watchFile, unwatchFile } = await import('node:fs')
+  const { join } = await import('node:path')
   return {
     watchDirectoryEntries: (
       dir: string,
       names: readonly string[],
-      onChange: (name: string | null) => void,
-      onError: () => void
+      onChange: (name: string | null) => void
     ) => {
-      try {
-        const watcher = watch(dir, { persistent: false }, (_event, name) => {
-          if (!name || names.includes(name.toString())) {
-            onChange(name ? name.toString() : null)
-          }
-        })
-        watcher.on('error', () => (watcher.close(), onError()))
-        return { close: () => watcher.close(), ready: Promise.resolve() }
-      } catch {
-        queueMicrotask(onError)
-        return { close: () => {}, ready: Promise.resolve() }
-      }
+      const releases = names.map((name) => {
+        const path = join(dir, name)
+        const changed = () => onChange(name)
+        watchFile(path, { persistent: false, interval: 25 }, changed)
+        return () => unwatchFile(path, changed)
+      })
+      return { close: () => releases.forEach((release) => release()), ready: Promise.resolve() }
     }
   }
 })
