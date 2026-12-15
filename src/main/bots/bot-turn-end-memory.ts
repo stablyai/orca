@@ -10,7 +10,7 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnGiven as Given } from './bot-turn-given'
+import { type BotTurnGiven as Given, givenAfter } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import { besideTurn, type BotChatJournal, turnOpenedAt, turnRows } from './bot-turn-rows'
 import type { BotHomeFilesystem } from './bot-home'
@@ -56,97 +56,110 @@ export function endBotTurnMemory(
     .after(
       entry.botId,
       async (recorded) => {
-        const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
         const journal = await readItems(since)
         const { items } = journal
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
-        // The other conversations, read only when this end can take a fact into the shared
-        // baseline: their outside turns may have written it.
-        const own = { sessionId, scannedThrough: since, turn }
-        const { label, alone } = besideTurn(own, turnOpenedAt(items, turnId), chats, () =>
-          [...given]
-            .filter(([id, other]) => id !== sessionId && other.botId === entry.botId)
-            .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough }))
-        )
-        const edited = turnRows(journal, turnId, turn).some(
-          ({ body }) => body.kind === 'tool-call' || body.kind === 'diff'
-        )
-        const topics = edited ? await readTopics(entry.folder) : new Map()
-        // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
-        // the files the agent had at its start.
-        const hadTopics = given.get(sessionId)?.topics
-        if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
-          if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
-            update(sessionId, { topics })
+        const ownRows = turnRows(journal, turnId, turn)
+        try {
+          const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
+          // The other conversations, read only when this end can take a fact into the shared
+          // baseline: their outside turns may have written it.
+          const own = { sessionId, scannedThrough: since, turn }
+          const { label, alone } = besideTurn(own, turnOpenedAt(items, turnId), chats, () =>
+            [...given]
+              .filter(([id, other]) => id !== sessionId && other.botId === entry.botId)
+              .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough }))
+          )
+          const edited = ownRows.some(
+            ({ body }) => body.kind === 'tool-call' || body.kind === 'diff'
+          )
+          const topics = edited ? await readTopics(entry.folder) : new Map()
+          // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
+          // the files the agent had at its start.
+          const hadTopics = given.get(sessionId)?.topics
+          if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
+            if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
+              update(sessionId, { topics })
+            }
+          }
+          // Not known yet: everything in the file is new.
+          const before = recorded ?? ''
+          const from = receiptAtStart?.version ?? entry.memoryRecord
+          const guard = await readdGuard(fs, entry, record, turn)
+          const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
+          const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
+          await writeBotTurnMemoryReceipt(
+            {
+              botId: entry.botId,
+              sessionId,
+              turnId,
+              items,
+              before: receiptAtStart,
+              memory: tagged?.text,
+              topics,
+              edited
+            },
+            record,
+            alone,
+            writeNote
+          )
+          if (!tagged) {
+            return undefined
+          }
+          // Before the record knew the file, nothing it holds is this turn's; an empty change
+          // writes no history row, so its source is never read.
+          const change = recorded === null ? null : botMemoryChange(recorded, tagged.text)
+          const by = !change || isEmptyBotMemoryChange(change) ? null : await label()
+          // Read through the head: an empty window (a refused send's end names no turn row) must
+          // not leave the mark at 0, which would make the next end's window the whole chat.
+          const scanned =
+            journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
+          const botWrote = (name: 'SOUL.md' | 'MEMORY.md'): boolean =>
+            since !== null && turn.some((item) => writesHomeFile(item.body, name))
+          const memory = fingerprint(tagged.text)
+          // Only a file the turn changed has anything to take; an unchanged one is already had.
+          const changed =
+            memoryAtStart !== null &&
+            memory !== memoryAtStart &&
+            // Not when facts were put back or kept out: its next turn is sent them.
+            isEmptyBotMemoryChange(tagged.kept) &&
+            edited
+          const ranAlone = changed && (await alone())
+          const now = given.get(sessionId) ?? entry
+          const ownMemory =
+            ranAlone &&
+            now.memory !== null &&
+            // The file at the turn's start was what the agent had.
+            memoryAtStart === now.memory &&
+            // This chat's own record changes (its Forget, its turn ends) are not another writer's.
+            !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
+          update(sessionId, {
+            scannedThrough: scanned,
+            ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
+            ...(ownMemory
+              ? {
+                  memory,
+                  memoryText: botMemoryKnown(now.memoryText, tagged.text),
+                  memoryRecord: record.version(entry.botId)
+                }
+              : {})
+          })
+          if (change) {
+            record.noted(entry.botId, { kind: 'chat', sessionId, source: by }, change)
+          }
+          record.noted(entry.botId, { kind: 'kept', sessionId }, tagged.kept)
+          return tagged.text
+        } finally {
+          // A compaction in the turn wins over what it gave, even when MEMORY.md is missing or
+          // memory bookkeeping failed, and runs after accepted file edits so `lastHad` reflects
+          // them. Only the turn's own rows: a /compact before its opener was counted when it ran.
+          const after = given.get(sessionId)
+          const afterCompaction = after ? givenAfter.turn(after, ownRows) : null
+          if (afterCompaction && Object.keys(afterCompaction).length > 0) {
+            update(sessionId, afterCompaction)
           }
         }
-        // Not known yet: everything in the file is new.
-        const before = recorded ?? ''
-        const from = receiptAtStart?.version ?? entry.memoryRecord
-        const guard = await readdGuard(fs, entry, record, turn)
-        const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
-        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
-        await writeBotTurnMemoryReceipt(
-          {
-            botId: entry.botId,
-            sessionId,
-            turnId,
-            items,
-            before: receiptAtStart,
-            memory: tagged?.text,
-            topics,
-            edited
-          },
-          record,
-          alone,
-          writeNote
-        )
-        if (!tagged) {
-          return undefined
-        }
-        // Before the record knew the file, nothing it holds is this turn's; an empty change
-        // writes no history row, so its source is never read.
-        const change = recorded === null ? null : botMemoryChange(recorded, tagged.text)
-        const by = !change || isEmptyBotMemoryChange(change) ? null : await label()
-        // Read through the head: an empty window (a refused send's end names no turn row) must
-        // not leave the mark at 0, which would make the next end's window the whole chat.
-        const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-        const botWrote = (name: 'SOUL.md' | 'MEMORY.md'): boolean =>
-          since !== null && turn.some((item) => writesHomeFile(item.body, name))
-        const memory = fingerprint(tagged.text)
-        // Only a file the turn changed has anything to take; an unchanged one is already had.
-        const changed =
-          memoryAtStart !== null &&
-          memory !== memoryAtStart &&
-          // Not when facts were put back or kept out: its next turn is sent them.
-          isEmptyBotMemoryChange(tagged.kept) &&
-          edited
-        const ranAlone = changed && (await alone())
-        const now = given.get(sessionId) ?? entry
-        const ownMemory =
-          ranAlone &&
-          now.memory !== null &&
-          // The file at the turn's start was what the agent had.
-          memoryAtStart === now.memory &&
-          // This chat's own record changes (its Forget, its turn ends) are not another writer's.
-          !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
-        update(sessionId, {
-          scannedThrough: scanned,
-          ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
-          ...(ownMemory
-            ? {
-                memory,
-                memoryText: botMemoryKnown(now.memoryText, tagged.text),
-                memoryRecord: record.version(entry.botId)
-              }
-            : {})
-        })
-        if (change) {
-          record.noted(entry.botId, { kind: 'chat', sessionId, source: by }, change)
-        }
-        record.noted(entry.botId, { kind: 'kept', sessionId }, tagged.kept)
-        return tagged.text
       },
       sessionId
     )

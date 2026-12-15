@@ -303,7 +303,10 @@ export function botStructuredSessionWiring(
       ...turnContext,
       mentions,
       handedOver: (sessionId, message) => {
-        deps.work.handedOver(sessionId, message)
+        // A command's turn names no conversation, and its end may never come here to clear one.
+        if (!message.command) {
+          deps.work.handedOver(sessionId, message)
+        }
         turnContext.handedOver?.(sessionId, message)
       },
       turnEnded: (sessionId, turnId, readItems, writeNote, ended) => {

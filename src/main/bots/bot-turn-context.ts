@@ -17,11 +17,12 @@ import {
 } from './bot-turn-linked-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
+import { withBotRulesUpdate } from './bot-turn-rules-update'
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
   createBotTurnEndWait,
+  givenAfter,
   launchedBotTurnGiven,
   rewoundBotTurnFiles
 } from './bot-turn-given'
@@ -135,10 +136,8 @@ export function createBotTurnContext(
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
-    launchedInstructions: (sessionId) => {
-      const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
-    },
+    launchedInstructions: (sessionId, created = false) =>
+      givenAfter.opened(given.get(sessionId), created, sessionId, update),
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
       if (!stored) {
@@ -213,8 +212,8 @@ export function createBotTurnContext(
         )
       })
     },
-    handedOver: (sessionId) =>
-      update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+    handedOver: (sessionId, message) =>
+      update(sessionId, givenAfter.handedOver(given.get(sessionId), message)),
     turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)
       const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null
