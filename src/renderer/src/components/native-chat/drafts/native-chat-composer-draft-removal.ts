@@ -1,4 +1,3 @@
-import { evictedPersistedScopes } from './native-chat-composer-draft-eviction'
 import {
   installNativeChatDraftRecord,
   notifyScope,
@@ -31,23 +30,14 @@ export function deleteNativeChatComposerDraftsWhere(
       owner && !record?.owner ? { text: '', images: [], savedAt: 0, ...record, owner } : record
     )
   })
-  for (const scope of new Set([
-    ...records.keys(),
-    ...evictedPersistedScopes.keys(),
-    ...scopeListeners.keys()
-  ])) {
+  for (const scope of new Set([...records.keys(), ...scopeListeners.keys()])) {
     const draft = records.get(scope)
-    const evicted = !draft && evictedPersistedScopes.has(scope)
-    const owner = evicted ? evictedPersistedScopes.get(scope) : undefined
-    const candidate =
-      draft ??
-      (evicted ? { text: '', images: [], savedAt: 0, ...(owner ? { owner } : {}) } : undefined)
-    if (matches(scope, candidate)) {
+    if (matches(scope, draft)) {
       releaseNativeChatStagedFiles(scope)
       installNativeChatDraftRecord(scope)
       reconcileRestoredImageChecks(scope, [])
       notifyScope(scope)
-      if (draft || evicted) {
+      if (draft) {
         persistNativeChatComposerDraft(scope, 'immediate')
       }
     }

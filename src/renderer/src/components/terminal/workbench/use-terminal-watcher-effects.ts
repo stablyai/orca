@@ -24,42 +24,7 @@ import { withUnadmittedMountTabIds } from '../workspace-mounting/background-term
 // Why shared: surfaces without watchable live tabs need no per-pass allocation.
 const NO_PARKED_TAB_IDS: ReadonlySet<string> = new Set()
 
-type TerminalWatcherController = Pick<
-  TerminalColdActivationController,
-  | 'activationDeferredMountTabIdsByWorktreeRef'
-  | 'activeTabId'
-  | 'activeTabIdByWorktree'
-  | 'activeView'
-  | 'activeWorktreeId'
-  | 'activityTerminalPortals'
-  | 'anyMountedWorktreeHasLayout'
-  | 'backgroundMountRevision'
-  | 'backgroundMountTabIdsByWorktreeRef'
-  | 'createTab'
-  | 'effectiveParkedTerminalWorktreeIds'
-  | 'evictionExemptTerminalTabIds'
-  | 'getEffectiveLayoutForWorktree'
-  | 'groupsByWorktree'
-  | 'hydrationSucceeded'
-  | 'measurableBackgroundWorktreeIdsRef'
-  | 'mountedWorktreeIdsRef'
-  | 'pairedRuntimeParkingEnvironmentIds'
-  | 'pendingStartupByTabId'
-  | 'reconcileWorktreeTabModel'
-  | 'renderedActiveWorktreeId'
-  | 'startupTerminalTabHold'
-  | 'tabsByWorktree'
-  | 'terminalParkingEnabled'
-  | 'terminalProviderSnapshotCapabilityRevision'
-  | 'terminalSshParkingEnabled'
-  | 'terminalStartupRestorationReady'
-  | 'terminalTitleSnapshotAuthorityEnabled'
-  | 'workspaceSessionReady'
-  | 'workspaceSurfaceIdSet'
-  | 'workspaceSurfaceIds'
->
-
-export function useTerminalWatcherEffects(controller: TerminalWatcherController): void {
+export function useTerminalWatcherEffects(controller: TerminalColdActivationController): void {
   const {
     activationDeferredMountTabIdsByWorktreeRef,
     activeTabId,
@@ -75,6 +40,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     groupsByWorktree,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
+    mountedWorktreeMembershipRevision,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
@@ -288,6 +254,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     effectiveParkedTerminalWorktreeIds,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
+    mountedWorktreeMembershipRevision,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,

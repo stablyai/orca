@@ -1,13 +1,12 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import * as DialogPrimitive from 'radix-ui/dialog'
 import { Search } from 'lucide-react'
 import { nonLatinCmdkVimLetter } from '@/components/ui/command-vim-keys'
+import { DialogOverlay } from '@/components/ui/dialog'
 import { usePortalContainer } from '@/components/ui/portal-container-context'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  isImeCompositionKeyDown,
-  isImeOwnedKeyboardEvent
-} from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
 import {
   beginCmdJLoadingSession,
@@ -52,8 +51,6 @@ export function WorktreeJumpPaletteLoadingFallback(): React.JSX.Element {
   const closeModal = appStoreActions.closeModal
   const portalContainer = usePortalContainer()
   const inputRef = useRef<HTMLInputElement>(null)
-  const titleId = useId()
-  const descriptionId = useId()
   const seededQuery = useAppStoreFields(['activeModal', 'modalData'], (state) => {
     const seed = state.activeModal === 'worktree-palette' ? state.modalData.query : undefined
     return typeof seed === 'string' ? seed : ''
@@ -155,120 +152,104 @@ export function WorktreeJumpPaletteLoadingFallback(): React.JSX.Element {
     }
   })
 
-  const dismissFallback = useCallback((): void => {
-    const restoreTarget = peekPendingCmdJPreviousFocus()
-    clearPendingCmdJLoadingState()
-    closeModal()
-    if (restoreTarget?.isConnected) {
-      requestAnimationFrame(() => restoreTarget.focus({ preventScroll: true }))
-    }
-  }, [closeModal])
-
-  useLayoutEffect(() => {
-    const input = inputRef.current
-    if (input) {
-      input.focus({ preventScroll: true })
-      const end = input.value.length
-      input.setSelectionRange(end, end)
-    }
-  }, [])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !isImeOwnedKeyboardEvent(event)) {
-        event.preventDefault()
-        event.stopPropagation()
-        dismissFallback()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [dismissFallback])
-
-  return createPortal(
-    <>
-      <div
-        data-slot="dialog-overlay"
-        data-state="open"
-        className="fixed inset-0 z-50 animate-in fade-in-0 bg-black/55"
-        onMouseDown={(event) => {
-          event.preventDefault()
-          dismissFallback()
-        }}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        data-slot="command-dialog-content"
-        data-state="open"
-        // Match CommandDialog's palette geometry and shadow so swapping in the resolved chunk does not jump.
-        className="@container/palette fixed top-[min(10%,4rem)] left-[50%] z-50 w-[900px] max-w-[96vw] max-h-[min(90vh,calc(100vh-1.5rem))] translate-x-[-50%] overflow-hidden rounded-xl border border-floating-border/70 bg-dialog-surface text-foreground shadow-[0_26px_84px_rgba(0,0,0,0.32)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] animate-in fade-in-0 duration-100"
-      >
-        <h2 id={titleId} className="sr-only">
-          {placeholder}
-        </h2>
-        <p id={descriptionId} className="sr-only">
-          {placeholder}
-        </p>
-        <div className="mx-3 mt-3 flex items-center rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-          <Search className="mr-3 size-4 shrink-0 text-muted-foreground/60" />
-          <input
-            ref={inputRef}
-            value={query}
-            {...imeProps}
-            onChange={(event) => {
-              const next = event.target.value
-              if (next === '' || (!next.startsWith('@') && !next.startsWith('＠'))) {
-                enteredBotScopeRef.current = false
-              }
-              setQuery(next)
-              publishColdInput(next, event.currentTarget)
-            }}
-            onSelect={(event) => {
-              if (event.currentTarget.value.length > 0 || enteredBotScopeRef.current) {
-                publishColdInput(event.currentTarget.value, event.currentTarget)
-              }
-            }}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            className="flex h-12 min-w-0 flex-1 rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground"
-          />
-        </div>
-        <div
-          aria-busy="true"
-          className="h-[min(406px,600px,calc(100vh-14rem))] overflow-hidden px-2.5 pb-2.5 pt-2"
+  return (
+    <DialogPrimitive.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          const restoreTarget = peekPendingCmdJPreviousFocus()
+          clearPendingCmdJLoadingState()
+          closeModal()
+          if (restoreTarget?.isConnected) {
+            requestAnimationFrame(() => restoreTarget.focus({ preventScroll: true }))
+          }
+        }
+      }}
+    >
+      <DialogPrimitive.Portal container={portalContainer ?? undefined}>
+        <DialogOverlay />
+        <DialogPrimitive.Content
+          data-slot="command-dialog-content"
+          // Match CommandDialog's palette geometry and shadow so swapping in the resolved chunk does not jump.
+          className="@container/palette fixed top-[min(10%,4rem)] left-[50%] z-50 w-[900px] max-w-[96vw] max-h-[min(90vh,calc(100vh-1.5rem))] translate-x-[-50%] overflow-hidden rounded-xl border border-floating-border/70 bg-dialog-surface text-foreground shadow-[0_26px_84px_rgba(0,0,0,0.32)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-100"
+          onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            const input = inputRef.current
+            if (input) {
+              input.focus({ preventScroll: true })
+              const end = input.value.length
+              input.setSelectionRange(end, end)
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            // Avoid bouncing focus back to the terminal when unmounting for the resolved palette.
+            if (useAppStore.getState().activeModal === 'worktree-palette') {
+              event.preventDefault()
+            }
+          }}
         >
-          <WorktreeJumpPaletteLoadingSkeleton />
-        </div>
-        <div
-          data-slot="palette-footer"
-          className="flex items-center justify-end border-t border-border/60 py-2.5 pl-[25px] pr-[25px] text-[10px] text-muted-foreground/82"
-        >
-          <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
-            <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-              <kbd className="rounded border border-border/60 bg-muted/50 px-1 py-0.5 font-mono text-[10px] leading-none">
-                {t('auto.components.WorktreeJumpPalette.f65d992a11', 'Enter')}
-              </kbd>
-              <span>{t('auto.components.WorktreeJumpPalette.45def60329', 'Open')}</span>
-            </span>
-            <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-              <kbd className="rounded border border-border/60 bg-muted/50 px-1 py-0.5 font-mono text-[10px] leading-none">
-                {t('auto.components.WorktreeJumpPalette.66b5a67bee', 'Esc')}
-              </kbd>
-              <span>{t('auto.components.WorktreeJumpPalette.75499e01d9', 'Close')}</span>
-            </span>
-            <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-              <kbd className="rounded border border-border/60 bg-muted/50 px-1 py-0.5 font-mono text-[10px] leading-none">
-                ↑↓
-              </kbd>
-              <span>{t('auto.components.WorktreeJumpPalette.ac037cfac2', 'Move')}</span>
-            </span>
+          <DialogPrimitive.Title className="sr-only">{placeholder}</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="sr-only">
+            {placeholder}
+          </DialogPrimitive.Description>
+          <div className="mx-3 mt-3 flex items-center rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            <Search className="mr-3 size-4 shrink-0 text-muted-foreground/60" />
+            <input
+              ref={inputRef}
+              value={query}
+              {...imeProps}
+              onChange={(event) => {
+                const next = event.target.value
+                if (next === '' || (!next.startsWith('@') && !next.startsWith('＠'))) {
+                  enteredBotScopeRef.current = false
+                }
+                setQuery(next)
+                publishColdInput(next, event.currentTarget)
+              }}
+              onSelect={(event) => {
+                if (event.currentTarget.value.length > 0 || enteredBotScopeRef.current) {
+                  publishColdInput(event.currentTarget.value, event.currentTarget)
+                }
+              }}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              className="flex h-12 min-w-0 flex-1 rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground"
+            />
           </div>
-        </div>
-      </div>
-    </>,
-    portalContainer ?? document.body
+          <div
+            aria-busy="true"
+            className="h-[min(406px,600px,calc(100vh-14rem))] overflow-hidden px-2.5 pb-2.5 pt-2"
+          >
+            <WorktreeJumpPaletteLoadingSkeleton />
+          </div>
+          <div
+            data-slot="palette-footer"
+            className="flex items-center justify-end border-t border-border/60 py-2.5 pl-[25px] pr-[25px] text-[10px] text-muted-foreground/82"
+          >
+            <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
+              <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
+                <kbd className="rounded border border-border/60 bg-muted/50 px-1 py-0.5 font-mono text-[10px] leading-none">
+                  {t('auto.components.WorktreeJumpPalette.f65d992a11', 'Enter')}
+                </kbd>
+                <span>{t('auto.components.WorktreeJumpPalette.45def60329', 'Open')}</span>
+              </span>
+              <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
+                <kbd className="rounded border border-border/60 bg-muted/50 px-1 py-0.5 font-mono text-[10px] leading-none">
+                  {t('auto.components.WorktreeJumpPalette.66b5a67bee', 'Esc')}
+                </kbd>
+                <span>{t('auto.components.WorktreeJumpPalette.75499e01d9', 'Close')}</span>
+              </span>
+              <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
+                <kbd className="rounded border border-border/60 bg-muted/50 px-1 py-0.5 font-mono text-[10px] leading-none">
+                  ↑↓
+                </kbd>
+                <span>{t('auto.components.WorktreeJumpPalette.ac037cfac2', 'Move')}</span>
+              </span>
+            </div>
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }

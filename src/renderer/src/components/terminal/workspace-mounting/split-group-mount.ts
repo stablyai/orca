@@ -10,8 +10,14 @@ export class MountedTerminalWorktrees extends Set<string> {
     watcher: new Set<string>(),
     retention: new Set<string>()
   }
+  private _membershipRevision = 0
+
+  get membershipRevision(): number {
+    return this._membershipRevision
+  }
 
   private markChanged(id: string): void {
+    this._membershipRevision += 1
     this.changedIds.add(id)
     this.committedChanges.watcher.add(id)
     this.committedChanges.retention.add(id)

@@ -5,7 +5,6 @@ import type {
   NativeChatComposerDraftOwner,
   NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
-import { rehydrateEvictedNativeChatDraft } from './native-chat-composer-draft-eviction'
 import {
   ephemeralDrafts,
   scopeListeners,
@@ -73,16 +72,6 @@ export function subscribeToNativeChatComposerDraft(
   const listeners = scopeListeners.get(scopeKey) ?? new Set()
   scopeListeners.set(scopeKey, listeners)
   listeners.add(member)
-  rehydrateEvictedNativeChatDraft({
-    scopeKey,
-    hasRecord: () => records.has(scopeKey),
-    hasLocalChange: () => hasLocalChange(scopeKey),
-    install: (parsed) => {
-      reconcileRestoredImageChecks(scopeKey, parsed.images)
-      installNativeChatDraftRecord(scopeKey, parsed, { at: 'start', pending: true })
-    },
-    notify: () => notifyScope(scopeKey)
-  })
   return () => {
     const current = scopeListeners.get(destination?.scopeKey ?? scopeKey)
     current?.delete(member)

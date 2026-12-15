@@ -24,7 +24,7 @@ export const NativeChatViewTabContext = createContext<NativeChatViewTab | null>(
 // details, goal entry, a half-made answer, the reading position) lives here per tab, like an editor's view-state
 // memento, and ends exactly when the tab closes. Layers report which tabs are open, so writes check in O(1).
 /** Per-transcript state keeps this many transcripts per tab: a rewind or /clear leaves the old one's behind. */
-export const KEPT_TRANSCRIPTS_PER_TAB = 4
+export const KEPT_TRANSCRIPTS_PER_TAB = 16
 /** Per-prompt view choices (a folded question, an opened detail) are kept for this many prompts per tab. */
 export const KEPT_PROMPT_VIEWS = 8
 

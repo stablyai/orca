@@ -11,7 +11,10 @@ import {
   releaseStartupTerminalTabHold
 } from './startup-terminal-tab-hold'
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { anyMountedWorktreeHasLayout as computeAnyMountedWorktreeHasLayout } from './split-group-mount'
+import {
+  MountedTerminalWorktrees,
+  anyMountedWorktreeHasLayout as computeAnyMountedWorktreeHasLayout
+} from './split-group-mount'
 import { isParkRestorableTerminalPty } from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
 import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
@@ -272,9 +275,14 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     groupsByWorktree,
     activeGroupIdByWorktree
   )
+  const mountedWorktreeMembershipRevision =
+    mountedWorktreeIdsRef.current instanceof MountedTerminalWorktrees
+      ? mountedWorktreeIdsRef.current.membershipRevision
+      : 0
   return {
     anyMountedWorktreeHasLayout,
     activationDeferralPlanRevision: activationDeferralPlanRevisionRef.current,
+    mountedWorktreeMembershipRevision,
     startupTerminalTabHold: startupTerminalTabHoldRef.current
   }
 }

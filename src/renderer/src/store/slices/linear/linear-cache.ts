@@ -19,9 +19,7 @@ import { linearIssueAttributeFilterSignature } from '../../../../../shared/linea
 
 export const CACHE_TTL = 60_000 // 60s — same as GitHub work-items revalidation TTL
 export const TEAM_CACHE_TTL = 10 * 60_000 // Teams change rarely and block visible Linear rows.
-export const MAX_CACHE_ENTRIES = 64
-// Sweep long-expired entries relative to the newest fetch so dead query results do not linger while keeping stale-while-revalidate and team caches intact.
-const EXPIRED_CACHE_SWEEP_MS = 30 * 60_000
+export const MAX_CACHE_ENTRIES = 150
 
 export function isFresh<T>(
   entry: CacheEntry<T> | undefined,
@@ -35,28 +33,12 @@ export function evictStaleEntries<T>(
   maxEntries = MAX_CACHE_ENTRIES
 ): Record<string, CacheEntry<T>> {
   const keys = Object.keys(cache)
-  if (keys.length === 0) {
+  if (keys.length <= maxEntries) {
     return cache
   }
-  let newestFetchedAt = 0
-  for (const key of keys) {
-    const fetchedAt = cache[key]?.fetchedAt ?? 0
-    if (fetchedAt > newestFetchedAt) {
-      newestFetchedAt = fetchedAt
-    }
-  }
-  const cutoff = newestFetchedAt - EXPIRED_CACHE_SWEEP_MS
-  const retained = keys.filter((key) => (cache[key]?.fetchedAt ?? 0) >= cutoff)
-  if (retained.length === keys.length && retained.length <= maxEntries) {
-    return cache
-  }
-  if (retained.length > maxEntries) {
-    retained.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
-  }
+  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
   const pruned: Record<string, CacheEntry<T>> = {}
-  const kept =
-    retained.length > maxEntries ? retained.slice(retained.length - maxEntries) : retained
-  for (const key of kept) {
+  for (const key of sorted.slice(sorted.length - maxEntries)) {
     pruned[key] = cache[key]
   }
   return pruned

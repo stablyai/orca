@@ -3,6 +3,11 @@ import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import { isEvictionExemptTerminalTab } from '../../terminal-pane/parking/retention/terminal-eviction-exempt-tabs'
+import {
+  hasAnyTerminalPaneSplitMountLeaseForWorktree,
+  hasTerminalPaneSplitMountLease
+} from '../../terminal-pane/layout/split/terminal-pane-split-request-routing'
+import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getClientHostedBrowserRows } from '../../../runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { layoutHoldsOnlyOverlayViews } from '../workbench/released-layout-eligibility'
 
@@ -15,6 +20,52 @@ type MountedWorktreeRecency = {
 }
 
 const recencyByMountSet = new WeakMap<ReadonlySet<string>, MountedWorktreeRecency>()
+const parkedVerdictsByWorktree = new Map<string, Map<symbol, ReadonlySet<string>>>()
+
+/** Publishes an overlay layer's final per-tab parking verdict (including pins and leases) so LRU eviction never unmounts an unparked tab. */
+export function reportTerminalOverlayParkedVerdict(
+  worktreeId: string,
+  parkedTabIds: ReadonlySet<string>
+): () => void {
+  const token = Symbol(worktreeId)
+  let layers = parkedVerdictsByWorktree.get(worktreeId)
+  if (!layers) {
+    layers = new Map()
+    parkedVerdictsByWorktree.set(worktreeId, layers)
+  }
+  layers.set(token, parkedTabIds)
+  return () => {
+    const current = parkedVerdictsByWorktree.get(worktreeId)
+    if (!current) {
+      return
+    }
+    current.delete(token)
+    if (current.size === 0) {
+      parkedVerdictsByWorktree.delete(worktreeId)
+    }
+  }
+}
+
+function allWorktreeTabsParkedInOverlay(
+  worktreeId: string,
+  worktreeTabs: readonly Pick<TerminalTab, 'id'>[]
+): boolean {
+  if (worktreeTabs.length === 0) {
+    return true
+  }
+  const layers = parkedVerdictsByWorktree.get(worktreeId)
+  if (!layers || layers.size === 0) {
+    return false
+  }
+  for (const parkedTabIds of layers.values()) {
+    for (const tab of worktreeTabs) {
+      if (!parkedTabIds.has(tab.id)) {
+        return false
+      }
+    }
+  }
+  return true
+}
 
 function getMountedWorktreeRecency(mountSet: ReadonlySet<string>): MountedWorktreeRecency {
   let recency = recencyByMountSet.get(mountSet)
@@ -73,7 +124,8 @@ export function evictColdParkedMountedWorktrees(args: {
       args.forceParkedTerminalWorktreeIds.has(id) ||
       args.measurableBackgroundWorktreeIds.has(id) ||
       args.prewarmLeases.has(id) ||
-      activityPortalWorktreeIds.has(id)
+      activityPortalWorktreeIds.has(id) ||
+      hasAnyTerminalPaneSplitMountLeaseForWorktree(id)
     ) {
       continue
     }
@@ -85,10 +137,13 @@ export function evictColdParkedMountedWorktrees(args: {
     }
     const worktreeTabs = args.tabsByWorktree[id] ?? []
     if (
+      !allWorktreeTabsParkedInOverlay(id, worktreeTabs) ||
       worktreeTabs.some(
         (tab) =>
           args.pendingStartupByTabId[tab.id] !== undefined ||
           args.evictionExemptTerminalTabIds.has(tab.id) ||
+          hasTerminalPaneSplitMountLease(tab.id, id) ||
+          hasRegisteredRuntimeTerminalTab(tab.id, id) ||
           isEvictionExemptTerminalTab(tab, id)
       )
     ) {

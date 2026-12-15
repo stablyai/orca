@@ -18,13 +18,18 @@ import { recordTerminalWorktreeParkingDebugVerdicts } from '../../terminal-pane/
 import { getTerminalWorktreeColdParkRecheckDelayMs } from '../../terminal-pane/parking/retention/terminal-cold-park-recheck-deadlines'
 import { haveSameIdSet } from '../workbench/terminal-workspace-model'
 import { collectTerminalParkingPassCandidates } from './terminal-parking-pass-candidates'
+import type { TerminalColdActivationController } from './terminal-cold-activation'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
-export function useTerminalParkingPass(controller: TerminalParkingFoundation): void {
+export function useTerminalParkingPass(
+  controller: TerminalParkingFoundation &
+    Partial<Pick<TerminalColdActivationController, 'mountedWorktreeMembershipRevision'>>
+): void {
   const {
     activeView,
     activityTerminalPortals,
     backgroundMountRevision,
+    mountedWorktreeMembershipRevision = 0,
     parkedCaptureDoneRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
@@ -286,6 +291,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     activeView,
     activityTerminalPortals,
     backgroundMountRevision,
+    mountedWorktreeMembershipRevision,
     parkedCaptureDoneRef,
     pendingStartupByTabId,
     pairedRuntimeParkingEnvironmentIds,

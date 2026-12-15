@@ -1,9 +1,6 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
-import { setBoundedWorktreeRecordEntry } from '../bounded-worktree-record'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
-
-const MAX_EXPANDED_DIRS_WORKTREES = 32
 
 export type PendingExplorerReveal = {
   worktreeId: string
@@ -40,13 +37,10 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
           return s
         }
         return {
-          expandedDirs: setBoundedWorktreeRecordEntry(
-            s.expandedDirs,
-            worktreeId,
-            new Set<string>(),
-            MAX_EXPANDED_DIRS_WORKTREES,
-            s.activeWorktreeId
-          )
+          expandedDirs: {
+            ...s.expandedDirs,
+            [worktreeId]: new Set<string>()
+          }
         }
       }),
     collapseDirSubtree: (worktreeId, dirPath) =>
@@ -61,15 +55,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         if (next.size === current.size) {
           return s
         }
-        return {
-          expandedDirs: setBoundedWorktreeRecordEntry(
-            s.expandedDirs,
-            worktreeId,
-            next,
-            MAX_EXPANDED_DIRS_WORKTREES,
-            s.activeWorktreeId
-          )
-        }
+        return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
       }),
     toggleDir: (worktreeId, dirPath) =>
       set((s) => {
@@ -80,15 +66,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         } else {
           next.add(dirPath)
         }
-        return {
-          expandedDirs: setBoundedWorktreeRecordEntry(
-            s.expandedDirs,
-            worktreeId,
-            next,
-            MAX_EXPANDED_DIRS_WORKTREES,
-            s.activeWorktreeId
-          )
-        }
+        return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
       }),
     pendingExplorerReveal: null,
     revealInExplorer: (worktreeId, filePath, inlineAction) =>
