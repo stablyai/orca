@@ -9,9 +9,15 @@ import { isDirectory } from '../claude-profile-homes'
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
   setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>,
-  waitMs = 5_000
+  waitMs = 5_000,
+  /** A new config folder must be shared from before launch, not after. */
+  sourceChanged = false
 ): Promise<void> {
-  if (!isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
+  if (
+    sourceChanged ||
+    !isDirectory(profile.home) ||
+    !existsSync(claudeProfileMarkerPath(profile))
+  ) {
     const report = await setUp(profile).catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()

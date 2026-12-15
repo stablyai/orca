@@ -11,6 +11,8 @@ const CLAUDE_ACCOUNT_IPC_CHANNELS = [
   'claudeAccounts:waitForSignInLink',
   'claudeAccounts:remove',
   'claudeAccounts:rename',
+  'claudeAccounts:setConfigDir',
+  'claudeAccounts:pickConfigDir',
   'claudeAccounts:select',
   'claudeAccounts:moveUnheldRunningSessions'
 ] as const

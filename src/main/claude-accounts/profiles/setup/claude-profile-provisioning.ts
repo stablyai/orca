@@ -20,7 +20,7 @@ import { syncClaudeProfileSettings } from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
-const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
+export const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
 
 // Match runtime exclusions in Claude's self-hosted host-config snapshot.
 const CLAUDE_RUNTIME_STATE_ENTRIES = [

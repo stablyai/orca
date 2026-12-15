@@ -13,10 +13,10 @@ import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
-  CLAUDE_USER_CONFIG_DIR_ENV
+  CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { ClaudeConfigDirRoutes } from './claude-profile-config-dirs'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
@@ -25,8 +25,6 @@ import { resolveClaudeCommand } from '../../../codex-cli/command'
 import {
   describeClaudeProfile,
   type ClaudeProfileDescriptor,
-  readUserClaudeConfigDir,
-  readUserClaudeConfigDirAsSet,
   resolveClaudeDefaultHome
 } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
@@ -61,6 +59,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
   | 'disabledTuiAgents'
+  | 'claudeConfigDirs'
 >
 
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
@@ -69,6 +68,12 @@ export class ClaudeProfileRouter {
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private readonly removalLock = profileLifecycle.createAccountRemovalLock()
   private readonly homesCache: ClaudeProfileHomesCache
+  readonly configDirs = new ClaudeConfigDirRoutes(() => ({
+    dirs: this.args.getSettings().claudeConfigDirs,
+    dataRoot: this.args.dataRoot,
+    userHome: this.userHome,
+    env: this.env
+  }))
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private envResolved: boolean
@@ -202,13 +207,15 @@ export class ClaudeProfileRouter {
     // Login changes since publication can change the route.
     this.writePointer()
     const profile = this.routedProfile()
+    await this.configDirs.assertUsable(profile?.accountId ?? null)
     if (!profile) {
       return this.preparation()
     }
     await profileLifecycle.prepareClaudeProfileForLaunch(
       profile,
       (value) => this.setUp(value),
-      this.args.refreshWaitMs
+      this.args.refreshWaitMs,
+      await this.configDirs.sourceChanged(profile.accountId, profile.home)
     )
     return this.preparation()
   }
@@ -244,8 +251,9 @@ export class ClaudeProfileRouter {
     return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
+  /** System default's folder: the one chosen in Settings, else the user's CLAUDE_CONFIG_DIR. */
   userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
+    return this.configDirs.systemDefault()
   }
 
   private describe(accountId: string): ClaudeProfileDescriptor {
@@ -276,7 +284,7 @@ export class ClaudeProfileRouter {
         dataRoot: this.args.dataRoot,
         profile,
         userHome: this.userHome,
-        userConfigDir: this.userConfigDir(),
+        ...this.configDirs.setupDirs(profile.accountId),
         hooks,
         claudeVersion: claudeVersion ?? undefined
       })
@@ -293,7 +301,7 @@ export class ClaudeProfileRouter {
   }
 
   launchEnv(): ClaudeEnvPatch {
-    return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
+    return claudeHostLaunchEnv(this.pointerPath, this.routedHome(), this.configDirs.chosen(null))
   }
 
   /** A broken account selection must not prevent opening a terminal. */
@@ -303,11 +311,7 @@ export class ClaudeProfileRouter {
       return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }
     }
     // Save the user's value so the shell function can restore it on System default.
-    const userConfigDir = readUserClaudeConfigDirAsSet(this.env)
-    const base: ClaudeEnvPatch = {
-      [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
-      ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
-    }
+    const base = this.configDirs.terminalEnv(this.pointerPath)
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
     if (!this.envResolved) {
       return base

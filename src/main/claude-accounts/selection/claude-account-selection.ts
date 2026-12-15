@@ -46,6 +46,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
   | 'automaticAccountSwitchFloors'
+  | 'claudeConfigDirs'
 >
 
 export type ClaudeAccountStore = {

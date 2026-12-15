@@ -1,4 +1,6 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
+import { currentClaudeConfigDir } from '../../claude-accounts/selection/claude-account-config-dir'
+import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import { openAccountSignInLink } from './account-sign-in-link-opener'
@@ -40,6 +42,29 @@ export function registerClaudeAccountIpcHandlers(
         claudeAccounts.renameAccount(args.accountId, args.displayName)
       )
   )
+  ipc.handle(
+    'claudeAccounts:setConfigDir',
+    (_event, args: { accountId: string | null; dir: string | null }) =>
+      claudeAccounts
+        .setAccountConfigDir(args.accountId, args.dir)
+        .then(claudeAccounts.withSystemDefaultSignInStatus)
+  )
+  ipc.handle('claudeAccounts:pickConfigDir', async (event, args: { accountId: string | null }) => {
+    const result = await showSingleFlightOpenDialog(
+      {
+        defaultPath: currentClaudeConfigDir(args.accountId),
+        // Config folders such as ~/.claude-personal are hidden on macOS and Linux.
+        properties: ['openDirectory', 'showHiddenFiles']
+      },
+      BrowserWindow.fromWebContents(event.sender)
+    )
+    const dir = result.canceled ? undefined : result.filePaths[0]
+    return dir
+      ? claudeAccounts
+          .setAccountConfigDir(args.accountId, dir)
+          .then(claudeAccounts.withSystemDefaultSignInStatus)
+      : null
+  })
   ipc.handle(
     'claudeAccounts:select',
     (_event, args: { accountId: string | null } & ClaudeAccountSelectionTarget) =>
