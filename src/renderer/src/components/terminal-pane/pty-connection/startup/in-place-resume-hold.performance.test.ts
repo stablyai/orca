@@ -1,11 +1,19 @@
-import { expect, it } from 'vitest'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+// PR #69923 deferred terminal starts behind WebGL and repeated the initial pane fit.
+import { expect, it, vi } from 'vitest'
+import {
+  getTerminalWebglAddonConstructor,
+  primeTerminalWebglAddon
+} from '@/lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'
 import { runPaneResumeAttempt } from './in-place-resume-hold'
 
-it('starts a resume with the fitted grid without reading layout again', async () => {
+vi.mock('@xterm/addon-webgl', () => ({ WebglAddon: class {} }))
+
+it('starts a resume during WebGL loading without reading layout again', async () => {
+  const loading = primeTerminalWebglAddon()
   let layoutReads = 0
   const session = {
     cacheKey: 'tab:1',
+    disposed: false,
     waitTeardowns: [],
     deps: {},
     pane: {
@@ -17,11 +25,15 @@ it('starts a resume with the fitted grid without reading layout again', async ()
         }
       }
     }
-  } as unknown as ConnectPanePtySession
+  }
 
-  const spawn = Promise.resolve('pty')
-  const attempt = runPaneResumeAttempt(session, () => spawn)
-  expect(attempt).toBe(spawn)
-  await attempt
+  let starts = 0
+  const attempt = runPaneResumeAttempt(session, () => {
+    starts++
+    return Promise.resolve('pty')
+  })
+  expect(starts).toBe(1)
+  expect(getTerminalWebglAddonConstructor()).toBeNull()
+  await Promise.all([attempt, loading])
   expect(layoutReads).toBe(0)
 })
