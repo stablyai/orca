@@ -54,15 +54,17 @@ function integrationStatusLabel(
 
 /** Retries a host that gave no answer, in the card's action slot. */
 export function RecheckButton({
-  onClick,
-  disabled
+  onClick
 }: {
-  onClick: () => void
-  disabled?: boolean
-}): React.JSX.Element {
+  /** Null when a retry cannot reach anything, such as a server that is no longer saved. */
+  onClick: (() => void) | null
+}): React.JSX.Element | null {
   const t = useTranslate()
+  if (!onClick) {
+    return null
+  }
   return (
-    <Button variant="outline" size="sm" onClick={onClick} disabled={disabled}>
+    <Button variant="outline" size="sm" onClick={onClick}>
       {t('auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd', 'Re-check')}
     </Button>
   )
@@ -115,10 +117,8 @@ export function GitHubIntegrationCard({
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
-    'gh',
-    pickedPreflight
-  )
+  const { statuses, unavailable, unreachableNote, canRecheck, host, refresh } =
+    usePreflightCardStatuses('gh', pickedPreflight)
   const status = unavailable ? 'unavailable' : statuses.ghStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -127,7 +127,9 @@ export function GitHubIntegrationCard({
     <IntegrationCardShell
       icon={<Github className="size-5" />}
       name="GitHub"
-      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+      }
       description={
         unreachableNote ?? (
           <>
@@ -226,10 +228,8 @@ export function GitLabIntegrationCard({
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
-    'glab',
-    pickedPreflight
-  )
+  const { statuses, unavailable, unreachableNote, canRecheck, host, refresh } =
+    usePreflightCardStatuses('glab', pickedPreflight)
   const status = unavailable ? 'unavailable' : statuses.glabStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -238,7 +238,9 @@ export function GitLabIntegrationCard({
     <IntegrationCardShell
       icon={<Gitlab className="size-5" />}
       name="GitLab"
-      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+      }
       description={
         unreachableNote ?? (
           <>

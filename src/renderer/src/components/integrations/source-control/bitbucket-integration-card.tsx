@@ -287,7 +287,7 @@ function BitbucketHostIntegrationCard({
       statusLabel={tokenProviderStatusLabel({ configured: connected, status }, t)}
       actions={
         unreachableNote ? (
-          <RecheckButton onClick={reloadCardState} disabled={rechecking} />
+          <RecheckButton onClick={hostScope?.available === false ? null : reloadCardState} />
         ) : status !== 'checking' &&
           canManage &&
           !envManaged &&

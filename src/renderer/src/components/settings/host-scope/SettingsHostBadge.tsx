@@ -26,7 +26,7 @@ export function SettingsHostBadge({
           tabIndex={0}
           // Hover cards are not announced, so screen readers get the lines from here.
           aria-description={lines.join(' ')}
-          className="min-w-0 max-w-48 shrink outline-none"
+          className="min-w-0 max-w-48 shrink"
         >
           <Server className="shrink-0" />
           <span className="truncate">

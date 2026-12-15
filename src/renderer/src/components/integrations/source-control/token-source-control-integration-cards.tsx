@@ -29,7 +29,7 @@ export function AzureDevOpsIntegrationCard({
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, unreachableNote, refresh } = usePreflightCardStatuses(
+  const { statuses, unavailable, unreachableNote, canRecheck, refresh } = usePreflightCardStatuses(
     'azureDevOps',
     pickedPreflight
   )
@@ -40,7 +40,9 @@ export function AzureDevOpsIntegrationCard({
     <IntegrationCardShell
       icon={<AzureDevOpsIcon className="size-5" />}
       name="Azure DevOps"
-      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+      }
       description={
         unreachableNote ??
         (configured
@@ -164,10 +166,8 @@ export function GiteaIntegrationCard({
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
-    'gitea',
-    pickedPreflight
-  )
+  const { statuses, unavailable, unreachableNote, canRecheck, host, refresh } =
+    usePreflightCardStatuses('gitea', pickedPreflight)
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
   const target = host?.target ?? null
@@ -181,7 +181,9 @@ export function GiteaIntegrationCard({
     <IntegrationCardShell
       icon={<GiteaIcon className="size-5" />}
       name="Gitea"
-      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+      }
       description={
         unreachableNote ??
         (configured
