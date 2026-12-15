@@ -16,8 +16,8 @@ import type {
   NativeChatSubagentEntry,
   NativeChatSubagentGroupBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { formatNativeChatDuration } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { useNow } from '../../../../hooks/use-now'
+import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
+import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-chat-step-words'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { spacing, typography } from '../../../../theme/mobile-theme'
@@ -52,27 +52,6 @@ function subagentDetails(
   return text || facts ? { text, facts } : null
 }
 
-/** Leaf so the shared 1s clock re-renders only the digits, never the group. */
-function Elapsed({
-  startedAt,
-  settledAt,
-  counting
-}: {
-  startedAt: number
-  settledAt: number | null
-  counting: boolean
-}): React.JSX.Element {
-  const t = useMobileTranslation()
-  const now = useNow(1_000, counting)
-  const end = counting ? now : (settledAt ?? now)
-  // Keep "3m 21s" together so the wrap point doesn't move as it ticks.
-  return (
-    <>
-      {formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000), t).replace(/ /g, '\u00a0')}
-    </>
-  )
-}
-
 /** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
  *  when it failed, then its name. Opens to what it is doing or its result. */
 function SubagentRow({
@@ -90,6 +69,23 @@ function SubagentRow({
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
   const type = scaledType(typography.bodySize, fontScale)
+  // A finished agent's answer, in one line under its name, so it reads without a tap.
+  const result =
+    state === 'working'
+      ? null
+      : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+  const value =
+    state === 'failed' ? (
+      t('chat.eventRow.failedValue', 'failed')
+    ) : agent.startedAt !== undefined ? (
+      <MobileNativeChatElapsed
+        startedAt={agent.startedAt}
+        settledAt={agent.settledAt ?? null}
+        counting={state === 'working'}
+      />
+    ) : state === 'working' ? null : (
+      t('chat.eventRow.doneValue', 'done')
+    )
   return (
     <MobileNativeChatEventRow
       testID="subagent-row"
@@ -97,7 +93,18 @@ function SubagentRow({
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       staticWorkingBadge
       label={agent.label}
-      timestamp={agent.startedAt ?? null}
+      value={value}
+      valueTone={state === 'failed' ? 'failed' : undefined}
+      subtitle={
+        result ? (
+          <Text
+            style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}
+            numberOfLines={1}
+          >
+            {result}
+          </Text>
+        ) : undefined
+      }
       disclosureKey={`subagent:${groupId}:${agent.id}`}
       fontScale={fontScale}
       details={
@@ -161,7 +168,7 @@ export function MobileNativeChatSubagentGroup({
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
       staticWorkingBadge
-      label={[headline, summary, header.tokens].filter(Boolean).join(', ')}
+      label={[headline, summary].filter(Boolean).join(', ')}
       disclosureKey={`subagent-roster:${block.groupId}`}
       fontScale={fontScale}
       wordsLines={0}
@@ -172,10 +179,13 @@ export function MobileNativeChatSubagentGroup({
       {clockStartedAt !== null ? (
         <>
           {' · '}
-          <Elapsed startedAt={clockStartedAt} settledAt={header.settledAt} counting={working} />
+          <MobileNativeChatElapsed
+            startedAt={clockStartedAt}
+            settledAt={header.settledAt}
+            counting={working}
+          />
         </>
       ) : null}
-      {header.tokens !== null ? ` · ${header.tokens}` : null}
     </MobileNativeChatEventRow>
   )
 }

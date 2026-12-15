@@ -1,4 +1,5 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { mobileNativeChatWithoutLeadingName } from '../tool-results/mobile-native-chat-step-words'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, ListTodo } from 'lucide-react-native'
@@ -121,7 +122,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const view = useMobileAgentMessageView(sender, dispatchId)
   const words = mobileAgentMessageLead(heading, t)
   const kind = mobileAgentMessageKind(heading, t)
-  const preview = useMemo(() => agentMessagePreviewLine(text).line, [text])
+  // Mail often opens with its own title, which the row already names.
+  const preview = useMemo(
+    () => mobileNativeChatWithoutLeadingName(agentMessagePreviewLine(text).line, senderName),
+    [text, senderName]
+  )
   const items = message.agentStartItems ?? []
   const merged = message.mergedEvents ?? []
   const canCopy = agentMessageCanCopy(text)
@@ -181,7 +186,6 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         // The open message shows its first line itself.
         open ? null : preview
       }
-      timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
       onLongPress={onLongPress}

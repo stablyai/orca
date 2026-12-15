@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, type as typeRoles, typography } from '../../../../theme/mobile-theme'
 import {
   chatMetaType,
   chatRowType,
@@ -103,6 +103,18 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   lineTarget: {
     flexShrink: 1,
     color: colors.textPrimary
+  },
+  // A command shown for want of a description: the code face, muted, so words outrank it.
+  lineCommand: {
+    fontFamily: typeRoles.code.fontFamily,
+    color: colors.textSecondary
+  },
+  // A failed step's last output line, under its words.
+  failureLine: {
+    marginTop: -spacing.xs,
+    paddingLeft: TRANSCRIPT_TEXT_INDENT,
+    color: colors.statusRed,
+    fontFamily: typeRoles.code.fontFamily
   },
   lineLink: {
     textDecorationLine: 'underline'

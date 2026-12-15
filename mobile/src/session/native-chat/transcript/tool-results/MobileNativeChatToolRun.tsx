@@ -23,11 +23,20 @@ import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mo
 import { nativeChatToolLineIdentity } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-identity'
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
-import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+import {
+  joinNativeChatToolRunClauses,
+  nativeChatToolRunClauses,
+  nativeChatToolRunSentence
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+import {
+  mobileNativeChatStepDescription,
+  mobileNativeChatTidyCommand
+} from './mobile-native-chat-step-words'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
-import type {
-  NativeChatBlock,
-  NativeChatToolCallBlock
+import {
+  isToolCallBlock,
+  type NativeChatBlock,
+  type NativeChatToolCallBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { buildNativeChatTaskListRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -187,7 +196,6 @@ export function ToolRun({
   // On a narrow phone the latest call's preview would cut to a stub beside the sentence.
   const showsLatest = useWindowDimensions().width >= LATEST_CALL_MIN_WIDTH
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
-  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false)
   const asideCount = asides
     ? asides.after.length +
       Array.from(asides.before.values()).reduce((count, rows) => count + rows.length, 0)
@@ -202,11 +210,25 @@ export function ToolRun({
     [activeTurnIsWorking, awaitingAnswer, blocks, trailing]
   )
   const { live, latestCallLabel, iconName: headerIcon } = header
-  const sentence = nativeChatToolRunSentence(
-    header.work,
-    { live },
-    nativeChatToolRunWords(t, locale)
-  )
+  // A run with a failure opens, so the failed step and its last output line show without a tap.
+  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
+  const words = nativeChatToolRunWords(t, locale)
+  const calls = header.work.filter(isToolCallBlock)
+  // A lone settled call reads as its kind ("Ran 1 command"), not its raw command; its step says what it was for.
+  const sentence =
+    !live && calls.length === 1
+      ? joinNativeChatToolRunClauses(
+          nativeChatToolRunClauses(calls).map(({ category, count }) =>
+            words.clause(category, count, false)
+          ),
+          words
+        )
+      : nativeChatToolRunSentence(header.work, { live }, words)
+  const latestCall = live ? calls.at(-1) : undefined
+  const latestWords =
+    (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
+    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) : null)
+  const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
       ? nativeChatToolActivityCopy(t).result
@@ -234,7 +256,11 @@ export function ToolRun({
       >
         {headerIcon ? (
           <View style={styles.glyphSlot}>
-            <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
+            <MobileNativeChatToolGlyph
+              name={failed ? 'alert' : headerIcon}
+              size={iconSize}
+              color={failed ? colors.statusRed : colors.textMuted}
+            />
           </View>
         ) : null}
         <PulsingText
@@ -244,13 +270,16 @@ export function ToolRun({
           {sentence ?? fallbackLabel}
         </PulsingText>
         {marks.length > 0 ? (
-          <Text style={[styles.lineMeta, styles.headerMarks, type.meta]} numberOfLines={1}>
+          <Text
+            style={[styles.lineMeta, styles.headerMarks, type.meta, failed && styles.errorText]}
+            numberOfLines={1}
+          >
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
-        {latestCallLabel && showsLatest ? (
+        {latestWords && showsLatest ? (
           <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
-            {latestCallLabel}
+            {latestWords}
           </Text>
         ) : null}
         <View style={open ? styles.caretOpen : undefined}>
