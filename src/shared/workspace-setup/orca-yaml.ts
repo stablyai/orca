@@ -29,6 +29,20 @@ function asTrimmedString(value: unknown): string | undefined {
   return trimmed || undefined
 }
 
+// parseOrcaYaml can only read keys listed here, so this stays the full top-level key set.
+export const ORCA_YAML_TOP_LEVEL_KEYS = [
+  'scripts',
+  'setupAgentStartupPolicy',
+  'issueCommand',
+  'defaultTabs',
+  'commands',
+  'secrets',
+  'environmentRecipes',
+  'worktree'
+] as const
+
+type OrcaYamlTopLevel = Partial<Record<(typeof ORCA_YAML_TOP_LEVEL_KEYS)[number], unknown>>
+
 export const ORCA_VM_RECIPE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 export const ORCA_VM_RECIPE_ID_RULE =
   'Use 1-64 lowercase letters, numbers, dots, underscores, or hyphens, starting with a letter or number.'
@@ -209,7 +223,7 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     return null
   }
 
-  const record = asRecord(root)
+  const record: OrcaYamlTopLevel | null = asRecord(root)
   if (!record) {
     return null
   }
