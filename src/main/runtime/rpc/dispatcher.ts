@@ -102,9 +102,7 @@ export class RpcDispatcher {
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
-        emulatorProbeError(`rpc ${request.method}`, error, {
-          params: request.params
-        })
+        emulatorProbeError(`rpc ${request.method}`, error, { params: request.params })
       }
       return mapDispatcherError(request, meta, error)
     }
@@ -115,11 +113,8 @@ export class RpcDispatcher {
     reply: (response: string) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
-    return this.dispatchStreamingObjects(
-      rawRequest,
-      (response) => reply(JSON.stringify(response)),
-      options
-    )
+    const replyJson = (response: RpcResponse): void => reply(JSON.stringify(response))
+    return this.dispatchStreamingObjects(rawRequest, replyJson, options)
   }
 
   // Transport callbacks must clone or encode synchronously before runtime-owned values change.
