@@ -1,4 +1,4 @@
-import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-activation'
+import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 
 /** Recover missed Electron/dnd-kit drag endings so stale drag state cannot consume later clicks; return cleanup. */
 export function installTabDragMissedEndListeners(onMissedEnd: () => void): () => void {

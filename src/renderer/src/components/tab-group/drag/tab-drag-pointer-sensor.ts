@@ -8,7 +8,7 @@ import type {
   SensorProps
 } from '@dnd-kit/core'
 import { recordTabDragPointer } from './tab-drag-pointer'
-import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-activation'
+import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import {
   DEFAULT_POINTER_COORDINATES,
   getOwnerDocument,
