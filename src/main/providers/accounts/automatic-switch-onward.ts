@@ -147,7 +147,10 @@ export function isSignedOutContinueBlockedOnHost(
       readAutomaticAccountSwitchHandledCuts(settings, provider),
       cutId
     )
-    return !root.present || root.stopped || root.visited.has(selectedId)
+    const manual =
+      settings.automaticAccountSwitching !== true ||
+      automaticAccountSwitchAfter(settings, provider) > signedOutAt
+    return root.visited.has(selectedId) || (!manual && (!root.present || root.stopped))
   }
   if (failedAccountId !== undefined) {
     return selectedId === failedAccountId && authAt <= signedOutAt

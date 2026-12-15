@@ -1,7 +1,9 @@
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
+  formatHandledSwitchWalkEntry,
   parseHandledSwitchWalkEntry,
+  readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
 import {
@@ -94,19 +96,34 @@ export function withQueuedAgyCuts<T>(
   })
 }
 
-export function queuedAgyCooldowns(
+export function queuedAgyChanges(
   waiting: ReadonlySet<QueuedCuts>,
   source: string,
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
   prepared?: Readonly<Record<string, number>>
-): Record<string, number> {
+) {
+  const walkUpdates: string[] = []
+  const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const resets = { ...prepared }
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
   const existing = settings.accountCooldowns?.antigravity
   for (const { cuts, isCurrent } of waiting) {
-    for (const { trigger, source: account, group } of cuts) {
+    for (const { trigger, source: account, group, cutId } of cuts) {
+      const root = readHandledSwitchRoot(handled, cutId)
+      if (
+        account !== source ||
+        !(trigger.cut.turnEndedAt > after && trigger.cut.turnEndedAt <= now) ||
+        !sameAccountHome(home, trigger.home) ||
+        !isCurrent(trigger) ||
+        root.stopped ||
+        root.visited.has(source) ||
+        root.present !== Boolean(trigger.onward) ||
+        (trigger.onward && (trigger.onward.cause ?? 'signed-out') === 'signed-out')
+      ) {
+        continue
+      }
       const quotaCut = trigger.onward
         ? trigger.onward.cause === 'quota'
           ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
@@ -114,25 +131,21 @@ export function queuedAgyCooldowns(
         : trigger.cut.switchOnly
           ? null
           : trigger.cut
+      const at = quotaCut ? cutCooldownResetAt(quotaCut, now) : 0
+      if (!trigger.onward && quotaCut && at <= now) {
+        continue
+      }
+      walkUpdates.push(formatHandledSwitchWalkEntry(cutId, [source]))
       if (!quotaCut) {
         continue
       }
-      const at = cutCooldownResetAt(quotaCut, now)
       const key = agyCooldownKey(source, group)
-      if (
-        account === source &&
-        trigger.cut.turnEndedAt > after &&
-        trigger.cut.turnEndedAt <= now &&
-        Number.isFinite(at) &&
-        at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0) &&
-        sameAccountHome(home, trigger.home) &&
-        isCurrent(trigger)
-      ) {
+      if (Number.isFinite(at) && at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0)) {
         resets[key] = at
       }
     }
   }
-  return resets
+  return { resets, walkUpdates }
 }
 
 export type AgySwitchCandidateResolution =
