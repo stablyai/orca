@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
@@ -51,9 +51,12 @@ export function WorkspaceAttachmentSearch({
   onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const jiraVisible = isTaskIntegrationVisible(settings, 'jira')
-  const linearVisible = isTaskIntegrationVisible(settings, 'linear')
+  const jiraVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'jira')
+  )
+  const linearVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'linear')
+  )
   const visibleKinds = ATTACHMENT_INPUT_KINDS.filter(
     (option) =>
       (option.value !== 'jira-issue' || jiraVisible) &&
@@ -127,7 +130,11 @@ export function WorkspaceAttachmentSearch({
   const rows = controller.rows
   const parsedInput = parseWorkspaceAttachmentInput(query, kind)
   const parsedDirect =
-    parsedInput && isTaskIntegrationVisible(settings, parsedInput.provider) ? parsedInput : null
+    parsedInput &&
+    (parsedInput.provider !== 'jira' || jiraVisible) &&
+    (parsedInput.provider !== 'linear' || linearVisible)
+      ? parsedInput
+      : null
   const resolvedDirectRow =
     !controller.isQueryStale && parsedDirect
       ? rows.find((row) => {

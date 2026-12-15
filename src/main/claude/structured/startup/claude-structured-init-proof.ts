@@ -76,7 +76,12 @@ export function readClaudeReportedPermissionMode(
   ) {
     return undefined
   }
-  switch (message.permissionMode) {
+  return readClaudePermissionMode(message.permissionMode)
+}
+
+/** Claude's wire name for a permission mode, in Orca's names; null for one Orca doesn't know. */
+export function readClaudePermissionMode(mode: unknown): string | null {
+  switch (mode) {
     case 'default':
       return 'ask'
     case 'acceptEdits':
@@ -151,6 +156,29 @@ export function claudeInitializationAuthError(
         accountKind
       )
     : null
+}
+
+/** Claude sends ANTHROPIC_CUSTOM_HEADERS' Authorization or X-Api-Key line without a login. */
+export function claudeCustomHeadersCarryCredential(headers: unknown): boolean {
+  return (
+    typeof headers === 'string' &&
+    /^[ \t]*(?:authorization|x-api-key)[ \t]*:[ \t]*\S/im.test(headers)
+  )
+}
+
+/** Whether Claude sends a credential header without a login; its settings env outranks the
+ *  launch env's verdict, taken once at launch so the session keeps no credential. */
+export function claudeSendsCustomAuthHeader(
+  settings: unknown,
+  launchSendsCustomAuthHeader: boolean
+): boolean {
+  const effective = isRecord(settings) && isRecord(settings.effective) ? settings.effective : {}
+  const settingsHeaders = isRecord(effective.env)
+    ? effective.env.ANTHROPIC_CUSTOM_HEADERS
+    : undefined
+  return settingsHeaders === undefined || settingsHeaders === null
+    ? launchSendsCustomAuthHeader
+    : claudeCustomHeadersCarryCredential(settingsHeaders)
 }
 
 /** The allowance a send's start spends replaying Claude's no-login answer. A closed name: logs

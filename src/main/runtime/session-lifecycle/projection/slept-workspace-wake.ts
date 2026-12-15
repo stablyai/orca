@@ -1,7 +1,6 @@
 // Which slept panes a workspace wake resumes, and whether main or the window resumes each one.
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isWorkspaceSleepRecord } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -24,9 +23,6 @@ export function mainHoldsSleptPane(
   worktreeId: string,
   paneKey: string
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const pane = parsePaneKey(paneKey)
   return (
     !!pane &&
@@ -47,8 +43,7 @@ export function workspaceWakePanes(
     const woken =
       worktreeIdsEqual(record.worktreeId, worktreeId) &&
       (isUnclaimedRunningSleepRecord(record) ||
-        (ORCA_LAYOUT_OWNER_IS_MAIN &&
-          !isWorkspaceSleepRecord(record) &&
+        (!isWorkspaceSleepRecord(record) &&
           record.restoreOnTabOpenOnly !== true &&
           mainHolds(record.paneKey)))
     return pane && woken ? [{ worktreeId, tabId: pane.tabId, leafId: pane.leafId }] : []
@@ -61,7 +56,7 @@ export function sleptPaneAwaitsWake(
   pane: RestoredPane,
   terminals: ReadonlyMap<string, { connected: boolean }>
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !session) {
+  if (!session) {
     return false
   }
   const bound = storedPaneBindingIn(session, pane)

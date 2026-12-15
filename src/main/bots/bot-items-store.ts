@@ -4,7 +4,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
-import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
 import {
@@ -17,6 +17,7 @@ import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
+import { readOwnerStatusTargets } from './bot-items-view-rows'
 import type { BotItemListQuery } from './bot-items-reads'
 
 export { BotItemError }
@@ -34,9 +35,14 @@ export class BotItemsStore extends BotItemsOwner {
 
   /** The file lives in the profile folder, which exists before any runtime reads it. */
   static open(path: string): BotItemsStore {
-    const db = new SyncDatabase(path)
-    db.pragma('journal_mode = WAL')
-    db.pragma('busy_timeout = 5000')
+    const db = new SyncDatabase(path, { timeout: 5000 })
+    db.exec(`
+      PRAGMA auto_vacuum = INCREMENTAL;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA journal_size_limit = 8388608;
+      PRAGMA temp_store = MEMORY;
+    `)
     const access = migrateBotItems(db)
     if (access === 'current') {
       ensureKeptWaitingAsks(db)
@@ -46,12 +52,20 @@ export class BotItemsStore extends BotItemsOwner {
         CREATE INDEX IF NOT EXISTS idx_item_events_owed_attachment_comments
         ON item_events(id) WHERE ${OWED_ATTACHMENT_COMMENTS};
         CREATE INDEX IF NOT EXISTS idx_item_events_status_at
-        ON item_events(item_uid, created_at) WHERE kind = 'status'`)
+        ON item_events(item_uid, created_at) WHERE kind = 'status';
+        CREATE INDEX IF NOT EXISTS idx_items_owner_chat
+        ON items(owner_bot_id, chat_id)`)
+      db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;')
     }
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
     return new BotItemsStore(db, access === 'read-only', access === 'current')
+  }
+
+  /** Resolves owner-status targets in one worker call without reading descriptions or events. */
+  ownerStatusTargets(refs: readonly string[], includeWorkLinks = false) {
+    return readOwnerStatusTargets(this.db, this.canMutateSchema, refs, includeWorkLinks)
   }
 
   /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */
@@ -68,7 +82,9 @@ export class BotItemsStore extends BotItemsOwner {
   owedCommentAttachmentUploads(root: string): string[] {
     const uploads = new Set<string>()
     const rows = this.db
-      .prepare(`SELECT * FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`)
+      .prepare(
+        `SELECT ${this.columns.event} FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`
+      )
       .iterate()
     for (const row of rows) {
       const body = ownerCommentAttachmentBody(eventRecordOf(row))
@@ -93,6 +109,38 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+
+  /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
+  forgetBot(
+    botId: string,
+    now = Date.now()
+  ): { closedItems: number; clearedOwedMail: number; deletedPrWatches: boolean } {
+    if (this.readOnly) {
+      return { closedItems: 0, clearedOwedMail: 0, deletedPrWatches: false }
+    }
+    const byOwner = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
+    return this.transaction(() => {
+      const clearedOwedMail = Number(
+        this.db
+          .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
+          .run(botId).changes
+      )
+      const closedItems = Number(
+        this.db
+          .prepare(
+            `UPDATE items SET status = 'canceled', question_event = NULL, wait_event = NULL, snoozed_until = NULL,
+               close_note = 'Bot deleted', closed_at = ?, updated_at = ?, version = version + 1
+             WHERE owner_bot_id = ? AND status NOT IN ('done', 'canceled')`
+          )
+          .run(now, now, botId).changes
+      )
+      this.db.prepare(`DELETE FROM active_item_links WHERE ${byOwner}`).run(botId)
+      if (hasKeptWaitingAsks(this.db)) {
+        this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
+      }
+      return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
+    })
+  }
 
   shrinkMemory(): void {
     if (!this.db.isTransaction) {

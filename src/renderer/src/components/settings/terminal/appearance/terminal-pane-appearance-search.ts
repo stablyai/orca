@@ -123,5 +123,45 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...translateSearchKeyword('auto.components.settings.terminal.search.f036794286', 'active')
     ]
   },
+  {
+    title: translate(
+      'components.settings.TerminalPredictiveEcho.title',
+      'Remote predictive local echo'
+    ),
+    description: translate(
+      'components.settings.TerminalPredictiveEcho.searchDescription',
+      'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('components.settings.terminal.search.predictive', 'predictive'),
+      ...translateSearchKeyword('components.settings.terminal.search.localEcho', 'local echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.echo', 'echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
+      ...translateSearchKeyword('components.settings.terminal.search.ssh', 'ssh'),
+      ...translateSearchKeyword('components.settings.terminal.search.latency', 'latency'),
+      ...translateSearchKeyword('components.settings.terminal.search.lag', 'lag'),
+      ...translateSearchKeyword('components.settings.terminal.search.typing', 'typing'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
+    ]
+  },
+  {
+    title: translate(
+      'components.settings.TerminalPredictiveEcho.styleTitle',
+      'Predicted text style'
+    ),
+    description: translate(
+      'components.settings.TerminalPredictiveEcho.styleDescription',
+      'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('components.settings.terminal.search.predictive', 'predictive'),
+      ...translateSearchKeyword('components.settings.terminal.search.echo', 'echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.underline', 'underline'),
+      ...translateSearchKeyword('components.settings.terminal.search.dim', 'dim'),
+      ...translateSearchKeyword('components.settings.terminal.search.style', 'style'),
+      ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
+    ]
+  },
   ...getTerminalClipboardSearchEntries()
 ])

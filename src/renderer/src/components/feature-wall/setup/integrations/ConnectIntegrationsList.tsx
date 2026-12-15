@@ -23,7 +23,7 @@ import {
 } from './use-integration-connection-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 
 function TaskSourceNameList(props: { names: readonly string[] }): React.JSX.Element {
@@ -49,8 +49,12 @@ function TaskSourceNameList(props: { names: readonly string[] }): React.JSX.Elem
 // Recommend review before tasks without gating either; completion follows real provider status.
 export function ConnectIntegrationsList(): React.JSX.Element {
   const t = useTranslate()
-  const linearVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'linear'))
-  const jiraVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'jira'))
+  const linearVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'linear')
+  )
+  const jiraVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'jira')
+  )
   useIntegrationProviderStatusRefresh()
   const status = useIntegrationConnectionStatus()
   const [reviewReopened, setReviewReopened] = useState(false)

@@ -21,7 +21,6 @@ import { subscribeConnectionRevival } from '../../../diagnostics/connection/conn
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   createPromptSuggestionGate,
-  hostSubscribeCapabilities,
   liveStructuredPromptSuggestion,
   type PromptSuggestionNegotiation
 } from './mobile-structured-subscribe-capabilities'
@@ -31,7 +30,7 @@ import {
   callAgentSession
 } from './mobile-structured-agent-session-rpc'
 import {
-  releaseHeldAgentSession,
+  startMobileTranscriptHold,
   subscribeTranscriptAfterHold
 } from './mobile-structured-transcript-subscription'
 import {
@@ -150,17 +149,13 @@ export function useMobileStructuredAgentState(
     }
     apply({ type: 'loading' })
     const holderId = structuredAgentSessionHolderId('mobile-chat')
-    const held = callAgentSession(client, 'agentSession.hold', {
-      sessionId,
-      holderId
-    })
     let ended = false
+    const hold = startMobileTranscriptHold(client, sessionId, holderId, () => ended)
     const promptSuggestionGate = createPromptSuggestionGate(
       { sessionKey, client },
       () => ended,
       setPromptSuggestionsFor
     )
-    const capabilities = hostSubscribeCapabilities(client)
     const read = startStructuredAgentSessionLiveRead({
       applyRequests: apply,
       applyEvent: (event, options) => {
@@ -188,21 +183,27 @@ export function useMobileStructuredAgentState(
       sessionId,
       subscribe: subscribeTranscriptAfterHold(
         client,
-        held,
+        hold.held,
         () => ended,
         promptSuggestionGate.onOpen
       ),
       coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
-      textAppend: capabilities.then((caps) => caps.textAppend),
+      textAppend: hold.cached
+        ? (hold.cached.textAppend ?? undefined)
+        : hold.capabilities!.then((caps) => caps.textAppend),
       ...(showsPromptSuggestions
-        ? { promptSuggestions: capabilities.then((caps) => caps.promptSuggestions) }
+        ? {
+            promptSuggestions: hold.cached
+              ? hold.cached.promptSuggestions
+              : hold.capabilities!.then((caps) => caps.promptSuggestions)
+          }
         : {}),
       subscribeRetryNow: subscribeConnectionRevival
     })
     return () => {
       ended = true
       read.dispose()
-      releaseHeldAgentSession(client, held, sessionId, holderId)
+      hold.release()
     }
   }, [
     apply,

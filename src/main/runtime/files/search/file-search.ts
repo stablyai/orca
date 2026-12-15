@@ -19,7 +19,7 @@ import {
   type RuntimeLocalFileHost,
   type ResolvedRuntimeFileTarget
 } from '../file-target'
-import { basenameFromRelativePath } from '../file-paths'
+import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
@@ -73,7 +73,7 @@ export class RuntimeFileSearch {
       .slice(0, MOBILE_FILE_LIST_LIMIT)
       .map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       }))
 
@@ -128,7 +128,7 @@ export class RuntimeFileSearch {
       rootPath: worktree.path,
       files: matches.results.map(({ path: relativePath }) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       })),
       totalCount: matches.totalCount,
@@ -167,7 +167,7 @@ export class RuntimeFileSearch {
       rootPath: worktree.path,
       files: result.paths.map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       })),
       totalCount: result.totalCount,

@@ -1,11 +1,11 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import {
   buildPaletteFilterFromSidebarScope,
   type PaletteFilterState
 } from '@/components/cmd-j/palette-filter'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
@@ -20,7 +20,8 @@ export function useWorktreeJumpPaletteLocalState({
   createLookupGuard: WorktreePaletteRequestGuard
   visible: boolean
 }) {
-  const sidebarScope = useAppStore(
+  const sidebarScope = useAppStoreFields(
+    ['filterRepoIds', 'visibleWorkspaceHostIds', 'workspaceHostScope'],
     useShallow((state) => ({
       filterRepoIds: state.filterRepoIds,
       visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
@@ -28,7 +29,7 @@ export function useWorktreeJumpPaletteLocalState({
     }))
   )
   // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
-  const seededQuery = useAppStore((state) => {
+  const seededQuery = useAppStoreFields(['activeModal', 'modalData'], (state) => {
     const seed = state.activeModal === 'worktree-palette' ? state.modalData.query : undefined
     return typeof seed === 'string' ? seed : ''
   })
@@ -48,9 +49,10 @@ export function useWorktreeJumpPaletteLocalState({
     () => (scoped ? null : parseCmdJTaskSourceUrl(query)),
     [query, scoped]
   )
-  const sourceVisible = useAppStore(
-    (state) =>
-      !parsedTaskSourceUrl || isTaskIntegrationVisible(state.settings, parsedTaskSourceUrl.provider)
+  const sourceVisible = useAppStoreKey(
+    'settings',
+    (settings) =>
+      !parsedTaskSourceUrl || isTaskIntegrationVisible(settings, parsedTaskSourceUrl.provider)
   )
   const taskSourceUrl = sourceVisible ? parsedTaskSourceUrl : null
   const paletteSearchQuery = taskSourceUrl ? query.trim() : deferredQuery.trim()

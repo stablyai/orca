@@ -21,9 +21,11 @@ export const BOT_ITEMS_OPS = [
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'list',
+  'chatsHoldingItems',
   'openInChats',
   'needsYou',
   'markFacts',
+  'ownerStatusTargets',
   'viewRows',
   'showRows',
   'closes',
@@ -36,6 +38,8 @@ export const BOT_ITEMS_OPS = [
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',
+  'nextWaitingCheckBackAt',
+  'waitingCheckBacks',
   'usageLimitWaitUids',
   'orcaComment',
   'ownerComment',
@@ -51,7 +55,8 @@ export const BOT_ITEMS_OPS = [
   'prWatchUpdate',
   'prWatchMarkTerminal',
   'prWatchSync',
-  'prWatchForgetBot'
+  'prWatchForgetBot',
+  'forgetBot'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]

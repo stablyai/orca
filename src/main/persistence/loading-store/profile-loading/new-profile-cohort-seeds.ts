@@ -11,7 +11,9 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
+  nativeChatQueueFollowUps: false,
   nativeChatComposerDetails: true,
+  nativeChatContinueInTerminalButton: false,
   floatingWorkspaceInSettings: false,
   workspaceBoardAvailable: false,
   claudeCodeThemeSync: false,
@@ -23,7 +25,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
-  deleteAgentTranscriptsWithWorkspace: false
+  deleteAgentTranscriptsWithWorkspace: false,
+  orcaChatHistoryNoticeEligible: false
 } as const satisfies Partial<GlobalSettings>
 
 /** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
@@ -32,7 +35,10 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'workspaceBoardAvailable',
   'worktreeCardStyleInSettings',
   'nativeChatMarkNewMessages',
-  'nativeChatComposerDetails'
+  'nativeChatQueueFollowUps',
+  'nativeChatComposerDetails',
+  'nativeChatContinueInTerminalButton',
+  'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
 /** Markers every load stamps; a profile first saved without them would have its own choices migrated as legacy on the next load. */

@@ -13,6 +13,7 @@ import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/
 import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
 import type { StructuredAgentSessionAdmission } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import type {
   AgentSessionStatusSummary,
   AgentSessionHistoryResult
@@ -97,7 +98,7 @@ export function admitStructuredAgentSession(
       signal.aborted ||
       Date.now() >= deadline ||
       page.hasNewer ||
-      page.backgroundTasks != null ||
+      structuredSessionBackgroundTasksHoldWork(page.backgroundTasks) ||
       page.nextQueuedMessageId != null ||
       page.latestTurn?.turn.state === 'running' ||
       page.latestTurn?.turn.state === 'unverifiable'

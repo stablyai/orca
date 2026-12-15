@@ -1,10 +1,11 @@
 // Per-publish held file naming and crash recovery for agent config edits, ensuring concurrent
 // Orca processes never clobber each other's in-flight hold.
 import { createHash, randomUUID } from 'node:crypto'
-import { link, lstat, readdir, readFile, readlink, rm, symlink } from 'node:fs/promises'
+import { readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { linkWithoutReplacing } from '../../filesystem/link-without-replacing'
 
 const HELD_MARKER = '.orca-publishing'
 
@@ -25,21 +26,6 @@ function isPidAlive(pid: number): boolean {
     return true
   } catch (error) {
     return errnoCodeOrUnknown(error) !== 'ESRCH'
-  }
-}
-
-/** False when `to` exists. A symlink stays one: macOS's link() would follow it. */
-export async function linkWithoutReplacing(from: string, to: string): Promise<boolean> {
-  try {
-    await ((await lstat(from)).isSymbolicLink()
-      ? symlink(await readlink(from), to)
-      : link(from, to))
-    return true
-  } catch (error) {
-    if (errnoCodeOrUnknown(error) === 'EEXIST') {
-      return false
-    }
-    throw error
   }
 }
 

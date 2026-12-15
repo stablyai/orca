@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useMemo } from 'react'
 import {
+  isModifiedScrollKey,
   readerGestureDirection,
   readerGestureLeavesEnd,
   type ReaderGesture
@@ -123,13 +124,15 @@ export function nativeChatReaderScrollInputHandlers({
       if (!READER_SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {
         return
       }
-      const modified =
-        event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
-      if (!modified && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+      if (
+        !isModifiedScrollKey(event) &&
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing
+      ) {
         report({ kind: 'key', key: event.key, shift: event.shiftKey }, event)
       }
     },
-    // The scrollbar belongs to the scroller itself; a press on its content does not scroll.
+    // The scrollbar and gutters belong to the scroller itself; a press alone moves nothing.
     onPointerDown: (event) => {
       if (event.target === event.currentTarget) {
         report({ kind: 'scrollbar-press' }, event)

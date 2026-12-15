@@ -14,8 +14,9 @@ import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 export type BotAgentMenu = {
   model: NewTabAgentMenuModel
   choices: BotAgent[]
-  /** The host's default agent while a bot can start it there without installing it first; while the
-   *  menu loads, the host's default as known so far, so New bot doesn't open on another agent first. */
+  /** The agent a new bot starts on among those it can start there without installing them first
+   *  (`readyBotDefaultAgent`); while the menu loads, the host's default as known so far, so New bot
+   *  doesn't open on another agent first. */
   defaultAgent: BotAgent | undefined
 }
 

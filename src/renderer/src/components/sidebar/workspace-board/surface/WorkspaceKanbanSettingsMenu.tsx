@@ -16,7 +16,7 @@ import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktre
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import WorkspaceStatusAppearancePopover from '../../workspace-status/presentation/WorkspaceStatusAppearancePopover'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 
@@ -44,7 +44,9 @@ export default function WorkspaceKanbanSettingsMenu({
   onAddStatus
 }: WorkspaceKanbanSettingsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const linearVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'linear'))
+  const linearVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'linear')
+  )
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   return (

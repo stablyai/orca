@@ -15,7 +15,11 @@ import {
   writeWslDistroHolderRecord,
   type WslDistroHolderRecord
 } from './wsl-distro-holder-record'
-
+import {
+  classifyWslDistroHolderForAccount,
+  classifyWslDistroHolderProcess
+} from './wsl-distro-holder-process-classification'
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 import type {
   WslDistroHolder,
   WslDistroHolderDependencies,
@@ -29,11 +33,6 @@ const BOOT_POLL_INTERVAL_MS = 250
 const RELEASE_EXIT_TIMEOUT_MS = 5_000
 /** Replace unverifiable holders only after this monotonic grace while confirmed running. A duplicate costs a sleep and may keep the distro alive after release; log the old PID. */
 export const WSL_HOLDER_UNVERIFIABLE_REPLACE_AFTER_MS = 5 * 60_000
-
-import {
-  classifyWslDistroHolderForAccount,
-  classifyWslDistroHolderProcess
-} from './wsl-distro-holder-process-classification'
 
 export function createWslDistroHolder(dependencies: WslDistroHolderDependencies): WslDistroHolder {
   const { userDataPath } = dependencies
@@ -138,6 +137,7 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
       })
       // Unref so the surviving holder cannot keep Orca alive.
       child.unref()
+      signalWslDistroLaunched(distro)
       const pid = child.pid
       if (pid === undefined) {
         throw new Error(`WSL holder for ${distro} started without a pid`)

@@ -76,7 +76,7 @@ export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Trans
 }
 
 type ProjectSettingsHubProps = {
-  jiraVisible: boolean
+  jiraVisible?: boolean
   repo: Repo
   project: Project | null
   yamlHooks: OrcaHooks | null
@@ -215,7 +215,7 @@ export function ProjectSettingsHub({
           )}
           onClick={() => onOpenSubpage('worktrees')}
         />
-        {!isFolder && isLocalWindowsProject ? (
+        {isLocalWindowsProject ? (
           <SettingsNavigationRow
             icon={<Laptop className="size-4" />}
             title={t('settings.project.hub.hosts', 'Hosts & runtime')}

@@ -381,6 +381,17 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     )
     setVisibleProviders((current) => replaceEqualDeep(current, next.visibleProviders))
     setLinearConnected(next.linearIsConnected)
+    if (linearIntegrationVisible === false) {
+      linearAccountBindingRef.current = null
+      setShowLinearConnect(false)
+      setLinearApiKeyDraft('')
+      setLinearConnectState('idle')
+      setLinearConnectError('')
+    }
+    if (jiraIntegrationVisible === false) {
+      jiraAccountBindingRef.current = null
+      setShowJiraConnect(false)
+    }
   }, [
     taskUiReady,
     visibleTaskProviders,
@@ -388,7 +399,14 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     linearIntegrationVisible,
     linearConnected,
     glabInstalled,
+    jiraAccountBindingRef,
+    linearAccountBindingRef,
     setLinearConnected,
+    setLinearApiKeyDraft,
+    setLinearConnectState,
+    setLinearConnectError,
+    setShowJiraConnect,
+    setShowLinearConnect,
     setVisibleProviders
   ])
 

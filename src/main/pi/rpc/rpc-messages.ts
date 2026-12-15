@@ -12,7 +12,13 @@ import {
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
-import { piRpcMessageEventSchema, piRpcToolEventSchema } from './rpc-protocol'
+import { displayedCustomMessageBlocks } from '../../native-chat/transcript-decoding/transcript-line-decoders-omp'
+import {
+  piRpcMessageEventSchema,
+  piRpcToolEventSchema,
+  type PiRpcMessage,
+  type PiRpcMessageEvent
+} from './rpc-protocol'
 import type { PiRpcContextUsage } from './rpc-context-usage'
 
 const resultSchema = lazyZodSchema(() =>
@@ -86,9 +92,11 @@ const PI_TEXT_CHANNELS: Partial<Record<string, 'assistant' | 'reasoning'>> = {
 export class PiRpcMessages {
   private ordinal = 0
   private active?: number
-  private activeTimestamp?: number
-  private activeTimestampCount = 0
+  private activeStamp?: string
   private readonly seenTimestamps = new Map<number, number>()
+  /** Extension messages stamp and number apart so one never shifts an assistant message's ID. */
+  private readonly seenCustomTimestamps = new Map<number, number>()
+  private customOrdinal = 0
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -103,44 +111,57 @@ export class PiRpcMessages {
 
   reset(): void {
     this.active = undefined
-    this.activeTimestamp = undefined
-    this.activeTimestampCount = 0
+    this.activeStamp = undefined
     this.seenTimestamps.clear()
+    this.seenCustomTimestamps.clear()
     this.text.clear()
     this.streamed = -1
     this.tools.clear()
     this.whole.clear()
   }
 
-  message(value: unknown, at: number): ProviderTimelineEvent[] {
+  /** A message_* frame, parsed once: Pi's message and the rows it maps to. */
+  message(value: unknown, at: number): { message?: PiRpcMessage; events: ProviderTimelineEvent[] } {
     const parsed = piRpcMessageEventSchema.safeParse(value)
     if (!parsed.success) {
       throw new Error('Invalid Pi message event')
     }
-    const event = parsed.data
+    return { message: parsed.data.message, events: this.rows(parsed.data, at) }
+  }
+
+  private rows(event: PiRpcMessageEvent, at: number): ProviderTimelineEvent[] {
     const message = event.message ?? event.assistantMessageEvent?.partial
-    if (message && message.role !== 'assistant') {
-      return []
-    }
     const timestamp =
       typeof message?.timestamp === 'number' && Number.isFinite(message.timestamp)
         ? message.timestamp
         : undefined
+    if (message?.role === 'custom') {
+      // An extension message (pi.sendMessage) is its own closed row, never part of an assistant message.
+      const blocks = event.type === 'message_end' ? displayedCustomMessageBlocks(message) : []
+      return blocks.length === 0
+        ? []
+        : [
+            {
+              type: 'item.close',
+              item: `custom:${this.stamp(timestamp, this.seenCustomTimestamps) ?? `${this.generation}:${++this.customOrdinal}`}`,
+              body: { kind: 'message', role: 'system', blocks }
+            }
+          ]
+    }
+    if (message && message.role !== 'assistant') {
+      return []
+    }
     if (event.type === 'message_start') {
       this.active = ++this.ordinal
-      this.activeTimestamp = undefined
-      this.activeTimestampCount = 0
-      if (timestamp !== undefined) {
-        this.claimTimestamp(timestamp)
-      }
+      this.activeStamp = this.stamp(timestamp)
       this.text.clear()
       this.streamed = -1
       return []
     }
     const events = this.context.live(event.usage ?? message?.usage, at)
     this.active ??= ++this.ordinal
-    if (this.streamed === -1 && this.activeTimestamp === undefined && timestamp !== undefined) {
-      this.claimTimestamp(timestamp)
+    if (this.streamed === -1 && this.activeStamp === undefined) {
+      this.activeStamp = this.stamp(timestamp)
     }
     const update = event.assistantMessageEvent
     const channel = update && PI_TEXT_CHANNELS[update.type]
@@ -188,8 +209,7 @@ export class PiRpcMessages {
       this.text.clear()
       this.streamed = -1
       this.active = undefined
-      this.activeTimestamp = undefined
-      this.activeTimestampCount = 0
+      this.activeStamp = undefined
     }
     return events
   }
@@ -270,25 +290,25 @@ export class PiRpcMessages {
     return events
   }
 
-  private claimTimestamp(timestamp: number): void {
-    const seen = this.seenTimestamps.get(timestamp)
-    if (seen === undefined && this.seenTimestamps.size >= 256) {
+  /** A replay-stable message ID from Pi's timestamp, or undefined to fall back to generation:ordinal. */
+  private stamp(
+    timestamp: number | undefined,
+    seenTimestamps = this.seenTimestamps
+  ): string | undefined {
+    if (timestamp === undefined) {
+      return undefined
+    }
+    const seen = seenTimestamps.get(timestamp)
+    if (seen === undefined && seenTimestamps.size >= 256) {
       // Never evict a previously seen timestamp; fall back to generation:ordinal past 256 distinct stamps.
-      return
+      return undefined
     }
     const count = seen ?? 0
-    this.seenTimestamps.set(timestamp, count + 1)
-    this.activeTimestamp = timestamp
-    this.activeTimestampCount = count
+    seenTimestamps.set(timestamp, count + 1)
+    return count === 0 ? `ts:${timestamp}` : `ts:${timestamp}:${count}`
   }
 
   private key(index: number, channel: string): string {
-    const id =
-      this.activeTimestamp !== undefined
-        ? this.activeTimestampCount === 0
-          ? `ts:${this.activeTimestamp}`
-          : `ts:${this.activeTimestamp}:${this.activeTimestampCount}`
-        : `${this.generation}:${this.active}`
-    return `message:${id}:${index}:${channel}`
+    return `message:${this.activeStamp ?? `${this.generation}:${this.active}`}:${index}:${channel}`
   }
 }

@@ -252,6 +252,9 @@ export const ConnectorActionArgsSchema = z
       .min(1)
       .max(CONNECTOR_REPLY_MAX_CHOICES)
       .optional(),
+    // edit: drop kept choice buttons on the edited post. Sent only to a cloud listing
+    // `reply.choices.ref`.
+    clearChoices: z.literal(true).optional(),
     // reply: a structured Slack card (fields, table, charts, image, links). Sent only to a cloud
     // listing `reply.card`.
     card: SlackCardSchema.optional(),
