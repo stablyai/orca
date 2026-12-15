@@ -40,9 +40,11 @@ export class PluginAppThemeRulesStore {
       const file = this.file(pluginKey)
       const directory = dirname(file)
       await mkdir(directory, { recursive: true, mode: 0o700 })
-      await (process.platform === 'win32'
-        ? restrictWindowsDirectoryAsync(directory)
-        : chmod(directory, 0o700))
+      if (process.platform !== 'win32') {
+        await chmod(directory, 0o700)
+      } else if (!(await restrictWindowsDirectoryAsync(directory))) {
+        throw new Error('contextual appearance rules directory ACL failed')
+      }
       await writePluginFileAtomically(file, contents, { mode: 0o600, beforePublish: assertActive })
       this.rules.set(pluginKey, configuration)
       return true
