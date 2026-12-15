@@ -102,6 +102,12 @@ describe('mobile-native-chat-recent-mentions', () => {
       recordMobileNativeChatRecentMention('h1\0b4')
     })
     expect(reader.current()).toEqual(['h1\0b4', 'h1\0b6', 'h1\0b5', 'h1\0b3', 'h1\0b2'])
+
+    const callsBeforeRepeat = storage.persist.mock.calls.length
+    act(() => {
+      recordMobileNativeChatRecentMention('h1\0b4')
+    })
+    expect(storage.persist).toHaveBeenCalledTimes(callsBeforeRepeat)
   })
 
   it('keeps in-memory order when storage read and write fail', async () => {

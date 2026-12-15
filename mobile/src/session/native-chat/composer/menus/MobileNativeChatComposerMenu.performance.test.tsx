@@ -1,0 +1,171 @@
+import { createElement, type ReactNode } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const counts = vi.hoisted(
+  (): {
+    botRowsMounted: number
+    useNowCalls: number
+    lastDataLength: number
+    lastInitialNumToRender: number | undefined
+  } => ({
+    botRowsMounted: 0,
+    useNowCalls: 0,
+    lastDataLength: 0,
+    lastInitialNumToRender: undefined
+  })
+)
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  StyleSheet: { hairlineWidth: 1, create: <T,>(styles: T) => styles },
+  View: ({ children }: { children?: ReactNode }) => createElement('view', null, children),
+  Text: ({ children }: { children?: ReactNode }) => createElement('text', null, children),
+  Pressable: ({ children }: { children?: ReactNode }) => createElement('pressable', null, children),
+  ScrollView: ({ children }: { children?: ReactNode }) =>
+    createElement('scroll-view', null, children),
+  FlatList: <T,>({
+    data,
+    renderItem,
+    keyExtractor,
+    initialNumToRender
+  }: {
+    data: readonly T[]
+    renderItem: (info: { item: T; index: number }) => ReactNode
+    keyExtractor?: (item: T, index: number) => string
+    initialNumToRender?: number
+  }) => {
+    counts.lastDataLength = data.length
+    counts.lastInitialNumToRender = initialNumToRender
+    const limit = initialNumToRender ?? data.length
+    return createElement(
+      'flat-list',
+      null,
+      data
+        .slice(0, limit)
+        .map((item, index) =>
+          createElement(
+            'flat-list-cell',
+            { key: keyExtractor ? keyExtractor(item, index) : String(index) },
+            renderItem({ item, index })
+          )
+        )
+    )
+  }
+}))
+
+vi.mock('lucide-react-native', () => ({
+  AtSign: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
+  FileText: () => null,
+  Folder: () => null,
+  Package: () => null,
+  RotateCcw: () => null,
+  Terminal: () => null
+}))
+
+vi.mock('../../../../bots/MobileBotAvatar', () => ({
+  MobileBotAvatar: () => {
+    counts.botRowsMounted += 1
+    return null
+  }
+}))
+
+vi.mock('../../../../bots/MobileBotChatLeading', () => ({
+  ChatBadgedIcon: () => null
+}))
+
+vi.mock('../../../../hooks/use-now', () => ({
+  useNow: () => {
+    counts.useNowCalls += 1
+    return 0
+  }
+}))
+
+vi.mock('../../../../i18n/use-mobile-translation', () => ({
+  useMobileTranslation: () => (_key: string, fallback?: string) => fallback ?? ''
+}))
+
+vi.mock('../../../../theme/themed-styles', () => ({
+  themedStyleSheet: <T,>(factory: (colors: Record<string, string>) => T) =>
+    factory({
+      composerBorder: '#ccc',
+      chatPanel: '#fff',
+      textSecondary: '#666',
+      textPrimary: '#111',
+      textMuted: '#888',
+      translucentFill: '#eee'
+    }),
+  useThemedStyles: <T,>(styles: T) => styles
+}))
+
+vi.mock('../../../../theme/use-mobile-color-scheme', () => ({
+  useMobileColors: () => ({
+    textSecondary: '#666',
+    textMuted: '#888'
+  })
+}))
+
+import { MobileNativeChatComposerMenu, type ComposerMenuRow } from './MobileNativeChatComposerMenu'
+
+function makeBotRows(count: number): ComposerMenuRow[] {
+  return Array.from({ length: count }, (_, index) => ({
+    kind: 'bot' as const,
+    id: `bot:host-1\0b${index}`,
+    chats: true,
+    section: index < 3 ? ('recent' as const) : ('bots' as const),
+    bot: {
+      key: `host-1\0b${index}`,
+      id: `b${index}`,
+      name: `Bot ${String(index + 1).padStart(4, '0')}`,
+      avatar: { kind: 'text' as const, text: '🤖' },
+      paused: false,
+      own: false
+    }
+  }))
+}
+
+let renderer: ReactTestRenderer | undefined
+
+afterEach(() => {
+  if (renderer) {
+    act(() => renderer?.unmount())
+    renderer = undefined
+  }
+})
+
+describe('MobileNativeChatComposerMenu virtualization contract', () => {
+  it('keeps initial mounted bot rows O(1) at N=100 and 10N=1000 with zero useNow subscriptions', () => {
+    const measure = (botCount: number) => {
+      counts.botRowsMounted = 0
+      counts.useNowCalls = 0
+      counts.lastDataLength = 0
+      counts.lastInitialNumToRender = undefined
+      act(() => {
+        renderer = create(
+          createElement(MobileNativeChatComposerMenu, {
+            rows: makeBotRows(botCount),
+            onPick: () => {}
+          })
+        )
+      })
+      const snapshot = { ...counts }
+      act(() => renderer?.unmount())
+      renderer = undefined
+      return snapshot
+    }
+
+    const at100 = measure(100)
+    const at1000 = measure(1000)
+
+    expect(at100.lastDataLength).toBe(100)
+    expect(at1000.lastDataLength).toBe(1000)
+    expect(at100.lastInitialNumToRender).toBeGreaterThan(10)
+    expect(at100.lastInitialNumToRender).toBeLessThanOrEqual(20)
+    expect(at100.botRowsMounted).toBe(at100.lastInitialNumToRender)
+    expect(at1000.botRowsMounted).toBe(at100.botRowsMounted)
+    expect(at100.useNowCalls).toBe(0)
+    expect(at1000.useNowCalls).toBe(0)
+  })
+})

@@ -1,7 +1,15 @@
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
-import type { RefObject } from 'react'
+import { useCallback, useMemo, type RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
-import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance
+} from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import { localizeSkillUnavailableReason } from '../../../../../../src/shared/native-chat/input/composer/native-chat-reported-skill'
@@ -103,6 +111,10 @@ export function MobileNativeChatComposerSuggestions({
   )
 }
 
+type MenuListItem = { row: ComposerMenuRow; heading?: string }
+
+const keyOfMenuListItem = (item: MenuListItem): string => item.row.id
+
 export function MobileNativeChatComposerMenu({
   rows,
   onPick,
@@ -116,35 +128,49 @@ export function MobileNativeChatComposerMenu({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const items = useMemo<MenuListItem[]>(
+    () =>
+      rows.map((row, index) => {
+        const group = headingGroupOf(row)
+        const heading =
+          group !== null && headingGroupOf(rows[index - 1]) !== group
+            ? headingLabel(group, t)
+            : undefined
+        return { row, heading }
+      }),
+    [rows, t]
+  )
+  const renderItem = useCallback(
+    ({ item }: { item: MenuListItem }) => (
+      <View>
+        {item.heading ? <Text style={styles.heading}>{item.heading}</Text> : null}
+        {isMentionBotRow(item.row) ? (
+          <MobileNativeChatComposerBotRow
+            row={item.row}
+            onPick={onPick}
+            onOpenChats={onOpenBotChats}
+          />
+        ) : (
+          <MenuRow row={item.row} onPick={onPick} />
+        )}
+      </View>
+    ),
+    [onOpenBotChats, onPick, styles.heading]
+  )
   return (
     <View testID="native-chat-composer-menu-card" style={styles.card}>
-      <ScrollView
+      <FlatList
+        data={items}
+        keyExtractor={keyOfMenuListItem}
+        renderItem={renderItem}
         keyboardShouldPersistTaps="always"
         nestedScrollEnabled={nestedScrollEnabled}
         style={styles.scroll}
-      >
-        {rows.map((row, index) => {
-          const group = headingGroupOf(row)
-          const heading =
-            group !== null && headingGroupOf(rows[index - 1]) !== group
-              ? headingLabel(group, t)
-              : undefined
-          return (
-            <View key={row.id}>
-              {heading ? <Text style={styles.heading}>{heading}</Text> : null}
-              {isMentionBotRow(row) ? (
-                <MobileNativeChatComposerBotRow
-                  row={row}
-                  onPick={onPick}
-                  onOpenChats={onOpenBotChats}
-                />
-              ) : (
-                <MenuRow row={row} onPick={onPick} />
-              )}
-            </View>
-          )
-        })}
-      </ScrollView>
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS !== 'web'}
+      />
     </View>
   )
 }

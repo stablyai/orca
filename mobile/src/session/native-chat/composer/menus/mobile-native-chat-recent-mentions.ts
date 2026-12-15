@@ -90,6 +90,9 @@ export function recordMobileNativeChatRecentMention(botKey: string): void {
   }
   load()
   const next = mergeRecent([botKey], recent)
+  if (sameList(next, recent)) {
+    return
+  }
   recent = next
   notify()
   void persistMirrored(STORAGE_KEY, JSON.stringify(next)).catch(() => {
