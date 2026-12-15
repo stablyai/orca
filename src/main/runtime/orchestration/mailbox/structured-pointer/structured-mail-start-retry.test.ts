@@ -866,9 +866,11 @@ describe('structured mail bounded start-failure retries', () => {
     const marked = new StructuredMailStartRetry(() => {}, undefined, { agentReady: () => true })
     marked.statusEdge(SESSION_A, true)
     vi.setSystemTime(Date.now() + 61_000)
-    const row = { mailbox_handle: 'm', message_id: 'x', session_id: SESSION_A }
-    expect(
-      marked.forMailbox('m', SESSION_A)?.final([{ ...row, operation_id: 'o', minted_at_ms: 0 }])
-    ).toBe(true)
+    const row = { mailbox_handle: 'm', message_id: 'x', session_id: SESSION_A, minted_at_ms: 0 }
+    expect(marked.forMailbox('m', SESSION_A)?.final([{ ...row, operation_id: 'o' }])).toBe(true)
+    // The per-chat index of final holds goes with the mailbox's state.
+    marked.forget('m')
+    const index = (marked as unknown as { finalMailboxes: Map<string, unknown> }).finalMailboxes
+    expect(index.size).toBe(0)
   })
 })

@@ -171,6 +171,7 @@ export class StructuredMailStartRetry {
     if (live.length === 0) {
       if (state?.mode === 'final') {
         state.mode = null
+        this.unindexFinal(mailboxHandle, state.sessionId)
       }
       return false
     }
@@ -226,6 +227,14 @@ export class StructuredMailStartRetry {
     }
   }
 
+  private unindexFinal(mailboxHandle: string, sessionId: string): void {
+    const mailboxes = this.finalMailboxes.get(sessionId)
+    mailboxes?.delete(mailboxHandle)
+    if (mailboxes?.size === 0) {
+      this.finalMailboxes.delete(sessionId)
+    }
+  }
+
   private takeReady(sessionId: string, now = Date.now()): boolean {
     const expires = this.readySessions.get(sessionId)
     this.readySessions.delete(sessionId)
@@ -265,6 +274,10 @@ export class StructuredMailStartRetry {
   }
 
   forget(mailboxHandle: string): void {
+    const state = this.states.get(mailboxHandle)
+    if (state) {
+      this.unindexFinal(mailboxHandle, state.sessionId)
+    }
     this.states.delete(mailboxHandle)
     this.clearTimer(mailboxHandle)
   }
@@ -285,6 +298,9 @@ export class StructuredMailStartRetry {
       return existing
     }
     this.clearTimer(mailboxHandle)
+    if (existing) {
+      this.unindexFinal(mailboxHandle, existing.sessionId)
+    }
     const fresh: MailboxRetryState = { sessionId, attempts: 0, deadline: null, mode: null }
     this.states.set(mailboxHandle, fresh)
     return fresh
