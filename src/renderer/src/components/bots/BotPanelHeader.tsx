@@ -25,6 +25,7 @@ import { lookedDay } from '../../../../shared/bots/bot-look-around'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { botErrorMessage } from './bot-presentation'
+import { copyBotFolderPath } from './bot-folder-path-clipboard'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
@@ -313,7 +314,7 @@ function BotPanelHeaderActions({
             {folderPath ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => window.api.ui.writeClipboardText(folderPath)}>
+                <DropdownMenuItem onSelect={() => void copyBotFolderPath(folderPath)}>
                   <Copy />
                   {t('bots.row.copyPath', 'Copy Path')}
                 </DropdownMenuItem>
