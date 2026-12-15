@@ -180,6 +180,11 @@ The command:
 
 Paste the printed pairing URL into **Settings → Remote Orca Servers → Add server** on the client.
 
+A link with a loopback address (`127.0.0.1`, `localhost`, or `::1`) reaches only the computer that opens it, so **Add server** asks how you reach the server before it continues:
+
+- **This server runs on this computer**: the desktop app and `orca serve` run on the same computer, for example with `orca serve` as a service and the desktop app started with its own `--user-data-dir`. The server is saved like any other.
+- **I reach this address through an SSH tunnel**: a tunnel forwards the port from another computer. The server's row shows **SSH tunnel required**, and the tunnel must stay open while you use it.
+
 `orca serve` accepts clients from localhost, LAN and Tailscale addresses, including addresses on one of the server's own network prefixes (for example a same-network global IPv6 address). It refuses other public internet addresses unless:
 
 - you pass `--allow-public`;

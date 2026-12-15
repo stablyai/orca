@@ -1,11 +1,15 @@
 import { Loader2, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { parseHostAccessLink } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import {
+  isLoopbackPairingRoute,
+  type LoopbackPairingRoute
+} from '../../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { Checkbox } from '../ui/checkbox'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
+import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   translateHostAccessLinkError,
@@ -32,7 +36,7 @@ type RuntimeHostAccessFormProps = {
   onNameChange: (value: string) => void
   onAccessLinkChange: (value: string) => void
   onCancel: () => void
-  onSubmit: (allowLoopback: boolean) => void
+  onSubmit: (loopbackRoute: LoopbackPairingRoute | undefined) => void
 }
 
 export function RuntimeHostAccessForm({
@@ -47,12 +51,11 @@ export function RuntimeHostAccessForm({
   onSubmit
 }: RuntimeHostAccessFormProps): React.JSX.Element {
   const t = useTranslate()
-  const [allowLoopback, setAllowLoopback] = useState(false)
+  const [chosenLoopbackRoute, setChosenLoopbackRoute] = useState<LoopbackPairingRoute | null>(null)
   const parsed = useMemo(() => parseHostAccessLink(accessLink), [accessLink])
-  const tunnelOverrideEnabled =
-    allowLoopback && parsed.ok && parsed.value.endpointKind === 'loopback'
-  const loopbackBlocked =
-    parsed.ok && parsed.value.endpointKind === 'loopback' && !tunnelOverrideEnabled
+  const isLoopback = parsed.ok && parsed.value.endpointKind === 'loopback'
+  const loopbackRoute = isLoopback ? (chosenLoopbackRoute ?? undefined) : undefined
+  const loopbackBlocked = isLoopback && loopbackRoute === undefined
   const inputError = accessLink.trim() !== '' && !parsed.ok
   const describedBy = failure
     ? 'runtime-server-verification-error'
@@ -70,7 +73,7 @@ export function RuntimeHostAccessForm({
       onSubmit={(event) => {
         event.preventDefault()
         if (canSubmit) {
-          onSubmit(tunnelOverrideEnabled)
+          onSubmit(loopbackRoute)
         }
       }}
     >
@@ -85,7 +88,7 @@ export function RuntimeHostAccessForm({
           value={accessLink}
           disabled={busy}
           onChange={(event) => {
-            setAllowLoopback(false)
+            setChosenLoopbackRoute(null)
             onAccessLinkChange(event.target.value)
           }}
           placeholder={t(
@@ -145,36 +148,60 @@ export function RuntimeHostAccessForm({
           </p>
           <p className="text-xs text-muted-foreground">
             {t(
-              'auto.components.settings.RuntimeHostAccessForm.loopbackRecoveryTunnel',
-              'On the other computer, open Share this computer and create a link for Another device with its Tailscale or LAN address. If you reach it through an SSH tunnel, turn on the option below.'
+              'auto.components.settings.RuntimeHostAccessForm.loopbackRecoveryRoute',
+              'On the other computer, open Share this computer and create a link for Another device with its Tailscale or LAN address. If the server runs on this computer or you reach it through an SSH tunnel, choose that below.'
             )}
           </p>
         </div>
       ) : null}
 
-      {parsed.ok && parsed.value.endpointKind === 'loopback' ? (
-        <label className="flex items-start gap-2 text-sm">
-          <Checkbox
-            className="mt-0.5"
-            checked={allowLoopback}
-            disabled={busy}
-            onCheckedChange={(checked) => setAllowLoopback(checked === true)}
-          />
-          <span className="space-y-0.5">
-            <span className="block">
-              {t(
-                'auto.components.settings.RuntimeHostAccessForm.sshTunnelReach',
-                'I reach this address through an SSH tunnel'
-              )}
+      {isLoopback ? (
+        <RadioGroup
+          value={chosenLoopbackRoute ?? ''}
+          disabled={busy}
+          onValueChange={(value) =>
+            setChosenLoopbackRoute(isLoopbackPairingRoute(value) ? value : null)
+          }
+          aria-label={t(
+            'auto.components.settings.RuntimeHostAccessForm.loopbackRouteLabel',
+            'How this device reaches the server'
+          )}
+        >
+          <label className="flex items-start gap-2 text-sm">
+            <RadioGroupItem className="mt-0.5" value="this-computer" />
+            <span className="space-y-0.5">
+              <span className="block">
+                {t(
+                  'auto.components.settings.RuntimeHostAccessForm.thisComputerReach',
+                  'This server runs on this computer'
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.RuntimeHostAccessForm.thisComputerHelp',
+                  'For example, orca serve running here as a service.'
+                )}
+              </span>
             </span>
-            <span className="block text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.RuntimeHostAccessForm.sshTunnelHelp',
-                'Keep the tunnel active while using this connection.'
-              )}
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <RadioGroupItem className="mt-0.5" value="ssh-tunnel" />
+            <span className="space-y-0.5">
+              <span className="block">
+                {t(
+                  'auto.components.settings.RuntimeHostAccessForm.sshTunnelReach',
+                  'I reach this address through an SSH tunnel'
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.RuntimeHostAccessForm.sshTunnelHelp',
+                  'Keep the tunnel active while using this connection.'
+                )}
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        </RadioGroup>
       ) : null}
 
       <div className="space-y-2">
@@ -220,7 +247,7 @@ export function RuntimeHostAccessForm({
         </Button>
         <Button type="submit" size="sm" disabled={!canSubmit}>
           {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-          {tunnelOverrideEnabled
+          {loopbackRoute === 'ssh-tunnel'
             ? t(
                 'auto.components.settings.RuntimeHostAccessForm.addServerWithTunnel',
                 'Add via tunnel'

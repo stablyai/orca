@@ -276,7 +276,7 @@ export function AddRemoteHostDialog({
           const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
             name: trimmedName,
             pairingCode: trimmedPairingCode,
-            allowLoopback
+            loopbackRoute: allowLoopback ? 'ssh-tunnel' : undefined
           })
           if (!result.ok) {
             toast.error(

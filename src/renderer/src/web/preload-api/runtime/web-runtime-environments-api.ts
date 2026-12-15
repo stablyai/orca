@@ -7,6 +7,10 @@ import {
 const pendingSubscriptions = new Map<string, WebRuntimeSubscriptionRegistration>()
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import {
+  loopbackPairingConnectionDependency,
+  refusesLoopbackPairing
+} from '../../../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -61,7 +65,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
       return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
     },
-    verifyAndAddFromPairingCode: async ({ name, pairingCode, allowLoopback }) => {
+    verifyAndAddFromPairingCode: async ({ name, pairingCode, loopbackRoute }) => {
       const parsed = parseHostAccessLink(pairingCode)
       if (!parsed.ok) {
         return {
@@ -70,7 +74,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
           message: translateHostAccessLinkError(parsed.kind)
         }
       }
-      if (parsed.value.endpointKind === 'loopback' && !allowLoopback) {
+      if (refusesLoopbackPairing(parsed.value.endpointKind, loopbackRoute)) {
         return {
           ok: false,
           kind: 'host-unreachable',
@@ -132,13 +136,12 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       } finally {
         client?.close()
       }
-      const usesSshTunnel = parsed.value.endpointKind === 'loopback' && allowLoopback === true
       const nextEnvironment = {
         ...createStoredWebRuntimeEnvironment({
           name,
           offer: parsed.value.pairing,
           previousEnvironment: webRuntimeState.activeEnvironment,
-          ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+          ...loopbackPairingConnectionDependency(parsed.value.endpointKind, loopbackRoute)
         }),
         ...(runtimeStatus.pairedDeviceId ? { pairedDeviceId: runtimeStatus.pairedDeviceId } : {})
       }
