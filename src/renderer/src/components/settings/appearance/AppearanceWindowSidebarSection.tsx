@@ -5,7 +5,7 @@ import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -58,18 +58,18 @@ export function AppearanceWindowSidebarSection({
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
-  const statusBarItems = useAppStore((state) => state.statusBarItems)
+  const statusBarItems = useAppStoreKey('statusBarItems')
   const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
-  const usagePercentageDisplay = useAppStore((state) => state.usagePercentageDisplay)
+  const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const setUsagePercentageDisplay = appStoreActions.setUsagePercentageDisplay
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
-  const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
+  const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()

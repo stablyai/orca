@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 
@@ -57,8 +58,12 @@ export function TabBarQuickCommandsButton({
   canOpenOverflowMenu
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
-  const recentId = useAppStore((s) => s.recentQuickCommandIdByGroup[groupId] ?? null)
-  const repos = useAppStore((s) => s.repos)
+  const recentId = useAppStoreEntry(
+    'recentQuickCommandIdByGroup',
+    groupId,
+    (entry) => entry ?? null
+  )
+  const repos = useAppStoreKey('repos')
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
@@ -213,6 +218,7 @@ export function TabBarQuickCommandsButton({
             open={editor !== null}
             mode={editor?.mode ?? 'add'}
             command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
+            hostId={editor?.hostId}
             repos={editorRepos}
             agentPromptMaxLength={editorPromptMaxLength}
             onOpenChange={(open) => !open && setEditor(null)}

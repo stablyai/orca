@@ -64,6 +64,12 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
+  it('renders + bullet lists like the other CommonMark markers', () => {
+    expect(markdownToTelegramHtml('+ one\n+ two\n  + nested')).toBe('• one\n• two\n  • nested')
+    // A leading plus that is not a list marker stays literal.
+    expect(markdownToTelegramHtml('+1 50% done')).toBe('+1 50% done')
+  })
+
   it('keeps emphasis delimiters that do not touch text literal', () => {
     const literal = '2 * 3 * 4, *.ts and *.tsx, 2 ** 3 ** 2, a ~~ b ~~ c, _ and _'
     expect(markdownToTelegramHtml(literal)).toBe(literal)
@@ -156,6 +162,12 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('~~~markdown\n```ts\nconst x = 1\n```\n~~~~\n\n**After.**')).toBe(
       '<pre><code class="language-markdown">```ts\nconst x = 1\n```</code></pre>\n\n<b>After.</b>'
     )
+  })
+
+  it('removes the list indentation from a code block nested in a list item', () => {
+    expect(
+      markdownToTelegramHtml('1. Add the helper:\n   ```py\n   def f():\n       return 1\n   ```')
+    ).toBe('1. Add the helper:\n<pre><code class="language-py">def f():\n    return 1</code></pre>')
   })
 
   it('parses multi-backtick inline code spans per CommonMark rules', () => {

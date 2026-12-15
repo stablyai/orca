@@ -2,6 +2,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
@@ -155,10 +156,10 @@ export function useBotSidebarArrangement(
   options?: { readonly ignoreFilters?: boolean }
 ): Entry[] {
   const ignoreFilters = options?.ignoreFilters === true
-  const view = useAppStore((s) => s.botSidebarView)
+  const view = useAppStoreKey('botSidebarView')
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
-  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
   const canHide = !ignoreFilters && canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
@@ -175,11 +176,13 @@ export function useBotSidebarArrangement(
   const readsActivity = entries.length > 0 && view.sortBy !== 'manual' && view.sortBy !== 'name'
   const readsWorktreeActivity =
     readsActivity && homeWorkers.some((entry) => entry.workers.length > 0)
-  const worktreeActivityStamps = useAppStore((s) =>
-    readsWorktreeActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  const worktreeActivityStamps = useAppStoreKey(
+    'worktreeActivityStamps',
+    (worktreeActivityStamps) =>
+      readsWorktreeActivity ? worktreeActivityStamps : NO_ACTIVITY_STAMPS
   )
-  const folderActivityStamps = useAppStore((s) =>
-    readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
+  const folderActivityStamps = useAppStoreKey('folderActivityStamps', (folderActivityStamps) =>
+    readsActivity ? folderActivityStamps : NO_ACTIVITY_STAMPS
   )
   // A group's row dot is its room members' turns, which its home's status doesn't hold. Compared
   // shallowly, so another agent's turn doesn't re-render the section.

@@ -2,6 +2,7 @@ import type { NativeChatRestartStore } from './native-chat-restart-runtime-store
 import { RESTART_READ_RETRY_DELAYS_MS } from './native-chat-remote-restart-offer'
 import { requestNativeChatResumeOnRestartDialog } from '../dialogs/native-chat-resume-on-restart-dialog'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { markNativeChatLaunchResumeDecided } from './native-chat-launch-resume-decision'
 import { launchResumeSessionIds } from '../tree/native-chat-resume-on-restart-grouping'
 import { useEffect, useSyncExternalStore } from 'react'
@@ -24,7 +25,7 @@ export const {
 
 export function useNativeChatRestartOffer(enabled: boolean, store = localNativeChatRestartStore) {
   // Launch reads the resume preference once, so it waits until settings have loaded.
-  const settingsLoaded = useAppStore((state) => state.settings !== null)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   useEffect(() => {
     if (enabled && settingsLoaded && store.target.kind === 'local') {
       if (launch == null) {
