@@ -365,7 +365,9 @@ export function AccountCardUsage({
         />
       ) : null}
       {paused ? (
-        <span className="flex min-w-0 max-w-full items-center opacity-60">{summary}</span>
+        <span className="flex min-w-0 max-w-full items-center opacity-60 @max-[340px]/providers:w-full">
+          {summary}
+        </span>
       ) : (
         summary
       )}
