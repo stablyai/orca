@@ -49,6 +49,15 @@ export function useNativeChatMoveOffer(
     canMove: boolean
     pairingRevision: number
   } | null>(null)
+  // A menu that opens again waits for its own check: the last answer may name an older pairing.
+  // While the menu is closed the accepted answer stays, so an open dialog keeps its pairing.
+  const [menuWasOpen, setMenuWasOpen] = useState(menuOpen)
+  if (menuOpen !== menuWasOpen) {
+    setMenuWasOpen(menuOpen)
+    if (menuOpen) {
+      setProof(null)
+    }
+  }
   // Bumped when the host catalog publishes, so a host listed late is asked again.
   const [published, setPublished] = useState(0)
   const runtimeHost = parseRoutableExecutionHostId(hostId)
