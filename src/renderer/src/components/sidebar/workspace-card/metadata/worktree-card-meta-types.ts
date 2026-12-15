@@ -1,3 +1,4 @@
+import type { TaskIntegrationVisibility } from '../../../../../../shared/work-items/task-providers'
 import type { IssueInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   Worktree,
@@ -65,6 +66,7 @@ export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &
   }
 
 export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
+  integrationVisibility?: TaskIntegrationVisibility | null
   workspace?: Worktree
   onManageLinks?: (event: React.MouseEvent) => void
   children: React.ReactElement

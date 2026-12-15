@@ -7,6 +7,10 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
+import {
+  isTaskIntegrationVisible,
+  type TaskIntegrationVisibility
+} from '../../../../../../shared/work-items/task-providers'
 
 export type IntegrationStepState = 'active' | 'done' | 'upcoming'
 
@@ -89,6 +93,7 @@ type ProviderStatusFacts = {
   jiraStatusChecked: boolean
   jiraStatusContextKey: string | null
   providerRuntimeContextKey: string
+  taskIntegrationVisibility?: TaskIntegrationVisibility | null
 }
 
 export type IntegrationConnectionStatus = {
@@ -157,11 +162,12 @@ export function deriveIntegrationConnectionStatus(
 
   const linearStatusCurrent = facts.linearStatusContextKey === facts.providerRuntimeContextKey
   const jiraStatusCurrent = facts.jiraStatusContextKey === facts.providerRuntimeContextKey
-  const linearChecking = !linearStatusCurrent || !facts.linearStatusChecked
-  const jiraChecking = !jiraStatusCurrent || !facts.jiraStatusChecked
-  const linearConnected =
-    !linearChecking && linearStatusCurrent && facts.linearStatus.connected === true
-  const jiraConnected = !jiraChecking && jiraStatusCurrent && facts.jiraStatus.connected === true
+  const linearVisible = isTaskIntegrationVisible(facts.taskIntegrationVisibility, 'linear')
+  const jiraVisible = isTaskIntegrationVisible(facts.taskIntegrationVisibility, 'jira')
+  const linearChecking = linearVisible && (!linearStatusCurrent || !facts.linearStatusChecked)
+  const jiraChecking = jiraVisible && (!jiraStatusCurrent || !facts.jiraStatusChecked)
+  const linearConnected = linearVisible && !linearChecking && facts.linearStatus.connected === true
+  const jiraConnected = jiraVisible && !jiraChecking && facts.jiraStatus.connected === true
 
   const reviewProviderName = githubConnected
     ? 'GitHub'
@@ -239,6 +245,7 @@ export function useIntegrationConnectionStatus(): IntegrationConnectionStatus {
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
-    providerRuntimeContextKey
+    providerRuntimeContextKey,
+    taskIntegrationVisibility: settings
   })
 }

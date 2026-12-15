@@ -17,7 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
-import { AgentModelProperty } from './worktree-card-option-items'
+import { AgentModelProperty, useCardPropertyVisibility } from './worktree-card-option-items'
 
 const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies CardDisplayChoiceId[]
 const MORE_DETAILS = ['ports', 'host', 'automation', 'cli'] as const satisfies CardDisplayChoiceId[]
@@ -74,16 +74,16 @@ function SettingRow({
 }
 
 /** One row over all three trackers; a partial set reads as mixed and a click turns all on. */
-function IssuesRow(): React.JSX.Element {
+function IssuesRow({ trackers }: { trackers: readonly CardDisplayChoiceId[] }): React.JSX.Element {
   const t = useTranslate()
   const onCount = useAppStoreKey(
     'worktreeCardProperties',
-    (ids) => TRACKERS.filter((id) => ids.includes(id)).length
+    (ids) => trackers.filter((id) => ids.includes(id)).length
   )
   return (
     <DropdownMenuCheckboxItem
-      checked={onCount === TRACKERS.length ? true : onCount === 0 ? false : 'indeterminate'}
-      onCheckedChange={(next) => setCardProperties(TRACKERS, next === true)}
+      checked={onCount === trackers.length ? true : onCount === 0 ? false : 'indeterminate'}
+      onCheckedChange={(next) => setCardProperties(trackers, next === true)}
       onSelect={keepOpen}
     >
       {t('sidebar.cardDisplay.issues', 'Issues')}
@@ -128,6 +128,7 @@ export function WorktreeCardDisplayMenuItem({
     selectWorktreeCardIdentityScope
   )
   const label = (id: CardDisplayChoiceId): string => getWorktreeCardDisplayLabel(id, identityScope)
+  const visibleTrackers = TRACKERS.filter(useCardPropertyVisibility())
   const boardAttr = preserveWorkspaceBoardOpen ? '' : undefined
   return (
     <DropdownMenuSub>
@@ -159,7 +160,7 @@ export function WorktreeCardDisplayMenuItem({
           <PropertyRow id="branch" label={label} />
         </Section>
         <Section label={t('sidebar.cardDisplay.links', 'Links')}>
-          <IssuesRow />
+          <IssuesRow trackers={visibleTrackers} />
           {isV1Card ? null : <PropertyRow id="pr" label={label} />}
           <PropertyRow id="comment" label={label} />
         </Section>
@@ -176,7 +177,7 @@ export function WorktreeCardDisplayMenuItem({
             data-workspace-board-preserve-open={boardAttr}
           >
             <Section label={t('sidebar.cardDisplay.trackers', 'Trackers')} first>
-              {TRACKERS.map((id) => (
+              {visibleTrackers.map((id) => (
                 <PropertyRow key={id} id={id} label={label} />
               ))}
             </Section>

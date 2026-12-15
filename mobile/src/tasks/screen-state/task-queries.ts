@@ -4,6 +4,7 @@ import { defineHostQuery, readHostQueryLive } from '../../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { settingsSignal } from '../../query/settings-query-signal'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
 import {
   readJiraConnectionProbeReply,
@@ -41,6 +42,12 @@ export type TaskHydration = {
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
   ...taskHydrationStorage,
+  signal: settingsSignal([
+    'visibleTaskProviders',
+    'jiraIntegrationVisible',
+    'linearIntegrationVisible'
+  ]),
+  refetchOnWindowFocus: true,
   // Keep raw Promise.all fail-fast behavior; an all-settled interpretation barrier would wait and could change error precedence.
   fetch: async (client) => {
     const [settingsReply, uiReply, preflightReply, linearReply] = await Promise.all([

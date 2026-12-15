@@ -41,6 +41,7 @@ import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/ke
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
 
 export { buildSettingsNavigationMetadata }
@@ -63,6 +64,8 @@ export function useSettingsNavigationMetadata(
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStoreKey('settings')
+  const jiraIntegrationVisible = isTaskIntegrationVisible(settings, 'jira')
+  const linearIntegrationVisible = isTaskIntegrationVisible(settings, 'linear')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
@@ -157,6 +160,7 @@ export function useSettingsNavigationMetadata(
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               isLinearConnected,
+              taskIntegrationVisibility: { jiraIntegrationVisible, linearIntegrationVisible },
               accountSelfDeleteAvailable,
               mcpServersAvailable,
               defaultWorktreeHostAvailable,
@@ -196,6 +200,8 @@ export function useSettingsNavigationMetadata(
       workspaceBoardAvailable,
       optInOnlyExperiments.agentDashboard,
       isLinearConnected,
+      jiraIntegrationVisible,
+      linearIntegrationVisible,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
       defaultWorktreeHostAvailable,

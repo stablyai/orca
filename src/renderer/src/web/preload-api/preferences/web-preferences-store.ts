@@ -12,6 +12,8 @@ import {
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
   mergeSettings,
+  integrationVisibilityUpdates,
+  requiresPairedHost,
   stripBrowserLocalRuntimeSettings,
   migrateStoredWebSettings,
   needsChatUiChoiceCarry,
@@ -219,7 +221,7 @@ export async function syncRuntimeBackedSettings(
 ): Promise<GlobalSettings> {
   const requestedEnvironment = requireActiveEnvironmentOrNull()
   if (requestedEnvironment) {
-    const runtimeUpdates: Partial<GlobalSettings> = {}
+    const runtimeUpdates = integrationVisibilityUpdates(updates)
     const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
       updates.worktreeVisibilityDefaults
     )
@@ -245,16 +247,13 @@ export async function syncRuntimeBackedSettings(
     if (Object.keys(runtimeUpdates).length > 0) {
       try {
         // Host-gated settings are written only to the host whose support was checked.
-        const result =
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
-          typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
-          typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
-            ? await chatSettings.call<SettingsResult>(
-                requestedEnvironment,
-                'settings.update',
-                runtimeUpdates
-              )
-            : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
+        const result = requiresPairedHost(runtimeUpdates)
+          ? await chatSettings.call<SettingsResult>(
+              requestedEnvironment,
+              'settings.update',
+              runtimeUpdates
+            )
+          : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId

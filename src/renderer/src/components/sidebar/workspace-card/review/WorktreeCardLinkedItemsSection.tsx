@@ -55,6 +55,7 @@ function getLinkedTaskState(
 
 export function WorktreeCardLinkedItemsSection({
   workspace,
+  attachments,
   referenceDetails,
   review,
   issue,
@@ -68,6 +69,7 @@ export function WorktreeCardLinkedItemsSection({
   taskMenu
 }: {
   workspace?: Worktree
+  attachments: readonly WorkspaceAttachment[]
   referenceDetails?: WorkspaceReferenceDetailsMap
   review: WorktreeCardPrDisplay | null
   issue?: WorktreeCardIssueDisplay | null
@@ -87,7 +89,8 @@ export function WorktreeCardLinkedItemsSection({
   const rows = getWorkspaceLinkedItemRows(
     workspace,
     { review, issue, linearIssue, jiraIssue },
-    referenceDetails
+    referenceDetails,
+    attachments
   )
   // Why: the title shows the live review, so the list keeps it beside the stored links.
   const liveRow = showItems
