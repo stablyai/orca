@@ -23,14 +23,19 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   max: 'Max',
   ultra: 'Ultra',
   ultracode: 'Ultracode',
+  persistent: 'Persistent',
   minimalShort: 'Min',
   mediumShort: 'Med',
   xhighShort: 'XHigh',
   fast: 'Fast',
+  noEffortLevels: 'No effort levels',
+  notSet: 'Not set',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
   availableAfterSessionStarts: 'Available after the session starts.',
+  modelsLoading: 'Loading models…',
+  signInForModels: 'Sign in to see the models you can use.',
   sessionOptions: 'Session options'
 } as const
 
@@ -117,6 +122,10 @@ export function nativeChatSessionChoiceLabel(
   if (optionId === 'serviceTier' && choice.value === 'default') {
     return say('standard')
   }
+  // Only an effort level is Persistent; a model may use the same value with its own name.
+  if (optionId === 'effort' && choice.value === 'persistent') {
+    return say('persistent')
+  }
   const id = levelId(LEVEL_IDS, choice.value)
   return id ? say(id) : choice.label
 }
@@ -154,6 +163,10 @@ export function nativeChatSessionOptionDisabledReason(
       return say('setWhenSessionStarts')
     case 'available-after-session-start':
       return say('availableAfterSessionStarts')
+    case 'models-loading':
+      return say('modelsLoading')
+    case 'sign-in-for-models':
+      return say('signInForModels')
     case undefined:
       return null
   }

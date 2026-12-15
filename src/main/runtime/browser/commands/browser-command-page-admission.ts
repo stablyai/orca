@@ -6,6 +6,8 @@ import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabQueries } from '../tabs/browser-tab-queries'
 import type { RuntimeBrowserCommands } from './browser-commands'
 import { BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION } from './browser-commands-without-page-admission'
+import { pageAdmissionSignal } from './browser-page-admission-cancel'
+import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
 
 type BrowserPageCommand = (
   params: BrowserCommandTargetParams & { index?: number },
@@ -48,7 +50,13 @@ export function admitBrowserPageCommands(
           return command.call(commands, params)
         }
         let target = params
-        if (name === 'browserTabSwitch' && !params.page) {
+        if (target.page) {
+          const resolvedPage = await resolveBrowserPageReference(host, target.page, target.worktree)
+          if (resolvedPage && resolvedPage !== target.page) {
+            target = { ...target, page: resolvedPage }
+          }
+        }
+        if (name === 'browserTabSwitch' && !target.page) {
           const listed = await queries.browserTabList(params)
           const page = listed.tabs[params.index ?? -1]?.browserPageId
           if (page) {
@@ -68,7 +76,8 @@ export function admitBrowserPageCommands(
             ? 'answer'
             : name === 'browserReload' || name === 'browserGoto'
               ? 'recover'
-              : 'ordinary'
+              : 'ordinary',
+          pageAdmissionSignal(params)
         )
       }
     )

@@ -1,30 +1,65 @@
-// `bots.chats.own`: each bot's own side chats as its row's line reads them, one read for every bot on
-// the host (or the bots a notice named), so a folded row learns which panes are its chats without
-// reading its chats tree.
+// `bots.chats.own`: each bot's own side chats as its row's line reads them, and every piece of its work
+// that is someone else's, so each status surface counts only its reader's own. One read for every bot
+// on the host (or the bots a notice named); its database reads are batched across all of them.
 import type { BotRowLineChat } from '../../shared/bots/bot-row-line'
-import { buildBotChatBase, readBotChatInputs } from './bot-chat-tree-base'
+import type { BotOthersWork, BotOthersWorkspace } from '../../shared/bots/bot-others-work'
+import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
+import { sameBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { workspaceKeyOfRow } from '../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '../../shared/bot-types'
+import {
+  buildBotChatBase,
+  readBotChatInputs,
+  type BotChatBaseBuild,
+  type BotChatInputs
+} from './bot-chat-tree-base'
 import type { BotChatTreeHost } from './bot-chat-tree-host'
+import type { BotChatTreeDispatch } from '../../shared/bots/bot-chat-tree-model'
 import { isBotOwnChat } from './bot-own-chat'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import type { BotConversationActsForSources } from './bot-conversation-acts-for'
+import type { AgentWorkerWorkspace } from '../runtime/workspaces/process-listing/agent-workspace-set'
+import { isWorkOf, readWorkPeople, type WorkPerson } from './team-share/work-person'
 
-/** Bot id to its open side chats, Home and threads left out (the line names those its own way). */
-export async function readBotOwnChatPanes(
+/** Who reads, and what tells whose each piece of work is. Without it every chat is the reader's. */
+export type BotOwnWorkReader = {
+  reader: BotHomeOf
+  sources: BotConversationActsForSources & {
+    readAgentWorkerWorkspaces: (
+      botIds: readonly string[]
+    ) => Promise<Map<string, AgentWorkerWorkspace[]>>
+  }
+}
+
+export type BotOwnWork = {
+  /** Agent id to its reader's own open side chats, the reader's Home and threads left out (the line
+   *  names those its own way). */
+  chats: Record<string, BotRowLineChat[]>
+  /** Agent id to its work that is someone else's; an agent with none is absent. */
+  othersWork: Record<string, BotOthersWork>
+}
+
+type Built = { bot: Bot; inputs: BotChatInputs; build: BotChatBaseBuild }
+
+/** Throws while the session records can't be read: which chats are whose is not known then. */
+export async function readBotOwnWork(
   host: BotChatTreeHost,
-  botIds?: readonly string[]
-): Promise<Record<string, BotRowLineChat[]>> {
+  botIds?: readonly string[],
+  ownership?: BotOwnWorkReader
+): Promise<BotOwnWork> {
   const store = await host.sessionRecords()
   if (!store) {
-    return {}
+    throw new Error('runtime_unavailable')
   }
   const db = host.db()
-  const byBot: Record<string, BotRowLineChat[]> = {}
   const named = botIds ? new Set(botIds) : null
-  for (const bot of host.bots()) {
-    if (named && !named.has(bot.id)) {
-      continue
-    }
+  const bots = host.bots().filter((bot) => !named || named.has(bot.id))
+  if (bots.length === 0) {
+    return { chats: {}, othersWork: {} }
+  }
+  const built: Built[] = bots.map((bot) => {
     const inputs = readBotChatInputs(host, bot)
     const build = host.index
       ? host.index.base(bot, inputs)
@@ -34,39 +69,184 @@ export async function readBotOwnChatPanes(
           inputs,
           store.listRecords()
         )
-    const threads = new Set(inputs.links.map((link) => build.rootOf(link.sessionId)))
-    const sides = [...build.chats.values()].flatMap((chat) => {
-      const record = store.getRecord(build.sessionOfChat.get(chat.chatId) ?? chat.chatId)
-      return chat.origin === 'side' && !chat.closed && !threads.has(chat.chatId) && record
-        ? [{ chat, record }]
-        : []
-    })
-    if (sides.length === 0) {
-      continue
+    return { bot, inputs, build }
+  })
+  // Every agent's chats, live Dispatches and worker workspaces, classed in one batch (`readWorkPeople`).
+  const live = built.flatMap(({ bot, build }) =>
+    build.placement
+      .dispatches()
+      .filter((dispatch) => !dispatch.settled)
+      .map((dispatch) => ({ bot, dispatch }))
+  )
+  const workers = ownership
+    ? await ownership.sources.readAgentWorkerWorkspaces(bots.map((bot) => bot.id))
+    : new Map<string, AgentWorkerWorkspace[]>()
+  const people = ownership
+    ? readWorkPeople(ownership.sources, {
+        chats: built.flatMap(({ build, inputs }) => [
+          ...build.chats.values(),
+          ...[...inputs.automationById.values()].flatMap((automation) =>
+            automation.bot?.chat ? [{ chatId: automation.bot.chat.sessionId }] : []
+          )
+        ]),
+        dispatchIds: live.map(({ dispatch }) => dispatch.id),
+        taskIds: [...new Set([...workers.values()].flat().flatMap((worker) => worker.taskId ?? []))]
+      })
+    : null
+  const ownsChat = (chat: { chatId: string }): boolean =>
+    !ownership || isWorkOf(people?.chats.get(chat.chatId) ?? 'owner', ownership.reader)
+  const chats: Record<string, BotRowLineChat[]> = {}
+  for (const { bot, inputs, build } of built) {
+    const own = store
+      ? await ownSideChats(host, store, db, inputs, build, ownership?.reader ?? 'owner', ownsChat)
+      : []
+    if (own.length > 0) {
+      chats[bot.id] = own
     }
-    // One party read for the bot's side chats, not two lookups for each.
-    const root = createCanonicalOrcaSessionResolver(store)
-    const parties = readSessionParties(
-      db,
-      sides.flatMap(({ record }) =>
-        isOrcaSessionId(record.sessionId) ? [root(record.sessionId)] : []
-      )
+  }
+  const othersWork =
+    ownership && people ? readOthersWork(bots, built, live, workers, people, ownership.reader) : {}
+  return { chats, othersWork }
+}
+
+async function ownSideChats(
+  host: BotChatTreeHost,
+  store: NonNullable<Awaited<ReturnType<BotChatTreeHost['sessionRecords']>>>,
+  db: ReturnType<BotChatTreeHost['db']>,
+  inputs: BotChatInputs,
+  build: BotChatBaseBuild,
+  reader: BotHomeOf,
+  ownsChat: (chat: { chatId: string; whoseHome?: BotHomeOf }) => boolean
+): Promise<BotRowLineChat[]> {
+  const threads = new Set(inputs.links.map((link) => build.rootOf(link.sessionId)))
+  const sides = [...build.chats.values()].flatMap((chat) => {
+    const record = store.getRecord(build.sessionOfChat.get(chat.chatId) ?? chat.chatId)
+    return chat.origin === 'side' &&
+      !(chat.whoseHome && sameBotHome(chat.whoseHome, reader)) &&
+      !chat.closed &&
+      !threads.has(chat.chatId) &&
+      ownsChat(chat) &&
+      record
+      ? [{ chat, record }]
+      : []
+  })
+  if (sides.length === 0) {
+    return []
+  }
+  // One party read for the bot's side chats, not two lookups for each.
+  const root = createCanonicalOrcaSessionResolver(store)
+  const parties = readSessionParties(
+    db,
+    sides.flatMap(({ record }) =>
+      isOrcaSessionId(record.sessionId) ? [root(record.sessionId)] : []
     )
-    // The chats tree lists a Dispatch worker in the home as a side chat; the line counts it as a worker.
-    const own = sides.flatMap(({ chat, record }) =>
-      isBotOwnChat(record, parties, store) ? [chat] : []
-    )
-    if (own.length === 0) {
-      continue
+  )
+  // The chats tree lists a Dispatch worker in the home as a side chat; the line counts it as a worker.
+  const own = sides.flatMap(({ chat, record }) =>
+    isBotOwnChat(record, parties, store) ? [chat] : []
+  )
+  if (own.length === 0) {
+    return []
+  }
+  const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
+  const tabTitles = new Map(
+    tabs.flatMap((tab) => (tab.title ? [[build.rootOf(tab.sessionId), tab.title] as const] : []))
+  )
+  return own.map((chat) => ({
+    paneKey: chat.paneKey,
+    title: tabTitles.get(chat.chatId) || chat.title
+  }))
+}
+
+/** Every agent's work that is not the reader's (`isWorkOf`): its open chats, its live Dispatches
+ *  (their worker chats' panes too), the worker workspaces only others work in, and automations homed
+ *  with others. A live Dispatch is its Run's, else (a paired server's own, with no row here) its
+ *  chat's; a workspace with no live Dispatch is the Run that made it; work with no stamp is the owner's. */
+function readOthersWork(
+  bots: readonly Bot[],
+  built: readonly Built[],
+  live: readonly { bot: Bot; dispatch: BotChatTreeDispatch }[],
+  workers: ReadonlyMap<string, readonly AgentWorkerWorkspace[]>,
+  people: ReturnType<typeof readWorkPeople>,
+  reader: BotHomeOf
+): Record<string, BotOthersWork> {
+  const theirs = (person: WorkPerson | undefined) => !isWorkOf(person ?? 'owner', reader)
+  const byBot: Record<string, BotOthersWork> = {}
+  for (const bot of bots) {
+    const entry = built.find((candidate) => candidate.bot === bot)
+    const others: BotOthersWork = {
+      chatIds: [],
+      paneKeys: [],
+      dispatchIds: [],
+      workspaces: [],
+      automationIds: []
     }
-    const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
-    const tabTitles = new Map(
-      tabs.flatMap((tab) => (tab.title ? [[build.rootOf(tab.sessionId), tab.title] as const] : []))
-    )
-    byBot[bot.id] = own.map((chat) => ({
-      paneKey: chat.paneKey,
-      title: tabTitles.get(chat.chatId) || chat.title
-    }))
+    for (const chat of entry?.build.chats.values() ?? []) {
+      if (!chat.closed && theirs(people.chats.get(chat.chatId))) {
+        others.chatIds.push(chat.chatId)
+        others.paneKeys.push(chat.paneKey)
+      }
+    }
+    // A workspace a live Dispatch of the reader's works in is theirs, whoever else works there too.
+    const ownLive = new Set<string>()
+    const othersLive = new Map<string, BotOthersWorkspace>()
+    for (const { dispatch } of live.filter((entry) => entry.bot === bot)) {
+      const person =
+        people.dispatches.get(dispatch.id) ??
+        (dispatch.chatId ? people.chats.get(dispatch.chatId) : undefined)
+      const workspace: BotOthersWorkspace | null = dispatch.worktreeId
+        ? {
+            key: workspaceKeyOfRow(dispatch.worktreeId),
+            ...(dispatch.serverEnvironmentId ? { environmentId: dispatch.serverEnvironmentId } : {})
+          }
+        : null
+      const id = workspace ? othersWorkspaceId(workspace) : null
+      if (!theirs(person)) {
+        if (id) {
+          ownLive.add(id)
+        }
+        continue
+      }
+      others.dispatchIds.push(dispatch.id)
+      if (dispatch.workerSessionId) {
+        others.paneKeys.push(chatPaneKey(dispatch.workerSessionId))
+      }
+      if (workspace && id) {
+        othersLive.set(id, workspace)
+      }
+    }
+    for (const [id, workspace] of othersLive) {
+      if (!ownLive.has(id)) {
+        others.workspaces.push(workspace)
+      }
+    }
+    for (const worker of workers.get(bot.id) ?? []) {
+      const id = othersWorkspaceId({ key: worker.key })
+      if (ownLive.has(id) || othersLive.has(id)) {
+        continue
+      }
+      if (theirs(worker.taskId ? people.tasks.get(worker.taskId) : undefined)) {
+        others.workspaces.push({ key: worker.key })
+      }
+    }
+    for (const automation of entry?.inputs.automationById.values() ?? []) {
+      const target = automation.bot
+      const person: WorkPerson = target?.home
+        ? { accountId: target.home }
+        : target?.chat
+          ? (people.chats.get(target.chat.sessionId) ?? 'owner')
+          : 'owner'
+      if (theirs(person)) {
+        others.automationIds.push(automation.id)
+      }
+    }
+    if (Object.values(others).some((list) => list.length > 0)) {
+      byBot[bot.id] = others
+    }
   }
   return byBot
+}
+
+function othersWorkspaceId(workspace: BotOthersWorkspace): string {
+  return `${workspace.environmentId ?? ''}\n${workspace.key}`
 }

@@ -1,3 +1,7 @@
+import {
+  hostedReviewBaseForGeneration,
+  hostedReviewBaseNeedsExactRefSupport
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorkspaceJiraIssueKey } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
@@ -13,7 +17,6 @@ import {
 import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import {
   createRunningPullRequestGenerationRecord,
   markPullRequestGenerationTerminalSeedRestored,
@@ -135,12 +138,13 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
               // Route by the workspace owner captured at click time.
               target: context.runtimeTarget,
               prefs: useAppStore.getState().settings,
+              repo,
               worktreeId: context.worktreeId,
               worktreePath: context.worktreePath,
               connectionId: context.connectionId
             },
             {
-              base: stripBaseRef(seed.base.trim()),
+              base: hostedReviewBaseForGeneration(seed.base),
               title: seed.title,
               body: seed.body,
               draft: seed.draft,
@@ -168,7 +172,9 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
               record,
               requestId,
               result: {
-                base: stripBaseRef(result.fields.base),
+                base: hostedReviewBaseNeedsExactRefSupport(seed.base)
+                  ? seed.base
+                  : result.fields.base.trim(),
                 title: result.fields.title,
                 body: result.fields.body,
                 draft: result.fields.draft

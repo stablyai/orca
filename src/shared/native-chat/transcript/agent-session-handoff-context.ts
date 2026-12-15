@@ -31,10 +31,18 @@ type ConversationMessage = {
 }
 
 /** Budget conversation messages separately from tool evidence, then restore transcript order. */
-export function buildAgentSessionHandoffContext(messages: readonly NativeChatMessage[]): string {
+export function buildAgentSessionHandoffContext(
+  messages: readonly NativeChatMessage[],
+  reservedChars = 0
+): string {
   const tools = selectToolEvidence(messages)
   const entries: ContextEntry[] = [...tools.entries]
-  let remaining = MAX_CONTEXT_CHARS - contextEntryChars(entries) - OMISSION_MARKER.length - 2
+  let remaining =
+    MAX_CONTEXT_CHARS -
+    Math.max(0, reservedChars) -
+    contextEntryChars(entries) -
+    OMISSION_MARKER.length -
+    2
   let omitted = false
   for (const candidate of prioritizeConversation(messages)) {
     if (remaining < MIN_ENTRY_CHARS) {
@@ -88,10 +96,12 @@ function prioritizeConversation(messages: readonly NativeChatMessage[]): Convers
     return [{ messageIndex, message, entries }]
   })
   const delivered = candidates.filter(({ message }) => !message.queued && !message.unsent)
+  const firstUser = delivered.find(({ message }) => message.role === 'user')
   const latestUser = delivered.findLast(({ message }) => message.role === 'user')
   const latestAssistant = delivered.findLast(({ message }) => message.role === 'assistant')
   const priority = (candidate: ConversationMessage): number => {
-    if (candidate === latestUser || candidate === latestAssistant) {
+    // The original request frames everything after it, so it is kept beside the latest exchange.
+    if (candidate === latestUser || candidate === latestAssistant || candidate === firstUser) {
       return 0
     }
     return candidate.message.queued || candidate.message.unsent ? 2 : 1

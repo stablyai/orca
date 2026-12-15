@@ -2,6 +2,7 @@ import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-deliv
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
 import type { EventEmitter } from 'node:events'
+import { constants } from 'node:os'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 
 export type ProviderChild = Pick<
@@ -30,11 +31,22 @@ export type ProviderChild = Pick<
     readonly leaderExited?: boolean
     /** Lost outcome or retirement revokes unvalidated numeric signals without proving exit. */
     readonly numericIdentityRetired?: boolean
+    /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
+    detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
   }
 
 /** The native owner process: a direct child, or one whose launch completes asynchronously. */
 export type ProviderOwnerProcess = Pick<ChildProcess, 'pid' | 'stdout' | 'stderr'> &
   EventEmitter & { readonly stdio?: readonly (Readable | Writable | null | undefined)[] }
+
+/** True until Node reaps a directly spawned owner, so its pid (and adopted tree) can't be reused yet; unknown otherwise. */
+export function directOwnerUnreaped(owner: ProviderOwnerProcess): boolean | undefined {
+  // A host-launched owner reports no exit status of its own, so its reap time is unknown here.
+  if (owner.pid === undefined || !('exitCode' in owner) || !('signalCode' in owner)) {
+    return undefined
+  }
+  return owner.exitCode === null && owner.signalCode === null
+}
 
 /** Native children expose `pid` only once the CLI runs; a failed launch leaves it unset. */
 export async function awaitProviderChildSpawn(child: ProviderChild): Promise<void> {
@@ -51,3 +63,21 @@ export function notifyProviderChild(child: EventEmitter, event: string, ...args:
 
 /** Late transport errors must not retain a launch's closure scope. */
 export function ignoreProviderTransportError(): void {}
+
+/** Keeps an inherited child output pipe open, unref'd, and draining without owner listeners so
+ *  surviving descendants neither hit EPIPE nor block on a full pipe buffer. */
+export function detachInheritedReadable(stream: Readable): void {
+  stream.off('error', ignoreProviderTransportError)
+  stream.on('error', ignoreProviderTransportError)
+  if ('unref' in stream && typeof stream.unref === 'function') {
+    stream.unref()
+  }
+  if (!stream.destroyed && !stream.readableEnded) {
+    stream.resume()
+  }
+}
+
+/** A signal name as an exit reports it (a relay's arrives as a plain string). */
+export function isProviderExitSignal(name: string | null): name is NodeJS.Signals {
+  return name !== null && Object.hasOwn(constants.signals, name)
+}

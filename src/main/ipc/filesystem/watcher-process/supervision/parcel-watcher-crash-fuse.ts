@@ -5,6 +5,10 @@ export const CRASH_FUSE_COOLDOWN_MAX_MS = 60 * 60_000
 // A trial child whose canary confirms delivery this long resets the escalation.
 export const CRASH_FUSE_TRIAL_STABLE_MS = 10 * 60_000
 
+export function crashFuseCooldownMs(priorTrips: number): number {
+  return Math.min(CRASH_FUSE_COOLDOWN_INITIAL_MS * 2 ** priorTrips, CRASH_FUSE_COOLDOWN_MAX_MS)
+}
+
 /** Retry native watching after exponential cooldown; callers need their own polling while the fuse is open. */
 export class WatcherProcessCrashFuse {
   private crashTimes: number[] = []
@@ -41,9 +45,9 @@ export class WatcherProcessCrashFuse {
 
   recordDeliveryHealth(state: 'healthy' | 'stalled' | 'unknown', now = Date.now()): void {
     this.settle(now)
-    if (state === 'stalled') {
+    if (state !== 'healthy') {
       this.healthySince = null
-    } else if (state === 'healthy') {
+    } else {
       this.healthySince ??= now
     }
   }
@@ -57,10 +61,7 @@ export class WatcherProcessCrashFuse {
   }
 
   private trip(now: number): void {
-    const cooldownMs = Math.min(
-      CRASH_FUSE_COOLDOWN_INITIAL_MS * 2 ** this.trips,
-      CRASH_FUSE_COOLDOWN_MAX_MS
-    )
+    const cooldownMs = crashFuseCooldownMs(this.trips)
     this.trips++
     this.openUntil = now + cooldownMs
     this.trialStartedAt = null

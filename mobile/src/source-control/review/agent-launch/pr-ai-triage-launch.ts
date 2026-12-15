@@ -34,13 +34,7 @@ export async function launchAgentWithPrompt(args: {
   launchSource: string
 }): Promise<MobilePromptedAgentLaunch> {
   if (!supportsMobileExistingAgentLaunch(args.hostCapabilities)) {
-    return {
-      kind: 'not-started',
-      message: translate(
-        'session.prAiTriageLaunch.updateRequired',
-        'Update Orca on this host to start an agent from your phone.'
-      )
-    }
+    return { kind: 'host-update' }
   }
   let resolved
   try {
@@ -55,7 +49,7 @@ export async function launchAgentWithPrompt(args: {
       ? readMobileRegisteredAgents(args.client)
       : null
     const context = await contextRequest
-    resolved = resolveMobileSourceControlLaunchAgent(context, args.actionId, {
+    resolved = resolveMobileSourceControlLaunchAgent(context, args.actionId, translate, {
       hostCapabilities,
       registeredAgents: await registeredAgents
     })
@@ -112,6 +106,8 @@ export function promptedLaunchNotice(
   succeeded: boolean
   success: string | null
   error: string | null
+  /** Nothing started because the computer's Orca is too old; shown as the shared update line. */
+  hostUpdate: boolean
   warning: string | null
   undeliveredPrompt: string | null
   opens: LaunchedAgentOpens | null
@@ -122,6 +118,7 @@ export function promptedLaunchNotice(
         succeeded: true,
         success: agentStartedMessage(workspaceLabel),
         error: null,
+        hostUpdate: false,
         warning: result.warning ?? null,
         undeliveredPrompt: null,
         opens: result.opens
@@ -131,6 +128,7 @@ export function promptedLaunchNotice(
         succeeded: false,
         success: null,
         error: agentPromptNotSentMessage(),
+        hostUpdate: false,
         warning: result.warning ?? null,
         undeliveredPrompt: result.prompt,
         opens: result.opens
@@ -141,6 +139,17 @@ export function promptedLaunchNotice(
         succeeded: false,
         success: null,
         error: result.message,
+        hostUpdate: false,
+        warning: null,
+        undeliveredPrompt: null,
+        opens: null
+      }
+    case 'host-update':
+      return {
+        succeeded: false,
+        success: null,
+        error: null,
+        hostUpdate: true,
         warning: null,
         undeliveredPrompt: null,
         opens: null

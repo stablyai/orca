@@ -3,10 +3,10 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { BotSlackSetupStep } from './use-bot-slack-setup'
+import type { BotSlackSetupStep } from './slack-setup-step'
 import { slackWorkspaces } from './SlackWorkspacesSettings'
 
 export type SlackHandOffOffer = { email: string; teamIds: string[] }
@@ -35,7 +35,7 @@ export function useSlackHandOffOffer(bot: Bot, step: BotSlackSetupStep): SlackHa
   const paired = bot.hostId !== LOCAL_EXECUTION_HOST_ID
   const localBots = useHostBots(LOCAL_EXECUTION_HOST_ID)
   const hostAccount = useBotHostOrcaAccount(bot.hostId)
-  const own = useAppStore((state) =>
+  const own = useAppStoreFields(['orcaProfileAuthStatus'], (state) =>
     state.orcaProfileAuthStatus?.state === 'connected'
       ? (state.orcaProfileAuthStatus.cloud?.email ?? null)
       : null

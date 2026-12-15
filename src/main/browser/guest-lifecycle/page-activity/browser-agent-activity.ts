@@ -243,7 +243,8 @@ export class BrowserAgentActivity {
       return
     }
     const viewport = await readPageViewport(guest)
-    if (!viewport) {
+    // The agent's mark may have cleared during the async viewport read; drop obsolete pointers for both local and streamed viewers.
+    if (!viewport || !this.isExecuting(browserPageId)) {
       return
     }
     const point: BrowserAgentPointerPoint = {

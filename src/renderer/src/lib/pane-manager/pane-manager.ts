@@ -18,7 +18,7 @@ import {
 import { beginPaneDragFromPointerDown } from './pane-layout/pane-drag-pointer'
 import { setLigaturesEnabled, disposePane } from './pane-lifecycle'
 import { setInlineImagesEnabled } from './terminal-rendering/pane-inline-images'
-import { fitAllPanesInternal } from './pane-layout/pane-tree-ops'
+import { clearPendingReparentBatch, fitAllPanesInternal } from './pane-layout/pane-tree-ops'
 import { collectPublicPanes, toPublicPane } from './pane-public-view'
 import { applyTerminalGpuAcceleration } from './terminal-rendering/pane-terminal-gpu-acceleration'
 import { detachPanesWebglForRebuild } from './terminal-rendering/pane-webgl-reattach'
@@ -27,12 +27,16 @@ import {
   clearPaneWebglTextureAtlases,
   presentPaneViewports,
   resetPaneWebglTextureAtlases,
-  resumePaneRendering,
+  resumePaneManagerRendering,
   setPaneGpuRenderingState,
-  suspendPaneRendering
+  suspendPaneManagerRendering
 } from './terminal-rendering/pane-rendering-control'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { registerLivePaneManager, unregisterLivePaneManager } from './pane-manager-registry'
+import {
+  notePaneManagerVisibility,
+  registerLivePaneManager,
+  unregisterLivePaneManager
+} from './pane-manager-registry'
 import { releaseHiddenWebglRetention } from './terminal-rendering/terminal-webgl-hidden-retention'
 import {
   schedulePaneRevealPresent,
@@ -268,8 +272,22 @@ export class PaneManager {
     presentPaneViewports(this.panes.values())
   }
 
+  forEachInternalPane(visit: (pane: ManagedPaneInternal) => boolean | void): boolean {
+    for (const pane of this.panes.values()) {
+      if (visit(pane) === true) {
+        return true
+      }
+    }
+    return false
+  }
+
   setAtlasRecoveryVisible(visible: boolean): void {
     this.atlasRecoveryVisible = visible
+    notePaneManagerVisibility(this)
+  }
+
+  containsElement(element: Element): boolean {
+    return this.root.contains(element)
   }
 
   isVisibleForAtlasRecovery(): boolean {
@@ -286,19 +304,15 @@ export class PaneManager {
     schedulePaneRevealPresent(this, this.panes)
   }
 
-  suspendRendering(): void {
+  suspendRendering(options?: Parameters<typeof suspendPaneManagerRendering>[3]): boolean {
     this.renderingSuspended = true
-    suspendPaneRendering(
-      this.panes.values(),
-      this.options.retainHiddenWebgl === false
-        ? undefined
-        : { owner: this, livePanes: () => (this.destroyed ? [] : this.panes.values()) }
-    )
+    const live = () => (this.destroyed ? [] : this.panes.values())
+    return suspendPaneManagerRendering(this, live, this.options.retainHiddenWebgl, options)
   }
 
-  resumeRendering(): void {
+  resumeRendering(mode: 'full' | 'light' = 'full'): void {
     this.renderingSuspended = false
-    resumePaneRendering(this.panes.values(), this)
+    resumePaneManagerRendering(this.panes.values(), this, mode)
   }
 
   movePane(sourcePaneId: number, targetPaneId: number, zone: DropZone): void {
@@ -321,6 +335,7 @@ export class PaneManager {
     releaseHiddenWebglRetention(this)
     cancelActivePaneDrag(this.dragState)
     this.reparentFrames.cancelPending()
+    clearPendingReparentBatch(this.root)
     for (const pane of this.panes.values()) {
       disposePane(pane, this.panes)
     }

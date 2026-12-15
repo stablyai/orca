@@ -11,6 +11,10 @@ import { useSmartWorkspaceNameFieldActions } from './use-smart-workspace-name-fi
 import { getSmartWorkspaceNameFieldCopy } from './smart-workspace-name-field-copy'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
@@ -29,7 +33,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     },
     state: search
   })
-  const { value, selectedSource, disabled = false, onActiveSourceModeChange } = props
+  const {
+    value,
+    selectedSource,
+    disabled = false,
+    onActiveSourceModeChange,
+    onClearSelectedSource
+  } = props
   const { mode: sourceMode } = search
   // Why: the composer's value handler changes identity per keystroke; a stable wrapper lets the memoized emoji button skip re-renders.
   const handleEmojiPickerValueChange = useLatestHandler(props.onValueChange)
@@ -62,8 +72,11 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     onActiveSourceModeChange?.(sourceMode)
   }, [sourceMode, onActiveSourceModeChange])
   const handleModeChange = (mode: typeof search.mode): void => {
+    if (selectedSource !== null) {
+      onClearSelectedSource()
+    }
     search.setMode(mode)
-    if (!search.disabled && mode !== 'text' && selectedSource === null) {
+    if (!search.disabled && mode !== 'text') {
       focus.markSourcePopoverUserEngaged()
       focus.setOpen(true)
     } else {
@@ -89,8 +102,10 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     },
     t
   )
+  const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,
+    jiraRelayedWslMachine,
     ...actions,
     ...copy,
     handleModeChange,
@@ -103,6 +118,22 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     open: focus.open && !search.crossRepoPrompt && !search.disabled && search.mode !== 'text'
   }
 }
+/** The machine whose Orca connects Jira for a source on a relayed WSL host; null for any other. */
+function useJiraRelayedWslMachine(
+  context: SmartWorkspaceNameFieldProps['jiraSourceContext']
+): string | null {
+  const relayed = taskSourceRelayedWslHost(context)
+  const savedName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    relayed
+      ? runtimeEnvironmentById(runtimeEnvironments, relayed.pairedEnvironmentId)?.name.trim()
+      : undefined
+  )
+  if (!relayed) {
+    return null
+  }
+  return savedName || relayedWslHostOf(context?.hostId)?.pairedName || relayed.pairedEnvironmentId
+}
+
 export type SmartWorkspaceNameFieldController = ReturnType<
   typeof useSmartWorkspaceNameFieldController
 >

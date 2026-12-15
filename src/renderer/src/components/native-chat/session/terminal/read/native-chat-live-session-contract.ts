@@ -30,12 +30,18 @@ export type NativeChatLiveSession = NativeChatSession & {
   loadingEarlier: boolean
   /** Reset paging failures when source/snapshot replacement starts a new generation. */
   olderHistoryGeneration: number
+  /** Set while an older page shows in place of the live tail: goes back to the tail. */
+  returnToLive?: () => void
+  /** Changes when the owning terminal transcript is rebound or replaced. */
+  transcriptIdentity?: string
+  /** Names the conversation a rewind or /clear replaced, so its kept view state never carries over. */
+  conversationKey?: string
   /** Resolve after page publication; concurrent calls share the in-flight read. */
   loadEarlier: () => Promise<NativeChatOlderPageResult>
   /** A parked view keeps shared history until it returns or unmounts. */
   /** Shared source initial autofill ends after a deliberate return; browsing stays per view. */
   initialHistoryAutoLoad?: boolean
-  retainHistory?: () => () => void
+  retainHistory?: () => (keepLoaded?: boolean) => void
   /** Release browsed pages at the reader's own return to the newest reply. */
   trimHistory?: () => void
   /** Use raw read phase for history decisions; a working hook can hide loading in session status. */

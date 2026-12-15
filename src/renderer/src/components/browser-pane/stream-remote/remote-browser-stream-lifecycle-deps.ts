@@ -15,6 +15,8 @@ export type RemoteBrowserStreamLifecycleDeps = Omit<RemoteBrowserPageSessionDeps
   Omit<RemoteBrowserPagePromptDeps, 'callRpc'> & {
     identity: RemoteBrowserPaneIdentity
     subscribeScreencast: RemoteBrowserScreencastSubscribe
+    /** Cached `browser.screencast.v1` capability check; skips `status.get` when already known. */
+    supportsScreencast?: (environmentId: string) => boolean | undefined
     waitForViewportSize: () => Promise<RemoteBrowserViewportSize | null>
     readViewportSize: () => RemoteBrowserViewportSize | null
     syncViewport: (pageId: string) => Promise<void>
@@ -23,6 +25,6 @@ export type RemoteBrowserStreamLifecycleDeps = Omit<RemoteBrowserPageSessionDeps
     setStatus: (status: RemoteBrowserStreamStatus) => void
     clearFrame: () => void
     handleFrameBytes: (token: RemoteBrowserStreamToken, bytes: Uint8Array<ArrayBufferLike>) => void
-    /** What the stream reports beyond frames: the page's own cursor and an agent's pointer. */
-    viewerEvents: Pick<RemoteBrowserScreencastEvents, 'onPointer' | 'onAgentCursor'>
+    /** What the stream reports beyond frames: the page's cursor, an agent's pointer and its driver. */
+    viewerEvents: Pick<RemoteBrowserScreencastEvents, 'onPointer' | 'onAgentCursor' | 'onDriver'>
   }
