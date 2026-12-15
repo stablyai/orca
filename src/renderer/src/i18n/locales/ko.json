@@ -21874,7 +21874,6 @@
       "agentStep": {
         "worksInChat": "채팅 UI에서 작동",
         "terminalAgents": "터미널 에이전트로 사용 가능",
-        "chatAvailable": "채팅 사용 가능",
         "agentsOpenIn": "에이전트 열기 위치",
         "terminalUi": "터미널 UI",
         "noAgentsForChat": "<em>PATH에서 에이전트를 찾을 수 없습니다.</em> 채팅 UI는 {{agents}}와(과) 함께 작동합니다. 하나를 설치하거나, 계속 진행한 뒤 나중에 에이전트를 추가하세요.",
