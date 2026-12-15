@@ -11,6 +11,7 @@ import { getForkAgentLaunchPlatform } from './terminal-agent-session-fork-launch
 import { copyForkContext, launchSessionForkInWindow } from './terminal-agent-session-fork-launch'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -116,12 +117,11 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     })
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.fd3d12a1e1',
-            'Failed to create fork workspace.'
-          )
+      readIpcErrorDetail(error) ??
+        translate(
+          'auto.components.terminal.pane.terminal.agent.session.fork.fd3d12a1e1',
+          'Failed to create fork workspace.'
+        )
     )
     return false
   }

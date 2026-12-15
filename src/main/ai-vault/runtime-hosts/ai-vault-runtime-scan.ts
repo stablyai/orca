@@ -20,6 +20,8 @@ export type RuntimeAiVaultScanOptions = {
   timeoutMs?: number
   responseTimeoutMs?: number
   signal?: AbortSignal
+  /** An automatic refresh: sent as a poll, so it never wakes or keeps awake an idle host. */
+  background?: boolean
 }
 
 export type RuntimeAiVaultScanner = (
@@ -48,7 +50,8 @@ export async function scanRuntimeAiVaultSessions(args: {
       args.scanner(
         args.hostInfo.environmentId,
         runtimeScanArgs(args.hostInfo, args.listArgs),
-        args.options
+        // The renderer's automatic refreshes reach each host as polls, never as a use of it.
+        args.listArgs?.background === true ? { ...args.options, background: true } : args.options
       ),
       signal
     )

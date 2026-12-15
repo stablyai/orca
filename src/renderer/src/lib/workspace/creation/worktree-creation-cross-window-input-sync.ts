@@ -19,8 +19,8 @@ import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creati
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   OwnershipWorktreeCreationComposerDraft,
-  OwnershipWorktreeCreationInputSyncPayload,
-  OwnershipWorktreeCreationLaunchPayload
+  OwnershipWorktreeCreationLaunchPayload,
+  OwnershipWorktreeCreationQueuedChatMessage
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 
 export type WorktreeCreationCrossWindowHandoff = {
@@ -28,6 +28,9 @@ export type WorktreeCreationCrossWindowHandoff = {
   readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
   readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
   readonly stagedAttachmentPaths?: readonly string[]
+  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
+  readonly queuedChatMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
+  readonly inputStagedAttachmentPaths?: readonly string[]
 }
 
 /** Owner-private staging scope for the opening turn; never touches the creator's persisted pending draft scope. */
@@ -59,19 +62,6 @@ export function snapshotCrossWindowComposerDraft(
   }
 }
 
-type CrossWindowHandoffSession = {
-  readonly tabId: string
-  readonly sessionId: string
-  readonly owner?: NativeChatComposerDraftOwner
-  readonly agent: TuiAgent
-  readonly acceptedMessageIds: Set<string>
-  draftApplied: boolean
-  deliveryChain: Promise<boolean>
-}
-
-const MAX_CROSS_WINDOW_HANDOFF_SESSIONS = 64
-const crossWindowHandoffSessions = new Map<string, CrossWindowHandoffSession>()
-
 export function resolveStructuredSessionHandoffSource(
   creationId: string,
   agent: TuiAgent,
@@ -79,7 +69,10 @@ export function resolveStructuredSessionHandoffSource(
   pending: PendingWorktreeCreation | undefined
 ) {
   if (!handoff) {
-    return { sourceScope: pendingCreationChatDraftScopeKey(creationId), queuedSource: pending }
+    return {
+      sourceScope: pendingCreationChatDraftScopeKey(creationId),
+      queuedSource: pending ? { ...pending, request: { ...pending.request, agent } } : undefined
+    }
   }
   const sourceScope = crossWindowHandoffStagingScopeKey(creationId)
   for (const stagedPath of handoff.stagedAttachmentPaths ?? []) {
@@ -98,85 +91,52 @@ export function resolveStructuredSessionHandoffSource(
   }
 }
 
-/** Remember an opened cross-window chat so the creator's single final draft/queue snapshot lands behind the opening turn. */
-export function registerCrossWindowWorktreeChatHandoffSession(
-  creationId: string,
+/** Apply the creator's single final draft and queued follow-ups directly to the opened owner chat tab. */
+export function applyCrossWindowWorktreeChatHandoffInput(
   tabId: string | null,
   agent: TuiAgent,
   handoff: WorktreeCreationCrossWindowHandoff | undefined,
-  hasHeldPrompt: boolean,
-  deliveryChain: Promise<boolean>
+  firstMessage: Promise<{ delivered: boolean }> | undefined
 ): void {
   if (!handoff || tabId === null) {
+    return
+  }
+  const { composerDraft, queuedChatMessages, inputStagedAttachmentPaths } = handoff
+  if (!composerDraft && !queuedChatMessages?.length && !inputStagedAttachmentPaths?.length) {
     return
   }
   const tab = useAppStore.getState().getTab(tabId)
   if (tab?.contentType !== 'agent-session') {
     return
   }
-  const executionHostId = tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
-  const acceptedMessageIds = new Set<string>()
-  if (hasHeldPrompt) {
-    acceptedMessageIds.add('held')
-  }
-  crossWindowHandoffSessions.delete(creationId)
-  crossWindowHandoffSessions.set(creationId, {
-    tabId: tab.id,
-    sessionId: tab.entityId,
-    ...(executionHostId ? { owner: { workspaceId: tab.worktreeId, executionHostId } } : {}),
-    agent,
-    acceptedMessageIds,
-    draftApplied: false,
-    deliveryChain
-  })
-  while (crossWindowHandoffSessions.size > MAX_CROSS_WINDOW_HANDOFF_SESSIONS) {
-    const oldest = crossWindowHandoffSessions.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    crossWindowHandoffSessions.delete(oldest)
-  }
-}
+  const sessionId = tab.entityId
+  const destScope = structuredAgentSessionDraftScopeKey(sessionId)
+  const executionHostId = tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(sessionId)
+  const owner: NativeChatComposerDraftOwner | undefined = executionHostId
+    ? { workspaceId: tab.worktreeId, executionHostId }
+    : undefined
 
-/** Apply the creator's single authoritative draft and queue snapshot directly to the owner session. */
-export function applyCrossWindowWorktreeChatInputSync(
-  payload: OwnershipWorktreeCreationInputSyncPayload
-): { readonly ok: boolean } {
-  const session = crossWindowHandoffSessions.get(payload.creationId)
-  if (!session) {
-    return { ok: false }
-  }
-  const destScope = structuredAgentSessionDraftScopeKey(session.sessionId)
-  const unseenMessages = (payload.newMessages ?? []).filter((message) => {
-    if (session.acceptedMessageIds.has(message.id)) {
-      return false
-    }
-    session.acceptedMessageIds.add(message.id)
-    return true
-  })
   // Register transferred paths and acquire queued-message leases before any draft reconciliation.
-  for (const stagedPath of payload.stagedAttachmentPaths ?? []) {
+  for (const stagedPath of inputStagedAttachmentPaths ?? []) {
     stageNativeChatDraftFile(destScope, stagedPath)
   }
-  const syncedQueued =
-    unseenMessages.length > 0
-      ? capturePendingCreationQueuedChatMessages(destScope, {
-          queuedChatMessages: unseenMessages,
-          request: { agent: session.agent }
-        })
-      : null
-  if (payload.composerDraft && !session.draftApplied) {
-    session.draftApplied = true
+  const syncedQueued = queuedChatMessages?.length
+    ? capturePendingCreationQueuedChatMessages(destScope, {
+        queuedChatMessages,
+        request: { agent }
+      })
+    : null
+  if (composerDraft) {
     const existing = snapshotCrossWindowComposerDraft(destScope)
     if (!existing) {
       updateNativeChatComposerDraft(
         destScope,
         {
-          text: payload.composerDraft.text,
+          text: composerDraft.text,
           document: undefined,
-          images: payload.composerDraft.images ?? [],
-          pastedTextFiles: payload.composerDraft.pastedTextFiles ?? {},
-          ...(session.owner ? { owner: session.owner } : {})
+          images: composerDraft.images ?? [],
+          pastedTextFiles: composerDraft.pastedTextFiles ?? {},
+          ...(owner ? { owner } : {})
         },
         'immediate'
       )
@@ -184,29 +144,20 @@ export function applyCrossWindowWorktreeChatInputSync(
       appendToNativeChatComposerDraft(
         destScope,
         {
-          text: payload.composerDraft.text,
-          images: payload.composerDraft.images ?? [],
-          ...(payload.composerDraft.pastedTextFiles
-            ? { pastedTextFiles: payload.composerDraft.pastedTextFiles }
+          text: composerDraft.text,
+          images: composerDraft.images ?? [],
+          ...(composerDraft.pastedTextFiles
+            ? { pastedTextFiles: composerDraft.pastedTextFiles }
             : {})
         },
-        session.owner
+        owner
       )
     }
   }
-  if (payload.stagedAttachmentPaths?.length) {
+  if (inputStagedAttachmentPaths?.length) {
     reconcileNativeChatStagedDraft(destScope, readNativeChatComposerDraft(destScope))
   }
   if (syncedQueued) {
-    const priorChain = session.deliveryChain
-    session.deliveryChain = syncedQueued.deliverToTab(
-      session.tabId,
-      priorChain.then((delivered) => ({ delivered }))
-    )
+    void syncedQueued.deliverToTab(tabId, firstMessage)
   }
-  return { ok: true }
-}
-
-export function clearCrossWindowWorktreeChatHandoffSessionsForTests(): void {
-  crossWindowHandoffSessions.clear()
 }

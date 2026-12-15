@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -22,6 +23,7 @@ import {
   CANDIDATE,
   children,
   createCandidateProfile,
+  FAKE_CANDIDATE_MESSAGE,
   FAKE_LAUNCHER,
   FAKE_SERVER,
   HOST,
@@ -53,6 +55,12 @@ const INCUMBENT_PID = 2 ** 22 + 4242
 const FENCED_COMMAND = '.orca-fence-owner'
 const CLEAN_EXIT: ServeChildExit = { pid: INCUMBENT_PID, code: 0, signal: null }
 afterEach(() => resetSupervisedServeStop())
+
+async function exited(child: ChildProcess): Promise<void> {
+  if (child.exitCode === null && child.signalCode === null) {
+    await once(child, 'exit')
+  }
+}
 
 async function createCutoverProfile(
   options: {
@@ -91,6 +99,14 @@ async function createCutoverProfile(
     )
   await writeIntent()
   let candidate: ChildProcess | undefined
+  // What the fake candidate reported reaching, by step: `stalled`, `holding` or `serving`.
+  const reached = new Map<string, PromiseWithResolvers<void>>()
+  const step = (kind: string): PromiseWithResolvers<void> => {
+    if (!reached.has(kind)) {
+      reached.set(kind, Promise.withResolvers<void>())
+    }
+    return reached.get(kind)!
+  }
   const cutover = (
     mode: string,
     overrides: { exit?: ServeChildExit; conn?: OrcadHostTransport } = {}
@@ -110,12 +126,29 @@ async function createCutoverProfile(
           stdio: ['ignore', 'ignore', 'inherit', 'ipc']
         })
         children.push(candidate)
+        candidate.on('message', (message: unknown) => {
+          if (typeof message !== 'object' || message === null) {
+            return
+          }
+          const fields = new Map<string, unknown>(Object.entries(message))
+          const kind = fields.get('kind')
+          if (fields.get('type') === FAKE_CANDIDATE_MESSAGE && typeof kind === 'string') {
+            step(kind).resolve()
+          }
+        })
         return candidate
       },
       readinessTimeoutMs: 20_000,
       log: () => {}
     })
-  return { ...profile, writeIntent, cutover, candidate: () => candidate }
+  return {
+    ...profile,
+    writeIntent,
+    cutover,
+    candidate: () => candidate,
+    reached: (kind: 'stalled' | 'holding' | 'serving') => step(kind).promise,
+    unstall: () => candidate!.send({ type: FAKE_CANDIDATE_MESSAGE, kind: 'unstall' })
+  }
 }
 
 describe.skipIf(process.platform === 'win32')('supervised server cutover', () => {
@@ -131,9 +164,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
       previousBase: { orcadVersion: '0.1.0+111111111111' }
     })
     // The candidate is told to serve only once the record names it.
-    await vi.waitFor(() =>
-      expect(existsSync(join(profile.userDataPath, 'record-when-serving'))).toBe(true)
-    )
+    await profile.reached('serving')
     expect(
       JSON.parse(await readFile(join(profile.userDataPath, 'record-when-serving'), 'utf8')).active
     ).toBe(CANDIDATE)
@@ -251,7 +282,8 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
       expect(await profile.cutover('healthy', { conn })).toMatchObject({ kind: 'unresolved' })
       // Never told to serve, and stopped: the journal alone says which slot owns the profile.
       expect(existsSync(join(profile.userDataPath, 'record-when-serving'))).toBe(false)
-      await vi.waitFor(() => expect(profile.candidate()?.exitCode).not.toBeNull())
+      await exited(profile.candidate()!)
+      expect(profile.candidate()!.exitCode).not.toBeNull()
       expect(existsSync(profile.paths.journal)).toBe(true)
       expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: CANDIDATE } })
       expect(await profile.record()).toMatchObject({ active: CANDIDATE, previous: ACTIVE })
@@ -289,11 +321,10 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
       return undefined
     })
     // Armed, the candidate stalls before taking the lock: the profile must stay closed for as long as it does.
-    const armed = join(profile.userDataPath, 'candidate-armed')
     const pending = profile.cutover('stalls-before-lock', { conn })
-    await vi.waitFor(() => expect(existsSync(armed)).toBe(true), { timeout: 15_000 })
+    await profile.reached('stalled')
     expect(admit()).toBe('refused')
-    await rm(armed)
+    profile.unstall()
     expect(await pending).toMatchObject({ kind: 'activated' })
     expect(duringSnapshot.length).toBeGreaterThan(0)
     expect(new Set(duringSnapshot)).toEqual(new Set(['refused']))
@@ -331,10 +362,10 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const conn = recordingTransport([], undefined, async (command) => {
       if (!second && command.includes('snapshot-captured')) {
         second = spawn(process.execPath, ['-e', STRANDED_SERVER, profile.paths.lock], {
-          stdio: 'ignore'
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc']
         })
         children.push(second)
-        await vi.waitFor(() => expect(existsSync(profile.paths.lock)).toBe(true))
+        await once(second, 'message')
         writeFileSync(join(profile.userDataPath, PROFILE_MEMBER), '{"state":"second-owner"}\n')
       }
     })
@@ -346,9 +377,8 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     expect(existsSync(profile.paths.journal)).toBe(true)
 
     // That server serving on and then stopping changes nothing: its writes are never replaced at a later start.
-    const exited = new Promise((resolve) => second!.once('exit', resolve))
     second!.kill('SIGTERM')
-    await exited
+    await exited(second!)
     await rm(profile.paths.lock, { force: true })
     expect(await profile.select()).toMatchObject({ kind: 'blocked', retry: false })
     expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toContain(
@@ -361,7 +391,8 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const before = await profile.record()
     const pending = profile.cutover('never-binds')
     // Armed and holding the profile, but it never reports: only the stop can end this cutover.
-    await vi.waitFor(() => expect(existsSync(profile.paths.lock)).toBe(true), { timeout: 15_000 })
+    await profile.reached('holding')
+    expect(existsSync(profile.paths.lock)).toBe(true)
     requestSupervisedServeStop()
     expect(await pending).toEqual({ kind: 'interrupted' })
     expect(await profile.record()).toEqual(before)
@@ -381,10 +412,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
       const settledFrom = profile.commands.length
       requestSupervisedServeStop()
       // Only once the candidate is gone can settlement begin; it must then still wait for the identity write.
-      const candidate = profile.candidate()!
-      if (candidate.exitCode === null && candidate.signalCode === null) {
-        await new Promise((resolve) => candidate.once('exit', resolve))
-      }
+      await exited(profile.candidate()!)
       await expect(
         vi.waitFor(() => expect(profile.commands.length).toBeGreaterThan(settledFrom), {
           timeout: 1_500

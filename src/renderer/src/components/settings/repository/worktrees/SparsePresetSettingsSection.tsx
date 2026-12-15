@@ -7,8 +7,8 @@ import {
   validateSparsePresetName
 } from '@/components/sparse/sparse-preset-draft'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
-import { getSparsePresetOperationErrorMessage } from './sparse-preset-operation-error'
 import { SparsePresetInlineEditor } from '../../../sparse/SparsePresetInlineEditor'
 import type { SparsePresetDraft } from '../../../sparse/SparseCheckoutPresetDraftForm'
 import { SparsePresetSettingsRow } from './sparse-preset-settings-row'
@@ -68,9 +68,7 @@ export function SparsePresetSettingsSection({
     if (presets === undefined && loadStatus === 'idle') {
       void fetchSparsePresets(repoId).catch((error: unknown) => {
         if (mountedRef.current) {
-          setOperationError(
-            getSparsePresetOperationErrorMessage(error, 'Failed to load sparse presets.')
-          )
+          setOperationError(readIpcErrorDetail(error) ?? 'Failed to load sparse presets.')
         }
       })
     }
@@ -145,10 +143,8 @@ export function SparsePresetSettingsSection({
     } catch (error) {
       if (mountedRef.current) {
         setOperationError(
-          getSparsePresetOperationErrorMessage(
-            error,
-            draft.mode === 'new' ? 'Failed to save preset.' : 'Failed to update preset.'
-          )
+          readIpcErrorDetail(error) ??
+            (draft.mode === 'new' ? 'Failed to save preset.' : 'Failed to update preset.')
         )
       }
     } finally {
@@ -176,7 +172,7 @@ export function SparsePresetSettingsSection({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setOperationError(getSparsePresetOperationErrorMessage(error, 'Failed to delete preset.'))
+        setOperationError(readIpcErrorDetail(error) ?? 'Failed to delete preset.')
         setConfirmingDeleteId(preset.id)
       }
     } finally {
@@ -266,10 +262,7 @@ export function SparsePresetSettingsSection({
                     void fetchSparsePresets(repoId).catch((error: unknown) => {
                       if (mountedRef.current) {
                         setOperationError(
-                          getSparsePresetOperationErrorMessage(
-                            error,
-                            'Failed to load sparse presets.'
-                          )
+                          readIpcErrorDetail(error) ?? 'Failed to load sparse presets.'
                         )
                       }
                     })
