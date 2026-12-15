@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -120,4 +120,18 @@ export function assertElectronResolvedIsolatedHome(
     // Safety failures reach shared CI artifacts; omit native usernames/home paths.
     throw new Error('Electron E2E HOME escaped the disposable profile boundary')
   }
+}
+
+export function seedSyntheticAntigravityAuth(home: string, enabled: boolean): boolean {
+  if (!enabled) {
+    return false
+  }
+  const tokenDirectory = path.join(home, '.gemini', 'antigravity-cli')
+  mkdirSync(tokenDirectory, { recursive: true, mode: 0o700 })
+  writeFileSync(
+    path.join(tokenDirectory, 'antigravity-oauth-token'),
+    JSON.stringify({ access_token: 'synthetic-e2e-token' }),
+    { mode: 0o600 }
+  )
+  return true
 }
