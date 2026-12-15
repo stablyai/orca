@@ -94,7 +94,8 @@ function canMatchDelimiter(
   closerOrig: number,
   closerFlags: number,
   closerLine: number,
-  closerUnder: number
+  closerUnder: number,
+  acrossLines = true
 ): 0 | 1 | 2 {
   const ob = openerIdx * DELIM_STRIDE
   if (d[ob + D_CHAR] !== ch) {
@@ -128,7 +129,7 @@ function canMatchDelimiter(
       return 0
     }
   }
-  if (use === 1 && d[ob + D_LINE] !== closerLine) {
+  if (!acrossLines && use === 1 && d[ob + D_LINE] !== closerLine) {
     return 0
   }
   return ch === 1 && d[ob + D_UNDER] !== closerUnder ? 0 : use
@@ -185,7 +186,8 @@ export function urlClosesDelim(
         runLen,
         canOpen ? FLAG_CAN_OPEN : 0,
         lineId,
-        underscoreId
+        underscoreId,
+        false
       )
     ) {
       return -2
