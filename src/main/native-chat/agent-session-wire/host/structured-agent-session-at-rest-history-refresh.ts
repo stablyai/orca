@@ -99,7 +99,8 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
       record,
       journal: session.journal,
       logger: context.deps.logger,
-      assertCurrent
+      assertCurrent,
+      ...(context.signal ? { signal: context.signal } : {})
     })
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('session-')) {
@@ -120,7 +121,7 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
     runtimeState: { startFlights: { has: (id: string) => boolean } }
   }
 ) {
-  return createStructuredAgentSessionAtRestHistoryScheduler({
+  const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
     logger: () => context().deps.logger,
     run: (sessionId, signal) => {
       const { deps, sessions, runtimeState } = context()
@@ -145,4 +146,18 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
         error: () => {}
       })
   })
+  return {
+    /** Only a chat still open whose agent reconciles at rest takes a slot. */
+    request: (sessionId: string) => {
+      const { deps, sessions } = context()
+      const provider = deps.store.getConversation(sessionId)?.provider
+      if (
+        sessions.has(sessionId) &&
+        provider &&
+        deps.agents?.registration(provider)?.adapter.reconcileAtRestHistory
+      ) {
+        scheduler.request(sessionId)
+      }
+    }
+  }
 }

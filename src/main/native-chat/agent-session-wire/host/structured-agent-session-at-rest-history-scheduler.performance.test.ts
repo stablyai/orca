@@ -1,13 +1,12 @@
 // Perf contract: opening a chat never waits on external history, and refreshes stay bounded,
 // coalesced and fully cancelled on close or host stop (#703, #37263, #43833).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  AT_REST_HISTORY_COOLDOWN_MS,
-  AT_REST_HISTORY_SETTLE_MS,
-  createStructuredAgentSessionAtRestHistoryScheduler
-} from './structured-agent-session-at-rest-history-scheduler'
+import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
 import { recordingStructuredAgentSessionLogger } from './testing/structured-agent-session-logger.test-fixture'
+
+const SETTLE_MS = 350
+const COOLDOWN_MS = 3_000
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -24,7 +23,6 @@ function harness(run: (id: string, signal: AbortSignal) => Promise<void>) {
   const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
     run,
     logger: () => logger,
-    now: () => Date.now(),
     watchClose: (id, closed) => {
       closers.set(id, closed)
       return () => closers.delete(id)
@@ -87,7 +85,7 @@ it('reveal and subscribe return the saved journal while the provider transcript 
   expect(hung).not.toHaveBeenCalled()
   expect(serialize).not.toHaveBeenCalled()
 
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_SETTLE_MS)
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
   expect(hung).toHaveBeenCalledTimes(1)
   expect(serialize).not.toHaveBeenCalled()
 
@@ -105,14 +103,14 @@ it('coalesces requests, honours cooldown, and runs one trailing refresh after a 
   for (let i = 0; i < 5; i++) {
     scheduler.request('a')
   }
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_SETTLE_MS)
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
   expect(run).toHaveBeenCalledTimes(1)
 
   scheduler.request('a')
   scheduler.request('a')
   gate.resolve()
   gate = deferred()
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_COOLDOWN_MS - 1)
+  await vi.advanceTimersByTimeAsync(COOLDOWN_MS - 1)
   expect(run).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(1)
   expect(run).toHaveBeenCalledTimes(2)
@@ -121,7 +119,7 @@ it('coalesces requests, honours cooldown, and runs one trailing refresh after a 
 
   // Within cooldown: no source work until it ends; steady idle holds no timers.
   scheduler.request('a')
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_COOLDOWN_MS - 1)
+  await vi.advanceTimersByTimeAsync(COOLDOWN_MS - 1)
   expect(run).toHaveBeenCalledTimes(2)
   await vi.advanceTimersByTimeAsync(1)
   expect(run).toHaveBeenCalledTimes(3)
@@ -147,7 +145,7 @@ it('bounds concurrent refreshes at four and isolates failures', async () => {
   for (let i = 0; i < 10; i++) {
     scheduler.request(`chat-${i}`)
   }
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_SETTLE_MS)
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
   expect(run).toHaveBeenCalledTimes(4)
   while (gates.length > 0) {
     gates.shift()!()
@@ -158,9 +156,9 @@ it('bounds concurrent refreshes at four and isolates failures', async () => {
   expect(entries.filter((e) => e.message.includes('history failed'))).toHaveLength(1)
 
   // A later user event retries the failed chat.
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_COOLDOWN_MS)
+  await vi.advanceTimersByTimeAsync(COOLDOWN_MS)
   scheduler.request('chat-0')
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_SETTLE_MS)
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
   expect(run).toHaveBeenCalledTimes(11)
 })
 
@@ -174,7 +172,7 @@ it('closing a chat or stopping the host cancels its timer, aborts its flight and
 
   scheduler.request('flying')
   scheduler.request('pending')
-  await vi.advanceTimersByTimeAsync(AT_REST_HISTORY_SETTLE_MS)
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
   scheduler.request('pending-2')
   close('pending-2')
   expect(run.mock.calls.map(([id]) => id)).toEqual(['flying', 'pending'])

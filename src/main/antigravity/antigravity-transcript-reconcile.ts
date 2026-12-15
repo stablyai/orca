@@ -9,6 +9,7 @@ import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
 import {
+  forgetReconcileCacheEntry,
   getReconcileCacheEntry,
   matchesCleanReconcileCache,
   readReconcileBoundaryKey,
@@ -82,7 +83,10 @@ async function runReconcile(
     () => controller.abort(new Error('reconcile-deadline')),
     TOTAL_DEADLINE_MS
   )
+  const closed = () => controller.abort(input.signal?.reason)
+  input.signal?.addEventListener('abort', closed, { once: true })
   try {
+    input.signal?.throwIfAborted()
     input.assertCurrent?.()
     const now = Date.now()
     const currentCursor = reconcileCursorKey(journal.cursor())
@@ -272,7 +276,7 @@ async function runReconcile(
       }
     } else if (
       cacheOutcome === 'cooldown' ||
-      (outcome === 'skipped' && controller.signal.aborted)
+      (outcome === 'skipped' && controller.signal.aborted && !input.signal?.aborted)
     ) {
       storeReconcileCooldown(
         record.sessionId,
@@ -284,5 +288,10 @@ async function runReconcile(
     }
   } finally {
     clearTimeout(timer)
+    input.signal?.removeEventListener('abort', closed)
+    // A chat closed mid-flight keeps no stamp this flight wrote after its close.
+    if (input.signal?.aborted) {
+      forgetReconcileCacheEntry(record.sessionId)
+    }
   }
 }

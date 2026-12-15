@@ -5,8 +5,8 @@ import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
-export const AT_REST_HISTORY_SETTLE_MS = 350
-export const AT_REST_HISTORY_COOLDOWN_MS = 3_000
+const SETTLE_MS = 350
+const COOLDOWN_MS = 3_000
 const CONCURRENCY = 4
 const MAX_TRACKED_SESSIONS = 256
 
@@ -30,9 +30,7 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
   /** Calls `closed` when the conversation closes or the host stops; returns the release. */
   watchClose: (sessionId: string, closed: () => void) => () => void
   logger: () => StructuredAgentSessionLogger
-  now?: () => number
 }): { request: (sessionId: string) => void } {
-  const now = input.now ?? Date.now
   const permits = new PrioritySemaphore(CONCURRENCY)
   const states = new BoundedMap<string, SessionState>({
     maxEntries: MAX_TRACKED_SESSIONS,
@@ -54,6 +52,7 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
       let release: (() => void) | undefined
       try {
         release = await permits.acquire(0, flight.signal)
+        flight.signal.throwIfAborted()
         await input.run(sessionId, flight.signal)
       } catch (error) {
         if (!flight.signal.aborted) {
@@ -67,7 +66,7 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
         release?.()
         if (state.flight === flight && !flight.signal.aborted) {
           state.flight = undefined
-          state.lastEndedAt = now()
+          state.lastEndedAt = Date.now()
           if (state.trailing) {
             state.trailing = false
             request(sessionId)
@@ -96,13 +95,11 @@ export function createStructuredAgentSessionAtRestHistoryScheduler(input: {
     if (state.timer) {
       return
     }
-    const cooldownLeft =
-      state.lastEndedAt === undefined ? 0 : state.lastEndedAt + AT_REST_HISTORY_COOLDOWN_MS - now()
+    const sinceEnd = state.lastEndedAt === undefined ? COOLDOWN_MS : Date.now() - state.lastEndedAt
     const scheduled = state
-    state.timer = setTimeout(
-      () => start(sessionId, scheduled),
-      Math.max(AT_REST_HISTORY_SETTLE_MS, cooldownLeft)
-    )
+    // A clock stepped back still waits at most one cooldown.
+    const delay = Math.min(COOLDOWN_MS, Math.max(SETTLE_MS, COOLDOWN_MS - sinceEnd))
+    state.timer = setTimeout(() => start(sessionId, scheduled), delay)
     state.timer.unref?.()
   }
 
