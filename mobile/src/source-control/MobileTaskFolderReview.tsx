@@ -8,7 +8,7 @@ import { normalizeRuntimePathForComparison } from '../../../src/shared/file-acce
 import { useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { GitBranch, FileText } from 'lucide-react-native'
 import * as z from 'zod'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
@@ -49,11 +49,11 @@ const snapshot = z.object({
 type Repo = z.infer<typeof snapshot>['repositories'][number]
 type Change = Repo['changes'][number]
 
-type TaskStatus = {
-  repositories: Repo[]
-  anchor: string | undefined
-  members: { kind: string; repoId?: string; checkoutPath: string }[]
-} | null
+type TaskStatus = { repositories: Repo[]; anchor: string | undefined } | null
+type Member = { kind: string; repoId?: string; checkoutPath: string }
+
+// The cache entry's key is shared by the fetch and event router, even across observers.
+const reviewMembers = new WeakMap<QueryKey, Member[]>()
 
 const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   family: 'git.taskFolderStatus',
@@ -62,8 +62,9 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   signal: {
     events: ['gitStatusChanged'],
     floorMs: 1000,
-    matches: (event, target, data) => {
-      if (event.type !== 'gitStatusChanged' || target.exec !== 'local' || data === null) {
+    matches: (event, target, key) => {
+      const members = key && reviewMembers.get(key)
+      if (event.type !== 'gitStatusChanged' || target.exec !== 'local' || !members) {
         return false
       }
       const names = (id: string) =>
@@ -72,19 +73,17 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
       if (target.worktree && names(target.worktree)) {
         return true
       }
-      return (
-        data?.members.some(
-          (member) =>
-            member.kind === 'git' &&
-            (member.repoId ? member.repoId === event.repoId : !!event.worktreeIds) &&
-            names(composeWorktreeId(event.repoId, member.checkoutPath))
-        ) ?? false
+      return members.some(
+        (member) =>
+          member.kind === 'git' &&
+          (member.repoId ? member.repoId === event.repoId : !!event.worktreeIds) &&
+          names(composeWorktreeId(event.repoId, member.checkoutPath))
       )
     }
   },
   retry: false,
   gcTime: 0,
-  fetch: async (client, target) => {
+  fetch: async (client, target, _input, _previous, { queryKey }) => {
     const worktree = `id:${target.worktree}`
     const info = await client.sendRequest('worktree.show', { worktree })
     if (!info.ok) {
@@ -108,7 +107,13 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
       })
       .parse(info.result)
     if (!row.taskFolderRoot) {
+      if (queryKey) {
+        reviewMembers.delete(queryKey)
+      }
       return null
+    }
+    if (queryKey) {
+      reviewMembers.set(queryKey, row.taskFolderMembers ?? [])
     }
     const reply = await client.sendRequest('git.taskFolderStatus', { worktree })
     if (!reply.ok) {
@@ -131,9 +136,12 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
             normalizeRuntimePathForComparison(anchor)
       )
     ) {
+      if (queryKey) {
+        reviewMembers.delete(queryKey)
+      }
       return null
     }
-    return { repositories, anchor, members: row.taskFolderMembers ?? [] }
+    return { repositories, anchor }
   }
 })
 
