@@ -10,7 +10,10 @@ import {
   isAgentSessionProviderHandleInNamespace
 } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
-import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type {
+  StructuredAgentSessionExternalHistoryAdvanceInput,
+  StructuredAgentSessionGoneRun
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import {
   buildAtRestHistoryIdentityKey,
   createAtRestHistorySourceCache,
@@ -29,6 +32,7 @@ import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
+import { proveClaudeExternalHistoryAdvance } from './claude-at-rest-history-proof'
 
 export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
 export const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
@@ -36,6 +40,7 @@ export const CLAUDE_AT_REST_MAX_RECORDS = 2_000
 
 export type ClaudeAtRestHistoryReconciler = {
   reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
+  proveAdvance: (input: StructuredAgentSessionExternalHistoryAdvanceInput) => Promise<boolean>
   forget: (sessionId: string) => void
   clear: () => void
   readonly cacheSize: number
@@ -256,6 +261,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         input.signal?.removeEventListener('abort', onAbort)
       }
     },
+    proveAdvance: (input) =>
+      proveClaudeExternalHistoryAdvance(input, { cache, timeoutMs, maxBytes, maxRecords }),
     forget: (sessionId) => cache.forget(sessionId),
     clear: () => cache.clear(),
     get cacheSize() {

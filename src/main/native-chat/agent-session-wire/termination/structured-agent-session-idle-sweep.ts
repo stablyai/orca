@@ -10,6 +10,7 @@ import type { StructuredAgentSessionCurrentWorkHost } from '../observations/stru
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
 import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
+import { retireIdleStructuredAgentSessionChild } from './structured-agent-session-idle-sweep-retire'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
@@ -142,6 +143,18 @@ export class StructuredAgentSessionIdleSweep {
       await this.sweepSession(sessionId, 0, window, onlyAccountKey)
     }
   }
+
+  /** Stop only a confirmed-idle child via stopAgent, preserving the open journal and subscribers. */
+  retireIdleChild = (id: string, canRetire: () => boolean, signal?: AbortSignal) =>
+    retireIdleStructuredAgentSessionChild(
+      this.deps,
+      (s) => this.owesWork(id, s),
+      () => this.workReads(id),
+      (s, c) => this.snapshotAfterDrain(id, s, c),
+      id,
+      canRetire,
+      signal
+    )
 
   private idleWindow(): number | null {
     return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS

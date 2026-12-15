@@ -38,6 +38,7 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { proveAntigravityExternalHistoryAdvance } from './antigravity-transcript-advance-proof'
 import { forgetReconcileCacheEntry } from './antigravity-transcript-reconcile-cache'
 import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -209,6 +210,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
+  proveExternalHistoryAdvance: proveAntigravityExternalHistoryAdvance,
   forgetAtRestHistory: forgetReconcileCacheEntry,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,

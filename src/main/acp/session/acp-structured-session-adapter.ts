@@ -40,6 +40,7 @@ type DispatchOutcome = adapterTypes.AgentSessionDispatchOutcome
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
+  readonly proveExternalHistoryAdvance?: SessionAdapter['proveExternalHistoryAdvance']
   readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
@@ -49,27 +50,23 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
-    const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
-    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
+    const { reconcileAtRestHistory, proveExternalHistoryAdvance, forgetAtRestHistory } = deps.spec
+    const atRest = reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory }
+    Object.assign(this, atRest, proveExternalHistoryAdvance && { proveExternalHistoryAdvance })
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
-  generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
-    this.textTasks.generate(input)
-
-  copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
-    this.copies.copy(input)
-
-  supportsLocation = (location: AgentSessionExecutionLocation): boolean => {
-    const { spec, isWindowsProcessStartTimeAvailable } = this.deps
-    return supportsAcpStructuredLocation(spec, location, isWindowsProcessStartTimeAvailable)
-  }
+  generateText: NonNullable<SessionAdapter['generateText']> = (i) => this.textTasks.generate(i)
+  copyConversation: NonNullable<SessionAdapter['copyConversation']> = (i) => this.copies.copy(i)
+  supportsLocation = (loc: AgentSessionExecutionLocation): boolean =>
+    supportsAcpStructuredLocation(this.deps.spec, loc, this.deps.isWindowsProcessStartTimeAvailable)
 
   async acquire(input: Parameters<SessionAdapter['acquire']>[0]) {
     const sessionId = input.identity.sessionId
+    this.forgetAtRestHistory?.(sessionId)
     const gate = this.deps.spec.launchGate?.enter(input.signal)
     const attempt = this.children.starts.begin(gate?.signal ?? input.signal)
     try {

@@ -300,7 +300,10 @@ function applyTranscriptLine(
     ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
     ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),
-    ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})
+    ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {}),
+    ...(typeof parsedRecord.status === 'string' && parsedRecord.status !== 'DONE'
+      ? { incomplete: true as const }
+      : {})
   }
   const serializedBytes = Buffer.byteLength(serializedBody, 'utf8')
   overlay.retainedBytes += serializedBytes + 128

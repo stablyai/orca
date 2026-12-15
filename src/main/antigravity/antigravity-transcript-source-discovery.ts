@@ -32,6 +32,14 @@ export type AntigravityTranscriptSource = {
   isTopPriority: boolean
   stamp: string
   cacheKey: string
+  totalSize?: number
+  maxMtimeMs?: number
+}
+
+export type AntigravitySourceStats = {
+  stamp: string
+  totalSize: number
+  maxMtimeMs: number
 }
 
 export type FindAntigravityTranscriptResult =
@@ -80,26 +88,30 @@ export function formatAntigravityFileStamp(
   return `${info.size}:${info.mtimeNs}:${info.ctimeNs}:${info.ino}`
 }
 
-async function computeFilesStamp(
+async function computeFilesStats(
   files: readonly string[],
   signal: AbortSignal
-): Promise<string | null> {
+): Promise<AntigravitySourceStats | null> {
   const parts: string[] = []
+  let totalSize = 0
+  let maxMtimeMs = 0
   for (const filePath of files) {
     const info = await statWithSignal(filePath, signal)
     if (!info?.isFile()) {
       return null
     }
     parts.push(formatAntigravityFileStamp(info))
+    totalSize += Number(info.size)
+    maxMtimeMs = Math.max(maxMtimeMs, Number(info.mtimeNs) / 1_000_000)
   }
-  return parts.join('|')
+  return { stamp: parts.join('|'), totalSize, maxMtimeMs }
 }
 
-/** Recomputes a source's stamp, including verifying chunk directory membership has not changed. */
-export async function revalidateAntigravitySourceStamp(
+/** Recomputes a source's stamp and size/mtime stats, verifying chunk directory membership. */
+export async function statAntigravitySource(
   source: AntigravityTranscriptSource,
   signal: AbortSignal
-): Promise<string | null> {
+): Promise<AntigravitySourceStats | null> {
   if (source.chunkDir) {
     const names = await listChunkNames(source.chunkDir, signal)
     if (!names || names === 'too-large' || names.length !== source.files.length) {
@@ -111,7 +123,15 @@ export async function revalidateAntigravitySourceStamp(
       }
     }
   }
-  return computeFilesStamp(source.files, signal)
+  return computeFilesStats(source.files, signal)
+}
+
+/** Recomputes a source's stamp, including verifying chunk directory membership has not changed. */
+export async function revalidateAntigravitySourceStamp(
+  source: AntigravityTranscriptSource,
+  signal: AbortSignal
+): Promise<string | null> {
+  return (await statAntigravitySource(source, signal))?.stamp ?? null
 }
 
 async function probeLogsDir(
@@ -124,15 +144,15 @@ async function probeLogsDir(
   const monoName = isFullTranscript ? FULL_TRANSCRIPT : COMPACT_TRANSCRIPT
   const filePath = join(logs, monoName)
   if (antigravityConversationIdFromTranscriptPath(filePath) === providerSessionId) {
-    const stamp = await computeFilesStamp([filePath], signal)
-    if (stamp !== null) {
+    const stats = await computeFilesStats([filePath], signal)
+    if (stats !== null) {
       return {
         kind: 'found',
         source: {
           files: [filePath],
           isFullTranscript,
           isTopPriority: isFullTranscript && isPrimaryDir,
-          stamp,
+          ...stats,
           cacheKey: filePath
         }
       }
@@ -152,8 +172,8 @@ async function probeLogsDir(
   ) {
     return null
   }
-  const stamp = await computeFilesStamp(files, signal)
-  if (stamp === null) {
+  const stats = await computeFilesStats(files, signal)
+  if (stats === null) {
     return null
   }
   return {
@@ -163,7 +183,7 @@ async function probeLogsDir(
       chunkDir,
       isFullTranscript,
       isTopPriority: false,
-      stamp,
+      ...stats,
       cacheKey: `${chunkDir}#${names.length}`
     }
   }

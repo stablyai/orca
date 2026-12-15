@@ -118,11 +118,8 @@ export class StructuredAgentSessionHost {
     const surfaces = restartSurfaces(this, this.clientDelivery, this.now)
     this.restartResume = createResume(deps, this.sessions, surfaces)
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
-      cancelStartRetry: (id, cause) => {
-        if (cause !== 'evict') {
-          this.restartResume.cancelStartRetry(id)
-        }
-      },
+      cancelStartRetry: (id, cause) =>
+        cause !== 'evict' ? this.restartResume.cancelStartRetry(id) : undefined,
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
       serialize: (sessionId, task) => this.serialize(sessionId, task),
@@ -140,16 +137,16 @@ export class StructuredAgentSessionHost {
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
-
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   readonly reads = createStructuredAgentSessionConversationReads(() => ({
     ...this.lifetimeContext(),
     serialize: this.serialize,
-    seal: (id) => this.runtimeState.sealEventSink(id),
+    seal: this.runtimeState.sealEventSink,
     clientDelivery: this.clientDelivery,
-    conversation: (sessionId) => this.lifetime.conversation(sessionId)
+    conversation: this.lifetime.conversation,
+    retireIdleChild: this.lifetime.idleSweep.retireIdleChild
   }))
   sessionAgent = this.reads.sessionAgent
   attentionReads = this.reads.attentionReads
@@ -187,8 +184,8 @@ export class StructuredAgentSessionHost {
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>
-    this.lifetime.idleSweep.release(id, anyway, onlyAccountKey)
+  releaseIdleSession = (id: string, anyway?: boolean, key?: string) =>
+    this.lifetime.idleSweep.release(id, anyway, key)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
