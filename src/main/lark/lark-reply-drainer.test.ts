@@ -1,9 +1,14 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { larkReplyAccount, LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
+import { bindStatusCardDrainerCallbacks } from './lark-status-cards'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 const OTHER_APP = 'cli_a1b2c3d4e5f60002'
@@ -284,5 +289,132 @@ describe('LarkReplyDrainer', () => {
     expect(sent.has(sentKey('d_empty_tools'))).toBe(true)
     drainer.stop()
     store.close()
+  })
+
+  it('does not ack or delete a patched answer on restart when stopped while PATCH is in flight', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const dir = mkdtempSync(join(tmpdir(), 'lark-stop-during-patch-'))
+    const statePath = join(dir, 'lark-state.json')
+    const externalId = `${APP}:oc_dm_stop`
+    const account = larkReplyAccount(APP)
+    const rows: JournalConnectorReplyRow[] = [
+      {
+        account,
+        deliveryId: 'om_msg_stop',
+        conversation: { source: 'lark', externalId },
+        sessionId: 's1',
+        epoch: 'e1',
+        messageId: 'm_stop',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          answerDeliveryId: 'om_msg_stop',
+          prose: 'Answer delivered while stopping.',
+          tookMs: 2_000,
+          filledAt: 1_700_000_002_000
+        }
+      }
+    ]
+    const journal: ConnectorReplyJournal = {
+      read: async (_sessionId, options) => {
+        if (options?.keys) {
+          const wanted = new Set(options.keys.map((k) => `${k.account}\0${k.deliveryId}`))
+          return rows.filter((row) => wanted.has(`${row.account}\0${row.deliveryId}`))
+        }
+        return [...rows]
+      },
+      readOwed: async (acct, after, limit) =>
+        rows
+          .filter((row) => row.account === acct && row.fill !== undefined)
+          .filter((row) => after === null || row.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const key of keys) {
+          const idx = rows.findIndex(
+            (row) => row.account === key.account && row.deliveryId === key.deliveryId
+          )
+          if (idx !== -1) {
+            rows.splice(idx, 1)
+          }
+        }
+      }
+    }
+
+    const patchStarted = Promise.withResolvers<void>()
+    const patchGate = Promise.withResolvers<void>()
+    const patched: string[] = []
+    const deleted: string[] = []
+    const sentMessages: string[] = []
+    const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'feishu' })
+    vi.spyOn(client, 'patchCardMessage').mockImplementation(async (messageId) => {
+      patched.push(messageId)
+      if (patched.length === 1) {
+        patchStarted.resolve()
+        await patchGate.promise
+      }
+    })
+    vi.spyOn(client, 'deleteMessage').mockImplementation(async (messageId) => {
+      deleted.push(messageId)
+    })
+    vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
+      sentMessages.push(input.receiveId)
+      return { messageId: 'om_fallback' }
+    })
+
+    const makeDrainer = (store: LarkStateStore) =>
+      new LarkReplyDrainer({
+        stateStore: store,
+        getClient: () => client,
+        listConnectedAppIds: () => [APP],
+        getBotNameForApp: () => 'Scout',
+        replyJournal: () => journal,
+        replyInThreadDisabled: new Set(),
+        ...bindStatusCardDrainerCallbacks(new Map<string, ActiveLarkTurnUi[]>(), store)
+      })
+
+    try {
+      const store1 = new LarkStateStore(statePath)
+      await store1.load()
+      store1.upsertPendingStatusCard({
+        appId: APP,
+        externalId,
+        messageId: 'om_card_stop',
+        deliveryIds: ['om_msg_stop'],
+        createdAt: 1_700_000_000_000
+      })
+      await store1.flush()
+
+      const drainer1 = makeDrainer(store1)
+      const firstDrain = drainer1.drain(APP)
+      await patchStarted.promise
+      // Host stops while the final PATCH is in flight: drainer stops and store closes.
+      drainer1.stop()
+      store1.close()
+      patchGate.resolve()
+      await firstDrain
+
+      // Confirmation could not be flushed to the closed store, so the row must stay owed (unacked).
+      expect(rows).toHaveLength(1)
+      expect(deleted).toEqual([])
+      expect(sentMessages).toEqual([])
+
+      // Reopen the persisted state file and drain again: answer is re-patched in place, acked, and never deleted.
+      const store2 = new LarkStateStore(statePath)
+      await store2.load()
+      const drainer2 = makeDrainer(store2)
+      await drainer2.drain(APP)
+      await store2.flush()
+
+      expect(rows).toEqual([])
+      expect(deleted).toEqual([])
+      expect(sentMessages).toEqual([])
+      expect(patched).toEqual(['om_card_stop', 'om_card_stop'])
+      expect(store2.listPendingStatusCards(APP)).toEqual([])
+      drainer2.stop()
+      store2.close()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -263,8 +263,8 @@ export class LarkStateStore {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
-    if (options?.throwOnError && this.filePath !== ':memory:' && !this.loaded) {
-      throw new Error('Lark state store is not loaded')
+    if (options?.throwOnError && (this.closed || (this.filePath !== ':memory:' && !this.loaded))) {
+      throw new Error(this.closed ? 'Lark state store is closed' : 'Lark state store is not loaded')
     }
     if (this.dirty && this.loaded) {
       this.enqueuePersist()
