@@ -125,6 +125,9 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (indexer_declaration "this" @name)
+  (operator_declaration ["+" "-" "*" "/" "%" "&" "|" "^" "<<" ">>" ">>>" "==" "!=" ">" "<" ">=" "<=" "!" "~" "++" "--" "true" "false"] @name)
+  (conversion_operator_declaration type: (_) @name)
 `
 
 export const RUBY_DEFINITIONS = `

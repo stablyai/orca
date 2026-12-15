@@ -67,8 +67,15 @@ export async function findAllDefinitionsInText(
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
-        const name =
-          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
+        let name = capture.node.text
+        if (declNode.type === 'destructor_declaration') {
+          name = `~${name}`
+        } else if (
+          declNode.type === 'operator_declaration' ||
+          declNode.type === 'conversion_operator_declaration'
+        ) {
+          name = formatCSharpOperatorName(declNode, name)
+        }
         if (!name) {
           continue
         }
@@ -112,6 +119,17 @@ export async function findAllDefinitionsInText(
     },
     []
   )
+}
+
+/** C# operator captures are the bare operator token (`+`) or a conversion's target type; spell the keyword so the outline matches the declaration. */
+function formatCSharpOperatorName(declNode: Node, rawName: string): string {
+  if (declNode.type === 'operator_declaration') {
+    return `operator ${rawName}`
+  }
+  const keyword = declNode.children.find(
+    (child) => child?.text === 'implicit' || child?.text === 'explicit'
+  )?.text
+  return keyword ? `${keyword} operator ${rawName}` : `operator ${rawName}`
 }
 
 /** True when the token at 1-based `(lineNumber, column)` is a real code identifier (not a keyword, comment, string, or literal). */
