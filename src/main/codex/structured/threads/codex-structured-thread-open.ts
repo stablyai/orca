@@ -20,6 +20,7 @@ import {
   readCodexSandboxPolicy,
   type CodexSandboxPolicy
 } from '../launch/codex-structured-sandbox-policy'
+import { codexProfileConfigUnderOrca } from '../launch/codex-profile-thread-config'
 
 export type CodexOpenedThread = {
   threadId: string
@@ -111,11 +112,10 @@ export async function openCodexThread(
 ): Promise<CodexOpenedThread> {
   const resumeThreadId = launch.resumeThreadId
   // A resume and a fork re-send the profile: Codex keeps no provider table with the saved thread.
-  const config = {
-    ...launch.profileConfig,
+  const config = codexProfileConfigUnderOrca(launch.profileConfig, {
     ...launch.threadConfig,
     ...shellEnvironmentSetConfig(launch.commandEnv)
-  }
+  })
   const threadSettings = {
     cwd: launch.cwd,
     ...launch.permissionPolicy,

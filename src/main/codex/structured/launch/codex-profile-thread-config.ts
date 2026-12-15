@@ -59,3 +59,48 @@ async function readCodexProfileFile(profile: string, file: string): Promise<stri
     await handle.close()
   }
 }
+
+function isTomlTable(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
+  )
+}
+
+function flattenProfileTable(
+  table: Record<string, unknown>,
+  prefix: string,
+  into: Record<string, unknown>
+): void {
+  for (const [key, value] of Object.entries(table)) {
+    const path = prefix ? `${prefix}.${key}` : key
+    const keys = isTomlTable(value) ? Object.keys(value) : []
+    // Codex splits an override path on '.', so a table with a dotted key stays whole at its path.
+    if (isTomlTable(value) && keys.length > 0 && !keys.some((child) => child.includes('.'))) {
+      flattenProfileTable(value, path, into)
+    } else {
+      into[path] = value
+    }
+  }
+}
+
+function overridePathsOverlap(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
+}
+
+/**
+ * The one config a thread opens with: the profile as dotted leaf keys, then Orca's keys. Codex
+ * applies the keys in no fixed order and a table replaces what it lands on, so a profile key at,
+ * under or above one of Orca's paths is left out, and each path keeps one value: Orca's.
+ */
+export function codexProfileConfigUnderOrca(
+  profileConfig: Record<string, unknown> | undefined,
+  orcaConfig: Record<string, unknown>
+): Record<string, unknown> {
+  const profileLeaves: Record<string, unknown> = {}
+  flattenProfileTable(profileConfig ?? {}, '', profileLeaves)
+  const orcaPaths = Object.keys(orcaConfig)
+  const kept = Object.entries(profileLeaves).filter(
+    ([path]) => !orcaPaths.some((orcaPath) => overridePathsOverlap(path, orcaPath))
+  )
+  return { ...Object.fromEntries(kept), ...orcaConfig }
+}
