@@ -143,7 +143,8 @@ export function markdownToHtml(
       continue
     }
     const blockStart = index
-    if (!/^[ \t]/.test(line)) {
+    // An item's continuation is indented at least two columns; anything less ends the list.
+    if (!/^(?: {2}| ?\t)/.test(line)) {
       listContinues = false
     }
     const fence = openingFence(line)

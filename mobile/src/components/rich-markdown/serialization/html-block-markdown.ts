@@ -9,13 +9,15 @@ import {
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
 import { escapeFenceLikeLines } from './markdown-code-fence'
 
-// A line after a typed blank line starts a new paragraph on reload, so its indent would read back as code.
+// A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
 function paragraphMarkdown(nodes: Iterable<Node>): string {
   return escapeFenceLikeLines(
     inlineNodesMarkdown(nodes)
       .trim()
       .replace(/\n[ \t]+(?=\n)/g, '\n')
-      .replace(/(\n\n)[ \t]+/g, '$1')
+      .replace(/(\n\n)([ \t])/g, (_, gap: string, indent: string) =>
+        indent === '\t' ? `${gap}&#9;` : `${gap}&#32;`
+      )
   )
 }
 
