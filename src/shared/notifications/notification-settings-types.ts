@@ -131,6 +131,8 @@ export type NotificationDispatchRequest = {
   agentFailure?: AgentSessionFailureFact
   /** Safe reason why an automatic account switch could not continue this failed turn. */
   agentFailureReason?: string
+  /** A local switch owned this hook. Losing the matching verdict cancels delivery. */
+  localLimitSwitchMatched?: true
   /** Original terminal hook stop stamps and execution PTY for host verdict lookup. */
   agentStateStartedAt?: number
   agentTurnEndedAt?: number

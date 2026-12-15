@@ -6,6 +6,10 @@ import type {
   AgentCompletionStatusSnapshot
 } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator-types'
 import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import {
+  cancelTerminalLimitQueries,
+  captureTerminalLimitHook
+} from '../../notifications/terminal-limit-notification'
 import { dispatchTerminalNotification } from '../../notifications/dispatch-terminal-notification'
 import { getPtyIdForPaneKey } from '../../../../lib/pane-manager/pane-layout/pane-key-pty-id'
 import { dispatchAgentHookTerminalLifecycle } from '@/components/terminal-pane/agent-completion/agent-hook-terminal-lifecycle'
@@ -34,6 +38,7 @@ let requireFreshWorkingForNewTrackingCoordinators = false
 let lastPrunedLivenessSnapshot: PaneCoordinatorLivenessSnapshot | null = null
 
 function disposeCoordinatorForPaneKey(paneKey: string): void {
+  cancelTerminalLimitQueries(paneKey)
   coordinatorsByPaneKey.get(paneKey)?.coordinator.dispose()
   coordinatorsByPaneKey.delete(paneKey)
   discardHookLaneCompletionRequests(paneKey)
@@ -206,6 +211,7 @@ export function observeAgentHookCompletionForNotification({
   paneKey,
   worktreeId,
   payload,
+  liveHook,
   seedOnly,
   observeOnly,
   ownerWindowClosed
@@ -213,6 +219,7 @@ export function observeAgentHookCompletionForNotification({
   paneKey: string
   worktreeId: string
   payload: AgentCompletionStatusSnapshot
+  liveHook?: boolean
   seedOnly?: boolean
   observeOnly?: boolean
   ownerWindowClosed?: boolean
@@ -242,6 +249,7 @@ export function observeAgentHookCompletionForNotification({
 
   let entry = coordinatorsByPaneKey.get(paneKey)
   if (!entry || entry.worktreeId !== worktreeId) {
+    cancelTerminalLimitQueries(paneKey)
     entry?.coordinator.dispose()
     discardHookLaneCompletionRequests(paneKey)
     entry = {
@@ -268,7 +276,9 @@ export function observeAgentHookCompletionForNotification({
   if (seedOnly === true) {
     entry.coordinator.seedHookStatus(observed)
   } else {
-    entry.coordinator.observeHookStatus(observed)
+    const limitHook =
+      liveHook && captureTerminalLimitHook(worktreeId, paneKey, entry.ptyId, payload)
+    entry.coordinator.observeHookStatus(limitHook ? { ...observed, limitHook } : observed)
   }
 }
 
@@ -298,6 +308,7 @@ export function clearAgentHookCompletionCoordinator(paneKey: string): void {
 
 export function resetAgentHookCompletionNotificationCoordinators(): void {
   for (const [paneKey, entry] of coordinatorsByPaneKey) {
+    cancelTerminalLimitQueries(paneKey)
     entry.coordinator.dispose()
     discardHookLaneCompletionRequests(paneKey)
   }

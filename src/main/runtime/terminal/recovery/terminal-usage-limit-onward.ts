@@ -239,11 +239,12 @@ export async function moveLimitedTerminalPane(args: {
   noteMoveOutcome(entry, 'moved', ptyId)
   const remaining = Math.min(TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, Math.max(1, deadline - deps.now()))
   const accepted = followupAccepted ? await withTimeoutResult(followupAccepted, remaining) : null
-  if (accepted && !accepted.ok) {
+  const continued = accepted?.ok === true && accepted.value
+  if (followupAccepted && !continued) {
     noteMoveOutcome(entry, 'timeout')
   }
   return {
-    outcome: { outcome: 'moved', continued: accepted?.ok === true && accepted.value },
+    outcome: { outcome: 'moved', continued },
     targetSpent: false,
     sameAccount
   }

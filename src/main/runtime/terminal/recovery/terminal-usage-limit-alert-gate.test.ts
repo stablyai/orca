@@ -15,6 +15,8 @@ import { TerminalAgentPhonePush } from '../../push/notifications/terminal-agent-
 import { TERMINAL_QUERY_METHODS } from '../../rpc/methods/terminal/terminal-query-methods'
 import * as move from '../../session-lifecycle/projection/automatic-pane-move'
 import { settleTerminalOutcomeKey, type TerminalOutcomeEntry } from './terminal-outcome-tracking'
+import { deliverTerminalAgentLaunchPrompt } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
+import { buildAgentFailureNotificationText } from '../../../ipc/notifications/agent-failure-notification-body'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import * as fix from './terminal-usage-limit.test-fixture'
 
@@ -69,6 +71,7 @@ function createRig(opts?: {
     paneAccountReads = 0
   const pushed: { body: string }[] = []
   const desktopEvents: string[] = []
+  const bodies: string[] = []
   const readHookRow = (k: string) => rows.get(k) ?? null
   const phaseOf = (k: string) => (rows.get(k)?.state === 'working' ? 'working' : 'done')
   const mover = new move.AutomaticPaneMover({
@@ -201,7 +204,11 @@ function createRig(opts?: {
     recordAnnounced: (r) =>
       r.notificationId && r.paneKey && announced.record(r.paneKey, r.notificationId, undefined, r)
   })
-  const dispatchDesktop = (row: AgentStatusIpcPayload, ptyId = ptys.get(row.paneKey)?.ptyId) =>
+  const dispatchDesktop = (
+    row: AgentStatusIpcPayload,
+    ptyId = ptys.get(row.paneKey)?.ptyId,
+    matched = false
+  ) =>
     gate.dispatchWithLimitGate(
       { id: 1, isDestroyed: FALSE },
       {
@@ -219,6 +226,7 @@ function createRig(opts?: {
         agentTurnOutcome: 'failure',
         agentStateStartedAt: row.stateStartedAt,
         agentTurnEndedAt: row.mainAgent?.stateStartedAt,
+        ...(matched && { localLimitSwitchMatched: true as const }),
         agentPtyId: ptyId
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local routing only reads verdict and mute state from the runtime
@@ -228,7 +236,18 @@ function createRig(opts?: {
       } as never,
       announced,
       limitGate,
-      async (req) => deliveryService.dispatch(req)
+      async (req) => {
+        const body = buildAgentFailureNotificationText(
+          req,
+          (_, fallback) => fallback,
+          true,
+          (text) => text
+        )
+        if (body) {
+          bodies.push(body)
+        }
+        return deliveryService.dispatch(req)
+      }
     )
   const emit = (c: AgentPaneChange) => (
     limit.observe(c),
@@ -265,6 +284,7 @@ function createRig(opts?: {
     deliveryService,
     pushed,
     desktopEvents,
+    bodies,
     emit,
     startAndFail,
     dispatchDesktop,
@@ -280,6 +300,87 @@ function createRig(opts?: {
 
 describe('terminal usage-limit alert gate (1472 C)', () => {
   afterEach(() => (activeRigs.splice(0).forEach((r) => r.close()), vi.useRealTimers()))
+
+  it('claims the paired notification once when two windows release the same original hook', async () => {
+    const state = gate.createTerminalLimitGateState()
+    const announced = createAnnouncedNotificationRegistry()
+    const delivered: number[] = []
+    const release = (id: number) =>
+      gate.dispatchWithLimitGate(
+        { id, isDestroyed: FALSE },
+        {
+          source: 'agent-task-complete',
+          agentState: 'done',
+          agentTurnOutcome: 'failure',
+          agentStateStartedAt: NOW,
+          executionHost: 'runtime:paired',
+          worktreeId: WT,
+          paneKey: PANE_KEY,
+          notificationId: 'original'
+        },
+        undefined,
+        announced,
+        state,
+        async () => {
+          delivered.push(id)
+          return { delivered: true }
+        }
+      )
+    const results = await Promise.all([release(1), release(2)])
+    expect(delivered).toEqual([1])
+    expect(results[1].reason).toBe('suppressed-switch')
+  })
+
+  it.each(['readiness', 'outer'])(
+    'delivers one unconfirmed desktop failure across two windows after %s timeout',
+    async (mode) => {
+      vi.useFakeTimers().setSystemTime(NOW)
+      const wait = async () => ({
+        handle: PTY_ID,
+        condition: 'tui-idle' as const,
+        satisfied: false,
+        status: 'running' as const,
+        exitCode: null
+      })
+      const send = vi.fn()
+      const followup =
+        mode === 'readiness'
+          ? deliverTerminalAgentLaunchPrompt({
+              runtime: {
+                waitForTerminal: wait,
+                waitForFreshWorkerComposer: wait,
+                sendTerminalAgentPrompt: send,
+                subscribeToTerminalData: () => NOOP,
+                readLaunchedAgentForeground: async () => 'agent' as const
+              },
+              freshLaunch: true,
+              handle: PTY_ID,
+              agent: 'claude',
+              text: 'continue'
+            })
+          : new Promise<boolean>(NOOP)
+      const rig = createRig({ hasWindow: true, followup })
+      const row = rig.startAndFail()
+      await vi.advanceTimersByTimeAsync(95_000)
+      if (mode === 'readiness') {
+        await expect(followup).resolves.toBe(false)
+      }
+      const results = await Promise.all([
+        rig.dispatchDesktop(row, PTY_ID, true),
+        rig.dispatchDesktop(row, PTY_ID, true)
+      ])
+      expect(results.filter((r) => r.delivered)).toHaveLength(1)
+      const sentence =
+        "Switched accounts, but couldn't confirm the session continued. Open it to check."
+      expect(rig.bodies).toHaveLength(1)
+      expect(rig.bodies[0].split(sentence)).toHaveLength(2)
+      expect(rig.desktopEvents.filter((e) => e === 'native')).toHaveLength(1)
+      expect(rig.counts().switchCalls).toBe(1)
+      expect(send).not.toHaveBeenCalled()
+      expect((await rig.dispatchDesktop(row, 'unrelated', true)).reason).toBe('suppressed-switch')
+      expect(rig.bodies).toHaveLength(1)
+    }
+  )
 
   it('suppresses alerts across 65+ stops on fast/slow continuation while keeping bells immediate', async () => {
     vi.useFakeTimers().setSystemTime(NOW)

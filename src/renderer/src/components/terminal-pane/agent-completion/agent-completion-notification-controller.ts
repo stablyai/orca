@@ -213,7 +213,8 @@ export function createAgentCompletionNotificationController({
       })
     } else if (
       optionsOverride.agentStatus &&
-      (optionsOverride.notifyWithoutLifecycle === true ||
+      (optionsOverride.agentStatus.limitHook ||
+        optionsOverride.notifyWithoutLifecycle === true ||
         options.usesHookTurnEnds?.(optionsOverride.agentStatus) === true)
     ) {
       // Why: carry the hook's own snapshot; the stored row may be a newer state (a pinned `working`) or too old to lend content.
@@ -262,6 +263,14 @@ export function createAgentCompletionNotificationController({
   }
 
   function scheduleHookDoneCompletion(title: string, payload: AgentCompletionStatusSnapshot): void {
+    const pending = state.pendingHookDonePayload?.limitHook
+    if (
+      pending &&
+      pending.snapshot.stateStartedAt === payload.stateStartedAt &&
+      (payload.turnEndedAt === undefined || pending.snapshot.turnEndedAt === payload.turnEndedAt)
+    ) {
+      return
+    }
     state.pendingHookDoneTitle = title
     state.pendingHookDonePayload = payload
     if (state.pendingHookDoneTimer !== null) {
