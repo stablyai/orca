@@ -932,7 +932,8 @@
       "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google 계정 인증",
-      "googleVerificationHelp": "Google 인증 도움말"
+      "googleVerificationHelp": "Google 인증 도움말",
+      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1105,7 +1106,9 @@
       "permissionsLabel": "권한, {{value}}",
       "settingsLocked": "이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
       "workingAnnouncement": "에이전트가 작업 중입니다. 이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
-      "title": "채팅 옵션"
+      "title": "채팅 옵션",
+      "agent": "에이전트",
+      "agentLabel": "에이전트, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "기본값",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "명령을 실행할까요?",
       "approveActionTitle": "이 작업을 승인할까요?",
       "allowToolCallTitle": "이 도구 호출을 허용할까요?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
+      "currentAgent": "현재",
+      "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",
+      "hostOutdated": "전환하려면 {{host}}에 더 최신 버전이 필요합니다",
+      "hostUnsupported": "{{host}}에서는 아직 에이전트를 전환할 수 없음",
+      "serverUnsupported": "이 서버에서는 아직 에이전트를 전환할 수 없음",
+      "hostUnreachable": "{{host}}에 연결할 수 없습니다",
+      "loadFailed": "에이전트를 불러올 수 없습니다"
     }
   },
   "common": {
@@ -2176,7 +2190,13 @@
         "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
         "mcpSkillConnecting": "연결 중… 준비되면 스킬이 표시됩니다.",
         "mcpSkillNeedsSignIn": "로그인이 필요합니다. 스킬을 사용하려면 /mcp에서 로그인하세요.",
-        "mcpSkillSignInNotShared": "채팅에서 이 서버의 스킬을 확인할 수 없습니다. Claude Code가 로그인 정보를 보유하고 있습니다."
+        "mcpSkillSignInNotShared": "채팅에서 이 서버의 스킬을 확인할 수 없습니다. Claude Code가 로그인 정보를 보유하고 있습니다.",
+        "commands": "명령",
+        "skills": "스킬",
+        "agents": "에이전트",
+        "recent": "최근",
+        "bots": "봇",
+        "files": "파일"
       },
       "slackMirror": {
         "retry": "다시 시도",
@@ -4021,7 +4041,8 @@
       "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
       "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex의 시스템 기본 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
       "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
-      "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다."
+      "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
+      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
     },
     "fileReader": {
       "copyReviewNotes": "리뷰 메모 복사",
@@ -4217,6 +4238,7 @@
       "chat": "채팅",
       "cli": "CLI",
       "cliOnly": "CLI 전용",
+      "chatOnly": "채팅 전용",
       "saveChangesTo": "{{name}}의 변경 사항을 저장할까요?",
       "saveChangesToNotes": "노트 {{count}}개의 변경 사항을 저장할까요?",
       "editsOnPhone": "편집한 내용은 이 휴대폰에만 있습니다.",
@@ -7661,7 +7683,8 @@
       "action": "새 홈 채팅",
       "hint": "새로 시작",
       "title": "새 홈 채팅을 시작할까요?",
-      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다."
+      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다.",
+      "sheetLabel": "홈 채팅"
     },
     "sideChatsWith": "{{name}}과(와) 사이드 채팅",
     "newAgentChat": "새 {{agent}} 채팅",
@@ -7812,7 +7835,8 @@
       "peerNeedsNewerOrca": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다.",
       "memberAgents_one": "에이전트 {{count}}개",
       "stoppedBeforeReply": "응답하기 전에 중단됨",
-      "noReply": "응답 없이 종료됨"
+      "noReply": "응답 없이 종료됨",
+      "continuedInNextMessage": "다음 메시지에서 이어서 답변함"
     },
     "templates": {
       "title": "봇 템플릿",
@@ -8908,11 +8932,13 @@
     },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "kept": "유지됨: 소울, 메모리, 자동화, 커넥터",
-      "notKept": "유지되지 않음: 현재 대화",
-      "threads": "이미 실행 중인 Slack 스레드는 끝날 때까지 {{agent}}에 남습니다",
       "action": "{{agent}}(으)로 전환",
-      "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다."
+      "changesHeading": "변경되는 항목",
+      "homeChatContinuesOn": "홈 채팅은 {{agent}}에서 계속됩니다",
+      "newChatsUse": "새 채팅 및 자동화는 {{agent}}을(를) 사용합니다",
+      "staysSameHeading": "유지되는 항목",
+      "keptItems": "홈 채팅 기록, 메모리, 스킬 및 도구",
+      "otherChatsKeep": "다른 채팅은 기존 에이전트를 유지합니다"
     },
     "tools": {
       "add": "도구 추가",

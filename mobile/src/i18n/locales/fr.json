@@ -596,7 +596,8 @@
       "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
       "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
       "verifyGoogleAccount": "Vérifier le compte Google",
-      "googleVerificationHelp": "Aide à la vérification Google"
+      "googleVerificationHelp": "Aide à la vérification Google",
+      "harnessSwitched": "Passé de {{from}} à {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -771,7 +772,9 @@
       "permissionsLabel": "Autorisations, {{value}}",
       "settingsLocked": "Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
       "workingAnnouncement": "L'agent travaille. Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "title": "Options du chat"
+      "title": "Options du chat",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Par défaut",
@@ -1629,6 +1632,17 @@
       "runCommandTitle": "Exécuter une commande ?",
       "approveActionTitle": "Approuver cette action ?",
       "allowToolCallTitle": "Autoriser cet appel d’outil ?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+      "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
+      "currentAgent": "Actuel",
+      "pillLabelWithModel": "Passe à {{agent}} pour votre prochain message, {{model}}",
+      "hostOutdated": "Le changement d’agent nécessite une version plus récente sur {{host}}",
+      "hostUnsupported": "Le changement d’agent n’est pas encore possible sur {{host}}",
+      "serverUnsupported": "Le changement d’agent n’est pas encore possible sur ce serveur",
+      "hostUnreachable": "Impossible de joindre {{host}}",
+      "loadFailed": "Impossible de charger les agents"
     }
   },
   "common": {
@@ -2242,7 +2256,13 @@
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
         "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
         "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses compétences.",
-        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion."
+        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion.",
+        "commands": "Commandes",
+        "skills": "Skills",
+        "agents": "Agents",
+        "recent": "Récents",
+        "bots": "Bots",
+        "files": "Fichiers"
       },
       "goal": {
         "sentAsGoal": "Envoyé comme objectif"
@@ -4141,7 +4161,8 @@
       "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
       "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
       "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
-      "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat."
+      "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
+      "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
     },
     "fileReader": {
       "copyReviewNotes": "Copier les notes de revue",
@@ -4338,6 +4359,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI uniquement",
+      "chatOnly": "Chat uniquement",
       "saveChangesTo": "Enregistrer les modifications de {{name}} ?",
       "saveChangesToNotes": "Enregistrer les modifications de {{count}} notes ?",
       "editsOnPhone": "Vos modifications ne sont que sur ce téléphone.",
@@ -7362,7 +7384,8 @@
       "action": "Nouveau chat principal",
       "hint": "repart de zéro",
       "title": "Démarrer un nouveau chat principal ?",
-      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation."
+      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats annexes avec {{name}}",
     "newAgentChat": "Nouveau chat {{agent}}",
@@ -7513,7 +7536,8 @@
       "stopValue": "Arrêter {{value0}}",
       "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente.",
       "stoppedBeforeReply": "Arrêté avant de répondre",
-      "noReply": "Terminé sans réponse"
+      "noReply": "Terminé sans réponse",
+      "continuedInNextMessage": "Poursuivi avec votre message suivant"
     },
     "templates": {
       "title": "Modèles de bots",
@@ -8588,11 +8612,13 @@
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
-      "kept": "Conservés : âme, mémoire, automatisations, connecteurs",
-      "notKept": "Non conservée : la conversation actuelle",
-      "threads": "Les fils Slack déjà en cours restent sur {{agent}} jusqu’à leur fin",
       "action": "Passer à {{agent}}",
-      "description": "Le chat principal de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique."
+      "changesHeading": "Changements",
+      "homeChatContinuesOn": "Le chat principal continue sur {{agent}}",
+      "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
+      "staysSameHeading": "Inchangé",
+      "keptItems": "Historique du chat principal, mémoire, compétences et outils",
+      "otherChatsKeep": "Les autres chats conservent leur agent"
     },
     "tools": {
       "add": "Ajouter un outil",

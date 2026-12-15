@@ -27,9 +27,9 @@ import {
   clearPaneWebglTextureAtlases,
   presentPaneViewports,
   resetPaneWebglTextureAtlases,
-  resumePaneRendering,
+  resumePaneManagerRendering,
   setPaneGpuRenderingState,
-  suspendPaneRendering
+  suspendPaneManagerRendering
 } from './terminal-rendering/pane-rendering-control'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -304,19 +304,15 @@ export class PaneManager {
     schedulePaneRevealPresent(this, this.panes)
   }
 
-  suspendRendering(): void {
+  suspendRendering(options?: Parameters<typeof suspendPaneManagerRendering>[3]): boolean {
     this.renderingSuspended = true
-    suspendPaneRendering(
-      this.panes.values(),
-      this.options.retainHiddenWebgl === false
-        ? undefined
-        : { owner: this, livePanes: () => (this.destroyed ? [] : this.panes.values()) }
-    )
+    const live = () => (this.destroyed ? [] : this.panes.values())
+    return suspendPaneManagerRendering(this, live, this.options.retainHiddenWebgl, options)
   }
 
-  resumeRendering(): void {
+  resumeRendering(mode: 'full' | 'light' = 'full'): void {
     this.renderingSuspended = false
-    resumePaneRendering(this.panes.values(), this)
+    resumePaneManagerRendering(this.panes.values(), this, mode)
   }
 
   movePane(sourcePaneId: number, targetPaneId: number, zone: DropZone): void {

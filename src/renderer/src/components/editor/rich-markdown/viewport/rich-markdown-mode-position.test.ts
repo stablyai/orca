@@ -24,6 +24,7 @@ import {
 import { useEditorScrollRestore } from './useEditorScrollRestore'
 
 const key = 'novel.md'
+const handoff = () => markdownModePositionCache.get(key)
 const compact = '# One\n# Two\n# Three'
 const chapters = Array.from({ length: 24 }, (_, i) => `# Chapter ${i + 1}`).join('\n\n')
 const dispose: (() => void)[] = []
@@ -47,11 +48,7 @@ afterEach(() => {
   scrollTopCache.clear()
 })
 
-async function frames(milliseconds = 64): Promise<void> {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(milliseconds)
-  })
-}
+const frames = (ms = 64) => act(() => vi.advanceTimersByTimeAsync(ms))
 
 function sourceModel(language = 'markdown', content = chapters) {
   const model = monaco.editor.createModel(content, language)
@@ -69,6 +66,11 @@ function openRaw(model = sourceModel()) {
   dispose.push(() => raw.dispose())
   restoreMonacoViewState(raw, key, () => false)
   return raw
+}
+
+function saveRawAt(scrollTop: number, raw = openRaw()) {
+  raw.setScrollTop(scrollTop)
+  snapshotMonacoViewState({ current: raw }, key)
 }
 
 function openRich(content = chapters, hasPendingAnchor = false) {
@@ -108,14 +110,9 @@ function openRich(content = chapters, hasPendingAnchor = false) {
     return { left: 0, right: 0, top, bottom: top + 20 }
   })
   const rootRef = { current: container }
+  const sync = { rootRef, cancelAutoFocusRef, markdownSourceLineOffset: 0, hasPendingAnchor }
   const { unmount, rerender } = renderHook<void, Editor | null>(
-    (current) =>
-      useEditorScrollRestore(rootRef, `${key}:rich`, current, {
-        rootRef,
-        cancelAutoFocusRef,
-        markdownSourceLineOffset: 0,
-        hasPendingAnchor
-      }),
+    (current) => useEditorScrollRestore(rootRef, `${key}:rich`, current, sync),
     { initialProps: null }
   )
   rerender(editor)
@@ -125,18 +122,12 @@ function openRich(content = chapters, hasPendingAnchor = false) {
 function openShortRich() {
   markdownModePositionCache.set(key, { mode: 'source', topLine: 1, cursorLine: 3 })
   const { editor, container } = openRich('# One\n\n# Two\n\n# Three')
-  Object.defineProperties(container, {
-    clientHeight: { value: 200 },
-    scrollHeight: { value: 90 }
-  })
+  Object.defineProperties(container, { clientHeight: { value: 200 }, scrollHeight: { value: 90 } })
   return editor
 }
 
-it.each([
-  ['LF', compact],
-  ['CRLF', '# One\r\n# Two\r\n# Three']
-])('maps consecutive headings to their original %s lines in both directions', (_, source) => {
-  const { editor } = openRich(source)
+it.each(['\n', '\r\n'])('maps consecutive headings in both directions with %j endings', (eol) => {
+  const { editor } = openRich(compact.replaceAll('\n', eol))
   expect(richMarkdownPosToSourceLine(editor, 6)).toBe(2)
   expect(richMarkdownPosToSourceLine(editor, 11)).toBe(3)
   expect(sourceLineToRichMarkdownPos(editor, 2)).toBe(6)
@@ -157,7 +148,7 @@ it('keeps line two through a Rich to Raw to Rich switch between consecutive head
   await frames()
   expect(second.editor.state.selection.$head.parent.textContent).toBe('Two')
   second.unmount()
-  expect(markdownModePositionCache.get(key)?.cursorLine).toBe(2)
+  expect(handoff()?.cursorLine).toBe(2)
 })
 
 it('counts extra blank lines and interpolates within a fence adjoining headings', () => {
@@ -175,29 +166,26 @@ it('restores a stable short document by the second frame', async () => {
   const editor = openShortRich()
   await frames(32)
   expect(editor.state.selection.$head.parent.textContent).toBe('Two')
-  expect(markdownModePositionCache.get(key)?.mode).toBe('rich')
+  expect(handoff()?.mode).toBe('rich')
 })
 
-it.each([0, 16])(
-  'retires a pending handoff when the user selects another heading after %i ms',
-  async (delay) => {
-    const editor = openShortRich()
-    if (delay) {
-      await frames(delay)
-    }
-    editor.commands.setTextSelection(11)
-    expect(markdownModePositionCache.get(key)?.mode).toBe('rich')
-    await frames(512)
-    expect(editor.state.selection.$head.parent.textContent).toBe('Three')
+it.each([0, 16])('retires a pending handoff on user selection after %i ms', async (delay) => {
+  const editor = openShortRich()
+  if (delay) {
+    await frames(delay)
   }
-)
+  editor.commands.setTextSelection(11)
+  expect(handoff()?.mode).toBe('rich')
+  await frames(512)
+  expect(editor.state.selection.$head.parent.textContent).toBe('Three')
+})
 
 it('opens Raw at chapter 20 after leaving a saved Raw view at chapter 3', async () => {
   const model = sourceModel()
   const first = openRich()
   first.container.scrollTop = 80
   first.unmount()
-  expect(markdownModePositionCache.get(key)).toEqual({ mode: 'rich', topLine: 5, cursorLine: 5 })
+  expect(handoff()).toEqual({ mode: 'rich', topLine: 5, cursorLine: 5 })
   const raw = openRaw(model)
   await frames()
   expect(raw.getScrollTop()).toBe(96)
@@ -220,8 +208,7 @@ it('opens Raw at chapter 20 after leaving a saved Raw view at chapter 3', async 
 it('keeps a visible caret through Rich autofocus and replaces an offscreen one with the passage', async () => {
   const raw = openRaw()
   raw.setPosition({ lineNumber: 7, column: 4 })
-  raw.setScrollTop(96)
-  snapshotMonacoViewState({ current: raw }, key)
+  saveRawAt(96, raw)
   const rich = openRich()
   await frames()
   expect(rich.container.scrollTop).toBe(80)
@@ -231,8 +218,7 @@ it('keeps a visible caret through Rich autofocus and replaces an offscreen one w
   const next = openRaw()
   await frames()
   expect(next.getPosition()?.lineNumber).toBe(7)
-  next.setScrollTop(912)
-  snapshotMonacoViewState({ current: next }, key)
+  saveRawAt(912, next)
   const last = openRich()
   await frames()
   expect(last.container.scrollTop).toBe(760)
@@ -243,8 +229,7 @@ it('restores exact same-mode state between switches, including the Raw column an
   const model = sourceModel()
   const raw = openRaw(model)
   raw.setPosition({ lineNumber: 7, column: 4 })
-  raw.setScrollTop(109)
-  snapshotMonacoViewState({ current: raw }, key)
+  saveRawAt(109, raw)
   const sameRaw = openRaw(model)
   await frames()
   expect(sameRaw.getScrollTop()).toBe(109)
@@ -300,24 +285,20 @@ it('maps the middle of a fence and a list within their block bounds', () => {
 
 it('leaves a pending heading jump in control and retires the Raw position', async () => {
   scrollTopCache.set(`${key}:rich`, 80)
-  const raw = openRaw()
-  raw.setScrollTop(912)
-  snapshotMonacoViewState({ current: raw }, key)
+  saveRawAt(912)
   const rich = openRich(chapters, true)
   await frames()
   expect(rich.container.scrollTop).toBe(0)
   expect(rich.editor.state.selection.$head.parent.textContent).toBe('Chapter 1')
-  expect(markdownModePositionCache.get(key)?.mode).toBe('rich')
+  expect(handoff()?.mode).toBe('rich')
 })
 
 it('waits for a hidden Rich pane to lay out before restoring and falls back across gaps', async () => {
-  const raw = openRaw()
-  raw.setScrollTop(912)
-  snapshotMonacoViewState({ current: raw }, key)
+  saveRawAt(912)
   const rich = openRich()
   Object.defineProperty(rich.container, 'clientHeight', { value: 0 })
   await frames()
-  expect(markdownModePositionCache.get(key)?.mode).toBe('source')
+  expect(handoff()?.mode).toBe('source')
   Object.defineProperty(rich.container, 'clientHeight', { value: 100 })
   await frames()
   expect(rich.container.scrollTop).toBe(760)
@@ -325,7 +306,7 @@ it('waits for a hidden Rich pane to lay out before restoring and falls back acro
   vi.spyOn(rich.editor.view, 'posAtCoords').mockReturnValue(null)
   rich.container.scrollTop = 70
   rich.unmount()
-  expect(markdownModePositionCache.get(key)).toEqual({ mode: 'rich', topLine: 5, cursorLine: 5 })
+  expect(handoff()).toEqual({ mode: 'rich', topLine: 5, cursorLine: 5 })
 })
 
 it('ignores a collapsed Rich viewport and an empty Raw visible range', async () => {
@@ -340,18 +321,11 @@ it('ignores a collapsed Rich viewport and an empty Raw visible range', async () 
   await frames()
   expect(raw.getPosition()?.lineNumber).toBe(39)
   vi.spyOn(raw, 'getVisibleRanges').mockReturnValue([])
-  raw.setScrollTop(0)
-  snapshotMonacoViewState({ current: raw }, key)
-  expect(markdownModePositionCache.get(key)).toEqual({
-    mode: 'source',
-    topLine: 39,
-    cursorLine: 39
-  })
+  saveRawAt(0, raw)
+  expect(handoff()).toEqual({ mode: 'source', topLine: 39, cursorLine: 39 })
 })
 
 it('does not share a non-Markdown model position', () => {
-  const raw = openRaw(sourceModel('plaintext'))
-  raw.setScrollTop(912)
-  snapshotMonacoViewState({ current: raw }, key)
+  saveRawAt(912, openRaw(sourceModel('plaintext')))
   expect(markdownModePositionCache.has(key)).toBe(false)
 })

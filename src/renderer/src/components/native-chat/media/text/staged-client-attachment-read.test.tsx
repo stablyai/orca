@@ -10,6 +10,7 @@ import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-ses
 import { attachmentTextChunkSchema } from '../../../../../../shared/attachment-text/attachment-text-source'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 import {
   releaseNativeChatStagedFiles,
   stageNativeChatDraftFile
@@ -22,6 +23,7 @@ import { NativeChatImageTile } from '../images/NativeChatImageTile'
 import { isStagedTranscriptImage } from '../images/transcript-image-source'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
+import { formatAttachmentPreviewError } from './native-chat-text-attachment-error'
 import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 
 const callRuntimeRpc = vi.fn()
@@ -272,7 +274,7 @@ describe('scoped pending attachment preview routing', () => {
     expect(screen.getByRole('button', { name: /Fit|Zoom/i })).toBeTruthy()
   })
 
-  it('keeps Save enabled on over-budget client-local previews while hiding Retry', async () => {
+  it('keeps Save disabled on over-budget client-local previews while hiding Retry', async () => {
     const movPath = '/Users/demo/demo-recording.mov'
     stageNativeChatDraftFile(SCOPE_A, movPath)
     vi.mocked(window.api.fs.readFileChunk).mockResolvedValue({
@@ -297,6 +299,55 @@ describe('scoped pending attachment preview routing', () => {
     await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     const saveButton = screen.getByRole('button', { name: /Save/i })
-    expect(saveButton.hasAttribute('disabled')).toBe(false)
+    expect(saveButton.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('hides Annotate on paired staged comment/composer image chips while keeping client-local preview', async () => {
+    const [token] = holdBrowserAttachmentFiles([
+      new File(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], 'chip.svg', {
+        type: 'image/svg+xml'
+      })
+    ])
+    stageNativeChatDraftFile(SCOPE_A, token)
+    render(
+      <TooltipProvider>
+        <NativeChatImageAttachmentPreview
+          attachment={{ id: 'img-1', path: token, previewUrl: 'blob:demo' }}
+          notesScopeKey={SCOPE_A}
+          hostEnvironmentId="env-remote"
+          number={1}
+          onRemove={() => {}}
+        />
+      </TooltipProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: /View image/i }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: /Annotate/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /Fit|Zoom/i })).toBeTruthy()
+  })
+
+  it('maps all three staged read errors to intent-named localization keys', () => {
+    const seenKeys: string[] = []
+    const t = (key: string, fallback?: string) => {
+      seenKeys.push(key)
+      return fallback ?? key
+    }
+    expect(
+      formatAttachmentPreviewError('This attachment is no longer pending on this device.', t)
+    ).toBe('This file is no longer available here. Attach it again.')
+    expect(formatAttachmentPreviewError('Attachment changed while it was loading.', t)).toBe(
+      'This file changed while it was loading. Open it again.'
+    )
+    expect(
+      formatAttachmentPreviewError(
+        'Unable to read this attachment on this device. The file may have been removed or changed.',
+        t
+      )
+    ).toBe("Orca can't read this file. It may have been moved or changed. Attach it again.")
+    expect(seenKeys).toEqual([
+      'components.native-chat.textAttachmentPreview.stagedExpired',
+      'components.native-chat.textAttachmentPreview.stagedChanged',
+      'components.native-chat.textAttachmentPreview.stagedReadFailed'
+    ])
   })
 })
