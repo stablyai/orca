@@ -260,7 +260,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         return
       }
       // Rows sent as one card are made again as one card. A chat that cannot start, or whose retry
-      // budget is pending or spent, waits for its next edge.
+      // budget is still pending, waits for its next edge.
       if (
         this.startRetry.held(mailboxHandle, target.sessionId) ||
         (await resendStructuredMailCards(

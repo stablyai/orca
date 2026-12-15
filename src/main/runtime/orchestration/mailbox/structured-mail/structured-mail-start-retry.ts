@@ -12,7 +12,7 @@ type MailboxRetryState = {
   /** Total retry backoffs scheduled for this mailbox since last acceptance/forget (shared across refused and rejected). */
   attempts: number
   deadline: number | null
-  /** `rejected` and `final` hold the owner's mail: a budget pending or spent, or a start that cannot succeed. */
+  /** `rejected` and `final` hold the owner's mail: a retry budget still pending, or a start that cannot succeed. */
   mode: 'rejected' | 'refused' | 'final' | null
   /** The operations of the final failures that hold it. */
   finals?: readonly string[]
