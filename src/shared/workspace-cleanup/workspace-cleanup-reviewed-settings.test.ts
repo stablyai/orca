@@ -17,7 +17,7 @@ it('preserves strict legacy saves but never downgrades a destructive reviewed wr
       workspaceCleanupKeepWorktreeIds: true
     })
     .extend({ workspaceCleanupPolicy: legacyRules.optional() })
-  const rules = getDefaultWorkspaceCleanupRules()
+  const rules = { ...getDefaultWorkspaceCleanupRules(), keepWhen: 'any-local-files' as const }
   const args = {
     rules,
     expected: rules,
