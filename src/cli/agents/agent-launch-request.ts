@@ -139,7 +139,7 @@ function readCodexProfileFlag(flags: Flags, agent: TuiAgent): string | undefined
   return profile
 }
 
-export function hasLaunchModelFlags(flags: Flags): boolean {
+export function hasLaunchPreferenceFlags(flags: Flags): boolean {
   return flags.has('model') || flags.has('effort') || flags.has('profile')
 }
 

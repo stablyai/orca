@@ -42,14 +42,21 @@ export function codexProfileFileName(name: string): string {
 }
 
 /** Every profile argv tokens name, in order, up to the first `--`. */
-export function codexProfilesInArgs(tokens: readonly string[]): string[] {
+export function codexProfilesInArgs(
+  tokens: readonly string[],
+  expanded?: readonly boolean[]
+): string[] {
   const profiles: string[] = []
   for (let index = 0; index < tokens.length && tokens[index] !== '--'; index += 1) {
     const token = tokens[index]
     const joined = CODEX_PROFILE_FLAGS.find((flag) => token.startsWith(`${flag}=`))
     if (CODEX_PROFILE_FLAGS.includes(token)) {
-      profiles.push(tokens[index + 1] ?? '')
       index += 1
+      if (!expanded?.[index]) {
+        profiles.push(tokens[index] ?? '')
+      }
+    } else if (expanded?.[index]) {
+      continue
     } else if (joined) {
       profiles.push(token.slice(joined.length + 1))
     } else if (/^-p[^-]/.test(token)) {
@@ -67,6 +74,9 @@ export function isCodexExecutable(token: string | undefined): boolean {
 
 export type CodexCommand = {
   args: string[]
+  expanded: boolean[]
+  home?: string | null
+  cwdChanged: boolean
   /** A leading `CODEX_HOME=` assignment: its literal value, or null when the shell would change it. */
   codexHome?: string | null
 }
@@ -80,31 +90,53 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
     return []
   }
   const commands: CodexCommand[] = []
-  let words: { text: string; literal: boolean }[] = []
+  let cwdChanged = false
+  let words: { text: string; expanded: boolean }[] = []
   const endCommand = (): void => {
     let head = 0
+    let home: string | null | undefined
     let codexHome: string | null | undefined
     while (head < words.length && /^[A-Za-z_]\w*=/.test(words[head].text)) {
-      const { text, literal } = words[head]
+      const { text, expanded } = words[head]
+      const value = text.slice(text.indexOf('=') + 1)
+      const literal = expanded || value.startsWith('~') ? null : value
       if (text.startsWith('CODEX_HOME=')) {
-        const value = text.slice('CODEX_HOME='.length)
-        codexHome = literal && !value.startsWith('~') ? value : null
+        codexHome = literal
+      } else if (text.startsWith('HOME=')) {
+        home = literal
       }
       head += 1
     }
     if (head < words.length && isCodexExecutable(words[head].text)) {
+      const args = words.slice(head + 1)
       commands.push({
-        args: words.slice(head + 1).map((word) => word.text),
+        args: args.map((word) => word.text),
+        expanded: args.map((word) => word.expanded),
+        cwdChanged,
+        home,
         ...(codexHome === undefined ? {} : { codexHome })
       })
+    } else if (
+      /^(cd|chdir|pushd|popd|set-location|push-location|pop-location)$/i.test(
+        words[head]?.text ?? ''
+      )
+    ) {
+      cwdChanged = true
     }
     words = []
   }
+  let comment = false
   for (const [index, token] of line.tokens.entries()) {
     const span = line.spans[index]
-    // A word that starts with an unquoted `#` starts a comment, which runs to the end of the line.
+    if (index && command.slice(line.spans[index - 1].end, span.start).includes('\n')) {
+      endCommand()
+      comment = false
+    }
     if (shell !== 'cmd' && command[span.start] === '#') {
-      break
+      comment = true
+    }
+    if (comment) {
+      continue
     }
     // An unquoted `;`, `&` or `|` ends a command, also when it is joined to a word (`work;`);
     // so does PowerShell's call operator `&`.
@@ -117,7 +149,7 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
       }
       // The split leaves empty fragments around a separator; a quoted '' stays an argument.
       if (part || parts.length === 1) {
-        words.push({ text: part, literal: parts.length === 1 && !span.shellExpands })
+        words.push({ text: part, expanded: span.shellExpands })
       }
     })
   }
@@ -143,7 +175,8 @@ export function withCodexProfile(
   if (typeof profile !== 'string' || !isCodexProfileName(profile)) {
     return { ok: false, error: 'The Codex profile name is invalid.' }
   }
-  const head = tokenizeStartupCommand(command, args.shell)
+  const executable = args.shell === 'powershell' ? command.replace(/^\s*&\s*/, '') : command
+  const head = tokenizeStartupCommand(executable, args.shell)
   const headTokens = head.ok ? head.tokens.slice(1) : []
   // The agent args follow the head in one argv, so a `--` in the head also ends their options.
   const named = codexProfilesInArgs([...headTokens, ...agentArgs])
@@ -165,7 +198,11 @@ export function withCodexProfile(
   } as const
   // A wrapper or compound line could hand the flag to another program, even one already named,
   // and a shell comment would drop the appended flag.
-  if (!head.ok || !isCodexExecutable(head.tokens[0]) || /[;&|<>`$()\n]|(?:^|\s)#/.test(command)) {
+  if (
+    !head.ok ||
+    !isCodexExecutable(head.tokens[0]) ||
+    /[;&|<>`$()\n]|(?:^|\s)#/.test(executable)
+  ) {
     return plainCommandRequired
   }
   if (named.length > 0) {
