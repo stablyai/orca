@@ -93,13 +93,9 @@ function describeUsageLimitNextStep(
       limit.promisedAt !== undefined
         ? `Orca planned to continue it by ${at(limit.promisedAt)}`
         : 'Orca planned to continue it once its account had room'
-    const once = (more: boolean) =>
-      more
-        ? 'if it is still stopped 15 minutes after that, Orca tells you once more.'
-        : 'Orca sends no further reminder.'
     const now =
       limit.continuesAt !== undefined
-        ? `It now plans to continue it at ${at(limit.continuesAt)}; ${once(limit.remindAt !== undefined)}`
+        ? `It now plans to continue it at ${at(limit.continuesAt)}; ${limit.remindAt !== undefined ? 'if it is still stopped 15 minutes after that, Orca tells you once more.' : 'Orca sends no further reminder.'}`
         : limit.unconfirmed
           ? 'Orca could not confirm a later continue for it, and sends no further reminder.'
           : 'It has not been able to, and sends no further reminder while this limit holds.'
