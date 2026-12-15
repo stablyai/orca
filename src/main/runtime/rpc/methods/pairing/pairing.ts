@@ -246,11 +246,11 @@ export const PAIRING_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: PairedDesktopRevokeMobileParamsSchema,
-    handler: async ({ deviceId }, ctx) => {
+    handler: ({ deviceId }, ctx) => {
       if (!ctx.pairedDesktopMobileOffers) {
         throw new Error('runtime_device_required')
       }
-      return await ctx.pairedDesktopMobileOffers.revokeMobile(deviceId)
+      return ctx.pairedDesktopMobileOffers.revokeMobile(deviceId)
     }
   })
 ]

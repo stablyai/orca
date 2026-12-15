@@ -26,7 +26,7 @@ export class DeviceRegistryStore {
   protected registryDoubtful = false
   /** This launch's read lost rows, so its list misses devices that still exist. */
   private registryLostRows = false
-  protected corruptFilePending = false
+  private corruptFilePending = false
   protected pendingLastSeenFlush: NodeJS.Timeout | null = null
   protected pendingLastSeenFlushDueAt = Number.POSITIVE_INFINITY
   protected inFlightLastSeenFlush: Promise<void> | null = null
@@ -39,7 +39,7 @@ export class DeviceRegistryStore {
   protected retryEpoch = 0
   /** Wall-clock time each live device was last successfully published to disk. */
   protected readonly lastPublishedSightingAt = new Map<string, number>()
-  protected readonly writer: DeviceRegistryWriter
+  private readonly writer: DeviceRegistryWriter
   private onPairedDevicesChanged: ((change: PairedDevicesChange) => void) | null = null
   private pairedDevicesStructuralKey = ''
   private pairedDevicesLabelsKey = ''
@@ -92,7 +92,7 @@ export class DeviceRegistryStore {
     }
   }
 
-  protected pruneSessionTokens(devices: readonly DeviceEntry[]): void {
+  private pruneSessionTokens(devices: readonly DeviceEntry[]): void {
     if (this.sessionTokens.size === 0) {
       return
     }
@@ -182,7 +182,7 @@ export class DeviceRegistryStore {
     return this.devices.some((candidate) => candidate.deviceId === deviceId)
   }
 
-  protected assertReadable(): void {
+  private assertReadable(): void {
     if (this.registryUnreadable) {
       throw new Error(
         `Cannot read the device registry at ${this.registryPath}: the read failed. Refusing to overwrite it, which would revoke every paired device.`
@@ -258,8 +258,6 @@ export class DeviceRegistryStore {
           this.writer.getRemovedIds()
         )
         this.devices = merged
-        // An in-flight foreground save must re-plan over this write rather than retry its stale plan.
-        this.writeGeneration++
         this.pruneSessionTokens(merged)
         this.recordPublishedAt(persisted, Date.now())
         if (batchDirtyGeneration > this.persistedGeneration) {
@@ -281,7 +279,7 @@ export class DeviceRegistryStore {
     }
   }
 
-  protected recordPublishedAt(devices: readonly DeviceEntry[], publishedAt: number): void {
+  private recordPublishedAt(devices: readonly DeviceEntry[], publishedAt: number): void {
     const liveIds = new Set<string>()
     for (const device of devices) {
       liveIds.add(device.deviceId)

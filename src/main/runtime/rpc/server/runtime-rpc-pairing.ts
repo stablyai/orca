@@ -2,6 +2,7 @@ import {
   isTestRelayRuntimeDevice,
   runtimeRelayPairingTestSwitchOn
 } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -16,6 +17,7 @@ import type {
 import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import {
   validatePairingOfferPrerequisites,
   type PairingOfferPrerequisites
@@ -35,9 +37,8 @@ import {
   createWebClientUrl,
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
-  type CreatePairingOfferArgs,
-  type CreatePairingOfferResult,
-  type MobileRelayPairingProvider
+  type MobileRelayPairingProvider,
+  type PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
 import {
   pendingVmCheckouts,
@@ -111,7 +112,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     const updated =
       (share
         ? await this.botShareDevices?.setRelayBinding(deviceId, binding)
-        : await this.deviceRegistry?.setRelayBindingAsync(deviceId, binding)) ?? false
+        : this.deviceRegistry?.setRelayBinding(deviceId, binding)) ?? false
     if (updated) {
       this.mobileRelayPairingProvider?.onDemandStateChanged?.()
     }
@@ -242,64 +243,58 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     )
   }
 
-  createPairingOffer(args: CreatePairingOfferArgs): CreatePairingOfferResult {
-    const setup = this.preparePairingOffer(args)
-    if (!setup.ok) {
-      return setup.unavailable
-    }
-    try {
-      const device = args.rotate
-        ? setup.deviceRegistry.rotatePendingDevice(...setup.argsList)
-        : setup.deviceRegistry.getOrCreatePendingDevice(...setup.argsList)
-      return this.encodeCreatedPairingOffer(device, setup.endpoint, setup.publicKeyB64, setup.scope)
-    } catch (error) {
-      console.error('[runtime] Failed to persist pairing credential:', error)
-      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
-    }
-  }
-
-  async createPairingOfferAsync(args: CreatePairingOfferArgs): Promise<CreatePairingOfferResult> {
-    const setup = this.preparePairingOffer(args)
-    if (!setup.ok) {
-      return setup.unavailable
-    }
-    try {
-      const device = args.rotate
-        ? await setup.deviceRegistry.rotatePendingDeviceAsync(...setup.argsList)
-        : await setup.deviceRegistry.getOrCreatePendingDeviceAsync(...setup.argsList)
-      return this.encodeCreatedPairingOffer(device, setup.endpoint, setup.publicKeyB64, setup.scope)
-    } catch (error) {
-      console.error('[runtime] Failed to persist pairing credential:', error)
-      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
-    }
-  }
-
-  private preparePairingOffer(args: CreatePairingOfferArgs) {
+  createPairingOffer(args: {
+    address?: string | null
+    name?: string
+    rotate?: boolean
+    scope?: DeviceScope
+    // Persist local-only policy on grants so reconnect cannot expose every interface; other callers default to network reach (STA-2370).
+    reach?: RuntimePairingReach
+    // Grant administrative permissions only at pairing, never as later device upgrades.
+    grants?: readonly RuntimeDeviceGrant[]
+    // Desktop UI only; absent keeps headless offers valid until scanned.
+    offerTtlMs?: number
+    // The paired client whose terminal asked; revoking it revokes the offer and whoever paired with it.
+    createdByDeviceId?: string
+    // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
+    deviceId?: string
+  }):
+    | PairingOfferUnavailable
+    | {
+        available: true
+        pairingUrl: string
+        endpoint: string
+        deviceId: string
+        webClientUrl: string | null
+        offerExpiresAt: number | null
+      } {
     const prerequisites = this.validatePairingOfferPrerequisites(args)
     if (!prerequisites.available) {
-      return { ok: false as const, unavailable: prerequisites }
+      return prerequisites
     }
+    const { endpoint, publicKeyB64, deviceRegistry } = prerequisites
+    const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`
     const scope = args.scope ?? 'runtime'
-    const argsList = [
-      args.name ?? `CLI ${new Date().toLocaleDateString()}`,
-      scope,
-      args.reach ?? 'network',
-      args.grants ?? [],
-      {
-        offerTtlMs: args.offerTtlMs,
-        createdByDeviceId: args.createdByDeviceId,
-        ...(args.deviceId ? { deviceId: args.deviceId } : {})
-      }
-    ] as const
-    return { ok: true as const, ...prerequisites, scope, argsList }
-  }
-
-  private encodeCreatedPairingOffer(
-    device: TokenDeviceEntry,
-    endpoint: string,
-    publicKeyB64: string,
-    scope: DeviceScope
-  ) {
+    let device: TokenDeviceEntry
+    try {
+      const argsList = [
+        deviceName,
+        scope,
+        args.reach ?? 'network',
+        args.grants ?? [],
+        {
+          offerTtlMs: args.offerTtlMs,
+          createdByDeviceId: args.createdByDeviceId,
+          ...(args.deviceId ? { deviceId: args.deviceId } : {})
+        }
+      ] as const
+      device = args.rotate
+        ? deviceRegistry.rotatePendingDevice(...argsList)
+        : deviceRegistry.getOrCreatePendingDevice(...argsList)
+    } catch (error) {
+      console.error('[runtime] Failed to persist pairing credential:', error)
+      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
+    }
     const pairingUrl = encodePairingOffer({
       v: PAIRING_OFFER_VERSION,
       endpoint,
@@ -310,7 +305,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       ...(this.hostDescriptor && scope === 'runtime' ? { hostDescriptor: this.hostDescriptor } : {})
     })
     return {
-      available: true as const,
+      available: true,
       pairingUrl,
       endpoint,
       deviceId: device.deviceId,

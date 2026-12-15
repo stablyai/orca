@@ -160,22 +160,18 @@ export class DeviceRegistryWriter {
     }
   }
 
-  /** Async compatible-durability write: stages and syncs off the serving thread, checking validity
-   *  and raw disk bytes synchronously right before each rename. */
+  /** Deferred sighting/label flush: stages and syncs off the serving thread, checking validity and
+   *  raw disk bytes synchronously right before each rename. */
   async writeAsync(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
     options: {
-      recordRemovals?: boolean
       backupCorrupt?: boolean
       onCorruptBackedUp?: () => void
       isValid: () => boolean
       onPublished: (published: DeviceEntry[]) => void
     }
   ): Promise<'published' | 'stale'> {
-    if (options.recordRemovals) {
-      this.recordRemovals(before, next)
-    }
     const state = { backedUpCorrupt: false }
     for (let attempt = 1; ; attempt++) {
       if (!options.isValid()) {

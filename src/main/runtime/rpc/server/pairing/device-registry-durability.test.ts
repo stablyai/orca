@@ -235,26 +235,6 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
   })
 
-  it('re-plans an in-flight async rotation over a first sighting that lands mid-write', async () => {
-    const registry = new DeviceRegistry(dir)
-    const offer = await registry.getOrCreatePendingDeviceAsync('Phone', 'mobile')
-    const fileGate = gateAsyncSync((p) => p.endsWith('.tmp'))
-    const rotating = registry.rotatePendingDeviceAsync('Phone 2', 'mobile')
-    await fileGate.started
-    registry.updateLastSeen(offer.deviceId, 'private')
-    fileGate.release()
-    const rotated = await rotating
-    fsMocks.openAsync = null
-
-    for (const view of [registry, new DeviceRegistry(dir)]) {
-      const paired = view.getDevice(offer.deviceId)
-      expect(paired?.lastSeenAt).toBeGreaterThan(0)
-      expect(paired?.lastSourceClass).toBe('private')
-      expect(paired?.offerExpiresAt).toBeUndefined()
-      expect(view.getDevice(rotated.deviceId)).not.toBeNull()
-    }
-  })
-
   it('spaces repeat lastSeenAt-only writes >=60s by publication time across intervals and during staging', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     let now = 1_700_000_000_000
@@ -270,6 +250,7 @@ describe('pairing durability and async sighting flush invariants', () => {
     registry.updateLastSeenDeferred(phone.deviceId)
     expect(registry.getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 1_000)
     await vi.advanceTimersByTimeAsync(1_000)
+    expect(registry['inFlightLastSeenFlush']).toBeNull()
     expect(diskLastSeen()).toBe(t0)
 
     now = t0 + 60_000
@@ -284,6 +265,8 @@ describe('pairing durability and async sighting flush invariants', () => {
     registry.updateLastSeenDeferred(phone.deviceId)
     now = t0 + 66_000
     await vi.advanceTimersByTimeAsync(5_000)
+    expect(registry['inFlightLastSeenFlush']).toBeNull()
+    expect(registry['pendingLastSeenFlushDueAt']).toBe(t0 + 120_000)
     expect(diskLastSeen()).toBe(t0 + 1_000)
 
     // Reconnect during staging at t=120s must be recomputed against the t=120s publication time.
@@ -302,19 +285,37 @@ describe('pairing durability and async sighting flush invariants', () => {
 
     now = t0 + 122_000
     await vi.advanceTimersByTimeAsync(1_500)
+    expect(registry['inFlightLastSeenFlush']).toBeNull()
+    expect(registry['pendingLastSeenFlushDueAt']).toBe(t0 + 180_500)
     expect(diskLastSeen()).toBe(t0 + 61_000)
 
+    now = t0 + 180_500
+    await vi.advanceTimersByTimeAsync(58_500)
+    await vi.waitFor(() => {
+      expect(registry['inFlightLastSeenFlush']).toBeNull()
+      expect(diskLastSeen()).toBe(t0 + 120_500)
+    })
+
+    now = t0 + 181_000
+    registry.updateLastSeenDeferred(phone.deviceId)
     registry.flushPendingLastSeen()
-    expect(diskLastSeen()).toBe(t0 + 120_500)
+    expect(diskLastSeen()).toBe(t0 + 181_000)
   })
 
-  it('awaits writable handle sync and async rename backoff off-thread on Windows for offers, rotation, removal, and repeat sightings', async () => {
+  it('keeps offer creation and first sighting inline on Windows and moves repeat sightings off-thread', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const registry = new DeviceRegistry(dir)
     let syncFsyncCount = 0
     fsMocks.fsyncSync = () => {
       syncFsyncCount++
     }
+    const registry = new DeviceRegistry(dir)
+    const phone = registry.getOrCreatePendingDevice('Phone', 'mobile')
+    const afterOffer = syncFsyncCount
+    expect(afterOffer).toBeGreaterThan(0)
+    registry.updateLastSeen(phone.deviceId)
+    const afterFirstSighting = syncFsyncCount
+    expect(afterFirstSighting).toBeGreaterThan(afterOffer)
+
     const openedFlags: (string | number | undefined)[] = []
     const syncGate = gateAsyncSync((p) => p.endsWith('.tmp'), openedFlags)
     let renameAttempts = 0
@@ -324,8 +325,7 @@ describe('pairing durability and async sighting flush invariants', () => {
       }
       actualRename(from, to)
     }
-
-    const offerPromise = registry.getOrCreatePendingDeviceAsync('Phone', 'mobile')
+    registry.updateLastSeenDeferred(phone.deviceId, 'private')
     await syncGate.started
     let heartbeatRan = false
     await new Promise<void>((r) =>
@@ -335,29 +335,13 @@ describe('pairing durability and async sighting flush invariants', () => {
       })
     )
     expect(heartbeatRan).toBe(true)
-    expect(syncFsyncCount).toBe(0)
     expect(openedFlags).toContain('r+')
 
     syncGate.release()
-    const offer = await offerPromise
-    expect(renameAttempts).toBe(2)
-    expect(syncFsyncCount).toBe(0)
-
-    const rotated = await registry.rotatePendingDeviceAsync('Phone 2', 'mobile')
-    expect(rotated.deviceId).not.toBe(offer.deviceId)
-    expect(syncFsyncCount).toBe(0)
-
-    registry.updateLastSeen(rotated.deviceId)
-    expect(syncFsyncCount).toBe(1)
-
-    registry.updateLastSeenDeferred(rotated.deviceId, 'private')
-    await vi.waitFor(() =>
-      expect(new DeviceRegistry(dir).getDevice(rotated.deviceId)?.lastSourceClass).toBe('private')
-    )
-    expect(syncFsyncCount).toBe(1)
-
-    expect(await registry.removeDeviceAsync(rotated.deviceId)).toBe(true)
-    expect(syncFsyncCount).toBe(1)
-    expect(new DeviceRegistry(dir).getDevice(rotated.deviceId)).toBeNull()
+    await vi.waitFor(() => {
+      expect(renameAttempts).toBe(2)
+      expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('private')
+    })
+    expect(syncFsyncCount).toBe(afterFirstSighting)
   })
 })

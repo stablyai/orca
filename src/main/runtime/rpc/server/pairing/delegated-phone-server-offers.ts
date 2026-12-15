@@ -129,7 +129,7 @@ async function createChainedMobileOffer(
   const offered = await mintOffer(server, offer, address, options)
   // Revoked while the offer was minted: the cascade already ran and would never reach it.
   if (offered.available && !server.getDeviceRegistry()?.getDevice(caller.deviceId)) {
-    await server.discardPendingMobilePairingDevice(offered.deviceId)
+    server.discardPendingMobilePairingDevice(offered.deviceId)
     return { available: false, reason: 'revoked', guidance: options.revokedGuidance }
   }
   return offered
@@ -226,12 +226,12 @@ export function listPairedDesktopMobileDevices(
   }
 }
 
-export async function revokePairedDesktopMobileDevice(
+export function revokePairedDesktopMobileDevice(
   devices: readonly DeviceEntry[],
   callerDeviceId: string,
   deviceId: string,
-  revoke: (device: DeviceEntry) => Promise<boolean>
-): Promise<PairedDesktopRevokeMobileResult> {
+  revoke: (device: DeviceEntry) => boolean
+): PairedDesktopRevokeMobileResult {
   const byId = new Map(devices.map((device) => [device.deviceId, device]))
   const candidate = byId.get(deviceId)
   if (
@@ -245,7 +245,7 @@ export async function revokePairedDesktopMobileDevice(
   ) {
     return { status: 'not_found' }
   }
-  return { status: (await revoke(candidate)) ? 'revoked' : 'cleanup_failed' }
+  return { status: revoke(candidate) ? 'revoked' : 'cleanup_failed' }
 }
 
 function buildSupersededMobileAnchorIds(devices: readonly DeviceEntry[]): ReadonlySet<string> {
