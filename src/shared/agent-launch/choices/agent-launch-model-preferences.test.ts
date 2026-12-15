@@ -54,6 +54,29 @@ describe('checkAgentLaunchModelPreferences for the Codex effort ladder', () => {
   })
 })
 
+describe('checkAgentLaunchModelPreferences for OpenCode 2 Chat workers', () => {
+  it('defers provider-specific effort validation to ACP and refuses terminal-only starts', () => {
+    expect(
+      checkAgentLaunchModelPreferences({
+        agent: 'opencode2',
+        surface: 'chat',
+        model: 'fixture/provider-model',
+        effort: 'provider-specific-level'
+      })
+    ).toEqual({
+      preferences: { model: 'fixture/provider-model', effort: 'provider-specific-level' }
+    })
+
+    const terminal = checkAgentLaunchModelPreferences({
+      agent: 'opencode2',
+      surface: 'terminal',
+      model: 'fixture/provider-model',
+      effort: 'high'
+    })
+    expect('refusal' in terminal && terminal.refusal.code).toBe('invalid_argument')
+  })
+})
+
 describe('checkAgentLaunchModelPreferences for the Grok effort ladder', () => {
   it('accepts max for a BYOK model Orca does not seed and launches it unchanged', () => {
     expect(
