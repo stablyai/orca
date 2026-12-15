@@ -50,6 +50,7 @@ export function nativeChatComposerSendState(
           | 'steerInterrupts'
           | 'optionSnapshot'
           | 'mcpPanel'
+          | 'swarmBoard'
           | 'promptSuggestion'
         >
       | undefined
@@ -95,7 +96,8 @@ export function nativeChatComposerSendState(
         transport.threadGoal !== undefined,
         input.agent,
         transport.optionSnapshot,
-        transport.mcpPanel !== undefined
+        transport.mcpPanel !== undefined,
+        transport.swarmBoard !== undefined
       ) &&
       !structuredAgentSessionCommandChangesConversation(input.draft, input.agent))
   const draftHeld = localHold || (hostHold && !runsWhileHostHolds)

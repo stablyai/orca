@@ -75,6 +75,8 @@ export type NativeChatStructuredComposerTransport = {
   accountUsage?: { open: () => void }
   /** Present only where the host manages this agent's MCP servers; `/mcp` opens Orca's MCP tray. */
   mcpPanel?: NativeChatMcpTrayState & { agent: string; agentLabel: string }
+  /** Present on Antigravity chats; `/swarm board` opens the live Swarm Board sheet. */
+  swarmBoard?: { open: () => void }
   /** Present only where this chat can fork; `run` answers with a notice when it didn't fork. */
   fork?: { run: () => string | null }
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void

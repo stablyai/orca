@@ -16,10 +16,14 @@ import {
   isBareStructuredAgentSessionCompactCommand,
   isStructuredAgentSessionComposerCommand,
   isStructuredAgentSessionHostCommand,
+  isStructuredAgentSessionSwarmBoardCommand,
   structuredAgentSessionCommandChangesConversation,
   type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
-import { structuredSessionSlashCommands } from './structured-agent-session-slash-menu'
+import {
+  sessionAdvertisesSwarmCommand,
+  structuredSessionSlashCommands
+} from './structured-agent-session-slash-menu'
 
 function makeController(overrides: Partial<StructuredAgentSessionComposerOptions> = {}): {
   controller: StructuredAgentSessionComposerOptions
@@ -309,5 +313,112 @@ describe('interaction mode prefix parsing', () => {
       true
     )
     expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, false)).toBe(true)
+  })
+})
+
+describe('/swarm slash command gating and /swarm board host interception', () => {
+  it('gates /swarm on live Antigravity sessionCommands, preserves Preview & Quota Heavy, and intercepts only /swarm board', async () => {
+    expect(sessionAdvertisesSwarmCommand(undefined)).toBe(false)
+    expect(sessionAdvertisesSwarmCommand([{ name: 'goal', kind: 'command' }])).toBe(false)
+    expect(sessionAdvertisesSwarmCommand([{ name: 'swarm', kind: 'skill' }])).toBe(false)
+    expect(sessionAdvertisesSwarmCommand([{ name: 'swarm', kind: 'command' }])).toBe(true)
+
+    expect(
+      structuredSessionSlashCommands(
+        'antigravity',
+        ['clear'],
+        [{ name: 'goal', kind: 'command' }]
+      ).some((c) => c.name === 'swarm')
+    ).toBe(false)
+
+    const advertised = structuredSessionSlashCommands(
+      'antigravity',
+      ['clear'],
+      [{ name: 'swarm', kind: 'command', description: 'Run a swarm', argumentHint: '<task>' }]
+    )
+    expect(advertised.find((c) => c.name === 'swarm')).toEqual({
+      name: 'swarm',
+      description: 'Run a swarm (Preview & Quota Heavy)',
+      argumentHint: '<task | board>'
+    })
+
+    const alreadyNoted = structuredSessionSlashCommands(
+      'antigravity',
+      ['clear'],
+      [
+        {
+          name: 'swarm',
+          kind: 'command',
+          description: 'Coordinate agents (Preview & Quota Heavy)'
+        }
+      ]
+    )
+    expect(alreadyNoted.find((c) => c.name === 'swarm')?.description).toBe(
+      'Coordinate agents (Preview & Quota Heavy)'
+    )
+
+    expect(isStructuredAgentSessionSwarmBoardCommand('/swarm board')).toBe(true)
+    expect(isStructuredAgentSessionSwarmBoardCommand('/SWARM  BOARD  ')).toBe(true)
+    expect(isStructuredAgentSessionSwarmBoardCommand('/swarm fix the bug')).toBe(false)
+    expect(isStructuredAgentSessionSwarmBoardCommand('/swarm')).toBe(false)
+    expect(isStructuredAgentSessionSwarmBoardCommand('/swarm board extra')).toBe(false)
+
+    expect(
+      isStructuredAgentSessionHostCommand(
+        '/swarm board',
+        false,
+        'antigravity',
+        [],
+        false,
+        undefined,
+        true
+      )
+    ).toBe(true)
+    expect(
+      isStructuredAgentSessionHostCommand(
+        '/swarm board',
+        false,
+        'antigravity',
+        [],
+        false,
+        undefined,
+        false
+      )
+    ).toBe(false)
+    expect(
+      isStructuredAgentSessionHostCommand(
+        '/swarm fix bug',
+        false,
+        'antigravity',
+        [],
+        false,
+        undefined,
+        true
+      )
+    ).toBe(false)
+
+    let opened = 0
+    const { controller } = makeController({
+      agent: 'antigravity',
+      openSwarmBoard: () => {
+        opened += 1
+      }
+    })
+    expect(await dispatchStructuredAgentSessionComposerCommand('/swarm board', controller)).toEqual(
+      {
+        handled: true,
+        accepted: true,
+        error: null
+      }
+    )
+    expect(opened).toBe(1)
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/swarm fix bug', controller)
+    ).toEqual({
+      handled: false,
+      accepted: false,
+      error: null
+    })
+    expect(opened).toBe(1)
   })
 })

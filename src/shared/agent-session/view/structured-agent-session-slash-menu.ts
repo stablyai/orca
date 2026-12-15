@@ -36,6 +36,16 @@ export const STRUCTURED_AGENT_SESSION_SLASH_COMMANDS: readonly SlashCommandSugge
   { name: 'effort', description: 'Choose reasoning effort' }
 ]
 
+/** True when the live session reported a non-skill `/swarm` command. */
+export function sessionAdvertisesSwarmCommand(
+  reported: readonly AgentSessionSlashCommand[] | undefined
+): boolean {
+  return (
+    reported?.some((entry) => entry.kind !== 'skill' && entry.name.toLowerCase() === 'swarm') ===
+    true
+  )
+}
+
 /** Fallback menu combines host-owned and agent text-driven commands when no catalog is reported. */
 export function structuredSlashCommands(
   commands: readonly AgentSessionConversationCommand[] = [],

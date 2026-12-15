@@ -108,10 +108,12 @@ export function useNativeChatStructuredComposerTransport(args: {
   reveal: { revealLatest: () => void; captureRevealLatest: () => () => void }
   /** Host reason for refusing turns and holding Send. */
   sendBlockedReason?: string | null
+  /** Opens the Antigravity Swarm Board sheet when `/swarm board` is submitted. */
+  openSwarmBoard?: () => void
 }): NativeChatStructuredComposerTransport {
   const { props, controller, forks, sendThroughLaunch, starting, worktreeId, optionPickerRequest } =
     args
-  const { setOptionPickerRequest, onError, harnessSwitch } = args
+  const { setOptionPickerRequest, onError, harnessSwitch, openSwarmBoard } = args
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
   const { transportEnabled } = args
   const t = useTranslate()
@@ -168,6 +170,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             }
           : undefined,
       mcpPanel,
+      ...(openSwarmBoard ? { swarmBoard: { open: openSwarmBoard } } : {}),
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
@@ -220,7 +223,8 @@ export function useNativeChatStructuredComposerTransport(args: {
                     (await changeThreadGoal(change)) === 'accepted'
                 }
               : {}),
-            ...(mcpPanel ? { openMcpPanel: mcpPanel.open } : {})
+            ...(mcpPanel ? { openMcpPanel: mcpPanel.open } : {}),
+            ...(openSwarmBoard ? { openSwarmBoard } : {})
           },
           onSent,
           options
@@ -269,6 +273,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     controller,
     managesMcp,
     mcpTray,
+    openSwarmBoard,
     fork,
     sideChat,
     worktreeId,

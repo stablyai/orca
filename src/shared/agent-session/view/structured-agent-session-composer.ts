@@ -44,6 +44,8 @@ export type StructuredAgentSessionComposerOptions = {
   changeThreadGoal?: (change: AgentSessionThreadGoalChange) => Promise<boolean>
   /** Without it, /mcp remains agent-handled text. */
   openMcpPanel?: () => void
+  /** Without it, /swarm board remains agent-handled text. */
+  openSwarmBoard?: () => void
 }
 
 /** Visible condition holding a refusal: agent/prompt/background work, an in-flight send or a Retry card. */
@@ -121,7 +123,13 @@ export function isStructuredAgentSessionComposerCommand(
   )
 }
 
-/** Host actions send no message; /goal and /mcp are actions only where the host offers them. */
+/** `/swarm board` opens Orca's live Swarm Board locally; `/swarm <task>` dispatches as a prompt. */
+export function isStructuredAgentSessionSwarmBoardCommand(text: string): boolean {
+  const command = commandParts(text)
+  return command?.name === 'swarm' && command.argument.toLowerCase() === 'board'
+}
+
+/** Host actions send no message; /goal, /mcp and /swarm board are actions only where the host offers them. */
 export function isStructuredAgentSessionHostCommand(
   text: string,
   hostSetsGoals: boolean,
@@ -131,7 +139,8 @@ export function isStructuredAgentSessionHostCommand(
   ownership?: Pick<
     StructuredAgentSessionComposerOptions,
     'conversationCommands' | 'sessionCommands'
-  >
+  >,
+  opensSwarmBoard = false
 ): boolean {
   const command = commandParts(text, agent)
   if (command && isAgentOwnedCompact(command.typed, ownership)) {
@@ -140,7 +149,8 @@ export function isStructuredAgentSessionHostCommand(
   return (
     isStructuredAgentSessionComposerCommand(text, agent, snapshot) ||
     (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
-    (opensMcpPanel && commandParts(text)?.name === 'mcp')
+    (opensMcpPanel && commandParts(text)?.name === 'mcp') ||
+    (opensSwarmBoard && isStructuredAgentSessionSwarmBoardCommand(text))
   )
 }
 
@@ -239,6 +249,10 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   const command = commandParts(text, controller.agent)
   if (command?.name === 'mcp' && controller.openMcpPanel) {
     controller.openMcpPanel()
+    return { handled: true, accepted: true, error: null }
+  }
+  if (controller.openSwarmBoard && isStructuredAgentSessionSwarmBoardCommand(text)) {
+    controller.openSwarmBoard()
     return { handled: true, accepted: true, error: null }
   }
   if (command?.name === 'goal' && controller.changeThreadGoal) {

@@ -184,6 +184,35 @@ export function getAgentSlashCommands(agent: AgentType): readonly SlashCommandSu
   return COMMANDS_BY_AGENT[agent] ?? COMMON_COMMANDS
 }
 
+const SWARM_PREVIEW_NOTE = '(Preview & Quota Heavy)'
+const SWARM_PREVIEW_NOTE_RE = /preview\s*&\s*quota\s*heavy/i
+
+function formatSessionSlashSuggestion(
+  agent: AgentType,
+  entry: AgentSessionSlashCommand,
+  fallbackDescription: string | undefined
+): SlashCommandSuggestion {
+  const rawDescription = entry.description ?? fallbackDescription
+  if (agent === 'antigravity' && entry.name.toLowerCase() === 'swarm') {
+    const base = rawDescription?.trim() || 'Coordinate parallel agents or open the live board'
+    const description = SWARM_PREVIEW_NOTE_RE.test(base) ? base : `${base} ${SWARM_PREVIEW_NOTE}`
+    return {
+      name: entry.name,
+      description,
+      argumentHint: '<task | board>',
+      ...(entry.kindUnspecified ? { kindUnspecified: true as const } : {}),
+      ...(entry.builtin ? { builtin: true as const } : {})
+    }
+  }
+  return {
+    name: entry.name,
+    ...(rawDescription ? { description: rawDescription } : {}),
+    ...(entry.argumentHint ? { argumentHint: entry.argumentHint } : {}),
+    ...(entry.kindUnspecified ? { kindUnspecified: true as const } : {}),
+    ...(entry.builtin ? { builtin: true as const } : {})
+  }
+}
+
 /** Session reports own command presence/descriptions; curated rows fill missing prose. Exclude skills into their own picker group. */
 export function sessionSlashCommandSuggestions(
   agent: AgentType,
@@ -194,16 +223,7 @@ export function sessionSlashCommandSuggestions(
   )
   return reported
     .filter((entry) => !isSessionSkill(entry, agent))
-    .map((entry) => {
-      const description = entry.description ?? described.get(entry.name)
-      return {
-        name: entry.name,
-        ...(description ? { description } : {}),
-        ...(entry.argumentHint ? { argumentHint: entry.argumentHint } : {}),
-        ...(entry.kindUnspecified ? { kindUnspecified: true as const } : {}),
-        ...(entry.builtin ? { builtin: true as const } : {})
-      }
-    })
+    .map((entry) => formatSessionSlashSuggestion(agent, entry, described.get(entry.name)))
 }
 
 export type NativeChatSessionSkill = Pick<
