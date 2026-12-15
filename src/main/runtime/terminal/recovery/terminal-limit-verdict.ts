@@ -32,13 +32,13 @@ export type TerminalLimitVerdictHandle = {
 }
 const SUPPRESSED: TerminalLimitVerdict = { disposition: 'suppressed' }
 const REPLACED = new Set(['moved', 'create_failed', 'kept_old_account', 'stop_failed'])
-const UNCONFIRMED =
-  "Switched accounts, but couldn't confirm the session continued. Open it to check."
+const translate = (key: string, fallback: string) =>
+  getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback
 const unconfirmed = () =>
-  getRuntimeDesktopSurface().translateNotification?.(
+  translate(
     'accounts.automaticSwitchReason.continuationUnconfirmed',
-    UNCONFIRMED
-  ) ?? UNCONFIRMED
+    "Switched accounts, but couldn't confirm the session continued. Open it to check."
+  )
 const limitFailure = (row: Pick<AgentStatusIpcPayload, 'mainAgent'>, resetsAt?: number) =>
   fail.agentSessionFailureFact('usageLimitReached', {
     ...(resetsAt !== undefined && { usageLimit: { resetsAt } }),
@@ -70,10 +70,12 @@ export const buildOutcomeMeta = (
   c: { paneKey: string; workspace?: { worktreeId?: string } | null },
   row: AgentStatusIpcPayload,
   limit: sw.AutomaticSwitchTerminalLimit | null,
-  deps: { readHookRow: (k: string) => AgentStatusIpcPayload | null; readPtyIdentity?: ReadPty }
+  deps: { readHookRow: (k: string) => AgentStatusIpcPayload | null; readPtyIdentity?: ReadPty },
+  pty = deps.readPtyIdentity?.(c.paneKey)
 ) => ({
   worktreeId: c.workspace?.worktreeId || row.worktreeId || undefined,
-  ...deps.readPtyIdentity?.(c.paneKey),
+  originalPtyId: pty?.ptyId,
+  incarnationId: pty?.incarnationId,
   failure: limit ? limitFailure(row, limit.resetsAt) : undefined,
   readHookRow: deps.readHookRow
 })
@@ -124,9 +126,9 @@ const samePty = (
 ) =>
   !pty ||
   (e.ptyReplaced && pty.ptyId
-    ? pty.ptyId === e.ptyId ||
+    ? pty.ptyId === e.originalPtyId ||
       (e.replacementPtyId !== undefined && pty.ptyId === e.replacementPtyId)
-    : (!e.ptyId || !pty.ptyId || pty.ptyId === e.ptyId) &&
+    : (!e.originalPtyId || !pty.ptyId || pty.ptyId === e.originalPtyId) &&
       (!e.incarnationId || !pty.incarnationId || pty.incarnationId === e.incarnationId))
 export function lookupVerdict(
   map: Map<string, track.TerminalOutcomeEntry>,

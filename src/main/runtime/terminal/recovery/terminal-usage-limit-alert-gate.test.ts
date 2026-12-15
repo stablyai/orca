@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
 import { AGENT_DONE_QUIET_MS } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -22,19 +23,17 @@ const WT = 'wt-1'
 const WS = { worktreeId: WT, sshHostId: null }
 const [NOOP, NULL, FALSE, TRUE] = [() => {}, () => null, () => false, () => true]
 const SETTINGS = {
-  enabled: true,
-  agentTaskComplete: true,
+  ...getDefaultNotificationSettings(),
   terminalBell: true,
   suppressWhenFocused: false,
-  mutedNotificationSourceIds: [],
   notifyHiddenWorkspaces: true
-} as never
+}
 const rpcMethod = TERMINAL_QUERY_METHODS.find((m) => m.name === 'terminal.limitSwitchStatus')!
 const activeRigs: { close(): void }[] = []
 
 function createRig(opts?: {
   hasWindow?: boolean
-  switchResult?: () => Promise<sw.AutomaticAccountSwitchResult | undefined>
+  reason?: sw.AutomaticAccountSwitchSkip['reason']
   followup?: Promise<boolean>
   restartFail?: 'create_failed' | 'busy'
   keptOldAccount?: boolean
@@ -63,20 +62,17 @@ function createRig(opts?: {
   const ptys = new Map<string, { ptyId: string; incarnationId?: string | null }>([
     [PANE_KEY, { ptyId: PTY_ID, incarnationId: 'inc-pty-1' }]
   ])
-  let [hasWindow, muted, hostAccount, switchCalls, paneAccountReads] = [
-    opts?.hasWindow ?? false,
-    false,
-    'acct-a@example.test' as string | null,
-    0,
-    0
-  ]
+  let hasWindow = opts?.hasWindow ?? false,
+    muted = false,
+    hostAccount = 'acct-a@example.test',
+    switchCalls = 0,
+    paneAccountReads = 0
   const pushed: { body: string }[] = []
   const desktopEvents: string[] = []
   const readHookRow = (k: string) => rows.get(k) ?? null
   const phaseOf = (k: string) => (rows.get(k)?.state === 'working' ? 'working' : 'done')
   const mover = new move.AutomaticPaneMover({
     isSwitchingEnabled: TRUE,
-    continuesAfterLimit: TRUE,
     continuesAfterUsageLimit: TRUE,
     phaseOf,
     restartRefusalBeforeStop: NULL,
@@ -101,17 +97,17 @@ function createRig(opts?: {
           : { followupAccepted: opts?.followup ?? Promise.resolve(true) })
       }
     }
-  } as never)
-  const adapter = {
+  })
+  const adapter: sw.AutomaticSwitchAdapter = {
     provider: 'claude',
     label: 'Claude',
     after: () => 0,
-    idle: () => [],
+    idle: TRUE,
     stateKey: () => 'claude',
-    switch: async ({ cuts }: { cuts: readonly sw.AutomaticAccountSwitchCut[] }) => {
+    switch: async ({ cuts }) => {
       switchCalls += 1
-      return opts?.switchResult
-        ? opts.switchResult()
+      return opts?.reason
+        ? { reasons: [{ cut: cuts[0], reason: opts.reason }] }
         : ((hostAccount = 'acct-b@example.test'),
           { ...cuts[0], movedTo: hostAccount, handled: [...cuts] })
     },
@@ -138,13 +134,12 @@ function createRig(opts?: {
       limit: (row: AgentStatusIpcPayload) =>
         row.mainAgent?.failure?.error === 'rate_limit' ? { resetsAt: NOW + 3_600_000 } : null
     }
-  } as unknown as sw.AutomaticSwitchAdapter
+  }
   const limit = new TerminalUsageLimit({
     isSwitchingEnabled: TRUE,
     adapters: () => new Map([['claude', adapter]]),
     paneMover: () => mover,
-    hostLaunchHome: async () =>
-      ({ kind: 'managed', accountId: 'acct-a@example.test', home: '/tmp/a' }) as never,
+    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow,
     readPtyIdentity: (k) => ptys.get(k) ?? null,
     phaseOf,
@@ -166,7 +161,7 @@ function createRig(opts?: {
     isWorkspaceMuted: () => muted,
     readOrchestration: () => undefined,
     readTerminalTitle: NULL,
-    dispatch: (e) => pushed.push(e as { body: string }),
+    dispatch: (e) => pushed.push(e),
     onClientEvent: () => NOOP,
     now: Date.now
   })
@@ -176,7 +171,13 @@ function createRig(opts?: {
     getHandle: (k) => ptys.get(k)?.ptyId ?? null,
     getProcessIncarnation: (h) => `inc-${h}`,
     classifyLimit: (r, n) => limit.classifyLimit(r, n),
-    readScreen: async () => ({ lines: [], cursor: 0 }) as never,
+    readScreen: async (handle) => ({
+      handle,
+      status: 'running',
+      tail: [],
+      truncated: false,
+      nextCursor: null
+    }),
     takeOpenApproval: async () => null,
     markApprovalReported: NOOP,
     isWaitingForMail: FALSE,
@@ -220,6 +221,7 @@ function createRig(opts?: {
         agentTurnEndedAt: row.mainAgent?.stateStartedAt,
         agentPtyId: ptyId
       },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local routing only reads verdict and mute state from the runtime
       {
         lookupTerminalLimitVerdict: limit.lookupLimitVerdict,
         isWorkspaceNotificationMuted: () => muted
@@ -298,15 +300,8 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect((await pending).reason).toBe('suppressed-switch')
     expect([...rig.pushed, ...rig.desktopEvents, ...rig.workerReports()]).toHaveLength(0)
-    expect(
-      (
-        await rig.deliveryService.dispatch({
-          source: 'terminal-bell',
-          worktreeId: WT,
-          paneKey: 't:9'
-        })
-      ).delivered
-    ).toBe(true)
+    const bell = { source: 'terminal-bell' as const, worktreeId: WT, paneKey: 't:9' }
+    expect((await rig.deliveryService.dispatch(bell)).delivered).toBe(true)
   })
 
   it('releases accurate alerts for unmoved/timeout/post-exit/kept_old_account and blocks stale/muted/read/dup', async () => {
@@ -316,9 +311,7 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
       ['history-cannot-move', "can't continue on another account"],
       ['stays-on-profile', 'This chat stays on']
     ] as const) {
-      const rig = createRig({
-        switchResult: async () => ({ reasons: [{ cut: {} as never, reason }] })
-      })
+      const rig = createRig({ reason })
       const row = rig.startAndFail()
       await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 10)
       expect(rig.pushed[0].body).toContain(expected)
@@ -406,7 +399,10 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
       ptyId: 'pty-1-next',
       stateStartedAt: row.stateStartedAt
     }
-    const aborted = rpcMethod.handler(arg, { runtime: rt, signal: ac.signal } as never)
+    const query = (signal?: AbortSignal) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status handler uses only the two runtime methods above and signal
+      rpcMethod.handler(arg, { runtime: rt, signal } as never)
+    const aborted = query(ac.signal)
     ac.abort()
     expect(await aborted).toEqual({ status: 'suppressed' })
     const [w1, w2] = [rig.dispatchDesktop(row), rig.dispatchDesktop(row)]
@@ -415,7 +411,7 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     expect((await Promise.all([w1, w2])).filter((r) => r.delivered)).toHaveLength(1)
     expect(rig.pushed).toHaveLength(0)
     const before = rig.counts()
-    expect(await rpcMethod.handler(arg, { runtime: rt } as never)).toMatchObject({
+    expect(await query()).toMatchObject({
       status: 'deliver',
       mobileDeliveredByHost: true
     })

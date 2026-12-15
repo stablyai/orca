@@ -21,7 +21,7 @@ export type TerminalWaitingStop = {
 
 export type TerminalOutcomeEntry = {
   worktreeId?: string
-  ptyId?: string
+  originalPtyId?: string
   incarnationId?: string | null
   stateStartedAt: number
   turnEndedAt: number
@@ -212,7 +212,7 @@ export function trackTerminalOutcome(
   run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean,
   meta?: Partial<
-    Pick<TerminalOutcomeEntry, 'worktreeId' | 'ptyId' | 'incarnationId' | 'failure'>
+    Pick<TerminalOutcomeEntry, 'worktreeId' | 'originalPtyId' | 'incarnationId' | 'failure'>
   > & {
     readHookRow?: ReadRow
   }

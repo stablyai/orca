@@ -47,8 +47,6 @@ export type TerminalLimitHandleArgs = {
   deadline?: number
 }
 
-export { awaitWithinDeadline } from './terminal-limit-verdict'
-
 export async function resolveWarmTerminalPane(
   terminal: AutomaticSwitchTerminalAdapter,
   paneKey: string,
@@ -75,7 +73,7 @@ export async function resolveWarmTerminalPane(
   if (!pane) {
     onUnhydrated?.()
   } else if (entry) {
-    entry.ptyId ??= pane.pty.ptyId
+    entry.originalPtyId ??= pane.pty.ptyId
     entry.incarnationId ??= pane.pty.incarnationId
   }
   return pane
