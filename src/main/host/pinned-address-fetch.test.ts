@@ -41,6 +41,25 @@ describe('fetchWithPinnedAddresses', () => {
     expect(seenHost).toBe(`rebind.invalid:${port}`)
   })
 
+  it('sends the caller headers, so a WAF that blocks requests without a User-Agent lets the icon through', async () => {
+    let seenAgent: string | undefined
+    server = http.createServer((req, res) => {
+      seenAgent = req.headers['user-agent']
+      res.writeHead(200, { 'content-type': 'image/png' }).end('png')
+    })
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
+    const port = portOf(server)
+
+    const response = await fetchWithPinnedAddresses(
+      `http://rebind.invalid:${port}/favicon.ico`,
+      { headers: { 'user-agent': 'Mozilla/5.0 Electron' } },
+      [{ address: '127.0.0.1' }]
+    )
+
+    expect(await response.text()).toBe('png')
+    expect(seenAgent).toBe('Mozilla/5.0 Electron')
+  })
+
   it('hands a redirect back unfollowed', async () => {
     server = http.createServer((_req, res) => {
       res.writeHead(302, { location: 'http://10.0.0.1/x' }).end()
