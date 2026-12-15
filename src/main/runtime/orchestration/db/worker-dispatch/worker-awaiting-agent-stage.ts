@@ -19,3 +19,6 @@ export function isWorkerStoppable(worker: { state: string; stage: string }): boo
 /** A structured worker whose agent was still starting at its caller's budget. The host holds its brief
  *  and hands it over when the agent attaches; durably start_unknown, so that turn makes it ready. */
 export const WORKER_AGENT_STARTING_STAGE = 'agent_starting'
+
+/** An external chat took the card, not yet the turn. Its owner can still remove it. */
+export const WORKER_CHAT_QUEUED_STAGE = 'chat_task_queued'

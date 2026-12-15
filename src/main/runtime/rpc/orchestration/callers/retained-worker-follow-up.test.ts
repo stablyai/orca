@@ -7,6 +7,8 @@ import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { getFollowUpDispatch } from '../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { observeChatWorkerWorking } from '../../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import { observeWorkerWorking } from '../../../orchestration/workers/turn-stops/worker-working-observation'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -144,7 +146,7 @@ describe('follow-up custody for retained worker chats', () => {
     )
   }
 
-  async function settledNativeChat() {
+  async function settledNativeChat(withUnreadMail = false) {
     h.records.set(NATIVE_SESSION, sessionRecord(NATIVE_SESSION))
     visible.add(NATIVE_SESSION)
     const queue = surfaces.send
@@ -194,6 +196,22 @@ describe('follow-up custody for retained worker chats', () => {
       terminal_handle: NATIVE_ADDRESS,
       ownership_state: 'external'
     })
+    if (withUnreadMail) {
+      h.db.insertMessage({
+        from: ADDRESS_X,
+        to: `dispatch:${dispatchId}`,
+        subject: 'Unread guidance',
+        type: 'status',
+        runId,
+        deliveryContract: 'current_delivery'
+      })
+      Object.assign(hostRef.current!, { send: queue })
+    }
+    await finishNativeChat(dispatchId, taskId)
+    return { dispatchId, taskId }
+  }
+
+  async function finishNativeChat(dispatchId: string, taskId: string) {
     resultOf(
       await h.dispatch(
         orchestrationRequest(
@@ -201,14 +219,13 @@ describe('follow-up custody for retained worker chats', () => {
           {
             from: NATIVE_ADDRESS,
             type: 'worker_done',
-            subject: 'First work finished',
+            subject: 'Work finished',
             payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
           },
           { sessionId: NATIVE_SESSION }
         )
       )
     )
-    return { dispatchId, taskId }
   }
 
   beforeEach(async () => {
@@ -312,6 +329,32 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
+  it('keeps unread mail behind a queued chat follow-up until its turn starts', async () => {
+    const { dispatchId } = await settledNativeChat(true)
+    await new Promise((resolve) => setImmediate(resolve))
+    const next = getFollowUpDispatch(h.db, dispatchId)!
+    const mailbox = `dispatch:${next.id}`
+    expect(h.db.getWorkerDispatch(next.id)?.state).toBe('start_unknown')
+    expect(next.status).toBe('pending')
+    expect(h.db.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
+    expect(h.db.getUnreadMessages(mailbox)).toMatchObject([{ subject: 'Unread guidance' }])
+    const reports = h.db.getAllMessagesForHandle(dispatchReportMailbox(h.db, next))
+    expect(reports.filter((row) => row.type === 'escalation')).toHaveLength(1)
+    const wakes: string[] = []
+    const deps = {
+      getDb: () => h.db,
+      isWaitingForMail: () => false,
+      notify: (address: string) => wakes.push(address)
+    }
+    observeChatWorkerWorking(NATIVE_SESSION, deps)
+    observeChatWorkerWorking(NATIVE_SESSION, deps)
+    expect(h.db.getDispatchContextById(next.id)).toMatchObject({
+      status: 'dispatched',
+      follow_up_mail_at: null
+    })
+    expect(wakes).toEqual([mailbox])
+  })
+
   it('continues an existing native chat without taking ownership or creating a new chat', async () => {
     const { dispatchId, taskId } = await settledNativeChat()
     const continued = resultOf(
@@ -343,24 +386,7 @@ describe('follow-up custody for retained worker chats', () => {
       state: 'ready',
       agent_terminal_handle: NATIVE_ADDRESS
     })
-    resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: NATIVE_ADDRESS,
-            type: 'worker_done',
-            subject: 'Follow-up finished',
-            payload: JSON.stringify({
-              taskId: continued.taskId,
-              dispatchId: successor,
-              outcome: 'succeeded'
-            })
-          },
-          { sessionId: NATIVE_SESSION }
-        )
-      )
-    )
+    await finishNativeChat(successor, String(continued.taskId))
     expect(h.db.getDispatchContextById(successor)).toMatchObject({ status: 'completed' })
     expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'completed' })
     const nativeResources = h.db.db

@@ -30,6 +30,7 @@ import {
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
 import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
+import { WORKER_CHAT_QUEUED_STAGE } from '../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { failedWorkerChatAttachment } from '../../../../orchestration/db/worker-dispatch/restart-cut-worker-start'
 
 /** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
@@ -151,12 +152,8 @@ async function continueUnreadMail(
   if (outcome?.kind === 'started' && custodyOf(db, followUpId) === 'failed') {
     // The mail it took stays unread on it, marked below, for the next send.
     const worker = db.getWorkerDispatch(followUpId)
-    noticeUnreadMailNotContinued(
-      runtime,
-      db,
-      dispatchId,
-      worker?.last_error ?? worker?.state ?? 'unknown'
-    )
+    const reason = worker?.last_error ?? worker?.state ?? 'unknown'
+    noticeUnreadMailNotContinued(runtime, db, dispatchId, reason)
   }
   passHeldWorkerMail(runtime, db, followUpId)
 }
@@ -165,10 +162,13 @@ async function continueUnreadMail(
 function custodyOf(
   db: OrchestrationDb,
   dispatchId: string
-): 'ready' | 'reported' | 'starting' | 'failed' {
+): 'ready' | 'reported' | 'starting' | 'queued' | 'failed' {
   const worker = db.getWorkerDispatch(dispatchId)
   if (reportedWorkerOutcome(worker)) {
     return 'reported'
+  }
+  if (worker?.state === 'start_unknown' && worker.stage === WORKER_CHAT_QUEUED_STAGE) {
+    return 'queued'
   }
   return worker?.state === 'ready' || worker?.state === 'starting' ? worker.state : 'failed'
 }
@@ -217,7 +217,7 @@ export function passHeldWorkerMail(
           undefined,
           true
         )
-        for (const type of custody === 'failed' ? [] : page.types) {
+        for (const type of custody === 'failed' || custody === 'queued' ? [] : page.types) {
           runtime.notifyMessageArrived(`dispatch:${followUpId}`, type)
         }
       } while (page.hasMore)
@@ -228,7 +228,7 @@ export function passHeldWorkerMail(
     // A working worker's own report marks whatever it leaves unread.
     clearFollowUpMail(db, followUpId)
   } else {
-    // A follow-up that already finished holds this mail as any finished worker does.
+    // Keep queued mail recoverable until the chat takes the task; finished workers keep it too.
     markUnreadFollowUpMail(db, followUpId)
   }
   runtime.withdrawStaleChatMail(lineageMailboxes)
