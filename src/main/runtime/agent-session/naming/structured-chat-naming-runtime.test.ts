@@ -19,13 +19,15 @@ import {
 } from '../records/agent-session-record-store-test-harness'
 import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
 import { structuredChatNamingDeps } from './structured-chat-naming-runtime'
+import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
+import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: vi.fn()
 }))
 
 function namingDeps(
-  settings: { antigravityChatNaming?: boolean } = {},
+  settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {},
   options: { bots?: readonly Bot[]; isWorkerChat?: (record: AgentSessionRecord) => boolean } = {}
 ) {
   return structuredChatNamingDeps(
@@ -125,7 +127,7 @@ describe("a provider's title for a bot's chats", () => {
     }
   }
 
-  async function botHomeChats() {
+  async function botHomeChats(settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {}) {
     await seedTestAgentSessionRecordStore(stateDirectory, {
       records: [
         botChat(SIDE_CHAT),
@@ -150,17 +152,49 @@ describe("a provider's title for a bot's chats", () => {
     vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
       deps: { store, isBotHome: (workspaceId: string) => workspaceId === BOT_HOME }
     } as never)
-    const deps = namingDeps(
-      {},
-      { bots: [bot], isWorkerChat: (record) => record.sessionId === WORKER }
-    )
-    return { store, naming: createStructuredChatNamingHandler(deps) }
+    const deps = namingDeps(settings, {
+      bots: [bot],
+      isWorkerChat: (record) => record.sessionId === WORKER
+    })
+    return { store, deps, naming: createStructuredChatNamingHandler(deps) }
   }
 
   it('names a side chat in the bot home from the provider title', async () => {
     const { store, naming } = await botHomeChats()
     expect(await naming.setProviderName(SIDE_CHAT, 'Release checklist')).toBe(true)
     expect(store.getRecord(SIDE_CHAT)?.conversationName).toBe('Release checklist')
+  })
+
+  it('keeps a custom name when provider titles arrive before and after generation', async () => {
+    const sourceControlAi = getDefaultSourceControlAiSettings()
+    sourceControlAi.actions = {
+      ...sourceControlAi.actions,
+      conversationName: { commandInputTemplate: '{basePrompt}\n请使用简短中文标题。' }
+    }
+    const { store, deps } = await botHomeChats({ sourceControlAi })
+    await store.setConversationName(SIDE_CHAT, null)
+    const firstPrompt = 'Plan the release'
+    const naming = createStructuredChatNamingHandler({
+      ...deps,
+      readFirstPrompt: async () => firstPrompt,
+      generate: async () => ({ name: '发布计划' })
+    })
+
+    await naming.setProviderName(SIDE_CHAT, 'Release checklist')
+    naming(
+      {
+        sessionId: SIDE_CHAT,
+        workspaceId: BOT_HOME,
+        agent: 'claude',
+        status: 'working',
+        latestPrompt: firstPrompt,
+        updatedAt: 1
+      },
+      { replay: false, firstInputSubmissionKey: 'first-submission' }
+    )
+    await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+    await naming.setProviderName(SIDE_CHAT, 'Release plan')
+    expect(store.getRecord(SIDE_CHAT)?.conversationName).toBe('发布计划')
   })
 
   it.each([

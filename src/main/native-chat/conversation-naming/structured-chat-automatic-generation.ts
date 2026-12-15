@@ -12,13 +12,7 @@ function hasModelChoice(settings: Pick<GlobalSettings, 'sourceControlAi'>): bool
   )
 }
 
-export function keepsAutomaticGeneration(
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
-  record: AgentSessionRecord
-): boolean {
-  if (record.provider === 'antigravity' && settings.antigravityChatNaming === true) {
-    return true
-  }
+export function hasCustomChatNaming(settings: Pick<GlobalSettings, 'sourceControlAi'>): boolean {
   const recipe = settings.sourceControlAi?.actions?.conversationName
   return (
     hasModelChoice(settings) ||
@@ -28,5 +22,15 @@ export function keepsAutomaticGeneration(
         (recipe.commandInputTemplate !== undefined &&
           recipe.commandInputTemplate !==
             DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES.conversationName)))
+  )
+}
+
+export function keepsAutomaticGeneration(
+  settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
+  record: AgentSessionRecord
+): boolean {
+  return (
+    hasCustomChatNaming(settings) ||
+    (record.provider === 'antigravity' && settings.antigravityChatNaming === true)
   )
 }

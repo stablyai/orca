@@ -1,4 +1,5 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { hasCustomChatNaming } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 
 export function createStructuredChatProviderNamer(
@@ -13,11 +14,14 @@ export function createStructuredChatProviderNamer(
     const normalized = normalizeAgentSessionConversationName(name)
     const store = deps.getStore()
     const record = normalized === null ? null : store?.getRecord(sessionId)
+    const settings = deps.getSettings()
     if (
       !store ||
       !record ||
       normalized === null ||
-      deps.getSettings().nativeChatAutoName === false ||
+      settings.nativeChatAutoName === false ||
+      // An early provider title would also prevent custom generation from starting.
+      hasCustomChatNaming(settings) ||
       record.conversationNameSource === 'user' ||
       deps.isBotHomeChat?.(record) === true ||
       deps.isWorkerChat?.(record) === true ||
