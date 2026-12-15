@@ -265,7 +265,7 @@ export function cloudTriggerPeopleSearch(
   return async (source, query) => {
     const lookups =
       source === 'slack'
-        ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId))
+        ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId, true))
         : source === 'linear'
           ? botLinearWorkspaces(bot).map((linear) =>
               client.linearMembers(linear.workspaceId, query)

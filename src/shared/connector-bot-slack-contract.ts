@@ -137,6 +137,10 @@ export const ConnectorBotSlackPostAsResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackPostAsResponse = z.infer<typeof ConnectorBotSlackPostAsResponse>
 
+// GET `…/slack/members` with this also lists the workspace's other Orca bots as apps; the cloud ignores it
+// before it knew the flag. Who can ask pickers leave it off.
+export const slackMembersIncludeBots = (on?: boolean): string => (on ? '&includeBots=1' : '')
+
 // complete is false when the workspace is too large to read whole, so someone may be missing.
 export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
   z.object({

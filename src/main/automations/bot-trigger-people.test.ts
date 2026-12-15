@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import { botsCloudClient } from '../connector-cloud/bots-cloud-client'
+import { requestConnector } from '../connector-cloud/connector-cloud-request'
 import {
   assertCloudTakesTriggers,
   CI_FINISHED_TRIGGERS_UNSUPPORTED,
+  cloudTriggerPeopleSearch,
   EXCEPT_TRIGGERS_UNSUPPORTED,
   PROJECT_TRIGGERS_UNSUPPORTED,
   type TriggerPeopleSearch,
@@ -266,5 +269,33 @@ describe('Slack bots and apps in from= and except=', () => {
         [linearRule]
       )
     ).rejects.toThrow(/pass one of these ids: aaaaaaaa-0000-4000-8000-000000000009/)
+  })
+})
+
+describe('cloudTriggerPeopleSearch: Slack apps', () => {
+  it('asks the cloud to include other apps only for from= lookups, never for pickers', async () => {
+    const paths: string[] = []
+    const client = botsCloudClient({
+      call: (path, body, schema, options) => {
+        paths.push(path)
+        return requestConnector(
+          {
+            fetchImpl: async () => Response.json({ members: [], complete: true }),
+            url: `https://cloud.test${path}`,
+            body,
+            ...options
+          },
+          schema
+        )
+      }
+    })
+    const slack = { appId: 'A1', teamId: 'T1' }
+    const bot = { id: 'bot-1', slack, slackApps: [slack], linear: null }
+    await cloudTriggerPeopleSearch(client, bot)('slack', 'Scout')
+    await client.slackMembers('bot-1', 'Scout', 'T1')
+    expect(paths).toEqual([
+      '/v1/connector/bots/bot-1/slack/members?q=Scout&team=T1&includeBots=1',
+      '/v1/connector/bots/bot-1/slack/members?q=Scout&team=T1'
+    ])
   })
 })
