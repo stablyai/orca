@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
+import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { useTranslate } from '@/i18n/use-translate'
+import { resolveRemoteOperationErrorMessage } from '@/lib/source-control/remote/source-control-remote-error'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
@@ -37,18 +39,27 @@ export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Pro
       const target = tryResolveGitOperationTarget(useAppStore.getState(), worktreeId, {
         runtimeTarget: runtimeTarget ?? undefined
       })
-      const readBranch = async (): Promise<string | null> => {
+      // undefined means the read failed: reported like a failed push, and the push stays blocked.
+      const readBranch = async (): Promise<string | null | undefined> => {
         if (!target) {
           return null
         }
-        const context = { target, worktreeId, worktreePath, connectionId }
-        const status = await getRuntimeGitStatus(context, {
-          admissionTier: 'interactive',
-          includeLineStats: false
-        })
-        return shortBranch(status.branch)
+        try {
+          const context = { target, worktreeId, worktreePath, connectionId }
+          const status = await getRuntimeGitStatus(context, {
+            admissionTier: 'interactive',
+            includeLineStats: false
+          })
+          return shortBranch(status.branch)
+        } catch (error) {
+          toast.error(resolveRemoteOperationErrorMessage(error, { isForcePush: true }))
+          return undefined
+        }
       }
-      const branchAtOpen = shortBranch(branch) ?? (await readBranch().catch(() => null))
+      const branchAtOpen = shortBranch(branch) ?? (await readBranch())
+      if (branchAtOpen === undefined) {
+        return false
+      }
       const label = t('sourceControl.forcePushConfirm.title', 'Force Push')
       const confirmed = await confirm({
         title: label,
@@ -81,8 +92,8 @@ export function useConfirmForcePush(): (request: ForcePushConfirmRequest) => Pro
         return confirmed
       }
       // The dialog widens the click-to-push window; a branch switched meanwhile must not be pushed.
-      const branchNow = await readBranch().catch(() => null)
-      return branchNow !== null && branchNow === branchAtOpen
+      const branchNow = await readBranch()
+      return branchNow !== undefined && branchNow !== null && branchNow === branchAtOpen
     },
     [confirm, t]
   )
