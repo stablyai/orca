@@ -95,6 +95,7 @@ import { TERMINAL_DAEMON_METHODS } from './terminal/terminal-daemon'
 import { CLIENT_UI_METHODS } from './client-state/client-ui'
 import { WINDOW_OWNERSHIP_METHODS } from './window-ownership/window-ownership'
 import { AGENT_LAUNCH_METHODS } from './agent-launch/agent-launch'
+import { ANTIGRAVITY_SWARM_METHODS } from './antigravity-swarm/antigravity-swarm-methods'
 import { NATIVE_CHAT_METHODS } from './native-chat/native-chat'
 
 const CORE_RPC_METHODS = [
@@ -127,7 +128,8 @@ const CORE_RPC_METHODS = [
   ...STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
   ...STRUCTURED_AGENT_SESSION_METHODS,
   ...AGENT_ACTIVITY_METHODS,
-  ...AGENT_LAUNCH_METHODS
+  ...AGENT_LAUNCH_METHODS,
+  ...ANTIGRAVITY_SWARM_METHODS
 ] as const
 
 const SERVICE_RPC_METHODS = [
