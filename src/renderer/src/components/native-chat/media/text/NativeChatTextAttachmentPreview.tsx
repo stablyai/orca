@@ -7,6 +7,7 @@ import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachment
 import { useNativeChatAttachmentPreviewActions } from '../files/use-native-chat-attachment-preview-actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
@@ -25,7 +26,7 @@ const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useCallback
 })
 
-async function exportTextAttachment({
+export async function exportTextAttachment({
   action,
   path,
   source,
@@ -54,7 +55,17 @@ async function exportTextAttachment({
     if (action === 'copy') {
       const content = await source.copyText()
       source.assertCurrent()
-      await window.api.ui.writeClipboardText(content)
+      try {
+        await window.api.ui.writeClipboardText(content)
+      } catch (copyError) {
+        if (!source.disposed) {
+          toast.error(
+            t('components.native-chat.textAttachmentPreview.copyFailed', 'Failed to copy contents'),
+            { description: describeClipboardWriteFailure(copyError) }
+          )
+        }
+        return
+      }
       source.assertCurrent()
       onCopied()
       toast.success(
