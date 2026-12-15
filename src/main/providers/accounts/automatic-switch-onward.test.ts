@@ -658,6 +658,8 @@ it('joins only fresh concurrent departures and refuses a previously visited targ
   expect(follow('root', 'A', 101, true, true)).toBe(false)
   expect(follow('root', 'A', 101, false, true)).toBe(true)
   target = 'C'
+  expect(follow('root', 'B', 102, false, true)).toBe(false)
+  expect(follow('root', 'auth:oauth-business:B', 102, true, true)).toBe(false)
   expect(follow('root', 'B', 102, true, true)).toBe(true)
   target = 'A'
   expect(follow('root', 'C', 103, true, true)).toBe(false)

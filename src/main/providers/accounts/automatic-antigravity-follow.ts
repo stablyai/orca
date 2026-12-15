@@ -1,3 +1,5 @@
+import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import {
   automaticAccountSwitchAfter,
   readAutomaticAccountSwitchHandledCuts,
@@ -16,13 +18,15 @@ export function followAgyHostMove(
   return (id, source, at, onward, commit) => {
     const target = hostAccount()
     const settings = deps.settings()
-    const from = source.replace(/^auth:oauth-business:/, '')
+    const from = source
     if (
       !target ||
       !from ||
       from.startsWith('auth:') ||
       target === from ||
       !deps.isAgyHost() ||
+      !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
+      antigravitySignInHoldsNativeLogin() ||
       !settings.automaticAccountSwitching ||
       !(at > automaticAccountSwitchAfter(settings, 'antigravity') && at <= Date.now())
     ) {
@@ -30,7 +34,11 @@ export function followAgyHostMove(
     }
     const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
     const root = readHandledSwitchRoot(handled, id)
-    if (root.stopped || root.visited.has(target) || (onward && !root.present)) {
+    if (
+      root.stopped ||
+      root.visited.has(target) ||
+      (onward ? !root.present : root.present && !root.visited.has(from))
+    ) {
       return false
     }
     if (commit && !root.visited.has(from)) {
