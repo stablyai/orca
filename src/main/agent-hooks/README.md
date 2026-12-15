@@ -30,7 +30,8 @@ one resolver, `src/shared/program-status/presentation.ts`.
 
 The managed extension listens for `task:subagent:lifecycle`, `subagent:async-started`,
 `subagent:async-complete` and `subagent:process-terminal` on the extension event bus.
-Oh-my-pi publishes these events. Stock Pi through 1.7.0 does not publish them for child
+Oh-my-pi publishes `task:subagent:lifecycle`. The pi-subagents extension publishes the
+three `subagent:*` events. Stock Pi through 1.7.0 does not publish these events for child
 processes launched by a subagent tool. Without a publisher, the roster stays empty.
 A structured Pi turn still checks `get_state` after `agent_settled` to confirm that the
 session has finished streaming, compacting and processing queued messages.
