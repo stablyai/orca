@@ -113,7 +113,6 @@ it('targets one retired tab and leaves adopted bindings untouched', () => {
     expect(unrelated).toBe(0)
   }
 })
-
 it('skips pane binding reads on aligned already-absent candidates at 20 and 200 panes', () => {
   for (const n of [20, 200]) {
     const attached = Array.from({ length: n }, (_, i) => `live-${i}`)
@@ -123,7 +122,6 @@ it('skips pane binding reads on aligned already-absent candidates at 20 and 200 
     expect(result.reads).toMatchObject({ bindingMap: 0, bindings: 0, copies: 0 })
   }
 })
-
 it('skips attached-list scans when an aligned sibling-bound row qualifies and bounds multi-candidate lookups to O(K)', () => {
   for (const n of [20, 200]) {
     const prefix = Array.from({ length: n - 1 }, (_, i) => `live-${i}`)
@@ -142,7 +140,6 @@ it('skips attached-list scans when an aligned sibling-bound row qualifies and bo
     expect(retired.reads.candidates).toBeLessThanOrEqual(2 * n)
   }
 })
-
 it('filters aligned tail retirements in a single prefix pass below 2N reads at 20 and 200 IDs', () => {
   for (const n of [20, 200]) {
     const live = Array.from({ length: n }, (_, i) => `live-${i}`)
@@ -154,7 +151,6 @@ it('filters aligned tail retirements in a single prefix pass below 2N reads at 2
     expect(result.reads.copies).toBe(1)
   }
 })
-
 it.each([20, 200])(
   'leaves %i unrelated workspaces unread for a displaced already-absent PTY',
   (workspaceCount) => {
@@ -189,7 +185,6 @@ it.each([20, 200])(
     expect({ bucketReads, rowReads }).toEqual({ bucketReads: 0, rowReads: 0 })
   }
 )
-
 it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (width) => {
   const { flush, tabs } = seed(width, 2)
   const { retired } = flush({
@@ -242,34 +237,39 @@ function countReads<T>(values: T[], read: () => void): T[] {
     }
   })
 }
-it.each([20, 200])('bounds held pruning reads at %i displaced rows and attached IDs', (n) => {
-  const { flush, tabs, state } = seed(n, 1)
-  const releases = tabs.map(({ id }) => holdTabPaneTree(id))
-  let rowReads = 0
-  let listReads = 0
-  const rows = tabs.map(({ id }, i) => ({
-    ...terminalRow(id, 'hot', i, 'prior-0'),
-    get id() {
-      rowReads++
-      return id
+it.each([20, 200])('bounds held pruning reads at %i rows and attached IDs', (n) => {
+  for (const sparse of [false, true]) {
+    const { flush, tabs, state } = seed(n, 1)
+    const releases = tabs.map(({ id }) => holdTabPaneTree(id))
+    let rowReads = 0
+    let listReads = 0
+    const rows = tabs.map(({ id }, i) => ({
+      ...terminalRow(id, 'hot', i, sparse ? 'old-0-0' : 'prior-0'),
+      get id() {
+        rowReads++
+        return id
+      }
+    }))
+    Object.assign(state.tabsByWorktree, {
+      hot: sparse ? [rows[1]!, rows[0]!, ...rows.slice(2)] : rows.toReversed()
+    })
+    const ids = Array.from({ length: n }, (_, i) => `prior-${i}`)
+    const predecessors = sparse ? ids.slice(0, 2) : ids
+    state.ptyIdsByTabId[sparse ? 'tab-1' : 'tab-0'] = countReads(ids, () => listReads++)
+    try {
+      const set = (sparse ? tabs.slice(1, 2) : tabs).flatMap(({ id }, i) =>
+        (i === 0 ? [...predecessors, 'new'] : ['prior', 'new']).map((ptyId, j) => ({
+          leafId: `${id}-0`,
+          ptyId,
+          ptyGeneration: j + 2
+        }))
+      )
+      flush({ bindings: { set } })
+      expect.soft(rowReads, 'held row ID reads').toBeLessThanOrEqual(sparse ? 2 : 2 * n)
+      expect.soft(listReads, 'held attachment reads').toBeLessThanOrEqual(sparse ? 2 : n)
+    } finally {
+      releases.forEach((release) => release())
     }
-  }))
-  Object.assign(state.tabsByWorktree, { hot: rows.toReversed() })
-  const ids = Array.from({ length: n }, (_, i) => `prior-${i}`)
-  state.ptyIdsByTabId['tab-0'] = countReads(ids, () => listReads++)
-  try {
-    const set = tabs.flatMap(({ id }, i) =>
-      (i === 0 ? [...ids, 'new'] : ['prior', 'new']).map((ptyId, j) => ({
-        leafId: `${id}-0`,
-        ptyId,
-        ptyGeneration: j + 2
-      }))
-    )
-    flush({ bindings: { set } })
-    expect.soft(rowReads).toBeLessThanOrEqual(4 * n)
-    expect(listReads).toBeLessThanOrEqual(n)
-  } finally {
-    releases.forEach((release) => release())
   }
 })
 

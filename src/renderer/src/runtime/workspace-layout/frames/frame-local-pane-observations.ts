@@ -114,7 +114,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
     state: Pick<AppState, 'ptyIdsByTabId' | 'tabsByWorktree'>
   ): LocalRetirements | undefined {
     let retired: Map<string, Map<string, Candidates>> | undefined
-    let rowByTabId: Map<string, TerminalTab> | undefined
+    let rowCursor: { map: Map<string, TerminalTab>; next: number } | undefined
     function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: Staged): void {
       const { id, entityId, rowIndex } = leaf.owner
       const { ptyId, ptyGeneration } = pane
@@ -136,34 +136,50 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         if (history) {
           const attached = state.ptyIdsByTabId[entityId]
           const rows = state.tabsByWorktree[key]
-          const hint = rows?.[rowIndex]
-          const rowPtyId = (
-            hint?.id === entityId
-              ? hint
-              : (rowByTabId ??= new Map(rows?.map((tab) => [tab.id, tab]))).get(entityId)
-          )?.ptyId
+          let row = rows?.[rowIndex]
+          if (rows && row?.id !== entityId) {
+            const cursor = (rowCursor ??= { map: new Map(), next: 0 })
+            row = cursor.map.get(entityId)
+            while (!row && cursor.next < rows.length) {
+              const candidate = rows[cursor.next++]!
+              const tabId = candidate.id
+              cursor.map.set(tabId, candidate)
+              if (tabId === entityId) {
+                row = candidate
+              }
+            }
+          }
+          const rowPtyId = row?.ptyId
           if (last) {
             history.delete(last.ptyId)
           }
           if (history.size > 1) {
-            const retained = new Map<string, number>()
+            const retained = new Set<string>()
+            if (rowPtyId && history.has(rowPtyId)) {
+              retained.add(rowPtyId)
+            }
             for (const id of attached ?? []) {
-              const generation = history.get(id)
-              if (generation !== undefined) {
-                retained.set(id, generation)
+              if (history.has(id)) {
+                retained.add(id)
+                if (retained.size === history.size) {
+                  break
+                }
               }
             }
-            if (rowPtyId && history.has(rowPtyId)) {
-              retained.set(rowPtyId, history.get(rowPtyId)!)
+            if (retained.size < history.size) {
+              for (const id of history.keys()) {
+                if (!retained.has(id)) {
+                  history.delete(id)
+                }
+              }
             }
-            pane.superseded = retained
           } else {
             const id = history.keys().next().value
             if (id !== undefined && id !== rowPtyId && !attached?.includes(id)) {
               history.delete(id)
             }
           }
-          if (!pane.superseded?.size) {
+          if (!history.size) {
             pane.superseded = undefined
           }
         }
@@ -194,7 +210,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
       leaf.last = { ptyId, generation: ptyGeneration }
     }
     for (const key of keys) {
-      rowByTabId = undefined
+      rowCursor = undefined
       const prev = observed.get(key)
       if (prev && !prev.rebuild) {
         for (const [id, binding] of prev.dirty) {
