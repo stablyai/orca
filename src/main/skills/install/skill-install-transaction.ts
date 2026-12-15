@@ -75,6 +75,9 @@ export type LocalSkillInstallInput = {
   /** Installs only when the destination is missing or its receipt names this package, checked
    *  under the lock, so a caller that owns a name never takes over another package's skill. */
   requiredReceiptPackageId?: string
+  /** Recorded in the receipt as `installedBy`; with `requiredReceiptPackageId`, the destination's
+   *  receipt must record it too. */
+  installedBy?: string
   sourceBundleDigest?: string
   conflictResolution?: 'replace-unmodified' | 'replace-and-discard-local' | 'cancel'
   filesystem?: SkillInstallFilesystem

@@ -26,6 +26,9 @@ export type SkillInstallReceiptV1 = {
   hostIdentity: string
   fileModes?: SkillInstalledFileMode[]
   wslDistro?: string
+  /** Which part of Orca installed it, when not the user (a plugin's skills): only that part may
+   *  replace or remove it. A package id can't prove this, since an archive chooses its own. */
+  installedBy?: string
 }
 
 function normalizedSkillInstallPath(canonicalPath: string): string {
@@ -84,7 +87,8 @@ function isReceipt(value: unknown): value is SkillInstallReceiptV1 {
         receipt.fileModes.every(
           (file) => typeof file.path === 'string' && typeof file.executable === 'boolean'
         ))) &&
-    (receipt.wslDistro === undefined || typeof receipt.wslDistro === 'string')
+    (receipt.wslDistro === undefined || typeof receipt.wslDistro === 'string') &&
+    (receipt.installedBy === undefined || typeof receipt.installedBy === 'string')
   )
 }
 

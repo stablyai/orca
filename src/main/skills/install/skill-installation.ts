@@ -45,6 +45,7 @@ export function skillInstallLocalInput(input: SkillInstallServiceInput): LocalSk
     expectedPackageId: input.expectedPackageId,
     expectedVersionId: input.expectedVersionId,
     requiredReceiptPackageId: input.requiredReceiptPackageId,
+    installedBy: input.installedBy,
     sourceBundleDigest: input.sourceBundleDigest,
     conflictResolution: input.conflictResolution,
     filesystem: input.filesystem,

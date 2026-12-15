@@ -1,5 +1,6 @@
 // Places plugin skills with Skill Sharing's installer, whose receipts record what Orca owns, and
-// removes the ones no enabled plugin adds any more.
+// removes the ones no enabled plugin adds any more. Only a receipt that records
+// PLUGIN_SKILL_INSTALLER marks a plugin's skill: any archive may pick an `orca-plugin_` package id.
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,8 +24,9 @@ import {
 } from '../../skills/transaction-state/skill-install-provenance'
 import type { PluginSkill } from '../artifacts/plugin-skill-folder'
 
-// Why a prefix: receipts name their package, so this marks the skills a plugin placed.
 const PACKAGE_PREFIX = 'orca-plugin_'
+/** The `installedBy` a plugin skill's receipt records. */
+export const PLUGIN_SKILL_INSTALLER = 'orca-plugin'
 
 /** The Skill Sharing package id of a plugin's skills, unique per plugin. */
 export function pluginSkillPackageId(pluginKey: string): string {
@@ -132,7 +134,11 @@ async function placeSkill(
   const receipt = await readSkillInstallReceipt(stateDirectory, canonicalPath)
   const exists = (await lstat(canonicalPath).catch(() => null)) !== null
   // Why before the installer: it adopts an identical unowned copy, and would then remove it.
-  if (receipt ? receipt.packageId !== packageId : exists) {
+  if (
+    receipt
+      ? receipt.packageId !== packageId || receipt.installedBy !== PLUGIN_SKILL_INSTALLER
+      : exists
+  ) {
     const reason = receipt ? 'another source installed it' : 'a skill Orca did not place'
     result.conflicts.push({ pluginKey: skill.pluginKey, name: skill.name, reason })
     return
@@ -168,6 +174,7 @@ async function placeSkill(
       expectedVersionId: versionId,
       // Why again under the installer's lock: another install may take the name after the check above.
       requiredReceiptPackageId: packageId,
+      installedBy: PLUGIN_SKILL_INSTALLER,
       conflictResolution: 'replace-unmodified',
       signal: context.signal
     })
@@ -217,7 +224,7 @@ export async function placePluginSkills(
     const canonicalPath = join(root, install.name)
     const receipt = await readSkillInstallReceipt(stateDirectory, canonicalPath)
     if (
-      !receipt?.packageId.startsWith(PACKAGE_PREFIX) ||
+      receipt?.installedBy !== PLUGIN_SKILL_INSTALLER ||
       receipt.wslDistro !== undefined ||
       keptPackages.has(receipt.packageId) ||
       wanted.has(`${receipt.packageId}\0${install.name}`)
@@ -233,7 +240,8 @@ export async function placePluginSkills(
         stateDirectory,
         allowedProviderRoots,
         // Why: another install may take the name between the receipt read above and the lock.
-        expectedReceiptPackageId: receipt.packageId
+        expectedReceiptPackageId: receipt.packageId,
+        expectedReceiptInstalledBy: PLUGIN_SKILL_INSTALLER
       })
       if (removed.status === 'conflict') {
         result.conflicts.push({ name: install.name, reason: describe(removed) })
