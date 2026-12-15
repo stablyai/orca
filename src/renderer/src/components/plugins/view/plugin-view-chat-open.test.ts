@@ -34,15 +34,8 @@ afterEach(() => {
   signalWorkspaceActivation()
 })
 
-it('refuses ambiguous workspaces and keeps a nested SSH worktree with its paired owner', () => {
+it('refuses ambiguous worktree IDs and keeps a nested SSH worktree with its paired owner', () => {
   const id = 'repo::/sample'
-  const folder = makeFolderWorkspace({ id: 'sample', executionHostId: 'local' })
-  const folderTwins = {
-    worktreesByRepo: {},
-    folderWorkspaces: [folder, { ...folder, executionHostId: 'runtime:fixture' as const }],
-    projectGroups: []
-  }
-  expect(resolvePluginChatWorkspace(folderTwins, 'folder:sample')).toBe('ambiguous')
   const local = makeWorktree({ id, repoId: 'repo' })
   const paired = makeRuntimeOwnedWorktree({ id, repoId: 'paired', hostId: 'ssh:nested' }, 'fixture')
   expect(
@@ -50,6 +43,7 @@ it('refuses ambiguous workspaces and keeps a nested SSH worktree with its paired
       {
         worktreesByRepo: { repo: [local], paired: [paired] },
         folderWorkspaces: [],
+        repos: [],
         projectGroups: []
       },
       id
@@ -57,16 +51,10 @@ it('refuses ambiguous workspaces and keeps a nested SSH worktree with its paired
   ).toBe('ambiguous')
   expect(
     resolvePluginChatWorkspace(
-      { worktreesByRepo: { paired: [paired] }, folderWorkspaces: [], projectGroups: [] },
+      { worktreesByRepo: { paired: [paired] }, folderWorkspaces: [], projectGroups: [], repos: [] },
       id
     )
   ).toEqual({ id, hostId: 'runtime:fixture' })
-  expect(
-    resolvePluginChatWorkspace(
-      { worktreesByRepo: {}, folderWorkspaces: [folder], projectGroups: [] },
-      folderWorkspaceKey('sample')
-    )
-  ).toEqual({ id: folderWorkspaceKey('sample'), hostId: 'local' })
 })
 
 it('a newer tab pick in the starting workspace supersedes a cross-workspace recovery', () => {
@@ -200,6 +188,55 @@ function request(requestId: string): ChatOpenRequest {
     restore: true
   }
 }
+
+it.each([
+  { hosts: ['local', 'runtime:fixture'], outcome: 'focused' },
+  { hosts: ['runtime:fixture', 'local'], outcome: 'focused' },
+  { hosts: ['runtime:fixture'], outcome: 'unsupported' },
+  { hosts: ['local', 'local', 'runtime:fixture'], outcome: 'ambiguous_workspace' },
+  { hosts: ['runtime:fixture', 'runtime:other'], outcome: 'ambiguous_workspace' }
+] as const)('resolves $hosts to $outcome for a shared folder ID', async ({ hosts, outcome }) => {
+  liveChatFixture(async () => true)
+  const workspaceId = folderWorkspaceKey('sample')
+  const localTab = { ...CHAT_TAB, worktreeId: workspaceId }
+  const remoteTab = { ...localTab, id: 'remote-chat', executionHostId: 'runtime:fixture' as const }
+  useAppStore.setState({
+    folderWorkspaces: hosts.map((executionHostId, index) =>
+      makeFolderWorkspace({ id: 'sample', executionHostId, folderPath: `/sample-${index}` })
+    ),
+    unifiedTabsByWorktree: { [workspaceId]: [remoteTab, localTab] },
+    groupsByWorktree: {
+      [workspaceId]: [
+        makeTabGroup({
+          id: localTab.groupId,
+          worktreeId: workspaceId,
+          activeTabId: remoteTab.id,
+          tabOrder: [remoteTab.id, localTab.id]
+        })
+      ]
+    },
+    activeGroupIdByWorktree: { [workspaceId]: localTab.groupId }
+  })
+
+  const reply = await openPluginChat(
+    { ...request('folder'), workspaceId },
+    new AbortController().signal
+  )
+  const state = useAppStore.getState()
+  if (outcome === 'focused') {
+    expect(reply).toMatchObject({ ok: true, chatOpen: { focused: true, restored: false } })
+    expect(state.activeWorktreeId).toBe(workspaceId)
+    expect(state.activeWorkspaceExecutionHostId).toBe('local')
+    expect(selectFocusedTab(state, workspaceId)?.id).toBe(localTab.id)
+  } else {
+    expect(reply).toMatchObject(
+      outcome === 'unsupported'
+        ? { ok: true, chatOpen: { focused: false, restored: false, reason: 'unsupported' } }
+        : { ok: false, code: 'ambiguous_workspace' }
+    )
+    expect(state.activeWorktreeId).toBe(START)
+  }
+})
 
 it('coalesces concurrent recovery and selects the original session among same-title chats', async () => {
   const sibling = { ...CHAT_TAB, id: 'sibling-tab', entityId: 'sibling-session' }
