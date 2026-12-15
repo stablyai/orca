@@ -98,6 +98,11 @@ export function scheduleDeferredMaintenance(
       })
     worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   })
+  afterFirstWindow(() => {
+    void store.gcStaleWorktreeMeta().catch((error) => {
+      console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
+    })
+  })
   // Defer noncritical plugin-file refresh past first paint.
   afterFirstWindow(() => {
     void import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')

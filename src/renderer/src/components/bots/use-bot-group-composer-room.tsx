@@ -7,6 +7,7 @@ import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   botGroupQuotedReplyDraft,
   botGroupSingleRecipient
@@ -64,7 +65,7 @@ export function useBotGroupComposerRoom(
       ...localBots,
       ...(group?.remoteMembers ?? []).map((member) => ({
         id: member.botId,
-        hostId: `runtime:${member.environmentId}` as const,
+        hostId: toRuntimeExecutionHostId(member.environmentId),
         name: member.name,
         avatar: member.avatar,
         avatarColor: member.avatarColor,
@@ -96,7 +97,7 @@ export function useBotGroupComposerRoom(
           })),
           {
             name: 'everyone',
-            icon: <Users className="size-4 shrink-0 text-muted-foreground" />
+            icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
           }
         ],
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')

@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react'
 import { Smile } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -69,7 +69,7 @@ export function IconTile({
 
 /** Letters other projects already show, chosen or default, so suggestions stay distinct. */
 function useTakenMonograms(repo: Repo): string[] {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const key = repoMarkKey(repo)
   return React.useMemo(() => {
     const taken: string[] = []

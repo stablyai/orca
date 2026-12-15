@@ -20,7 +20,7 @@ import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRichMarkdownSpellcheckAttribute,
   useRichMarkdownSpellcheckAttribute
@@ -66,8 +66,9 @@ export function LinearIssueMarkdownDescriptionEditor({
   const loadedRef = useRef({ value, markdown: value })
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
-  const richMarkdownSpellcheckEnabled = useAppStore(
-    (s) => s.settings?.richMarkdownSpellcheckEnabled ?? true
+  const richMarkdownSpellcheckEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
   )
   // Recreate the private Marked registry with Tiptap on language changes to avoid accumulating tokenizers.
   const codec = useMemo(
