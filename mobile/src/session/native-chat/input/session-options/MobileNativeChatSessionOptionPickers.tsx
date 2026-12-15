@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { ListGroup, LIST_LEADING_INSET, SectionHeader } from '../../../../components/list/ListGroup'
+import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -33,7 +33,8 @@ import {
   descriptorRowElements,
   ModelPill,
   SessionOptionCaption,
-  SessionOptionLockCaption
+  SessionOptionLockCaption,
+  SessionOptionSummaryRow
 } from './MobileNativeChatSessionOptionRows'
 import { sessionOptionHomeRow } from './MobileNativeChatHarnessSwitchSection'
 import { sortNativeChatSessionOptions } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-snapshot'
@@ -180,9 +181,8 @@ export function MobileNativeChatSessionOptionPickers({
   const primary = model
     ? nativeChatModelPillLabel(model, say)
     : mobileSessionOptionSummaryValue((permission ?? options[0])!, t)
-  const permissionDeferred = permission
-    ? mobileDeferredPermissionSummary(permission, t)?.full
-    : null
+  const deferredPermission = permission ? mobileDeferredPermissionSummary(permission, t) : null
+  const permissionDeferred = deferredPermission?.full
   const permissionReported = mobileReportedPermissionAccessibleValue(permission, t)
   // The model pill names permission only to warn; a reported Full access also says it comes from the settings.
   const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
@@ -335,36 +335,28 @@ export function MobileNativeChatSessionOptionPickers({
               </>
             ) : (
               <>
-                {homeRows.length > 0 ? (
+                {homeRows.length > 0 || permission ? (
                   <ListGroup>
                     {homeRows.flatMap((descriptor) =>
                       sessionOptionHomeRow(descriptor, locked, applyOption, onNavigate, t)
                     )}
+                    {permission ? (
+                      <SessionOptionSummaryRow
+                        label={t('chat.sessionOptionPickers.permissions', 'Permissions')}
+                        value={
+                          deferredPermission?.saved ??
+                          mobileSessionOptionSummaryValue(permission, t)
+                        }
+                        subtitle={deferredPermission?.timing}
+                        accessibleValue={permissionDeferred ?? permissionReported}
+                        valueColor={permissionColor}
+                        disabled={locked(permission)}
+                        onPress={() => onNavigate(permission.id)}
+                      />
+                    ) : null}
                   </ListGroup>
                 ) : null}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
-                {permission ? (
-                  <>
-                    <SectionHeader
-                      title={t('chat.sessionOptionPickers.permissions', 'Permissions')}
-                    />
-                    <ListGroup separatorInset={LIST_LEADING_INSET}>
-                      {descriptorRowElements(
-                        {
-                          descriptor: permission,
-                          disabled: locked(permission),
-                          onSetOption: (value) => applyOption(permission, value),
-                          onInvokeAction: () => invokeAction(permission),
-                          choiceLeading: (value: string) => permissionChoiceLeading(colors, value)
-                        },
-                        t
-                      )}
-                    </ListGroup>
-                    {permissionDeferred ? (
-                      <SessionOptionCaption>{permissionDeferred}</SessionOptionCaption>
-                    ) : null}
-                  </>
-                ) : null}
                 <MobileNativeChatContextSection
                   usage={context?.usage ?? null}
                   {...(compact
