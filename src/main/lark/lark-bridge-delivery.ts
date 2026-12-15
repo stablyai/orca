@@ -1,6 +1,6 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
+import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'

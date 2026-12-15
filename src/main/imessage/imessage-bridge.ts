@@ -9,12 +9,9 @@ import type {
   ConversationEvent,
   ConversationWatchListener
 } from '../external-conversations/external-conversation-events'
-import {
-  deliverLocalMessage,
-  localTurnAwayNotice,
-  localSenderRole,
-  takeLocalNotice
-} from '../external-conversations/local-connector-admission'
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import {
   drainLocalReplies,
   enqueueLocalTurnReply,
@@ -80,7 +77,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let active = true
   let pending: ReturnType<typeof choice> = null
   const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
-  const pausedNoticeAt = new Map<string, number>()
+  const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.imessage, now)
   const bound = () => {
     const bot = deps.bot()
     return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined
@@ -136,28 +133,31 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       return
     }
     const sender = canonicalPeer(row.sender)
-    if (
-      !sender ||
-      localSenderRole(bot, 'imessage', generation, owner, sender) !== 'owner' ||
-      (dedicated && row.fromMe)
-    ) {
+    if (!sender || (dedicated && row.fromMe)) {
+      return
+    }
+    const decision = admission.evaluate(bot, owner, {
+      accountId: generation,
+      place: { kind: 'dm', chatId: account },
+      author: { id: sender },
+      text: row.text
+    })
+    if (decision.kind === 'ignore' && decision.noticeKind !== 'bot_paused') {
       return
     }
     const host = deps.host()
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
-    if (bot.paused) {
-      // Dropped, as Slack drops a paused bot's messages, even when the notice fails; a notice the
-      // send limit held back goes with the next message instead.
-      if (takeLocalNotice(pausedNoticeAt, 'paused', now())) {
-        const notice = localTurnAwayNotice(bot, 'owner')!
-        const sent = await reply(row.key, `paused:${row.key}`, notice).catch((error: unknown) => {
-          console.warn('[imessage] paused notice failed', error)
-        })
-        if (sent === 'deferred') {
-          pausedNoticeAt.delete('paused')
-        }
+    if (decision.kind === 'notice') {
+      // Dropped even when the notice fails; a notice held back by the send limit retries next message.
+      const sent = await reply(row.key, `paused:${row.key}`, decision.text).catch((e: unknown) =>
+        console.warn('[imessage] paused notice failed', e)
+      )
+      if (sent === 'deferred') {
+        decision.releaseNotice()
       }
+    } else if (decision.kind !== 'admit') {
+      // Rate-limited paused message: still acknowledged below so resume never replays it.
     } else if (control) {
       const p = pending
       if (

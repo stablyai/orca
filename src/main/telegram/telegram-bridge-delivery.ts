@@ -8,7 +8,7 @@ import type {
   ConnectorPromptCards,
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
-import { canActOnLocalConversation } from '../external-conversations/local-connector-admission'
+import { canActOnLocalConversation } from '../local-connectors/admission'
 import {
   isPrivateTelegramChatId,
   type TelegramConversationTarget,

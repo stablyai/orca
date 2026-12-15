@@ -1,9 +1,5 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
 import type { Bot } from '../../shared/bot-types'
-import {
-  localTurnAwayNotice,
-  takeLocalNotice
-} from '../external-conversations/local-connector-admission'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '../../shared/text/regex-escaping'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
@@ -190,30 +186,33 @@ export function parseTelegramCallbackDecision(
     : { kind: 'ignore' }
 }
 
-/** The notice for a sender the bot won't answer, at most hourly per person per chat; a notice
- *  that could not be sent leaves the next message free to try again. */
-export function telegramNotice(
-  noticeAt: Map<string, number>,
+export const telegramGreetingNotice = (
   botRef: TelegramBotRef,
-  bot: Bot,
-  role: 'owner' | 'member' | null,
+  chatId: number,
+  name: string,
+  botName: string,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId,
+  ...(messageThreadId !== undefined ? { messageThreadId } : {}),
+  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+})
+
+export const telegramTurnAwayNotice = (
+  botRef: TelegramBotRef,
   msg: TelegramMessage,
-  now: number,
-  threadId?: number
-): TelegramRouteDecision {
-  const text = localTurnAwayNotice(bot, role)
-  const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${msg.from?.id}`
-  if (!text || !takeLocalNotice(noticeAt, key, now)) {
-    return { kind: 'ignore' }
-  }
-  return {
-    kind: 'notice',
-    botRef,
-    chatId: msg.chat.id,
-    chatType: msg.chat.type,
-    messageThreadId: threadId,
-    replyToMessageId: msg.message_id,
-    text,
-    unsent: () => noticeAt.delete(key)
-  }
-}
+  text: string,
+  unsent: () => void,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId: msg.chat.id,
+  chatType: msg.chat.type,
+  messageThreadId,
+  replyToMessageId: msg.message_id,
+  text,
+  unsent
+})
