@@ -5,6 +5,7 @@ import {
   buildMouseEncodingRestoreSequence,
   readTerminalMouseEncoding
 } from '../protocol/input-modes/terminal-mouse-encoding'
+import { buildTabStopRestoreSequence } from './terminal-tab-stop-restore'
 
 type SerializeCursorTerminal = {
   cols: number
@@ -128,7 +129,12 @@ export function serializeWithAbsoluteCursor(
         }
       : {}
   )
-  return `${serialized}${mouseEncodingRestore}${cursorRestore}`
+  // Tab stops are set by moving the cursor, so they need the absolute cursor restore after them.
+  const tabStopRestore =
+    cursorRestore !== '' && isFullSnapshot(opts, terminal)
+      ? buildTabStopRestoreSequence(terminal)
+      : ''
+  return `${serialized}${mouseEncodingRestore}${tabStopRestore}${cursorRestore}`
 }
 
 // The repaint writes the active cursor row and toggles insert mode, so a partial snapshot must not get it.
