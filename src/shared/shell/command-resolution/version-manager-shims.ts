@@ -270,9 +270,12 @@ export async function resolveActiveAgentCommandCandidate(
     return null
   }
   const basePath = options.pathEnv ?? sr.readEnvValue(env, 'PATH', isWin) ?? ''
+  const extraDirs = (options.extraInstallDirs ?? []).filter(
+    (dir) => dir && (!options.installDirAllowed || options.installDirAllowed(dir))
+  )
   const pathEnv =
-    options.extraInstallDirs && options.extraInstallDirs.length > 0
-      ? [basePath, ...options.extraInstallDirs].filter(Boolean).join(isWin ? ';' : ':')
+    extraDirs.length > 0
+      ? [basePath, ...extraDirs].filter(Boolean).join(isWin ? ';' : ':')
       : basePath
   const resolved = await resolveCliCommandAsync(commandName, {
     pathEnv,

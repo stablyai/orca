@@ -28,7 +28,7 @@ export const DEFINITIVE_INACTIVE_RE: Record<VersionManagerKind, RegExp> = {
   proto: /not installed|not configured|no version|failed to locate|unable to find/i
 }
 const HEAD_RE: Record<Exclude<VersionManagerKind, 'proto'>, RegExp> = {
-  mise: /\bmise(?:\.exe)?\s+(?:exec|x)\b|mise(?:\s+generated)?\s+shim/i,
+  mise: /\bmise(?:\.exe)?["']?\s+(?:exec|x)\b|mise(?:\s+generated)?\s+shim/i,
   asdf: /\basdf\s+exec\b|asdf-plugin:/i,
   nodenv: /\bnodenv\b|NODENV_ROOT/i,
   pyenv: /\bpyenv\b|PYENV_ROOT/i,
@@ -76,9 +76,10 @@ export const resolveShimHome = (
   noOs = false
 ) =>
   home ??
-  readEnvValue(env, 'HOME', isWin) ??
-  (isWin ? readEnvValue(env, 'USERPROFILE', true) : undefined) ??
-  (noOs ? '' : homedir())
+  // Version managers resolve the Windows home from USERPROFILE; Git Bash may export a POSIX HOME.
+  ((isWin ? readEnvValue(env, 'USERPROFILE', true) : undefined) ||
+    readEnvValue(env, 'HOME', isWin) ||
+    (noOs ? '' : homedir()))
 export function stripExeSuffix(name: string, isWin: boolean, env: NodeJS.ProcessEnv): string {
   if (!isWin) {
     return name
@@ -175,7 +176,7 @@ export async function inspectLocalVersionManagerShim(
   if (root.manager !== 'proto') {
     return { confirmed: HEAD_RE[root.manager].test(head) }
   }
-  const id = /\bproto(?:\.exe)?\s+run\s+["']?([A-Za-z0-9._+@-]+)["']?/i.exec(head)?.[1]
+  const id = /\bproto(?:\.exe)?["']?\s+run\s+["']?([A-Za-z0-9._+@-]+)["']?/i.exec(head)?.[1]
   return id && SAFE_BASENAME_RE.test(id)
     ? { confirmed: true, protoToolId: id }
     : { confirmed: false }

@@ -355,6 +355,8 @@ describe('version-manager-shims', () => {
         process.env.PATH = `${miseDir}:${binDir}:${localBin}`
         const onPath = await detectAgentCommandsOnHost(['claude', 'codex', 'grok'], { cwd: home })
         expect([...onPath].sort()).toEqual(['claude', 'codex'])
+        // An explicit path to an inactive shim is refused, never swapped for a later binary.
+        expect([...(await detectAgentCommandsOnHost([claudeShim], { cwd: home }))]).toEqual([])
 
         // Also falls through to install dirs (~/.local/bin) when PATH only has the inactive shim.
         process.env.PATH = `${miseDir}:${binDir}`
