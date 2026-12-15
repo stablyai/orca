@@ -10,3 +10,7 @@ export const DrivePermissionsParams = lazyZodSchema(() =>
     limit: z.number().int().min(1).max(50).optional()
   })
 )
+
+export const DriveRevokeParams = lazyZodSchema(() =>
+  z.object({ ...Call, ref: Ref, permission: z.string().trim().min(1).max(256) })
+)

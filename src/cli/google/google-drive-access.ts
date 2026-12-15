@@ -1,4 +1,7 @@
-import type { DrivePermissionsView } from '../../shared/google/google-drive-access-types'
+import type {
+  DrivePermissionsView,
+  DriveRevokeView
+} from '../../shared/google/google-drive-access-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -11,6 +14,7 @@ import { printResult } from '../output/command-result-output'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { untrustedContent } from '../../shared/quoted-text-fence'
 import { capToolOutput } from '../../shared/tool-output-limits'
+import { formatDriveWrite } from './google-files-format'
 import { pageFlags } from './google-read-format'
 import { callGoogle, googleCallParams } from './google-call'
 
@@ -35,6 +39,19 @@ function formatPermissions(view: DrivePermissionsView, limit?: number, server?: 
 }
 
 export const GOOGLE_DRIVE_ACCESS_HANDLERS: Record<string, CommandHandler> = {
+  'drive revoke': async ({ flags, client, json }) => {
+    const result = await callGoogle<DriveRevokeView>(client, 'google.drive.revoke', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref'),
+      permission: getRequiredStringFlag(flags, 'permission')
+    })
+    printResult(result, json, (view) =>
+      [
+        formatDriveWrite(view),
+        untrustedContent('revoked permission', JSON.stringify(view.permission, null, 2))
+      ].join('\n')
+    )
+  },
   'drive permissions': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const result = await callGoogle<DrivePermissionsView>(client, 'google.drive.permissions', {

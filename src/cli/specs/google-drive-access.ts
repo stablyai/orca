@@ -7,6 +7,18 @@ const ACCOUNT =
 
 export const GOOGLE_DRIVE_ACCESS_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['drive', 'revoke'],
+    summary: 'Revoke one explicit Drive sharing permission',
+    usage: 'orca drive revoke <file> <permission-id> [--account <email>] [--json]',
+    allowedFlags: flags('ref', 'permission'),
+    positionalArgs: ['ref', 'permission'],
+    notes: [
+      ACCOUNT,
+      'Use orca drive permissions to inspect the exact permission ID first. Owner and inherited permissions are refused. Other users may still have access through a separate group, domain or inherited permission; this revokes only the named grant. Sharing changes cannot be undone by reverting Orca.'
+    ],
+    examples: ['orca drive revoke 1AbC…xyz 12345678901234567890']
+  },
+  {
     path: ['drive', 'permissions'],
     summary: 'Inspect who can access a Drive file',
     usage:

@@ -9,8 +9,8 @@ vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir:
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { listDrivePermissions } = await import('./google-drive-access')
-const { DrivePermissionsParams } =
+const { listDrivePermissions, revokeDrivePermission } = await import('./google-drive-access')
+const { DrivePermissionsParams, DriveRevokeParams } =
   await import('../../shared/rpc-contract/google-drive-access-params')
 const NOW = 1_800_000_000_000
 const EMAIL = 'owner@example.com'
@@ -84,4 +84,62 @@ it('keeps permission identity, inheritance and resource keys across opaque-token
     { id: 'public-link', type: 'anyone', role: 'reader', allowFileDiscovery: false }
   ])
   expect(second.nextPageToken).toBeUndefined()
+})
+
+it('revokes only the named explicit grant and leaves owner and inherited access intact', async () => {
+  const permissions = new Map([
+    ['member/with+opaque-id', { id: 'member/with+opaque-id', type: 'user', role: 'writer' }],
+    ['owner', { id: 'owner', type: 'user', role: 'owner' }],
+    [
+      'inherited',
+      {
+        id: 'inherited',
+        type: 'group',
+        role: 'reader',
+        permissionDetails: [{ inherited: true, inheritedFrom: 'parent-folder' }]
+      }
+    ]
+  ])
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      expect(new Headers(init?.headers).get('X-Goog-Drive-Resource-Keys')).toBe(`${ID}/${KEY}`)
+      expect(url.searchParams.get('supportsAllDrives')).toBe('true')
+      if (url.pathname === `/drive/v3/files/${ID}`) {
+        return Response.json(FILE)
+      }
+      const encoded = url.pathname.slice(`/drive/v3/files/${ID}/permissions/`.length)
+      const id = decodeURIComponent(encoded)
+      const selected = permissions.get(id)
+      if (!selected) {
+        return Response.json({ error: { code: 404 } }, { status: 404 })
+      }
+      if (init?.method === 'GET') {
+        return Response.json(selected)
+      }
+      expect(init?.method).toBe('DELETE')
+      expect(init?.body).toBeUndefined()
+      expect(encoded).toBe('member%2Fwith%2Bopaque-id')
+      permissions.delete(id)
+      return new Response(null, { status: 204 })
+    }
+  })
+  const result = await revokeDrivePermission(
+    api,
+    DriveRevokeParams.parse({ ref: REF, permission: 'member/with+opaque-id' })
+  )
+  expect(result).toMatchObject({
+    file: FILE,
+    permission: { id: 'member/with+opaque-id' },
+    done: 'Permission revoked'
+  })
+  expect([...permissions.keys()]).toEqual(['owner', 'inherited'])
+  await expect(revokeDrivePermission(api, { ref: REF, permission: 'owner' })).rejects.toThrow(
+    'Owner permissions'
+  )
+  await expect(revokeDrivePermission(api, { ref: REF, permission: 'inherited' })).rejects.toThrow(
+    'inherited'
+  )
+  expect([...permissions.keys()]).toEqual(['owner', 'inherited'])
 })

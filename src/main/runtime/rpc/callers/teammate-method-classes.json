@@ -963,6 +963,7 @@
     "google.drive.move",
     "google.drive.permissions",
     "google.drive.read",
+    "google.drive.revoke",
     "google.drive.search",
     "google.drive.share",
     "google.drive.upload",
