@@ -17,7 +17,9 @@ export type GitRollback = {
   failedAddCode?: string
 }
 
-export type TaskFolderRollbackItem = GitRollback | { kind: 'folder'; checkoutPath: string }
+export type TaskFolderRollbackItem =
+  | GitRollback
+  | { kind: 'folder' | 'directory'; checkoutPath: string }
 
 async function rollbackGitMember(item: GitRollback): Promise<void> {
   const { sourcePath, checkoutPath, createdBranch, base } = item
@@ -64,9 +66,13 @@ export async function rollbackTaskFolderItems(
   const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
   for (const item of items.toReversed()) {
     try {
-      await (item.kind === 'folder'
-        ? removeSymlinkOrJunction(item.checkoutPath)
-        : rollbackGitMember(item))
+      if (item.kind === 'git') {
+        await rollbackGitMember(item)
+      } else if (item.kind === 'directory') {
+        await fs.rmdir(item.checkoutPath)
+      } else {
+        await removeSymlinkOrJunction(item.checkoutPath)
+      }
       if (normalizedRoot) {
         let dir = path.dirname(path.resolve(item.checkoutPath))
         while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {

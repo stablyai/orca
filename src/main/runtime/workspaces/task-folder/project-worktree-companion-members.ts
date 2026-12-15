@@ -12,11 +12,10 @@ import type {
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import {
-  copyCompanionIncludedFiles,
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
-import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import { materializeTaskCompanions } from './materialize-task-companions'
 import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import { linkNestedCompanion } from './link-nested-companion'
 import { assignUniqueSegments } from './member-folder-names'
@@ -151,7 +150,6 @@ export async function materializeCompanionMembersForWorktree(args: {
   members: TaskFolderMemberCheckout[]
 }> {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
-  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = [
     {
@@ -165,7 +163,6 @@ export async function materializeCompanionMembersForWorktree(args: {
       branch: branchName
     }
   ]
-  const extraRoots: string[] = []
   const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
@@ -173,76 +170,32 @@ export async function materializeCompanionMembersForWorktree(args: {
     const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
     await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
 
-    for (const companion of plan.companions) {
-      const checkoutPath = path.join(taskRootPath, companion.segment)
-      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
-
-      if (companion.kind === 'folder') {
-        const linked = await fs
-          .symlink(
-            companion.sourcePath,
-            checkoutPath,
-            process.platform === 'win32' ? 'junction' : 'dir'
-          )
-          .then(() => true)
-          .catch(() => false)
-        if (linked) {
-          rollbacks.push({ kind: 'folder', checkoutPath })
+    const {
+      members: companions,
+      extraRoots,
+      warnings
+    } = await materializeTaskCompanions({
+      companions: plan.companions,
+      relativePath: (companion) => companion.segment,
+      taskRootPath,
+      branchName,
+      memberBaseBranches,
+      refreshRemoteBase: args.refreshRemoteBase,
+      rollbacks
+    })
+    for (const companion of companions) {
+      if (companion.kind === 'git') {
+        const linkedInsideAnchor = await linkNestedCompanion(
+          plan.anchor.sourcePath,
+          anchorCheckoutPath,
+          companion.sourcePath,
+          companion.checkoutPath
+        )
+        if (linkedInsideAnchor) {
+          companion.linkedInsideAnchor = true
         }
-        members.push({
-          memberId: companion.memberId,
-          displayName: companion.displayName,
-          kind: 'folder',
-          sourcePath: companion.sourcePath,
-          checkoutPath: linked ? checkoutPath : companion.sourcePath,
-          relativePath: companion.segment
-        })
-        extraRoots.push(companion.sourcePath)
-        continue
       }
-
-      await addTaskFolderGitMember({
-        repoPath: companion.sourcePath,
-        memberDisplayName: companion.displayName,
-        memberOverrideBase: memberBaseBranches?.[companion.memberId],
-        memberDefaultBase: companion.defaultBaseBranch,
-        memberDefaultRemote: companion.defaultRemote,
-        refreshRemoteBase: args.refreshRemoteBase,
-        onWarning: (warning) => warnings.push(warning),
-        checkoutPath,
-        branchName,
-        rollbacks
-      })
-
-      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-      const linkedInsideAnchor = await linkNestedCompanion(
-        plan.anchor.sourcePath,
-        anchorCheckoutPath,
-        companion.sourcePath,
-        checkoutPath
-      )
-
-      const rawGitDir = (
-        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
-      ).trim()
-      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
-      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
-      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
-
-      members.push({
-        memberId: companion.memberId,
-        displayName: companion.displayName,
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        relativePath: companion.segment,
-        ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
-        ...(gitdirPath ? { gitdirPath } : {}),
-        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        ...(linkedInsideAnchor ? { linkedInsideAnchor } : {}),
-        branchCreatedByOrca: true
-      })
+      members.push(companion)
     }
 
     const now = Date.now()

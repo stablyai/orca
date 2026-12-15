@@ -5,8 +5,7 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
-import { copyCompanionIncludedFiles } from './task-folder-include-copy'
-import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import { materializeTaskCompanions } from './materialize-task-companions'
 import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import type {
   ProjectMultiMemberWorktreePlan,
@@ -72,88 +71,23 @@ export async function materializePlainFolderTaskFolder(args: {
   linkedRootEntries: string[]
 }> {
   const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
-  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
-  const members: TaskFolderMemberCheckout[] = []
-  const extraRoots: string[] = []
   const rollbacks: TaskFolderRollbackItem[] = []
   const usedRelativePaths = new Set<string>()
   await fs.mkdir(taskRootPath, { recursive: true })
 
   try {
-    for (const companion of plan.companions) {
-      const relativePath = resolvePlainFolderMemberRelativePath(
-        plan.anchor.sourcePath,
-        companion,
-        usedRelativePaths
-      )
-      const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
-      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
-
-      if (companion.kind === 'folder') {
-        try {
-          const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
-          await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
-          rollbacks.push({ kind: 'folder', checkoutPath })
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath,
-            relativePath
-          })
-        } catch {
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath: companion.sourcePath,
-            relativePath
-          })
-        }
-        extraRoots.push(companion.sourcePath)
-        continue
-      }
-
-      await addTaskFolderGitMember({
-        repoPath: companion.sourcePath,
-        memberDisplayName: companion.displayName,
-        memberOverrideBase: memberBaseBranches?.[companion.memberId],
-        memberDefaultBase: companion.defaultBaseBranch,
-        memberDefaultRemote: companion.defaultRemote,
-        refreshRemoteBase: args.refreshRemoteBase,
-        onWarning: (warning) => warnings.push(warning),
-        requestedBaseBranch: baseBranch,
-        checkoutPath,
-        branchName,
-        rollbacks
-      })
-
-      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-
-      const rawGitDir = (
-        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
-      ).trim()
-      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
-      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
-      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
-
-      members.push({
-        memberId: companion.memberId,
-        displayName: companion.displayName,
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        relativePath,
-        ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
-        ...(gitdirPath ? { gitdirPath } : {}),
-        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: true
-      })
-    }
+    const { members, extraRoots, warnings } = await materializeTaskCompanions({
+      companions: plan.companions,
+      relativePath: (companion) =>
+        resolvePlainFolderMemberRelativePath(plan.anchor.sourcePath, companion, usedRelativePaths),
+      taskRootPath,
+      branchName,
+      baseBranch,
+      memberBaseBranches,
+      refreshRemoteBase: args.refreshRemoteBase,
+      rollbacks
+    })
 
     const linkedRootEntries = await linkLooseFiles(
       plan.anchor.sourcePath,
