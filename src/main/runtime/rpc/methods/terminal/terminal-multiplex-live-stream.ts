@@ -71,9 +71,7 @@ export function activateMultiplexStream(
         (opcode, payload) => state.sendFrame(request.streamId, opcode, payload),
         event,
         () =>
-          isMultiplexStreamAttached(state, stream) && stream.resizeGeneration === resizeGeneration,
-        undefined,
-        () => stream.outputBatcher.flush()
+          isMultiplexStreamAttached(state, stream) && stream.resizeGeneration === resizeGeneration
       )
         .then((restreamed) => {
           if (
