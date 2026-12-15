@@ -15,6 +15,8 @@ import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer
 import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
+import { accountSignedOut } from '../../../../accounts/sign-in/use-accounts-screen-sign-in'
+import { getCodexAccountDisplayDetail } from '../../../../../../src/shared/agent-accounts/codex-account-display-label'
 import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
@@ -97,7 +99,13 @@ export function useMobileChatProviderAccountSheet(
   }, [onToast])
   const toast = useCallback((message: string) => toastRef.current?.(message), [])
   const { hostId } = host
-  const offered = provider !== null && hostId !== undefined && openAccounts && onToast
+  // Offline, the stored list may name a selection the desktop has since changed: Accounts says so.
+  const offered =
+    provider !== null &&
+    hostId !== undefined &&
+    host.connState === 'connected' &&
+    openAccounts &&
+    onToast
   return {
     open: offered ? open : openAccounts,
     // Mounted only while open, so a chat reads its host's accounts only when asked.
@@ -156,13 +164,32 @@ function MobileChatProviderAccountSheet({
       label: t('accounts.screen.default', 'System default'),
       usage: readingFor?.(null) ?? null
     },
-    ...saved.map((account) => ({
-      id: account.id,
-      label: getManagedAccountPrimaryLabel(account),
-      usage: readingFor?.(account) ?? null
-    }))
+    ...saved.map((account) => {
+      const label = getManagedAccountPrimaryLabel(account)
+      const signedOut =
+        snapshot !== null && accountSignedOut(provider, account, activeId || null, snapshot)
+      // Codex logins can share an email across workspaces; the Accounts page tells them apart the same way.
+      const workspace =
+        provider === 'codex'
+          ? getCodexAccountDisplayDetail(account, snapshot?.codex.accounts ?? [])
+          : null
+      const detail = [workspace, signedOut ? t('accounts.screen.signedOut', 'Signed out') : null]
+      return {
+        id: account.id,
+        label,
+        detail: detail.filter(Boolean).join(' · ') || undefined,
+        signedOut,
+        usage: signedOut ? null : (readingFor?.(account) ?? null)
+      }
+    })
   ]
-  const select = (accountId: string): void => {
+  const select = (item: (typeof items)[number]): void => {
+    const accountId = item.id
+    // Signing an account in again lives on the Accounts page.
+    if ('signedOut' in item && item.signedOut) {
+      onNoChoice()
+      return
+    }
     if (!client || accountId === activeId) {
       return
     }
@@ -177,11 +204,11 @@ function MobileChatProviderAccountSheet({
   const agent = getProviderDisplayName(provider)
   return (
     <PickerListDrawer
-      visible={snapshot !== null && !noChoice}
+      visible={accounts.live && !noChoice}
       title={t('chat.usageLimit.providerAccounts', '{{agent}} account', { agent })}
       items={items}
       selectedId={activeId ?? ''}
-      onSelect={(item) => select(item.id)}
+      onSelect={select}
       onClose={onClose}
       renderDetail={(item) => <AccountUsageLine limits={item.usage} now={now} />}
       footnote={t(
@@ -209,7 +236,11 @@ function AccountUsageLine({
   const tightest = resolveUsageWindowRows(limits, t, { showEmptyWindows: false })
     .map((row) => ({ window: row.window, used: getUsageBarState(limits, row.window).usedPercent }))
     .filter((row) => row.used !== null)
-    .sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0]
+    // The fullest window wins; between two spent ones, the one that frees the account last.
+    .sort(
+      (a, b) =>
+        (b.used ?? 0) - (a.used ?? 0) || (b.window?.resetsAt ?? 0) - (a.window?.resetsAt ?? 0)
+    )[0]
   if (!tightest || tightest.used === null) {
     return null
   }
