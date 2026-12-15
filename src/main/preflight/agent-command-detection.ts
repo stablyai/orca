@@ -30,7 +30,7 @@ export async function detectAgentCommandsOnHost(
   if (wslTarget) {
     const { detectWslCommandsOnPath } =
       await import('../ipc/preflight/preflight-wsl-agent-detection.js')
-    return detectWslCommandsOnPath(wslTarget, commands)
+    return detectWslCommandsOnPath(wslTarget, commands, { cwd: options.cwd })
   }
   const envOptions = options.useCachedPathOnly ? { useCachedWindowsPathOnly: true } : undefined
   const isWin = process.platform === 'win32'

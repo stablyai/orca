@@ -12,6 +12,8 @@ export type PosixCommandPathLookupOptions = {
   skipWindowsMountDirs?: boolean
   /** Test seam: the mount table read for `skipWindowsMountDirs`. */
   mountTable?: string
+  /** Collect every matching PATH executable (newline-separated in `resolved`) instead of stopping at the first hit. */
+  collectAll?: boolean
 }
 
 export function buildPosixCommandPathLookupScript(
@@ -76,8 +78,9 @@ export function buildPosixCommandPathLookupScript(
     '        *) _orca_lookup_candidate=${PWD%/}/$_orca_lookup_component/$_orca_lookup_command ;;',
     '      esac',
     '      if [ -x "$_orca_lookup_candidate" ] && [ ! -d "$_orca_lookup_candidate" ]; then',
-    '        resolved=$_orca_lookup_candidate',
-    '        break',
+    ...(options.collectAll
+      ? ['        resolved="${resolved:+$resolved\n}$_orca_lookup_candidate"']
+      : ['        resolved=$_orca_lookup_candidate', '        break']),
     '      fi',
     '      [ -n "$_orca_lookup_has_more" ] || break',
     '    done',
