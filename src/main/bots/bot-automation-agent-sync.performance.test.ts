@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+// Guards #69242 (STA-28505): switching a bot's agent updates following automations in one batched write, flush, and publish.
+import { describe, expect, it } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -43,6 +44,10 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
   let storeFlushes = 0
   let asyncFlushes = 0
   const publishedChanges: unknown[] = []
+  let resolvePublish: (() => void) | null = null
+  const firstPublish = new Promise<void>((resolve) => {
+    resolvePublish = resolve
+  })
 
   const ops: AutomationDefinitionOperations = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal persisted state for automation update operations.
@@ -91,6 +96,8 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
   const notifier = {
     automationsChanged: (payload?: unknown) => {
       publishedChanges.push(payload)
+      resolvePublish?.()
+      resolvePublish = null
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeNotifier subset for automation publish counting.
@@ -99,6 +106,7 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
   return {
     runtime,
     ops,
+    firstPublish,
     counts: () => ({
       storeFlushes,
       asyncFlushes,
@@ -154,14 +162,11 @@ describe('bot automation agent sync', () => {
     )
 
     await harness.runtime.bots.update(scout.id, { agent: 'codex' })
+    await harness.firstPublish
+    await Promise.resolve()
 
-    await vi.waitFor(() => {
-      const updated = harness.ops.state.automations.filter((a) => a.id.startsWith('follow-'))
-      expect(updated.every((a) => a.agentId === 'codex')).toBe(true)
-    })
-    // Allow any trailing microtasks to settle so extra flushes/publishes are caught.
-    await new Promise((resolve) => setTimeout(resolve, 20))
-
+    const updated = harness.ops.state.automations.filter((a) => a.id.startsWith('follow-'))
+    expect(updated.every((a) => a.agentId === 'codex')).toBe(true)
     expect(harness.counts()).toEqual({
       storeFlushes: 1,
       asyncFlushes: 1,
@@ -194,7 +199,7 @@ describe('bot automation agent sync', () => {
     const harness = createRuntimeHarness([scout], [explicitOnly])
 
     await harness.runtime.bots.update(scout.id, { agent: 'codex' })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await Promise.resolve()
 
     expect(harness.counts()).toEqual({
       storeFlushes: 0,
