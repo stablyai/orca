@@ -1,4 +1,4 @@
-import type { SessionMemory, WorktreeMemory } from './process-stats-types'
+import type { ChatAgentMemory, SessionMemory, WorktreeMemory } from './process-stats-types'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -40,6 +40,9 @@ export function parseMemorySnapshotWorktrees(value: unknown): WorktreeMemory[] |
       cpu,
       memory,
       sessions: Array.isArray(row.sessions) ? row.sessions.flatMap(parseSessionMemory) : [],
+      ...(Array.isArray(row.chats) && row.chats.length > 0
+        ? { chats: row.chats.flatMap(parseChat) }
+        : {}),
       history: Array.isArray(row.history)
         ? row.history.flatMap((sample) => finiteNumber(sample) ?? [])
         : []
@@ -64,6 +67,29 @@ function parseSessionMemory(value: unknown): SessionMemory[] {
       pid: finiteNumber(value.pid) ?? 0,
       cpu,
       memory
+    }
+  ]
+}
+
+function parseChat(value: unknown): ChatAgentMemory[] {
+  const cpu = isRecord(value) ? finiteNumber(value.cpu) : null
+  const memory = isRecord(value) ? finiteNumber(value.memory) : null
+  if (
+    !isRecord(value) ||
+    cpu === null ||
+    memory === null ||
+    typeof value.agentSessionId !== 'string' ||
+    typeof value.agent !== 'string'
+  ) {
+    return []
+  }
+  return [
+    {
+      cpu,
+      memory,
+      agentSessionId: value.agentSessionId,
+      agent: value.agent,
+      name: typeof value.name === 'string' ? value.name : null
     }
   ]
 }

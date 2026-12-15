@@ -38,6 +38,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   botCreateOfferAgent,
   botCreateOfferOrigin,
@@ -65,11 +66,11 @@ const BOT_CREATE_CARD_DISCLOSURE = 'bot-create-card:'
 
 /** How many of the asked-for workspaces are under the new bot now. */
 function useTakenOver(bot: Bot | undefined, worktrees: BotProposal['worktrees']): number {
-  return useAppStore((state) =>
+  return useAppStoreKey('workspaceLineageByChildKey', (workspaceLineageByChildKey) =>
     botCreateOfferTakenOver(
       bot,
       worktrees,
-      (child) => state.workspaceLineageByChildKey[child]?.parentWorkspaceKey
+      (child) => workspaceLineageByChildKey[child]?.parentWorkspaceKey
     )
   )
 }

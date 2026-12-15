@@ -104,9 +104,9 @@ function stubFleet(pick: string | null): () => void {
       settings: s.settings ? { ...s.settings, experimentalFleetDashboard: true } : s.settings
     }))
     if (pick) {
-      window.sessionStorage.setItem('orca.statusBar.resources.host', pick)
+      window.sessionStorage.setItem('orca.statusBar.resources.fleetPick', pick)
     } else {
-      window.sessionStorage.removeItem('orca.statusBar.resources.host')
+      window.sessionStorage.removeItem('orca.statusBar.resources.fleetPick')
     }
   }
 }
@@ -134,7 +134,7 @@ const fleetFixture = {
   }
 }
 
-export const fleetCoordinator380 = defineFixture({ ...fleetFixture, setup: stubFleet('local') })
+export const fleetCoordinator380 = defineFixture({ ...fleetFixture, setup: stubFleet(null) })
 export const fleetWorker380 = defineFixture({
   ...fleetFixture,
   setup: stubFleet('fleet:local/build-box-1')
@@ -154,7 +154,7 @@ export const fleetPod380 = defineFixture({
 
 export const fleetPickerOpen380 = defineFixture({
   ...fleetFixture,
-  setup: stubFleet('local'),
+  setup: stubFleet(null),
   interact: async (frame: HTMLElement) => {
     await fleetFixture.interact(frame)
     document

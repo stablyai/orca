@@ -1,5 +1,6 @@
-import { useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Dialog,
@@ -37,7 +38,10 @@ export function FleetPairHostDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreFields(
+    ['runtimeEnvironments'],
+    (state) => state.runtimeEnvironments
+  )
   const [name, setName] = useState('')
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)

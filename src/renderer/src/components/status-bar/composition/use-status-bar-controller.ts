@@ -2,6 +2,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -37,25 +38,25 @@ import { appStoreActions } from '@/store/actions'
 export function useStatusBarController(floatingTerminalOpen: boolean) {
   const t = useTranslate()
   const floatingTerminalShortcut = useFloatingWorkspaceShortcutLabel('floatingTerminal.toggle')
-  const localRateLimits = useAppStore((s) => s.rateLimits)
+  const localRateLimits = useAppStoreKey('rateLimits')
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
   const usageMachine = useUsageMachine()
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const refreshRateLimits = appStoreActions.refreshRateLimits
   const refreshProviderUsage = appStoreActions.refreshProviderUsage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStore((s) => s.usagePercentageDisplay)
+    useAppStoreKey('usagePercentageDisplay')
   )
-  const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
+  const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
-  const statusBarItems = useAppStore((s) => s.statusBarItems)
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const statusBarItems = useAppStoreKey('statusBarItems')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
@@ -63,13 +64,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const floatingTerminalTriggerLocation =
     settings?.floatingTerminalTriggerLocation ?? 'floating-button'
   // Why: gate per-CLI bars on PATH detection so an uninstalled agent isn't shown a noisy empty bar (auto re-shows when installed).
-  const localDetectedAgentIds = useAppStore((s) => s.detectedAgentIds)
+  const localDetectedAgentIds = useAppStoreKey('detectedAgentIds')
   // Why: PATH detection describes this viewer, not the remote host whose bars are shown.
   const detectedAgentIds = remoteOwned ? null : localDetectedAgentIds
   const { ensureDetectedAgents, toggleStatusBarItem, refreshDetectedAgents } = appStoreActions
   // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface (see design doc).
-  const petEnabled = useAppStore((s) => s.settings?.experimentalPet === true)
-  const usageEmptyStateDismissed = useAppStore((s) => s.usageEmptyStateDismissed)
+  const petEnabled = useAppStoreKey('settings', (settings) => settings?.experimentalPet === true)
+  const usageEmptyStateDismissed = useAppStoreKey('usageEmptyStateDismissed')
   const mountedRef = useRef(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)

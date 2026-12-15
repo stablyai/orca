@@ -1,6 +1,6 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
@@ -48,7 +48,10 @@ async function readLowDisk(hostId: ExecutionHostId): Promise<LowDiskHost | null>
 
 /** Hosts (this computer and paired servers) whose worktree volume is low on free space. */
 export function useLowDiskHosts(): LowDiskHost[] {
-  const environmentIds = useAppStore(useShallow((s) => s.runtimeEnvironments.map((env) => env.id)))
+  const environmentIds = useAppStoreFields(
+    ['runtimeEnvironments'],
+    useShallow((s) => s.runtimeEnvironments.map((env) => env.id))
+  )
   const hostIds = useMemo<ExecutionHostId[]>(
     () => [LOCAL_EXECUTION_HOST_ID, ...environmentIds.map(toRuntimeExecutionHostId)],
     [environmentIds]

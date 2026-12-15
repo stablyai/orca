@@ -302,6 +302,34 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(surface(saved).scope)).toBe(saved)
   })
 
+  it('reads a ~~~ fence as code, so its lines save unchanged rather than as headings and lists', () => {
+    const code = ['# not a heading', 'steps:', '  - run: make', '', '  - run: *x*', '```']
+    const { scope, editor } = surface(['Notes', '~~~~yaml', ...code, '~~~~'].join('\n'))
+
+    expect(editor.querySelector('pre')?.textContent).toBe(code.join('\n'))
+    // Saved as a backtick fence, as every fence is, longer than the ``` line inside.
+    expect(currentMarkdown(scope)).toBe(['Notes', '', '````yaml', ...code, '````'].join('\n'))
+  })
+
+  it.each([
+    '<p>~~~ a</p>\n<p>after</p>',
+    '<p><s>~x</s> y</p>\n<p>after</p>',
+    '<ul><li><p>~~~ a</p></li></ul>\n<p>after</p>'
+  ])('saves %s so its leading tildes read back as text, not a fence', (html) => {
+    const typed = surface('')
+    typed.editor.innerHTML = html
+
+    expect(surface(currentMarkdown(typed.scope)).html).toBe(html)
+  })
+
+  it('joins a task line starting with ~~~ to its wrapped line, as no fence opens after a checkbox', () => {
+    const { scope, editor } = surface('- [ ] ~~~ hi\n  more')
+
+    expect(editor.querySelector('pre')).toBeNull()
+    expect(editor.querySelector('li')?.textContent).toContain('more')
+    expect(currentMarkdown(scope)).toBe('- [ ] ~~&#126; hi\n  more')
+  })
+
   it('preserves explicit ordered-list numbering through the round trip', () => {
     const markdown = ['3. Third step', '4. Fourth step'].join('\n')
     const { scope, html } = surface(markdown)

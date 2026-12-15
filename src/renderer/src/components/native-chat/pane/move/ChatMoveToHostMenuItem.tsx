@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useState } from 'react'
 import { ArrowRightLeft } from 'lucide-react'
 import {
@@ -67,7 +68,10 @@ export function ChatMoveToHostMenuItem({
 }): React.JSX.Element | null {
   const { Sub, Trigger, Content, Item } = MENU_PARTS[menuKind]
   const t = useTranslate()
-  const fleetOn = useAppStore((s) => s.settings?.experimentalWorkerFleet === true)
+  const fleetOn = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalWorkerFleet === true
+  )
   // The paired server the chat runs on; null when it runs on this computer.
   const from = useAppStore((s) => {
     const owner = getRuntimeTargetForWorktreeOwner(s, worktreeId)

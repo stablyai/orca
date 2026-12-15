@@ -1,5 +1,5 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { Boxes, Monitor, MoreHorizontal, Server } from 'lucide-react'
-import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -45,10 +45,10 @@ export function FleetWorkerGroups({
   const t = useTranslate()
   const coordinatorKey = coordinator.ref.key
   // A host chip opened Fleet on a host of this coordinator: the section holding it opens.
-  const revealHostId = useAppStore((s) =>
+  const revealHostId = useAppStoreFields(['fleetView'], (s) =>
     fleetTargetKey(s.fleetView.target) === coordinatorKey ? s.fleetView.hostId : null
   )
-  const revealSeq = useAppStore((s) => s.fleetView.seq)
+  const revealSeq = useAppStoreFields(['fleetView'], (s) => s.fleetView.seq)
   const revealSeqOf = (groups: FleetWorkerGroup[]): number | null =>
     revealHostId !== null &&
     groups.some(

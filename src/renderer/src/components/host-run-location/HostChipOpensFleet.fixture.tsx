@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
@@ -102,7 +102,7 @@ const environment = (id: string, name: string) => ({
 })
 
 function ChipThenFleet({ view }: { view: HostRunLocationView }): React.JSX.Element {
-  const fleetOpen = useAppStore((s) => s.activeView === 'fleet')
+  const fleetOpen = useAppStoreFields(['activeView'], (s) => s.activeView === 'fleet')
   return (
     <div className="flex flex-col bg-background">
       <div className="flex items-center gap-1 bg-sidebar p-2 text-[13px] text-sidebar-foreground">

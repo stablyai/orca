@@ -62,10 +62,7 @@ export function ResourceFleetUsage({
   const fleetLabel = coordinatorLabel(fleet, localHostLabel(t))
   const { history } = useFleetHistory(fleet.ref.target, fleet.snapshot.at, true)
   return (
-    <div
-      className="flex flex-col gap-1.5 border-b border-border px-3 py-2 text-2xs"
-      data-resource-fleet-usage=""
-    >
+    <div className="flex flex-col gap-1.5 px-3 py-2 text-2xs" data-resource-fleet-usage="">
       <section>
         <h4 className="mb-0.5 font-medium text-foreground">
           {t('resourceManager.fleet.title', 'Fleet usage · {{name}}', { name: fleetLabel })}

@@ -6968,7 +6968,10 @@
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
             "e9a5d3c2b1f0": "Tuer {{value0}} ?",
-            "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues."
+            "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues.",
+            "21cacb16d1": "· distant",
+            "288a4dd177": "Orca",
+            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gérer les hôtes distants…",
@@ -14163,17 +14166,13 @@
                   "d5b3be8ecd": "Revérifier",
                   "8cbc39f862": "En savoir plus",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "La CLI GitLab est installée mais non authentifiée. Exécutez cette commande dans un terminal :",
                   "54a640af7a": "Installer la CLI GitLab",
-                  "b56fd5676a": "Installez la CLI GitLab pour activer les merge requests, les issues et les pipelines.",
                   "faddeb763d": "Le statut de GitLab CLI n'est pas encore disponible dans ce runtime.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos et pipelines via la",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "La CLI GitHub est installée mais non authentifiée. Exécutez cette commande dans un terminal :",
                   "7755c28af5": "Installer la CLI GitHub",
-                  "23cb5a0dee": "Installez la CLI GitHub pour activer les pull requests, les issues et les vérifications.",
                   "6f30fc4216": "Le statut de GitHub CLI n'est pas encore disponible dans ce runtime.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues et vérifications via la",
@@ -15332,15 +15331,11 @@
               "authModeToken": "Token d'accès",
               "authModeBasic": "E-mail & token API",
               "disconnect": "Déconnecter Bitbucket",
-              "envManaged": "Configuré via des variables d'environnement. Désactivez les variables ORCA_BITBUCKET_* pour gérer cet identifiant dans Orca.",
               "storedAuthFailed": "L'identifiant Bitbucket enregistré n'a pas réussi à s'authentifier. Modifiez-le ou vérifiez que le token garde l'accès aux pull requests.",
-              "storedCredential": "Enregistré dans Orca sur cette machine. Les variables d'environnement ORCA_BITBUCKET_* ont priorité quand elles sont définies.",
-              "notConfigured": "Connectez un compte Bitbucket Cloud avec un token API Atlassian ou un token d'accès. Les variables d'environnement ORCA_BITBUCKET_* marchent aussi et ont priorité.",
               "disconnectFailed": "Impossible de supprimer l'identifiant Bitbucket enregistré.",
               "statusLoadFailed": "Impossible de rechercher un identifiant Bitbucket enregistré.",
               "replaceCredentials": "Gérer les identifiants",
               "credentialName": "Votre identifiant Bitbucket",
-              "storedCredentialRemote": "Enregistré dans Orca sur le serveur sélectionné. Les variables d'environnement ORCA_BITBUCKET_* de ce serveur ont priorité quand elles sont définies.",
               "account_scope_prefix": "Portée des comptes",
               "scopeFollowsWorkspace": "Vérifié sur l'hôte qui exécute l'espace de travail ouvert. Les identifiants enregistrés ici sont stockés sur cet hôte."
             }
@@ -17720,7 +17715,8 @@
                   "titleContinueRebase": "Continuer le rebase en pause",
                   "rebaseFromNamedBase": "Rebaser depuis {{baseRef}}",
                   "rebaseDirtyHint": "Tentez un rebase ; git peut exiger de committer ou de stasher les modifications locales d'abord",
-                  "statusStashFirst": "Remisez d'abord"
+                  "statusStashFirst": "Remisez d'abord",
+                  "statusPullFirst": "Pull d’abord"
                 }
               },
               "primary": {
@@ -27505,6 +27501,14 @@
       "title": "Demande de tirage non liée",
       "description": "PR #{{number}} est masqué pour cet espace de travail. Liez-le à nouveau pour restaurer les vérifications et examiner les détails.",
       "relink": "Lien PR #{{number}}"
+    },
+    "diverged": {
+      "title": "La branche a divergé",
+      "body": "{{upstream}} contient une autre version de votre commit. Faites Pull pour fusionner les deux, ou Force Push pour garder la vôtre.",
+      "afterRebase": "Faites Force Push pour mettre à jour {{upstream}} après le rebase."
+    },
+    "pull": {
+      "pending": "Pull en cours…"
     }
   },
   "sourceControl": {
@@ -27834,7 +27838,9 @@
         "fastForward": "Fast-forward bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis.",
         "pull": "Pull bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis."
       },
-      "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant."
+      "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant.",
+      "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
+      "divergedTwinsForcePush": "Faites un Force Push pour mettre à jour {{upstream}} après le rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Indexer dans le sous-module",
@@ -28838,7 +28844,8 @@
       "tab": "Nettoyage",
       "workspacesSub": "Supprimer les worktrees fusionnés ou obsolètes",
       "workspacesTitle": "Espaces de travail"
-    }
+    },
+    "memory": "Mémoire"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",

@@ -23,7 +23,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
-import { codexLaunchAccountPin } from '../../../../shared/agent-accounts/launch-account-pin'
+import { resolvePinnedCodexLaunchHome } from './codex-pinned-launch-home'
 import { applyGrantedLaunchLogin } from '../../../runtime/orchestration/worker-accounts/worker-account-grant-spawn'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -35,10 +35,12 @@ import {
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from './codex-home'
-import type {
-  CodexResumeLaunch,
-  PrepareCodexResumeHomeArgs,
-  PreparedCodexResumeHome
+import {
+  bindCodexResumeDispatchValidator,
+  shouldSkipCodexResumePrep,
+  type CodexResumeLaunch,
+  type PrepareCodexResumeHomeArgs,
+  type PreparedCodexResumeHome
 } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { promoteAgentTeamsShimPath } from './path'
@@ -72,6 +74,7 @@ export type PtySpawnHostEnv = {
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  validateCodexResumeDispatch?: () => void
 }
 
 type PtySpawnHostEnvArgs = {
@@ -86,6 +89,10 @@ type PtySpawnHostEnvArgs = {
   codexSelectionTarget: CodexAccountSelectionTarget
   /** An adopted stable pane launches nothing, so it gets no launch prep. */
   preAdopted: boolean
+  /** Attach-only views never launch a new process. */
+  attachOnlyView?: boolean
+  /** A named-session request that may reattach to a live daemon PTY if it is still running. */
+  reattachCandidate?: boolean
   isDaemonHostSpawn: boolean
   sessionId: string | undefined
   /** Only a launch whose caller named no session waits on a managed Codex login. */
@@ -126,7 +133,9 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const codexResumePreparation = args.preAdopted
+  const skipPrepCheck = shouldSkipCodexResumePrep(args)
+  const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
+  const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
@@ -145,27 +154,19 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
-  // A launch pinned to its own account takes that home; the host's selection stays untouched.
-  const pinnedCodexHome = args.preAdopted ? null : codexLaunchAccountPin(baseEnv)
+  const pinnedCodexHome = await resolvePinnedCodexLaunchHome(args, baseEnv)
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-  let selectedCodexHomePath = pinnedCodexHome
-    ? pinnedCodexHome
-    : !args.preAdopted
-      ? getCompatibleSelectedCodexHomePath(
-          target,
-          codexResumeHome
-            ? await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
-                getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
-              )
-            : await selectLaunchCodexHome()
-        )
-      : null
-  if (pinnedCodexHome && launchesCodex) {
-    const { prepareCodexHooksForPinnedHome } =
-      await import('../../../codex/hooks/installation/codex-pinned-home-hooks')
-    await prepareCodexHooksForPinnedHome(pinnedCodexHome, () => deps.getSettings?.())
-  }
+  let selectedCodexHomePath = !(args.preAdopted || pinnedCodexHome)
+    ? getCompatibleSelectedCodexHomePath(
+        target,
+        codexResumeHome
+          ? await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
+              getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
+            )
+          : await selectLaunchCodexHome()
+      )
+    : pinnedCodexHome
   if (!pinnedCodexHome && !args.preAdopted && launchesCodex && !args.callerNamedSession) {
     const resolution = resolveCodexHomeAfterManagedAuthReadiness({
       selectedCodexHomePath,
@@ -173,10 +174,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       requiredCodexHomePath: codexResumeHome?.codexHomePath,
       target,
       resolveCurrent: async () =>
-        getCompatibleSelectedCodexHomePath(
-          target,
-          (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-        ),
+        getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome()),
       resolveAfterUnavailable: async (unavailableManagedHomePath) =>
         getCompatibleSelectedCodexHomePath(
           target,
@@ -188,6 +186,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
+  const validateCodexResumeDispatch = skipResumePrep
+    ? undefined
+    : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
   if (
     launchesCodex &&
@@ -219,7 +220,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         selectedCodexHomePath,
         skipCodexHomeEnv,
         settings: ptySettings
-      })
+      }),
+    ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
   }
   const sessionId = args.sessionId
   if (

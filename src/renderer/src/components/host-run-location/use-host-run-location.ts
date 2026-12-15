@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -44,7 +45,8 @@ export function selectTabExecutionHostId(
 
 /** Chips show only while a fleet switch is on: without a fleet there is nothing to tell apart. */
 export function useFleetSwitchOn(): boolean {
-  return useAppStore(
+  return useAppStoreFields(
+    ['settings'],
     (s) =>
       s.settings?.experimentalFleetDashboard === true ||
       s.settings?.experimentalWorkerFleet === true
@@ -93,14 +95,18 @@ export function useHostRunLocation(hostId: ExecutionHostId, fleetOn: boolean): H
   const name = useAppStore(
     useCallback((s) => selectExecutionHostDisplayLabel(s, hostId, { t }), [hostId, t])
   )
-  const isVm = useAppStore(
+  const isVm = useAppStoreFields(
+    ['runtimeEnvironments'],
     (s) =>
       environmentId !== null &&
       s.runtimeEnvironments.some(
         (e) => e.id === environmentId && isEphemeralVmRuntimeEnvironment(e)
       )
   )
-  const localCoordinator = useAppStore((s) => s.settings?.experimentalFleetDashboard === true)
+  const localCoordinator = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalFleetDashboard === true
+  )
   const facts = useRuntimeHostStatusSelector(environmentId, selectStatusFacts)
   const registryIndex = useFleetHostRegistry(fleetOn)
   const registry =

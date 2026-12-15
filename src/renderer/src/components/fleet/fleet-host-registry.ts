@@ -1,5 +1,5 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -112,8 +112,11 @@ function subscribe(listener: () => void): () => void {
 /** The fleets this client can read: this computer's while its Fleet is on, and every paired
  *  server advertising one. Empty while the fleet switch is off, so nothing is asked. */
 function useReadableCoordinators(enabled: boolean): RuntimeClientTarget[] {
-  const localOn = useAppStore((s) => s.settings?.experimentalFleetDashboard === true)
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const localOn = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalFleetDashboard === true
+  )
+  const environments = useAppStoreFields(['runtimeEnvironments'], (s) => s.runtimeEnvironments)
   const statuses = useRuntimeStatusByEnvironmentId()
   return useMemo(() => {
     if (!enabled) {

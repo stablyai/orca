@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useEffect, useState } from 'react'
 import { ArrowRightLeft } from 'lucide-react'
 import {
@@ -64,12 +65,18 @@ export function WorktreeMoveToHostMenuItem({
   onPick: (request: WorktreeHostMoveRequest) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const fleetOn = useAppStore((s) => s.settings?.experimentalWorkerFleet === true)
+  const fleetOn = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalWorkerFleet === true
+  )
   const from = useAppStore((s) => {
     const owner = getRuntimeTargetForWorktreeOwner(s, worktreeId)
     return owner?.kind === 'environment' ? owner.environmentId : null
   })
-  const tabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? NO_TABS)
+  const tabs = useAppStoreFields(
+    ['unifiedTabsByWorktree'],
+    (s) => s.unifiedTabsByWorktree[worktreeId] ?? NO_TABS
+  )
   const rows = useWorktreeAgentRows(worktreeId, fleetOn)
   const [targets, setTargets] = useState<WorkerDockMoveTarget[] | null>(null)
   useEffect(() => {

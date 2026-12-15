@@ -7306,7 +7306,10 @@
             "0f9e50eb07": "Other",
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
-            "e9a5d3c2b1f0": "Kill {{value0}}?"
+            "e9a5d3c2b1f0": "Kill {{value0}}?",
+            "21cacb16d1": "· remote",
+            "288a4dd177": "Orca",
+            "1ea066b73f": "Update {{value0}} to see its resources."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Manage Remote Hosts…",
@@ -14391,17 +14394,13 @@
                   "d5b3be8ecd": "Re-check",
                   "8cbc39f862": "Learn more",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "The GitLab CLI is installed but not authenticated. Run this command in a terminal:",
                   "54a640af7a": "Install GitLab CLI",
-                  "b56fd5676a": "Install the GitLab CLI to enable merge requests, issues, and pipelines.",
                   "faddeb763d": "GitLab CLI status is not available in this runtime yet.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos, and pipelines via the",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "The GitHub CLI is installed but not authenticated. Run this command in a terminal:",
                   "7755c28af5": "Install GitHub CLI",
-                  "23cb5a0dee": "Install the GitHub CLI to enable pull requests, issues, and checks.",
                   "6f30fc4216": "GitHub CLI status is not available in this runtime yet.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues, and checks via the",
@@ -15524,15 +15523,11 @@
               "authModeToken": "Access token",
               "authModeBasic": "Email & API token",
               "disconnect": "Disconnect Bitbucket",
-              "envManaged": "Configured via environment variables. Unset the ORCA_BITBUCKET_* variables to manage this credential in Orca.",
               "storedAuthFailed": "The saved Bitbucket credential could not authenticate. Edit it, or check that the token still has pull request access.",
-              "storedCredential": "Saved in Orca on this machine. ORCA_BITBUCKET_* environment variables take precedence when set.",
-              "notConfigured": "Connect a Bitbucket Cloud account with an Atlassian API token or an access token. ORCA_BITBUCKET_* environment variables work too and take precedence.",
               "disconnectFailed": "Could not remove the saved Bitbucket credential.",
               "statusLoadFailed": "Could not check for a saved Bitbucket credential.",
               "replaceCredentials": "Manage credentials",
               "credentialName": "Your Bitbucket credential",
-              "storedCredentialRemote": "Saved in Orca on the selected server. ORCA_BITBUCKET_* environment variables there take precedence when set.",
               "account_scope_prefix": "Account scope",
               "scopeFollowsWorkspace": "Checked on the host that runs the open workspace. Credentials saved here are stored on that host."
             }
@@ -17884,7 +17879,8 @@
                   "titleContinueRebase": "Continue the paused rebase",
                   "rebaseFromNamedBase": "Rebase from {{baseRef}}",
                   "rebaseDirtyHint": "Try rebasing; git may require committing or stashing local changes first",
-                  "statusStashFirst": "Stash first"
+                  "statusStashFirst": "Stash first",
+                  "statusPullFirst": "Pull first"
                 }
               },
               "primary": {
@@ -24552,7 +24548,10 @@
         "hostUpdate": "This host cannot open text attachments yet. Update Orca on that host, then retry.",
         "hostUnavailable": "The attachment host is unavailable. Reconnect and retry.",
         "connectionChanged": "Connection changed. Close this attachment and reopen it.",
-        "readFailed": "Unable to read this attachment on its host. Reconnect and try again. The file may have been removed or changed."
+        "readFailed": "Unable to read this attachment on its host. Reconnect and try again. The file may have been removed or changed.",
+        "stagedExpired": "This file is no longer available here. Attach it again.",
+        "stagedChanged": "This file changed while it was loading. Open it again.",
+        "stagedReadFailed": "Orca can't read this file. It may have been moved or changed. Attach it again."
       },
       "settings": "Chat settings",
       "composerWorkspace": {
@@ -26438,6 +26437,10 @@
       "accounts": {
         "hostBadgeShowing": "Showing accounts from {{value0}}.",
         "hostBadgeLocalUnchanged": "Accounts on this computer are unchanged."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Showing integrations from {{value0}}.",
+        "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
       }
     },
     "agentChildRow": {
@@ -26842,7 +26845,12 @@
         "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
-      "statusUnavailable": "Unavailable"
+      "bitbucket": {
+        "updateHostToChange": "Update Orca on {{host}} to change its Bitbucket credentials from here.",
+        "envSource": "Environment variables"
+      },
+      "statusUnavailable": "Unavailable",
+      "hostUnreachable": "Couldn't reach {{host}}."
     },
     "paneResize": {
       "resizeSplit": "Resize split",
@@ -27163,6 +27171,14 @@
       "title": "Pull request unlinked",
       "description": "PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.",
       "relink": "Link PR #{{number}}"
+    },
+    "diverged": {
+      "title": "Branch has diverged",
+      "body": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "afterRebase": "Force Push to update {{upstream}} after rebasing."
+    },
+    "pull": {
+      "pending": "Pulling…"
     }
   },
   "newWorkspace": {
@@ -27450,7 +27466,9 @@
         "fastForward": "Fast-forward blocked — move, remove, or add untracked files first.",
         "pull": "Pull blocked — move, remove, or add untracked files first."
       },
-      "authenticationFailed": "Authentication failed. Check your remote credentials."
+      "authenticationFailed": "Authentication failed. Check your remote credentials.",
+      "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
     },
     "submodule": {
       "worktreeOnlyLabel": "Stage inside submodule",
@@ -29468,8 +29486,7 @@
       "endCount": "End {{count}}",
       "notEnded": "Not ended",
       "endRefusedCount_one": "Could not end {{count}} terminal.",
-      "endRefusedCount_other": "Could not end {{count}} terminals.",
-      "localOnly": "PTYs on {{host}} are not listed here yet; this tab covers this computer only."
+      "endRefusedCount_other": "Could not end {{count}} terminals."
     },
     "resources": "Resources",
     "ptys": "PTYs",
@@ -29506,13 +29523,10 @@
     "sharedWithTeammates": "Shared with teammates",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone.",
-    "memoryOnThisComputer": "Memory on this computer",
     "host": {
-      "needsUpdate": "Per-workspace data needs an Orca update",
       "thisMac": "This Mac"
     },
     "appLeakHint": "Orca uses {{memory}} with no local agents. Reload the window (View → Reload) to free it.",
-    "thisApp": "This app (Orca UI)",
     "fleet": {
       "title": "Fleet usage · {{name}}",
       "hosts": "Hosts",
@@ -29536,7 +29550,15 @@
       "workspacesTitle": "Workspaces",
       "workspacesSub": "Remove merged or stale worktrees",
       "cleanUpAction": "Clean up"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} needs an update",
+    "serverNeedsUpdateBody": "Update Orca on {{host}} to see its resources.",
+    "ptysLocalOnly": "PTYs shows {{host}} only",
+    "cleanupLocalOnly": "Cleanup shows {{host}} only",
+    "showMachine": "Show {{host}}",
+    "killAllLocalSessionsMenu": "Kill all local sessions…",
+    "unknownValue": "Unknown",
+    "memory": "Memory"
   },
   "browserExtensions": {
     "permission": {
@@ -33876,6 +33898,7 @@
       "homeChat": "Home Chat",
       "link": {
         "fileIsFolder": "{{path}} is a folder",
+        "fileOpenFailed": "Couldn't open {{file}}",
         "fileOutside": "{{path}} isn't in this bot's folder",
         "issue": "Issue #{{number}}",
         "notRead": "Not read yet",

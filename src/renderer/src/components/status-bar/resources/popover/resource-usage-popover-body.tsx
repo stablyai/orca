@@ -5,15 +5,14 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
-  RuntimeHostResourceSample,
+  UnifiedProjectGroup,
   UnifiedWorktreeRow,
   UnifiedSessionRow
 } from '../workspace-attribution/resource-usage-merge-types'
-import type { ResourceHostGroup } from '../workspace-attribution/resource-host-groups'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { SortOption } from './resource-usage-resource-tree'
 import { ResourceTree, TeammateSection } from './resource-usage-resource-tree'
 import {
+  AppSection,
   CPU_COLUMN_CLS,
   MEM_COLUMN_CLS,
   METRIC_COLUMNS_CLS,
@@ -25,7 +24,7 @@ import { BrowserProcessesRow, SharedAgentProcessesRow } from './resource-usage-c
 export function renderResourceUsagePopoverBody(
   {
     setPopoverBodyNode,
-    hostGroup,
+    unifiedRepos,
     teammateRows,
     resourceSnapshot,
     memoryUnavailable,
@@ -43,12 +42,14 @@ export function renderResourceUsagePopoverBody(
     sharedAgentUsage,
     deleteWorktree,
     handleKillSession,
+    appCollapsed,
+    setAppCollapsed,
     daemonUnreachable,
-    runtimeHostResources = []
+    appNote = null,
+    hostRecovery = null
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
-    /** The host picked in the popover; its workspaces only, so rows need no host label. */
-    hostGroup: ResourceHostGroup | null
+    unifiedRepos: UnifiedProjectGroup[]
     teammateRows: UnifiedWorktreeRow[] | null
     resourceSnapshot: MemorySnapshot | null
     memoryUnavailable: boolean
@@ -66,8 +67,11 @@ export function renderResourceUsagePopoverBody(
     sharedAgentUsage: { cpu: number; memory: number } | null
     deleteWorktree: (worktreeId: string) => void
     handleKillSession: (session: UnifiedSessionRow) => void
+    appCollapsed: boolean
+    setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
-    runtimeHostResources?: readonly RuntimeHostResourceSample[]
+    appNote?: React.ReactNode
+    hostRecovery?: React.ReactNode
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -76,29 +80,19 @@ export function renderResourceUsagePopoverBody(
     (resourceSnapshot.browserProcesses.memory > 0 || resourceSnapshot.browserProcesses.cpu > 0)
       ? resourceSnapshot.browserProcesses
       : null
-  const isLocal = hostGroup?.hostId === LOCAL_EXECUTION_HOST_ID
-  const hasRows = (hostGroup?.repos.length ?? 0) > 0
   const listsNothing =
-    !hasRows &&
-    !hostGroup?.notice &&
-    (!isLocal || (sharedAgentUsage === null && browserProcesses === null && !teammateRows))
+    unifiedRepos.length === 0 &&
+    sharedAgentUsage === null &&
+    browserProcesses === null &&
+    !teammateRows
   const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
-  const pairedUnattributedTerminals = runtimeHostResources.flatMap((host) =>
-    host.unattributedTerminalCount && host.unattributedTerminalCount > 0
-      ? [{ hostId: host.hostId, hostLabel: host.hostLabel, count: host.unattributedTerminalCount }]
-      : []
-  )
-  const unmeasuredNoteLineCount =
-    (unattributedTerminalCount > 0 ? 1 : 0) + pairedUnattributedTerminals.length
-  const hasUnattributedTerminals = unmeasuredNoteLineCount > 0
-  const unmeasuredNotesCanOverflow = unmeasuredNoteLineCount > 3
   return (
     <div
       ref={setPopoverBodyNode}
       tabIndex={-1}
       className="flex min-h-8 flex-1 flex-col outline-none"
     >
-      {(hasRows || resourceSnapshot) && (
+      {(unifiedRepos.length > 0 || resourceSnapshot || hostRecovery) && (
         <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-3 text-2xs text-muted-foreground">
           <div className="flex min-w-0 flex-1">
             <SortHeaderButton
@@ -125,10 +119,11 @@ export function renderResourceUsagePopoverBody(
         </div>
       )}
 
+      {hostRecovery}
       <div className={cn('min-h-0 flex-1', RESOURCE_LIST_CLS)}>
-        {hostGroup && hostGroup.repos.length > 0 && (
+        {unifiedRepos.length > 0 && (
           <ResourceTree
-            repos={hostGroup.repos}
+            repos={unifiedRepos}
             sortOption={sortOption}
             collapsedRepos={collapsedRepos}
             toggleRepo={toggleRepo}
@@ -142,34 +137,36 @@ export function renderResourceUsagePopoverBody(
             onOpenChat={openChat}
           />
         )}
-        {hostGroup?.notice && (
-          <p className="px-2 py-1.5 text-2xs text-muted-foreground">{hostGroup.notice.reason}</p>
+        {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
+        {teammateRows && (
+          <TeammateSection
+            teammates={teammateRows}
+            sortOption={sortOption}
+            collapsedWorktrees={collapsedWorktrees}
+            toggleWorktree={toggleWorktree}
+            onKillSession={handleKillSession}
+            onOpenChat={openChat}
+          />
         )}
-        {isLocal && (
-          <>
-            {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
-            {teammateRows && (
-              <TeammateSection
-                teammates={teammateRows}
-                sortOption={sortOption}
-                collapsedWorktrees={collapsedWorktrees}
-                toggleWorktree={toggleWorktree}
-                onKillSession={handleKillSession}
-                onOpenChat={openChat}
-              />
-            )}
-            {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
-          </>
-        )}
+        {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
 
-        {/* Why: on the text edge, so it reads as a note rather than a row. */}
+        {resourceSnapshot && (
+          <AppSection
+            app={resourceSnapshot.app}
+            isCollapsed={appCollapsed}
+            onToggle={() => setAppCollapsed((v) => !v)}
+          />
+        )}
+        {appNote}
+
+        {/* Why: after the always-present Orca row, on the text edge, so it reads as a note rather than a row. */}
         {listsNothing && resourceSnapshot && (
           <p className="px-2 py-1.5 text-2xs text-muted-foreground">
             {t('resourceManager.noWorkspacesRunning', 'No workspaces or agents running')}
           </p>
         )}
 
-        {!resourceSnapshot && !daemonUnreachable && (
+        {!resourceSnapshot && !daemonUnreachable && !hostRecovery && (
           <div
             role="status"
             className="flex h-7 shrink-0 items-center px-2 text-xs text-muted-foreground"
@@ -181,28 +178,13 @@ export function renderResourceUsagePopoverBody(
         )}
       </div>
 
-      {hasUnattributedTerminals && (
+      {unattributedTerminalCount > 0 && !hostRecovery && (
         <div
           role="region"
           aria-label={t('resourceManager.unmeasuredTerminals', 'Unmeasured terminals')}
-          tabIndex={unmeasuredNotesCanOverflow ? 0 : undefined}
-          className="scrollbar-sleek max-h-20 shrink-0 space-y-0.5 overflow-y-auto px-3 py-1.5 text-2xs text-muted-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="shrink-0 px-3 py-1.5 text-2xs text-muted-foreground tabular-nums"
         >
-          {unattributedTerminalCount > 0 && (
-            <p className="shrink-0 truncate">
-              {formatUnmeasuredTerminals(unattributedTerminalCount, t)}
-            </p>
-          )}
-          {pairedUnattributedTerminals.map((host) => (
-            <p key={host.hostId} className="flex min-w-0 shrink-0 items-center gap-1">
-              <span className="min-w-0 truncate" title={host.hostLabel}>
-                {host.hostLabel}
-              </span>
-              <span className="shrink-0 whitespace-nowrap">
-                {`· ${formatUnmeasuredTerminals(host.count, t)}`}
-              </span>
-            </p>
-          ))}
+          <p className="truncate">{formatUnmeasuredTerminals(unattributedTerminalCount, t)}</p>
         </div>
       )}
     </div>

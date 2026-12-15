@@ -1,5 +1,6 @@
 // Bots from removed hosts: the coordinator's copies of a gone fleet host's bots, to read, move back
 // into use (on this computer or another fleet host) or delete.
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -16,7 +17,6 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import {
   hostBotCopyCreateParams,
   type HostBotCopy,
@@ -273,7 +273,10 @@ export function useRemovedHostBots(): {
   open: (() => void) | undefined
   dialog: React.ReactNode
 } {
-  const workerFleetOn = useAppStore((s) => s.settings?.experimentalWorkerFleet === true)
+  const workerFleetOn = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalWorkerFleet === true
+  )
   const kept = useGoneHostBotCopies(workerFleetOn)
   const [dialogOpen, setDialogOpen] = useState(false)
   return {

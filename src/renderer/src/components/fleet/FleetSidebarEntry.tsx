@@ -1,5 +1,5 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { Network } from 'lucide-react'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -12,7 +12,7 @@ export default function FleetSidebarEntry(): React.JSX.Element {
   const openFleetPage = appStoreActions.openFleetPage
   const defaultRequest = useDefaultFleetRequest()
   // The page picks its host itself, so the row is current whichever host it shows.
-  const active = useAppStore((s) => s.activeView === 'fleet')
+  const active = useAppStoreFields(['activeView'], (s) => s.activeView === 'fleet')
   return (
     <button
       type="button"

@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { useMemo, useState } from 'react'
 import { Gauge, Network } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -34,7 +35,7 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   const hostId = useAppStore(selectActiveUsageHostId)
   const target = useMemo(() => usageHostTarget(hostId), [hostId])
-  const contactKey = useAppStore((s) => {
+  const contactKey = useAppStoreFields(['runtimeStatusByEnvironmentId'], (s) => {
     const status =
       target?.kind === 'environment'
         ? s.runtimeStatusByEnvironmentId.get(target.environmentId)
@@ -42,14 +43,17 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
     return `${status?.connectionGeneration ?? 0}:${status?.hostContactEpoch ?? 0}`
   })
   const reading = useHostUsage(target, contactKey)
-  const environmentName = useAppStore((s) =>
+  const environmentName = useAppStoreFields(['runtimeEnvironments'], (s) =>
     target?.kind === 'environment'
       ? (s.runtimeEnvironments.find((env) => env.id === target.environmentId)?.name ?? null)
       : null
   )
-  const fleetOn = useAppStore((s) => s.settings?.experimentalFleetDashboard === true)
+  const fleetOn = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalFleetDashboard === true
+  )
   const openFleetPage = appStoreActions.openFleetPage
-  const coordinates = useAppStore((s) =>
+  const coordinates = useAppStoreFields(['runtimeStatusByEnvironmentId'], (s) =>
     target?.kind === 'environment'
       ? fleetOffer(s.runtimeStatusByEnvironmentId.get(target.environmentId)) !== 'none'
       : fleetOn

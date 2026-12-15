@@ -6244,7 +6244,10 @@
             "d406915b78": "渲染器",
             "81cd37af99": "主进程",
             "e9a5d3c2b1f0": "终止 {{value0}}？",
-            "8a0472ab54": "无法连接 {{value0}}，其资源未知"
+            "8a0472ab54": "无法连接 {{value0}}，其资源未知",
+            "21cacb16d1": "· 远程",
+            "288a4dd177": "Orca",
+            "1ea066b73f": "更新 {{value0}} 以查看其资源"
           },
           "SshStatusSegment": {
             "3ad70e0365": "管理远程主机",
@@ -13338,17 +13341,13 @@
                   "d5b3be8ecd": "重新检查",
                   "8cbc39f862": "了解更多",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI 已安装但未通过身份验证，请在终端中运行此命令：",
                   "54a640af7a": "安装 GitLab CLI",
-                  "b56fd5676a": "安装 GitLab CLI 以启用合并请求、议题和流水线",
                   "faddeb763d": "此运行时暂不支持 GitLab CLI 状态",
                   "a47f71e357": "CLI",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "通过",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI 已安装但未通过身份验证，请在终端中运行此命令：",
                   "7755c28af5": "安装 GitHub CLI",
-                  "23cb5a0dee": "安装 GitHub CLI 以启用拉取请求、议题和检查",
                   "6f30fc4216": "此运行时暂不支持 GitHub CLI 状态",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "通过",
@@ -14524,15 +14523,11 @@
               "authModeToken": "访问令牌",
               "authModeBasic": "电子邮件和 API 令牌",
               "disconnect": "断开 Bitbucket 连接",
-              "envManaged": "通过环境变量配置，取消设置 ORCA_BITBUCKET_* 变量以在 Orca 中管理此凭证",
               "storedAuthFailed": "保存的 Bitbucket 凭据无法进行身份验证，编辑它，或检查令牌是否仍然具有拉取请求访问权限",
-              "storedCredential": "保存在本机上的 Orca 中，ORCA_BITBUCKET_* 环境变量在设置时优先",
-              "notConfigured": "将 Bitbucket Cloud 账户与 Atlassian API 令牌或访问令牌连接，ORCA_BITBUCKET_* 环境变量也起作用并且优先",
               "disconnectFailed": "无法删除保存的 Bitbucket 凭据",
               "statusLoadFailed": "无法检查是否保存了 Bitbucket 凭据",
               "replaceCredentials": "管理凭据",
               "credentialName": "你的 Bitbucket 凭证",
-              "storedCredentialRemote": "保存在所选服务器上的 Orca 中，该服务器上设置了 ORCA_BITBUCKET_* 环境变量时，环境变量优先",
               "account_scope_prefix": "账户范围",
               "scopeFollowsWorkspace": "在运行当前打开工作区的主机上检查。在这里保存的凭据会存储在该主机上"
             }
@@ -16821,7 +16816,8 @@
                   "titleContinueRebase": "继续已暂停的变基",
                   "rebaseFromNamedBase": "从 {{baseRef}} 变基",
                   "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
-                  "statusStashFirst": "请先存入 stash"
+                  "statusStashFirst": "请先存入 stash",
+                  "statusPullFirst": "请先拉取"
                 }
               },
               "primary": {
@@ -27022,7 +27018,15 @@
     },
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的拉取请求",
-    "loadingReviewDetails": "正在加载评审详情…"
+    "loadingReviewDetails": "正在加载评审详情…",
+    "diverged": {
+      "title": "分支已分叉",
+      "body": "{{upstream}} 上有你的提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "afterRebase": "变基后请强制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -27347,7 +27351,9 @@
         "fastForward": "快进被阻止 — 请先移动、移除或添加未跟踪文件",
         "pull": "拉取被阻止 — 请先移动、移除或添加未跟踪文件"
       },
-      "authenticationFailed": "身份验证失败。请检查远程凭据"
+      "authenticationFailed": "身份验证失败。请检查远程凭据",
+      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "divergedTwinsForcePush": "变基后请强制推送以更新 {{upstream}}。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模块内暂存",
@@ -28983,7 +28989,8 @@
       "tab": "清理",
       "workspacesSub": "移除已合并或过时的工作树",
       "workspacesTitle": "工作区"
-    }
+    },
+    "memory": "内存"
   },
   "browserExtensions": {
     "permission": {

@@ -6244,7 +6244,10 @@
             "d406915b78": "レンダラー",
             "81cd37af99": "メイン",
             "e9a5d3c2b1f0": "{{value0}} を終了しますか？",
-            "8a0472ab54": "{{value0}} に接続できませんでした。リソースは不明です。"
+            "8a0472ab54": "{{value0}} に接続できませんでした。リソースは不明です。",
+            "21cacb16d1": "· リモート",
+            "288a4dd177": "Orca",
+            "1ea066b73f": "リソースを表示するには {{value0}} を更新してください。"
           },
           "SshStatusSegment": {
             "3ad70e0365": "リモートホストを管理…",
@@ -13338,17 +13341,13 @@
                   "d5b3be8ecd": "再確認",
                   "8cbc39f862": "詳しく見る",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI はインストールされていますが、認証されていません。ターミナルで次のコマンドを実行してください:",
                   "54a640af7a": "GitLab CLI をインストール",
-                  "b56fd5676a": "GitLab CLI をインストールして MR、Issue、パイプラインを有効にします。",
                   "faddeb763d": "このランタイムでは、GitLab CLI の状態をまだ取得できません。",
                   "a47f71e357": "CLI。",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "MR、Issue、ToDo、パイプラインは",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI はインストールされていますが、認証されていません。ターミナルで次のコマンドを実行してください:",
                   "7755c28af5": "GitHub CLI をインストール",
-                  "23cb5a0dee": "GitHub CLI をインストールして PR、Issue、チェックを有効にします。",
                   "6f30fc4216": "このランタイムでは、GitHub CLI の状態をまだ取得できません。",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "PR、Issue、チェックは",
@@ -14524,15 +14523,11 @@
               "authModeToken": "アクセストークン",
               "authModeBasic": "メールとAPIトークン",
               "disconnect": "Bitbucket の切断",
-              "envManaged": "環境変数を介して設定されます。 Orca でこの認証情報を管理するには、ORCA_BITBUCKET_* 変数の設定を解除します。",
               "storedAuthFailed": "保存された Bitbucket 認証情報は認証できませんでした。編集するか、トークンにまだ PR へのアクセス権があることを確認してください。",
-              "storedCredential": "このマシンの Orca に保存されます。 ORCA_BITBUCKET_* 環境変数が設定されると優先されます。",
-              "notConfigured": "Bitbucket Cloud アカウントを Atlassian API トークンまたはアクセストークンに接続します。 ORCA_BITBUCKET_* 環境変数も機能し、優先されます。",
               "disconnectFailed": "保存された Bitbucket 認証情報を削除できませんでした。",
               "statusLoadFailed": "保存された Bitbucket 認証情報を確認できませんでした。",
               "replaceCredentials": "認証情報を管理",
               "credentialName": "Bitbucket 認証情報",
-              "storedCredentialRemote": "選択したサーバーの Orca に保存されています。そのサーバーで ORCA_BITBUCKET_* 環境変数が設定されている場合は、そちらが優先されます。",
               "account_scope_prefix": "アカウントスコープ",
               "scopeFollowsWorkspace": "開いているワークスペースを実行しているホストで確認されます。ここで保存した認証情報は、そのホストに保存されます。"
             }
@@ -16821,7 +16816,8 @@
                   "titleContinueRebase": "一時停止中のリベースを続行",
                   "rebaseFromNamedBase": "{{baseRef}} からリベース",
                   "rebaseDirtyHint": "リベースを試行します。git が先にローカルの変更のコミットまたは stash を要求する場合があります",
-                  "statusStashFirst": "先に stash"
+                  "statusStashFirst": "先に stash",
+                  "statusPullFirst": "先にプル"
                 }
               },
               "primary": {
@@ -27022,7 +27018,15 @@
     },
     "commentsUnavailable": "コメントを読み込めませんでした。",
     "linkedReviewUnavailable": "リンクされた PR を読み込めませんでした。",
-    "loadingReviewDetails": "レビューの詳細を読み込み中…"
+    "loadingReviewDetails": "レビューの詳細を読み込み中…",
+    "diverged": {
+      "title": "ブランチが分岐しています",
+      "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
+      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
+    },
+    "pull": {
+      "pending": "プル中…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -27347,7 +27351,9 @@
         "fastForward": "Fast-forward がブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。",
         "pull": "プルがブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。"
       },
-      "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。"
+      "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。",
+      "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、フォースプッシュして自分の版を残してください。",
+      "divergedTwinsForcePush": "リベース後に {{upstream}} を更新するには、フォースプッシュしてください。"
     },
     "submodule": {
       "worktreeOnlyLabel": "サブモジュール内でステージ",
@@ -28983,7 +28989,8 @@
       "tab": "クリーンアップ",
       "workspacesSub": "マージ済みまたは古い worktree を削除",
       "workspacesTitle": "ワークスペース"
-    }
+    },
+    "memory": "メモリ"
   },
   "workspaceSpace": {
     "table": {

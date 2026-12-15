@@ -12,7 +12,6 @@ import type { ResourceFleet } from './use-resource-fleets'
 
 /** A fleet worker or pool in the Resources host picker; never an ExecutionHostId. */
 export type FleetPickKey = `fleet:${string}`
-export type ResourceHostKey = ExecutionHostId | FleetPickKey
 
 type PickBase = { key: FleetPickKey; fleet: ResourceFleet; coordinatorHostId: ExecutionHostId }
 
@@ -74,18 +73,6 @@ export function resourceFleetPicks(fleets: readonly ResourceFleet[]): ResourceFl
     }
   }
   return picks
-}
-
-/** The fleet a picked host belongs to: the coordinator itself or one of its workers or pools. */
-export function fleetOfPick(
-  key: ResourceHostKey,
-  fleets: readonly ResourceFleet[],
-  picks: readonly ResourceFleetPick[]
-): ResourceFleet | null {
-  if (isFleetPickKey(key)) {
-    return picks.find((pick) => pick.key === key)?.fleet ?? null
-  }
-  return fleets.find((fleet) => fleetCoordinatorHostId(fleet) === key) ?? null
 }
 
 /** A fleet's worker hosts, machines and pool members alike, once each. */

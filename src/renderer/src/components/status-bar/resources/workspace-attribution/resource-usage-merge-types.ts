@@ -48,10 +48,6 @@ export type UnifiedWorktreeRow = {
   hasLocalSamples: boolean
   /** Execution-host metadata drives the remote chip; missing samples do not. */
   isRemote: boolean
-  /** Paired server that sampled this row; absent for this machine and SSH rows. */
-  hostLabel?: string
-  /** Id of the paired server that sampled this row; groups it under that host. */
-  sampledHostId?: `runtime:${string}`
   sessions: UnifiedSessionRow[]
   /** The paired machine that sampled this row; its chats open there. */
   runtimeHostId?: string
@@ -101,7 +97,5 @@ export type MergeContext = {
 
 export type RuntimeHostResourceSample = {
   hostId: `runtime:${string}`
-  hostLabel: string
   worktrees: readonly WorktreeMemory[]
-  unattributedTerminalCount?: number
 }

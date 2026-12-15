@@ -1,5 +1,5 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { Badge } from '@/components/ui/badge'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -21,7 +21,7 @@ export function FleetLowDiskBadge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const res = host.facts?.resources ?? null
-  const paired = useAppStore((s) =>
+  const paired = useAppStoreFields(['runtimeEnvironments'], (s) =>
     s.runtimeEnvironments.some((env) => env.id === host.environmentId)
   )
   if (!res || !isLowDisk(res.diskFreeMib, res.diskTotalMib)) {

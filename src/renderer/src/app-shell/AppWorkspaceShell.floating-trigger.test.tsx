@@ -8,9 +8,11 @@ vi.mock('@/app-shell/startup/lazy-with-retry', () => ({ lazyWithRetry: () => () 
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback
 }))
-vi.mock('@/store/index', () => ({
-  useAppStore: (select: (state: unknown) => unknown) =>
-    select({ activeModal: null, pendingWorktreeCreations: {} })
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    activeModal: null,
+    pendingWorktreeCreations: {}
+  }))
 }))
 vi.mock('@/store/plugins/capture/plugin-view-capture', () => ({
   usePluginViewCaptureStore: (select: (state: unknown) => unknown) => select({ capturing: false })

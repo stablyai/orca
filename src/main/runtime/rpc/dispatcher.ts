@@ -1,3 +1,4 @@
+import { isMobileTaskFileCall } from './server/mobile-task-file-call'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -296,7 +297,8 @@ export class RpcDispatcher {
                 })
               ),
             request.orchestrationCompatibilityEvidence?.agentSessionId,
-            context.deviceSelf?.clientInstanceId()
+            context.deviceSelf?.clientInstanceId(),
+            isMobileTaskFileCall(context, request.method)
           )
         }
       )

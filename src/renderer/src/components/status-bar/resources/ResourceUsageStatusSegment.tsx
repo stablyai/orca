@@ -2,7 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Activity, Sparkles, Terminal } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,21 +18,12 @@ import { DaemonActionDialog } from '../../shared/useDaemonActions'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
-import {
-  renderDaemonUnreachableBanner,
-  renderResourceUsagePopoverHeaderActions,
-  renderResourceUsageSummary
-} from './popover/resource-usage-popover-summary'
-import { renderResourceUsagePopoverBody } from './popover/resource-usage-popover-body'
-import {
-  OrphanTerminalsBanner,
-  ResourceUsageCleanupPanel
-} from './popover/resource-usage-cleanup-panel'
+import { renderResourceUsagePopoverHeaderActions } from './popover/resource-usage-popover-summary'
+import { ResourceUsageCleanupPanel } from './popover/resource-usage-cleanup-panel'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
-import { useResourceFleets } from './fleet/use-resource-fleets'
-import { resourceFleetPicks } from './fleet/resource-fleet-picks'
-import { ResourceUsageHostOverview } from './popover/resource-usage-host-overview'
-import { useResourcePickedHost } from './use-resource-picked-host'
+import { LocalOnlyGate } from './popover/resource-usage-machine-scope'
+import { UsageMachineSwitcher } from '../usage/UsageMachineSwitcher'
+import { ResourceUsageResourcesTab } from './ResourceUsageResourcesTab'
 
 export const ResourceUsageStatusSegment = React.memo(
   function ResourceUsageStatusSegment(): React.JSX.Element {
@@ -45,56 +36,28 @@ export const ResourceUsageStatusSegment = React.memo(
     const {
       open,
       setOpen,
-      sortOption,
-      setSortOption,
-      collapsedRepos,
-      collapsedWorktrees,
-      appCollapsed,
-      setAppCollapsed,
-      activeWorktreeId,
       killConfirm,
       setKillConfirm,
       killing,
-      setPopoverBodyNode,
       daemonActions,
-      resourceSnapshot,
-      memoryUnavailable,
-      runtimeHostResources,
+      serverEnvironmentId,
       spaceScanReady,
       recordFeatureInteraction,
-      hostGroups,
-      teammateRows,
       orphanCount,
       triggerSessionCount,
-      memoryMetricCopy,
-      ownerSplit,
       commitToneClass,
-      commitBadgeLabel,
       daemonUnreachable,
       sessionsOnlyError,
       resourceManagerTooltipLines,
       resourceManagerAriaLabel,
-      toggleRepo,
-      toggleWorktree,
-      navigateToWorktree,
       navigateToTab,
-      openChat,
       takeChatOpenedClose,
-      sharedAgentUsage,
-      deleteWorktree,
       handleOpenWorkspaceCleanup,
-      handleKillSession,
       handleKillOrphans,
       endingOrphans,
       runKillConfirmed,
       openSpaceResults
     } = controller
-    const fleets = useResourceFleets(open)
-    const picks = useMemo(() => resourceFleetPicks(fleets), [fleets])
-    const picked = useResourcePickedHost(hostGroups, fleets, picks)
-    const { hostGroup, isLocal } = picked
-    // Terminals with no tab are this computer's daemon's.
-    const localOrphanCount = isLocal ? orphanCount : 0
 
     return (
       <Popover
@@ -148,7 +111,7 @@ export const ResourceUsageStatusSegment = React.memo(
           >
             {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex h-10 shrink-0 items-stretch gap-4 border-b border-border px-3">
+              <div className="flex h-10 shrink-0 items-stretch justify-between gap-2 border-b border-border px-3">
                 <TabsList variant="line" size="header">
                   <TabsTrigger value="resources">
                     <Activity aria-hidden="true" className="size-3" />
@@ -157,7 +120,7 @@ export const ResourceUsageStatusSegment = React.memo(
                   <TabsTrigger value="ptys">
                     <Terminal aria-hidden="true" className="size-3" />
                     {t('resourceManager.ptys', 'PTYs')}
-                    {isLocal && controller.localPtyInventory.observedAt !== null && (
+                    {!serverEnvironmentId && controller.localPtyInventory.observedAt !== null && (
                       <span className="font-normal text-muted-foreground tabular-nums">
                         {controller.localPtyInventory.sessionInventory.count}
                       </span>
@@ -166,20 +129,23 @@ export const ResourceUsageStatusSegment = React.memo(
                   <TabsTrigger value="cleanup">
                     <Sparkles aria-hidden="true" className="size-3" />
                     {t('resourceManager.cleanup.tab', 'Cleanup')}
-                    {localOrphanCount > 0 ? (
+                    {orphanCount > 0 ? (
                       <span className="rounded-full bg-status-warning-background px-1.5 py-0.5 text-[10px] leading-none font-semibold text-status-warning-text tabular-nums">
-                        {localOrphanCount}
+                        {orphanCount}
                       </span>
                     ) : spaceScanReady ? (
                       <span className="size-1.5 rounded-full bg-theme-accent" aria-hidden />
                     ) : null}
                   </TabsTrigger>
                 </TabsList>
-                <div className="min-w-0 flex-1" />
                 <div className="flex items-center">
                   {renderResourceUsagePopoverHeaderActions(
                     {
                       daemonActions,
+                      beforeMenu: controller.machine.hasOtherMachines && (
+                        <UsageMachineSwitcher machine={controller.machine} iconOnly />
+                      ),
+                      serverShown: serverEnvironmentId !== null,
                       stale:
                         (controller.selectedTab === 'resources' ||
                           controller.selectedTab === 'cleanup') &&
@@ -189,8 +155,11 @@ export const ResourceUsageStatusSegment = React.memo(
                         controller.resourcesObservedAt === null
                           ? null
                           : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
-                      onRefresh:
-                        controller.selectedTab === 'ptys'
+                      onRefresh: serverEnvironmentId
+                        ? controller.selectedTab === 'resources'
+                          ? controller.refreshResources
+                          : undefined
+                        : controller.selectedTab === 'ptys'
                           ? () => void controller.localPtyInventory.refreshSessions()
                           : controller.selectedTab === 'cleanup'
                             ? controller.refreshCleanupSessions
@@ -204,71 +173,10 @@ export const ResourceUsageStatusSegment = React.memo(
                 value="resources"
                 className="flex min-h-0 flex-col data-[state=inactive]:hidden"
               >
-                {controller.actionError && (
-                  <p role="alert" className="px-3 py-2 text-xs text-destructive">
-                    {controller.actionError}
-                  </p>
-                )}
-                {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-                <ResourceUsageHostOverview
-                  app={resourceSnapshot?.app ?? null}
-                  appCollapsed={appCollapsed}
-                  onToggleApp={() => setAppCollapsed((v) => !v)}
-                  localAgentMemory={ownerSplit?.agents.memory ?? 0}
-                  groups={hostGroups}
-                  fleets={fleets}
-                  picks={picks}
-                  picked={picked}
-                />
-                {isLocal && ownerSplit && (
-                  <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-                    {renderResourceUsageSummary(
-                      {
-                        ownerSplit,
-                        hostTotalMemory: resourceSnapshot?.host.totalMemory,
-                        commitBadgeLabel,
-                        commitToneClass
-                      },
-                      t
-                    )}
-                  </div>
-                )}
-                <OrphanTerminalsBanner
-                  orphanCount={localOrphanCount}
-                  endingOrphans={endingOrphans}
-                  onEndOrphans={handleKillOrphans}
-                  onOpenCleanup={() => controller.setSelectedTab('cleanup')}
-                  t={t}
-                />
-                {renderResourceUsagePopoverBody(
-                  {
-                    setPopoverBodyNode,
-                    hostGroup,
-                    teammateRows,
-                    resourceSnapshot,
-                    memoryUnavailable,
-                    sortOption,
-                    setSortOption,
-                    memoryMetricCopy,
-                    collapsedRepos,
-                    toggleRepo,
-                    collapsedWorktrees,
-                    activeWorktreeId,
-                    toggleWorktree,
-                    navigateToWorktree,
-                    navigateToTab,
-                    openChat,
-                    sharedAgentUsage,
-                    deleteWorktree,
-                    handleKillSession,
-                    daemonUnreachable,
-                    runtimeHostResources
-                  },
-                  t
-                )}
+                <ResourceUsageResourcesTab controller={controller} onLeave={() => setOpen(false)} />
               </TabsContent>
               <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
-                {isLocal ? (
+                <LocalOnlyGate tab="ptys" controller={controller}>
                   <ResourcePtyPanel
                     active={controller.ptyViewActive}
                     inventory={controller.localPtyInventory}
@@ -283,29 +191,23 @@ export const ResourceUsageStatusSegment = React.memo(
                     onNavigate={navigateToTab}
                     onConfirmEndAll={setEndAllConfirmation}
                   />
-                ) : (
-                  <p className="px-3 py-3 text-xs text-muted-foreground">
-                    {t(
-                      'resourceManager.pty.localOnly',
-                      'PTYs on {{host}} are not listed here yet; this tab covers this computer only.',
-                      { host: hostGroup?.label ?? '' }
-                    )}
-                  </p>
-                )}
+                </LocalOnlyGate>
               </TabsContent>
               <TabsContent
                 value="cleanup"
                 className="flex min-h-0 flex-col data-[state=inactive]:hidden"
               >
-                <ResourceUsageCleanupPanel
-                  orphanCount={localOrphanCount}
-                  endingOrphans={endingOrphans}
-                  actionError={controller.actionError}
-                  onEndOrphans={handleKillOrphans}
-                  onOpenWorkspaceCleanup={handleOpenWorkspaceCleanup}
-                  onOpenSpaceResults={openSpaceResults}
-                  t={t}
-                />
+                <LocalOnlyGate tab="cleanup" controller={controller}>
+                  <ResourceUsageCleanupPanel
+                    orphanCount={orphanCount}
+                    endingOrphans={endingOrphans}
+                    actionError={controller.actionError}
+                    onEndOrphans={handleKillOrphans}
+                    onOpenWorkspaceCleanup={handleOpenWorkspaceCleanup}
+                    onOpenSpaceResults={openSpaceResults}
+                    t={t}
+                  />
+                </LocalOnlyGate>
               </TabsContent>
             </div>
           </Tabs>

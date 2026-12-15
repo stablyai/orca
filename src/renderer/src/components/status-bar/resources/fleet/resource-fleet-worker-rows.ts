@@ -1,5 +1,4 @@
 import type { WorktreeMemory } from '../../../../../../shared/diagnostics/process-stats-types'
-import type { ResourceHostGroup } from '../workspace-attribution/resource-host-groups'
 import type {
   UnifiedProjectGroup,
   UnifiedWorktreeRow
@@ -8,12 +7,11 @@ import type { FleetPickKey } from './resource-fleet-picks'
 
 /** A fleet worker's workspaces as Resources rows: host-qualified ids (this window holds no such
  *  workspace), read-only terminals numbered in the host's order. */
-export function fleetWorkerHostGroup(
+export function fleetWorkerProjectGroups(
   key: FleetPickKey,
-  label: string,
   worktrees: readonly WorktreeMemory[],
   terminalLabel: (n: number) => string
-): ResourceHostGroup {
+): UnifiedProjectGroup[] {
   const byRepo = new Map<string, UnifiedWorktreeRow[]>()
   for (const wt of worktrees) {
     const row: UnifiedWorktreeRow = {
@@ -26,7 +24,6 @@ export function fleetWorkerHostGroup(
       history: wt.history,
       hasLocalSamples: true,
       isRemote: true,
-      hostLabel: label,
       unplaced: true,
       sessions: wt.sessions.map((s, index) => ({
         sessionId: s.sessionId,
@@ -46,7 +43,7 @@ export function fleetWorkerHostGroup(
     }
     byRepo.set(row.repoId, [...(byRepo.get(row.repoId) ?? []), row])
   }
-  const repos = [...byRepo.values()].map((rows): UnifiedProjectGroup => ({
+  return [...byRepo.values()].map((rows): UnifiedProjectGroup => ({
     repoId: rows[0].repoId,
     repoName: rows[0].repoName,
     cpu: rows.reduce((sum, row) => sum + (row.cpu ?? 0), 0),
@@ -54,5 +51,4 @@ export function fleetWorkerHostGroup(
     hasRemoteChildren: true,
     worktrees: rows
   }))
-  return { hostId: key, label, repos }
 }

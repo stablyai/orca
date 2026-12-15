@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { RefreshCw } from 'lucide-react'
@@ -11,7 +13,6 @@ import {
 } from '@/components/ui/dialog'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { runWorktreeBatchDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
@@ -33,7 +34,7 @@ export function SpaceReclaimDialog(): React.JSX.Element {
   const hostId = useSpaceReclaimOpen((s) => s.hostId)
   const open = useSpaceReclaimOpen((s) => s.open)
   const close = useSpaceReclaimOpen((s) => s.close)
-  const idleDays = useAppStore((s) =>
+  const idleDays = useAppStoreFields(['settings'], (s) =>
     normalizeSpaceReclaimIdleDays(s.settings?.workspaceSpaceReclaimIdleDays)
   )
   const updateSettings = appStoreActions.updateSettings

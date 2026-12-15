@@ -1,5 +1,5 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RunsOnChoice } from '../../../../../shared/automations/automation-runs-on'
 
@@ -7,7 +7,10 @@ type RunsOnChoicesReply = { fleetOn: boolean; choices: RunsOnChoice[] }
 
 /** The fleet's "Runs on" choices, read once per editor while the worker fleet is on; null hides the field. */
 export function useRunsOnChoices(): readonly RunsOnChoice[] | null {
-  const fleetOn = useAppStore((s) => s.settings?.experimentalWorkerFleet === true)
+  const fleetOn = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalWorkerFleet === true
+  )
   const [choices, setChoices] = useState<readonly RunsOnChoice[] | null>(null)
   useEffect(() => {
     if (!fleetOn) {
