@@ -774,7 +774,8 @@
         "automation": "オートメーションを削除するとき",
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
-        "chat": "チャットの削除"
+        "chat": "チャットの削除",
+        "forcePush": "ブランチを強制プッシュするとき"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -818,7 +819,8 @@
           "about": "バージョン情報",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
-          "nonOrca": "Orca 以外"
+          "nonOrca": "Orca 以外",
+          "force_push": "強制プッシュ"
         }
       },
       "cli": {
@@ -22915,6 +22917,10 @@
         "unreported": "このセッションではコンテキストの使用量を表示できません。"
       },
       "agentMessage": {
+        "automationsSender": "自動化",
+        "itemsSender": "アイテム",
+        "backgroundTasksSender": "バックグラウンドタスク",
+        "sideChatSender": "サイドチャット",
         "unnamedSender": "Agent",
         "goToAgent": "Agent に移動",
         "senderReplaced": "{{name}} はターミナルで実行されていません。現在は別の Agent が実行されています。必要に応じてサイドバーからターミナルを開いてください。",
@@ -24210,7 +24216,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "割り込み送信 · 未読"
+        "unread": "未読"
       },
       "mcpApp": {
         "closed": "{{server}} アプリが閉じられました",
@@ -25916,12 +25922,6 @@
       "findUnavailable": "このページがリモートホストからストリーミングされている間は、ページ内検索は利用できません。",
       "selectionTooLargeToCopy": "選択範囲が大きすぎるため、リモートホストからストリーミングされているページからコピーできません。"
     },
-    "userAgentMigration": {
-      "degradedDescription": "古いブラウザ ID の選択を検査できませんでした。ブラウザ設定でクリーンまたはネイティブを選択します。変更は再起動後に有効になります。",
-      "description": "プロファイルごとのユーザー Agent 設定が削除されました。ブラウザ設定でクリーンまたはネイティブを選択します。変更は再起動後に有効になります。",
-      "title": "ブラウザ ID がアプリ全体に適用されるようになりました",
-      "openSettings": "設定を開く"
-    },
     "request": {
       "pairedServerWorkspace": "このワークスペースはペアリングされたサーバーで実行されています。そのサーバーのブラウザタブを使用してください。",
       "floatingWorkspaceDisabled": "このデスクトップではフローティングワークスペースが無効です。"
@@ -27377,6 +27377,11 @@
       "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
       "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
+    },
+    "forcePushConfirm": {
+      "title": "強制プッシュ",
+      "description": "{{upstream}} 上の他の人のコミットが上書きされる可能性があります。",
+      "descriptionRemote": "リモート上の他の人のコミットが上書きされる可能性があります。"
     }
   },
   "rendererRecovery": {
@@ -34388,10 +34393,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} は {{service}} に追加済みです",
-        "pendingTitle": "管理者の承認待ち",
-        "pendingBody": "{{name}} がメンションなしのスレッド返信を読み取れるようにするには、{{org}} の {{service}} 管理者によるグループメッセージ権限の承認が必要です。",
-        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
-        "pendingStatus": "{{org}} で承認を待機中…",
         "copyAdminLink": "管理者承認リンクをコピー",
         "checkAgain": "再確認",
         "useQrInstead": "代わりに QR コードを使用",
@@ -34411,7 +34412,6 @@
         "disconnectTitle": "{{service}} との接続を解除しますか？",
         "disconnectDescription": "このホストから {{name}} の {{service}} アプリを削除し、別のアカウントを接続できるようにします。",
         "disconnectConfirm": "接続を解除",
-        "yourOrg": "所属組織",
         "tryItDmExample": "今日のデプロイを要約して",
         "tryItGroupExample": "@{{name}} ステージングのログを確認して",
         "connectBotTitle": "{{name}} を {{service}} に接続",
@@ -34421,7 +34421,11 @@
         "getNewCode": "新しいコードを取得",
         "linkExpired": "リンクの有効期限が切れました。",
         "waitingCountdown": "スキャンを待機中 · 残り {{time}}",
-        "updateCredentialsTitle": "{{service}} の認証情報を更新"
+        "updateCredentialsTitle": "{{service}} の認証情報を更新",
+        "pendingTitle": "管理者の承認待ち",
+        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
+        "pendingStatus": "{{org}} で承認を待機中…",
+        "yourOrg": "所属組織"
       },
       "service": {
         "feishu": "Feishu",
@@ -34489,8 +34493,6 @@
         "removeNote": "削除すると {{service}} からの新しい処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
         "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
-        "pendingAdmin": "管理者の承認待ち",
-        "pendingAdminDetail": "{{name}} が <code>@{{name}}</code> なしの返信をフォローできるようにするには、{{org}} の組織管理者によるグループメッセージアクセスの承認が必要です。",
         "appSettings": "{{service}} アプリ設定",
         "exportDiagnostics": "診断情報をエクスポート",
         "listensLocal": "{{host}} が起動している間、待機します。",

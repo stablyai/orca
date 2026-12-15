@@ -1,5 +1,6 @@
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { basename } from '@/lib/path'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 export type LocalImageSrcStatus = 'loading' | 'ready' | 'failed'
 
@@ -58,6 +59,6 @@ export function logLocalImageReadFailure(
   recordRendererCrashBreadcrumb('local_image_read_failed', {
     file,
     reason,
-    ...(message ? { error: message.split(absolutePath).join(file).slice(0, 300) } : {})
+    ...(message ? { error: sliceAtCodeUnitLimit(message.split(absolutePath).join(file), 300) } : {})
   })
 }

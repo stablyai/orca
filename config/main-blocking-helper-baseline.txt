@@ -148,7 +148,7 @@
 8 src/main/browser/extensions/profile-storage/browser-extension-retired-profile-storage.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-service.ts
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
-7 src/main/browser/identity/mode/browser-identity-mode-store.ts
+5 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/import/browser-data-import-categories.ts # user-initiated import orchestrates existing cookie importer and off-main-thread history worker
 1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts

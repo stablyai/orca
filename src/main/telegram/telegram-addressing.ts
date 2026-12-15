@@ -1,5 +1,6 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
 import type { Bot } from '../../shared/bot-types'
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '../../shared/text/regex-escaping'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -37,7 +38,7 @@ export type TelegramRoutedMessage = {
   role: 'owner' | 'member'
   isDm: boolean
   isNewThread: boolean
-  contextBlock?: string
+  context: ConnectorContextItem[]
 }
 
 export type TelegramRoutedCallback = {

@@ -1498,7 +1498,8 @@
         "automation": "Eliminar una automatización",
         "title": "Confirmaciones",
         "running": "Cerrar un chat o terminal en ejecución",
-        "chat": "Eliminar un chat"
+        "chat": "Eliminar un chat",
+        "forcePush": "Hacer force push de una rama"
       },
       "pages": {
         "folder": "Carpeta del espacio de trabajo",
@@ -1542,7 +1543,8 @@
           "about": "acerca de",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
-          "nonOrca": "fuera de Orca"
+          "nonOrca": "fuera de Orca",
+          "force_push": "force push"
         }
       },
       "cli": {
@@ -23264,6 +23266,10 @@
         "unreported": "El uso del contexto no está disponible para esta sesión."
       },
       "agentMessage": {
+        "automationsSender": "Automatizaciones",
+        "itemsSender": "Elementos",
+        "backgroundTasksSender": "Tareas en segundo plano",
+        "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",
         "goToAgent": "Ir al agente",
         "senderReplaced": "{{name}} ya no se está ejecutando en su terminal; ahora se ejecuta otro agente allí. Si necesitas esa terminal, ábrela desde la barra lateral.",
@@ -24497,7 +24503,7 @@
       "steer": {
         "notAnswered": "Sin respuesta",
         "notAnsweredStop": "Sin respuesta antes de Detener",
-        "unread": "Enviar ahora · pendiente de lectura"
+        "unread": "Pendiente de lectura"
       },
       "mcpApp": {
         "closed": "Se cerró la aplicación {{server}}",
@@ -26385,12 +26391,6 @@
     "remote": {
       "findUnavailable": "Buscar en la página no está disponible mientras esta página se transmite desde el host remoto.",
       "selectionTooLargeToCopy": "La selección es demasiado grande para copiarla desde una página transmitida desde el host remoto."
-    },
-    "userAgentMigration": {
-      "degradedDescription": "No se pudo inspeccionar una elección antigua de identidad del navegador. Elige Limpiada o Nativa en los ajustes del navegador; los cambios surten efecto tras reiniciar.",
-      "description": "Se eliminaron los ajustes de user-agent por perfil. Elige Limpiada o Nativa en los ajustes del navegador; los cambios surten efecto tras reiniciar.",
-      "title": "La identidad del navegador ahora es para toda la app",
-      "openSettings": "Abrir ajustes"
     },
     "request": {
       "pairedServerWorkspace": "Este espacio de trabajo se ejecuta en un servidor emparejado. Usa las pestañas del navegador de ese servidor.",
@@ -28642,6 +28642,11 @@
       "failedTitle": "{{count}} secreto(s) requerido(s) no se pudieron resolver",
       "attentionTitle": "{{count}} secreto(s) requerido(s) requieren atención",
       "configure": "Configurar"
+    },
+    "forcePushConfirm": {
+      "title": "Force Push",
+      "description": "Esto puede sobrescribir commits de otras personas en {{upstream}}.",
+      "descriptionRemote": "Esto puede sobrescribir commits de otras personas en el remoto."
     }
   },
   "aiVault": {
@@ -34927,10 +34932,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} está en {{service}}",
-        "pendingTitle": "Esperando aprobación del administrador",
-        "pendingBody": "{{org}} requiere que un administrador de {{service}} apruebe el permiso de mensajes en grupo de {{name}} antes de que pueda leer respuestas en hilos sin mención.",
-        "pendingDetail": "Los mensajes directos y las menciones a <code>@{{name}}</code> funcionan en cuanto se activa la aplicación. Los seguimientos sin <code>@{{name}}</code> empiezan automáticamente cuando un administrador los aprueba.",
-        "pendingStatus": "Esperando aprobación en {{org}}…",
         "copyAdminLink": "Copiar enlace de aprobación para el administrador",
         "checkAgain": "Comprobar de nuevo",
         "useQrInstead": "Usar código QR en su lugar",
@@ -34950,7 +34951,6 @@
         "disconnectTitle": "¿Desconectar {{service}}?",
         "disconnectDescription": "Esto quita la aplicación de {{service}} de {{name}} de este host para que puedas conectar otra cuenta.",
         "disconnectConfirm": "Desconectar",
-        "yourOrg": "Tu organización",
         "tryItDmExample": "Resume el despliegue de hoy",
         "tryItGroupExample": "@{{name}} revisa los registros de staging",
         "connectBotTitle": "Conectar {{name}} a {{service}}",
@@ -34960,7 +34960,11 @@
         "getNewCode": "Obtener un código nuevo",
         "linkExpired": "El enlace caducó.",
         "waitingCountdown": "Esperando escaneo · caduca en {{time}}",
-        "updateCredentialsTitle": "Actualizar credenciales de {{service}}"
+        "updateCredentialsTitle": "Actualizar credenciales de {{service}}",
+        "pendingTitle": "Esperando aprobación del administrador",
+        "pendingDetail": "Los mensajes directos y las menciones a <code>@{{name}}</code> funcionan en cuanto se activa la aplicación. Los seguimientos sin <code>@{{name}}</code> empiezan automáticamente cuando un administrador los aprueba.",
+        "pendingStatus": "Esperando aprobación en {{org}}…",
+        "yourOrg": "Tu organización"
       },
       "service": {
         "feishu": "Feishu",
@@ -35028,8 +35032,6 @@
         "removeNote": "Al quitarlo se detiene el trabajo nuevo desde {{service}} y se borran sus credenciales de {{host}}. No elimina la aplicación en {{service}}.",
         "removeConfirm": "Quitar",
         "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo para iniciar un hilo. Responde dentro del hilo para continuar.",
-        "pendingAdmin": "Pendiente de aprobación del administrador",
-        "pendingAdminDetail": "Un administrador de la organización en {{org}} debe aprobar el acceso a mensajes de grupo antes de que {{name}} pueda seguir respuestas sin <code>@{{name}}</code>.",
         "appSettings": "Configuración de la app de {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escucha mientras {{host}} está despierto.",
