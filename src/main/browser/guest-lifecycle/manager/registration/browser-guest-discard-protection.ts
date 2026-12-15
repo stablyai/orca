@@ -16,7 +16,7 @@ import {
   BROWSER_GUEST_PROTECTION_REPORT,
   type BrowserGuestDiscardProtection
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { createBrowserGuestUnresponsiveRecorder } from '../../../../window/renderer-recovery/renderer-liveness-at-death'
+import { createBrowserGuestUnresponsiveRecorder } from '../../../../window/renderer-recovery/unresponsive-transition-trace'
 
 type ProtectionOwner = {
   generation: string | null

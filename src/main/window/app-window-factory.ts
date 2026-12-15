@@ -54,7 +54,7 @@ import {
   restorableWindowBounds
 } from './presentation/remembered-window-bounds'
 import type { WindowRect } from './presentation/window-bounds-validation'
-import { trackSecondaryWindowUnresponsive } from './renderer-recovery/renderer-liveness-at-death'
+import { trackSecondaryWindowUnresponsive } from './renderer-recovery/unresponsive-transition-trace'
 
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
