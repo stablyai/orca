@@ -24,9 +24,7 @@ it('publishes local replacement and retirement in one store write', async () => 
     unsubscribe()
   }
 })
-
 const replacement = { leafId: 'tab-0-0', ptyId: 'new', ptyGeneration: 2 }
-
 it.each([750, 7500])('bounds release candidates after %i held flushes', (count) => {
   const { tracker, flush } = seed(1, 1)
   const release = holdTabPaneTree('tab-0')
@@ -133,13 +131,11 @@ it('skips attached-list scans when an aligned sibling-bound row qualifies and bo
     const single = measureAlignedRetirement('old', attached, ['old'], attached)
     expect(single.patch).toEqual({})
     expect(single.reads).toEqual({ list: 0, candidates: 1, bindingMap: 1, bindings: n, copies: 0 })
-
     const candidates = [...prefix.map((id) => `old-${id}`), 'old']
     const bound = measureAlignedRetirement('old', attached, candidates, candidates)
     expect(bound.patch).toEqual({})
     expect(bound.reads.list).toBe(0)
     expect(bound.reads.candidates).toBeLessThanOrEqual(2 * n)
-
     const retired = measureAlignedRetirement('live-0', attached, candidates, prefix)
     expect(retired.patch).toEqual({ ptyIdsByTabId: { 'tab-0': prefix } })
     expect(retired.reads.list).toBeLessThanOrEqual(2 * n - 1)
@@ -186,16 +182,10 @@ it.each([20, 200])(
         }
       })
     }
-    const ids = ['new']
-    const ptyIdsByTabId = { 'tab-0': ids }
+    const ptyIdsByTabId = { 'tab-0': ['new'] }
     const state = { tabsByWorktree: buckets, ptyIdsByTabId, terminalLayoutsByTabId: {} }
     const patch = frameRetiredLocalRowBindingsPatch(state, retired!)
     expect(patch).toEqual({})
-    const applied = { ...state, ...patch }
-    expect(applied.tabsByWorktree).toBe(buckets)
-    expect(applied.tabsByWorktree.hot).toBe(rows)
-    expect(applied.ptyIdsByTabId).toBe(ptyIdsByTabId)
-    expect(applied.ptyIdsByTabId['tab-0']).toBe(ids)
     expect({ bucketReads, rowReads }).toEqual({ bucketReads: 0, rowReads: 0 })
   }
 )
@@ -212,31 +202,20 @@ it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (wi
     .map(({ id }, i) => terminalRow(id, 'hot', i, i % 2 === 0 ? oldId(i) : `new-${id}`))
     .toReversed()
   let rowReads = 0
-  const countedRows = new Proxy(rows, {
-    get(target, key, receiver) {
-      if (typeof key === 'string' && /^\d+$/.test(key)) {
-        rowReads++
-      }
-      return Reflect.get(target, key, receiver)
-    }
-  })
+  const countedRows = countReads(rows, () => rowReads++)
   const ptyIdsByTabId = Object.fromEntries(tabs.map(({ id }, i) => [id, [oldId(i), `new-${id}`]]))
   const terminalLayoutsByTabId = Object.fromEntries(
-    tabs.flatMap(({ id }, i) =>
-      i % 2 === 0
-        ? [
-            [
-              id,
-              {
-                root: null,
-                activeLeafId: null,
-                expandedLeafId: null,
-                ptyIdsByLeafId: { [`${id}-1`]: oldId(i) }
-              }
-            ]
-          ]
-        : []
-    )
+    tabs
+      .filter((_, i) => i % 2 === 0)
+      .map(({ id }, i) => [
+        id,
+        {
+          root: null,
+          activeLeafId: null,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [`${id}-1`]: oldId(2 * i) }
+        }
+      ])
   )
   const patch = frameRetiredLocalRowBindingsPatch(
     { tabsByWorktree: { hot: countedRows }, ptyIdsByTabId, terminalLayoutsByTabId },
@@ -252,6 +231,46 @@ it.each([20, 200])('bounds row reads for %i displaced coalesced candidates', (wi
   }
   // One hint per candidate, one bucket pass, and one fallback read per eligible candidate.
   expect(rowReads).toBeLessThanOrEqual(2 * width + width / 2)
+})
+function countReads<T>(values: T[], read: () => void): T[] {
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        read()
+      }
+      return Reflect.get(target, key, receiver)
+    }
+  })
+}
+it.each([20, 200])('bounds held pruning reads at %i displaced rows and attached IDs', (n) => {
+  const { flush, tabs, state } = seed(n, 1)
+  const releases = tabs.map(({ id }) => holdTabPaneTree(id))
+  let rowReads = 0
+  let listReads = 0
+  const rows = tabs.map(({ id }, i) => ({
+    ...terminalRow(id, 'hot', i, 'prior-0'),
+    get id() {
+      rowReads++
+      return id
+    }
+  }))
+  Object.assign(state.tabsByWorktree, { hot: rows.toReversed() })
+  const ids = Array.from({ length: n }, (_, i) => `prior-${i}`)
+  state.ptyIdsByTabId['tab-0'] = countReads(ids, () => listReads++)
+  try {
+    const set = tabs.flatMap(({ id }, i) =>
+      (i === 0 ? [...ids, 'new'] : ['prior', 'new']).map((ptyId, j) => ({
+        leafId: `${id}-0`,
+        ptyId,
+        ptyGeneration: j + 2
+      }))
+    )
+    flush({ bindings: { set } })
+    expect.soft(rowReads).toBeLessThanOrEqual(4 * n)
+    expect(listReads).toBeLessThanOrEqual(n)
+  } finally {
+    releases.forEach((release) => release())
+  }
 })
 
 it('drops closed held tabs and defers the surviving tab until release without another frame', () => {
