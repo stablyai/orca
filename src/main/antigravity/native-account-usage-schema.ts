@@ -21,6 +21,24 @@ export type StoredAntigravityUsage = {
   source?: StoredAntigravityUsageSource
 }
 
+export type AntigravityUsageLoginToken = (
+  | {
+      kind: 'keychain'
+      fingerprint: string
+      /** `AntigravityLoginReader.rewrites` when read. */
+      rewrites: number
+      accountId: string | null
+      email: string | null
+    }
+  | {
+      kind: 'credential'
+      credential: AntigravityNativeCredential
+      key: string
+      accountId: string | null
+      email: string | null
+    }
+) & { oauthGrant?: string }
+
 export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
   if (!['consumer', 'oauth-personal'].includes(credential.authMethod) || !credential.refreshToken) {
     return undefined

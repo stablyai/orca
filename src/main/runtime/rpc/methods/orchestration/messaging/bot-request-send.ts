@@ -22,15 +22,13 @@ import {
 } from '../../../../../bots/bot-request-policy'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { RpcContext } from '../../../core'
 import {
   botAddressReach,
   readActingSender,
   receivingBot,
   refuse,
-  toOtherChat,
-  type ActingMail
+  toOtherChat
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
 import { botChatMailReachNow } from '../../bots-chats'
@@ -43,26 +41,12 @@ import { sessionCallerOf } from '../../../../orchestration/addressing/orchestrat
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
 import { groupRequestChat } from './bot-group-request-chat'
-import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import type { SendBotRequestArgs, SendToBotMail } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: RpcContext,
-  mail: ActingMail & {
-    params: SendParamsInput
-    from: string
-    to: string
-    routing: { run: RunRow | undefined }
-    /** `--chat new`: the request opens a new chat on the receiving bot. */
-    newChat?: boolean
-    /** Chosen by the sender (an item made for another bot), so it can find the mail it sent. */
-    messageId?: string
-    /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
-    holdNudge?: boolean
-  } & Pick<
-      SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
-    >
+  mail: SendToBotMail
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -211,8 +195,8 @@ async function admitBotRequestMail(
     }
   }
   const messageId = args.messageId ?? generateId('msg')
-  // Checked before a conversation is made for it; the store checks again as it stores.
-  const blocked = db.botRequestBlocked(key)
+  // Guarded sends classify duplicates inside their admission transaction.
+  const blocked = args.beforeAdmission ? null : db.botRequestBlocked(key)
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
@@ -264,9 +248,17 @@ async function admitBotRequestMail(
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
-    const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+    const admitRequest = (): BotRequestAdmission =>
+      reserved
+        ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
+        : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+    const { beforeAdmission } = args
+    const admission = beforeAdmission
+      ? db.commitMessageMutation((): BotRequestAdmission => {
+          const prior = beforeAdmission()
+          return prior ? { kind: 'duplicate', messageId: prior } : admitRequest()
+        })
+      : admitRequest()
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }

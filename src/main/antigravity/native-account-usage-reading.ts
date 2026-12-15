@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -22,36 +23,37 @@ import {
   isSameAntigravityLogin,
   resolveRecordedAntigravityAccount,
   storedAntigravityReading,
-  withStoredAntigravityReading
+  withStoredAntigravityReading,
+  type AntigravityUsageLoginToken
 } from './native-account-usage-schema'
 
 export {
   antigravityTargetMatchesFetchTarget,
   sanitizeStoredAntigravityUsage,
+  type AntigravityUsageLoginToken,
   type StoredAntigravityUsage
 } from './native-account-usage-schema'
-
-export type AntigravityUsageLoginToken = (
-  | {
-      kind: 'keychain'
-      fingerprint: string
-      /** `AntigravityLoginReader.rewrites` when read. */
-      rewrites: number
-      accountId: string | null
-      email: string | null
-    }
-  | {
-      kind: 'credential'
-      credential: AntigravityNativeCredential
-      key: string
-      accountId: string | null
-      email: string | null
-    }
-) & { oauthGrant?: string }
 
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
   login: AntigravityUsageLoginToken | null
+}
+
+export function antigravityUsageLoginFingerprint(
+  login: AntigravityUsageLoginToken,
+  authMethod = 'oauth-personal'
+): string | null {
+  // agy may drop the ID token during refresh while retaining the OAuth refresh token.
+  const key =
+    login.accountId ??
+    (login.kind === 'credential'
+      ? (login.credential.refreshToken ?? login.credential.identity?.subject)
+      : login.oauthGrant)
+  return key
+    ? createHash('sha256')
+        .update(JSON.stringify([authMethod, login.kind, login.accountId, key]))
+        .digest('hex')
+    : null
 }
 
 export type AntigravityUsageRecordResult = {

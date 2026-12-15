@@ -55,6 +55,8 @@ export type PrepaidAccountBalance = {
 export type RateLimitBucket = RateLimitWindow & {
   /** Stable provider bucket id when reported (e.g. Antigravity gemini-weekly, 3p-5h). */
   id?: string
+  /** Exact exhaustion when the provider reports a fraction and usedPercent rounds it. */
+  exhausted?: boolean
   name: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
@@ -116,6 +118,7 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  incompleteGeminiQuota?: true
   /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */

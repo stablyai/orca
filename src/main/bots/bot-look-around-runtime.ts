@@ -131,6 +131,11 @@ export function bindLookAroundToAutomations(
   const hasEnabledBots = (): boolean => runtime.bots.enabled() && runtime.bots.list().length > 0
   // Deferred so a failure here, even building a runner, never stops the scheduler's own tick.
   service.onTick = () => {
+    if (hasEnabledBots()) {
+      void import('./bot-quota-wait-tick')
+        .then(({ tickBotQuotaWaits }) => tickBotQuotaWaits(runtime))
+        .catch(() => console.warn('[bots] quota wait check failed'))
+    }
     if (runners.has(runtime) || hasEnabledBots()) {
       void Promise.resolve()
         .then(() => runtimeLookAroundRunner(runtime).tick())

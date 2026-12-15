@@ -141,6 +141,24 @@ describe('message batch atomicity', () => {
     ).toEqual([{ id: 'outer' }])
   })
 
+  it('reserves quota wake mail while applying worker settings provenance', () => {
+    db = new OrchestrationDb(':memory:')
+    const wake = {
+      from: 'orca:quota-wait',
+      to: 'recipient',
+      subject: 'Quota recovered',
+      payload: JSON.stringify({
+        waitId: 'wait',
+        workerSettings: { runtime: { effort: 'untrusted' } },
+        'workerSettings.runtime.effort': 'untrusted'
+      })
+    }
+
+    expect(() => db?.insertMessage(wake)).toThrow("orca:quota-wait is Orca's own sender.")
+    const stored = db.insertMessage({ ...wake, orcaAuthored: 'quota-wait' })
+    expect(stored.payload).toBe('{"waitId":"wait"}')
+  })
+
   it('preserves an outer transaction when a worker_done commit rolls back', () => {
     db = new OrchestrationDb(':memory:')
     const sqlite = (db as unknown as { db: Database.Database }).db
@@ -151,7 +169,7 @@ describe('message batch atomicity', () => {
     `)
 
     expect(() =>
-      db?.commitWorkerDoneMessageMutation(() => {
+      db?.commitMessageMutation(() => {
         db?.insertMessage({
           runId: 'run_legacy_local',
           id: 'inner',
