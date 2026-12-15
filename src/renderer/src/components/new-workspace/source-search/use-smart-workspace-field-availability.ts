@@ -89,10 +89,10 @@ export function useSmartWorkspaceFieldAvailability({
       sourceHostId: target.gitlabSourceContext?.hostId
     })
   )
-  const giteaServers = useAppStore((s) =>
-    s.giteaStatus?.connected ? s.giteaStatus.servers : undefined
+  const giteaServers = useAppStoreKey('giteaStatus', (status) =>
+    status?.connected ? status.servers : undefined
   )
-  const giteaStatusLoaded = useAppStore((s) => s.giteaStatusLoaded)
+  const giteaStatusLoaded = useAppStoreKey('giteaStatusLoaded')
   const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
   useEffect(() => {
     if (props.giteaEnabled && !giteaStatusLoaded && !disabled && !textOnly) {
