@@ -118,12 +118,10 @@ export function isMobileSwarmStreamEvent(value: unknown): value is AntigravitySw
   if (!isRecord(value)) {
     return false
   }
-  return (
-    value.type === 'snapshot' ||
-    value.type === 'delta' ||
-    value.type === 'none' ||
-    value.type === 'error'
-  )
+  if (value.type === 'error') {
+    return typeof value.reason === 'string' && value.reason.length > 0
+  }
+  return value.type === 'snapshot' || value.type === 'delta' || value.type === 'none'
 }
 
 function toReadResult(
@@ -187,6 +185,11 @@ export function subscribeMobileSwarmStream(
       (raw) => {
         if (isMobileSwarmStreamEvent(raw)) {
           onEvent(raw)
+          return
+        }
+        // Transport-level stream error or end (no Swarm domain `reason`): switch to fallback polling.
+        if (isRecord(raw) && (raw.type === 'error' || raw.type === 'end')) {
+          onFallbackPoll()
         }
       }
     )

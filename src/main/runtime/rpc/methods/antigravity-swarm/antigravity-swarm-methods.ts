@@ -192,7 +192,14 @@ export const ANTIGRAVITY_SWARM_METHODS = [
         tail: params.tail,
         maxEventBytes: replyBudgetFor(ctx),
         emit,
-        onOversize: () => stream.close()
+        onOversize: () => {
+          try {
+            emit({ type: 'end' })
+          } catch {
+            // ignore emit failures during oversize teardown
+          }
+          stream.close()
+        }
       })
       if (stream.isClosed()) {
         dispose()

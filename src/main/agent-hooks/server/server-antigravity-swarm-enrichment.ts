@@ -154,6 +154,13 @@ export function enrichAntigravitySwarmHookEvent(
     if (!snapshot) {
       return event
     }
+    // Reject snapshots belonging to a different root conversation (e.g. pane switch A -> B).
+    const snapshotMatchesConversation =
+      snapshot.id === conversationId ||
+      snapshot.members.some((m) => m.conversationId === conversationId)
+    if (!snapshotMatchesConversation) {
+      return event
+    }
     const now = options.now ?? Date.now()
     const coordinator = snapshot.members.find((m) => isCoordinatorMember(m, conversationId))
     const enrichedModel =

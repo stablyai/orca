@@ -215,7 +215,17 @@ export class AntigravitySwarmWatcher {
         continue
       }
       if (!res.ok) {
-        sub.emit({ type: 'error', reason: res.error })
+        sub.etag = undefined
+        sub.rosterKey = undefined
+        sub.head = undefined
+        sub.totalMessages = undefined
+        try {
+          sub.emit({ type: 'error', reason: res.error })
+        } catch {
+          // ignore emit failures so oversize teardown still runs
+        } finally {
+          sub.onOversize?.()
+        }
         continue
       }
       if (res.status === 'unchanged') {

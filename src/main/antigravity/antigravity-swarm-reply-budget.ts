@@ -28,44 +28,82 @@ export const SWARM_DEFAULT_REPLY_BUDGET_BYTES = Math.max(
   REMOTE_RPC_MAX_CONTENT_BYTES - 16 * 1024
 )
 
-const MESSAGES_REPLY_ENVELOPE_RESERVE_BYTES = 1024
-
 export function payloadFitsByteBudget(payload: unknown, maxBytes: number): boolean {
   return !remoteRpcResultExceedsContentBudget(payload, maxBytes)
 }
 
-function truncateOversizedMessage(msg: SwarmBoardMessage, maxBytes: number): SwarmBoardMessage {
-  const budget = Math.max(256, maxBytes - MESSAGES_REPLY_ENVELOPE_RESERVE_BYTES - 512)
-  const suffix = '…'
-  const truncatedText =
-    Buffer.byteLength(msg.text, 'utf8') > budget
-      ? `${Buffer.from(msg.text, 'utf8')
-          .subarray(0, Math.max(0, budget - 4))
-          .toString('utf8')}${suffix}`
-      : msg.text
-  return { ...msg, text: truncatedText }
+function safeUtf16Prefix(text: string, maxUnits: number): string {
+  if (maxUnits <= 0) {
+    return ''
+  }
+  let end = Math.min(maxUnits, text.length)
+  // Avoid splitting a UTF-16 surrogate pair.
+  const lastCode = text.charCodeAt(end - 1)
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    end -= 1
+  }
+  return text.slice(0, end)
 }
 
 /**
- * Selects a backward page ending at `before` bounded by BOTH `limit` count and `maxReplyBytes`
- * UTF-8 JSON size, always making forward pagination progress.
+ * Truncates `msg.text` via binary search against actual JSON-serialized UTF-8 bytes so
+ * escape-heavy text (quotes, newlines, control chars) always fits inside `maxSerializedBytes`.
+ */
+export function truncateOversizedMessage(
+  msg: SwarmBoardMessage,
+  maxSerializedBytes: number
+): SwarmBoardMessage {
+  if (Buffer.byteLength(JSON.stringify(msg), 'utf8') <= maxSerializedBytes) {
+    return msg
+  }
+  const suffix = '…'
+  const emptyCandidate: SwarmBoardMessage = { ...msg, text: suffix }
+  if (Buffer.byteLength(JSON.stringify(emptyCandidate), 'utf8') > maxSerializedBytes) {
+    return { ...msg, text: '' }
+  }
+  let lo = 0
+  let hi = msg.text.length
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    const candidateText = `${safeUtf16Prefix(msg.text, mid)}${suffix}`
+    if (
+      Buffer.byteLength(JSON.stringify({ ...msg, text: candidateText }), 'utf8') <=
+      maxSerializedBytes
+    ) {
+      lo = mid
+    } else {
+      hi = mid - 1
+    }
+  }
+  return { ...msg, text: `${safeUtf16Prefix(msg.text, lo)}${suffix}` }
+}
+
+/**
+ * Selects a backward page ending at `before` bounded by BOTH `limit` count and the complete
+ * serialized UTF-8 JSON reply budget `maxReplyBytes`, always making pagination progress.
  */
 export function fitEarlierMessagesToBudget(
   all: readonly SwarmBoardMessage[],
   before: number,
   limit: number,
-  maxReplyBytes: number
+  maxReplyBytes: number,
+  buildReply: (start: number, messages: SwarmBoardMessage[]) => unknown
 ): { start: number; messages: SwarmBoardMessage[] } {
   const minStart = Math.max(0, before - limit)
-  const budget = Math.max(MESSAGES_REPLY_ENVELOPE_RESERVE_BYTES + 256, maxReplyBytes)
-  let usedBytes = MESSAGES_REPLY_ENVELOPE_RESERVE_BYTES
+  const emptyEnvelopeBytes = Buffer.byteLength(JSON.stringify(buildReply(before, [])), 'utf8')
+  const itemsBudget = Math.max(128, maxReplyBytes - emptyEnvelopeBytes)
+  let usedBytes = 0
   let start = before
 
   for (let i = before - 1; i >= minStart; i -= 1) {
-    const itemBytes = Buffer.byteLength(JSON.stringify(all[i]), 'utf8') + 1
-    if (usedBytes + itemBytes > budget) {
+    const itemBytes = Buffer.byteLength(JSON.stringify(all[i]), 'utf8') + (start < before ? 1 : 0)
+    if (usedBytes + itemBytes > itemsBudget) {
       if (start === before) {
-        return { start: i, messages: [truncateOversizedMessage(all[i], budget)] }
+        const singleBudget = Math.max(
+          128,
+          maxReplyBytes - Buffer.byteLength(JSON.stringify(buildReply(i, [])), 'utf8')
+        )
+        return { start: i, messages: [truncateOversizedMessage(all[i], singleBudget)] }
       }
       break
     }
@@ -73,12 +111,29 @@ export function fitEarlierMessagesToBudget(
     start = i
   }
 
-  return { start, messages: all.slice(start, before) }
+  let messages = all.slice(start, before)
+  // Final verification on the complete serialized reply (accounts for wider offset digits).
+  while (
+    messages.length > 1 &&
+    !payloadFitsByteBudget(buildReply(start, messages), maxReplyBytes)
+  ) {
+    start += 1
+    messages = all.slice(start, before)
+  }
+  if (messages.length === 1 && !payloadFitsByteBudget(buildReply(start, messages), maxReplyBytes)) {
+    const singleBudget = Math.max(
+      128,
+      maxReplyBytes - Buffer.byteLength(JSON.stringify(buildReply(start, [])), 'utf8')
+    )
+    messages = [truncateOversizedMessage(messages[0], singleBudget)]
+  }
+  return { start, messages }
 }
 
 /**
- * Trims oldest messages from `snapshot` (advancing `messagesOffset`) via binary search until
- * `wrapPayload(trimmed)` fits inside `maxBytes`. Returns `fits: false` if even 0 messages exceed it.
+ * Trims oldest messages (and drops oversized `edges` if needed) until `wrapPayload(candidate)` fits
+ * inside `maxBytes`. If even the newest single message exceeds the budget, retains a budget-checked
+ * truncated version of that newest message so history pagination remains reachable.
  */
 export function trimSnapshotMessagesToBudget(
   snapshot: SwarmSnapshot,
@@ -87,34 +142,58 @@ export function trimSnapshotMessagesToBudget(
   maxBytes: number,
   wrapPayload: (candidate: SwarmSnapshot) => unknown
 ): { snapshot: SwarmSnapshot; fits: boolean } {
-  const buildCandidate = (offset: number): SwarmSnapshot =>
+  const buildCandidate = (base: SwarmSnapshot, offset: number): SwarmSnapshot =>
     offset > 0
-      ? { ...snapshot, messages: allMessages.slice(offset), messagesOffset: offset }
-      : { ...snapshot, messages: allMessages.slice(), messagesOffset: 0 }
+      ? { ...base, messages: allMessages.slice(offset), messagesOffset: offset }
+      : { ...base, messages: allMessages.slice(), messagesOffset: 0 }
 
-  const initial = buildCandidate(initialOffset)
+  const initial = buildCandidate(snapshot, initialOffset)
   if (payloadFitsByteBudget(wrapPayload(initial), maxBytes)) {
     return { snapshot: initial, fits: true }
   }
 
   const total = allMessages.length
-  const emptyCandidate = buildCandidate(total)
-  if (!payloadFitsByteBudget(wrapPayload(emptyCandidate), maxBytes)) {
-    return { snapshot: emptyCandidate, fits: false }
+  let base = snapshot
+  if (!payloadFitsByteBudget(wrapPayload(buildCandidate(base, total)), maxBytes)) {
+    if (base.edges.length > 0) {
+      base = { ...base, edges: [] }
+    }
+    if (!payloadFitsByteBudget(wrapPayload(buildCandidate(base, total)), maxBytes)) {
+      return { snapshot: buildCandidate(base, total), fits: false }
+    }
   }
 
-  // Binary search for the smallest offset in [initialOffset + 1, total] that fits.
   let lo = initialOffset + 1
   let hi = total
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (payloadFitsByteBudget(wrapPayload(buildCandidate(mid)), maxBytes)) {
+    if (payloadFitsByteBudget(wrapPayload(buildCandidate(base, mid)), maxBytes)) {
       hi = mid
     } else {
       lo = mid + 1
     }
   }
-  return { snapshot: buildCandidate(lo), fits: true }
+
+  if (lo === total && total > 0) {
+    const emptyBytes = Buffer.byteLength(
+      JSON.stringify(wrapPayload(buildCandidate(base, total))),
+      'utf8'
+    )
+    const singleBudget = maxBytes - emptyBytes - 16
+    if (singleBudget >= 128) {
+      const truncatedNewest = truncateOversizedMessage(allMessages[total - 1], singleBudget)
+      const withNewest: SwarmSnapshot = {
+        ...base,
+        messages: [truncatedNewest],
+        messagesOffset: total - 1
+      }
+      if (payloadFitsByteBudget(wrapPayload(withNewest), maxBytes)) {
+        return { snapshot: withNewest, fits: true }
+      }
+    }
+  }
+
+  return { snapshot: buildCandidate(base, lo), fits: true }
 }
 
 function resetSwarmSubscriberCursor(sub: BoundedSwarmSubscriber): void {
@@ -126,7 +205,7 @@ function resetSwarmSubscriberCursor(sub: BoundedSwarmSubscriber): void {
 
 /**
  * Emits a snapshot or delta event only when it fits within `sub.maxEventBytes`, advancing the
- * subscriber's cursor only after delivery succeeds.
+ * subscriber's cursor only after delivery succeeds and running `onOversize` even if emit throws.
  */
 export function deliverBoundedSwarmEvent(
   sub: BoundedSwarmSubscriber,
@@ -136,8 +215,13 @@ export function deliverBoundedSwarmEvent(
 ): boolean {
   if (!payloadFitsByteBudget(event, sub.maxEventBytes)) {
     resetSwarmSubscriberCursor(sub)
-    sub.emit({ type: 'error', reason: 'unavailable' })
-    sub.onOversize?.()
+    try {
+      sub.emit({ type: 'error', reason: 'unavailable' })
+    } catch {
+      // Ignore notification failures so oversize teardown still runs.
+    } finally {
+      sub.onOversize?.()
+    }
     return false
   }
   try {

@@ -194,6 +194,25 @@ export function applySwarmReadOutcome(
   }
 }
 
+export function isSwarmStreamEnd(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && 'type' in value && value.type === 'end'
+}
+
+export function applySwarmReadError(
+  err: unknown,
+  onUnsupported: () => void,
+  commitSnapshot: (next: SwarmSnapshot | null) => void,
+  setError: (error: string | null) => void
+): void {
+  if (isSwarmMethodNotFound(err)) {
+    onUnsupported()
+    commitSnapshot(null)
+    setError(null)
+    return
+  }
+  setError(err instanceof Error ? err.message : SWARM_UNAVAILABLE_ERROR)
+}
+
 export function applySwarmStreamEvent(
   event: AntigravitySwarmStreamEvent,
   current: SwarmSnapshot | null,

@@ -183,29 +183,33 @@ it('enriches Antigravity coordinator model and active Swarm workers while hiding
     )
     expect(doneEnriched.payload.model).toBe('gemini-3.5-pro')
     expect(doneEnriched.payload.subagents).toBeUndefined()
+
+    // Reject snapshots belonging to a different root conversation (e.g. pane switch A -> B).
+    const otherConvEvent: AgentHookEventPayload = {
+      ...baseEvent,
+      providerSession: { key: 'conversation_id', id: '99999999-9999-9999-9999-999999999999' },
+      payload: { state: 'working', prompt: 'unrelated', agentType: 'antigravity' }
+    }
+    const crossConvResult = withPrefetchedAntigravitySwarmSnapshot(snapshot, () =>
+      enrichAntigravitySwarmHookEvent(otherConvEvent, undefined, { now: 1_700_000_000_000 })
+    )
+    expect(crossConvResult).toBe(otherConvEvent)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-it('bounds stalled Swarm hook prefetch so live FIFO and spool replay continue without enrichment', async () => {
+it('bounds stalled Swarm hook prefetch and caps concurrent in-flight reads until readers settle', async () => {
   const state = createHookListenerState()
-  let aborted = false
-  const stalledRead = async (
-    _convId: string,
-    _trPath: string | undefined,
-    opts?: { signal?: AbortSignal }
-  ) =>
-    await new Promise<null>((resolve) => {
-      opts?.signal?.addEventListener(
-        'abort',
-        () => {
-          aborted = true
-          resolve(null)
-        },
-        { once: true }
-      )
+  let readCalls = 0
+  let releaseReader!: () => void
+  const uninterruptibleRead = async () => {
+    readCalls += 1
+    await new Promise<void>((resolve) => {
+      releaseReader = resolve
     })
+    return null
+  }
 
   const body = {
     paneKey: 'pane-stall-1',
@@ -215,15 +219,30 @@ it('bounds stalled Swarm hook prefetch so live FIFO and spool replay continue wi
     }
   }
 
-  const direct = await prefetchAntigravitySwarmForHook(state, body, {
-    maxWaitMs: 30,
-    readSnapshot: stalledRead
+  // First hook times out, but the underlying reader still holds the in-flight slot.
+  const first = await prefetchAntigravitySwarmForHook(state, body, {
+    maxWaitMs: 25,
+    maxInFlight: 1,
+    readSnapshot: uninterruptibleRead
   })
-  expect(direct).toBeNull()
-  expect(aborted).toBe(true)
+  expect(first).toBeNull()
+  expect(readCalls).toBe(1)
+
+  // Second hook skips optional enrichment instead of piling up another read while slot is full.
+  const second = await prefetchAntigravitySwarmForHook(state, body, {
+    maxWaitMs: 25,
+    maxInFlight: 1,
+    readSnapshot: uninterruptibleRead
+  })
+  expect(second).toBeNull()
+  expect(readCalls).toBe(1)
+
+  // Once the underlying reader settles, the slot is released for live and spool prefetch.
+  releaseReader()
+  await new Promise((r) => setTimeout(r, 10))
 
   const prefetcher = new ServerHookTranscriptPrefetch({
-    swarm: { maxWaitMs: 30, readSnapshot: stalledRead }
+    swarm: { maxWaitMs: 25, maxInFlight: 1, readSnapshot: async () => null }
   })
   const liveScope = await prefetcher.prefetchLive(state, 'antigravity', body)
   expect(liveScope).toBeDefined()

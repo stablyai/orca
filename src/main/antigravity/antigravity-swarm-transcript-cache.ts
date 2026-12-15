@@ -1,6 +1,7 @@
 // Bounded racy-stat-safe cache of member transcript summaries keyed by verified file identity and
 // undelivered stop notices, avoiding repeated 2 MiB transcript reads on unchanged polls.
 
+import { createHash } from 'node:crypto'
 import {
   summarizeSwarmTranscriptLines,
   type SwarmTranscriptSummary
@@ -98,15 +99,35 @@ export class TranscriptSummaryCache {
         trRead.mtimeMs,
         stops
       )
-      const tailSample = trRead.lines.at(-1)?.slice(-256) ?? ''
+      // Hash full bounded transcript text so same-size/same-mtime edits anywhere in the tail invalidate.
+      const fullContent = `${trRead.lines.join('\n')}\0${stopsKey}`
       const check = classifyReadAgainstCache(
         { mtimeMs: st.mtimeMs, size: st.size },
         hit && hit.ino === st.ino && hit.dev === st.dev ? hit.stat : undefined,
-        `${trRead.lines.length}:${tailSample}:${stopsKey}`,
+        fullContent,
         statStartedAt
       )
       const nextStat = check.stat ?? hit?.stat ?? { mtimeMs: st.mtimeMs, size: st.size }
-      const key = `${st.mtimeMs}:${st.size}:${st.ino}:${nextStat.contentHash ?? ''}:${summary.bgCommands.map(([id]) => id).join(',')}`
+      // Derive the ETag key from stable file + summary fields so racy-window expiry causes no churn.
+      const summaryHash = createHash('sha256')
+        .update(
+          JSON.stringify([
+            summary.steps,
+            summary.activity,
+            summary.activityKind,
+            summary.idle,
+            summary.background,
+            summary.replied,
+            summary.replyAsk,
+            summary.approvalPending,
+            summary.approvalDetail,
+            summary.last,
+            summary.bgCommands
+          ])
+        )
+        .digest('hex')
+        .slice(0, 16)
+      const key = `${st.mtimeMs}:${st.size}:${st.ino}:${summaryHash}`
       this.entries.delete(trPath)
       this.entries.set(trPath, {
         ino: st.ino,

@@ -38,7 +38,7 @@ export const MAX_VIEW_CACHE_ENTRIES = 64
 export type CachedViewEntry = {
   statKey: string
   error: '' | 'invalid' | 'too_large'
-  good: { raw: Record<string, unknown>; mtime: number } | null
+  good: { raw: Record<string, unknown>; mtime: number; statKey: string } | null
 }
 
 export type BuiltSwarmState = {
@@ -164,12 +164,13 @@ export async function readViewWithCache(
   if (prev && prev.statKey === statKey) {
     viewCache.delete(cacheKey)
     viewCache.set(cacheKey, prev)
+    const goodPart = prev.good ? `good:${prev.good.statKey}` : 'noview'
     return {
       raw: prev.good?.raw ?? null,
       mtime: prev.good?.mtime ?? 0,
       error: prev.error,
       rawText: read.kind === 'ok' ? read.text : '',
-      etagPart: `${statKey}|${prev.error}`
+      etagPart: `${statKey}|${prev.error}|${goodPart}`
     }
   }
   let error: '' | 'invalid' | 'too_large' = ''
@@ -179,7 +180,7 @@ export async function readViewWithCache(
   } else if (read.kind === 'ok') {
     const parsed = parseRawSwarmViewJson(read.text)
     if (parsed.ok) {
-      good = { raw: parsed.value, mtime: read.mtimeMs }
+      good = { raw: parsed.value, mtime: read.mtimeMs, statKey }
     } else {
       error = parsed.error
     }
@@ -195,12 +196,13 @@ export async function readViewWithCache(
     }
     viewCache.delete(oldest)
   }
+  const goodPart = good ? `good:${good.statKey}` : 'noview'
   return {
     raw: good?.raw ?? null,
     mtime: good?.mtime ?? 0,
     error,
     rawText: read.kind === 'ok' ? read.text : '',
-    etagPart: `${statKey}|${error}`
+    etagPart: `${statKey}|${error}|${goodPart}`
   }
 }
 

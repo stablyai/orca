@@ -95,6 +95,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
   const targetGenerationRef = useRef(0)
   const observationSeqRef = useRef(0)
   const readRequestIdRef = useRef(0)
+  const readInFlightGenRef = useRef<number | null>(null)
   const refreshRequestIdRef = useRef(0)
 
   useEffect(() => {
@@ -108,7 +109,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
   }, [])
 
   const readOnce = useCallback(
-    async (forceFull: boolean, expectedGeneration?: number) => {
+    async (forceFull: boolean, expectedGeneration?: number, coalesce = false) => {
       const generation = expectedGeneration ?? targetGenerationRef.current
       const activeClient = clientRef.current
       const activeTarget = targetRef.current
@@ -120,14 +121,21 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
       ) {
         return
       }
+      if (coalesce && readInFlightGenRef.current === generation) {
+        return
+      }
       const requestId = ++readRequestIdRef.current
       const startObservation = observationSeqRef.current
+      readInFlightGenRef.current = generation
       const outcome = await readMobileSwarmRpc(
         activeClient,
         activeTarget,
         snapshotRef.current,
         forceFull
       )
+      if (readRequestIdRef.current === requestId) {
+        readInFlightGenRef.current = null
+      }
       if (
         targetGenerationRef.current !== generation ||
         readRequestIdRef.current !== requestId ||
@@ -156,6 +164,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
     const generation = ++targetGenerationRef.current
     observationSeqRef.current += 1
     readRequestIdRef.current += 1
+    readInFlightGenRef.current = null
     unsupportedRef.current = false
     frameCacheRef.current.clear()
     commitSnapshot(null)
@@ -165,6 +174,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
       setIsLoading(false)
       return () => {
         targetGenerationRef.current += 1
+        readInFlightGenRef.current = null
       }
     }
     let cancelled = false
@@ -178,7 +188,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
       }
       pollTimer = setInterval(() => {
         if (isCurrent() && !unsupportedRef.current) {
-          void readOnce(false, generation)
+          void readOnce(false, generation, true)
         }
       }, FALLBACK_POLL_MS)
     }
@@ -195,12 +205,16 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
         applyMobileSwarmStreamEvent(raw, snapshotRef.current, commitSnapshot, setError, () => {
           void readOnce(true, generation)
         })
+        if (raw.type === 'error') {
+          startPoll()
+        }
       },
       startPoll
     )
 
+    const initialLoadId = ++refreshRequestIdRef.current
     void readOnce(true, generation).finally(() => {
-      if (isCurrent()) {
+      if (isCurrent() && refreshRequestIdRef.current === initialLoadId) {
         setIsLoading(false)
       }
     })
@@ -208,6 +222,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
     return () => {
       cancelled = true
       targetGenerationRef.current += 1
+      readInFlightGenRef.current = null
       if (pollTimer !== null) {
         clearInterval(pollTimer)
       }

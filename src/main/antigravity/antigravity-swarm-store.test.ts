@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -456,7 +464,6 @@ describe('antigravity swarm store invariants', () => {
     const realCoordId = 'bbbbbbbb-2222-2222-2222-222222222222'
     const workerId = 'cccccccc-3333-3333-3333-333333333333'
     const { brainDir, swarmDir: decoyDir } = setupLocalSwarm(root, decoyId)
-    const { swarmDir: realDir } = setupLocalSwarm(root, realCoordId)
 
     writeFileSync(
       join(decoyDir, 'members.json'),
@@ -465,6 +472,10 @@ describe('antigravity swarm store invariants', () => {
         members: { coordinator: { conversation_id: decoyId, role: 'coordinator' } }
       })
     )
+    // Verify decoy alone never matches before creating the real swarm.
+    expect(await locateSwarmInBrainDirs([brainDir], workerId)).toBeNull()
+
+    const { swarmDir: realDir } = setupLocalSwarm(root, realCoordId)
     writeFileSync(
       join(realDir, 'members.json'),
       JSON.stringify({
@@ -480,7 +491,7 @@ describe('antigravity swarm store invariants', () => {
     expect(located?.swarmRootConvId).toBe(realCoordId)
   })
 
-  it('bounds board/view caches, enforces fromSeq reply budgets, and protects watcher cursors', async () => {
+  it('bounds caches, enforces serialized reply budgets (incl. escape-heavy text), and recovers watcher cursors', async () => {
     const root = makeTempDir()
     const coordA = 'dddddddd-1111-1111-1111-111111111111'
     const coordB = 'eeeeeeee-2222-2222-2222-222222222222'
@@ -488,15 +499,19 @@ describe('antigravity swarm store invariants', () => {
     const { swarmDir: dirB } = setupLocalSwarm(root, coordB)
 
     const bigText = 'x'.repeat(2048)
+    const escapeHeavy = `${'\n'.repeat(2500)}${'"'.repeat(1500)}`
     writeFileSync(
       join(dirA, 'members.json'),
       JSON.stringify({ members: { coordinator: { conversation_id: coordA, role: 'coordinator' } } })
     )
     writeFileSync(
       join(dirA, 'board.jsonl'),
-      `${Array.from({ length: 12 }, (_, i) =>
-        JSON.stringify({ seq: i + 1, agent: 'coordinator', text: `${i + 1}:${bigText}` })
-      ).join('\n')}\n`
+      `${[
+        JSON.stringify({ seq: 1, agent: 'coordinator', text: escapeHeavy }),
+        ...Array.from({ length: 11 }, (_, i) =>
+          JSON.stringify({ seq: i + 2, agent: 'coordinator', text: `${i + 2}:${bigText}` })
+        )
+      ].join('\n')}\n`
     )
     writeFileSync(join(dirA, 'view.json'), JSON.stringify({ headline: 'A', version: 1 }))
 
@@ -517,44 +532,82 @@ describe('antigravity swarm store invariants', () => {
     const snapA = await store.readSwarm(locA, { tail: 2 })
     expect(snapA.ok && snapA.status === 'snapshot').toBe(true)
     if (!snapA.ok || !snapA.snapshot) {
-      return
+      throw new Error('Expected initial snapshot for A')
     }
+    const pageBudget = 5000
     const page = await store.readEarlierMessages(locA, {
       rosterKey: snapA.snapshot.rosterKey,
       before: 10,
       beforeSeq: 11,
       limit: 8,
       fromSeq: 1,
-      maxReplyBytes: 5000
+      maxReplyBytes: pageBudget
     })
-    expect(page.ok && !page.stale && !page.notFound).toBe(true)
-    if (page.ok && page.messages) {
-      expect(page.messages.length).toBeGreaterThanOrEqual(1)
-      expect(page.messages.length).toBeLessThan(8)
+    expect(page.ok && !page.stale && !page.notFound && Array.isArray(page.messages)).toBe(true)
+    if (!page.ok || !page.messages) {
+      throw new Error('Expected bounded history page')
     }
+    expect(page.messages.length).toBeGreaterThanOrEqual(1)
+    expect(page.messages.length).toBeLessThan(8)
+    expect(Buffer.byteLength(JSON.stringify(page), 'utf8')).toBeLessThanOrEqual(pageBudget)
+
+    // Single escape-heavy post fallback must fit serialized JSON budget.
+    const escapeBudget = 4000
+    const escapedPage = await store.readEarlierMessages(locA, {
+      rosterKey: snapA.snapshot.rosterKey,
+      before: 1,
+      beforeSeq: 2,
+      limit: 1,
+      maxReplyBytes: escapeBudget
+    })
+    expect(escapedPage.ok && escapedPage.messages?.length === 1).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(escapedPage), 'utf8')).toBeLessThanOrEqual(escapeBudget)
+
+    // View LRU eviction must invalidate ETag when last-good fallback is evicted.
+    writeFileSync(join(dirA, 'view.json'), JSON.stringify({ headline: 'z'.repeat(70 * 1024) }))
+    const oversizedWithFallback = await store.readSwarm(locA)
+    expect(oversizedWithFallback.ok && oversizedWithFallback.snapshot?.view?.headline).toBe('A')
+    const savedEtag = oversizedWithFallback.ok ? oversizedWithFallback.etag : undefined
+    expect(savedEtag).toBeDefined()
 
     await store.readSwarm(locB)
     expect(store.getCacheStats().views).toBe(1)
     expect(store.getCacheStats().boards).toBe(1)
 
+    const afterEvict = await store.readSwarm(locA, { etag: savedEtag })
+    expect(afterEvict.ok && afterEvict.status).toBe('snapshot')
+    if (!afterEvict.ok || !afterEvict.snapshot) {
+      throw new Error('Expected snapshot invalidation after view LRU eviction')
+    }
+    expect(afterEvict.snapshot.view).toBeNull()
+
+    // Watcher cursor recovery: reject first emit via throw without advancing cursor, then recover on next tick.
     const watcher = new AntigravitySwarmWatcher(store)
-    const events: string[] = []
-    let resolveOversize!: () => void
-    const oversizeHit = new Promise<void>((resolve) => {
-      resolveOversize = resolve
+    const received: string[] = []
+    let failFirst = true
+    let resolveRecovered!: () => void
+    const recovered = new Promise<void>((resolve) => {
+      resolveRecovered = resolve
     })
     const unsub = watcher.subscribe(
-      `session:${coordA}`,
-      async () => ({ ok: true, located: locA }),
+      `session:${coordB}`,
+      async () => ({ ok: true, located: locB }),
       {
-        maxEventBytes: 128,
-        emit: (ev) => events.push(ev.type),
-        onOversize: () => resolveOversize()
+        emit: (ev) => {
+          received.push(ev.type)
+          if (failFirst && ev.type === 'snapshot') {
+            failFirst = false
+            throw new Error('transport rejected')
+          }
+          if (ev.type === 'snapshot') {
+            resolveRecovered()
+          }
+        }
       }
     )
-    await oversizeHit
+    await recovered
     unsub()
-    expect(events).toContain('error')
+    expect(received.filter((t) => t === 'snapshot').length).toBeGreaterThanOrEqual(2)
 
     expect(
       buildStreamUnsubscribe(
@@ -566,5 +619,56 @@ describe('antigravity swarm store invariants', () => {
       method: 'antigravitySwarm.unsubscribe',
       params: { subscriptionId: 'req-9' }
     })
+  })
+
+  it('detects same-size transcript edits before the tail and keeps ETag stable across racy-window expiry', async () => {
+    const root = makeTempDir()
+    const coordId = 'ffffffff-1111-1111-1111-111111111111'
+    const { brainDir, convDir, swarmDir } = setupLocalSwarm(root, coordId)
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        members: { coordinator: { conversation_id: coordId, role: 'coordinator' } }
+      })
+    )
+    const trDir = join(convDir, '.system_generated', 'logs')
+    mkdirSync(trDir, { recursive: true })
+    const trPath = join(trDir, 'transcript.jsonl')
+    const pad = 'p'.repeat(320)
+    const makeLine = (label: string) =>
+      `${JSON.stringify({
+        step_index: 0,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [{ name: 'run_command', args: { toolSummary: `"${label}"` } }],
+        content: pad
+      })}\n`
+
+    writeFileSync(trPath, makeLine('Build alpha'))
+    const fixedTime = new Date(Date.now())
+    utimesSync(trPath, fixedTime, fixedTime)
+
+    const located = (await locateSwarmInBrainDirs([brainDir], coordId))!
+    const store = new AntigravitySwarmStore()
+    const first = await store.readSwarm(located)
+    expect(first.ok && first.snapshot?.members[0]?.activity).toBe('Build alpha')
+    const firstEtag = first.ok ? first.etag : undefined
+
+    // Same-size, same-mtime rewrite whose change occurs >300 chars before EOF.
+    writeFileSync(trPath, makeLine('Build bravo'))
+    utimesSync(trPath, fixedTime, fixedTime)
+    const second = await store.readSwarm(located, { etag: firstEtag })
+    expect(second.ok && second.status === 'snapshot').toBe(true)
+    if (!second.ok || !second.snapshot) {
+      throw new Error('Expected snapshot after same-size mid-line transcript rewrite')
+    }
+    expect(second.snapshot.members[0]?.activity).toBe('Build bravo')
+
+    // Once mtime ages past the racy window with identical content, ETag must remain unchanged.
+    const oldTime = new Date(Date.now() - 10_000)
+    utimesSync(trPath, oldTime, oldTime)
+    const aged1 = await store.readSwarm(located)
+    expect(aged1.ok && aged1.etag).toBeDefined()
+    const aged2 = await store.readSwarm(located, { etag: aged1.ok ? aged1.etag : undefined })
+    expect(aged2.ok && aged2.status).toBe('unchanged')
   })
 })

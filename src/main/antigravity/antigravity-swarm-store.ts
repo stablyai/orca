@@ -166,6 +166,9 @@ export class AntigravitySwarmStore {
         ...rawPart
       })
     )
+    if (!trimmed.fits) {
+      return { ok: false, error: 'unavailable' }
+    }
 
     return {
       ok: true,
@@ -211,15 +214,16 @@ export class AntigravitySwarmStore {
     }
     const limit = Math.min(500, Math.max(1, Math.floor(query.limit ?? 200)))
     const maxReplyBytes = query.maxReplyBytes ?? SWARM_DEFAULT_REPLY_BUDGET_BYTES
-    const page = fitEarlierMessagesToBudget(all, query.before, limit, maxReplyBytes)
-    return {
-      ok: true,
+    const buildPageReply = (offset: number, messages: typeof all) => ({
+      ok: true as const,
       rosterKey,
-      offset: page.start,
+      offset,
       before: query.before,
       totalMessages: all.length,
-      messages: page.messages
-    }
+      messages
+    })
+    const page = fitEarlierMessagesToBudget(all, query.before, limit, maxReplyBytes, buildPageReply)
+    return buildPageReply(page.start, page.messages)
   }
 
   async readMemberTranscript(

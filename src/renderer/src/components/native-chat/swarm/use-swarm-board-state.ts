@@ -1,27 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import type {
   AntigravitySwarmMemberTranscriptResult,
   SwarmSnapshot,
   SwarmTarget
 } from '../../../../../shared/antigravity-swarm/antigravity-swarm-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createSwarmBoardOwnership, startSwarmBoardSubscription } from './swarm-board-subscription'
 import {
   clearSwarmFrameCache,
   createSwarmFrameCache,
   fetchSwarmFrameDataUrl
 } from './swarm-frame-loader'
 import {
+  applySwarmReadError,
   applySwarmReadOutcome,
-  applySwarmStreamEvent,
-  isSwarmMethodNotFound,
-  isSwarmStreamEvent,
   loadEarlierSwarmMessagesPages,
   readSwarmMemberTranscriptRpc,
   readSwarmRpc,
   runWithPendingFlag,
-  SWARM_DEFAULT_TAIL,
   SWARM_UNAVAILABLE_ERROR,
   swarmTargetKey
 } from './swarm-rpc-client'
@@ -48,7 +44,6 @@ export type UseSwarmBoardStateResult = {
   loadFrameDataUrl: (framePath: string) => Promise<string | null>
 }
 
-const FALLBACK_POLL_MS = 3_000
 const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export function useSwarmBoardState(options: UseSwarmBoardStateOptions): UseSwarmBoardStateResult {
@@ -66,10 +61,7 @@ export function useSwarmBoardState(options: UseSwarmBoardStateOptions): UseSwarm
   const frameCacheRef = useRef(createSwarmFrameCache())
   const targetRef = useRef<SwarmTarget | null>(target)
   const runtimeTargetRef = useRef<RuntimeClientTarget>(runtimeTarget)
-  const targetGenerationRef = useRef(0)
-  const observationSeqRef = useRef(0)
-  const readRequestIdRef = useRef(0)
-  const refreshRequestIdRef = useRef(0)
+  const ownershipRef = useRef(createSwarmBoardOwnership())
 
   useEffect(() => {
     targetRef.current = target
@@ -82,18 +74,23 @@ export function useSwarmBoardState(options: UseSwarmBoardStateOptions): UseSwarm
   }, [])
 
   const readOnce = useCallback(
-    async (forceFull: boolean, expectedGeneration?: number) => {
-      const generation = expectedGeneration ?? targetGenerationRef.current
+    async (forceFull: boolean, expectedGeneration?: number, coalesce = false) => {
+      const own = ownershipRef.current
+      const generation = expectedGeneration ?? own.gen
       const activeTarget = targetRef.current
-      if (!activeTarget || unsupportedRef.current || targetGenerationRef.current !== generation) {
+      if (
+        !activeTarget ||
+        unsupportedRef.current ||
+        own.gen !== generation ||
+        (coalesce && own.inFlightGen === generation)
+      ) {
         return
       }
-      const requestId = ++readRequestIdRef.current
-      const startObservation = observationSeqRef.current
+      const requestId = ++own.readId
+      const startObs = own.obs
+      own.inFlightGen = generation
       const ownsState = (): boolean =>
-        targetGenerationRef.current === generation &&
-        readRequestIdRef.current === requestId &&
-        observationSeqRef.current === startObservation
+        own.gen === generation && own.readId === requestId && own.obs === startObs
       try {
         const result = await readSwarmRpc(
           runtimeTargetRef.current,
@@ -101,32 +98,41 @@ export function useSwarmBoardState(options: UseSwarmBoardStateOptions): UseSwarm
           snapshotRef.current,
           forceFull
         )
+        if (own.readId === requestId) {
+          own.inFlightGen = null
+        }
         if (!ownsState()) {
           return
         }
-        observationSeqRef.current += 1
+        own.obs += 1
         applySwarmReadOutcome(result, snapshotRef.current, commitSnapshot, setError)
       } catch (err) {
+        if (own.readId === requestId) {
+          own.inFlightGen = null
+        }
         if (!ownsState()) {
           return
         }
-        observationSeqRef.current += 1
-        if (isSwarmMethodNotFound(err)) {
-          unsupportedRef.current = true
-          commitSnapshot(null)
-          setError(null)
-          return
-        }
-        setError(err instanceof Error ? err.message : SWARM_UNAVAILABLE_ERROR)
+        own.obs += 1
+        applySwarmReadError(
+          err,
+          () => {
+            unsupportedRef.current = true
+          },
+          commitSnapshot,
+          setError
+        )
       }
     },
     [commitSnapshot]
   )
 
   useEffect(() => {
-    const generation = ++targetGenerationRef.current
-    observationSeqRef.current += 1
-    readRequestIdRef.current += 1
+    const own = ownershipRef.current
+    const generation = ++own.gen
+    own.obs += 1
+    own.readId += 1
+    own.inFlightGen = null
     unsupportedRef.current = false
     clearSwarmFrameCache(frameCacheRef.current)
     commitSnapshot(null)
@@ -135,101 +141,45 @@ export function useSwarmBoardState(options: UseSwarmBoardStateOptions): UseSwarm
     if (!enabled || !target) {
       setIsLoading(false)
       return () => {
-        targetGenerationRef.current += 1
+        own.gen += 1
+        own.inFlightGen = null
       }
     }
-    let cancelled = false
-    let unsubscribe: (() => void) | null = null
-    let stopFallbackPoll: (() => void) | null = null
-
-    const isCurrent = (): boolean => !cancelled && targetGenerationRef.current === generation
-
-    const startFallbackPolling = (): void => {
-      if (!isCurrent() || unsupportedRef.current || stopFallbackPoll !== null) {
-        return
-      }
-      void readOnce(true, generation).finally(() => {
-        if (isCurrent()) {
-          setIsLoading(false)
-        }
-      })
-      stopFallbackPoll = installWindowVisibilityInterval({
-        intervalMs: FALLBACK_POLL_MS,
-        slowWhileUnfocused: true,
-        run: () => isCurrent() && !unsupportedRef.current && void readOnce(false, generation),
-        runOnVisible: () =>
-          isCurrent() && !unsupportedRef.current && void readOnce(true, generation)
-      })
-    }
-
-    const handleUnavailable = (err: unknown): void => {
-      if (!isCurrent()) {
-        return
-      }
-      if (isSwarmMethodNotFound(err)) {
-        observationSeqRef.current += 1
-        unsupportedRef.current = true
-        commitSnapshot(null)
-        setError(null)
-        setIsLoading(false)
-        return
-      }
-      startFallbackPolling()
-    }
-
-    setIsLoading(true)
-    void subscribeRuntimeRpc(
+    return startSwarmBoardSubscription({
       runtimeTarget,
-      'antigravitySwarm.subscribe',
-      { target, tail: SWARM_DEFAULT_TAIL },
-      {
-        onEvent: (raw) => {
-          if (!isCurrent() || !isSwarmStreamEvent(raw)) {
-            return
-          }
-          observationSeqRef.current += 1
-          setIsLoading(false)
-          applySwarmStreamEvent(raw, snapshotRef.current, commitSnapshot, setError, () => {
-            void readOnce(true, generation)
-          })
-        },
-        onError: handleUnavailable,
-        onClose: () => isCurrent() && !unsupportedRef.current && startFallbackPolling()
-      }
-    )
-      .then((handle) => {
-        if (!isCurrent()) {
-          handle.unsubscribe()
-        } else {
-          unsubscribe = handle.unsubscribe
-        }
-      })
-      .catch(handleUnavailable)
-
-    return () => {
-      cancelled = true
-      targetGenerationRef.current += 1
-      stopFallbackPoll?.()
-      unsubscribe?.()
-    }
+      target,
+      generation,
+      ownership: own,
+      isUnsupported: () => unsupportedRef.current,
+      markUnsupported: () => {
+        unsupportedRef.current = true
+      },
+      getSnapshot: () => snapshotRef.current,
+      commitSnapshot,
+      setError,
+      setIsLoading,
+      readOnce
+    })
   }, [commitSnapshot, enabled, key, readOnce, runtimeTarget, target])
 
   const refresh = useCallback(async () => {
-    const generation = targetGenerationRef.current
+    const own = ownershipRef.current
+    const generation = own.gen
     if (!targetRef.current || unsupportedRef.current) {
       return
     }
-    const refreshId = ++refreshRequestIdRef.current
+    const refreshId = ++own.refreshId
     await runWithPendingFlag(
       setIsLoading,
       () => readOnce(true, generation),
-      () => targetGenerationRef.current === generation && refreshRequestIdRef.current === refreshId
+      () => own.gen === generation && own.refreshId === refreshId
     )
   }, [readOnce])
 
   const loadOlderMessages = useCallback(
     async (fromSeq?: number) => {
-      const generation = targetGenerationRef.current
+      const own = ownershipRef.current
+      const generation = own.gen
       const activeTarget = targetRef.current
       const current = snapshotRef.current
       if (
@@ -247,12 +197,12 @@ export function useSwarmBoardState(options: UseSwarmBoardStateOptions): UseSwarm
             runtimeTarget: runtimeTargetRef.current,
             target: activeTarget,
             fromSeq,
-            isCurrent: () => targetGenerationRef.current === generation,
+            isCurrent: () => own.gen === generation,
             getSnapshot: () => snapshotRef.current,
             commitSnapshot,
             onStale: () => readOnce(true, generation)
           }),
-        () => targetGenerationRef.current === generation
+        () => own.gen === generation
       )
     },
     [commitSnapshot, readOnce]

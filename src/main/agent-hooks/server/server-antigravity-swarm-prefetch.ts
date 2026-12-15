@@ -16,10 +16,12 @@ import { antigravitySwarmStore } from '../../antigravity/antigravity-swarm-store
 
 const NEGATIVE_PROBE_TTL_MS = 1_500
 const MAX_NEGATIVE_CACHE_ENTRIES = 256
+const DEFAULT_MAX_IN_FLIGHT_SWARM_READS = 4
 export const SWARM_HOOK_PREFETCH_MAX_MS = 2_000
 const BRAIN_TRANSCRIPT_RE = /^(.*[^\\/])[\\/]+brain[\\/]+.+$/i
 
 const negativeProbeCache = new Map<string, number>()
+let inFlightSwarmReads = 0
 
 let prefetchedSwarmScope: { active: boolean; snapshot: SwarmSnapshot | null } = {
   active: false,
@@ -154,6 +156,7 @@ export async function readSwarmSnapshotForConversation(
 
 export type AntigravitySwarmHookPrefetchOptions = {
   maxWaitMs?: number
+  maxInFlight?: number
   readSnapshot?: (
     conversationId: string,
     transcriptPath: string | undefined,
@@ -169,7 +172,8 @@ export async function prefetchAntigravitySwarmForHook(
 ): Promise<SwarmSnapshot | null> {
   try {
     const maxWaitMs = options.maxWaitMs ?? SWARM_HOOK_PREFETCH_MAX_MS
-    if (maxWaitMs <= 0) {
+    const maxInFlight = Math.max(1, options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT_SWARM_READS)
+    if (maxWaitMs <= 0 || inFlightSwarmReads >= maxInFlight) {
       return null
     }
     const root = readObjectRecord(body)
@@ -223,12 +227,17 @@ export async function prefetchAntigravitySwarmForHook(
           finish(null)
           return
         }
+        // Hold the slot until the underlying reader actually settles, even after timeout.
+        inFlightSwarmReads += 1
         Promise.resolve()
           .then(() => reader(conversationId, transcriptPath, { signal: controller.signal }))
           .then(
             (snapshot) => finish(controller.signal.aborted ? null : snapshot),
             () => finish(null)
           )
+          .finally(() => {
+            inFlightSwarmReads = Math.max(0, inFlightSwarmReads - 1)
+          })
       })
     } finally {
       unregister()
