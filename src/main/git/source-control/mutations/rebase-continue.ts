@@ -121,13 +121,14 @@ async function continueRebaseUnlocked(
       return { outcome: 'failed', message: output, branch }
     }
     const integratedUpstreamOid = takeOrcaRebaseProvenance(worktreePath, branch, before.incarnation)
+    const headOid = integratedUpstreamOid ? await readHead(worktreePath, options) : null
+    const autostashConflict = AUTOSTASH_REAPPLY_CONFLICT.test(output)
     return {
-      outcome: AUTOSTASH_REAPPLY_CONFLICT.test(output)
-        ? 'completed_autostash_conflict'
-        : 'completed',
-      ...(AUTOSTASH_REAPPLY_CONFLICT.test(output) ? { message: output } : {}),
+      outcome: autostashConflict ? 'completed_autostash_conflict' : 'completed',
+      ...(autostashConflict ? { message: output } : {}),
       branch,
-      ...(integratedUpstreamOid ? { integratedUpstreamOid } : {})
+      ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
+      ...(headOid ? { headOid } : {})
     }
   }
   const stop = await readRebaseStopToken(worktreePath, options)

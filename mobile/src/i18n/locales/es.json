@@ -596,7 +596,8 @@
       "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
       "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar cuenta de Google",
-      "googleVerificationHelp": "Ayuda de verificación de Google"
+      "googleVerificationHelp": "Ayuda de verificación de Google",
+      "harnessSwitched": "Se cambió de {{from}} a {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI fallando en",
@@ -754,7 +755,9 @@
       "onAttach": "Se aplica cuando el chat se conecte",
       "heldPickRefused": "{{picked}} no está disponible en este chat. Se mantiene {{kept}}.",
       "searchModels": "Buscar modelos",
-      "noModelsMatch": "Ningún modelo coincide con «{{query}}»"
+      "noModelsMatch": "Ningún modelo coincide con «{{query}}»",
+      "agent": "Agente",
+      "agentLabel": "Agente, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Predeterminado",
@@ -1629,6 +1632,17 @@
       "runCommandTitle": "¿Ejecutar un comando?",
       "approveActionTitle": "¿Aprobar esta acción?",
       "allowToolCallTitle": "¿Permitir esta llamada a herramienta?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Se cambiará a {{agent}} en tu próximo mensaje",
+      "queuedMessageSwitchesTo": "El mensaje en cola cambia a {{agent}}",
+      "currentAgent": "Actual",
+      "pillLabelWithModel": "Cambia a {{agent}} en tu próximo mensaje, {{model}}",
+      "hostOutdated": "Cambiar de agente requiere una versión más reciente en {{host}}",
+      "hostUnsupported": "En {{host}} todavía no se puede cambiar de agente",
+      "serverUnsupported": "En este servidor todavía no se puede cambiar de agente",
+      "hostUnreachable": "No se puede conectar con {{host}}",
+      "loadFailed": "No se pudieron cargar los agentes"
     }
   },
   "common": {
@@ -2242,7 +2256,13 @@
         "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}",
         "mcpSkillConnecting": "Conectando… sus habilidades aparecerán cuando esté listo.",
         "mcpSkillNeedsSignIn": "Requiere iniciar sesión. Inicia sesión desde /mcp para usar sus habilidades.",
-        "mcpSkillSignInNotShared": "El chat no puede consultar las habilidades de este servidor: Claude Code gestiona su inicio de sesión."
+        "mcpSkillSignInNotShared": "El chat no puede consultar las habilidades de este servidor: Claude Code gestiona su inicio de sesión.",
+        "commands": "Comandos",
+        "skills": "Habilidades",
+        "agents": "Agentes",
+        "recent": "Recientes",
+        "bots": "Bots",
+        "files": "Archivos"
       },
       "goal": {
         "sentAsGoal": "Enviado como objetivo"
@@ -2313,7 +2333,7 @@
       "steer": {
         "notAnswered": "Sin respuesta",
         "notAnsweredStop": "Sin respuesta antes de Detener",
-        "unread": "Enviar ahora · pendiente de lectura"
+        "unread": "Pendiente de lectura"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
@@ -3045,7 +3065,8 @@
       "couldNotSave": "No se pudo guardar el host.",
       "save": "Guardar",
       "removeComputer": "Eliminar host",
-      "updateStepsDesktop": "En el equipo, abre Orca y busca actualizaciones."
+      "updateStepsDesktop": "En el equipo, abre Orca y busca actualizaciones.",
+      "updateStepsServerOld": "Este servidor usa una versión anterior que no admite actualizaciones entre equipos. Actualízalo una vez en el propio servidor y después podrás actualizarlo desde aquí."
     },
     "updates": {
       "cliFailedTitle": "Falló la actualización de {{product}}",
@@ -4140,7 +4161,8 @@
       "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
       "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
       "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
-      "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat."
+      "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat.",
+      "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisión",
@@ -7148,7 +7170,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Inactivos: {{count}}",
       "offlineTitle": "{{desktop}} está sin conexión",
       "offlineMessage": "Vuelve a conectarlo para abrir este agente.",
       "actions": "Acciones para {{title}}",
@@ -7164,7 +7185,21 @@
       "pairComputer": "Empareja un equipo para ver aquí sus agentes.",
       "noComputerTitle": "Ningún equipo conectado",
       "noComputerBody": "Los agentes aparecen aquí cuando se conecta un equipo.",
-      "loading": "Cargando agentes…"
+      "loading": "Cargando agentes…",
+      "showMore": "Mostrar {{shown}} más",
+      "remaining": "{{left}} restantes",
+      "showMoreWorkspaces_one": "Mostrar {{count}} espacio de trabajo más",
+      "showMoreWorkspaces_many": "Mostrar {{count}} espacios de trabajo más",
+      "showMoreWorkspaces_other": "Mostrar {{count}} espacios de trabajo más",
+      "showMoreProjects_one": "Mostrar {{count}} proyecto más",
+      "showMoreProjects_many": "Mostrar {{count}} proyectos más",
+      "showMoreProjects_other": "Mostrar {{count}} proyectos más",
+      "showMoreAgents_one": "Mostrar {{count}} agente más",
+      "showMoreAgents_many": "Mostrar {{count}} agentes más",
+      "showMoreAgents_other": "Mostrar {{count}} agentes más",
+      "showMoreComputers_one": "Mostrar {{count}} equipo más",
+      "showMoreComputers_many": "Mostrar {{count}} equipos más",
+      "showMoreComputers_other": "Mostrar {{count}} equipos más"
     },
     "actions": {
       "offlineHint": "Su escritorio está sin conexión.",
@@ -7205,7 +7240,12 @@
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
       "seenAgo": "Visto hace {{ago}}",
       "seenJustNow": "Visto ahora mismo",
-      "clear": "Limpiar"
+      "clear": "Limpiar",
+      "idle": "Inactivo",
+      "results": "Resultados",
+      "needYouCount_one": "{{count}} requiere tu atención",
+      "needYouCount_many": "{{count}} requieren tu atención",
+      "needYouCount_other": "{{count}} requieren tu atención"
     },
     "swipe": {
       "read": "Leído",
@@ -8569,11 +8609,7 @@
     },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
-      "kept": "Se conserva: alma, memoria, automatizaciones, conectores",
-      "notKept": "No se conserva: la conversación actual",
-      "threads": "Los hilos de Slack que ya están en marcha siguen en {{agent}} hasta que terminen",
-      "action": "Cambiar a {{agent}}",
-      "description": "El chat principal de {{name}} empieza de cero con {{agent}}. La conversación actual se queda en el historial."
+      "action": "Cambiar a {{agent}}"
     },
     "tools": {
       "add": "Añadir una herramienta",

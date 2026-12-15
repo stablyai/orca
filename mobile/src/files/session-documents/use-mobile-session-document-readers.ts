@@ -1,3 +1,4 @@
+import { isFloatingWorkspaceWorktreeId } from '../../session/floating-workspace'
 import * as z from 'zod'
 import { relativePathInsideRoot } from '../../../../src/shared/file-access/cross-platform-path'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -28,17 +29,25 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
 
 export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
-  const { hostId, worktreeId, client, connState, markdownDocsRef, setMarkdownDocs, setFileDocs } =
-    scope
+  const {
+    hostId,
+    worktreeId,
+    client,
+    connState,
+    markdownDocsRef,
+    setMarkdownDocs,
+    setFileDocs,
+    sessionTabsRef
+  } = scope
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
   const taskFolders = useOptionalRouteCapability('mobile.task-folders.v1')
   // Restored desktop tabs may still carry checkout-relative names. Git diffs keep that spelling.
   const tabPath = useCallback(
     async (tab: Extract<MobileSessionTab, { type: 'file' | 'markdown' }>) => {
-      if (!client || !taskFolders || (tab.type === 'file' && tab.diffSource)) {
+      if (!client || !taskFolders || isFloatingWorkspaceWorktreeId(worktreeId) || (tab.type === 'file' && tab.diffSource)) {
         return tab.relativePath
       }
-      const info = await client.sendRequest('worktree.show', { worktree: 'id:' + worktreeId })
+      const info = await client.sendRequest('worktree.show', { worktree: `id:${worktreeId}` })
       if (!info.ok) {
         throw new Error(info.error.message)
       }
@@ -70,6 +79,11 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
     })
   }, [diffShowWhitespace, setFileDocs])
   const fileReadSeqRef = useRef(new Map<string, number>())
+  useEffect(() => {
+    const fileReadSeqs = fileReadSeqRef.current
+    // Unmounting retires every read still in flight.
+    return () => fileReadSeqs.clear()
+  }, [])
   const readMarkdownTab = useCallback(
     async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
       if (!client) {
@@ -176,7 +190,10 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
           relativePath: await tabPath(tab),
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace)
+          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          isCurrent: () =>
+            documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
+            sessionTabsRef.current.some((open) => open.id === tab.id)
         })
         publish(doc)
       } catch (err) {
@@ -189,7 +206,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         publish({ status: 'error', message: previewMessage })
       }
     },
-    [client, diffShowWhitespace, worktreeId, tabPath]
+    [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
   )
   return {
     readMarkdownTab,
