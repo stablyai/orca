@@ -4,15 +4,8 @@ import type { ManagedDataAccountService } from '../../managed-data-accounts/serv
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { UsageReadingEvent } from '../../rate-limits/service/service-readings'
 import type { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
-import {
-  clearProviderCooldownKeys,
-  liftedCooldownKeysFromReading
-} from './automatic-account-cooldown-recovery'
-import {
-  recoverAntigravityHostAccount,
-  recoverManagedHostAccount,
-  recoverOpenCodeHostAccount
-} from './automatic-account-recovery-providers'
+import * as cooldown from './automatic-account-cooldown-recovery'
+import * as recovery from './automatic-account-recovery-providers'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 
 export type RecoveryProvider = 'claude' | 'codex' | 'antigravity' | 'opencode'
@@ -53,7 +46,7 @@ export type AutomaticAccountRecoveryDeps = {
 }
 
 const defaultSetTimer = (run: () => void, delayMs: number) => {
-  const t = setTimeout(run, Math.min(MAX_TIMEOUT_MS, Math.max(1, delayMs)))
+  const t = setTimeout(run, delayMs)
   t.unref?.()
   return { cancel: () => clearTimeout(t) }
 }
@@ -94,16 +87,14 @@ export class AutomaticAccountRecoveryCoordinator {
     if (this.disposed || (p !== 'claude' && p !== 'codex' && p !== 'antigravity')) {
       return
     }
+    const settings = this.deps.settings()
+    const until = settings.accountCooldowns?.[p]
+    const { liftedCooldownKeysFromReading } = cooldown
     const keys =
       event.kind === 'resetCredit'
         ? [event.accountKey]
-        : liftedCooldownKeysFromReading(
-            event.limits,
-            event.explicitAccountKey,
-            this.deps.settings().accountCooldowns?.[p],
-            this.now()
-          )
-    const patch = keys.length ? clearProviderCooldownKeys(this.deps.settings(), p, keys) : null
+        : liftedCooldownKeysFromReading(event.limits, event.explicitAccountKey, until, this.now())
+    const patch = keys.length ? cooldown.clearProviderCooldownKeys(settings, p, keys) : null
     if (patch) {
       this.deps.saveState(patch)
     }
@@ -122,13 +113,12 @@ export class AutomaticAccountRecoveryCoordinator {
       do {
         this.needsReschedule = false
         const now = this.now()
-        for (const p of !this.disposed && this.deps.settings().automaticAccountSwitching === true
-          ? PROVIDERS
-          : []) {
+        const enabled = !this.disposed && this.deps.settings().automaticAccountSwitching === true
+        for (const p of enabled ? PROVIDERS : []) {
           const expired = Object.entries(this.deps.settings().accountCooldowns?.[p] ?? {})
             .filter(([, u]) => !Number.isFinite(u) || u <= now)
             .map(([k]) => k)
-          const patch = clearProviderCooldownKeys(this.deps.settings(), p, expired)
+          const patch = cooldown.clearProviderCooldownKeys(this.deps.settings(), p, expired)
           if (patch) {
             this.deps.saveState(patch)
             this.triggerRecovery(p)
@@ -147,18 +137,14 @@ export class AutomaticAccountRecoveryCoordinator {
           this.timer = null
         } else if (this.timer?.dueAt !== minDue) {
           this.timer?.cancel()
-          this.timer = {
-            dueAt: minDue,
-            cancel: this.setTimer(
-              () => {
-                if (this.timer?.dueAt === minDue) {
-                  this.timer = null
-                }
-                this.reschedule()
-              },
-              Math.min(MAX_TIMEOUT_MS, Math.max(1, minDue - this.now()))
-            ).cancel
-          }
+          const delay = Math.min(MAX_TIMEOUT_MS, Math.max(1, minDue - this.now()))
+          const { cancel } = this.setTimer(() => {
+            if (this.timer?.dueAt === minDue) {
+              this.timer = null
+            }
+            this.reschedule()
+          }, delay)
+          this.timer = { dueAt: minDue, cancel }
         }
       } while (this.needsReschedule && !this.disposed)
     } finally {
@@ -176,10 +162,10 @@ export class AutomaticAccountRecoveryCoordinator {
     this.inFlight.add(p)
     const run =
       p === 'claude' || p === 'codex'
-        ? recoverManagedHostAccount(p, this.deps, this.now)
+        ? recovery.recoverManagedHostAccount(p, this.deps, this.now)
         : p === 'antigravity'
-          ? recoverAntigravityHostAccount(this.deps, this.now)
-          : recoverOpenCodeHostAccount(this.deps, this.now)
+          ? recovery.recoverAntigravityHostAccount(this.deps, this.now)
+          : recovery.recoverOpenCodeHostAccount(this.deps, this.now)
     void run
       .catch((error: unknown) =>
         console.warn('[accounts] host account recovery failed', { provider: p, error })

@@ -55,7 +55,7 @@ async function withSeededClaudeHarness(
   run: (ctx: {
     router: ClaudeProfileRouter
     getSettings: () => AccountSwitchSettings
-    saveState: (patch: Partial<AccountSwitchSettings>) => void
+    saveState: (patch: Partial<ReturnType<typeof getDefaultSettings>>) => void
     coordinator: AutomaticAccountRecoveryCoordinator
     fireTimer: (at: number) => void
     timerDelay: () => number | undefined
@@ -66,7 +66,7 @@ async function withSeededClaudeHarness(
   const root = await mkdtemp(join(tmpdir(), 'orca-recovery-'))
   try {
     let currentTime = NOW
-    let settings: AccountSwitchSettings = {
+    let settings: ReturnType<typeof getDefaultSettings> = {
       ...getDefaultSettings(root),
       automaticAccountSwitching: true,
       activeClaudeManagedAccountId: 'b',
@@ -76,7 +76,7 @@ async function withSeededClaudeHarness(
       accountCooldowns: { claude: initialCooldowns }
     }
     const router = new ClaudeProfileRouter({
-      getSettings: () => settings as ReturnType<typeof getDefaultSettings>,
+      getSettings: () => settings,
       dataRoot: root,
       userHome: root,
       env: {}
@@ -95,7 +95,7 @@ async function withSeededClaudeHarness(
       )
     }
     const listeners = new Set<(u: Readonly<Record<string, unknown>>) => void>()
-    const saveState = (patch: Partial<AccountSwitchSettings>) => {
+    const saveState = (patch: Partial<ReturnType<typeof getDefaultSettings>>) => {
       settings = { ...settings, ...patch }
       listeners.forEach((l) => l(patch))
     }
@@ -356,7 +356,7 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
       automaticAccountSwitching: true,
       accountCooldowns: { opencode: { a: resetAt }, devin: { a: resetAt } }
     }
-    let timerRun: (() => void) | null = null
+    const timer: { run?: () => void } = {}
     const coordinator = new AutomaticAccountRecoveryCoordinator({
       settings: () => settings,
       saveState: (patch) => {
@@ -384,13 +384,13 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
         }
       }),
       setTimer: (run) => {
-        timerRun = run
+        timer.run = run
         return { cancel: () => {} }
       },
       now: () => currentTime
     })
     currentTime = resetAt
-    ;(timerRun as (() => void) | null)?.()
+    timer.run?.()
     await vi.waitFor(() => expect(openCodeActive).toBe('a'))
     expect(settings.accountCooldowns?.opencode).toEqual({})
     expect(devinActive).toBe('b')
