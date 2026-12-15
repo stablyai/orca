@@ -39,7 +39,7 @@ export type WorktreeMeta = {
   taskFolderId?: string
   /** Member ID inside the owning TaskFolder workspace. */
   taskFolderMemberId?: string
-  /** Multi-repo TaskFolder root directory (parent of sibling member checkouts) used as terminal/agent CWD. */
+  /** Default launch directory unless every companion is linked inside the Git anchor. */
   taskFolderRoot?: string
   /** Materialized member checkouts inside taskFolderRoot. */
   taskFolderMembers?: TaskFolderMemberCheckout[]

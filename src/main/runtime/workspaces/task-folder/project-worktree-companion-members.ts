@@ -224,7 +224,7 @@ export async function materializeCompanionMembersForWorktree(args: {
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-      await linkNestedCompanion(
+      const linkedInsideAnchor = await linkNestedCompanion(
         plan.anchor.sourcePath,
         anchorCheckoutPath,
         companion.sourcePath,
@@ -249,6 +249,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
+        ...(linkedInsideAnchor ? { linkedInsideAnchor } : {}),
         branchCreatedByOrca: true
       })
     }

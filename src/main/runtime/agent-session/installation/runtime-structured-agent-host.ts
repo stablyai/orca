@@ -1,3 +1,4 @@
+import { resolveTaskFolderStartCwd } from '../../../../shared/project/task-folder/task-folder-start-cwd'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
@@ -97,10 +98,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
-      // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
-      resolveWorkspacePath: async (workspaceId) => {
-        const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
-        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
+      resolveWorkspacePath: async (id) => {
+        const { worktree, checkoutPath } = await this.resolveRuntimeFileTarget(`id:${id}`)
+        return resolveTaskFolderStartCwd(worktree, checkoutPath ?? worktree.path)
       },
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
@@ -236,10 +236,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
-        sleepingAgentSessionForPane: (worktreeId, paneKey) =>
-          this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-            paneKey
-          ],
+        sleepingAgentSessionForPane: (id, paneKey) =>
+          this.getWorkspaceSessionForWorktree(id)?.sleepingAgentSessionsByPaneKey?.[paneKey],
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
         getAgentStatusRowsForSessionId: (sessionId) =>
           agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),

@@ -13,7 +13,7 @@ export async function linkNestedCompanion(
   anchorCheckout: string,
   memberSource: string,
   memberCheckout: string
-): Promise<void> {
+): Promise<boolean> {
   const rel = path.relative(anchorSource, memberSource)
   const segments = rel.split(path.sep)
   if (
@@ -23,7 +23,7 @@ export async function linkNestedCompanion(
       (segment) => segment === '..' || /^\.git[ .]*$/i.test(segment) || segment.includes(':')
     )
   ) {
-    return
+    return false
   }
   const gitPath = segments.join('/')
   // A directory-only ignore rule may not ignore a symlink at the same location.
@@ -40,12 +40,12 @@ export async function linkNestedCompanion(
     !ignored ||
     (await runTaskFolderGit(anchorCheckout, ['ls-files', '-z', '--', `:(literal)${gitPath}`]))
   ) {
-    return
+    return false
   }
 
   const root = await assertRealTaskFolderRoot(anchorCheckout)
   if (!root) {
-    return
+    return false
   }
   let parent = anchorCheckout
   for (const segment of segments.slice(0, -1)) {
@@ -58,27 +58,28 @@ export async function linkNestedCompanion(
       }
       const stat = await fs.lstat(parent)
       if (!stat.isDirectory() || stat.isSymbolicLink()) {
-        return
+        return false
       }
     }
   }
   const link = path.join(anchorCheckout, rel)
   if (!(await assertPathContainedWithoutIntermediateSymlinks(root, link))) {
-    return
+    return false
   }
   for (const type of worktreeSymlinkTypeCandidates(process.platform, true)) {
     try {
       const target =
         process.platform === 'win32' ? memberCheckout : path.relative(parent, memberCheckout)
       await fs.symlink(target, link, type)
-      return
+      return true
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-        return
+        return false
       }
       if (type !== 'junction') {
         console.warn('[task-folder] Nested link unavailable, using sibling checkout', error)
       }
     }
   }
+  return false
 }

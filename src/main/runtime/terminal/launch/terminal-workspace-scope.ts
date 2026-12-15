@@ -1,3 +1,4 @@
+import { resolveTaskFolderStartCwd } from '../../../../shared/project/task-folder/task-folder-start-cwd'
 import { OrcaRuntimeWithBrowserWorkspaceRouting } from '../../browser/client-pages/runtime-browser-workspace-routing'
 
 import {
@@ -212,7 +213,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     return {
       scope: {
         id: worktree.id,
-        path: worktree.taskFolderRoot ?? worktree.path,
+        path: resolveTaskFolderStartCwd(worktree, worktree.path),
         connectionId: resolution.connectionId,
         repo,
         folderWorkspace: null
