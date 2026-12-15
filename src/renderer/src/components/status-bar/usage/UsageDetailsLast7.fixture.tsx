@@ -47,7 +47,7 @@ function section(rows: [id: string, sub: string | null, ProviderRateLimits][]): 
     rows.map(([id, sub, rowLimits], idx) =>
       buildAccountRowFromLimits({
         id,
-        label: `${id}@example.test`,
+        label: id[0].toUpperCase() + id.slice(1),
         sub,
         active: idx === 0,
         limits: rowLimits,
@@ -162,7 +162,7 @@ const antigravity = (): Section => {
       ]
     })
   return section([
-    ['bren', null, agy(38, 3.5)],
+    ['rio', null, agy(38, 3.5)],
     ['delta', null, agy(70, 1.2)]
   ])
 }
