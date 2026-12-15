@@ -275,4 +275,36 @@ describe.skipIf(process.platform !== 'linux')('replacement daemon after a crashe
       process.env.PATH = previousPath
     }
   })
+
+  it('launches a fresh host when the dead owner death-watch already stopped it', async () => {
+    shim = mkdtempSync(join(tmpdir(), 'orca-host-stop-wait-'))
+    const ownerFile = terminalHostOwnerFilePath(shim)
+    writeFileSync(join(shim, 'systemctl'), '#!/bin/sh\necho ActiveState=inactive\n', {
+      mode: 0o755
+    })
+    const previousPath = process.env.PATH
+    process.env.PATH = `${shim}:${previousPath}`
+    try {
+      await writeTerminalHostOwnerFile(
+        ownerFile,
+        'orca-daemon-dead.scope',
+        'orca-terminal-host-old.scope'
+      )
+      const sliceCalls: (string | null)[] = []
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: 'orca-daemon-new.scope',
+        ownerFilePath: ownerFile,
+        setSliceHost: (scope) => {
+          sliceCalls.push(scope)
+        },
+        log: () => {},
+        readScopeUnit: async () => 'orca-terminal-host-old.scope'
+      })
+
+      expect(await ctrl.onControllerChange({ hostPid: 4242, commitOwner: true })).toBe(true)
+      expect(sliceCalls).toEqual([null])
+    } finally {
+      process.env.PATH = previousPath
+    }
+  })
 })

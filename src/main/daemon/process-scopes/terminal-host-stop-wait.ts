@@ -37,15 +37,19 @@ async function waitForScopeGone(unit: string, timeoutMs: number): Promise<boolea
   return false
 }
 
+async function awaitHostStopped(hostScope: string): Promise<void> {
+  // TimeoutStopSec=5s on the terminal slice, then again on the host scope.
+  if (!(await waitForScopeGone(hostScope, 12_000))) {
+    throw new Error(`${hostScope} did not finish stopping`)
+  }
+}
+
 /** Waits out a stop queued for the host scope; true when the host was being stopped and has exited. */
 export async function waitOutHostScopeStop(hostScope: string): Promise<boolean> {
   if ((await readScopeState(hostScope)) !== 'stopping') {
     return false
   }
-  // TimeoutStopSec=5s on the terminal slice, then again on the host scope.
-  if (!(await waitForScopeGone(hostScope, 12_000))) {
-    throw new Error(`${hostScope} did not finish stopping`)
-  }
+  await awaitHostStopped(hostScope)
   return true
 }
 
@@ -55,5 +59,10 @@ export async function deathWatchStoppedHost(
   hostScope: string
 ): Promise<boolean> {
   await waitForScopeGone(ownerScope, 6_000)
-  return waitOutHostScopeStop(hostScope)
+  // One read: a host already gone (stopped, or exited on its own) needs a fresh launch too.
+  const state = await readScopeState(hostScope)
+  if (state === 'stopping') {
+    await awaitHostStopped(hostScope)
+  }
+  return state === 'stopping' || state === 'gone'
 }
