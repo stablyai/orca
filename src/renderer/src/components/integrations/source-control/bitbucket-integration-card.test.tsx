@@ -400,11 +400,17 @@ it('reads and writes the picked server instead of the local default host across 
       }
     }
     if (method === 'settings.update') {
-      const updates = params as { giteaApiBaseUrl?: string | null }
+      const giteaApiBaseUrl =
+        typeof params === 'object' &&
+        params !== null &&
+        'giteaApiBaseUrl' in params &&
+        typeof params.giteaApiBaseUrl === 'string'
+          ? params.giteaApiBaseUrl
+          : null
       return {
         settings: {
           hostSettingWrites: ['bitbucket', 'giteaApiBaseUrl'],
-          giteaApiBaseUrl: updates.giteaApiBaseUrl ?? null
+          giteaApiBaseUrl
         }
       }
     }
@@ -473,8 +479,8 @@ it('reads and writes the picked server instead of the local default host across 
 
   const gitea = document.getElementById('integrations-gitea')!
   fireEvent.click(within(gitea).getByRole('button', { name: /Gitea/ }))
-  const giteaInput = (await within(gitea).findByLabelText('Gitea server URL')) as HTMLInputElement
-  await waitFor(() => expect(giteaInput.value).toBe('https://git.initial.example'))
+  const giteaInput = await within(gitea).findByLabelText('Gitea server URL')
+  await waitFor(() => expect(giteaInput).toHaveProperty('value', 'https://git.initial.example'))
   fireEvent.change(giteaInput, { target: { value: 'https://git.picked.example' } })
   fireEvent.click(within(gitea).getByRole('button', { name: 'Save' }))
   await waitFor(() =>
