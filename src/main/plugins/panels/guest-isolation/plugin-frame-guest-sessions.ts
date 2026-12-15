@@ -25,7 +25,11 @@ import {
 import { setPluginFrameGuestHooks } from './plugin-frame-guest-registry'
 import { installPluginFrameGuestDiagnostics } from './plugin-frame-guest-diagnostics'
 import { currentPluginFrameThemeSnapshot } from './plugin-frame-theme-snapshot'
-import { FrameStorageOpQueue, hasPersistedFramePartition } from './plugin-frame-storage-cleanup'
+import {
+  clearPartitionStorageAndCacheSettled,
+  FrameStorageOpQueue,
+  hasPersistedFramePartition
+} from './plugin-frame-storage-cleanup'
 
 /**
  * One locked-down session per plugin for its `<webview>` frames (plugin-isolated-frames.md):
@@ -49,7 +53,7 @@ const readyKeys = new Set<string>()
 const keyBySession = new WeakMap<Session, string>()
 const pluginKeyByFrameKey = new Map<string, string>()
 const killListCleared = new Set<string>()
-const frameKeyGeneration = new Map<string, number>()
+const dirtyFrameKeys = new Set<string>()
 const frameStorageQueue = new FrameStorageOpQueue()
 let stopServiceBinding: (() => void) | null = null
 let refusingProxyPort: Promise<number> | null = null
@@ -91,11 +95,8 @@ export function bindPluginFrameGuests(service: PluginFrameGuestService): void {
 }
 
 export function findApprovedPluginByFrameKey(frameKey: string): ValidDiscoveredPlugin | null {
-  if (!source) {
-    return null
-  }
-  const pluginKey = source.listPluginKeys().find((key) => pluginFrameKey(key) === frameKey)
-  return pluginKey ? source.findApprovedPlugin(pluginKey) : null
+  const pluginKey = source?.listPluginKeys().find((key) => pluginFrameKey(key) === frameKey)
+  return pluginKey ? (source?.findApprovedPlugin(pluginKey) ?? null) : null
 }
 
 /** A loopback listener that drops every connection: the proxy for traffic webRequest cannot see. */
@@ -164,9 +165,8 @@ function ensureSession(frameKey: string): Promise<Session> {
 }
 
 // Why the app path: resources/ ships inside app.asar, and dev and e2e run from the checkout.
-function readDeclarativeRuntime(): Promise<Uint8Array> {
-  return readFile(join(app.getAppPath(), 'resources', 'plugins', 'declarative', 'orca-runtime.mjs'))
-}
+const readDeclarativeRuntime = (): Promise<Uint8Array> =>
+  readFile(join(app.getAppPath(), 'resources', 'plugins', 'declarative', 'orca-runtime.mjs'))
 
 /** The URL a contribution's guest loads: its HTML entry, or Orca's host page for a module. */
 function contributionUrl(
@@ -176,25 +176,20 @@ function contributionUrl(
   contributionId: string
 ): string | null {
   if (surface === 'editor') {
-    const editor = plugin.manifest.contributes.customEditors.find(
-      (entry) => entry.id === contributionId
-    )
+    const editor = plugin.manifest.contributes.customEditors.find((e) => e.id === contributionId)
     return editor ? pluginFrameUrl(frameKey, editor.entry) : null
   }
-  const panel = plugin.manifest.contributes.panels.find((entry) => entry.id === contributionId)
-  if (!panel) {
-    return null
-  }
-  return panel.ui === 'components'
-    ? pluginDeclarativeHostUrl(frameKey, panel.entry)
-    : pluginFrameUrl(frameKey, panel.entry)
+  const panel = plugin.manifest.contributes.panels.find((e) => e.id === contributionId)
+  return !panel
+    ? null
+    : panel.ui === 'components'
+      ? pluginDeclarativeHostUrl(frameKey, panel.entry)
+      : pluginFrameUrl(frameKey, panel.entry)
 }
 
 // Part of the guest URL, so an update or a dev edit remounts the guest, and nothing else does.
-function withRevision(url: string, plugin: ValidDiscoveredPlugin): string {
-  const revision = pluginFrameContentRevision(plugin)
-  return `${url}${url.includes('?') ? '&' : '?'}rev=${encodeURIComponent(revision)}`
-}
+const withRevision = (url: string, plugin: ValidDiscoveredPlugin): string =>
+  `${url}${url.includes('?') ? '&' : '?'}rev=${encodeURIComponent(pluginFrameContentRevision(plugin))}`
 
 /** Where a desktop frame loads; null when isolation is unavailable (the caller fails closed). */
 export async function preparePluginFrameGuest(
@@ -202,32 +197,31 @@ export async function preparePluginFrameGuest(
   surface: PluginFrameSurface,
   contributionId: string
 ): Promise<PluginFrameGuest | null> {
-  const plugin = source?.findApprovedPlugin(pluginKey) ?? null
   const frameKey = pluginFrameKey(pluginKey)
-  pluginKeyByFrameKey.set(frameKey, pluginKey)
-  const entryUrl = plugin ? contributionUrl(plugin, frameKey, surface, contributionId) : null
-  if (!plugin || !entryUrl) {
-    return null
-  }
-  const url = withRevision(entryUrl, plugin)
-  frameKeyGeneration.set(frameKey, (frameKeyGeneration.get(frameKey) ?? 0) + 1)
-  try {
-    // Serialize with any in-flight storage clear before opening the fresh session.
-    await frameStorageQueue.wait(frameKey)
-    if (!source?.findApprovedPlugin(pluginKey)) {
+  return frameStorageQueue.run(frameKey, async () => {
+    if (dirtyFrameKeys.has(frameKey) && !(await runFrameStorageClear(pluginKey, frameKey))) {
       return null
     }
-    // Why before answering: the guest must never start on a session whose proxy is not pinned.
-    await ensureSession(frameKey)
-  } catch (error) {
-    console.warn(`[plugins] isolated frame session for ${pluginKey} is unavailable:`, error)
-    return null
-  }
-  return {
-    partition: pluginFramePartition(frameKey),
-    url,
-    ...(plugin.isDev ? { dev: true as const } : {})
-  }
+    const plugin = source?.findApprovedPlugin(pluginKey) ?? null
+    pluginKeyByFrameKey.set(frameKey, pluginKey)
+    const entryUrl = plugin ? contributionUrl(plugin, frameKey, surface, contributionId) : null
+    if (!plugin || !entryUrl) {
+      return null
+    }
+    const url = withRevision(entryUrl, plugin)
+    try {
+      // Why before answering: the guest must never start on a session whose proxy is not pinned.
+      await ensureSession(frameKey)
+    } catch (error) {
+      console.warn(`[plugins] isolated frame session for ${pluginKey} is unavailable:`, error)
+      return null
+    }
+    return {
+      partition: pluginFramePartition(frameKey),
+      url,
+      ...(plugin.isDev ? { dev: true as const } : {})
+    }
+  })
 }
 
 function admitAttach(partition: string, src: string): boolean {
@@ -267,45 +261,47 @@ function forgetPluginFrameSession(pluginKey: string): void {
   killListCleared.delete(pluginKey)
 }
 
-async function clearPluginFrameStorageChecked(
+async function runFrameStorageClear(
   pluginKey: string,
+  frameKey: string,
   shouldStillClear?: () => boolean
 ): Promise<boolean> {
-  const frameKey = pluginFrameKey(pluginKey)
-  const generation = frameKeyGeneration.get(frameKey) ?? 0
-  const stale = () =>
-    (frameKeyGeneration.get(frameKey) ?? 0) !== generation || shouldStillClear?.() === false
-  return frameStorageQueue.run(frameKey, async () => {
-    try {
-      if (stale()) {
-        return false
-      }
-      // Why check first: fromPartition would create a partition a plugin never had.
-      if (
-        !sessionsByKey.has(frameKey) &&
-        !(await hasPersistedFramePartition(app.getPath('userData'), frameKey))
-      ) {
-        return true
-      }
-      if (stale()) {
-        return false
-      }
-      const sess = electronSession.fromPartition(pluginFramePartition(frameKey))
-      // Why first: a live guest would keep writing into storage being cleared.
-      closePluginFrameGuests(sess)
-      await Promise.all([sess.clearStorageData(), sess.clearCache()])
-      forgetPluginFrameSession(pluginKey)
-      return true
-    } catch (error) {
-      console.warn(`[plugins] could not clear frame storage for ${pluginKey}:`, error)
+  try {
+    if (shouldStillClear?.() === false) {
       return false
     }
-  })
+    // Why check first: fromPartition would create a partition a plugin never had.
+    if (
+      !sessionsByKey.has(frameKey) &&
+      !(await hasPersistedFramePartition(app.getPath('userData'), frameKey))
+    ) {
+      dirtyFrameKeys.delete(frameKey)
+      return true
+    }
+    if (shouldStillClear?.() === false) {
+      return false
+    }
+    dirtyFrameKeys.add(frameKey)
+    const sess = electronSession.fromPartition(pluginFramePartition(frameKey))
+    // Why first: a live guest would keep writing into storage being cleared.
+    closePluginFrameGuests(sess)
+    await clearPartitionStorageAndCacheSettled(sess)
+    forgetPluginFrameSession(pluginKey)
+    dirtyFrameKeys.delete(frameKey)
+    return true
+  } catch (error) {
+    if (shouldStillClear?.() !== false) {
+      dirtyFrameKeys.add(frameKey)
+    }
+    console.warn(`[plugins] could not clear frame storage for ${pluginKey}:`, error)
+    return false
+  }
 }
 
 /** Uninstall: the plugin's localStorage, IndexedDB, cookies and cache must not outlive it. */
 export async function clearPluginFrameStorage(pluginKey: string): Promise<void> {
-  await clearPluginFrameStorageChecked(pluginKey)
+  const frameKey = pluginFrameKey(pluginKey)
+  await frameStorageQueue.run(frameKey, () => runFrameStorageClear(pluginKey, frameKey))
 }
 
 /** After any plugin change: a disabled, unconsented or kill-listed plugin keeps no live guest,
@@ -338,9 +334,9 @@ async function clearKillListedFrameStorage(): Promise<void> {
       // Leaving the kill list re-arms the one-time clear for a later listing.
       killListCleared.delete(pluginKey)
     } else if (!killListCleared.has(pluginKey)) {
-      const cleared = await clearPluginFrameStorageChecked(
-        pluginKey,
-        () => source?.isKillListed?.(pluginKey) === true
+      const frameKey = pluginFrameKey(pluginKey)
+      const cleared = await frameStorageQueue.run(frameKey, () =>
+        runFrameStorageClear(pluginKey, frameKey, () => source?.isKillListed?.(pluginKey) === true)
       )
       // Mark cleared only after proven completion while still kill-listed so transient fs errors retry.
       if (cleared && source?.isKillListed?.(pluginKey) === true) {

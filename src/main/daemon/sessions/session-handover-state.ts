@@ -14,6 +14,7 @@ export type SerializedEmulatorCheckpoint = {
   compressedPayloadBase64: string
   uncompressedByteLength: number
   visibleProjection: BaseVisibleProjectionSnapshot
+  trimmedScrollbackDepths?: readonly number[]
   cols: number
   rows: number
   cwd: string | null
@@ -79,6 +80,9 @@ export function serializeSuspendedCheckpoint(
     compressedPayloadBase64: Buffer.from(checkpoint.compressedPayloadJson).toString('base64'),
     uncompressedByteLength: checkpoint.uncompressedByteLength,
     visibleProjection: checkpoint.visibleProjection,
+    ...(checkpoint.trimmedScrollbackDepths !== undefined
+      ? { trimmedScrollbackDepths: [...checkpoint.trimmedScrollbackDepths] }
+      : {}),
     cols: checkpoint.cols,
     rows: checkpoint.rows,
     cwd: checkpoint.cwd,
@@ -97,6 +101,9 @@ export function deserializeSuspendedCheckpoint(
     ),
     uncompressedByteLength: serialized.uncompressedByteLength,
     visibleProjection: serialized.visibleProjection,
+    ...(serialized.trimmedScrollbackDepths !== undefined
+      ? { trimmedScrollbackDepths: [...serialized.trimmedScrollbackDepths] }
+      : {}),
     cols: serialized.cols,
     rows: serialized.rows,
     cwd: serialized.cwd,

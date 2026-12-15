@@ -21,13 +21,20 @@ export async function hasPersistedFramePartition(
   }
 }
 
+/** Waits for both storage and cache clears to settle before throwing so a fast rejection cannot race fresh writes. */
+export async function clearPartitionStorageAndCacheSettled(
+  sess: Pick<Electron.Session, 'clearStorageData' | 'clearCache'>
+): Promise<void> {
+  const results = await Promise.allSettled([sess.clearStorageData(), sess.clearCache()])
+  const rejected = results.find((result) => result.status === 'rejected')
+  if (rejected && rejected.status === 'rejected') {
+    throw rejected.reason
+  }
+}
+
 /** Per-frameKey async serialization queue so storage clears never race fresh guest preparation. */
 export class FrameStorageOpQueue {
   private readonly ops = new Map<string, Promise<unknown>>()
-
-  wait(frameKey: string): Promise<unknown> {
-    return this.ops.get(frameKey)?.catch(() => {}) ?? Promise.resolve()
-  }
 
   run<T>(frameKey: string, task: () => Promise<T>): Promise<T> {
     const prev = this.ops.get(frameKey) ?? Promise.resolve()

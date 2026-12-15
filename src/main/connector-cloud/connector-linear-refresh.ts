@@ -25,9 +25,22 @@ export async function refreshLinearLoginsIfPresent(isActive: () => boolean): Pro
   if (!isActive() || !probes.some(Boolean)) {
     return
   }
-  const { refreshDueLinearLogins } = await import('../linear/accounts/linear-login-refresh')
+  const [{ refreshDueLinearLogins }, { defaultHostOAuthRefreshDeps }] = await Promise.all([
+    import('../linear/accounts/linear-login-refresh'),
+    import('../host-oauth/host-oauth-refresh')
+  ])
   if (!isActive()) {
     return
   }
-  await refreshDueLinearLogins()
+  await refreshDueLinearLogins({
+    now: defaultHostOAuthRefreshDeps.now,
+    request: (url, init) => {
+      // Recheck right before sending so stopping during async login reads never starts a rotating POST;
+      // requests already in flight still complete and save their rotated refresh token.
+      if (!isActive()) {
+        return Promise.reject(new Error('linear login refresh cancelled'))
+      }
+      return defaultHostOAuthRefreshDeps.request(url, init)
+    }
+  })
 }

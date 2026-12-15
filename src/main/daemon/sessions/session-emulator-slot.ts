@@ -92,6 +92,10 @@ export class SessionEmulatorSlot {
         ? this.state.emulator.isAlternateScreen
         : null
 
+  /** Rehydrates if suspended without recording activity (for passive reads); returns null when disposed. */
+  ensureResidentReadOnly = (): HeadlessEmulator | null =>
+    this.state.kind === 'disposed' ? null : this.ensureResident()
+
   /** Rehydrates if suspended and records activity; returns null when inactive/disposed. */
   activateResident = (): HeadlessEmulator | null => this.activateEmulator()
 
@@ -210,7 +214,9 @@ export class SessionEmulatorSlot {
   }
 
   isCursorOnEmptyPromptLine = (): boolean =>
-    this.activateEmulator()?.isCursorOnEmptyPromptLine() ?? false
+    this.state.kind === 'suspended' && this.state.checkpoint.preview
+      ? this.state.checkpoint.preview.cursorOnEmptyPromptLine
+      : (this.ensureResidentReadOnly()?.isCursorOnEmptyPromptLine() ?? false)
 
   getCwd = (): string | null =>
     this.state.kind === 'suspended'
@@ -244,12 +250,8 @@ export class SessionEmulatorSlot {
       return null
     }
     const cached = this.state.kind === 'suspended' ? readSuspended(this.state.checkpoint) : null
-    if (cached) {
-      return cached
-    }
-    const emulator = this.ensureResident()
-    this.noteActivity()
-    return readResident(emulator)
+    // Passive reads never record activity so periodic preview polling cannot pin idle TUIs resident.
+    return cached ?? readResident(this.ensureResident())
   }
 
   getSnapshot = (opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null =>
@@ -334,10 +336,10 @@ export class SessionEmulatorSlot {
       return
     }
     const remaining = this.remainingIdleMs()
-    if (remaining > 0) {
-      this.armTimerIfNeeded(remaining)
-    } else {
-      return usePacer ? enqueuePacedSuspend(this) : void this.suspendNow()
-    }
+    return remaining > 0
+      ? this.armTimerIfNeeded(remaining)
+      : usePacer
+        ? enqueuePacedSuspend(this)
+        : void this.suspendNow()
   }
 }

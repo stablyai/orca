@@ -43,6 +43,7 @@ import {
 import {
   installIdleBrowserExtensionProfiles,
   isBrowserExtensionPageContents,
+  scheduleIdleChecksForEmptyExtensionProfiles,
   trackBrowserExtensionPage
 } from './profile-sessions/browser-extension-idle-profiles'
 import {
@@ -116,6 +117,7 @@ function attachExtensionsToOpenContents(): void {
     }
     observeExtensionContents(contents)
   }
+  scheduleIdleChecksForEmptyExtensionProfiles()
 }
 
 /**

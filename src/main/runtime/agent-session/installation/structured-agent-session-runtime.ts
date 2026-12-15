@@ -4,7 +4,6 @@ import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-r
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
-  stopRegisteredStructuredAgentModelCatalogOwner,
   structuredAgentSessionTeardownTrigger,
   tearDownRuntime,
   type InstalledRuntime
@@ -29,6 +28,11 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import { awakeNow } from '../../../power/awake-clock'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../../power/awake-deadline'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
+
+import {
+  ensureStructuredAgentModelCatalogOwner,
+  stopStructuredAgentModelCatalogOwner
+} from '../model-catalog/structured-agent-model-catalog-wiring'
 
 let installing: Promise<InstalledRuntime> | null = null
 let installingAttempt: { stage: string } | null = null
@@ -187,7 +191,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
     () => {}
   )
   const catalogStopped = Promise.resolve(installed).then(() =>
-    stopRegisteredStructuredAgentModelCatalogOwner()
+    stopStructuredAgentModelCatalogOwner()
   )
   const failures: unknown[] = []
   try {
@@ -279,11 +283,6 @@ async function install(
     throw new Error(INSTALL_ABANDONED)
   }
   attempt.stage = 'initializing model catalog'
-  const { ensureStructuredAgentModelCatalogOwner } =
-    await import('../model-catalog/structured-agent-model-catalog-wiring')
-  if (attempt.abandoned) {
-    throw new Error(INSTALL_ABANDONED)
-  }
   const catalogOwner = await ensureStructuredAgentModelCatalogOwner(deps)
   try {
     // Without the Arguments source there is nothing to fill from; missing modes run Ask.

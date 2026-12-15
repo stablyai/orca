@@ -119,8 +119,8 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
               queryReplyForwardingDisabled ||
               state === null ||
               this.headlessTerminals.get(ptyId) !== state ||
-              state.rendererSeedSeq !== undefined ||
-              this.headlessHydrationState.get(ptyId) === 'pending'
+              this.headlessHydrationState.get(ptyId) === 'pending' ||
+              state.outputSequence < this.getPtyOutputSequence(ptyId)
             ) {
               return false
             }

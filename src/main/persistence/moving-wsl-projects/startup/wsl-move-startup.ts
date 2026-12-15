@@ -7,56 +7,15 @@ import { recoverInterruptedWslMoves } from '../cutover-recovery/wsl-move-reset'
 import { isWslDistroRegistered } from '../../../wsl/discovery/wsl-distro-registry-id'
 import { runWslMoveStartupRewrite } from './wsl-move-startup-rewrite'
 import { installWslMoveRetention } from '../cutover-recovery/wsl-move-retention'
-import { registerWslMoveDesktopRewriteRegistry } from '../desktop-state/wsl-move-desktop-rewrite-registry'
 import { disableLocalAutomationsOfEarlierWslMoves } from '../desktop-state/wsl-move-local-automations-rewrite'
 import { sweepOrphanedWslMoveSleptSpools } from '../terminal-state/wsl-move-slept-spool-sweep'
 import { settleInterruptedWslMoveUndos } from '../cutover-recovery/wsl-move-undo-host-automations'
-import { enableWslHostAutomations } from '../../../wsl/host-lifecycle/wsl-host-automation-enable'
-import {
-  scheduleWslMoveRewriteRetry,
-  setWslMoveHostAutomationRestorer
-} from '../cutover-recovery/wsl-move-rewrite-retry'
-import {
-  disableWslHostAutomations,
-  restoreWslHostAutomations
-} from '../../../wsl/host-lifecycle/wsl-host-automation-disable'
-import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestration-db-file'
+import { scheduleWslMoveRewriteRetry } from '../cutover-recovery/wsl-move-rewrite-retry'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
-
 import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-const registeredStores = new WeakSet<Store>()
+import { ensureWslMoveStartupRegistered } from './wsl-move-registration'
 
-/** Idempotently registers desktop rewrite/retry hooks (and optionally retention) when a move starts on demand. */
-export function ensureWslMoveStartupRegistered(
-  userDataPath: string,
-  store: Store,
-  browserCookies: WslMoveBrowserCookieCopyDependencies,
-  options: { installRetention?: boolean } = {}
-): void {
-  if (registeredStores.has(store)) {
-    return
-  }
-  registeredStores.add(store)
-  setWslMoveHostAutomationRestorer({
-    restore: (environmentId, ids, signal) =>
-      restoreWslHostAutomations(userDataPath, environmentId, ids, signal),
-    disable: (environmentId, ids, signal) =>
-      disableWslHostAutomations(userDataPath, environmentId, ids, signal)
-  })
-  registerWslMoveDesktopRewriteRegistry({
-    userDataPath,
-    profile: store,
-    orchestrationDatabasePath: orchestrationDbFile(userDataPath),
-    hostAutomations: {
-      enable: (environmentId, ids, signal, onSettled) =>
-        enableWslHostAutomations(userDataPath, environmentId, ids, signal, onSettled)
-    },
-    browserCookies
-  })
-  if (options.installRetention !== false) {
-    installWslMoveRetention({ userDataPath, store })
-  }
-}
+export { ensureWslMoveStartupRegistered }
 
 /**
  * Resolves once interrupted moves are reset or finished; the core's startup waits on it, bounded.

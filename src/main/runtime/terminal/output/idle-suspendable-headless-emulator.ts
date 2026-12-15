@@ -4,7 +4,11 @@ import type {
 } from '../../../daemon/emulation/headless-emulator'
 import type { HeadlessTerminalRow } from '../../../daemon/emulation/headless-terminal-rows'
 import { SessionEmulatorSlot } from '../../../daemon/sessions/session-emulator-slot'
-import { tryReadSuspendedVisibleRows } from '../../../daemon/sessions/suspended-emulator-checkpoint'
+import {
+  readSuspendedPreviewCursorContext,
+  readSuspendedPreviewTailRows,
+  readSuspendedPreviewVisibleRows
+} from '../../../daemon/sessions/suspended-emulator-preview'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalGridReadOptions } from '../../../../shared/terminal/viewport/terminal-line-applied-columns'
@@ -95,47 +99,85 @@ export function createIdleSuspendableHeadlessEmulator(
     },
     getAppliedSize: () => slot.getAppliedSize() ?? lastKnownSize,
     getCwd: () => slot.getCwd(),
+    isCursorOnEmptyPromptLine: () => slot.isCursorOnEmptyPromptLine(),
     getSnapshotMetadata: () => {
       const checkpoint = slot.peekSuspendedCheckpoint()
       if (checkpoint) {
         const { cols, rows, modes, cwd, lastTitle } = checkpoint.visibleProjection
         return { cols, rows, modes: structuredClone(modes), cwd, lastTitle }
       }
-      const resident = slot.activateResident()
+      const resident = slot.ensureResidentReadOnly()
       if (!resident) {
         throw new Error('Emulator has been disposed')
       }
       return resident.getSnapshotMetadata()
     },
     getVisibleRows: (opts?: TerminalGridReadOptions) => {
+      const preview = slot.peekSuspendedCheckpoint()?.preview
+      if (preview) {
+        return readSuspendedPreviewVisibleRows(preview, opts)
+      }
+      return slot.ensureResidentReadOnly()?.getVisibleRows(opts) ?? []
+    },
+    getVisibleLines: () => {
+      const preview = slot.peekSuspendedCheckpoint()?.preview
+      if (preview) {
+        return preview.visibleRows.map((row) => row.text)
+      }
+      return slot.ensureResidentReadOnly()?.getVisibleLines() ?? []
+    },
+    getBottomVisibleLines: (maxNonBlank: number, maxRows: number) => {
+      const preview = slot.peekSuspendedCheckpoint()?.preview
+      if (preview) {
+        const rows = preview.clippedVisibleRows ?? preview.visibleRows
+        return bottomLinesFromRows(rows, maxNonBlank, maxRows)
+      }
+      return slot.ensureResidentReadOnly()?.getBottomVisibleLines(maxNonBlank, maxRows) ?? []
+    },
+    getVisibleBufferRange: () => {
+      const preview = slot.peekSuspendedCheckpoint()?.preview
+      if (preview) {
+        return { ...preview.visibleRange }
+      }
+      return (
+        slot.ensureResidentReadOnly()?.getVisibleBufferRange() ?? {
+          start: 0,
+          endExclusive: 0,
+          totalLength: 0
+        }
+      )
+    },
+    getCursorLineContext: (rowsAbove?: number, opts?: TerminalGridReadOptions) => {
       const checkpoint = slot.peekSuspendedCheckpoint()
-      if (checkpoint) {
-        const rows = tryReadSuspendedVisibleRows(checkpoint, opts)
-        if (rows) {
+      if (checkpoint?.preview) {
+        return readSuspendedPreviewCursorContext(
+          checkpoint.preview,
+          checkpoint.rows,
+          rowsAbove,
+          opts
+        )
+      }
+      return slot.ensureResidentReadOnly()?.getCursorLineContext(rowsAbove, opts) ?? null
+    },
+    getBufferTailRows: (limit: number) => {
+      const preview = slot.peekSuspendedCheckpoint()?.preview
+      if (preview) {
+        const rows = readSuspendedPreviewTailRows(preview, limit)
+        if (rows !== null) {
           return rows
         }
       }
-      return slot.activateResident()?.getVisibleRows(opts) ?? []
+      return slot.ensureResidentReadOnly()?.getBufferTailRows(limit) ?? []
     },
-    getVisibleLines: () => {
-      const checkpoint = slot.peekSuspendedCheckpoint()
-      if (checkpoint) {
-        const rows = tryReadSuspendedVisibleRows(checkpoint)
-        if (rows) {
+    getBufferTailLines: (limit: number) => {
+      const preview = slot.peekSuspendedCheckpoint()?.preview
+      if (preview) {
+        const rows = readSuspendedPreviewTailRows(preview, limit)
+        if (rows !== null) {
           return rows.map((row) => row.text)
         }
       }
-      return slot.activateResident()?.getVisibleLines() ?? []
-    },
-    getBottomVisibleLines: (maxNonBlank: number, maxRows: number) => {
-      const checkpoint = slot.peekSuspendedCheckpoint()
-      if (checkpoint) {
-        const rows = tryReadSuspendedVisibleRows(checkpoint, { clipToGrid: true })
-        if (rows) {
-          return bottomLinesFromRows(rows, maxNonBlank, maxRows)
-        }
-      }
-      return slot.activateResident()?.getBottomVisibleLines(maxNonBlank, maxRows) ?? []
+      return slot.ensureResidentReadOnly()?.getBufferTailLines(limit) ?? []
     },
     getSnapshot: (opts?: { scrollbackRows?: number }) => {
       const snapshot = slot.getSnapshot(opts)

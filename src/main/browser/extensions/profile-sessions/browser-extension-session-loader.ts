@@ -32,6 +32,7 @@ import {
   loadInstalledBrowserExtensionIntoSession
 } from './browser-extension-session-load'
 import { noteBrowserExtensionLoadEnded } from './browser-extension-session-presence'
+import { trackAttachedBrowserExtensionSessionIdle } from './browser-extension-idle-profiles'
 
 type ProfileSessionState = {
   profile: BrowserSessionProfile
@@ -168,6 +169,7 @@ export function attachBrowserExtensionsToProfileSession(
     })
   stateByProfileId.set(profile.id, state)
   profileIdByPartition.set(profile.partition, profile.id)
+  trackAttachedBrowserExtensionSessionIdle(profile.id, sess)
 }
 
 /** Unloads a profile session's extensions and Orca's wiring; its saved extension data stays. */
@@ -280,6 +282,8 @@ export const getBrowserExtensionSessionForProfile = (profileId: string): Electro
 /** Every session extensions run in this launch. */
 export const listBrowserExtensionSessions = (): Electron.Session[] =>
   [...stateByProfileId.values()].map((state) => state.session)
+
+export const listAttachedBrowserExtensionProfileIds = (): string[] => [...stateByProfileId.keys()]
 
 export const getBrowserExtensionProfile = (profileId: string): BrowserSessionProfile | null =>
   stateByProfileId.get(profileId)?.profile ?? null

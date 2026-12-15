@@ -20,7 +20,6 @@ export type InstalledRuntime = {
 
 /** Latch the resume-marker trigger: the startup-ordering ratchet requires the quit call without arguments. */
 let teardownTrigger: AgentSessionResumeTrigger = 'quit'
-let modelCatalogStopper: (() => Promise<void>) | null = null
 
 export function setStructuredAgentSessionTeardownTrigger(trigger: AgentSessionResumeTrigger): void {
   teardownTrigger = trigger
@@ -28,15 +27,6 @@ export function setStructuredAgentSessionTeardownTrigger(trigger: AgentSessionRe
 
 export function structuredAgentSessionTeardownTrigger(): AgentSessionResumeTrigger {
   return teardownTrigger
-}
-
-/** Registered when the lazy model-catalog owner is created so shutdown stops it even without chat install. */
-export function registerStructuredAgentModelCatalogStopper(stop: () => Promise<void>): void {
-  modelCatalogStopper = stop
-}
-
-export function stopRegisteredStructuredAgentModelCatalogOwner(): Promise<void> {
-  return modelCatalogStopper ? modelCatalogStopper() : Promise.resolve()
 }
 
 export async function tearDownRuntime(
