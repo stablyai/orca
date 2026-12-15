@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -15,6 +16,7 @@ type Submission = {
   at: number
   frame?: JsonlRpcRecord
   bytes: number
+  writing?: true
   accepted: boolean
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
   held: ProviderTimelineEvent[]
@@ -87,6 +89,10 @@ function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome
   }
 }
 
+export function piExitedBeforeWrite(): AgentSessionDispatchOutcome {
+  return piRejection(agentSessionFailureFact('providerExited', { neverReachedAgent: true }))
+}
+
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
@@ -106,10 +112,12 @@ export class PiRpcPromptDelivery {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>
+    before?: () => Promise<void>,
+    signal?: AbortSignal
   ): Promise<AgentSessionDispatchOutcome> {
+    throwIfSignalAborted(signal)
     if (this.ended) {
-      throw new Error('Pi prompt queue unavailable')
+      return piExitedBeforeWrite()
     }
     const bytes = Buffer.byteLength(JSON.stringify(frame))
     if (
@@ -129,10 +137,19 @@ export class PiRpcPromptDelivery {
     this.heldBytes += bytes
     try {
       await before?.()
+      throwIfSignalAborted(signal)
       if (this.ended) {
-        throw new Error('Pi ended before writing the prompt')
+        this.remove(submission)
+        return piExitedBeforeWrite()
       }
       this.deps.beforeWrite?.()
+    } catch (error) {
+      this.remove(submission)
+      throwIfSignalAborted(signal)
+      throw error
+    }
+    submission.writing = true
+    try {
       this.acknowledgements.push(submission)
       this.waiting.push(submission)
       await this.deps.send(frame)
@@ -237,7 +254,7 @@ export class PiRpcPromptDelivery {
             neverReachedAgent: true
           })
         )
-      } else if (!submission.accepted) {
+      } else if (submission.writing && !submission.accepted) {
         this.deps.settled(submission.id, {
           state: 'unknown',
           reason: 'Pi ended before confirming delivery'

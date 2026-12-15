@@ -131,15 +131,16 @@ export function abortedDispatch(
 }
 
 /** Non-delivery proof applies only to queued handoffs; direct sends still owe stopped-history handling. */
+export function cancelledInputFailure(neverReachedAgent: boolean) {
+  return agentSessionFailureFact('cancelled', neverReachedAgent ? { neverReachedAgent } : {})
+}
+
 export function cancelledDispatch(
   neverReachedAgent: boolean
 ): Extract<AgentSessionDispatchOutcome, { state: 'rejected' }> {
   return {
     state: 'rejected',
-    ...agentSessionFailureWords(
-      agentSessionFailureFact('cancelled', neverReachedAgent ? { neverReachedAgent } : {}),
-      { surface: 'rejection' }
-    )
+    ...agentSessionFailureWords(cancelledInputFailure(neverReachedAgent), { surface: 'rejection' })
   }
 }
 

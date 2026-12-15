@@ -1,8 +1,14 @@
+import {
+  abortSignalReason,
+  throwIfSignalAborted
+} from '../../../shared/concurrency/abort-signal-reason'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 
 type QueuedMessage = {
   message: SDKUserMessage
   beforeDispatch?: () => Promise<void>
+  signal?: AbortSignal
+  detach?: () => void
   resolve: () => void
   reject: (error: Error) => void
 }
@@ -23,6 +29,12 @@ export function claudeUnwrittenUserMessageError(cause: Error): Error {
   return new ClaudeUserMessageFailure('unwritten', cause)
 }
 
+export function claudeClosedInput(error: Error | null): Promise<never> {
+  return Promise.reject(
+    claudeUnwrittenUserMessageError(error ?? new Error('claude stream-json connection is closed'))
+  )
+}
+
 export function claudeUserMessageWasProvablyUnwritten(error: unknown): boolean {
   return error instanceof ClaudeUserMessageFailure && error.disposition === 'unwritten'
 }
@@ -35,7 +47,11 @@ export type ClaudeUserMessageQueue = {
   /** The SDK's streaming-input prompt; it stays open until `end`. */
   messages: AsyncIterable<SDKUserMessage>
   /** Resolves once the SDK has finished writing the frame to the child. */
-  push: (message: SDKUserMessage, beforeDispatch?: () => Promise<void>) => Promise<void>
+  push: (
+    message: SDKUserMessage,
+    beforeDispatch?: () => Promise<void>,
+    signal?: AbortSignal
+  ) => Promise<void>
   /** Reject every unsettled frame; an in-flight frame carries an ambiguous write outcome. */
   fail: (error: Error) => void
   end: () => void
@@ -73,6 +89,7 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
     for (;;) {
       const next = queued.shift()
       if (next) {
+        next.detach?.()
         inFlight = next
         handedOff = false
         if (next.beforeDispatch) {
@@ -83,9 +100,10 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
             next.reject(error instanceof Error ? error : new Error('claude dispatch refused'))
             continue
           }
-          if (failure) {
+          const stopped = next.signal?.aborted ? abortSignalReason(next.signal) : failure
+          if (stopped) {
             inFlight = null
-            next.reject(claudeUnwrittenUserMessageError(failure))
+            next.reject(claudeUnwrittenUserMessageError(stopped))
             continue
           }
         }
@@ -143,18 +161,33 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
   return {
     writeEach,
     messages: drain(),
-    push: (message, beforeDispatch) =>
+    push: (message, beforeDispatch, signal) =>
       new Promise<void>((resolve, reject) => {
         if (failure) {
           reject(claudeUnwrittenUserMessageError(failure))
           return
         }
-        queued.push({ message, beforeDispatch, resolve, reject })
+        throwIfSignalAborted(signal)
+        const entry: QueuedMessage = { message, beforeDispatch, signal, resolve, reject }
+        if (signal) {
+          const abort = () => {
+            const index = queued.indexOf(entry)
+            if (index === -1) {
+              return
+            }
+            queued.splice(index, 1)
+            reject(abortSignalReason(signal))
+          }
+          signal.addEventListener('abort', abort, { once: true })
+          entry.detach = () => signal.removeEventListener('abort', abort)
+        }
+        queued.push(entry)
         notify()
       }),
     fail: (error) => {
       failure ??= error
       for (const entry of queued.splice(0)) {
+        entry.detach?.()
         entry.reject(claudeUnwrittenUserMessageError(error))
       }
       // Reject handed-off frames even if the pump stalls; pending authorization must unwind first.

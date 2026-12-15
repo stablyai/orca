@@ -17,7 +17,7 @@ import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descen
 import { claudeChildCloseProven } from './child-process/claude-child-exit-proof-ladder'
 import { createClaudeCodeProcessSpawn } from './child-process/claude-agent-sdk-process-spawn'
 import {
-  claudeUnwrittenUserMessageError,
+  claudeClosedInput,
   createClaudeUserMessageQueue
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
 import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
@@ -82,7 +82,7 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   /** Settles once the CLI starts or its launch fails. */
   readonly spawned?: Promise<void>
   readonly closed: boolean
-  /** Its transport failed while no close was asked for and its agent was not seen to exit. */
+  /** A transport fault or ended relay requires replacement on an unwritten send. */
   readonly faulted?: boolean
   /** What the ladder has observed so far; read after a `close()` that returned false. */
   readonly exitVerdict: ClaudeChildExitVerdict
@@ -93,7 +93,11 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   startupFailure?: () => Error | undefined
   pauseReading?: () => void
   resumeReading?: () => void
-  send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
+  send: (
+    message: Record<string, unknown>,
+    beforeDispatch?: () => Promise<void>,
+    signal?: AbortSignal
+  ) => Promise<void>
   /** Resolves true after processless settlement, or root exit plus observed tree exit. */
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
 }
@@ -250,7 +254,7 @@ export async function openClaudeStreamJsonConnection(
     }
   })
 
-  const send: ClaudeStreamJsonConnection['send'] = (message, beforeDispatch) => {
+  const send: ClaudeStreamJsonConnection['send'] = (message, beforeDispatch, signal) => {
     if (
       closing ||
       managed.rootVerdict === 'exited' ||
@@ -258,15 +262,11 @@ export async function openClaudeStreamJsonConnection(
       child.stdin.destroyed ||
       !child.stdin.writable
     ) {
-      return Promise.reject(
-        claudeUnwrittenUserMessageError(
-          terminalError ?? new Error('claude stream-json connection is closed')
-        )
-      )
+      return claudeClosedInput(terminalError)
     }
     startup.finish()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch constructs the SDK user envelope after mapping every content block.
-    return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
+    return inbox.push(message as unknown as SDKUserMessage, beforeDispatch, signal)
   }
 
   const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true

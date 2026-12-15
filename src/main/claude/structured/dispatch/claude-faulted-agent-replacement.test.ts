@@ -1,7 +1,13 @@
+import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { expect, it } from 'vitest'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
-import { claudeUnwrittenUserMessageError } from '../../sdk-transport/claude-agent-sdk-user-message-queue'
+import {
+  claudeUnwrittenUserMessageError,
+  createClaudeUserMessageQueue
+} from '../../sdk-transport/claude-agent-sdk-user-message-queue'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../launch/claude-structured-launch-resolution'
 
@@ -149,4 +155,110 @@ it('a closing connection is not replaced, even after its input broke', async () 
     state: 'rejected',
     rejection: { kind: 'writeFailed' }
   })
+})
+
+it.each(['direct', 'kept', 'replacement'])(
+  'Stop preserves the ordered queue during %s handover',
+  async (path) => {
+    const rig = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    const { agent, adapter } = await openChat()
+    const inbox = createClaudeUserMessageQueue()
+    const entered = Promise.withResolvers<void>()
+    const frames = inbox.messages[Symbol.asyncIterator]()
+    const first = inbox.push({} as SDKUserMessage).catch(() => {})
+    await frames.next()
+    let release = () => {}
+    try {
+      const active = await rig.workingSend()
+      const ids: string[] = []
+      for (const text of path === 'direct' ? ['one'] : ['one', 'two']) {
+        const result = await rig.send(text, 'queue-if-active').result
+        if (!result.ok || !('queued' in result.value)) {
+          throw new Error('expected queue')
+        }
+        ids.push(result.value.queued.messageId)
+      }
+      if (path === 'replacement') {
+        release = rig.holdNextStart()
+        rig.dispatch.mockImplementationOnce(async () => {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        })
+      } else {
+        if (path === 'kept') {
+          Object.assign(agent.connection, { kept: {} })
+        }
+        agent.connection.send = (message, before, signal) => {
+          const result = inbox.push(message as unknown as SDKUserMessage, before, signal)
+          entered.resolve()
+          return result
+        }
+        rig.dispatch.mockImplementationOnce((input) => {
+          input.signal?.addEventListener('abort', () => inbox.fail(new Error('closed')))
+          return adapter.dispatch({ ...input, sessionId: 'chat-1' })
+        })
+      }
+      await rig.settleAccepted(active, 'active')
+      await (path === 'replacement'
+        ? eventually(() => expect(rig.starts.mock.calls.length).toBe(2))
+        : entered.promise)
+      const stopped = rig.stop()
+      release()
+      expect(await stopped).toMatchObject({ ok: true })
+      await eventually(async () =>
+        expect(await rig.drafts()).toMatchObject(
+          ids.map((messageId) => ({ messageId, state: 'waiting' }))
+        )
+      )
+      expect(await rig.queuePause()).toEqual({ reason: 'stopped' })
+    } finally {
+      release()
+      inbox.fail(new Error('done'))
+      await first
+      await rig.dispose()
+    }
+  }
+)
+
+it('a kept relay fault allows replacement but an intentional close does not', async () => {
+  const { agent, send } = await openChat()
+  Object.assign(agent.connection, { kept: {} })
+  agent.breakInput()
+  await expect(send('first')).rejects.toMatchObject({ reason: 'replaced' })
+  await expect(send('second')).resolves.toMatchObject({
+    state: 'rejected',
+    rejection: { kind: 'writeFailed' }
+  })
+})
+
+it('Stop withdraws the next frame while the handed-off frame remains uncertain', async () => {
+  const { adapter, agent } = await openChat()
+  const inbox = createClaudeUserMessageQueue()
+  const stop = new AbortController()
+  const frames = inbox.messages[Symbol.asyncIterator]()
+  const queued = Promise.withResolvers<void>()
+  agent.connection.send = (message, before, signal) => {
+    const pushed = inbox.push(message as unknown as SDKUserMessage, before, signal)
+    if (waiting) {
+      queued.resolve()
+    }
+    return pushed
+  }
+  let waiting = false
+  const dispatch = (id: string) =>
+    adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }] },
+      fence: 1,
+      signal: stop.signal
+    })
+  const first = dispatch('first')
+  await frames.next()
+  waiting = true
+  const next = dispatch('next')
+  await queued.promise
+  stop.abort()
+  await expect(next).rejects.toBe(stop.signal.reason)
+  inbox.fail(new Error('closed'))
+  await expect(first).resolves.toMatchObject({ state: 'unknown' })
 })

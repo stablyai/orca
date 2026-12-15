@@ -1,3 +1,4 @@
+import { piExitedBeforeWrite } from './prompts/rpc-prompt-delivery'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -16,16 +17,6 @@ import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompt
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
 
 type DispatchInput = Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
-
-function exited(): AgentSessionDispatchOutcome {
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact('providerExited'), {
-      agentName: 'Pi',
-      surface: 'rejection'
-    })
-  }
-}
 
 export async function dispatchPiRpcMessage(
   session: PiRpcSession,
@@ -54,7 +45,7 @@ export async function dispatchPiRpcMessage(
   }
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
-    return exited()
+    return piExitedBeforeWrite()
   }
   input.onInputPreparation?.()
   // Pi refuses prompts during a requested compaction. Wait it out, then reapply this send's
@@ -78,7 +69,7 @@ export async function dispatchPiRpcMessage(
       } catch (error) {
         input.signal?.throwIfAborted()
         if (session.connection.closed) {
-          return exited()
+          return piExitedBeforeWrite()
         }
         if (error instanceof JsonlRpcResponseError) {
           throw withProviderDiagnostic(
@@ -92,7 +83,7 @@ export async function dispatchPiRpcMessage(
   } while (session.turns.compaction.running)
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
-    return exited()
+    return piExitedBeforeWrite()
   }
   return submitPiRpcPrompt(session, input, prompt)
 }
@@ -112,7 +103,8 @@ async function submitPiRpcPrompt(
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()
       ranOptions = Object.fromEntries(session.optionProof.current)
-    }
+    },
+    input.signal
   )
   return outcome.state === 'accepted' || outcome.state === 'admitted'
     ? { ...outcome, ranOptions }

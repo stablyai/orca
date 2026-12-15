@@ -13,7 +13,7 @@ import { ClaudeKeptAgentResponder } from './claude-kept-agent-responder'
 import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
-  claudeUnwrittenUserMessageError,
+  claudeClosedInput,
   createClaudeUserMessageQueue
 } from '../sdk-transport/claude-agent-sdk-user-message-queue'
 import { claudeStreamJsonExitError } from '../sdk-transport/claude-stream-json-exit-error'
@@ -83,11 +83,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** The kept agent's answer to the first app's `initialize`. */
 function keptInitialization(line: string | null): unknown {
-  if (line === null) {
-    return {}
-  }
   try {
-    const message: unknown = JSON.parse(line)
+    const message: unknown = line === null ? null : JSON.parse(line)
     const response = isRecord(message) && isRecord(message.response) ? message.response : null
     return response && 'response' in response ? response.response : {}
   } catch {
@@ -188,6 +185,7 @@ export async function openKeptClaudeAgentConnection(
   // A broken input leaves the agent waiting on answers it will never get: end it, so the chat's
   // next message starts a new one, rather than leave a turn stuck. Its end is a fault, not a close.
   let inputBroken = false
+  let relayRefused = false
   const inputBroke = (): void => {
     if (!closing && terminalError === null) {
       inputBroken = true
@@ -284,12 +282,19 @@ export async function openKeptClaudeAgentConnection(
 
   // A message the agent provably never took is unwritten: the dispatch hands it to a new agent.
   void inbox
-    .writeEach((message) => write(`${JSON.stringify(message)}\n`), relayWriteNeverReachedAgent)
+    .writeEach(
+      (message) => write(`${JSON.stringify(message)}\n`),
+      (error) => {
+        const unwritten = relayWriteNeverReachedAgent(error)
+        relayRefused = !closing && unwritten
+        return unwritten
+      }
+    )
     .catch((error: unknown) => {
       const failure = error instanceof Error ? error : new Error(String(error))
       inbox.fail(failure)
       // An unwritten message is handed to a new agent with its note; any other loss is a fault.
-      void (relayWriteNeverReachedAgent(failure) ? close() : inputBroke())
+      void (relayRefused ? close() : inputBroke())
     })
 
   return {
@@ -313,6 +318,9 @@ export async function openKeptClaudeAgentConnection(
       // An agent that ended while Orca was closed stays open until its last output reaches the chat.
       return closing || terminalError !== null
     },
+    get faulted() {
+      return inputBroken || relayRefused || (!closing && managed.rootVerdict === 'exited')
+    },
     executableMissing: false,
     get exitVerdict() {
       const verdict = managed.rootVerdict === 'exited' ? 'exited' : 'live'
@@ -333,16 +341,12 @@ export async function openKeptClaudeAgentConnection(
       readingBarrier = null
       void pump.pump()
     },
-    send: (message, beforeDispatch) => {
+    send: (message, beforeDispatch, signal) => {
       if (closing || terminalError || managed.rootVerdict === 'exited') {
-        return Promise.reject(
-          claudeUnwrittenUserMessageError(
-            terminalError ?? new Error('claude stream-json connection is closed')
-          )
-        )
+        return claudeClosedInput(terminalError)
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch constructs the SDK user envelope after mapping every content block.
-      return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
+      return inbox.push(message as unknown as SDKUserMessage, beforeDispatch, signal)
     },
     close
   }

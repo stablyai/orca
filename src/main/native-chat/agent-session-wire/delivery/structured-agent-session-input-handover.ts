@@ -1,3 +1,4 @@
+import { cancelledInputFailure } from './structured-agent-session-handover-dispatch'
 import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
@@ -31,9 +32,7 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
-const neverReachedAgent = () => ({
-  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-})
+const restartFailure = agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -86,7 +85,7 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -127,7 +126,7 @@ export async function beginStructuredAgentSessionInputHandover(
           )
         // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
         const restartFailed = () =>
-          deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
+          deps.serialize(sessionId, () => failed({ failure: restartFailure }, binding.fence))
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -218,7 +217,7 @@ export async function beginStructuredAgentSessionInputHandover(
             return deps.serialize(sessionId, () =>
               failed(
                 started.aborted
-                  ? { failure: agentSessionFailureFact('cancelled') }
+                  ? { failure: cancelledInputFailure(next.queuedMessageId !== undefined) }
                   : refusedStructuredAgentSessionStart(deps.record(sessionId), started).cause,
                 deps.conversationFence(sessionId)
               )
@@ -268,7 +267,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 (ended?.cause === 'exit'
                   ? structuredAgentSessionEndedChildFailure(ended)
                   : null) ?? {
-                  failure: agentSessionFailureFact('cancelled')
+                  failure: cancelledInputFailure(next.queuedMessageId !== undefined)
                 },
                 deps.conversationFence(sessionId)
               )
