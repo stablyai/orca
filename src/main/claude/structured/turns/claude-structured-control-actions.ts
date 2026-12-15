@@ -200,7 +200,9 @@ export async function answerClaudePrompt(
 /** Which background-task stops a live chat supports. */
 export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSession>) {
   return (sessionId: string) =>
-    sessions.has(sessionId) ? { supportsTaskStop: true, supportsStopAll: true } : undefined
+    sessions.has(sessionId)
+      ? { supportsTaskStop: true, supportsStopAll: true, turnStopSparesTasks: true }
+      : undefined
 }
 
 /** The adapter's `relayOpenWork`: a chat's open work for the daemon's detached idle stop. */

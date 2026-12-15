@@ -41,10 +41,22 @@ import {
   structuredAgentSessionStopNoteIdentity,
   structuredAgentSessionCommandWasStopped
 } from './structured-agent-session-command-turn'
+import { agentChildWorkStopTargets } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 
 type ChatStopOutcome = TurnOutcome<AgentSessionCancelResult>
 
 export type StructuredAgentSessionChatStopRun = { outcome: ChatStopOutcome; endsSession: boolean }
+
+/** Ending the agent would kill background tasks its turn interrupt spares and a person can stop one by one. */
+function stopSparesBackgroundTasks(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string
+): boolean {
+  return (
+    context.deps.adapter.backgroundTaskStops?.(sessionId)?.turnStopSparesTasks === true &&
+    agentChildWorkStopTargets(context.readChildWork(sessionId)).length > 0
+  )
+}
 
 export function mutateWithChatStop<TValue>(
   context: StructuredAgentSessionMutationContext,
@@ -85,7 +97,8 @@ export function mutateWithChatStop<TValue>(
     ctx: AgentSessionTurnContext,
     target: ChatStopTarget,
     settled: boolean,
-    acceptedStop: AcceptedChatStop
+    acceptedStop: AcceptedChatStop,
+    endsSession: boolean
   ): Promise<ChatStopOutcome> => {
     // Turns may advance during acceptance; only a replacement child escapes this Stop.
     const current = context.sessions.get(ctx.sessionId)?.child
@@ -165,11 +178,15 @@ export function mutateWithChatStop<TValue>(
         onStopChildError: logChildEnd,
         // Host drops the child only after proven exit; no other work runs meanwhile.
         childReleased: () => context.sessions.get(sessionId)?.child !== child,
-        endSession: (owed) => {
-          stopOutcome = owed.outcome
-          owed.feedbackId = feedbackId
-          windDown = { owed, ctx, stopChild }
-        },
+        ...(endsSession
+          ? {
+              endSession: (owed: StructuredAgentSessionStopWindDown) => {
+                stopOutcome = owed.outcome
+                owed.feedbackId = feedbackId
+                windDown = { owed, ctx, stopChild }
+              }
+            }
+          : {}),
         withdrewQueued: Promise.resolve(settled),
         noteFence: () => context.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? ctx.fence,
         // Bind settlement to this event or the existing Stop it repeats.
@@ -184,10 +201,11 @@ export function mutateWithChatStop<TValue>(
     }
     const operations = context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)
+    const endsSession = !stopSparesBackgroundTasks(context, sessionId)
     const target = await captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,
-      endsSession: true,
+      endsSession,
       stoppedPrePrompt: reached || operations.length > 0 || flight !== undefined,
       stoppedSend: params.stoppedSend,
       withdrawsContinue: withdrawnCut !== undefined
@@ -238,7 +256,8 @@ export function mutateWithChatStop<TValue>(
         ctx,
         target,
         accepted.value.settled || reached || flight !== undefined,
-        acceptedStop
+        acceptedStop,
+        endsSession
       )
     } catch (error) {
       // Note post-commit failure on the most specific turn, then answer from the durable receipt.
