@@ -105,6 +105,7 @@ export function queryTerminalLimit(
       return event.onDispatchResult?.(SUPPRESSED)
     }
     const viewed =
+      (verdict !== undefined || Boolean(environmentId)) &&
       event.ownerWindowClosed !== true &&
       createTerminalAttentionSurface(s).isSurfaceViewed({
         workspaceId: worktreeId,

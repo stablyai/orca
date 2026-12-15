@@ -1,3 +1,5 @@
+import { notePresence, setPresenceGated } from '@/attention/agent-auto-ack-presence'
+import { makeUnifiedTab, makeTabGroup } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -55,6 +57,7 @@ afterEach(() => {
   resetAgentCompletionIdentityStoreForTest()
   useAppStore.getState().dropAgentStatus(paneKey)
   useAppStore.setState(useAppStore.getInitialState(), true)
+  setPresenceGated(true)
   vi.useRealTimers()
 })
 
@@ -143,7 +146,57 @@ for (const paired of [false, true]) {
     }
   )
 
-  it.each(['close', 'dispose', 'work', 'read', 'mute', 'suppressed', 'unmatched'])(
+  it.each(['unmatched', 'rejected', 'acknowledged', 'matched'])(
+    `applies the ${host} read policy to a viewed failure after a %s lookup`,
+    async (mode) => {
+      const pending = Promise.withResolvers<unknown>()
+      rpc.mockReturnValueOnce(pending.promise)
+      admit(paired)
+      const settings = getDefaultSettings('/home/test')
+      const groupId = 'visible'
+      notePresence()
+      useAppStore.setState({
+        settings: {
+          ...settings,
+          notifications: { ...settings.notifications, suppressWhenFocused: false }
+        },
+        activeView: 'terminal',
+        activeWorktreeId: worktreeId,
+        groupsByWorktree: {
+          [worktreeId]: [
+            makeTabGroup({ id: groupId, worktreeId, activeTabId: tabId, tabOrder: [tabId] })
+          ]
+        },
+        unifiedTabsByWorktree: {
+          [worktreeId]: [
+            makeUnifiedTab({
+              id: tabId,
+              worktreeId,
+              groupId,
+              ...(paired ? { executionHostId: 'runtime:env-1' as const } : {})
+            })
+          ]
+        }
+      })
+      await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS)
+      expect(rpc).toHaveBeenCalledTimes(1)
+      expect(delivery).not.toHaveBeenCalled()
+      if (mode === 'acknowledged') {
+        useAppStore.setState({ acknowledgedAgentsByPaneKey: { [paneKey]: Date.now() } })
+      }
+      if (mode === 'rejected') {
+        pending.reject(new Error('Lookup unavailable'))
+      } else {
+        pending.resolve(mode === 'matched' ? verdict : { status: 'unmatched' })
+      }
+      await vi.advanceTimersByTimeAsync(0)
+      const ordinaryLocal = !paired && (mode === 'unmatched' || mode === 'rejected')
+      expect(delivery).toHaveBeenCalledTimes(ordinaryLocal ? 1 : 0)
+      expect(unread).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['close', 'dispose', 'work', 'read', 'mute', 'suppressed'])(
     `holds the ${host} alert through %s`,
     async (mode) => {
       const pending = Promise.withResolvers<unknown>()
@@ -174,13 +227,10 @@ for (const paired of [false, true]) {
       if (mode === 'mute') {
         useAppStore.setState({ notificationsMutedByWorktree: { [worktreeId]: true } })
       }
-      if (mode === 'unmatched') {
-        replay()
-      }
       if (['close', 'dispose', 'work'].includes(mode)) {
         expect(signal.aborted).toBe(true)
       }
-      pending.resolve(['suppressed', 'unmatched'].includes(mode) ? { status: mode } : verdict)
+      pending.resolve(mode === 'suppressed' ? { status: mode } : verdict)
       await vi.advanceTimersByTimeAsync(0)
       expect(delivery).not.toHaveBeenCalled()
       expect(unread).toHaveBeenCalledTimes(mode === 'mute' ? 1 : 0)
