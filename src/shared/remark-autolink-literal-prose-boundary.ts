@@ -10,6 +10,7 @@ type MarkdownNode = {
 }
 
 const EMPHASIS_RUN = /^([*_])\1{0,2}$/
+const STRIKETHROUGH_RUN = /^~{1,2}$/
 
 /** The text of a bare-url link written as itself, not `<url>` or `[url](url)`. */
 function autolinkLiteralText(node: MarkdownNode): { text: string; start: number } | null {
@@ -41,7 +42,13 @@ function emphasizeCutUrl(
   const previous = children.at(-1)
   const [link, closer] = split
   const run = closer?.type === 'text' ? closer.value : undefined
-  if (link?.type !== 'link' || !run || !EMPHASIS_RUN.test(run) || !urlPiece.endsWith(run)) {
+  const strike = run !== undefined && STRIKETHROUGH_RUN.test(run)
+  if (
+    link?.type !== 'link' ||
+    !run ||
+    (!EMPHASIS_RUN.test(run) && !strike) ||
+    !urlPiece.endsWith(run)
+  ) {
     return
   }
   if (previous?.type !== 'text') {
@@ -50,6 +57,9 @@ function emphasizeCutUrl(
   const runStart = urlStart - run.length
   const before = source.slice(Math.max(0, runStart - 2), runStart)
   if (source.slice(runStart, urlStart) !== run || /[\\*_]$/.test(before)) {
+    return
+  }
+  if (strike && before.endsWith('~')) {
     return
   }
   // A bare url starts alphanumeric, so the run opens; `_` cannot also follow a word character.
@@ -62,6 +72,10 @@ function emphasizeCutUrl(
   previous.value = previous.value.slice(0, -run.length)
   if (!previous.value) {
     children.pop()
+  }
+  if (strike) {
+    split.splice(0, 2, { type: 'delete', children: [link] })
+    return
   }
   const inner = run.length > 1 ? { type: 'strong', children: [link] } : link
   split.splice(0, 2, run.length % 2 === 1 ? { type: 'emphasis', children: [inner] } : inner)
