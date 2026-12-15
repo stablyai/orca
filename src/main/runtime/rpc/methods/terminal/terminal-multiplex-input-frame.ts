@@ -3,6 +3,7 @@ import {
   type TerminalStreamFrame
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type {
   TerminalInputSequenceLedger,
@@ -13,6 +14,20 @@ import type { TerminalMultiplexStream } from './terminal-stream-types'
 
 function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStream): boolean {
   return isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)
+}
+
+// Both xterms parse the same output; the host's on-screen pane already answered, and a second
+// reply reaches the program as typed input (#9156). Viewers send each reply as its own frame.
+function isSecondQueryReply(
+  runtime: OrcaRuntimeService,
+  stream: TerminalMultiplexStream,
+  text: string
+): boolean {
+  return (
+    !stream.isMobile &&
+    isTerminalQueryReply(text) &&
+    runtime.isHostPaneTerminalQueryOwner(stream.ptyId)
+  )
 }
 
 export function handleMultiplexInputFrame(
@@ -30,7 +45,7 @@ export function handleMultiplexInputFrame(
   const arrivedAt = performance.now()
   // Mark policy-dropped locked/unclaimed input applied so replay cannot run it later; empty sequences fill abandoned slots.
   const deliver = async (): Promise<TerminalInputWriteOutcome> => {
-    if (!text || isInputLocked(runtime, stream)) {
+    if (!text || isInputLocked(runtime, stream) || isSecondQueryReply(runtime, stream, text)) {
       return 'applied'
     }
     const claimed = await inputClaimTail
@@ -56,7 +71,7 @@ export function handleMultiplexInputFrame(
         : 'delivery-unknown'
   }
   if (inputSessionId === null) {
-    if (!text || isInputLocked(runtime, stream)) {
+    if (!text || isInputLocked(runtime, stream) || isSecondQueryReply(runtime, stream, text)) {
       return
     }
     stream.unsequencedInputTail = stream.unsequencedInputTail.then(deliver).catch(() => undefined)
