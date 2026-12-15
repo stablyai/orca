@@ -43,7 +43,7 @@ describe('buildUsageWindowTrend', () => {
   it('computes pooled trend, per-bucket pace burns, and staggered next refill across multiple accounts', () => {
     const resetA = NOW_MS + 2 * DAY_MS
     const resetB = NOW_MS + 3 * DAY_MS
-    const startMs = Math.round((resetA + resetB) / 2) - 7 * DAY_MS
+    const startMs = resetA - 7 * DAY_MS
     const keyA = buildUsageReadingSeriesKey('local', 'codex', 'acct-a', 'weekly')
     const keyB = buildUsageReadingSeriesKey('local', 'codex', 'acct-b', 'weekly')
 
@@ -150,48 +150,55 @@ describe('buildUsageWindowTrend', () => {
     expect(trend.paceBuckets[0]?.pooledBurn).toBe(40)
   })
 
-  it('uses mean reset for endMs so skewed multi-account run-out projection is not clamped to median', () => {
-    const MIN_MS = 60_000
-    const trend = buildUsageWindowTrend({
-      hostId: 'local',
-      provider: 'codex',
-      readingWindowKey: 'session',
-      windowMinutes: 300,
-      display: 'remaining',
-      nowMs: NOW_MS,
-      accounts: [
-        {
-          id: 'a1',
-          label: 'a1',
-          usedPercent: 80,
-          resetsAt: NOW_MS + 10 * MIN_MS,
-          updatedAt: NOW_MS,
-          stale: false
-        },
-        {
-          id: 'a2',
-          label: 'a2',
-          usedPercent: 80,
-          resetsAt: NOW_MS + 10 * MIN_MS,
-          updatedAt: NOW_MS,
-          stale: false
-        },
-        {
-          id: 'a3',
-          label: 'a3',
-          usedPercent: 80,
-          resetsAt: NOW_MS + 300 * MIN_MS,
-          updatedAt: NOW_MS,
-          stale: false
-        }
-      ],
-      readings: { version: 1, series: {} }
+  it('ends the window at the soonest reset and keeps the pace line and projection on the caption rate', () => {
+    const account = (id: string, usedPercent: number, resetInMin: number) => ({
+      id,
+      label: id,
+      usedPercent,
+      resetsAt: NOW_MS + resetInMin * 60_000,
+      updatedAt: NOW_MS,
+      stale: false
     })
+    const build = (usedPercent: number) =>
+      buildUsageWindowTrend({
+        hostId: 'local',
+        provider: 'codex',
+        readingWindowKey: 'session',
+        windowMinutes: 300,
+        display: 'used',
+        nowMs: NOW_MS,
+        // Elapsed shares 0.8, 0.5 and 0.2 average 0.5; the soonest reset is 60m out.
+        accounts: [
+          account('a1', usedPercent, 60),
+          account('a2', usedPercent, 150),
+          account('a3', usedPercent, 240)
+        ],
+        readings: null
+      })
 
-    // Mean reset is ~107m out; run-out is ~45m out (must not clamp to the 10m median).
-    expect(trend.runOutAtMs).not.toBeNull()
-    expect(trend.runOutAtMs! - NOW_MS).toBeGreaterThanOrEqual(40 * MIN_MS)
-    expect(trend.runOutAtMs!).toBeLessThan(trend.endMs)
+    const lasts = build(40)
+    expect(lasts.endMs).toBe(NOW_MS + lasts.nextRefill!.inMs)
+    expect(lasts.endMs - lasts.startMs).toBe(300 * 60_000)
+    expect(lasts.samples.at(-1)?.evenPace).toBe(50)
+    expect(lasts.runOutAtMs).toBeNull()
+    // 40% over half a window is 8% per 30m, so 56% at the 60m reset.
+    expect(lasts.projection.at(-1)).toMatchObject({ tMs: lasts.endMs, pooled: 56 })
+
+    const outAfterReset = build(60)
+    expect(outAfterReset.samples.at(-1)!.pooled).toBeGreaterThan(
+      outAfterReset.samples.at(-1)!.evenPace
+    )
+    // 60% at 12% per 30m reaches 100% after 100m, past the 60m reset, so the line stops there.
+    expect(outAfterReset.runOutAtMs).toBeNull()
+    expect(outAfterReset.projection.at(-1)).toMatchObject({ tMs: outAfterReset.endMs, pooled: 84 })
+
+    const outBeforeReset = build(90)
+    expect(outBeforeReset.runOutAtMs).not.toBeNull()
+    expect(outBeforeReset.runOutAtMs!).toBeLessThanOrEqual(outBeforeReset.endMs)
+    expect(outBeforeReset.projection.at(-1)).toMatchObject({
+      tMs: outBeforeReset.runOutAtMs,
+      pooled: 100
+    })
   })
 
   it('gives back the usage of every account that resets at the same moment', () => {
