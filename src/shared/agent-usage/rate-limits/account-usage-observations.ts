@@ -1,7 +1,11 @@
 import type { UsageReadingAccount } from './rate-limit-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
 
+import { usageSignedOutAt } from './usage-sign-out'
+
 type StampedReading = {
+  provider: string
+  error: string | null
   session: unknown
   weekly: unknown
   status: string
@@ -10,7 +14,11 @@ type StampedReading = {
     readingAccount?: UsageReadingAccount
     attemptedAccount?: UsageReadingAccount
     authFailureAccount?: UsageReadingAccount
-  } | null
+    failureKind?: string
+    authProvenance?: string
+    signedOutAt?: number
+    unverifiableOwner?: boolean
+  }
 }
 
 /** Readings keyed by the account slot each one names, from one owner's snapshot. */
@@ -63,6 +71,24 @@ function readingSlot<T extends StampedReading>(
   }
 }
 
+function attemptOnly(reading: StampedReading, ok: StampedReading) {
+  if (
+    reading.status !== 'error' ||
+    reading.usageMetadata?.readingAccount ||
+    ok.status !== 'ok' ||
+    reading.provider !== ok.provider
+  ) {
+    return false
+  }
+  const prior = ok.usageMetadata?.authProvenance
+  const attempted = reading.usageMetadata?.authProvenance
+  if (prior !== undefined && attempted !== undefined && prior !== attempted) {
+    return false
+  }
+  const signedOut = usageSignedOutAt(reading)
+  return signedOut === undefined || signedOut < ok.updatedAt
+}
+
 /** Index by the slot each reading names, never by which row a roster marks selected: the
  *  selection can change while a fetch is in flight. Unstamped readings (older hosts) name no one. */
 export function indexAccountUsageObservations<T extends StampedReading>(
@@ -78,7 +104,11 @@ export function indexAccountUsageObservations<T extends StampedReading>(
       return
     }
     const current = readings.get(key)
-    if (!current || current.updatedAt < slot.reading.updatedAt) {
+    if (
+      !current ||
+      attemptOnly(current, slot.reading) ||
+      (current.updatedAt < slot.reading.updatedAt && !attemptOnly(slot.reading, current))
+    ) {
       readings.set(key, slot.reading)
     }
   }

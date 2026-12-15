@@ -1,6 +1,11 @@
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
+vi.mock('../providers/codex/codex-fetcher', () => ({ fetchCodexRateLimits: vi.fn() }))
 import { afterEach, expect, it, vi } from 'vitest'
 import { OAuthUsageError } from '../providers/claude/claude-oauth-usage-error'
 import { fetchClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-request'
+import { accountCoolingDownOrSpent } from '../../runtime/agent-session/installation/usage-limit-usable-account'
+import { selectedUsageIds } from './service-types'
 import { RateLimitService } from './rate-limit-service'
 
 const credentials = vi.hoisted(() => ({
@@ -173,3 +178,149 @@ it('forces retry past retryAtMs holds and coalesces concurrent forced refreshes'
     (await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent
   ).toBe(25)
 })
+
+it.each([429, 503])(
+  'retains B through selection, canceled previews and first fetch failure %i',
+  async (status) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(start)
+    const service = new RateLimitService()
+    const slot = { accountId: 'b', runtime: 'host', wslDistro: null } as const
+    const session = { usedPercent: 40, windowMinutes: 300, resetsAt: null, resetDescription: null }
+    const spent = {
+      provider: 'claude',
+      session,
+      weekly: null,
+      fableWeekly: { ...session, usedPercent: 100 },
+      updatedAt: start,
+      status: 'ok',
+      error: null,
+      usageMetadata: { readingAccount: slot }
+    } as const
+    let active = 'a'
+    let roster = [{ id: 'b' }]
+    service.setInactiveClaudeAccountsResolver((selected) => {
+      const ids = selectedUsageIds({ host: active, wsl: {} }, roster, 'default', selected)
+      return roster.filter((a) => !ids.has(a.id))
+    })
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof fetchClaudeOAuthUsage>>>()
+    const started = Promise.withResolvers<void>()
+    vi.mocked(fetchClaudeOAuthUsage)
+      .mockResolvedValueOnce(spent)
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return pending.promise
+      })
+    await service.fetchInactiveClaudeAccountsOnOpen()
+    const preview = service.fetchInactiveClaudeAccountsOnOpen(false, true)
+    await started.promise
+    const check = () => {
+      const readings = service.cachedAccountUsage('claude', true)
+      for (const order of [
+        ['sonnet', 'fable'],
+        ['fable', 'sonnet']
+      ]) {
+        for (const model of order) {
+          expect(
+            accountCoolingDownOrSpent('b', 'b', undefined, readings, start, undefined, start, model)
+          ).toBe(model === 'fable' ? null : undefined)
+        }
+      }
+      expect([...readings.values()][0]).toMatchObject({
+        session: { usedPercent: 40 },
+        fableWeekly: { usedPercent: 100 },
+        updatedAt: start
+      })
+    }
+    for (const next of ['b', 'c', 'b']) {
+      const prior = active
+      active = next
+      const { rateLimits } = await service.getStateForAccountStream()
+      expect(rateLimits.inactiveClaudeAccounts.map((a) => a.accountId)).toEqual(
+        active === 'b' ? [] : ['b']
+      )
+      check()
+      const state = await service.refreshForClaudeAccountChange(prior, undefined, {
+        skipFetch: true
+      })
+      expect(state.claude).toBeNull()
+      expect(service.usageReadingAccount('claude')).toBeNull()
+      check()
+    }
+    pending.resolve({ ...spent, fableWeekly: null, updatedAt: start + 1 })
+    await preview
+    check()
+    expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+    service.setClaudeAuthPreparationResolver(async () => ({
+      configDir: '/accounts/b',
+      envPatch: { CLAUDE_CONFIG_DIR: '/accounts/b' },
+      provenance: 'managed',
+      readingAccount: slot
+    }))
+    vi.setSystemTime(start + 1000)
+    vi.mocked(fetchClaudeOAuthUsage).mockRejectedValueOnce(
+      status === 429 ? new OAuthUsageError('429', 429, true, 300000) : new Error('offline')
+    )
+    const after = await service.refreshClaudeForTarget(undefined, true)
+    expect(after.claude?.status).toBe('error')
+    expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(3)
+    check()
+    await service.refreshForClaudeAccountChange('b', undefined, { skipFetch: true })
+    roster = []
+    await service.getStateForAccountStream()
+    expect(service.cachedAccountUsage('claude', true).size).toBe(0)
+  }
+)
+
+it.each(['host', 'wsl', 'other distro', 'default'] as const)(
+  'retains only the selected Codex slot on %s',
+  async (mode) => {
+    const service = new RateLimitService()
+    const system = HOST_SYSTEM_DEFAULT_USAGE_IDS.codex
+    const accountId = mode === 'default' ? null : 'b'
+    const id = accountId ?? system
+    const readingAccount =
+      mode === 'host' || mode === 'default'
+        ? { accountId, runtime: 'host' as const, wslDistro: null }
+        : { accountId, runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    let selected = false
+    service.setInactiveCodexAccountsResolver((slots) => {
+      if (selected) {
+        selectedUsageIds(
+          {
+            host: readingAccount.runtime === 'host' ? accountId : 'a',
+            wsl:
+              readingAccount.runtime === 'wsl' ? { [mode === 'wsl' ? 'Ubuntu' : 'Debian']: id } : {}
+          },
+          [{ id }],
+          system,
+          slots
+        )
+        return []
+      }
+      return [
+        {
+          id,
+          readingAccount,
+          resolveHome: () => ({ kind: 'ready', managedHomePath: '/accounts/b' })
+        }
+      ]
+    })
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+      provider: 'codex',
+      session: { usedPercent: 100, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: start,
+      status: 'ok',
+      error: null,
+      usageMetadata: { readingAccount }
+    })
+    await service.fetchInactiveCodexAccountsOnOpen()
+    selected = true
+    const state = await service.refreshForCodexAccountChange('a', undefined, { skipFetch: true })
+    expect(state.inactiveCodexAccounts).toEqual([])
+    expect(service.cachedAccountUsage('codex', true).size).toBe(mode === 'other distro' ? 0 : 1)
+    service.evictInactiveCodexCache(id)
+    expect(service.cachedAccountUsage('codex', true).size).toBe(0)
+  }
+)

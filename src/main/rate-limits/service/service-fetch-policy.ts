@@ -115,8 +115,9 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
   }
 
   protected isCurrentInactiveCodexAccount(accountId: string): boolean {
-    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
+    return (
+      !this.evictedDuringCodexPass?.has(accountId) &&
+      (this.inactiveCodexAccountsResolver?.() ?? []).some((account) => account.id === accountId)
     )
   }
 

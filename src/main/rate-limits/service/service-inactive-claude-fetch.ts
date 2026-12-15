@@ -193,7 +193,6 @@ export async function runInactiveClaudeAccountsPass(
       }
       if (!host.isCurrentAccount(account.id)) {
         host.fetching.delete(account.id)
-        host.cache.delete(account.id)
         host.pushToRenderer()
         continue
       }
@@ -221,8 +220,6 @@ export async function runInactiveClaudeAccountsPass(
           const applied = host.mergeFetch(fresh, before, current, startedAt)
           host.cache.set(account.id, applied)
           host.recordReading(applied, account.id)
-        } else {
-          host.cache.delete(account.id)
         }
       } catch {
         // Isolate each account's Keychain/network failure so siblings continue.

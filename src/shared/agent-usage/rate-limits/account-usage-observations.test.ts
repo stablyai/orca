@@ -21,6 +21,42 @@ function reading(readingAccount?: UsageReadingAccount, updatedAt = 1): ProviderR
 const host = { runtime: 'host', wslDistro: null } as const
 
 describe('indexAccountUsageObservations', () => {
+  it.each(['offline', '429', 'signed out', 'later failure'])(
+    'resolves a first %s attempt against retained usage in either order',
+    (error) => {
+      const account = { ...host, accountId: 'b' }
+      const ok = reading(account)
+      const failed: ProviderRateLimits = {
+        ...reading(undefined, 3),
+        status: 'error',
+        error,
+        usageMetadata: {
+          attemptedAccount: account,
+          ...(error === 'signed out' ? { failureKind: 'missing-credentials' as const } : {}),
+          ...(error === 'later failure' ? { signedOutAt: 2 } : {})
+        }
+      }
+      for (const [active, cached] of [
+        [failed, ok],
+        [ok, failed]
+      ] as const) {
+        const index = indexAccountUsageObservations(active, [
+          { accountId: 'b', rateLimits: cached }
+        ])
+        expect(getObservedAccountUsage(index, account)?.status).toBe(
+          ['offline', '429'].includes(error) ? 'ok' : 'error'
+        )
+      }
+      const fresh = reading(account, 4)
+      expect(
+        getObservedAccountUsage(
+          indexAccountUsageObservations(fresh, [{ accountId: 'b', rateLimits: failed }]),
+          account
+        )
+      ).toBe(fresh)
+    }
+  )
+
   it('shows a reading only on the account it names, not on the roster-selected one', () => {
     // The roster still marks a active, but the last fetch read b's credentials.
     const usage = reading({ accountId: 'b', ...host })
