@@ -38,6 +38,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  additionalRepoIds?: string[]
   compareBaseRef?: string
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']

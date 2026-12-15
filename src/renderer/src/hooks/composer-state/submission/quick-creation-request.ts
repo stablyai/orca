@@ -25,6 +25,7 @@ export type QuickCreationRequestInput = {
   baseBranch: string | undefined
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  additionalRepoIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
   sparseDirectories: string[] | null
@@ -94,6 +95,7 @@ export function buildQuickCreationRequest(
     ...(input.displayNameKind ? { displayNameKind: input.displayNameKind } : {}),
     ...(input.selectedRepoIsGit && input.baseBranch ? { baseBranch: input.baseBranch } : {}),
     ...(input.selectedGitMemberIds ? { selectedGitMemberIds: input.selectedGitMemberIds } : {}),
+    ...(input.additionalRepoIds ? { additionalRepoIds: input.additionalRepoIds } : {}),
     ...(memberBaseBranches && Object.keys(memberBaseBranches).length > 0
       ? { memberBaseBranches }
       : {}),

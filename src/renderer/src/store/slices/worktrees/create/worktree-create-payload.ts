@@ -23,6 +23,7 @@ export type CreateWorktreeCallOptions = {
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  additionalRepoIds?: string[]
   /** Captured before background preparation so navigation cannot retarget creation. */
   executionHostId?: ExecutionHostId
   linkedWorkItem?: WorkspaceLinkedItem | null
@@ -96,6 +97,7 @@ function sharedCreateFields(
     name: attempt.name,
     ...(options?.nameWasGenerated ? { nameWasGenerated: true } : {}),
     baseBranch: request.baseBranch,
+    ...(options?.additionalRepoIds ? { additionalRepoIds: options.additionalRepoIds } : {}),
     ...(options?.selectedGitMemberIds
       ? { selectedGitMemberIds: options.selectedGitMemberIds }
       : {}),

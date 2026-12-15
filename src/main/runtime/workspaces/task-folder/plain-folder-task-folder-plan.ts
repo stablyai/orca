@@ -1,3 +1,4 @@
+import type { TaskMemberSelection } from './select-task-members'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
@@ -87,7 +88,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
-  selectedGitMemberIds?: string[]
+  selection?: TaskMemberSelection
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -96,9 +97,12 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   members: TaskFolderMemberCheckout[]
 } | null> {
   if (getRepoExecutionHostId(args.repo) !== LOCAL_EXECUTION_HOST_ID) {
+    if (args.selection?.additionalRepoIds) {
+      throw new Error('Additional repositories must use the workspace host.')
+    }
     return null
   }
-  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)
+  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args.selection)
   if (!plan) {
     return null
   }

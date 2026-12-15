@@ -1,6 +1,7 @@
-type MemberDraft = {
+export type MemberDraft = {
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  additionalRepoIds?: string[]
 }
 
 const drafts = new Map<string, MemberDraft>()
@@ -57,4 +58,12 @@ export function clearAllComposerMemberBaseBranches(): void {
     drafts.clear()
     emitChange()
   }
+}
+
+export function setComposerAdditionalRepos(projectId: string, repoIds: string[]): void {
+  drafts.set(projectId, {
+    ...getComposerMemberDraft(projectId),
+    additionalRepoIds: repoIds.length ? repoIds : undefined
+  })
+  emitChange()
 }

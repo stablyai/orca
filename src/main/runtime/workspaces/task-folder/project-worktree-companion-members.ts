@@ -1,4 +1,4 @@
-import { selectTaskMembers } from './select-task-members'
+import { selectTaskMembers, type TaskMemberSelection } from './select-task-members'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -49,16 +49,23 @@ export function resolveProjectPrimaryMembersForWorktree(
     getRepo: Store['getRepo']
   },
   repo: Repo,
-  { selectedGitMemberIds }: { selectedGitMemberIds?: readonly string[] } = {}
+  selection: TaskMemberSelection = {}
 ): ProjectMultiMemberWorktreePlan | null {
   const anchorHostId = getRepoExecutionHostId(repo)
   const setup = store
     .getProjectHostSetups?.()
     .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
   const project = setup && store.getProjects?.().find((entry) => entry.id === setup.projectId)
-  const members = selectTaskMembers(repo, project?.members, selectedGitMemberIds)
+  const members = selectTaskMembers(repo, project, selection, store.getRepos?.bind(store))
   const folderAnchor = isFolderRepo(repo)
-  if (!project || !members || (!folderAnchor && members.length <= 1 && !selectedGitMemberIds)) {
+  if (
+    !project ||
+    !members ||
+    (!folderAnchor &&
+      members.length <= 1 &&
+      !selection.selectedGitMemberIds &&
+      !selection.additionalRepoIds)
+  ) {
     return null
   }
   if (folderAnchor && !members.some((member) => member.kind === 'git')) {
@@ -129,7 +136,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   const withSegments = assignUniqueSegments(resolved)
   const anchor = withSegments[anchorIndex]
   const companions = withSegments.filter((_, idx) => idx !== anchorIndex)
-  if (companions.length === 0 && !selectedGitMemberIds) {
+  if (companions.length === 0 && !selection.selectedGitMemberIds) {
     return null
   }
   if (folderAnchor && !companions.some((companion) => companion.kind === 'git')) {
