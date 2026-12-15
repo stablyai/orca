@@ -1404,7 +1404,9 @@
       },
       "noDiscordBots": "Aún no hay bots en Discord",
       "noTelegramBots": "Aún no hay bots en Telegram",
-      "noLarkBots": "Aún no hay bots en Feishu / Lark"
+      "noLarkBots": "Aún no hay bots en Feishu / Lark",
+      "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
+      "askAgentSwitchDescription": "Confirmar antes de cambiar el agente en el Home Chat de un bot, lo que también cambia el agente predeterminado del bot."
     },
     "windowMaterial": {
       "description": "Lo que se ve detrás de los terminales translúcidos. Requiere reiniciar.",
@@ -22333,7 +22335,8 @@
         "agentSwitchNoAccount": "No se pudo cambiar a {{targetAgent}} porque no hay una sesión iniciada aquí. Inicia sesión en {{targetAgent}} y vuelve a enviar este mensaje. Este chat sigue con {{agent}}.",
         "agentSwitchDropsApprovals": "{{targetAgent}} no puede pedir aprobación antes de actuar, así que este chat sigue con {{agent}} mientras solicita aprobación.",
         "agentSwitchFailed": "No se pudo cambiar de agente, así que este chat sigue con {{agent}}.",
-        "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat."
+        "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat.",
+        "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión."
       },
       "writeNotice": {
         "notDoneReadHistory": "No se pudo cargar el historial de este chat.",
@@ -34961,7 +34964,10 @@
         "pendingTitle": "Esperando aprobación del administrador",
         "pendingDetail": "Los mensajes directos y las menciones a <code>@{{name}}</code> funcionan en cuanto se activa la aplicación. Los seguimientos sin <code>@{{name}}</code> empiezan automáticamente cuando un administrador los aprueba.",
         "pendingStatus": "Esperando aprobación en {{org}}…",
-        "yourOrg": "Tu organización"
+        "yourOrg": "Tu organización",
+        "pendingMentionOnly": "Los mensajes directos y las menciones a <code>@{{name}}</code> ya funcionan (vuelve a mencionarlo en cada seguimiento en grupo).",
+        "pendingOptionalAdmin": "Opcional: un administrador de la organización puede aprobar aquí el seguimiento de hilos.",
+        "pendingEnableBody": "{{org}} requiere que un administrador de {{service}} habilite {{name}} antes de que alguien pueda enviarle mensajes."
       },
       "service": {
         "feishu": "Feishu",
@@ -35044,7 +35050,12 @@
         "failedDetail": "{{service}} rechazó las credenciales guardadas. Es posible que se haya eliminado la app o cambiado su App Secret.",
         "disconnectedRetrying": "Desconectado, reintentando",
         "credentialsUnreadableDetail": "No se pudieron leer las credenciales guardadas de {{service}} en {{host}}. Puede que las haya guardado otra copia de Orca. Configurar de nuevo reemplaza las apps de {{service}} guardadas para todos los agentes aquí.",
-        "hostStartFailedDetail": "No se pudo iniciar {{service}} en {{host}}. Revisa los permisos de archivo o reinicia Orca."
+        "hostStartFailedDetail": "No se pudo iniciar {{service}} en {{host}}. Revisa los permisos de archivo o reinicia Orca.",
+        "howToAskMentionOnly": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo (vuelve a mencionarlo en cada seguimiento).",
+        "adminLinkCopied": "Enlace de aprobación del administrador copiado al portapapeles",
+        "adminLinkCopyFailed": "No se pudo copiar el enlace de aprobación del administrador",
+        "appNotEnabled": "Aplicación no habilitada",
+        "appNotEnabledDetail": "Un administrador de la organización en {{org}} debe habilitar {{name}} antes de que funcionen los mensajes directos o las menciones a <code>@{{name}}</code>."
       }
     },
     "toolOauth": {
@@ -35165,6 +35176,21 @@
       "ownerPlaceholder": "+1 415 555 0123 o maya@example.com",
       "invalidOwner": "Introduce un correo electrónico o un número de teléfono con + y el código de país.",
       "sameOwner": "Usa una dirección distinta a la de las cuentas de este Mac."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de este equipo",
+      "changes": "Cambios",
+      "default": "Pasa a ser el predeterminado del bot para automatizaciones, nuevos hilos de Slack, Revisión, Mantenimiento de la memoria y nuevos chats laterales",
+      "staysSame": "Se mantiene igual",
+      "kept": "Esta conversación, memoria, habilidades, herramientas y elementos",
+      "others": "Otros chats e hilos de Slack conservan su agente",
+      "continuesOnRemote": "Este Home Chat continúa en {model}, usando la cuenta de {{agent}} de su equipo",
+      "title": "¿Cambiar {{name}} a {{agent}}?",
+      "action": "Cambiar a {{agent}}"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "Solo este chat",
+      "defaultStays": "El agente predeterminado de {{name}} sigue siendo {{agent}}. Cámbialo en el Home Chat para modificarlo."
     }
   },
   "plugins": {

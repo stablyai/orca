@@ -2181,7 +2181,13 @@
         "permissionFromAgentSettings": "{{mode}}，来自 {{agent}} 设置",
         "mcpSkillConnecting": "正在连接… 就绪后将显示其技能。",
         "mcpSkillNeedsSignIn": "需要登录。请从 /mcp 登录以使用其技能。",
-        "mcpSkillSignInNotShared": "聊天无法检查此服务器的技能：登录状态由 Claude Code 持有。"
+        "mcpSkillSignInNotShared": "聊天无法检查此服务器的技能：登录状态由 Claude Code 持有。",
+        "commands": "命令",
+        "skills": "技能",
+        "agents": "智能体",
+        "recent": "最近",
+        "bots": "Bots",
+        "files": "文件"
       },
       "goal": {
         "sentAsGoal": "作为目标发送"
@@ -4015,7 +4021,8 @@
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
       "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
-      "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。"
+      "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
+      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",
@@ -8408,7 +8415,9 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "continueDescription": "{{name}} 的主聊天将在 {{agent}} 上继续。{{agent}} 也会成为自动化、新 Slack 话题、巡视、记忆维护和新支线聊天的默认智能体。",
+      "staysSame": "保持不变：当前对话、记忆、技能、工具和事项。其他聊天和 Slack 话题仍保留各自的智能体。"
     },
     "tools": {
       "add": "添加工具",

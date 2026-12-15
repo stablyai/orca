@@ -1353,7 +1353,9 @@
       },
       "noDiscordBots": "Discord에 아직 봇이 없습니다",
       "noTelegramBots": "Telegram에 아직 봇이 없습니다",
-      "noLarkBots": "Feishu / Lark에 아직 봇이 없습니다"
+      "noLarkBots": "Feishu / Lark에 아직 봇이 없습니다",
+      "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
+      "askAgentSwitchDescription": "봇의 홈 채팅에서 에이전트를 전환하기 전에 확인합니다. 이 작업은 봇의 기본 에이전트도 변경합니다."
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",
@@ -22106,7 +22108,8 @@
         "agentSwitchNoAccount": "{{targetAgent}}(으)로 전환하지 못했습니다. 여기에서 로그인되어 있지 않습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
         "agentSwitchDropsApprovals": "{{targetAgent}}은(는) 작업 전에 승인을 요청할 수 없으므로, 승인을 요청하는 동안 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
         "agentSwitchFailed": "에이전트를 전환하지 못해 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
-        "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다."
+        "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
+        "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
       },
       "writeNotice": {
         "notDoneReadHistory": "이 채팅의 기록을 불러오지 못했습니다.",
@@ -34364,7 +34367,10 @@
         "pendingTitle": "관리자 승인 대기 중",
         "pendingDetail": "앱이 활성화되면 다이렉트 메시지와 <code>@{{name}}</code> 멘션이 작동합니다. 관리자가 승인하면 <code>@{{name}}</code> 없는 후속 메시지도 자동으로 작동합니다.",
         "pendingStatus": "{{org}}에서 승인 대기 중…",
-        "yourOrg": "내 조직"
+        "yourOrg": "내 조직",
+        "pendingMentionOnly": "다이렉트 메시지와 <code>@{{name}}</code> 멘션은 지금 바로 사용할 수 있습니다(그룹에서 이어서 대화할 때는 매번 다시 멘션하세요).",
+        "pendingOptionalAdmin": "선택 사항: 조직 관리자가 여기에서 스레드 이어가기 권한을 승인할 수 있습니다.",
+        "pendingEnableBody": "누군가 메시지를 보내려면 {{org}}의 {{service}} 관리자가 {{name}}을(를) 활성화해야 합니다."
       },
       "service": {
         "feishu": "Feishu",
@@ -34447,7 +34453,12 @@
         "failedDetail": "{{service}}에서 저장된 자격 증명을 거부했습니다. 앱이 삭제되었거나 App Secret이 변경되었을 수 있습니다.",
         "disconnectedRetrying": "연결 끊김, 재시도 중",
         "credentialsUnreadableDetail": "{{host}}에 저장된 {{service}} 자격 증명을 읽을 수 없습니다. 다른 Orca 사본에서 저장했을 수 있습니다. 다시 설정하면 여기의 모든 에이전트에 저장된 {{service}} 앱이 교체됩니다.",
-        "hostStartFailedDetail": "{{host}}에서 {{service}}을(를) 시작할 수 없습니다. 파일 권한을 확인하거나 Orca를 다시 시작하세요."
+        "hostStartFailedDetail": "{{host}}에서 {{service}}을(를) 시작할 수 없습니다. 파일 권한을 확인하거나 Orca를 다시 시작하세요.",
+        "howToAskMentionOnly": "<code>{{name}}</code>에 다이렉트 메시지를 보내거나 그룹에서 <code>@{{name}}</code>을(를) 멘션하세요(이어서 대화할 때는 매번 다시 멘션하세요).",
+        "adminLinkCopied": "관리자 승인 링크가 클립보드에 복사되었습니다",
+        "adminLinkCopyFailed": "관리자 승인 링크를 복사할 수 없습니다",
+        "appNotEnabled": "앱이 활성화되지 않음",
+        "appNotEnabledDetail": "다이렉트 메시지나 <code>@{{name}}</code> 멘션이 작동하려면 {{org}}의 조직 관리자가 {{name}}을(를) 활성화해야 합니다."
       }
     },
     "toolOauth": {
@@ -34562,6 +34573,21 @@
       "ownerPlaceholder": "+1 415 555 0123 또는 maya@example.com",
       "invalidOwner": "이메일 주소 또는 +와 국가 번호가 포함된 전화번호를 입력하세요.",
       "sameOwner": "이 Mac의 계정과 다른 주소를 사용하세요."
+    },
+    "homeAgentSwitch": {
+      "continuesOn": "이 홈 채팅은 이 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
+      "changes": "변경 사항",
+      "default": "자동화, 새 Slack 스레드, 둘러보기, 메모리 관리 및 새 사이드 채팅에서 봇의 기본 에이전트가 됩니다",
+      "staysSame": "유지되는 항목",
+      "kept": "이 대화, 메모리, 스킬, 도구 및 항목",
+      "others": "다른 채팅과 Slack 스레드는 기존 에이전트를 유지합니다",
+      "continuesOnRemote": "이 홈 채팅은 해당 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
+      "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
+      "action": "{{agent}}(으)로 전환"
+    },
+    "chatAgentSwitch": {
+      "thisChatOnly": "이 채팅만",
+      "defaultStays": "{{name}}의 기본 에이전트는 {{agent}}(으)로 유지됩니다. 변경하려면 홈 채팅에서 전환하세요."
     }
   },
   "plugins": {
