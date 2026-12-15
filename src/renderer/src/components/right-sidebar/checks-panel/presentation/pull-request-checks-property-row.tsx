@@ -127,6 +127,9 @@ export function ChecksPropertyRow({
   const failed = list.failingCount || (pipeFail ? 1 : 0)
   const pending = list.pendingCount || (pipeOut === 'pending' && !failed ? 1 : 0)
   const passed = list.passingCount || (pipeOut === 'passed' && !rows.length ? 1 : 0)
+  const cancelled =
+    list.cancelledCount || (pipe && pipeOut === 'failed' && !pipeFail && !rows.length ? 1 : 0)
+  const neutral = list.neutralCount || (pipe && pipeOut === 'neutral' && !rows.length ? 1 : 0)
   const [Icon, tone] = failed
     ? [CircleX, CHECK_COLOR.failure]
     : pending || (loading && !rows.length && !pipe)
@@ -152,12 +155,12 @@ export function ChecksPropertyRow({
     'Open check details'
   )
   const cancelLbl = t('pullRequestSidebar.checksCancelled', '{{count}} cancelled', {
-    count: list.cancelledCount
+    count: cancelled
   })
   const unresLbl = t(
     'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
     '{{count}} unresolved',
-    { count: list.neutralCount }
+    { count: neutral }
   )
   const loadLbl = t('pullRequestSidebar.checksLoading', 'Checking status…')
   const noneLbl = t(
@@ -166,9 +169,9 @@ export function ChecksPropertyRow({
   )
   const fallback = passed
     ? passLbl
-    : list.cancelledCount
+    : cancelled
       ? cancelLbl
-      : list.neutralCount
+      : neutral
         ? unresLbl
         : loading || !model.checksLoaded
           ? loadLbl
