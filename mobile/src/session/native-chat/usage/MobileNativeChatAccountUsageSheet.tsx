@@ -5,7 +5,8 @@ import type { AgentSessionAccountUsage } from '../../../../../src/shared/agent-s
 import { agentSessionUsageAccountLabel } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { ListRow } from '../../../components/list/ListGroup'
+import { RotateCw } from 'lucide-react-native'
+import { SheetSecondaryButton } from '../../../components/sheets/SheetSecondaryButton'
 import { ProviderUsageWindows } from '../../../accounts/ProviderUsageWindows'
 import { UsageStatusNote } from '../../../accounts/usage/UsageStatusNote'
 import { useNow } from '../../../hooks/use-now'
@@ -116,8 +117,9 @@ function AccountUsageBody({
       </View>
       {result?.status === 'failed' ||
       (result?.status === 'ok' && result.rateLimits.status === 'error') ? (
-        <ListRow
-          title={t('components.native-chat.usage.retry', 'Try again')}
+        <SheetSecondaryButton
+          icon={RotateCw}
+          label={t('components.native-chat.usage.retry', 'Try again')}
           onPress={() => setReads((count) => count + 1)}
         />
       ) : null}
