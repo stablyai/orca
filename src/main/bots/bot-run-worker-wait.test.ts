@@ -9,8 +9,6 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
-import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
 import {
   CONVERSATION_WORKERS_MAX_RUNNING_MS,
   CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS,
@@ -341,20 +339,11 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       false
     ])
     expect(mail.matchedMessageIds.sort()).toEqual(['m1', 'm2'])
-    db.close()
-
-    const t = new AcpTimelineTranslator({
-      sessionId: 'acp-1',
-      dialect: { ...GENERIC_ACP_DIALECT, reactiveWakeups: true }
-    })
-    t.openPrompt('msg-1', 100)
-    t.promptResult('msg-1', { stopReason: 'end_turn' }, 200)
-    const u = {
-      sessionId: 'acp-1',
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Ok' } }
-    }
+    db.db.prepare('UPDATE messages SET read = 1').run()
     expect(
-      t.notification('session/update', u, 300).find((e) => e.type === 'turn.open')
-    ).toMatchObject({ originTurn: 'prompt:msg-1' })
+      readBotRunWorkerMail(db, { sessionId: SESSION_ID, since, messageIds: [] })
+        .hasUnreportedOpenDispatch
+    ).toBe(false)
+    db.close()
   })
 })

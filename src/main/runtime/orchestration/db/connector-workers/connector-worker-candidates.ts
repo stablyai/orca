@@ -165,8 +165,7 @@ export type BotRunWorkerMailResult = {
 const RUN_DISPATCHES_SQL = `SELECT id, run_id, status, assignee_handle, assignee_orca_session_id FROM (SELECT id, run_id, status, assignee_handle, assignee_orca_session_id, created_at FROM dispatch_contexts WHERE creator_orca_session_id = ?1 ORDER BY rowid DESC LIMIT ?3) WHERE created_at >= ?2`
 const MESSAGES_BY_ID_SQL = `SELECT id, from_handle, payload FROM messages WHERE id IN (SELECT value FROM json_each(?1))`
 const UNREAD_MAIL_SQL = `SELECT from_handle, payload FROM messages WHERE to_handle IN (SELECT value FROM json_each(?1)) AND read = 0`
-const READ_MAIL_SQL = `SELECT from_handle, payload FROM messages WHERE to_handle IN (SELECT value FROM json_each(?1)) AND read = 1 LIMIT ?2`
-const SETTLED_DISPATCH = new Set(['completed', 'failed', 'abandoned', 'stopped'])
+const READ_MAIL_SQL = `SELECT from_handle, payload FROM (SELECT from_handle, payload, created_at FROM messages WHERE to_handle = ?1 AND read = 1 ORDER BY sequence DESC LIMIT ?3) WHERE created_at >= ?2`
 
 /** Format a Unix ms timestamp as SQLite datetime('now') UTC text (second precision). */
 export function sqliteUtcDateTime(ms: number): string {
@@ -220,7 +219,7 @@ export function readBotRunWorkerMail(
       dh.add(formatOrcaSessionAddress(r.assignee_orca_session_id))
     }
     dh.forEach((h) => handles.add(h))
-    if (typeof r.id === 'string' && !SETTLED_DISPATCH.has(String(r.status))) {
+    if (typeof r.id === 'string' && (r.status === 'pending' || r.status === 'dispatched')) {
       openHandlesByDispatch.set(r.id, dh)
     }
   }
@@ -233,24 +232,29 @@ export function readBotRunWorkerMail(
         .all(JSON.stringify([...new Set(args.messageIds)]))
         .flatMap((r) => (typeof r.id === 'string' && match(r.from_handle, r.payload) ? [r.id] : []))
     : []
-  const mbJson = JSON.stringify([...mailboxes])
   const hasUnreadMail = connection.db
     .prepare(UNREAD_MAIL_SQL)
-    .all(mbJson)
+    .all(JSON.stringify([...mailboxes]))
     .some((r) => match(r.from_handle, r.payload))
-  const readRows =
-    !hasUnreadMail && openHandlesByDispatch.size > 0
-      ? connection.db.prepare(READ_MAIL_SQL).all(mbJson, ORCHESTRATION_SESSION_WORKERS_LIMIT)
-      : []
-  const hasUnreportedOpenDispatch =
-    !hasUnreadMail &&
-    [...openHandlesByDispatch.entries()].some(
-      ([id, dHandles]) =>
-        !readRows.some(
-          (r) =>
-            (typeof r.from_handle === 'string' && dHandles.has(r.from_handle)) ||
-            payloadDispatchId(r.payload) === id
-        )
+  let hasUnreportedOpenDispatch = false
+  if (!hasUnreadMail && openHandlesByDispatch.size > 0) {
+    const stmt = connection.db.prepare(READ_MAIL_SQL)
+    const reportedFrom = new Set<string>()
+    const reportedDispatch = new Set<string>()
+    for (const mb of mailboxes) {
+      for (const r of stmt.all(mb, args.since, ORCHESTRATION_SESSION_WORKERS_LIMIT)) {
+        if (typeof r.from_handle === 'string') {
+          reportedFrom.add(r.from_handle)
+        }
+        const pd = payloadDispatchId(r.payload)
+        if (pd) {
+          reportedDispatch.add(pd)
+        }
+      }
+    }
+    hasUnreportedOpenDispatch = [...openHandlesByDispatch.entries()].some(
+      ([id, dh]) => !reportedDispatch.has(id) && ![...dh].some((h) => reportedFrom.has(h))
     )
+  }
   return { hasDispatches: true, matchedMessageIds, hasUnreadMail, hasUnreportedOpenDispatch }
 }
