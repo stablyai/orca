@@ -4,16 +4,130 @@ import {
   validatePathExistenceBatch,
   type ShellPathExistence
 } from '../../../../../shared/file-access/path-existence-batch'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
-import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import {
-  isMissingPathError,
-  listAllRuntimeDetectedWorktrees
-} from '../workspaces/web-runtime-worktree-catalog'
+  RuntimeConnectionChangedBeforeSendError,
+  unwrapRuntimeRpcResult
+} from '../../../runtime/rpc/calls/runtime-rpc-result'
+import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
+import type {
+  WebRuntimeEnvelopeCaller,
+  WebRuntimeResultCaller
+} from '../../runtime/client/web-runtime-calls'
+import {
+  getClientForEnvironment,
+  manuallyDisconnectedEnvironmentIds,
+  manuallyDisconnectedResponse,
+  requireActiveEnvironment,
+  requireActiveEnvironmentOrNull,
+  runtimeCallQueuePool,
+  updateEnvironmentFromResponse,
+  webRuntimeState
+} from '../../runtime/client/web-runtime-session'
+import { listAllRuntimeDetectedWorktrees } from '../workspaces/web-runtime-worktree-catalog'
 
 const PATH_EXISTENCE_CONCURRENCY = 8
+const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
+const ABSENT_ERROR_CODES = new Set(['ENOENT', 'ENOTDIR', 'not_found'])
+// Match only canonical error prefixes so pathnames containing "not found" never mask EACCES/EPERM.
+const CANONICAL_ABSENT_ERROR_PREFIX =
+  /^(?:(?:ENOENT|ENOTDIR)(?::|\b)|no such file(?:\s+or\s+directory)?\b|not a directory\b|(?:(?:file|path)\s+)?not found\b)/i
+
+type CapturedRuntimePairing = {
+  environmentId: string
+  assertCurrent: () => void
+  callEnvelope: WebRuntimeEnvelopeCaller
+  callResult: WebRuntimeResultCaller
+}
+
+function pairingRevisionOf(environment: {
+  pairingRevision?: number
+  createdAt?: number
+}): number | undefined {
+  return environment.pairingRevision ?? environment.createdAt
+}
+
+function captureRuntimePairing(): CapturedRuntimePairing {
+  const environment = requireActiveEnvironment()
+  if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
+    unwrapRuntimeRpcResult(manuallyDisconnectedResponse(environment))
+  }
+  const revision = pairingRevisionOf(environment)
+  const client = getClientForEnvironment(environment)
+  const assertCurrent = (): void => {
+    const active = requireActiveEnvironmentOrNull()
+    if (
+      !active ||
+      active.id !== environment.id ||
+      pairingRevisionOf(active) !== revision ||
+      webRuntimeState.activeClient !== client
+    ) {
+      throw new RuntimeConnectionChangedBeforeSendError(PAIRING_CHANGED_MESSAGE)
+    }
+  }
+  const callEnvelope: WebRuntimeEnvelopeCaller = async <TResult>(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number,
+    responseTimeoutMs?: number
+  ): Promise<RuntimeRpcResponse<TResult>> => {
+    assertCurrent()
+    if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
+      return manuallyDisconnectedResponse(environment)
+    }
+    const response = await runtimeCallQueuePool.enqueue(
+      environment.id,
+      method,
+      () => {
+        assertCurrent()
+        if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
+          return Promise.resolve(manuallyDisconnectedResponse(environment))
+        }
+        return client.call(method, params, {
+          timeoutMs,
+          ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {})
+        })
+      },
+      0,
+      undefined,
+      params
+    )
+    assertCurrent()
+    if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
+      return manuallyDisconnectedResponse(environment)
+    }
+    updateEnvironmentFromResponse(environment, response)
+    return response as RuntimeRpcResponse<TResult>
+  }
+  const callResult: WebRuntimeResultCaller = async <TResult>(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number,
+    responseTimeoutMs?: number
+  ): Promise<TResult> =>
+    unwrapRuntimeRpcResult(
+      await callEnvelope<TResult>(method, params, timeoutMs, responseTimeoutMs)
+    )
+  return { environmentId: environment.id, assertCurrent, callEnvelope, callResult }
+}
+
+function isPathAbsentStatError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
+  if (code !== undefined) {
+    if (ABSENT_ERROR_CODES.has(code)) {
+      return true
+    }
+    if (code !== 'runtime_error' && code !== 'internal_error') {
+      return false
+    }
+  }
+  return CANONICAL_ABSENT_ERROR_PREFIX.test(error.message.trimStart())
+}
 
 function matchRuntimeFilePath(
   worktrees: readonly Worktree[],
@@ -30,19 +144,21 @@ function matchRuntimeFilePath(
 }
 
 async function statResolvedPath(
+  pairing: CapturedRuntimePairing,
   file: { worktree: Worktree; relativePath: string } | null
 ): Promise<boolean> {
+  pairing.assertCurrent()
   if (!file) {
     return false
   }
   try {
-    await callRuntimeResult('files.stat', {
+    await pairing.callResult('files.stat', {
       worktree: toRuntimeWorktreeSelector(file.worktree.id),
       relativePath: file.relativePath
     })
     return true
   } catch (error) {
-    if (isMissingPathError(error)) {
+    if (isPathAbsentStatError(error)) {
       return false
     }
     throw error
@@ -50,8 +166,14 @@ async function statResolvedPath(
 }
 
 async function pathExistsOnRuntime(path: string): Promise<boolean> {
-  const worktrees = await listAllRuntimeDetectedWorktrees()
-  return statResolvedPath(matchRuntimeFilePath(worktrees, path))
+  const pairing = captureRuntimePairing()
+  const worktrees = await listAllRuntimeDetectedWorktrees(
+    pairing.callResult,
+    pairing.callEnvelope,
+    true,
+    pairing.environmentId
+  )
+  return statResolvedPath(pairing, matchRuntimeFilePath(worktrees, path))
 }
 
 async function pathsExistOnRuntime(paths: string[]): Promise<ShellPathExistence[]> {
@@ -59,7 +181,14 @@ async function pathsExistOnRuntime(paths: string[]): Promise<ShellPathExistence[
   if (paths.length === 0) {
     return []
   }
-  const worktrees = await listAllRuntimeDetectedWorktrees()
+  const pairing = captureRuntimePairing()
+  const worktrees = await listAllRuntimeDetectedWorktrees(
+    pairing.callResult,
+    pairing.callEnvelope,
+    true,
+    pairing.environmentId
+  )
+  pairing.assertCurrent()
   const uniquePaths: string[] = []
   const indexByPath = new Map<string, number>()
   const slotIndexes = paths.map((path) => {
@@ -77,13 +206,20 @@ async function pathsExistOnRuntime(paths: string[]): Promise<ShellPathExistence[
   let nextIndex = 0
   const worker = async (): Promise<void> => {
     while (nextIndex < uniquePaths.length) {
+      pairing.assertCurrent()
       const index = nextIndex
       nextIndex += 1
       try {
         uniqueResults[index] = await statResolvedPath(
+          pairing,
           matchRuntimeFilePath(worktrees, uniquePaths[index]!)
         )
       } catch (error) {
+        if (error instanceof RuntimeConnectionChangedBeforeSendError) {
+          throw error
+        }
+        // Re-pairing closes the captured client before rejecting in-flight stats; abort stale work.
+        pairing.assertCurrent()
         uniqueResults[index] = {
           error: error instanceof Error ? error.message : String(error)
         }
@@ -92,6 +228,7 @@ async function pathsExistOnRuntime(paths: string[]): Promise<ShellPathExistence[
   }
   const workerCount = Math.min(PATH_EXISTENCE_CONCURRENCY, uniquePaths.length)
   await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  pairing.assertCurrent()
   return slotIndexes.map((index) => uniqueResults[index]!)
 }
 
