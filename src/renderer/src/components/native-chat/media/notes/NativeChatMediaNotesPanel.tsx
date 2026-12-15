@@ -80,7 +80,7 @@ export function NativeChatMediaNotesPanel({
           aria-label={t('components.native-chat.notes.hide', 'Hide notes')}
           aria-keyshortcuts="Shift+C"
           // The shortcut belongs to Hide, so it is named here and not beside Clear.
-          title={`${t('components.native-chat.notes.hide', 'Hide notes')} (${isMacPlatform() ? '⇧C' : 'Shift+C'})`}
+          title={`${t('components.native-chat.notes.hide', 'Hide notes')} (${isMacPlatform() ? '⇧C' : '⇧+C'})`}
           onClick={onHide}
           variant="media-paper-ghost"
           size="icon-xs"

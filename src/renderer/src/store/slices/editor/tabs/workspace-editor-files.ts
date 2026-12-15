@@ -81,6 +81,14 @@ export function editorPlacementIndex(tabs: AppState['unifiedTabsByWorktree']): P
   }
   return index
 }
+/** The file's owner plus every workspace its tabs are placed in, e.g. a child worktree's file in its parent folder. */
+export function editorFileWorkspaces(
+  tabs: AppState['unifiedTabsByWorktree'],
+  fileId: string,
+  ownerId: string
+): Set<string> {
+  return new Set([ownerId, ...(editorPlacementIndex(tabs).workspacesByEntityId.get(fileId) ?? [])])
+}
 export function editorTabWorkspace(
   tabs: AppState['unifiedTabsByWorktree'],
   tabId: string

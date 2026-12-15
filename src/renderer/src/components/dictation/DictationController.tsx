@@ -1,5 +1,5 @@
 import { useRef, useCallback, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { DictationIndicator } from './DictationIndicator'
 import { captureInsertionTarget } from './dictation-insertion-target'
@@ -43,15 +43,19 @@ import {
   type DictationSession,
   type DictationSessionEvent
 } from './dictation-session-machine'
+import { appStoreActions } from '@/store/actions'
 
 export function DictationController() {
-  const dictationState = useAppStore((s) => s.dictationState)
-  const setDictationState = useAppStore((s) => s.setDictationState)
-  const setLiveText = useAppStore((s) => s.setLiveText)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const voice = useAppStore((s) => s.settings?.voice)
-  const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
-  const keybindings = useAppStore((s) => s.keybindings)
+  const dictationState = useAppStoreKey('dictationState')
+  const setDictationState = appStoreActions.setDictationState
+  const setLiveText = appStoreActions.setLiveText
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const voice = useAppStoreKey('settings', (settings) => settings?.voice)
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy
+  )
+  const keybindings = useAppStoreKey('keybindings')
   const {
     start: startCapture,
     stop: stopCapture,

@@ -1,3 +1,4 @@
+import type { BotAgent } from './bot-types'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 /** Text between markers it cannot close: the closing marker is one longer than the text's longest
@@ -30,6 +31,13 @@ export function inlineUntrusted(text: string, max = 200): string {
       .trim(),
     max
   )
+}
+
+/** Someone else's words as a JSON string for `agent`'s turn. Codex selects a skill from any `$name`
+ *  in a turn, quoted or not, so for Codex each `$` is its JSON escape, which still reads as `$`. */
+export function quotedFor(agent: BotAgent | undefined, text: string): string {
+  const json = JSON.stringify(text)
+  return agent === 'codex' ? json.replaceAll('$', '\\u0024') : json
 }
 
 /** Parts joined by `separator`, and the [start, end) span of each non-empty part that quotes

@@ -1,15 +1,14 @@
 import { useCallback, useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
+import { extractFrontMatter } from '../../../../../shared/markdown/markdown-front-matter'
 import {
   byteOrderMarkRichEditing,
-  extractFrontMatter,
   frontMatterRichEditing,
   markdownFrontMatterInner
 } from '../markdown/source-scanning/markdown-frontmatter'
@@ -18,6 +17,7 @@ import type { MarkdownRenderState } from '../markdown/render-mode/markdown-rende
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -55,13 +55,13 @@ export function EditorMarkdownFileSurface({
   monacoEditor: React.JSX.Element
 }): React.JSX.Element {
   const t = useTranslate()
-  const setSizeOverride = useAppStore((s) => s.setMarkdownRichModeSizeOverride)
+  const setSizeOverride = appStoreActions.setMarkdownRichModeSizeOverride
   const pendingAnchor = usePendingMarkdownAnchor(
     activeFile.id,
     viewStateScopeId,
     activeFile.worktreeId
   )
-  const consumePendingMarkdownAnchor = useAppStore((s) => s.consumePendingMarkdownAnchor)
+  const consumePendingMarkdownAnchor = appStoreActions.consumePendingMarkdownAnchor
   const settlePendingAnchor = useCallback(() => {
     if (pendingAnchor) {
       consumePendingMarkdownAnchor(pendingAnchor)

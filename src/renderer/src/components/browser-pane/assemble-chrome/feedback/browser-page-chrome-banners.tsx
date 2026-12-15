@@ -142,7 +142,7 @@ export function BrowserPageChromeBanners({
         />
       ) : noticeText !== null ? (
         <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-background px-3 py-1.5 text-xs text-muted-foreground">
-          <span>{noticeText}</span>
+          <span className="min-w-0 wrap-anywhere">{noticeText}</span>
           <button
             type="button"
             onClick={() => setResourceNotice(null)}

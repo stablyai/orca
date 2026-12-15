@@ -4,6 +4,7 @@ import type { editor, IRange } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
@@ -46,6 +47,7 @@ import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-
 import { useTranslate } from '@/i18n/use-translate'
 import { JsonSchemaProblems } from './JsonSchemaProblems'
 import { VimStatusBar } from './VimStatusBar'
+import { appStoreActions } from '@/store/actions'
 
 type MonacoEditorProps = {
   fileId: string
@@ -118,14 +120,14 @@ export default function MonacoEditor({
     readOnly && liveTail ? 'read-only-live-tail' : 'undoable'
   const contentSyncModeRef = useRef<MonacoContentSyncMode>(contentSyncMode)
 
-  const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap)
-  const minimapEnabled = useAppStore((s) => resolveFileEditorMinimapEnabled(s.settings))
-  const inlineBlameEnabled = useAppStore((s) => s.settings?.editorInlineBlame === true)
-  const selectionClipboard = useAppStore(
-    (s) => s.settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
+  const editorWordWrap = useAppStoreKey('settings', (s) => s?.editorWordWrap)
+  const minimapEnabled = useAppStoreKey('settings', resolveFileEditorMinimapEnabled)
+  const inlineBlameEnabled = useAppStoreKey('settings', (s) => s?.editorInlineBlame === true)
+  const selectionClipboard = useAppStoreKey(
+    'settings',
+    (settings) => settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
   )
-  const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
-  const setEditorCursorLine = useAppStore((s) => s.setEditorCursorLine)
+  const { setPendingEditorReveal, setEditorCursorLine } = appStoreActions
   const typography = useEditorTypography()
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.

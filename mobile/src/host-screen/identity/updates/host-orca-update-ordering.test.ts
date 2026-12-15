@@ -5,10 +5,12 @@ import {
   downloadHostOrcaUpdate,
   readHostOrcaUpdate,
   readHostOrcaUpdateState,
+  recheckHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate
 } from './host-orca-update'
+import { hostOrcaUpdateKey } from './host-orca-update-transport'
 
 type FakeHost = {
   appVersion: string
@@ -137,6 +139,103 @@ describe('Orca update store: the newest answer wins', () => {
       message: 'Rolled back after failed candidate health check',
       failurePhase: 'install',
       version: '2.0.0'
+    })
+  })
+
+  it('refuses stale Download, Retry, and Restart after restart and recovers via recheck', async () => {
+    const { host, rpc, connections } = computer('h-stale')
+    const calls: string[] = []
+    const send = rpc.sendRequest
+    rpc.sendRequest = async (method: string, params?: unknown) => {
+      calls.push(method)
+      return send(method, params)
+    }
+    const entryOf = (id: string) => readHostOrcaUpdateState(id).entry
+
+    await readHostOrcaUpdate(rpc, 'h-stale')
+    host.runtimeId = 'r2'
+    calls.length = 0
+    await downloadHostOrcaUpdate(connections, 'h-stale', 'Mac')
+    expect(entryOf('h-stale')?.error).toBe('remote_update_runtime_changed')
+    expect(calls).toEqual(['updater.getStatus'])
+
+    calls.length = 0
+    await downloadHostOrcaUpdate(connections, 'h-stale', 'Mac')
+    expect(entryOf('h-stale')?.error).toBe('remote_update_runtime_changed')
+    expect(calls).toEqual(['updater.getStatus'])
+
+    // Check again on an idle restarted host settles to current without reusing r1.
+    host.status = { state: 'idle' }
+    await recheckHostOrcaUpdate(connections, 'h-stale', 'Mac')
+    expect(entryOf('h-stale')).toMatchObject({ phase: 'current', runtimeId: 'r2' })
+
+    const { host: h2, rpc: rpc2, connections: c2 } = computer('h-stale-restart')
+    await readHostOrcaUpdate(rpc2, 'h-stale-restart')
+    await downloadHostOrcaUpdate(c2, 'h-stale-restart', 'Mac')
+    h2.runtimeId = 'r2'
+    await restartHostOrcaUpdate(c2, 'h-stale-restart')
+    expect(entryOf('h-stale-restart')?.error).toBe('remote_update_runtime_changed')
+    expect(h2.lastInstallParams).toBeUndefined()
+
+    // Check again when restarted host offers an update clears stale entry so Download can proceed.
+    h2.status = { state: 'available', version: '2.0.0' }
+    await recheckHostOrcaUpdate(c2, 'h-stale-restart', 'Mac')
+    expect(entryOf('h-stale-restart')).toBeNull()
+    expect(readHostOrcaUpdateState('h-stale-restart').snapshot?.runtimeId).toBe('r2')
+  })
+
+  it('avoids duplicate getStatus on relayed servers and handles recheck failures and mid-poll restarts', async () => {
+    const { rpc, connections } = computer('h-relayed')
+    const calls: string[] = []
+    const send = rpc.sendRequest
+    rpc.sendRequest = async (method: string, params?: unknown) => {
+      calls.push(method)
+      return send(method, params)
+    }
+    const key = hostOrcaUpdateKey('h-relayed', 'runtime:srv-1')
+    await readHostOrcaUpdate(rpc, key)
+    calls.length = 0
+    await downloadHostOrcaUpdate(connections, key, 'Server')
+    expect(calls.slice(0, 2)).toEqual(['updater.getStatus', 'updater.check'])
+
+    // Pre-snapshot check rejection keeps needsRecheck so Check again stays available.
+    const { host: h3, rpc: rpc3, connections: c3 } = computer('h-recheck-err')
+    await readHostOrcaUpdate(rpc3, 'h-recheck-err')
+    h3.runtimeId = 'r2'
+    await downloadHostOrcaUpdate(c3, 'h-recheck-err', 'Mac')
+    const baseSend = rpc3.sendRequest
+    rpc3.sendRequest = async (method: string, params?: unknown) => {
+      if (method === 'updater.check') {
+        throw new Error('host_not_connected')
+      }
+      return baseSend(method, params)
+    }
+    await recheckHostOrcaUpdate(c3, 'h-recheck-err', 'Mac')
+    expect(readHostOrcaUpdateState('h-recheck-err').entry).toMatchObject({
+      phase: 'failed',
+      error: 'host_not_connected',
+      needsRecheck: true,
+      targetVersion: '2.0.0'
+    })
+
+    // Mid-poll restart from r2 -> r3 preserves targetVersion and reports runtime_changed, not r3 idle/error.
+    let polled = false
+    rpc3.sendRequest = async (method: string, params?: unknown) => {
+      if (method === 'updater.check') {
+        h3.status = { state: 'checking' }
+      } else if (method === 'updater.getStatus' && !polled) {
+        polled = true
+        h3.runtimeId = 'r3'
+        h3.status = { state: 'idle' }
+      }
+      return baseSend(method, params)
+    }
+    await recheckHostOrcaUpdate(c3, 'h-recheck-err', 'Mac')
+    expect(readHostOrcaUpdateState('h-recheck-err').entry).toMatchObject({
+      phase: 'failed',
+      error: 'remote_update_runtime_changed',
+      needsRecheck: true,
+      targetVersion: '2.0.0'
     })
   })
 })

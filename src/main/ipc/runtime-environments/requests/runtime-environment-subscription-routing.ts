@@ -4,6 +4,7 @@ import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-r
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { IDLE_HOLDING_BROWSER_STREAMS } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   resolveManagedRuntimeEnvironment,
   type ManagedRuntimeCallPreparation
@@ -28,12 +29,10 @@ import {
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
-// A browser pane on a host's page or dev server is use the host's idle probes cannot see.
-const HOLDING_STREAMS: ReadonlySet<string> = new Set([
-  'browser.screencast',
-  'network.browserTunnel',
-  'browser.clientHost.attach'
-])
+// A browser pane on a host's page or dev server is use the host's idle probes cannot see. A
+// browser-host lease is not: it is held while it hosts pages and released two minutes after the
+// last one, and on a WSL host it is idle-passive, so it never holds that host awake.
+const HOLDING_STREAMS = IDLE_HOLDING_BROWSER_STREAMS
 
 export async function subscribeRuntimeEnvironment(
   userDataPath: string,
@@ -164,7 +163,9 @@ export async function subscribeRuntimeEnvironment(
             params: rawParams,
             timeoutMs: effectiveTimeoutMs,
             callbacks: callbacksWithMarkUsed,
-            idlePassive: preparation?.background,
+            // A stream opens on its own (a reconnect, a feed) unless a person's act marked it wake:
+            // its machine must not wake the host for it once Orca stopped it idle (E9).
+            idlePassive: preparation?.background === true || preparation?.wake !== true,
             signal
           }
         )

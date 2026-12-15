@@ -221,6 +221,11 @@ export async function orcaJournalDiscoveries(
   const limited = Number.isFinite(limitPerAgent)
   sqliteContainer.fullyEnumerated =
     !scopeOnly && !limited && dbIssues.every((issue) => issue.kind === 'notice')
+  // Per-chat slots write outside the brain roots but pre-slot chats wrote inside them, so a capped
+  // walk proves nothing: only chats missing from every brain root are journal-only.
+  const antigravityConversationIdSets = nativeDiscoveries.flatMap((discovery) =>
+    discovery.antigravityConversationIds ? [discovery.antigravityConversationIds] : []
+  )
   const rows = rawRows.filter((row) => {
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
     if (scopeOnly && !matchesScope) {
@@ -228,7 +233,12 @@ export async function orcaJournalDiscoveries(
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
     const exhausted = exhaustiveByAgent.get(row.agent) ?? true
-    if (!primary && !exhausted && !matchesScope && row.nativeId) {
+    const cappedNativeId = !primary && !exhausted && !matchesScope ? row.nativeId : null
+    if (
+      cappedNativeId &&
+      (row.agent !== 'antigravity' ||
+        antigravityConversationIdSets.some((ids) => ids.has(cappedNativeId)))
+    ) {
       return false
     }
     return !nativePathsCoverSession(indexByAgent.get(row.agent), row.nativeId)

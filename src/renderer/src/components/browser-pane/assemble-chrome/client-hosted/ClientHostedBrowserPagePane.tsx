@@ -50,6 +50,7 @@ import { BrowserDevToolsDock } from '../../devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from '../../devtools-dock/browser-devtools-docked-pages'
 import { useClientHostedPageSidePanelRoom } from './use-client-hosted-page-side-panel-room'
 import { createGuestHistoryVisitCounter, reportsGuestUrl } from './client-hosted-guest-history'
+import { appStoreActions } from '@/store/actions'
 
 export function ClientHostedBrowserPagePane(props: Props) {
   const {
@@ -82,7 +83,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const [paneRoot, setPaneRoot] = useState<HTMLDivElement | null>(null)
   const updatePageStateFromGuest = useEffectEvent(onUpdatePageState)
   const setUrlFromGuest = useEffectEvent(onSetUrl)
-  const recordHistoryFromGuest = useEffectEvent(useAppStore((s) => s.addBrowserHistoryEntry))
+  const recordHistoryFromGuest = useEffectEvent(appStoreActions.addBrowserHistoryEntry)
   const browserHostClientId = placement?.browserHostClientId ?? null
   const browserHostGeneration = placement?.browserHostGeneration ?? null
   const pageHostGeneration = placement?.pageHostGeneration ?? null

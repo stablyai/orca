@@ -308,7 +308,8 @@ export class StructuredAgentSessionStatusFeed {
     }
   }
 
-  childWorkOpen = (sessionId: string): boolean => this.ownership.childWorkOpen(sessionId)
+  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+    this.ownership.childWorkOpen(sessionId, filter)
 
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

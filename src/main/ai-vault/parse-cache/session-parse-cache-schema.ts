@@ -64,7 +64,20 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     // Codex rows cached with request context; their resume points drop as orphans on open.
     'codex_request_context_rows_version',
     `instr(rows.session, '"agent":"codex"') > 0 AND (instr(rows.session, '"title":"#') > 0 OR instr(rows.session, '"title":"<') > 0 OR instr(rows.session, '"lastUserPrompt":"#') > 0 OR instr(rows.session, '"lastUserPrompt":"<') > 0 OR instr(rows.session, '"role":"user","text":"#') > 0 OR instr(rows.session, '"role":"user","text":"<') > 0)`
-  ]
+  ],
+  // Orca context turns also counted toward messageCount, which no cached field reveals.
+  ['antigravity_orca_context_rows_version', `instr(rows.session, '"agent":"antigravity"') > 0`],
+  // Copilot rows that counted subagent turns; their resume points drop as orphans on open.
+  ['copilot_subagent_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  // Droid rows that counted user_only/llm_only messages; their resume points drop as orphans on open.
+  ['droid_visibility_rows_version', `instr(rows.session, '"agent":"droid"') > 0`],
+  [
+    // Untitled Kiro CLI rows cached with the generated title before the first-Prompt fallback.
+    'kiro_cli_prompt_title_rows_version',
+    `instr(rows.session, '"agent":"kiro"') > 0 AND instr(rows.session, '"title":"Kiro ') > 0`
+  ],
+  // Jcode rows that counted injected <system-reminder> messages and their tokens.
+  ['jcode_system_reminder_rows_version', `instr(rows.session, '"agent":"jcode"') > 0`]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

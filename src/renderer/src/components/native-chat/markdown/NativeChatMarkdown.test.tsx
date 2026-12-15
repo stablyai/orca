@@ -35,6 +35,7 @@ it('preserves a literal Codex path and repairs surrounding Markdown during strea
     kind: 'file',
     pathText: path,
     line: null,
+    column: null,
     pathKind: 'literal'
   })
   expect(screen.getByText(citation).tagName).toBe('CODE')

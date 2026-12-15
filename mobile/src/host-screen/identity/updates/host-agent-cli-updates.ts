@@ -256,7 +256,11 @@ export async function runHostAgentCliUpdate(
   writeRun(hostId, entry, agent, { phase: 'running' })
   const { result, late, answered } = await callAgentCliUpdateRun(() =>
     agentCliUpdateRun
-      .request(client, { agent }, { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS })
+      .request(
+        client,
+        { agent },
+        { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+      )
       .then((reply) => agentCliUpdateRun.interpret(reply))
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)

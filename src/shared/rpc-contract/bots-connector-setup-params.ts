@@ -84,7 +84,9 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
     botId: Id,
     region: LarkRegionSchema,
     appId: z.string().trim().min(1).max(128),
-    appSecret: z.string().trim().min(1).max(256)
+    appSecret: z.string().trim().min(1).max(256),
+    /** Update an existing app's secret in place; must match appId and its saved region. */
+    replaceAppId: z.string().trim().min(1).max(128).optional()
   })
 )
 export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
@@ -125,9 +127,18 @@ export const BotLinkedAccount = lazyZodSchema(() =>
 )
 
 const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
+/** Bounded JPEG profile photo for new one-tap Telegram creation (fits paired 1 MB RPC frame). */
+export const TELEGRAM_INITIAL_PHOTO_MAX_BYTES = 512 * 1024
+export const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS =
+  Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
+
 /** `replaceTelegramBotId`: Reconnect; that link and its people move to the new bot once it pairs. */
 export const BotTelegramStartPairing = lazyZodSchema(() =>
-  z.object({ botId: Id, replaceTelegramBotId: TelegramNumericId.optional() })
+  z.object({
+    botId: Id,
+    replaceTelegramBotId: TelegramNumericId.optional(),
+    profilePhotoJpeg: z.string().min(1).max(TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS).optional()
+  })
 )
 /** A pasted @BotFather token; it goes only to Telegram and this host's own credential store. */
 export const BotTelegramConnectToken = lazyZodSchema(() =>
@@ -145,3 +156,26 @@ export const BotTelegramPeople = lazyZodSchema(() =>
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
+
+export const BotIMessageSetup = lazyZodSchema(() =>
+  z.discriminatedUnion('action', [
+    z.object({ action: z.literal('state') }),
+    z.object({
+      action: z.literal('manage'),
+      botId: Id,
+      generation: Id,
+      operation: z.enum(['pause', 'resume', 'remove', 'open', 'allow', 'refresh', 'diagnostics'])
+    }),
+    z.object({ botId: Id, action: z.literal('check') }),
+    z.object({ botId: Id, action: z.literal('allow') }),
+    z.object({ botId: Id, action: z.literal('connect'), login: Id, owner: Id.optional() }),
+    z.object({ botId: Id, action: z.literal('poll'), token: Id }),
+    z.object({ botId: Id, action: z.literal('cancel'), token: Id }),
+    z.object({ botId: Id, action: z.literal('disconnect') })
+  ])
+)
+export type IMessageManagement = Extract<z.infer<typeof BotIMessageSetup>, { action: 'manage' }>
+export type IMessageAction = Exclude<
+  z.infer<typeof BotIMessageSetup>,
+  { action: 'state' | 'manage' }
+>

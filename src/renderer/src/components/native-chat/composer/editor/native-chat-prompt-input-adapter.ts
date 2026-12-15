@@ -155,8 +155,8 @@ export function createNativeChatPromptInput({
         .run()
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertMention: whenLive((from, to, token, agent) =>
-      insertPromptMention(editor, from, to, token, agent)
+    insertMention: whenLive((from, to, token, agent, lead) =>
+      insertPromptMention(editor, from, to, token, agent, lead)
     ),
     pillSideChatCommand: whenLive(() => {
       const tr = pillLeadingSideChatCommand(editor)

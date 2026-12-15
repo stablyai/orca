@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactCollection } from './ArtifactCollection'
 import { RailPage } from '@/components/rail-page/RailPage'
@@ -16,6 +17,7 @@ import {
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
+import { appStoreActions } from '@/store/actions'
 
 /** Why after a frame: the pressed control (pill ×, Clear, Delete, a deleted row) unmounts on commit and
  * drops focus to body. Only then does focus move: to the Filters button, or to the page itself once the
@@ -37,17 +39,17 @@ function focusIfDropped(
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
-  const closePage = useAppStore((state) => state.closeArtifactsPage)
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const closePage = appStoreActions.closeArtifactsPage
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   // Claim publishing is blocked only after settings load; sharing requires explicit capability opt-in.
   const publishingBlockedByTeam = useOrcaTeamFeatureBlocked(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
   )
-  const publishingBlocked = useAppStore((state) =>
-    state.settings ? state.settings.artifactSharingEnabled !== true : false
+  const publishingBlocked = useAppStoreKey('settings', (settings) =>
+    settings ? settings.artifactSharingEnabled !== true : false
   )
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
   const signedIn = authStatus?.state === 'connected'
@@ -91,7 +93,7 @@ export default function ArtifactsPage(): React.JSX.Element {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
       const target = event.target

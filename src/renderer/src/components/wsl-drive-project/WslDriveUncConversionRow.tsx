@@ -71,7 +71,7 @@ export function WslDriveUncConversionRow({
         }
       />
       {step.kind === 'problem' ? (
-        <div role="alert" className="space-y-1 text-xs text-muted-foreground">
+        <div role="alert" className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
           {step.messages.map((message) => (
             <p key={message}>{message}</p>
           ))}

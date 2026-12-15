@@ -25,6 +25,8 @@ export const windowTabStartInputParams = () => {
       .catch(undefined),
     // Unchecked here: main's launch lifecycle checks it, so one it cannot read still gets a verdict.
     agentLaunch: z.unknown().optional(),
+    /** The options `command` applies; main reads them through readLaunchSessionOptions. */
+    launchSessionOptions: z.unknown().optional(),
     /** An agent main's planner builds the launch for (the OpenCode model start). */
     startupAgent: tuiAgent.optional().catch(undefined),
     agentArgs: AgentArgs.optional().catch(undefined),

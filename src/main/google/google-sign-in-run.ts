@@ -1,10 +1,8 @@
 // One Google sign-in, run on the host that will keep the grant: PKCE S256 and `state` are made and
 // checked here, and the code is exchanged here. The browser comes back to a loopback port on this
 // host, to one the calling client owns (a paired desktop), or as an address pasted back.
-import {
-  GOOGLE_SIGN_IN_EXPIRED,
-  type GoogleSignInPrompt
-} from '../../shared/google/google-connect-types'
+import type { GoogleSignInPrompt } from '../../shared/google/google-connect-types'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
   googleChoices,
   googleSignInScopes,
@@ -176,7 +174,10 @@ export async function runGoogleSignIn(
   try {
     const pasted = channel.nextCode()
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(GOOGLE_SIGN_IN_EXPIRED)), GOOGLE_SIGN_IN_TTL_MS)
+      timer = setTimeout(
+        () => reject(new HostCopyError('googleSignInExpired')),
+        GOOGLE_SIGN_IN_TTL_MS
+      )
     })
     expired.catch(() => {})
     if (options.callerLoopbackPort !== undefined) {
@@ -189,10 +190,10 @@ export async function runGoogleSignIn(
         signal: listener.signal,
         hold: googleReturnHold(),
         errors: {
-          timeout: GOOGLE_SIGN_IN_EXPIRED,
-          cancelled: 'The Google sign-in was cancelled.',
-          unavailable: "Orca couldn't open a local port for Google to return to.",
-          failed: 'The Google sign-in failed. Start again in Orca.'
+          timeout: () => new HostCopyError('googleSignInExpired'),
+          cancelled: () => new HostCopyError('googleSignInCancelled'),
+          unavailable: () => new HostCopyError('googleSignInPortUnavailable'),
+          failed: () => new HostCopyError('googleSignInFailed')
         },
         // Probes and stale tabs leave the sign-in waiting; only this state's return counts.
         read: (url) => {
@@ -233,7 +234,7 @@ export async function runGoogleSignIn(
   const expectation = expected.current
   try {
     if (!expectation) {
-      throw new Error('The Google sign-in did not start.')
+      throw new HostCopyError('googleSignInNotStarted')
     }
     const code = readGoogleCallback(new URL(`${expectation.redirectUri}${query}`), expectation)
     const record = await finishGoogleSignIn(deps, client, options.choices, {

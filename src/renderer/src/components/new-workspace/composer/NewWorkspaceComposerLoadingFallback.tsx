@@ -9,11 +9,12 @@ import {
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 
 /** Focus-owning dialog shell shown while the lazy Create modal chunk loads so keystrokes never leak into a focused terminal. */
 export function NewWorkspaceComposerLoadingFallback(): React.JSX.Element {
   const t = useTranslate()
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
 
   return (
     <Dialog open onOpenChange={(open) => !open && closeModal()}>

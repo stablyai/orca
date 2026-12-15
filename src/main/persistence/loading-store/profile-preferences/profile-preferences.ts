@@ -1,3 +1,4 @@
+import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -80,17 +81,15 @@ export class ProfilePreferences {
       originWebContentsId?: number
     ) => void
   ): () => void {
-    this[profilePreferencesContext].runtime.settingsChangeListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.settingsChangeListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.settingsChangeListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 
   onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
-    this[profilePreferencesContext].runtime.uiChangeListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.uiChangeListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.uiChangeListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 
   updateSettings(
@@ -149,7 +148,13 @@ export class ProfilePreferences {
         next,
         updates
       )
-      return { value: undefined, rollback }
+      // Never let a later unrelated flush persist an unconfirmed Auto choice.
+      return {
+        value: undefined,
+        writtenHostIds: [],
+        rollback,
+        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates
+      }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
       const currentEntries = new Map(Object.entries(runtime.state.settings))
@@ -178,6 +183,17 @@ export class ProfilePreferences {
 
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
+  }
+
+  getOnboardingProgress(): OnboardingProgress {
+    return this[profilePreferencesContext].runtime.state.ui ?? {}
+  }
+
+  saveStarNagCleanAgentRuns(runs: number): void {
+    // Main-only accounting must not broadcast the whole UI snapshot to every window.
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    runtime.state.ui = { ...runtime.state.ui, starNagCleanAgentRuns: runs }
+    scheduleSave(scheduling, ['ui'])
   }
 
   getUI(): PersistedState['ui'] {
@@ -213,7 +229,8 @@ export class ProfilePreferences {
     }
   ): PersistedState['onboarding'] {
     const current = this.getOnboarding()
-    this[profilePreferencesContext].runtime.state.onboarding = {
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    runtime.state.onboarding = {
       ...current,
       ...updates,
       checklist: {
@@ -221,7 +238,18 @@ export class ProfilePreferences {
         ...updates.checklist
       }
     }
-    scheduleSave(this[profilePreferencesContext].scheduling, ['onboarding'])
+    const ui = runtime.state.ui
+    // Why: reopening onboarding restarts the settle wait, so launches before the replay must not count.
+    if (
+      updates.closedAt === null &&
+      ui?.onboardingSettled === false &&
+      ui.launchesSinceOnboardingClosed
+    ) {
+      runtime.state.ui = { ...ui, launchesSinceOnboardingClosed: 0 }
+      scheduleSave(scheduling, ['onboarding', 'ui'])
+    } else {
+      scheduleSave(scheduling, ['onboarding'])
+    }
     return this.getOnboarding()
   }
 
@@ -248,10 +276,9 @@ export class ProfilePreferences {
   }
 
   onGitHubCacheWritten(listener: () => void): () => void {
-    this[profilePreferencesContext].runtime.githubCacheWriteListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.githubCacheWriteListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.githubCacheWriteListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 }
 
@@ -281,14 +308,13 @@ export function notifyUIChanged(owner: ProfilePreferences): void {
 }
 
 export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperations {
+  const { runtime, scheduling } = owner[profilePreferencesContext]
   return {
-    state: owner[profilePreferencesContext].runtime.state,
-    removeRetainedBlob: (slot) =>
-      owner[profilePreferencesContext].runtime.protectedSecrets.removeRetainedBlob(slot),
-    setActiveView: (activeView) =>
-      owner[profilePreferencesContext].runtime.activeViewPreference.set(activeView),
+    state: runtime.state,
+    removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+    setActiveView: (activeView) => runtime.activeViewPreference.set(activeView),
     getUI: () => owner.getUI(),
-    scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling, ['ui']),
+    scheduleSave: () => scheduleSave(scheduling, ['ui']),
     notifyUIChanged: () => notifyUIChanged(owner)
   }
 }
@@ -296,9 +322,10 @@ export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperat
 export function getFeatureInteractionOperations(
   owner: ProfilePreferences
 ): FeatureInteractionOperations {
+  const { runtime, scheduling } = owner[profilePreferencesContext]
   return {
-    state: owner[profilePreferencesContext].runtime.state,
-    scheduleSave: (domains) => scheduleSave(owner[profilePreferencesContext].scheduling, domains),
+    state: runtime.state,
+    scheduleSave: (domains) => scheduleSave(scheduling, domains),
     notifyUIChanged: () => notifyUIChanged(owner),
     getUI: () => owner.getUI()
   }

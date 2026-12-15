@@ -39,7 +39,14 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font'),
+      ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font', {
+        aliases: ['cjk']
+      }),
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.8b36fb3f64',
+        'typography'
+      ),
+      ...translateSearchKeyword('settings.editor.search.family', 'family'),
       ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
     ]
   }),
@@ -53,7 +60,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
+      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code'),
+      ...translateSearchKeyword('settings.general.search.keywords.word_wrap', 'word wrap'),
+      ...translateSearchKeyword('settings.general.search.keywords.wrap', 'wrap'),
+      ...translateSearchKeyword('settings.editor.search.horizontalScroll', 'horizontal scroll'),
+      ...translateSearchKeyword('settings.general.search.keywords.long_lines', 'long lines')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.collapseUnchanged, {
@@ -155,12 +166,15 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
+      ...translateSearchKeyword('auto.components.settings.browser.search.5448f4097b', 'default'),
       ...translateSearchKeyword('auto.components.settings.general.search.2b463f0bf9', 'view'),
       ...translateSearchKeyword(
         'auto.components.settings.general.search.markdownSourceKw',
         'source'
       ),
-      ...translateSearchKeyword('auto.components.settings.general.search.markdownRichKw', 'rich')
+      ...translateSearchKeyword('auto.components.settings.general.search.markdownRichKw', 'rich'),
+      ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
+      ...translateSearchKeyword('auto.components.editor.IpynbViewer.3e4cbf15ea', 'Raw')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.spellcheck, {
@@ -247,3 +261,14 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
 export const getGeneralEditorSearchEntries = createLocalizedCatalog(() =>
   getGeneralEditorSearchDescriptors().map(({ entry }) => entry)
 )
+
+const getGeneralEditorSearchKeywordsByAnchor = createLocalizedCatalog(
+  () =>
+    new Map(
+      getGeneralEditorSearchDescriptors().map(({ sectionId, entry }) => [sectionId, entry.keywords])
+    )
+)
+
+export function getGeneralEditorSettingKeywords(sectionId: string): string[] | undefined {
+  return getGeneralEditorSearchKeywordsByAnchor().get(sectionId)
+}

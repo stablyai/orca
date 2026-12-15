@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import { canOpenExternalLink, openExternalLink } from '../../platform/external-links/external-link'
+import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
+import { writeMobileStreamedClipboardText } from './mobile-browser-streamed-clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   BrowserPagePromptRequest,
@@ -20,6 +23,7 @@ type PageEvent = {
   type?: unknown
   request?: MobileBrowserPagePromptRequest
   requestId?: unknown
+  text?: unknown
   download?: { savePath?: unknown; claimLabel?: unknown; status?: unknown }
 }
 
@@ -63,8 +67,13 @@ export function useMobileBrowserPagePrompts(args: {
 }) {
   const { client, onToast } = args
   const [prompt, setPrompt] = useState<MobileBrowserPagePromptState | null>(null)
+  const clipboard = useClipboardWriter()
   // Read at event time, so the stream that calls handlePageEvent never restarts for a new toast callback.
+  const clipboardRef = useRef(clipboard)
   const onToastRef = useRef(onToast)
+  useEffect(() => {
+    clipboardRef.current = clipboard
+  }, [clipboard])
   useEffect(() => {
     onToastRef.current = onToast
   }, [onToast])
@@ -85,6 +94,16 @@ export function useMobileBrowserPagePrompts(args: {
     }
     if (event.type === 'pagePromptClosed') {
       setPrompt((current) => (current?.request.requestId === event.requestId ? null : current))
+      return true
+    }
+    if (event.type === 'clipboardWrite') {
+      if (AppState.currentState === 'active') {
+        void writeMobileStreamedClipboardText(
+          { clipboardText: event.text },
+          clipboardRef.current,
+          onToastRef.current
+        )
+      }
       return true
     }
     // An ended stream no longer hears the close or may answer; the next stream gets it replayed.
