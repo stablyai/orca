@@ -8,6 +8,10 @@ import {
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import {
+  listItemMarker,
+  selectionIncludesListItemStart
+} from '../native-chat/input/quotes/selection-list-markers'
+import {
   boundaryChild,
   collectSelectedFormulas,
   formulaHasVisibleOverlap,
@@ -262,6 +266,10 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
+  // CSS list markers never appear in text nodes; emit markdown markers when the selection includes the item start.
+  if (node.tagName === 'LI' && selectionIncludesListItemStart(node, range, contained)) {
+    appendText(out, listItemMarker(node))
+  }
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
     if (summary && (contained || range.intersectsNode(summary))) {

@@ -110,8 +110,37 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
       : (boundedRangeInRoot(trimmed, root) ?? trimmed)
     return serializeVisibleRangeText(bounded, root)
   }
+  // getSelection().toString() drops CSS list markers; serialize the DOM when the range hits a list.
+  if (selectionIntersectsListItem(range, root)) {
+    const bounded = root.contains(range.commonAncestorContainer)
+      ? range
+      : (boundedRangeInRoot(range, root) ?? range)
+    const serialized = serializeVisibleRangeText(bounded, root)
+    return trimmedOvershootSelectionText(selection, root, serialized) ?? serialized
+  }
   const raw = selection.toString()
   return trimmedOvershootSelectionText(selection, root, raw) ?? raw
+}
+
+function selectionIntersectsListItem(range: Range, root: Element): boolean {
+  const ancestor = range.commonAncestorContainer
+  const container = ancestor instanceof Element ? ancestor : ancestor.parentElement
+  if (!container || !root.contains(container)) {
+    return false
+  }
+  if (container.closest('li')) {
+    return true
+  }
+  for (const li of container.querySelectorAll('li')) {
+    try {
+      if (range.intersectsNode(li)) {
+        return true
+      }
+    } catch {
+      // intersectsNode throws when the node is detached; skip it.
+    }
+  }
+  return false
 }
 
 /** Handles `copy` in a transcript: extracts TeX for math, or clamps range overshoot so native copy keeps CRLF and HTML. */
