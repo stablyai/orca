@@ -7,6 +7,7 @@ export type OpenInApplication = {
   id: string
   label: string
   command: string
+  iconDataUrl?: string
 }
 
 export type SourceControlViewMode = 'list' | 'tree'

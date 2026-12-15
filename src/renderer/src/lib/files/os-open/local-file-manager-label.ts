@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-type LocalFileManager = 'finder' | 'file-explorer' | 'file-manager'
+export type LocalFileManager = 'finder' | 'file-explorer' | 'file-manager'
 
 export function getLocalFileManager(userAgent?: string): LocalFileManager {
   const resolvedUserAgent =

@@ -49,7 +49,25 @@ function listZedCliInstallPaths(command: string, platform: NodeJS.Platform): str
   )
 }
 
-/** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`). */
+function listPositronCliInstallPaths(command: string, platform: NodeJS.Platform): string[] {
+  if (command !== 'positron') {
+    return []
+  }
+  if (platform === 'darwin') {
+    return listMacApplicationsPaths(posix.join('Positron.app', 'Contents/Resources/app/bin/code'))
+  }
+  if (platform === 'win32') {
+    const cli = win32.join('Positron', 'bin', 'positron.cmd')
+    const { LOCALAPPDATA, ProgramFiles } = process.env
+    return [
+      ...(LOCALAPPDATA ? [win32.join(LOCALAPPDATA, 'Programs', cli)] : []),
+      ...(ProgramFiles ? [win32.join(ProgramFiles, cli)] : [])
+    ]
+  }
+  return []
+}
+
+/** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`, `positron`). */
 export function findBundledEditorCli(
   command: string,
   platform: NodeJS.Platform,
@@ -58,7 +76,8 @@ export function findBundledEditorCli(
   return (
     [
       ...listVsCodeCliInstallPaths(command, platform),
-      ...listZedCliInstallPaths(command, platform)
+      ...listZedCliInstallPaths(command, platform),
+      ...listPositronCliInstallPaths(command, platform)
     ].find((path) => fileExists(path)) ?? null
   )
 }

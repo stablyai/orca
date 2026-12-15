@@ -124,7 +124,11 @@ export function GeneralWorkspaceSettingsSection({
               'auto.components.settings.GeneralWorkspaceSettingsSection.3d538a98f7',
               "Choose apps available from a workspace's Open in menu."
             )}
-            keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.openIn)}
+            keywords={[
+              ...(getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.openIn) ?? []),
+              'positron',
+              'custom icon'
+            ]}
             className="space-y-3 py-3"
           >
             <OpenInMenuEditor

@@ -4,12 +4,16 @@ import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrom
 import antigravityIconUrl from '../../../../../shared/agent-icons/antigravity.png?url'
 import cursorIconUrl from '../../../../../shared/agent-icons/cursor.png?url'
 import devinIconUrl from '../../../../../shared/agent-icons/devin.png?url'
+import positronIconUrl from '@/assets/editor-brands/positron.svg?url'
 import vscodeIconUrl from '@/assets/editor-brands/vscode.png?url'
 import zedIconUrl from '@/assets/editor-brands/zed.png?url'
 import { cn } from '../../class-names'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { BUILT_IN_EDITOR_COMMANDS } from '../../../../../shared/editor/launch/open-in-applications'
+import {
+  BUILT_IN_EDITOR_COMMANDS,
+  sanitizeOpenInAppIconDataUrl
+} from '../../../../../shared/editor/launch/open-in-applications'
 
 export type OpenInAppPreset = {
   id: string
@@ -39,6 +43,12 @@ export const getOpenInAppPresets = createLocalizedCatalog(() => [
     iconUrl: zedIconUrl,
     // Why: Zed's mark is black on transparent, so it disappears on dark menus.
     iconClassName: 'dark:invert'
+  },
+  {
+    id: 'positron',
+    label: translate('settings.openInApp.preset.positron', 'Positron'),
+    command: BUILT_IN_EDITOR_COMMANDS.positron,
+    iconUrl: positronIconUrl
   },
   {
     id: 'devin-desktop',
@@ -74,9 +84,23 @@ export function OpenInApplicationIcon({
   application,
   size = 14
 }: {
-  application: Pick<OpenInApplication, 'command'>
+  application: Pick<OpenInApplication, 'command' | 'iconDataUrl'>
   size?: number
 }): React.JSX.Element {
+  const customIconUrl = sanitizeOpenInAppIconDataUrl(application.iconDataUrl)
+  if (customIconUrl) {
+    return (
+      <img
+        src={customIconUrl}
+        width={size}
+        height={size}
+        alt=""
+        aria-hidden
+        className="shrink-0 object-contain"
+        style={{ borderRadius: 2 }}
+      />
+    )
+  }
   const preset = getOpenInAppPreset(application)
   if (preset) {
     return (
