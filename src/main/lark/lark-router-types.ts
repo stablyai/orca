@@ -1,7 +1,6 @@
 // Public types for the Feishu/Lark router.
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
-import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -14,13 +13,10 @@ export type LarkRoutedMessage = {
   text: string
   role: 'owner' | 'member'
   senderName?: string
-  messageRef?: string
-  recheckQuotes?: () => { text: string; messageRef?: string } | null
   isGroup: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
-  signal?: AbortSignal
 }
 
 export type LarkPendingPrompt = {
@@ -30,23 +26,20 @@ export type LarkPendingPrompt = {
   kind: 'approval' | 'question'
   title: string
   openMessageId: string
-  ownerOnly: boolean
   options?: readonly { id: string; label: string }[]
 }
 
 export type LarkRouterDeps = {
   stateStore: LarkStateStore
-  ensureChat?: () => Promise<unknown> | undefined
-  getClient: (appId: string) => LarkRestClient | null
   getApp: (appId: string) => LarkAppCredential | null
   getBot: (botId: string) => Bot | null
-  onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void | 'refused'>
+  onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
-    text: string,
-    kind?: 'unauthorized' | 'unsupported'
+    text: string
   ) => Promise<void>
+  sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (
     prompt: LarkPendingPrompt,

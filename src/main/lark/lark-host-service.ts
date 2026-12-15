@@ -71,10 +71,8 @@ export class LarkHostService {
       outboxRetryBaseMs: deps.outboxRetryBaseMs
     })
     this.router = new LarkRouter({
-      ensureChat: () => this.deps.host().chat?.ensure(),
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
-      getClient: (appId) => this.clients.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       onAuthorizedMessage: (routed) => {
         void recheckLarkApproval(this, routed.app, {
@@ -83,10 +81,10 @@ export class LarkHostService {
         })
         return this.bridge.dispatchInbound(routed)
       },
-      sendNotice: (app, event, text, kind) =>
-        kind === 'unsupported'
-          ? replyLarkNote(this.clients.get(app.appId), event.messageId, text)
-          : replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text) =>
+        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNote: (app, event, text) =>
+        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -149,8 +147,11 @@ export class LarkHostService {
     const apps = await this.credentialStore.listApps()
     const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
     for (const app of apps) {
-      if (validBotIds.has(app.botId)) {
-        await this.connectAppWithRetry(app)
+      if (validBotIds.has(app.botId) && (await this.connectAppWithRetry(app))) {
+        void recheckLarkApproval(this, app, {
+          lastCheckedAt: this.approvalRecheckAt,
+          now: this.deps.now?.()
+        })
       }
     }
   }
@@ -177,7 +178,6 @@ export class LarkHostService {
     }
     const { appId, appSecret, region } = credential
     this.clearRetryTimer(appId)
-    this.router.cancelInbound(appId)
     this.appsCache.set(appId, credential)
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
@@ -306,9 +306,6 @@ export class LarkHostService {
     this.connectAttempts.clear()
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
-    for (const appId of this.appsCache.keys()) {
-      this.router.clearAppMemory(appId)
-    }
     this.appsCache.clear()
     this.clients.clear()
   }

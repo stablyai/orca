@@ -1,5 +1,4 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
-import { MAX_INBOUND_FILE_BYTES } from '../external-conversations/connector-file-limits'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   TelegramApiError,
@@ -10,7 +9,7 @@ import {
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'ORCA_TELEGRAM_API_BASE_URL'
-export const TELEGRAM_MAX_INBOUND_FILE_BYTES = MAX_INBOUND_FILE_BYTES
+export const TELEGRAM_MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
 export const DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS = 30_000
 
 export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>
@@ -182,7 +181,11 @@ export class TelegramHttpTransport {
     const effectiveSignal = combinedSignal(signal, this.defaultTimeoutMs)
     let response: Response
     try {
-      response = await this.fetchFn(url, { method: 'GET', signal: effectiveSignal })
+      response = await this.fetchFn(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: effectiveSignal
+      })
     } catch (error) {
       if (signal?.aborted) {
         throw error

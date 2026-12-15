@@ -113,7 +113,8 @@ export async function fetchAskerImages(
   chat: { bot?: { botId: string }; agent: string },
   conversation: { source: string; externalId: string },
   message: { asker?: ConnectorAsker; later?: readonly { asker?: ConnectorAsker }[] },
-  signal: AbortSignal
+  signal: AbortSignal,
+  agent = chat.agent
 ): Promise<string[]> {
   if (!chat.bot || !askerImages || (!message.asker && !message.later?.length)) {
     return []
@@ -123,7 +124,7 @@ export async function fetchAskerImages(
     conversation,
     asker: message.asker,
     later: message.later,
-    agent: chat.agent,
+    agent,
     signal
   }).catch(() => [])
 }
@@ -197,15 +198,21 @@ export function connectorAskerImages(deps: {
   }
 }
 
-export function askerImageLimits(agent?: string): { image: number; total: number } {
+/** Per-image and total byte limits for inline turn images, tightened for Pi. */
+export function askerImageLimits(agent?: string): {
+  maxImageBytes: number
+  maxTotalBytes: number
+} {
   // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
   const maxImageBytes =
     agent === 'pi'
       ? Math.min(MAX_ASKER_IMAGE_BYTES, PI_UNSHRUNK_IMAGE_LIMITS.image)
       : MAX_ASKER_IMAGE_BYTES
-  const total =
-    agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
-  return { image: maxImageBytes, total }
+  return {
+    maxImageBytes,
+    maxTotalBytes:
+      agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
+  }
 }
 
 /** Fetches each listed image within the turn's caps and budget into the attachment store; the paths
@@ -223,8 +230,8 @@ export async function collectAskerImages<R>(p: {
   signal: AbortSignal
   budgetMs?: number
 }): Promise<string[]> {
-  const { image: maxImageBytes, total } = askerImageLimits(p.agent)
-  let remainingTotalBytes = total
+  const { maxImageBytes, maxTotalBytes } = askerImageLimits(p.agent)
+  let remainingTotalBytes = maxTotalBytes
   const bounded = AbortSignal.any([
     p.signal,
     AbortSignal.timeout(p.budgetMs ?? ASKER_IMAGES_BUDGET_MS)
@@ -255,11 +262,4 @@ export async function collectAskerImages<R>(p: {
     }
   }
   return paths
-}
-
-/** Each connector's own way to its images, by the conversation's source; `other` for the rest. */
-export function askerImagesBySource(
-  by: { other: AskerImages } & Partial<Record<string, AskerImages>>
-): AskerImages {
-  return (request) => (by[request.conversation.source] ?? by.other)(request)
 }

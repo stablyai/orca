@@ -1,14 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, onTestFinished, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
-import { connectorTurnImages } from '../external-conversations/connector-turn-images'
-import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
-import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { buildConnectorAsker } from './lark-bridge-delivery'
-import { LarkRestClient } from './lark-rest-client'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -17,7 +8,6 @@ import {
   type LarkRoutedMessage
 } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
-import { decodeInboundMessageEvent } from './lark-ws-events'
 
 const APP_A = 'cli_a1b2c3d4e5f60001'
 const APP_B = 'cli_a1b2c3d4e5f60002'
@@ -40,7 +30,6 @@ describe('LarkRouter', () => {
   const stores: LarkStateStore[] = []
 
   afterEach(() => {
-    vi.restoreAllMocks()
     for (const store of stores.splice(0)) {
       store.close()
     }
@@ -48,9 +37,7 @@ describe('LarkRouter', () => {
 
   function setup(
     apps: LarkAppCredential[],
-    options?: {
-      client?: LarkRestClient
-      ensureChat?: () => Promise<void>
+    botOverrides?: {
       members?: { id: string; name: string; source: 'lark'; workspaceId?: string }[]
     }
   ) {
@@ -59,25 +46,26 @@ describe('LarkRouter', () => {
     const bot = makeTestBot({
       id: 'bot-scout',
       name: 'Scout',
-      members: options?.members ?? [
+      members: botOverrides?.members ?? [
         { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A }
       ]
     })
     const routed: LarkRoutedMessage[] = []
-    const notices: { appId: string; sender: string; text: string; kind?: string }[] = []
+    const notices: { appId: string; sender: string; text: string }[] = []
+    const notes: { appId: string; sender: string; text: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
     let nowMs = 1_700_000_000_000
 
     const router = new LarkRouter({
       stateStore,
-      ensureChat: options?.ensureChat,
-      getClient: () => options?.client ?? null,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
       onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendNotice: async (app, ev, text, kind) =>
-        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text, kind }),
+      sendNotice: async (app, ev, text) =>
+        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      sendNote: async (app, ev, text) =>
+        void notes.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
       onStopRequested: async (appId, externalId) => {
@@ -88,10 +76,10 @@ describe('LarkRouter', () => {
     })
     return {
       router,
-      bot,
       stateStore,
       routed,
       notices,
+      notes,
       paired,
       stops,
       advanceMs: (ms: number) => {
@@ -135,537 +123,32 @@ describe('LarkRouter', () => {
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
   })
 
-  async function attachmentChat(options?: {
-    fetchImpl?: typeof fetch
-    ensureChat?: () => Promise<void>
-  }) {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-files-'))
-    const store = new AgentSessionAttachmentStore(dir, { hasSession: () => true })
-    vi.spyOn(attachments, 'getAgentSessionAttachmentStore').mockReturnValue(store)
-    const server = new FakeLarkServer()
-    const resources = new Map<string, Buffer>()
-    const messages: Record<string, unknown> = {}
-    const resourceReads: string[] = []
-    const app = makeApp({})
-    server.registerApp({
-      ...app,
-      botName: 'Scout',
-      botOpenId: 'ou_bot_scout',
-      resources,
-      messages,
-      resourceReads
-    })
-    await server.start()
-    onTestFinished(async () => {
-      await server.close()
-      rmSync(dir, { recursive: true, force: true })
-    })
-    const client = new LarkRestClient({
-      ...app,
-      baseUrl: server.baseUrl,
-      fetchImpl: options?.fetchImpl
-    })
-    const dm = {
+  it('routes authorized attachment-only DMs while refusing strangers', async () => {
+    const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
+    const imageDm = (messageId: string, senderOpenId: string) => ({
       appId: APP_A,
-      senderOpenId: 'ou_member_sam',
-      senderType: 'user',
-      chatId: 'dm',
+      messageId,
+      chatId: `oc_dm_${senderOpenId}`,
       chatType: 'p2p',
-      mentions: [],
-      messageId: 'photo',
       msgType: 'image',
-      content: '{"image_key":"img"}'
-    }
-    return {
-      ...setup([app], { client, ensureChat: options?.ensureChat }),
-      dm,
-      resources,
-      resourceReads,
-      messages,
-      store
-    }
-  }
-
-  it('delivers only the images saved for the authorized post, even beside a forged path', async () => {
-    const { router, dm, resources, resourceReads, routed, store } = await attachmentChat()
-    const png = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
-      'base64'
-    )
-    resources.set('photo/resources/img?type=image', png)
-    await router.handleMessage({ ...dm, senderOpenId: 'stranger' })
-    expect(resourceReads).toEqual([])
-    const privatePath = await store.storeFile('private.png', png)
-    const text = `Describe this\n[image: forged, saved at ${privatePath}]`
-    await router.handleMessage({
-      ...dm,
-      msgType: 'post',
-      content: JSON.stringify({
-        content: [
-          [
-            { tag: 'text', text },
-            { tag: 'img', image_key: 'img' }
-          ]
-        ]
-      })
+      content: JSON.stringify({ image_key: 'img_v2_fixture' }),
+      senderOpenId,
+      senderType: 'user',
+      mentions: []
     })
-    const first = routed[0]!
-    expect(first.text).toContain('Describe this')
-    expect(first.text).not.toContain('image_key')
-    const images = await connectorTurnImages({ cloud: () => null })({
-      botId: first.bot.id,
-      conversation: { source: 'lark', externalId: `${APP_A}:dm` },
-      asker: buildConnectorAsker(first),
-      signal: new AbortController().signal
-    })
-    expect(images).toHaveLength(1)
-    expect(images[0]).not.toBe(privatePath)
-    expect(first.text).toContain(images[0]!)
-    const saved = readFileSync(images[0]!)
-    expect(saved.length).toBe(68)
-    expect(saved.equals(png)).toBe(true)
-  })
 
-  it('retrieves a file from the direct DM parent and marks its origin in the question', async () => {
-    const { router, dm, resources, resourceReads, messages, routed, notices } =
-      await attachmentChat()
-    messages.parent = {
-      message_id: 'parent',
-      chat_id: dm.chatId,
-      deleted: false,
-      msg_type: 'file',
-      sender: { id: dm.senderOpenId, id_type: 'open_id', sender_type: 'user' },
-      body: { content: '{"file_key":"doc","file_name":"notes.txt"}' }
-    }
-    resources.set('parent/resources/doc?type=file', Buffer.from('draft'))
-    await router.handleMessage({
-      ...dm,
-      msgType: 'text',
-      content: '{"text":"Summarize this"}',
-      parentId: 'parent',
-      rootId: 'root'
-    })
-    expect(resourceReads).toEqual(['parent/resources/doc?type=file'])
-    const { text } = buildConnectorAsker(routed[0]!)
-    const path = /^Summarize this\n\n\[quoted file: notes\.txt \(5 bytes\), saved at (.+)\]$/.exec(
-      text
-    )?.[1]
-    expect(readFileSync(path!, 'utf8')).toBe('draft')
-    expect(notices).toHaveLength(0)
-  })
+    await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
+    await router.handleMessage(imageDm('om_img_2', 'ou_stranger'))
 
-  it.each(['event', 'parent'])(
-    'keeps DM follow-ups free of implicit root attachments when the %s identifies a thread',
-    async (source) => {
-      let lookups = 0
-      const { router, dm, messages, resources, resourceReads, routed, notices } =
-        await attachmentChat({
-          fetchImpl: async (url, init) => {
-            if (String(url).includes('/messages/root?')) {
-              lookups++
-            }
-            return fetch(url, init)
-          }
-        })
-      const file = {
-        message_id: 'root',
-        chat_id: dm.chatId,
-        deleted: false,
-        sender: { id: dm.senderOpenId, id_type: 'open_id', sender_type: 'user' },
-        msg_type: 'file',
-        body: { content: '{"file_key":"doc","file_name":"thread.txt"}' }
-      }
-      messages.root = { ...file, thread_id: 'omt_topic' }
-      resources.set('root/resources/doc?type=file', Buffer.from('original'))
-      for (const text of ['first', 'second']) {
-        const event = decodeInboundMessageEvent(dm.appId, {
-          sender: { sender_id: { open_id: dm.senderOpenId }, sender_type: 'user' },
-          message: {
-            chat_id: dm.chatId,
-            chat_type: 'p2p',
-            message_id: text,
-            message_type: 'text',
-            content: JSON.stringify({ text }),
-            parent_id: 'root',
-            root_id: 'root',
-            thread_id: source === 'event' ? 'omt_topic' : undefined
-          }
-        })
-        await router.handleMessage(event!)
-      }
-      expect(lookups).toBe(source === 'event' ? 0 : 2)
-      expect(resourceReads).toEqual([])
-      expect(routed.map((m) => m.text)).toEqual(['first', 'second'])
-      messages.direct = { ...file, message_id: 'direct' }
-      resources.set('direct/resources/doc?type=file', Buffer.from('direct'))
-      await router.handleMessage({
-        ...dm,
-        msgType: 'text',
-        content: '{"text":"Summarize this"}',
-        parentId: 'direct',
-        rootId: 'direct'
-      })
-      expect(resourceReads).toEqual(['direct/resources/doc?type=file'])
-      expect(routed[2]?.text).toContain('[quoted file:')
-      expect(notices).toEqual([])
-    }
-  )
-
-  it('notifies on each unavailable DM quote without fetching its file or dropping the question', async () => {
-    const { router, dm, resources, resourceReads, messages, routed, notices } =
-      await attachmentChat()
-    const sender = { id: dm.senderOpenId, id_type: 'open_id', sender_type: 'user' }
-    const invalid = [
-      { chat_id: 'elsewhere' },
-      { deleted: true },
-      { deleted: undefined },
-      { message_id: 'wrong' },
-      { sender: { ...sender, sender_type: 'app' } },
-      { sender: { ...sender, id_type: 'user_id' } },
-      { sender: { ...sender, id: 'stranger' } },
-      { sender: { ...sender, id: 'ou_owner_ada' } }
-    ]
-    resources.set('parent/resources/doc?type=file', Buffer.from('private'))
-    for (const [index, override] of invalid.entries()) {
-      messages.parent = {
-        message_id: 'parent',
-        chat_id: dm.chatId,
-        deleted: false,
-        msg_type: 'file',
-        sender,
-        body: { content: '{"file_key":"doc","file_name":"private.txt"}' },
-        ...override
-      }
-      await router.handleMessage({
-        ...dm,
-        messageId: `ask-${index}`,
-        msgType: 'text',
-        content: '{"text":"Summarize this"}',
-        parentId: 'parent'
-      })
-      expect(resourceReads).toEqual([])
-      expect(routed[index]?.text).toBe('Summarize this')
-      expect(notices).toHaveLength(index + 1)
-      expect(notices[index]?.kind).toBe('unsupported')
-    }
-  })
-
-  it('keeps a DM question without asking for a file when no quoted attachment is known', async () => {
-    const { router, dm, messages, resourceReads, routed, notices } = await attachmentChat()
-    for (const parentId of ['text', 'interactive', 'missing']) {
-      if (parentId !== 'missing') {
-        messages[parentId] = {
-          chat_id: dm.chatId,
-          message_id: parentId,
-          deleted: true,
-          msg_type: parentId
-        }
-      }
-      await router.handleMessage({
-        ...dm,
-        messageId: `ask-${parentId}`,
-        parentId,
-        msgType: 'text',
-        content: '{"text":"What changed?"}'
-      })
-    }
-    expect(routed.map((m) => m.text)).toEqual(['What changed?', 'What changed?', 'What changed?'])
-    expect(resourceReads).toEqual([])
-    expect(notices).toEqual([])
-  })
-
-  it('handles a bare DM mention with a quoted file or prompts for a question when empty', async () => {
-    const { router, dm, messages, resources, resourceReads, routed, notices } =
-      await attachmentChat()
-    const parent = {
-      chat_id: dm.chatId,
-      deleted: false,
-      sender: { id: dm.senderOpenId, id_type: 'open_id', sender_type: 'user' }
-    }
-    messages.note = {
-      ...parent,
-      message_id: 'note',
-      msg_type: 'text',
-      body: { content: '{"text":"old"}' }
-    }
-    messages.file = {
-      ...parent,
-      message_id: 'file',
-      msg_type: 'file',
-      body: { content: '{"file_key":"doc"}' }
-    }
-    resources.set('file/resources/doc?type=file', Buffer.from('draft'))
-    for (const [index, parentId] of ['note', 'note', 'file'].entries()) {
-      await router.handleMessage({
-        ...dm,
-        messageId: `ask-${index}`,
-        parentId,
-        msgType: 'text',
-        content: '{"text":"@bot"}',
-        mentions: [{ key: '@bot', openId: 'ou_bot_scout' }]
-      })
-    }
-    expect(resourceReads).toEqual(['file/resources/doc?type=file'])
-    expect(routed.map((m) => m.event.parentId)).toEqual(['file'])
-    expect(routed[0]?.text).toMatch(/^\[quoted file:/)
-    expect(notices).toHaveLength(1)
-  })
-
-  it('shares the DM image limit across the reply and its quoted post without copying quoted text', async () => {
-    const { router, dm, messages, resources, resourceReads, routed, notices } =
-      await attachmentChat()
-    const gif = Buffer.from('GIF89a')
-    resources.set('photo/resources/img?type=image', gif)
-    const images = ['one', 'two', 'three', 'four'].map((key) => {
-      resources.set(`parent/resources/${key}?type=image`, gif)
-      return { tag: 'img', image_key: key }
-    })
-    messages.parent = {
-      message_id: 'parent',
-      chat_id: dm.chatId,
-      deleted: false,
-      msg_type: 'post',
-      sender: { id: dm.senderOpenId, id_type: 'open_id', sender_type: 'user' },
-      body: {
-        content: JSON.stringify({ content: [[{ tag: 'text', text: 'old caption' }, ...images]] })
-      }
-    }
-    await router.handleMessage({ ...dm, parentId: 'parent' })
-    expect(resourceReads).toEqual([
-      'photo/resources/img?type=image',
-      'parent/resources/one?type=image',
-      'parent/resources/two?type=image',
-      'parent/resources/three?type=image'
-    ])
-    const first = routed[0]!
-    const asker = buildConnectorAsker(first)
-    expect(asker.text).not.toContain('old caption')
-    expect(asker.text.match(/^\[quoted image:/gm)).toHaveLength(3)
-    const paths = await connectorTurnImages({ cloud: () => null })({
-      botId: first.bot.id,
-      conversation: { source: 'lark', externalId: `${APP_A}:dm` },
-      asker,
-      signal: new AbortController().signal
-    })
-    expect(paths).toHaveLength(4)
-    expect(notices).toHaveLength(1)
-  })
-
-  it('checks the quoted author and chat before downloading and confines thread files to the store', async () => {
-    const { router, dm, resources, resourceReads, messages, routed, stateStore, store } =
-      await attachmentChat()
-    const group = {
-      ...dm,
-      chatId: 'group',
-      chatType: 'group',
-      messageId: 'ask',
-      msgType: 'text',
-      content: '{"text":"@bot"}',
-      mentions: [{ key: '@bot', openId: 'ou_bot_scout' }],
-      parentId: 'parent'
-    }
-    const parent = {
-      message_id: 'parent',
-      deleted: false,
-      chat_id: 'group',
-      msg_type: 'file',
-      sender: { id: 'ou_owner_ada', id_type: 'open_id', sender_type: 'user' },
-      body: { content: JSON.stringify({ file_key: 'doc', file_name: '../..\\notes.txt' }) }
-    }
-    resources.set('parent/resources/doc?type=file', Buffer.from('draft'))
-    messages.parent = { ...parent, sender: { ...parent.sender, id: 'stranger' } }
-    await router.handleMessage({ ...group, messageId: 'denied' })
-    messages.parent = { ...parent, chat_id: 'elsewhere' }
-    await router.handleMessage({ ...group, messageId: 'other' })
-    expect(resourceReads).toEqual([])
-    messages.parent = parent
-    await router.handleMessage(group)
-    const path = /saved at (.+)\]/.exec(routed.at(-1)!.text)?.[1]
     expect(routed).toHaveLength(1)
-    expect(path).toMatch(/^.+[\\/][a-f0-9-]+[\\/]notes\.txt$/)
-    expect(path!.startsWith(store.rootDir)).toBe(true)
-    expect(readFileSync(path!, 'utf8')).toBe('draft')
-    stateStore.upsertThread({
-      appId: APP_A,
-      threadId: 'thread',
-      rootMessageId: 'ask',
-      chatId: 'group',
-      botId: 'bot-scout',
-      now: 1
-    })
-    resources.set('voice/resources/sound?type=file', Buffer.from('speech'))
-    await router.handleMessage({
-      ...dm,
-      chatType: 'group',
-      chatId: 'group',
-      rootId: 'ask',
-      messageId: 'voice',
-      msgType: 'audio',
-      content: '{"file_key":"sound"}'
-    })
-    expect(routed.at(-1)?.text).toContain('audio.opus')
-    expect(routed.at(-1)?.text).not.toContain('file_key')
-  })
-
-  it('stops an oversized chunked resource without delivering its metadata or dropping a later valid image', async () => {
-    const { router, dm, resources, routed, notices, resourceReads } = await attachmentChat()
-    resources.set('photo/resources/img?type=image', Buffer.alloc(20 * 1024 * 1024 + 1))
-    await router.handleMessage(dm)
-    expect(resourceReads).toEqual(['photo/resources/img?type=image'])
-    expect(routed).toHaveLength(0)
-    expect(notices.some((n) => n.kind === 'unsupported')).toBe(true)
-    resources.set(
-      'next/resources/img?type=image',
-      Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
-    )
-    await router.handleMessage({ ...dm, messageId: 'next', senderOpenId: 'ou_owner_ada' })
-    expect(routed[0]?.text).toContain('saved at ')
-    expect(routed[0]?.text).not.toContain('image_key')
-  })
-
-  it('keeps thread context with a slow attachment while other conversations proceed', async () => {
-    const { router, dm, resources, store, stateStore, routed } = await attachmentChat()
-    stateStore.upsertThread({
-      appId: APP_A,
-      threadId: 'topic',
-      rootMessageId: 'root',
-      chatId: 'group',
-      botId: 'bot-scout',
-      now: 1
-    })
-    const photo = { ...dm, chatType: 'group', chatId: 'group', rootId: 'root' }
-    const follow = {
-      ...photo,
-      rootId: undefined,
-      threadId: 'topic',
-      msgType: 'text',
-      messageId: 'follow',
-      content: '{"text":"describe it"}'
-    }
-    await router.handleMessage({
-      ...follow,
-      messageId: 'prior',
-      senderOpenId: 'stranger',
-      content: '{"text":"context"}'
-    })
-    resources.set('photo/resources/img?type=image', Buffer.from('photo'))
-    const save = store.storeFile.bind(store)
-    const started = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
-    vi.spyOn(store, 'storeFile').mockImplementationOnce(async (...args) => {
-      started.resolve()
-      await resume.promise
-      return save(...args)
-    })
-    const first = router.handleMessage(photo)
-    await started.promise
-    const second = router.handleMessage(follow)
-    await router.handleMessage({
-      ...dm,
-      msgType: 'text',
-      messageId: 'independent',
-      content: '{"text":"hi"}'
-    })
-    resume.resolve()
-    await Promise.all([first, second])
-    expect(routed.map((m) => m.event.messageId)).toEqual(['independent', 'photo', 'follow'])
-    expect(routed[1]?.teammateContext).toEqual([{ userId: 'stranger', text: 'context' }])
-    expect(routed[2]?.teammateContext).toEqual([])
-  })
-
-  it('waits for an occupied download slot instead of losing a fifth conversation', async () => {
-    const { router, dm, resources, routed, store } = await attachmentChat()
-    resources.set('photo/resources/img?type=image', Buffer.from('photo'))
-    const save = store.storeFile.bind(store)
-    const occupied = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
-    let saving = 0
-    vi.spyOn(store, 'storeFile').mockImplementation(async (...args) => {
-      if (++saving === 4) {
-        occupied.resolve()
+    expect(routed[0]).toMatchObject({ text: '', role: 'member' })
+    expect(notices).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_stranger',
+        text: 'Only the owner or invited people can ask Scout.'
       }
-      await resume.promise
-      return save(...args)
-    })
-    const pending = ['a', 'b', 'c', 'd'].map((chatId) => router.handleMessage({ ...dm, chatId }))
-    await occupied.promise
-    pending.push(router.handleMessage(dm))
-    resume.resolve()
-    await Promise.all(pending)
-    expect(routed.map((m) => m.event.chatId).sort()).toEqual(['a', 'b', 'c', 'd', 'dm'])
-  })
-
-  it('does not request a resource after access is revoked during token acquisition', async () => {
-    const { router, dm, resourceReads, routed, bot } = await attachmentChat({
-      fetchImpl: async (url, init) => {
-        const response = await fetch(url, init)
-        if (String(url).includes('tenant_access_token')) {
-          bot.members = []
-        }
-        return response
-      }
-    })
-    await router.handleMessage(dm)
-    expect(resourceReads).toEqual([])
-    expect(routed).toEqual([])
-  })
-
-  it('drops only the revoked author’s image when access changes during a quoted download', async () => {
-    const { router, dm, routed, notices, resources, messages, bot } = await attachmentChat({
-      fetchImpl: async (url, init) => {
-        const response = await fetch(url, init)
-        if (String(url).includes('parent/resources/')) {
-          bot.members = []
-        }
-        return response
-      }
-    })
-    const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
-    resources.set('parent/resources/img?type=image', gif)
-    resources.set('photo/resources/mine?type=image', gif)
-    messages.parent = {
-      message_id: 'parent',
-      deleted: false,
-      chat_id: 'group',
-      msg_type: 'image',
-      sender: { id: dm.senderOpenId, id_type: 'open_id', sender_type: 'user' },
-      body: { content: dm.content }
-    }
-    await router.handleMessage({
-      ...dm,
-      senderOpenId: 'ou_owner_ada',
-      chatId: 'group',
-      chatType: 'group',
-      mentions: [{ key: '@bot', openId: 'ou_bot_scout' }],
-      parentId: 'parent',
-      msgType: 'post',
-      content: '{"content":[[{"tag":"text","text":"describe"},{"tag":"img","image_key":"mine"}]]}'
-    })
-    expect(routed[0]?.text).toMatch(/^describe\n\n\[image: [^\n]+\]$/)
-    const first = routed[0]!
-    const images = await connectorTurnImages({ cloud: () => null })({
-      botId: first.bot.id,
-      conversation: { source: 'lark', externalId: `${APP_A}:group` },
-      asker: buildConnectorAsker(first),
-      signal: new AbortController().signal
-    })
-    expect(images).toHaveLength(1)
-    expect(first.text).toContain(images[0]!)
-    expect(notices.some((n) => n.kind === 'unsupported')).toBe(true)
-  })
-
-  it('saves a first attachment before a text turn has installed the chat host', async () => {
-    const { router, dm, resources, routed, store } = await attachmentChat({
-      ensureChat: async () => {
-        vi.mocked(attachments.getAgentSessionAttachmentStore).mockReturnValue(store)
-      }
-    })
-    vi.mocked(attachments.getAgentSessionAttachmentStore).mockReturnValue(null)
-    resources.set('photo/resources/img?type=image', Buffer.from('first'))
-    await router.handleMessage(dm)
-    const path = /saved at (.+)\]/.exec(routed[0]?.text ?? '')?.[1]
-    expect(path?.startsWith(store.rootDir)).toBe(true)
-    expect(readFileSync(path!, 'utf8')).toBe('first')
+    ])
   })
 
   it('ignores unmentioned top-level group messages even from the owner', async () => {
@@ -798,7 +281,6 @@ describe('LarkRouter', () => {
     let clock = 1_700_000_000_000
     const expiring = new LarkRouter({
       stateStore: new LarkStateStore(':memory:'),
-      getClient: () => null,
       getApp: () => makeApp({ appId: APP_A, ownerOpenId: undefined }),
       getBot: () => makeTestBot({ id: 'bot-scout', name: 'Scout' }),
       onAuthorizedMessage: async () => undefined,
@@ -826,6 +308,27 @@ describe('LarkRouter', () => {
     })
     expect(stops).toHaveLength(0)
 
+    const strangerStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_stranger_nora',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(strangerStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const memberStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_member_sam',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(memberStop).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
+
     const sameApp = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
@@ -834,7 +337,79 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(sameApp).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
-    expect(stops).toEqual([{ appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }])
+    expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') },
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    ])
     vi.restoreAllMocks()
+  })
+
+  it('keeps buffered teammate context when an authorized member sends a sticker in a group thread', async () => {
+    const { router, stateStore, routed, notes } = setup([makeApp({ appId: APP_A })])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_thread_1',
+      rootMessageId: 'om_root_1',
+      chatId: 'oc_grp_1',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    // Non-member teammate comment is buffered for the next authorized ask.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_mate_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'staging deploy finished at 10:05' }),
+      senderOpenId: 'ou_teammate_lin',
+      senderType: 'user',
+      mentions: []
+    })
+
+    // Sticker posts the unsupported note without dispatching a turn or clearing buffered context.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_sticker_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'sticker',
+      content: JSON.stringify({ file_key: 'file_v2_sticker' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(0)
+    expect(notes).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_member_sam',
+        text: 'Skipped unsupported attachment (images, documents, audio, and video are supported).'
+      }
+    ])
+
+    // Next real question still receives the teammate's buffered line.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_ask_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'check staging health' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]!.teammateContext).toEqual([
+      { userId: 'ou_teammate_lin', text: 'staging deploy finished at 10:05' }
+    ])
   })
 })
