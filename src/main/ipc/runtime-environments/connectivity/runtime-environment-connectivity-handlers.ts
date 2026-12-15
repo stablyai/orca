@@ -106,11 +106,12 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
     }
   })
   ipcMain.handle('runtimeEnvironments:list', async () => {
-    const environments = (await listEnvironments(getUserDataPath())).filter(
-      (environment) => !isGatedOffWslHost(environment)
-    )
+    const allEnvironments = await listEnvironments(getUserDataPath())
+    const environments = allEnvironments.filter((environment) => !isGatedOffWslHost(environment))
     await readSettingsWithRuntimeEnvironmentPreference(store, getUserDataPath())
-    return environments.map(publicRuntimeEnvironmentWithHostKey)
+    return environments.map((environment) =>
+      publicRuntimeEnvironmentWithHostKey(environment, allEnvironments)
+    )
   })
   ipcMain.handle(
     'runtimeEnvironments:addFromPairingCode',

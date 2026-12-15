@@ -7,7 +7,10 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { duplicatePairedServerNames } from '@/lib/workspace/ownership/duplicate-paired-servers'
+import {
+  duplicatePairedServerNames,
+  hasManagedSshTwin
+} from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
@@ -101,6 +104,7 @@ export function RuntimeServerList({
         const rowProps = {
           environment,
           duplicateOfNames: duplicatePairedServerNames(environments, environment.id),
+          hasManagedSshTwin: hasManagedSshTwin(environments, environment.id),
           details: detailsByEnvironmentId[environment.id],
           isActive: activeRuntimeEnvironmentId === environment.id,
           remoteUpdate: remoteServerUpdates.get(environment.id),
