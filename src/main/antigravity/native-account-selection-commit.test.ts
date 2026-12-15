@@ -14,6 +14,7 @@ import type {
   StoredAntigravityAccount
 } from './native-account-store'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
+import { parseAntigravityWindowsSnapshot } from './native-windows-token-decode'
 import { credential } from './native-account-test-fixtures'
 
 function makeCredential(
@@ -133,6 +134,42 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
     expect(switched).toHaveBeenCalledTimes(1)
   })
 
+  it('commits a guarded switch from GCP to another GCP account including under the Windows lossless parser', async () => {
+    const gcpA = JSON.stringify({
+      AUTH_METHOD: 'gcp',
+      token: { access_token: 'gcp-win-1', expiry: '2030-01-01T00:00:00Z' }
+    })
+    const gcpB = makeCredential('gcp-b', 'gcp', { accessToken: 'gcp-win-2' })
+    const h = createServiceHarness(
+      {
+        accounts: [
+          {
+            id: 'a',
+            email: null,
+            subject: null,
+            authMethod: 'gcp',
+            credentials: gcpA,
+            createdAt: 1,
+            updatedAt: 1
+          },
+          savedAccount('b', 'gcp-b', 'gcp', gcpB)
+        ],
+        selectedAccountId: 'a'
+      },
+      gcpA
+    )
+    h.backend.parse = parseAntigravityWindowsSnapshot
+    h.backend.read = vi.fn(async () =>
+      h.getNative() ? parseAntigravityWindowsSnapshot(h.getNative()!) : null
+    )
+    const state = await h.service.selectAccount('b', undefined, {
+      source: 'a',
+      prepare: async () => () => {}
+    })
+    expect(state.selectedAccountId).toBe('b')
+    expect(h.getNative()).toBe(gcpB)
+  })
+
   it('rejects a guarded switch without writing when a GCP source has same subject but drifted contents', async () => {
     const gcpSaved = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-1' })
     const gcpDrifted = makeCredential('gcp-a', 'gcp', { accessToken: 'gcp-token-2' })
@@ -161,19 +198,25 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
 
   it('never equates absent grants for non-GCP logins during guarded switch or reconciliation', async () => {
     const businessA = makeCredential('biz-a', 'business', { accessToken: 'biz-token-1' })
+    const businessWithRefresh = makeCredential('biz-r', 'business', {
+      accessToken: 'biz-token-2',
+      refreshToken: 'biz-refresh-1'
+    })
     const grantlessConsumer = makeCredential('cons-a', 'consumer', { accessToken: 'cons-token-1' })
     const oauthB = credential('oauth-b', 2)
 
-    for (const [authMethod, creds] of [
-      ['business', businessA],
-      ['consumer', grantlessConsumer]
+    for (const [subject, authMethod, creds] of [
+      ['biz-a', 'business', businessA],
+      ['biz-r', 'business', businessWithRefresh],
+      ['cons-a', 'consumer', grantlessConsumer]
     ] as const) {
+      const saved = savedAccount('a', subject, authMethod, creds)
+      const parsed = parseAntigravityNativeCredential(creds)
+      expect(reconcileDeps.matches(saved, parsed)).toBe(true)
+
       const h = createServiceHarness(
         {
-          accounts: [
-            savedAccount('a', 'sub-a', authMethod, creds),
-            savedAccount('b', 'oauth-b', 'consumer', oauthB)
-          ],
+          accounts: [saved, savedAccount('b', 'oauth-b', 'consumer', oauthB)],
           selectedAccountId: 'a'
         },
         creds
@@ -184,20 +227,11 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
       expect(h.backend.write).not.toHaveBeenCalled()
 
       const vault: AntigravityAccountVault = {
-        accounts: [
-          savedAccount('a', 'sub-a', authMethod, creds),
-          savedAccount('b', 'oauth-b', 'consumer', oauthB)
-        ],
+        accounts: [saved, savedAccount('b', 'oauth-b', 'consumer', oauthB)],
         selectedAccountId: 'a',
         pendingAutomaticSelection: 'b'
       }
-      expect(
-        reconcilePendingAntigravitySelection(
-          vault,
-          parseAntigravityNativeCredential(creds),
-          reconcileDeps
-        )
-      ).toBe(false)
+      expect(reconcilePendingAntigravitySelection(vault, parsed, reconcileDeps)).toBe(false)
       expect(vault.pendingAutomaticSelection).toBe('b')
     }
   })
