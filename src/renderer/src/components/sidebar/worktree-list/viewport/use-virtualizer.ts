@@ -9,6 +9,7 @@ import {
   estimateRenderRowSize,
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
+  type ActiveStickyIndexes,
   getVirtualRowIndex,
   WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP
 } from './virtual-rows'
@@ -47,8 +48,12 @@ export function useWorktreeListVirtualizer(args: {
   const hasHostHeaders = stickyHeaderIndexes.some(
     (index) => renderRows[index]?.type === 'host-header'
   )
-  const activeStickyHeaderIndexRef = useRef<number | null>(null)
-  const activeStickyHostIndexRef = useRef<number | null>(null)
+  const activeStickyRef = useRef<ActiveStickyIndexes>({
+    hostIndex: null,
+    groupIndex: null,
+    hostPush: null,
+    groupPush: null
+  })
   const stickyRangeStartIndexRef = useRef(0)
 
   const getVirtualItemKey = useCallback(
@@ -96,7 +101,7 @@ export function useWorktreeListVirtualizer(args: {
             renderRows,
             index ?? -1,
             firstHeaderIndex,
-            activeStickyHeaderIndexRef.current
+            activeStickyRef.current.groupIndex
           )
         )
       }
@@ -109,7 +114,7 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
+          activeStickyRef.current.groupIndex
         )
       }
       const row = index === null ? undefined : renderRows[index]
@@ -143,7 +148,7 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
+          activeStickyRef.current.groupIndex
         ) +
         (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
           ? frame.before + frame.closing + frame.after
@@ -182,8 +187,7 @@ export function useWorktreeListVirtualizer(args: {
     restoreSignal: args.projection.restoreSignal,
     isCurrentVirtualRowElement,
     stickyHeaderIndexes,
-    activeStickyHeaderIndexRef,
-    activeStickyHostIndexRef,
+    activeStickyRef,
     stickyRangeStartIndexRef
   }
 }

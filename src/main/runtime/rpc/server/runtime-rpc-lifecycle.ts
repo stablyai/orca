@@ -1,7 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
@@ -36,8 +35,8 @@ import {
   daemonSocketDirIsTrusted,
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
-import { errorMessage } from '../../../../shared/errors/error-message'
 import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
+import { isBrowserEngineSidecarLaunch } from '../callers/browser-engine-sidecar-launch'
 import {
   loadHostDescriptor,
   publishHostDescriptor
@@ -80,28 +79,14 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const socketTransport = new UnixSocketTransport({
       endpoint: transportMeta.endpoint,
       kind: transportMeta.kind as 'unix' | 'named-pipe',
-      keepaliveIntervalMs: this.keepaliveIntervalMs
+      keepaliveIntervalMs: this.keepaliveIntervalMs,
+      allowStreaming: isBrowserEngineSidecarLaunch()
     })
 
     // Always reply on unexpected throws so clients and dispatch controllers cannot be stranded.
-    socketTransport.onMessage((msg, reply, context) => {
-      void this.trackClientRequest(() => this.handleMessage(msg, context))
-        .then((response) => {
-          reply(JSON.stringify(response))
-        })
-        .catch((error) => {
-          const message = errorMessage(error)
-          // Recover request id best-effort so clients can correlate failure.
-          let id = 'unknown'
-          try {
-            const parsed = JSON.parse(msg) as { id?: unknown }
-            if (typeof parsed.id === 'string' && parsed.id.length > 0) {
-              id = parsed.id
-            }
-          } catch {}
-          reply(JSON.stringify(this.buildError(id, 'internal_error', message)))
-        })
-    })
+    socketTransport.onMessage((msg, reply, context) =>
+      this.dispatchUnixMessage(msg, reply, context)
+    )
 
     await socketTransport.start()
 
@@ -175,7 +160,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     this.watchMetadataOwnership()
   }
 
-  // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants must never trigger reconnect exposure (STA-2370).
+  // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.
   protected resolveInitialWebSocketBindHost(): string {
     if (this.pinnedBindHost) {
       return this.pinnedBindHost
@@ -186,7 +171,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const hasConnectedNetworkDevice =
       this.deviceRegistry
         ?.listDevices()
-        .some((device) => device.lastSeenAt > 0 && device.pairingReach !== 'this-computer') ?? false
+        .some((device) => device.lastSeenAt > 0 && device.pairingReach === 'network') ?? false
     return hasConnectedNetworkDevice ? WS_BIND_HOST_ALL_INTERFACES : WS_BIND_HOST_LOOPBACK
   }
 
@@ -264,7 +249,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         )
       },
       onBinary: (socket, bytes) => {
-        this.handleWebSocketBinaryMessage(bytes, socket.ws)
+        this.handleWebSocketBinaryMessage(bytes, socket.ws, socket)
       },
       onReady: (socket, firstPairedDevice) => {
         connectionLog.record('connected', socket)
@@ -289,9 +274,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
           this.runtime.noteAgentLaunchClientReady?.()
         }
         // Publish every live host terminal as a tab on attach.
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          void placeUnshownLiveTerminalsBestEffort(this.runtime)
-        }
+
+        void placeUnshownLiveTerminalsBestEffort(this.runtime)
+
         // Update capabilities once per socket; only phones send their own later update. A
         // teammate's window never changes how this host raises its own unread flags.
         if (socket.device.scope === 'runtime' && !socket.device.botShare) {
@@ -319,7 +304,10 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         forgetPeerViewPicks(this.runtime, socket.device)
         connectionLog.record('disconnected', socket)
         if (!hasOtherConnections) {
-          this.runtime.onClientDisconnected(socket.device.clientId)
+          this.runtime.onClientDisconnected(socket.device.deviceId)
+          if (socket.device.clientId !== socket.device.deviceId) {
+            this.runtime.onClientDisconnected(socket.device.clientId)
+          }
         }
       },
       // Relay handles authorization upstream; only direct failures prompt local re-pairing.

@@ -6,7 +6,7 @@ import { structuredAgentSessionSeedCatalog } from '../../../../../../src/shared/
 import {
   structuredAgentSessionOptionView,
   structuredAgentSessionSendSelection,
-  structuredAgentSessionMessageSelection,
+  structuredAgentSessionMessageSendControl,
   structuredAgentSessionShownSnapshot
 } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-view'
 import { agentChatPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
@@ -248,7 +248,7 @@ export function useMobileStructuredAgentOptions(args: {
       controller.overlay()
     )
     return hostSupport?.sendSelection
-      ? { selection: structuredAgentSessionMessageSelection(view) }
+      ? structuredAgentSessionMessageSendControl(view, false)
       : hostSupport?.sendOptions
         ? { options: structuredAgentSessionSendSelection(view) }
         : {}

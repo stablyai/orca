@@ -17,6 +17,7 @@ const BUILD_SCRIPTS = [
   'config/scripts/native-build/windows/build-windows-process-tree-addon.mjs',
   'config/scripts/native-build/windows/build-windows-cli-launcher.mjs',
   'config/scripts/native-build/windows/build-windows-security-addon.mjs',
+  'config/scripts/native-build/windows/build-windows-registry-addon.mjs',
   'config/scripts/ci/unit-selection/run-node-server-tests.mjs',
   'config/vitest.config.ts',
   'config/scripts/test-runtime/dom/vitest-dom-setup.ts',

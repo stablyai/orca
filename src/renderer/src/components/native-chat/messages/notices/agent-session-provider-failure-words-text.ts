@@ -6,6 +6,12 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
 
 export const PROVIDER_FAILURE_PIECES = {
+  permissionCheckUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.permissionCheckUnavailable',
+      COPY.permissionCheckUnavailable,
+      values
+    ),
   selectedModel: (values) =>
     translate('components.native-chat.failureWords.selectedModel', COPY.selectedModel, values),
   providerUnavailable: (values) =>

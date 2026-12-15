@@ -11,7 +11,11 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   base64DecodedByteLength
 } from '../../../../src/shared/agent-session/agent-session-attachments'
-import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
+import {
+  detectImageFileExtension,
+  detectImageFileSignature
+} from '../../../../src/shared/file-content/image-file-signature'
+import { tiffFirstPage } from '../../../../src/shared/file-content/agent-image-container-structure'
 import {
   longImageTileCount,
   longImageTileIsLegible,
@@ -19,7 +23,11 @@ import {
   type LongImageTile
 } from '../../../../src/shared/clipboard/long-image-tiles'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
-import type { PickedMobileImage } from '../../platform/media-picking/media-picker-contract'
+import type {
+  PickedMobileFile,
+  PickedMobileImage
+} from '../../platform/media-picking/media-picker-contract'
+import { isAgentConvertibleImagePath } from '../../../../src/shared/native-chat/input/composer/agent-inline-image-types'
 
 // Page-only: decodes and re-encodes through the WebView's canvas.
 
@@ -242,5 +250,32 @@ export async function fitMobileAgentImage(image: PickedMobileImage): Promise<Pic
     ...image,
     base64: whole.base64,
     ...(whole.mime !== undefined ? { mime: whole.mime } : {})
+  }
+}
+
+/** A HEIC/HEIF/TIFF picked from Files becomes a JPEG when this WebView decodes it; otherwise it goes as picked. */
+export async function agentReadablePickedFile(file: PickedMobileFile): Promise<PickedMobileFile> {
+  if (!isAgentConvertibleImagePath(file.name)) {
+    return file
+  }
+  // One JPEG would drop a scan's later pages, so such a TIFF goes as picked. Its directory can sit at
+  // the end of the file, so only a TIFF is read whole.
+  const signature = decodeBase64Bytes(file.base64.slice(0, SIGNATURE_BASE64_CHARS))
+  const bytes =
+    detectImageFileExtension(signature) === 'tiff' ? decodeBase64Bytes(file.base64) : null
+  const view = bytes && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (view && tiffFirstPage(view)?.severalPages !== false) {
+    return file
+  }
+  try {
+    const base64 = await fitMobileAgentImageBase64(file.base64, file.mime)
+    return {
+      name: `${file.name.replace(/\.[^.]+$/, '')}.jpg`,
+      mime: 'image/jpeg',
+      byteLength: base64DecodedByteLength(base64),
+      base64
+    }
+  } catch {
+    return file
   }
 }

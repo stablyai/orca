@@ -44,9 +44,6 @@ export function mergeDegradedRoots(
   return [...merged].map(([root, reason]) => ({ root, reason }))
 }
 
-// Missing roots can mean an uninstalled agent; retirement reports them only when indexed rows remain.
-const MISSING_ROOT = new Set(['ENOENT', 'ENOTDIR'])
-
 /** Probe roots that yielded no transcripts, sharing this pass’s cached directory listings. */
 export async function unreadableRoots(
   roots: readonly string[],
@@ -59,7 +56,8 @@ export async function unreadableRoots(
       break
     }
     const listing = await listings.namesIn(root, signal)
-    if (!listing.listed && !(listing.code !== null && MISSING_ROOT.has(listing.code))) {
+    // Missing roots can mean an uninstalled agent; retirement reports them only when indexed rows remain.
+    if (!listing.listed && !listing.missing) {
       degraded.push({ root, reason: listing.message })
     }
   }

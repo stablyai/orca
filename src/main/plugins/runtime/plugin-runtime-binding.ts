@@ -114,7 +114,8 @@ export function bindPluginRuntime(
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
-  lazyGroups?: DispatcherOptions['lazyGroups']
+  lazyGroups?: DispatcherOptions['lazyGroups'],
+  registerCleanup?: (cleanup: () => void) => void
 ): PluginRuntimeDelegate {
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
@@ -126,12 +127,14 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
-  installPluginOpenedTerminalPruning(service)
-  installPluginAutomationOwnershipEnd(service, runtime)
-  installPluginMcpServerSync(service, () => {
-    runtime.notifyMcpServersChanged()
-    void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
-  })
+  registerCleanup?.(installPluginOpenedTerminalPruning(service))
+  registerCleanup?.(installPluginAutomationOwnershipEnd(service, runtime))
+  registerCleanup?.(
+    installPluginMcpServerSync(service, () => {
+      runtime.notifyMcpServersChanged()
+      void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
+    })
+  )
   installPluginResidentWorkerWarmer(service)
   return delegate
 }
@@ -156,7 +159,7 @@ async function listWorkspaceTerminals(
 export function createPluginAgentStatusForwarder(
   delegate: PluginRuntimeDelegate,
   events: PluginEvents
-): (payload: PluginAgentStatusChangedPayload, terminalHandle?: string) => void {
+): (project: () => PluginAgentStatusChangedPayload | null, terminalHandle?: string) => void {
   type Pending = { payload: PluginAgentStatusChangedPayload; terminalHandle?: string }
   const pending: Pending[] = []
   let draining = false
@@ -198,8 +201,12 @@ export function createPluginAgentStatusForwarder(
       draining = false
     }
   }
-  return (payload, terminalHandle) => {
+  return (project, terminalHandle) => {
     if (!events.wantsEvent('agent.status.changed')) {
+      return
+    }
+    const payload = project()
+    if (!payload) {
       return
     }
     pending.push({ payload, terminalHandle })

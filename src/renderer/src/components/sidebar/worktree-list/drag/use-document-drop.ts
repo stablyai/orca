@@ -73,7 +73,7 @@ export function useWorktreeDocumentDrop(args: {
       event.stopPropagation()
       const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
       const dropPoint =
-        ctx.captureFolderRetention?.(rawDropPoint, session.pickedCopies, session.sourceGroupKey) ??
+        ctx.captureParentRetention?.(rawDropPoint, session.pickedCopies, session.sourceGroupKey) ??
         rawDropPoint
       ctx.onReorderWorktrees({
         groups: ctx.getWorktreeDragGroups(),

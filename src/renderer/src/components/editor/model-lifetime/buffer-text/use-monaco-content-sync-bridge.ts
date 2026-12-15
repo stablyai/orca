@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
-import { mayPushTabTextIntoModel } from './editor-stale-mount-guard'
+import { getModelText } from './monaco-model-file-text'
+import { isTabShowingDiskText, mayPushTabTextIntoModel } from './editor-stale-mount-guard'
 import {
-  beginProgrammaticContentSync,
-  endProgrammaticContentSync,
-  shouldIgnoreMonacoContentChange
+  shouldIgnoreMonacoContentChange,
+  withProgrammaticContentSync
 } from './monaco-programmatic-sync'
 
 export type MonacoContentSyncBridge = {
@@ -13,21 +13,6 @@ export type MonacoContentSyncBridge = {
   lastSyncedContentRef: MutableRefObject<string>
   contentSyncModeRef: MutableRefObject<MonacoContentSyncMode>
   isApplyingProgrammaticContentRef: MutableRefObject<boolean>
-}
-
-function withProgrammaticContentSync(
-  modelKey: string,
-  isApplyingRef: { current: boolean },
-  run: () => void
-): void {
-  beginProgrammaticContentSync(modelKey)
-  isApplyingRef.current = true
-  try {
-    run()
-  } finally {
-    isApplyingRef.current = false
-    endProgrammaticContentSync(modelKey)
-  }
 }
 
 /** Callers update the content/mode refs during render so mount handlers can read current props before commit. */
@@ -63,10 +48,8 @@ export function useMonacoContentSyncBridge(params: {
       return
     }
     const subscription = mountedEditor.onDidChangeModelContent(() => {
-      if (
-        editorRef.current !== mountedEditor ||
-        mountedEditor.getModel()?.uri.toString() !== modelKey
-      ) {
+      const model = mountedEditor.getModel()
+      if (editorRef.current !== mountedEditor || !model || model.uri.toString() !== modelKey) {
         return
       }
       if (
@@ -77,7 +60,7 @@ export function useMonacoContentSyncBridge(params: {
       ) {
         return
       }
-      const value = mountedEditor.getValue()
+      const value = getModelText(model)
       lastSyncedContentRef.current = value
       onContentChange(value)
     })
@@ -96,7 +79,10 @@ export function useMonacoContentSyncBridge(params: {
       return
     }
     withProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
-      syncContentUpdate(ed, content, contentSyncModeRef.current)
+      const mode = contentSyncModeRef.current
+      syncContentUpdate(ed, content, mode, {
+        diskText: mode === 'undoable' && fileId !== undefined && isTabShowingDiskText(fileId)
+      })
       lastSyncedContentRef.current = content
     })
   }, [content, contentSyncModeRef, editorRef, fileId, modelKey])

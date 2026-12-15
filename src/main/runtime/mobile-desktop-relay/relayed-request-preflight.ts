@@ -1,3 +1,4 @@
+import { relayedLaneOpen } from './relayed-binary-lanes'
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import {
@@ -5,7 +6,7 @@ import {
   type MobileDesktopRelayHost,
   type MobileDesktopRelayHosts
 } from './mobile-desktop-relay-hosts'
-import { failure, type RelayLink } from './mobile-desktop-relay-link'
+import { failure, relayedClientAudience, type RelayLink } from './mobile-desktop-relay-link'
 import { verifyRelayedAntigravityGeneration } from './relay-antigravity-generation'
 import type { PendingRelayedGeneration } from './relay-generation-cancellation'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
@@ -17,7 +18,9 @@ export async function runRelayedRequestPreflight(args: {
   hosts: MobileDesktopRelayHosts
   prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
   link: RelayLink
-  request: { id: string; method: string }
+  request: { id: string; method: string; binaryChannel?: unknown }
+  /** Its client tagged the request a poll (idlePassive). */
+  background?: boolean
   outgoing: string
   socket: RemoteRuntimePassthroughSocket
   host: MobileDesktopRelayHost
@@ -29,10 +32,18 @@ export async function runRelayedRequestPreflight(args: {
   const isActive = () => isCurrent() && !pendingGeneration?.canceled
   let outgoing = args.outgoing
   try {
+    // Its channel closed while the link opened: the queued request is cancelled, never sent.
     if (!isActive()) {
       return null
     }
-    if (request.method === 'status.get') {
+    if (!relayedLaneOpen(link, request)) {
+      link.replies.cancel(request.id)
+      return null
+    }
+    // A poll's status read (tagged background) starts no browser-host lease: each start restarts
+    // the lease's two-minute release after its last page, so polls alone would keep it held with
+    // no one using it (E9). On a WSL host the lease is idle-passive and never holds it awake.
+    if (request.method === 'status.get' && !args.background) {
       await args.prepareBrowserHost?.(host)
     }
     if (request.method === 'status.get' || request.method.startsWith('updater.')) {
@@ -78,6 +89,7 @@ export async function runRelayedRequestPreflight(args: {
         ...verifyArgs,
         hosts: args.hosts,
         host,
+        audience: relayedClientAudience(link.phone),
         capabilityCache: link.antigravityCapabilities,
         signal: pendingGeneration?.abortController.signal,
         connectionSignal: link.abortController.signal
@@ -101,7 +113,7 @@ export async function runRelayedRequestPreflight(args: {
         )
       )
       if (reply) {
-        link.phone.reply(reply)
+        link.phone.reply(reply.frame, reply.method)
       }
     }
     return null

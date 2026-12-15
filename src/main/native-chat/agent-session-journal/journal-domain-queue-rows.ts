@@ -19,7 +19,8 @@ export const SELECT_JOURNAL_DOMAIN_QUEUE_ROW = `SELECT message_id, revision, sta
 
 export function readJournalDomainQueueRow(
   sessionId: string,
-  row: SqliteRow
+  row: SqliteRow,
+  includeFingerprint = true
 ): JournalDomainQueueRow {
   const parsed: QueuedMessageRow = JSON.parse(String(row.payload_json))
   const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
@@ -30,7 +31,7 @@ export function readJournalDomainQueueRow(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the state column is only ever written from a QueuedMessageRow state.
       state: String(row.state) as QueuedMessageState,
       position: Number(row.position),
-      fingerprint: agentSessionSendBodyFingerprint(sessionId, card.body)
+      fingerprint: includeFingerprint ? agentSessionSendBodyFingerprint(sessionId, card.body) : ''
     },
     revision: Number(row.revision)
   }

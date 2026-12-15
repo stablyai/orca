@@ -17,7 +17,6 @@ import type {
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { MAILBOX_REPO, mailboxLayoutStore } from './orchestration-mailbox-layout-store.test-fixture'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   bindPaneFirst,
   registerBoundPty
@@ -94,6 +93,10 @@ class MailboxRuntime extends OrcaRuntimeService {
     return this.tuiIdleEvidenceSource
   }
 
+  get restartResume() {
+    return this.terminalWorkerRestartResume
+  }
+
   /** The fixture repo's one checkout, as Git would list it: main's real starts resolve it. */
   protected override async readRepoWorktreeCatalog(): Promise<RuntimeWorktreeScanResult> {
     const checkout = {
@@ -137,6 +140,7 @@ export async function createRuntime(
     headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
+    getPublicAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string | (() => Promise<string | null>)
@@ -146,19 +150,16 @@ export async function createRuntime(
   } = {}
 ): Promise<MailboxNotificationHarness> {
   const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
-  const runtime = new MailboxRuntime(
-    restartedStore ?? (ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null),
-    undefined,
-    {
-      getAgentStatusSnapshot: options.getAgentStatusSnapshot,
-      getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
-      checkHookAgentPresence: options.checkHookAgentPresence,
-      attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
-        paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
-          ? { paneKey, source: 'current_hook' }
-          : null
-    }
-  )
+  const runtime = new MailboxRuntime(restartedStore ?? mailboxLayoutStore(), undefined, {
+    getAgentStatusSnapshot: options.getAgentStatusSnapshot,
+    getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
+    getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
+    checkHookAgentPresence: options.checkHookAgentPresence,
+    attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
+      paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
+        ? { paneKey, source: 'current_hook' }
+        : null
+  })
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const size = options.size
@@ -223,7 +224,9 @@ export async function createRuntime(
         paneRuntimeId: 1,
         ptyId: PTY_ID
       }
-    ]
+    ],
+    // mountedLeaves tells main this pane is live rather than cold-parked.
+    mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }]
   })
   return { runtime, write, requestRepaint }
 }
@@ -280,6 +283,10 @@ export async function registerSecondPane(
         paneRuntimeId: 2,
         ptyId: SECOND_PTY_ID
       }
+    ],
+    mountedLeaves: [
+      ...(includeFirstPane ? [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }] : []),
+      { tabId: SECOND_TAB_ID, leafId, paneRuntimeId: 2 }
     ]
   })
 }

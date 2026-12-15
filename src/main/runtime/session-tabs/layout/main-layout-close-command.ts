@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): translates session.tabs closes into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): translates session.tabs closes into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // CLI/phone closes share main's closePane or closeTabs command; stop ended terminals here because layout close itself stops none.
 
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'

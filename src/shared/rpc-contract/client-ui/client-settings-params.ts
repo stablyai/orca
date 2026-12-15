@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
+import { TASK_VIEW_PRESET_IDS } from '../../work-items/task-preset-query'
 import type { TaskProvider } from '../../work-items/task-providers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
@@ -140,9 +141,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .optional(),
       defaultTaskSource: TaskProviderParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),
-      defaultTaskViewPreset: z
-        .enum(['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all'])
-        .optional(),
+      defaultTaskViewPreset: z.enum(TASK_VIEW_PRESET_IDS).optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
       experimentalWorktreeCardV2: z.boolean().optional(),
       worktreeCardDetailsRow: z.boolean().optional(),
@@ -164,6 +163,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .optional(),
       nativeChatResumeWorkOnRestart: z.boolean().optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+      botFollowUps: z.enum(['queue', 'steer']).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
       antigravityChatNaming: z.boolean().optional(),

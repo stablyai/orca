@@ -6,8 +6,7 @@ import {
   type BotActiveWorkSection,
   botIdleItemsNote,
   type BotTurnNoteRead,
-  joinedTurnSections,
-  type TurnSectionsMemo
+  NOTHING_LIVE_KEY
 } from './bot-active-work'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
@@ -15,7 +14,7 @@ import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from '.
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot, BotAgent } from '../../shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
 import {
   botNeedsYouInChatNote,
@@ -24,8 +23,18 @@ import {
 
 export type BotTurnNoteSources = {
   audience: (sessionId: string) => BotTurnAudience
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
-  activeWork: (botId: string, scope: BotActiveWorkScope) => Promise<BotActiveWorkSection>
+  /** The agent the chat runs on, which quotes others' words its own way; undefined when unknown. */
+  agent: (botId: string, sessionId: string) => BotAgent | undefined
+  recentChats: (
+    botId: string,
+    sessionId: string,
+    agent: BotAgent | undefined
+  ) => Promise<BotRecentChatsSection | null>
+  activeWork: (
+    botId: string,
+    scope: BotActiveWorkScope,
+    agent: BotAgent | undefined
+  ) => Promise<BotActiveWorkSection>
   /** How many of the chat's turns have ended; rejects when the journal can't say. */
   endedTurns: (sessionId: string) => Promise<number>
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
@@ -58,18 +67,92 @@ export type BotTurnNotes = {
 const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
 
+const FEEDS_MEMO_MAX = 500
+
+/** Last read section of each slot, by chat. A timed-out read reuses it; delivery is the combined key. */
+export type TurnSectionsMemo = Map<string, (BotActiveWorkSection | null)[]>
+
+/** Slot keys from the combined key last delivered to this chat; null when there is none. */
+function deliveredSlotKeys(deliveredKey: string | null): readonly (string | null)[] | null {
+  if (deliveredKey === null) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(deliveredKey)
+    if (!Array.isArray(parsed)) {
+      return null
+    }
+    return parsed.map((key) => (typeof key === 'string' ? key : null))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A turn's sections as one. Each slot is said only when its key differs from the key last delivered
+ * to that chat, so one list changing does not repeat the other. A slot whose read timed out
+ * (undefined) keeps what the chat last got, so a slow read neither flips the key nor hides what it
+ * knows; a nothing-live section is said only to a chat that last heard of live work. A null slot
+ * keeps its delivered key, so a dropped read does not make the next successful read look new.
+ */
+export function joinedTurnSections(
+  memo: TurnSectionsMemo,
+  sessionId: string,
+  fresh: readonly (BotActiveWorkSection | null | undefined)[],
+  deliveredKey: string | null = null
+): BotActiveWorkSection | null {
+  const before = memo.get(sessionId) ?? []
+  const slots = fresh.map((section, index) =>
+    section === undefined ? (before[index] ?? null) : section
+  )
+  memo.delete(sessionId)
+  memo.set(sessionId, slots)
+  if (memo.size > FEEDS_MEMO_MAX) {
+    memo.delete(memo.keys().next().value ?? '')
+  }
+  const delivered = deliveredSlotKeys(deliveredKey)
+  const said = slots.filter((section, index): section is BotActiveWorkSection => {
+    if (section === null) {
+      return false
+    }
+    // No delivery yet: say every eligible slot, including after a launch resets the key.
+    // Once a key was delivered, diff against that, not the last read, so a missed send retries.
+    const heard = delivered === null ? (before[index]?.key ?? null) : (delivered[index] ?? null)
+    if (section.key === NOTHING_LIVE_KEY && (heard ?? NOTHING_LIVE_KEY) === NOTHING_LIVE_KEY) {
+      return false
+    }
+    return delivered === null || section.key !== heard
+  })
+  return said.length === 0
+    ? null
+    : {
+        text: said.map(({ text }) => text).join('\n\n'),
+        key: JSON.stringify(
+          slots.map((section, index) =>
+            section !== null
+              ? section.key
+              : typeof delivered?.[index] === 'string'
+                ? delivered[index]
+                : null
+          )
+        )
+      }
+}
+
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   const unansweredQuestionNote = createBotUnansweredQuestionNote(sources.endedTurns)
   // A slow or failed read keeps what the chat last got (undefined).
   const activeWorkSlot = (
     botId: string,
-    audience: BotTurnAudience
+    audience: BotTurnAudience,
+    agent: BotAgent | undefined
   ): Promise<BotActiveWorkSection | undefined> =>
     withTimeout<BotActiveWorkSection | undefined>(
-      sources.activeWork(botId, {
-        items: turnItems(audience),
-        workers: botTurnScope(audience).ownerWork
-      }),
+      sources.activeWork(
+        botId,
+        { items: turnItems(audience), workers: botTurnScope(audience).ownerWork },
+        agent
+      ),
       BOT_WORK_NOTE_TIMEOUT_MS,
       undefined
     )
@@ -80,15 +163,20 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     recentChats: async (botId, sessionId, deliveredKey) => {
       const audience = sources.audience(sessionId)
+      const agent = sources.agent(botId, sessionId)
       return joinedTurnSections(
         sections,
         sessionId,
         await Promise.all([
           // A slow read drops the recent chats (null).
           botTurnScope(audience).ownerWork
-            ? withTimeout(sources.recentChats(botId, sessionId), BOT_WORK_NOTE_TIMEOUT_MS, null)
+            ? withTimeout(
+                sources.recentChats(botId, sessionId, agent),
+                BOT_WORK_NOTE_TIMEOUT_MS,
+                null
+              )
             : null,
-          activeWorkSlot(botId, audience)
+          activeWorkSlot(botId, audience, agent)
         ]),
         deliveredKey ?? null
       )
@@ -97,6 +185,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     turnNote: async (sessionId, botId, message, clientMessageId) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
+      const agent = sources.agent(botId, sessionId)
       const automationRun = Boolean(message?.automationRun)
       const [unanswered, work] = await Promise.all([
         scope.ownerAsks && !automationRun
@@ -106,7 +195,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               null
             )
           : null,
-        activeWorkSlot(botId, audience)
+        activeWorkSlot(botId, audience, agent)
       ])
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
@@ -115,7 +204,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.
       const asker = botTurnAskerLine(
         audience,
-        botMessageTypist(sources.bot(botId), message?.typedBy)
+        botMessageTypist(sources.bot(botId), message?.typedBy),
+        agent
       )
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
@@ -139,7 +229,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             lookItems &&
             clientMessageId &&
             sources.isLookOpening?.(botId, sessionId, clientMessageId)
-              ? lookAroundIdleItemFacts(lookItems)
+              ? lookAroundIdleItemFacts(lookItems, agent)
               : null
           return [unanswered, needsYou?.text, idle?.text, lookFacts, asker]
             .filter(Boolean)

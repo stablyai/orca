@@ -122,4 +122,27 @@ describe('startup qualification of a standalone slot', () => {
       expect(await consumeOrcadStartupQualification(slotDir, atLaunch)).toBe(false)
     }
   )
+
+  it.each([
+    ['ORCA_USE_RUST_PTY_HOST', { ORCA_USE_RUST_PTY_HOST: '1' }, { ORCA_USE_RUST_PTY_HOST: '0' }],
+    [
+      'ORCA_TERMINAL_HOST_BIN',
+      { ORCA_TERMINAL_HOST_BIN: '/a/orca-terminal-host' },
+      { ORCA_TERMINAL_HOST_BIN: '/b/orca-terminal-host' }
+    ]
+  ] as const)(
+    'invalidates qualification when %s changes',
+    async (_name, initialEnv, changedEnv) => {
+      const { slotDir, version, userDataPath } = await createQualifiableOrcadSlot()
+      const runtime = join(userDataPath, 'node')
+      await writeFile(runtime, '// runtime 1\n')
+      await recordOrcadStartupQualification(
+        slotDir,
+        await orcadStartupQualificationKey(slotDir, version, initialEnv, runtime)
+      )
+
+      const atLaunch = await orcadStartupQualificationKey(slotDir, version, changedEnv, runtime)
+      expect(await consumeOrcadStartupQualification(slotDir, atLaunch)).toBe(false)
+    }
+  )
 })

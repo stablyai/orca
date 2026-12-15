@@ -78,10 +78,51 @@ export const GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT = `  const findMarked = (root) 
       (candidate) => candidate.getAttribute(selectedAttribute) === selectionId
     );
 
-  // Document queries stop at shadow roots, so open ones are walked when the light DOM has no match.
-  const findMarkedInShadowRoots = (root) =>
-    Array.from(root.querySelectorAll('*')).flatMap((element) =>
-      element.shadowRoot ? findMarked(element.shadowRoot).concat(findMarkedInShadowRoots(element.shadowRoot)) : []
-    );
+  const findMarkedInDescendants = (root) => {
+    const found = [];
+    // Fast path: inspect reachable light-DOM iframes without scanning all DOM nodes.
+    const frameDocs = [root];
+    const seenDocs = new Set([root]);
+    while (frameDocs.length > 0 && found.length < 2) {
+      const doc = frameDocs.pop();
+      if (doc !== root) {
+        found.push(...findMarked(doc).slice(0, 2 - found.length));
+        if (found.length >= 2) return found;
+      }
+      for (const frame of doc.querySelectorAll('iframe, frame')) {
+        const child = pickerFrameDom.childDocument(frame);
+        if (child && !seenDocs.has(child)) {
+          seenDocs.add(child);
+          frameDocs.push(child);
+        }
+      }
+    }
+    if (found.length > 0) return found;
+    // Fallback for targets inside open shadow roots (or iframes nested inside shadow roots).
+    const pending = Array.from(seenDocs);
+    const seenScopes = new Set(pending);
+    while (pending.length > 0 && found.length < 2) {
+      const scope = pending.pop();
+      const ownerDoc = scope.nodeType === 9 ? scope : pickerFrameDom.ownerDocument(scope) || document;
+      const walker = ownerDoc.createTreeWalker(scope, 1);
+      for (let el = walker.nextNode(); el && found.length < 2; el = walker.nextNode()) {
+        const shadow = pickerFrameDom.shadowRoot(el);
+        if (shadow && !seenScopes.has(shadow)) {
+          seenScopes.add(shadow);
+          found.push(...findMarked(shadow).slice(0, 2 - found.length));
+          if (found.length >= 2) break;
+          pending.push(shadow);
+        }
+        const child = pickerFrameDom.childDocument(el);
+        if (child && !seenScopes.has(child)) {
+          seenScopes.add(child);
+          found.push(...findMarked(child).slice(0, 2 - found.length));
+          if (found.length >= 2) break;
+          pending.push(child);
+        }
+      }
+    }
+    return found;
+  };
 
 `

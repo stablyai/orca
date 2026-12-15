@@ -25,6 +25,7 @@ const MIN_WORKSPACE_INDEX_ENTRY_BYTES = 256
 export function estimateAntigravityWorkspaceIndexBytes(index: {
   byId: ReadonlyMap<string, string | null>
   workspaceUriPathById: ReadonlyMap<string, string | null>
+  titleById?: ReadonlyMap<string, string>
   byPrompt: ReadonlyMap<string, readonly AntigravityHistoryEntry[]>
 }): number {
   let bytes = MIN_WORKSPACE_INDEX_ENTRY_BYTES
@@ -43,6 +44,11 @@ export function estimateAntigravityWorkspaceIndexBytes(index: {
   for (const [id, cwd] of index.workspaceUriPathById) {
     bytes += id.length * 2 + 64
     chargeWorkspace(cwd)
+  }
+  if (index.titleById) {
+    for (const [id, title] of index.titleById) {
+      bytes += (id.length + title.length) * 2 + 96
+    }
   }
   for (const [hash, entries] of index.byPrompt) {
     bytes += hash.length * 2 + 64
@@ -64,7 +70,7 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
     return index
   }
   const internedWorkspaces = new Map<string, string>()
-  for (const line of content?.split(/\r?\n/).slice(0, 10_000) ?? []) {
+  for (const line of content?.split(/\r?\n/).slice(-10_000) ?? []) {
     const record = parseJsonObject(line)
     const promptHash = antigravityHistoryPromptHash(record?.display)
     const rawWorkspace = typeof record?.workspace === 'string' ? record.workspace.trim() : ''

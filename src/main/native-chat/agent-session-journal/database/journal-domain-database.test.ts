@@ -44,7 +44,7 @@ import {
   readJournalSqlTurnUsageLimitBetween
 } from '../journal-sql-usage-limit-lookup'
 import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './journal-submission-window-indexes'
-import { hasJournalLookupIndex } from '../journal-sql-index-presence'
+import { hasJournalLookupIndex, hasJournalTableIndex } from '../journal-sql-index-presence'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -487,26 +487,34 @@ it('records the original as last absorbed without copying its later profile meta
 })
 
 it('skips full-table journal_items index builds on populated upgrades and serves reads via baseline indexes', () => {
-  const deferredIndexes = [
+  const deferredItemIndexes = [
     'journal_items_outline_source',
     'journal_items_opener_sequence',
     'journal_items_root_turn_position',
-    'journal_items_usage_limit_status'
+    'journal_items_usage_limit_status',
+    'journal_items_producer_ordinal'
   ]
+  const deferredTableIndexes = [
+    ['journal_submission_attempts', 'journal_submission_queued_card_settled'],
+    ['journal_queue_cards', 'journal_queue_consumed_as']
+  ] as const
   const indexNames = (db: Database.Database): string[] =>
     db
-      .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'journal_items_%'")
+      .prepare("SELECT name FROM sqlite_master WHERE type='index'")
       .all()
       .map((row) => String(row.name))
 
-  // A brand-new empty DB creates all additive journal_items indexes immediately.
+  // A brand-new empty DB creates all additive indexes immediately.
   const freshFile = join(directory(), 'fresh.db')
   const fresh = open(freshFile)
-  for (const name of deferredIndexes) {
+  for (const name of deferredItemIndexes) {
+    expect(indexNames(fresh)).toContain(name)
+  }
+  for (const [, name] of deferredTableIndexes) {
     expect(indexNames(fresh)).toContain(name)
   }
 
-  // Simulate an existing v1.4.286 DB with populated journal_items and without the 4 post-v1.4.286 indexes.
+  // Simulate an existing v1.4.274 DB with populated tables and without post-v1.4.274 additive indexes.
   const upgradedFile = join(directory(), 'upgraded.db')
   const seeded = new Database(upgradedFile)
   seeded.exec(JOURNAL_DOMAIN_SCHEMA_001)
@@ -529,20 +537,29 @@ it('skips full-table journal_items index builds on populated upgrades and serves
       submitted_at, fingerprint, dispatch_state, dispatch_fence, payload_json, outline_json
     ) VALUES (
       's1', 'ep1', 'op-1', 1, 0, 1, 'msg-1', 1,
-      1000, 'fp-1', 'accepted', 1, '{"messageId":"op-1","itemId":"msg-1"}', '{"messageId":"op-1"}'
+      1000, 'fp-1', 'accepted', 1, '{"messageId":"op-1","itemId":"msg-1","queuedMessageId":"card-1"}', '{"messageId":"op-1"}'
+    );
+    INSERT INTO journal_queue_cards(
+      session_id, epoch, message_id, revision, state, position, command_turn_item_id, payload_json
+    ) VALUES (
+      's1', 'ep1', 'card-1', 1, 'consumed', 1, NULL, '{"consumedAs":"op-1"}'
     );
   `)
   seeded.close()
 
   const upgraded = open(upgradedFile)
-  for (const name of deferredIndexes) {
+  for (const name of deferredItemIndexes) {
+    expect(indexNames(upgraded)).not.toContain(name)
+  }
+  for (const [, name] of deferredTableIndexes) {
     expect(indexNames(upgraded)).not.toContain(name)
   }
 
-  // All 4 query paths succeed without requiring the deferred indexes.
+  // All query paths succeed without requiring the deferred indexes.
   const scope = new JournalSqlScope(upgraded, 's1', 'ep1')
   expect(readJournalDomainOutline(scope, 64 * 1024).outline.sessionId).toBe('s1')
   expect(readJournalDomainEarliestAcceptedOperationSequence(scope, ['op-1'], 2, 'ep1')).toBe(1)
+  expect(readJournalDomainEarliestAcceptedOperationSequence(scope, ['card-1'], 2, 'ep1')).toBe(1)
   const statusContext = new JournalSqlStatusContext(scope)
   const rootTurns = [
     ...sqlJournalStatusItems(scope, (itemId) => statusContext.item(itemId), {
@@ -591,9 +608,13 @@ it('skips full-table journal_items index builds on populated upgrades and serves
   expect(outlinePlan).not.toContain('TEMP B-TREE FOR ORDER BY')
   expect(outlinePlan).not.toContain('journal_items_send_place')
 
-  for (const name of deferredIndexes) {
+  for (const name of deferredItemIndexes) {
     expect(hasJournalLookupIndex(upgraded, name)).toBe(false)
     expect(hasJournalLookupIndex(fresh, name)).toBe(true)
+  }
+  for (const [table, name] of deferredTableIndexes) {
+    expect(hasJournalTableIndex(upgraded, table, name)).toBe(false)
+    expect(hasJournalTableIndex(fresh, table, name)).toBe(true)
   }
 })
 

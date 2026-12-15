@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: trust and update badges.
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
@@ -32,8 +34,12 @@ export function PluginChips({ entry }: { entry: PluginListEntry }): React.JSX.El
   return (
     <>
       {source ? (
-        <Badge variant="hostContext" data-plugin-verified-source={entry.verifiedSource.kind}>
-          {source}
+        <Badge
+          variant="hostContext"
+          className="h-auto max-w-full"
+          data-plugin-verified-source={entry.verifiedSource.kind}
+        >
+          <span className="whitespace-normal wrap-anywhere">{source}</span>
         </Badge>
       ) : null}
       {installed?.bundled ? (

@@ -22,6 +22,7 @@ import type {
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { ResolvedPtyHost } from '../provider/registry'
 import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {
   cols: number
@@ -66,6 +67,8 @@ export type PtySpawnIpcArgs = {
   wslPassiveRestore?: unknown
   // Validate untyped launch input through AgentLaunch.safeParse.
   agentLaunch?: unknown
+  // Options `command` applies; read through readLaunchSessionOptions.
+  launchSessionOptions?: unknown
   // Main validates renderer telemetry; retain unknown input types at the IPC boundary.
   telemetry?: {
     agent_kind?: unknown
@@ -108,6 +111,7 @@ export type AdoptStablePaneResult = {
 export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   runtime?: OrcaRuntimeService
   store?: Store
+  ptyWindowHolders?: PtyWindowHolderRegistry
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   prepareClaudeAuth?: PrepareClaudeAuth
@@ -134,5 +138,5 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   trustedTerminalHandleEnv: Set<string>
   sendPtySpawnedToRenderer: (id: string) => void
   syncPtyBackgroundedDelivery: (id: string, caller: string) => void
-  stopReplacedPty: (id: string) => Promise<void>
+  stopReplacedPty: (id: string, options?: { resumesAgent?: boolean }) => Promise<void>
 }

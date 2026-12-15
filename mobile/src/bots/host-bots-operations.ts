@@ -40,12 +40,14 @@ export const phoneBotSchema = z.looseObject({
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
-  // When its items go stale, so Needs you counts and Stale group as the desktop's do.
+  // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
   // So a wait's row in its chats says it was cancelled.
   cancelledWaits: BotSchema.shape.cancelledWaits,
   // The Home Chat, where Up next's Start puts its request.
   chatSessionId: BotSchema.shape.chatSessionId,
+  // When that Home began, so its row line leaves out what finished before.
+  chatStartedAt: BotSchema.shape.chatStartedAt,
   // Its offer cards' answers and the bots made from them, so a card reads how it ended.
   offerAnswers: BotSchema.shape.offerAnswers,
   acceptedOffers: BotSchema.shape.acceptedOffers,
@@ -64,7 +66,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt'>>
+  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })
@@ -94,9 +96,9 @@ export const botsListRead = bindDeferredRpcOperation(
           botSidebarView: z.unknown().optional(),
           // Each bot's waits still waiting, for its row's line; older hosts send none.
           waits: z.unknown().optional(),
-          // Each bot's Needs you items that aren't stale; hosts before items on phones send none.
+          // Each bot's visible Needs you count; hosts before items on phones send none.
           needsYou: z.unknown().optional(),
-          // When those counts next change (an item goes stale or a snoozed one comes back).
+          // When to refresh the counts, including when a snoozed item comes back.
           needsYouStaleInMs: z.number().optional().catch(undefined),
           // The host's Orca Cloud link; absent from an older host, and a newer value reads as absent.
           connectorStatus: z.enum(CONNECTOR_CLOUD_STATUSES).optional().catch(undefined),

@@ -6,7 +6,10 @@ import { testOrcaSessionId } from '../../../../../../shared/agent-session/identi
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { mailRoot } from '../../../../../bots/bot-group-mail-root'
-import { narrowGroupMailBatch } from '../../../../../bots/bot-group-peer-requests'
+import {
+  narrowGroupMailBatch,
+  reserveGroupMailTurn
+} from '../../../../../bots/bot-group-peer-requests'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -187,5 +190,20 @@ describe('cross-machine peer replies for bot group members', () => {
     expect(narrowGroupMailBatch(groups, groupSessionId, [replyOnA!]).messages).toEqual([replyOnA])
     const member = groups.store.memberOf(groupSessionId)!.member
     expect(mailRoot(groups, 'room-1', member, replyOnA!)?.rootRequestId).toBe('post-1')
+
+    // The answer arrives as plain status mail; its wake still posts the follow-up where it finishes.
+    expect(replyOnA!.type).toBe('status')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only the notice's session, operation and mail ids.
+    reserveGroupMailTurn(groups, {
+      sessionId: groupSessionId,
+      operationId: 'op-wake',
+      body: {
+        from: { orchestration: { message: 'mail-notice', messages: [{ messageId: replyOnA!.id }] } }
+      }
+    } as never)
+    expect(groups.store.operationMessage('op-wake')).toMatchObject({
+      rootRequestId: 'post-1',
+      mailFollowUp: true
+    })
   })
 })

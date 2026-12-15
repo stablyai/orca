@@ -11,18 +11,47 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
+  nativeChatQueueFollowUps: false,
   nativeChatComposerDetails: true,
+  nativeChatContinueInTerminalButton: false,
   floatingWorkspaceInSettings: false,
+  workspaceBoardAvailable: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
   experimentalWorktreeCardV2: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalWorktreeCardV2,
   worktreeCardStyleInSettings: false,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
+  experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
-  deleteAgentTranscriptsWithWorkspace: false
+  deleteAgentTranscriptsWithWorkspace: false,
+  orcaChatHistoryNoticeEligible: false
 } as const satisfies Partial<GlobalSettings>
+
+/** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
+export const EXISTING_PROFILE_ON_COHORT_KEYS = [
+  'floatingWorkspaceInSettings',
+  'workspaceBoardAvailable',
+  'worktreeCardStyleInSettings',
+  'nativeChatMarkNewMessages',
+  'nativeChatQueueFollowUps',
+  'nativeChatComposerDetails',
+  'nativeChatContinueInTerminalButton',
+  'orcaChatHistoryNoticeEligible'
+] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
+
+/** Markers every load stamps; a profile first saved without them would have its own choices migrated as legacy on the next load. */
+export const ONE_SHOT_MIGRATION_MARKERS = {
+  settings: { terminalMacOptionAsAltMigrated: true },
+  ui: {
+    _sortBySmartMigrated: true,
+    _inlineAgentsDefaultedForAllUsers: true,
+    _expandedWorktreeCardPropertiesDefaulted: true,
+    _jiraIssueWorktreeCardPropertyDefaulted: true,
+    _hostWorktreeCardPropertyDefaulted: true
+  }
+} as const satisfies { settings: Partial<GlobalSettings>; ui: Partial<PersistedState['ui']> }
 
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
@@ -31,8 +60,22 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
-export const NEW_OFFLINE_PROFILE_NOTICES = {
+/** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
+export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+  botFollowUpsChangeNoticeSeen: true,
+  codexTerminalServerIsolationNoticeSeen: true,
+  codexSharedSettingsNoticeSeen: true,
+  localBaseRefSuggestionFirstSkipped: false,
+  onboardingSettled: false
+} as const satisfies Partial<PersistedState['ui']>
+
+export const NEW_PROFILE_UI_SEEDS = {
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  ...NEW_PROFILE_FIRST_RUN_UI_SEEDS
+} as const satisfies Partial<PersistedState['ui']>
+
+export const NEW_OFFLINE_PROFILE_NOTICES = {
+  ...NEW_PROFILE_UI_SEEDS,
   statusBarCompactChangeNoticeDismissed: true,
   usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
@@ -63,8 +106,16 @@ export function newProfileSeededState(): PersistedState {
   const defaults = getDefaultPersistedState(homedir())
   return {
     ...defaults,
-    settings: { ...defaults.settings, ...NEW_PROFILE_COHORT_SEEDS },
-    ui: { ...defaults.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES }
+    settings: {
+      ...defaults.settings,
+      ...NEW_PROFILE_COHORT_SEEDS,
+      ...ONE_SHOT_MIGRATION_MARKERS.settings
+    },
+    ui: {
+      ...defaults.ui,
+      ...NEW_PROFILE_UI_SEEDS,
+      ...ONE_SHOT_MIGRATION_MARKERS.ui
+    }
   }
 }
 

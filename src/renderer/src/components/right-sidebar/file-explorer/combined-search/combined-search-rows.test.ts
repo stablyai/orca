@@ -8,13 +8,13 @@ import {
   TEXT_FIRST_ACTIVE_KEY,
   type CombinedSearchRowModel
 } from './combined-search-rows'
-import { findNameMatches } from './name-match-results'
+import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 
 const NAMES = Array.from({ length: 7 }, (_, index) => `src/cart/cart${index}.ts`)
 
 function names(limit: number | null) {
   return findNameMatches({
-    relativePaths: NAMES,
+    candidates: prepareNameMatchCandidates(NAMES, '/repo'),
     query: 'cart',
     worktreePath: '/repo',
     displayRootPath: '/repo',

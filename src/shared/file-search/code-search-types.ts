@@ -20,6 +20,8 @@ export type SearchResult = {
   truncated: boolean
 }
 
+export type SearchLane = 'sidebar' | 'navigation' | 'quick-open'
+
 export type SearchOptions = {
   query: string
   rootPath: string
@@ -29,4 +31,6 @@ export type SearchOptions = {
   includePattern?: string
   excludePattern?: string
   maxResults?: number
+  /** Isolates concurrent callers so editor navigation does not cancel sidebar text searches. */
+  searchLane?: SearchLane
 }

@@ -11,7 +11,12 @@ import {
 } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { getCombinedSearchOptionId, type CombinedSearchRowModel } from './combined-search-rows'
-import { findNameMatches, type NameMatch, type NameMatchResults } from './name-match-results'
+import {
+  findNameMatches,
+  prepareNameMatchCandidates,
+  type NameMatch,
+  type NameMatchResults
+} from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
 
@@ -86,7 +91,10 @@ function FieldHost({
     : names === 'none'
       ? NO_NAMES
       : findNameMatches({
-          relativePaths: ['src/cart/cart.ts', 'src/cart/carts.ts'],
+          candidates: prepareNameMatchCandidates(
+            ['src/cart/cart.ts', 'src/cart/carts.ts'],
+            '/repo'
+          ),
           query: 'cart',
           worktreePath: '/repo',
           displayRootPath: '/repo',

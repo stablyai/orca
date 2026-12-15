@@ -89,7 +89,8 @@ const ENTRIES: AgentPickerEntry[] = [
   entry('claude-agent-teams', 'Claude agent teams', ['terminal'], claudeModels),
   entry('codex', 'Codex', ['chat', 'terminal'], codexModels),
   entry('grok', 'Grok', ['terminal']),
-  entry('opencode', 'OpenCode', [])
+  entry('opencode', 'OpenCode', []),
+  entry('gemini', 'Gemini', ['terminal'])
 ]
 
 function menuModel(entries: AgentPickerEntry[]): NewTabAgentMenuModel {
@@ -129,8 +130,8 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
     }
   })
   return (
-    <div className="min-h-[470px] bg-background p-4">
-      <div className="w-[420px] space-y-1.5">
+    <div className="min-h-[520px] bg-background p-4">
+      <div className="w-[560px] space-y-1.5">
         <label className="text-xs font-medium">Agent</label>
         <AgentLaunchPicker
           model={entries === ENTRIES ? MODEL : menuModel(entries)}
@@ -277,7 +278,7 @@ export const dropdownSearch = defineFixture({
 export const dropdownWithBlankTerminal = defineFixture({
   width: 460,
   render: () => (
-    <div className="min-h-[470px] bg-background p-4">
+    <div className="min-h-[520px] bg-background p-4">
       <div className="w-[420px]">
         <AgentLaunchPicker
           model={MODEL}
@@ -377,13 +378,12 @@ export const newTabSubmenuShortWindow = defineFixture({
   }
 })
 
-/** Antigravity isn't installed, so its chat offers to install it. */
+/** No agent is ready, so the list holds the ones to install: Antigravity's chat offers to. */
 export const newTabSetupChat = defineFixture({
   width: 320,
   render: () => (
     <NewTabMenu
       entries={[
-        ...ENTRIES.slice(0, 3),
         {
           ...entry('antigravity', 'Antigravity', ['chat']),
           rows: [{ kind: 'chat', agent: 'antigravity', setup: true }],

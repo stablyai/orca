@@ -55,7 +55,9 @@ export const TerminalSubscribe = lazyZodSchema(() =>
       .optional(),
     /** Budget the JSON frame, not raw text: ESC expands sixfold and can push a 512 KiB snapshot past a 640 KiB bridge cap.
      * Optional for legacy raw-byte trimming; never infer from client.type because mobile socket clients have no frame cap. */
-    snapshotByteBudget: z.number().int().positive().optional()
+    snapshotByteBudget: z.number().int().positive().optional(),
+    /** Explicit mobile user open/switch: clears a desktop Restore hold without overriding an explicit desktop pin. */
+    intent: z.enum(['user']).optional()
   })
 )
 

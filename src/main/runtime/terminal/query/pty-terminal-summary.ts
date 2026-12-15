@@ -34,9 +34,9 @@ import type {
 import { readTerminalTail } from '../output/tail/terminal-tail-read'
 import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-refusal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isLaunchStarting } from '../launch/launch-evidence'
+import { unshownPtyTitle } from './unshown-pty-title'
 
 export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithMailboxTerminalIdentity {
   protected abstract bindPtyIncarnationHandle(
@@ -71,7 +71,9 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.ptySurfaceTopology())
     const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
-    const title = this.getPtyManualTitle(pty, orphaned) ?? processTitle
+    const title = orphaned
+      ? unshownPtyTitle(this, pty, processTitle, this.store)
+      : (this.getPtyManualTitle(pty) ?? processTitle)
     const paneTitle =
       orphaned || !recorded.tabId || !pane
         ? null
@@ -118,12 +120,10 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
   }
 
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
-  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord, orphaned: boolean): string | null {
-    const tab = orphaned
-      ? undefined
-      : this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[pty.worktreeId]?.find(
-          (candidate) => candidate.id === this.paneOfPty(pty).tabId
-        )
+  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null {
+    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+      pty.worktreeId
+    ]?.find((candidate) => candidate.id === this.paneOfPty(pty).tabId)
     return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
   }
 
@@ -266,7 +266,6 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     context?: TerminalIdentityReadContext
   ): boolean {
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       !record.ptyId ||
       !isTerminalLeafId(record.leafId) ||
       !isValidTerminalTabId(record.tabId) ||

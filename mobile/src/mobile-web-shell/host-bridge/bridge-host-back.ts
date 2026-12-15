@@ -1,4 +1,5 @@
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
+import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { BRIDGE_BACK_FRAME } from '../bridge/page-lifecycle/bridge-page-back'
 
@@ -15,6 +16,10 @@ export type BridgeSessionBack = {
   readonly appResumedFrames?: true
   readonly botItemLinks?: true
   readonly relayedGroupRooms?: true
+  /** The page's `ready` said it reads `connectorReturn` frames. */
+  readonly connectorReturnFrames?: true
+  /** Connector sources the live document claimed before a client-driven host rebuild. */
+  readonly connectorReturnSources?: readonly ConnectorLinkSource[]
   readonly terminalKeyRailClaim?: { readonly inputOwner?: string }
 }
 

@@ -90,16 +90,26 @@ export function partText(part: Part, data: string | undefined): string {
   return part.mimeType === 'text/html' ? htmlToText(decode(data)) : decode(data)
 }
 
-export function attachmentsOf(message: Message): GmailAttachment[] {
-  const found: GmailAttachment[] = []
+/** Gmail gives the top-level part an empty partId, so an attachment that is the whole message
+ * is named by this instead. */
+export const TOP_PART_ID = 'top'
+
+type AttachmentPart = { attachment: GmailAttachment; body: NonNullable<Part['body']> }
+
+function attachmentParts(message: Message): AttachmentPart[] {
+  const found: AttachmentPart[] = []
   const walk = (node: Part): void => {
     const body = node.body
-    if (node.filename && body && (body.attachmentId || body.data !== undefined) && node.partId) {
+    const partId = node.partId || (node === message.payload ? TOP_PART_ID : undefined)
+    if (node.filename && body && (body.attachmentId || body.data !== undefined) && partId) {
       found.push({
-        ref: `gmail:att:${message.id}:${node.partId}`,
-        name: node.filename,
-        ...(node.mimeType ? { type: node.mimeType } : {}),
-        ...(body.size !== undefined ? { size: body.size } : {})
+        attachment: {
+          ref: `gmail:att:${message.id}:${partId}`,
+          name: node.filename,
+          ...(node.mimeType ? { type: node.mimeType } : {}),
+          ...(body.size !== undefined ? { size: body.size } : {})
+        },
+        body
       })
     }
     node.parts?.forEach(walk)
@@ -110,18 +120,11 @@ export function attachmentsOf(message: Message): GmailAttachment[] {
   return found
 }
 
-export function findPart(node: Part | undefined, partId: string): Part | undefined {
-  if (!node) {
-    return undefined
-  }
-  if (node.partId === partId) {
-    return node
-  }
-  for (const child of node.parts ?? []) {
-    const found = findPart(child, partId)
-    if (found) {
-      return found
-    }
-  }
-  return undefined
+export function attachmentsOf(message: Message): GmailAttachment[] {
+  return attachmentParts(message).map((entry) => entry.attachment)
+}
+
+/** The attachment `attachmentsOf` lists under `ref`, with the body that holds its bytes. */
+export function attachmentPart(message: Message, ref: string): AttachmentPart | undefined {
+  return attachmentParts(message).find((entry) => entry.attachment.ref === ref)
 }

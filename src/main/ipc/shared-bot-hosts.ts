@@ -35,6 +35,7 @@ const SendAgainArgs = lazyZodSchema(() =>
 export function registerSharedBotHostsHandlers(args: {
   userDataPath: string
   cloud: () => ConnectorCloud | null
+  isFenced: () => boolean
   homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
@@ -120,10 +121,13 @@ export function registerSharedBotHostsHandlers(args: {
         )
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error))
     )
-  if (teamSharingOn()) {
+  if (!args.isFenced() && teamSharingOn()) {
     start()
   }
   onTeamSharingSwitched((on) => {
+    if (args.isFenced()) {
+      return
+    }
     if (on) {
       start()
     } else {
