@@ -129,8 +129,6 @@ export function UsageDetailsWindowCell({
             windowMinutes: wp.windowMinutes,
             display,
             nowMs: now,
-            estimate: wp.estimate,
-            meanElapsedShare: wp.pool?.meanElapsedShare ?? null,
             accounts: trendAccounts,
             readings
           }),

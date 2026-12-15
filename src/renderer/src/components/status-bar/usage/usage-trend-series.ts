@@ -46,7 +46,6 @@ export type UsageTrendAccountLine = {
   colorIndex: number
   strokeClass: (typeof USAGE_ACCOUNT_CHART_STROKE)[number]
   dotClass: (typeof USAGE_ACCOUNT_CHART_DOT)[number]
-  dottedPoints: readonly UsageTrendPoint[]
   solidPoints: readonly UsageTrendPoint[]
 }
 
@@ -63,7 +62,7 @@ export function usageAccountColorIndex(
   )
 }
 
-/** Build per-account Trend lines (never projected) aligned to the account row color order. */
+/** Build per-account Trend lines from each account's own samples, in the account row color order. */
 export function buildUsageTrendAccountLines(
   trend: UsageWindowTrend,
   accountRowIds: readonly string[] = trend.accountOrder.map((a) => a.id)
@@ -75,21 +74,11 @@ export function buildUsageTrendAccountLines(
   ) {
     return []
   }
-  const firstSolid = trend.samples[0]
   const valuesBySample = trend.samples.map(
     (sample) => new Map(sample.perAccount.map((a) => [a.id, a.value]))
   )
   return trend.accountOrder.map((acct, idx) => {
     const colorIndex = usageAccountColorIndex(acct.id, accountRowIds, idx)
-    const dottedStart = trend.dottedOrigin?.perAccount.find((a) => a.id === acct.id)
-    const firstValue = valuesBySample[0].get(acct.id)
-    const dottedPoints: UsageTrendPoint[] =
-      trend.dottedOrigin && dottedStart && firstValue !== undefined
-        ? [
-            { tMs: trend.dottedOrigin.tMs, value: dottedStart.value },
-            { tMs: firstSolid.tMs, value: firstValue }
-          ]
-        : []
     const solidPoints: UsageTrendPoint[] = trend.samples.flatMap((sample, i) => {
       const value = valuesBySample[i].get(acct.id)
       return value === undefined ? [] : [{ tMs: sample.tMs, value }]
@@ -100,7 +89,6 @@ export function buildUsageTrendAccountLines(
       colorIndex,
       strokeClass: USAGE_ACCOUNT_CHART_STROKE[colorIndex],
       dotClass: USAGE_ACCOUNT_CHART_DOT[colorIndex],
-      dottedPoints,
       solidPoints
     }
   })
