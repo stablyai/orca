@@ -17,7 +17,10 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  editHooksJsoncText,
+  readHooksJsoncSource
+} from '../agent-hooks/installation/configuration/hooks-jsonc'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -162,7 +165,8 @@ export class GeminiHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    // Gemini CLI strips comments from settings.json before parsing it.
+    const config = readHooksJsoncSource(configPath)?.config
     if (!config) {
       return {
         agent: 'gemini',
@@ -206,8 +210,8 @@ export class GeminiHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
-    if (!config) {
+    const source = readHooksJsoncSource(configPath)
+    if (!source) {
       return {
         agent: 'gemini',
         state: 'error',
@@ -218,9 +222,12 @@ export class GeminiHookService {
     }
 
     const command = getManagedCommand(scriptPath)
-    config.hooks = withManagedGeminiHooks(config, command, getManagedScriptFileName())
+    const config = {
+      ...source.config,
+      hooks: withManagedGeminiHooks(source.config, command, getManagedScriptFileName())
+    }
     writeManagedScript(scriptPath, getManagedScript())
-    writeHooksJson(configPath, config)
+    writeHooksJson(configPath, config, { serialized: editHooksJsoncText(source, config) })
     return this.getStatus()
   }
 
@@ -274,8 +281,8 @@ export class GeminiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
-    if (!config) {
+    const source = readHooksJsoncSource(configPath)
+    if (!source) {
       return {
         agent: 'gemini',
         state: 'error',
@@ -285,7 +292,7 @@ export class GeminiHookService {
       }
     }
 
-    const nextHooks = { ...config.hooks }
+    const nextHooks = { ...source.config.hooks }
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
     for (const [eventName, definitions] of Object.entries(nextHooks)) {
       if (!Array.isArray(definitions)) {
@@ -298,8 +305,8 @@ export class GeminiHookService {
         nextHooks[eventName] = cleaned
       }
     }
-    config.hooks = nextHooks
-    writeHooksJson(configPath, config)
+    const config = { ...source.config, hooks: nextHooks }
+    writeHooksJson(configPath, config, { serialized: editHooksJsoncText(source, config) })
     return this.getStatus()
   }
 }
