@@ -1,6 +1,8 @@
 import type { TitleBarOverlayColors } from '../../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import { browserColorProbe, type ColorProbe } from '../../../../shared/color/browser-color-probe'
 import { over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { MODAL_OVERLAY_CHILD_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
+import { shortcutPlatform } from './app-window-chrome'
 import { getUIZoomFactor } from './ui-zoom'
 
 const BLACK: Rgba = [0, 0, 0, 1]
@@ -248,6 +250,20 @@ export function resolveTitleBarOverlayColorsFromStyle(
   }
 }
 
+// Linux paints the native buttons over the page, so a clear fill lets the scrim dim and blur them with the window.
+function scrimCoversTitlebar(): boolean {
+  if (shortcutPlatform !== 'linux') {
+    return false
+  }
+  for (const overlay of document.body.querySelectorAll(MODAL_OVERLAY_CHILD_SELECTOR)) {
+    // Some overlays start below the titlebar and leave it undimmed.
+    if (overlay.getBoundingClientRect().top <= 0) {
+      return true
+    }
+  }
+  return false
+}
+
 let activeOverlayTarget: TitleBarOverlayTarget = { surface: 'frame', topRightGroupId: null }
 let lastSyncedOverlayKey: string | null = null
 
@@ -295,6 +311,9 @@ export function syncTitleBarOverlayColors(target?: TitleBarOverlayTarget): void 
     surface: activeOverlayTarget.surface,
     hasBackdrop
   })
+  if (scrimCoversTitlebar()) {
+    colors.color = '#00000000'
+  }
   const key = `${colors.color ?? ''}|${colors.symbolColor ?? ''}`
   if (key === lastSyncedOverlayKey) {
     return
