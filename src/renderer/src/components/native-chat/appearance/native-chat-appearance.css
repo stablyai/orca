@@ -335,8 +335,11 @@
   animation: native-chat-smooth-caret-blink 1.06s step-end infinite;
 }
 
+/* Height moves with the position, so a caret leaving a clipped line never passes the editor edge. */
 .native-chat-smooth-caret[data-glide] {
-  transition: transform 90ms ease-out;
+  transition:
+    transform 90ms ease-out,
+    height 90ms ease-out;
 }
 
 .native-chat-smooth-caret[data-blink-alt] {
