@@ -15,6 +15,7 @@ export type LarkRoutedMessage = {
   role: 'owner' | 'member'
   senderName?: string
   messageRef?: string
+  recheckQuotes?: () => { text: string; messageRef?: string } | null
   isGroup: boolean
   existingThreadId?: string
   existingRootMessageId?: string

@@ -7,7 +7,7 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
-  buildConnectorAsker,
+  recheckRoutedQuotes,
   deliverLarkAnswer,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
@@ -175,23 +175,23 @@ export class LarkBridge {
       signal: routed.signal,
       replyInThreadDisabled: this.replyInThreadDisabled
     })
-    if (routed.signal?.aborted) {
+    const message = recheckRoutedQuotes(routed)
+    if (!message) {
       await release(false)
       return 'refused'
     }
 
-    const asker = buildConnectorAsker(routed)
     const reply = { account: larkReplyAccount(routed.app.appId) }
     const key = { source: 'lark' as const, externalId }
     const host = this.deps.host()
     const sendPromise = seam.linkedChat(key, routed.bot.id)
-      ? seam.send(host, key, routed.event.messageId, { text: routed.text, asker, reply })
+      ? seam.send(host, key, routed.event.messageId, { ...message, reply })
       : seam
           .start(host, key, routed.event.messageId, {
             agent: routed.bot.agent,
             target: { kind: routed.isGroup ? 'bot' : 'bot-chat', botId: routed.bot.id },
-            prompt: routed.text,
-            asker,
+            prompt: message.text,
+            asker: message.asker,
             reply
           })
           .then((s) => s.initial)

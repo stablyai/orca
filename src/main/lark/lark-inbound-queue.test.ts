@@ -71,7 +71,9 @@ async function setup(deliver?: (id: string) => Promise<Delivery>) {
   const store = new AgentSessionAttachmentStore(dir, { hasSession: () => true })
   vi.spyOn(attachments, 'getAgentSessionAttachmentStore').mockReturnValue(store)
   const deliveries: { id: string; context: string[] }[] = []
+  const prompts: string[] = []
   const start: ExternalConversationSeam['start'] = async (_host, conversation, id, input) => {
+    prompts.push(input.prompt)
     deliveries.push({
       id,
       context:
@@ -126,7 +128,7 @@ async function setup(deliver?: (id: string) => Promise<Delivery>) {
     })
     return saving
   }
-  return { service, route, stop, deliveries, pauseSave, messages }
+  return { service, route, stop, deliveries, pauseSave, messages, resources, bot, prompts }
 }
 
 it('Stop discards the active attachment and queued DM without blocking a fresh turn', async () => {
@@ -336,4 +338,44 @@ it('does not cancel a quote of a pending mention that became a reply instead of 
   sent.release()
   await Promise.all([parent, reply, quote])
   expect(deliveries.map((d) => d.id)).toEqual(['original', 'other'])
+})
+
+it('keeps a stopped status card for a later recall when its first delete fails', async () => {
+  const { service, route, stop } = await setup()
+  const client = service.getRestClient(app.appId)!
+  const patching = gate()
+  vi.spyOn(client, 'patchCardMessage').mockImplementationOnce(patching.wait)
+  vi.spyOn(client, 'deleteMessage').mockRejectedValueOnce(new Error('network down'))
+  const first = route(message('A', { mentions: mention, rootId: undefined, threadId: undefined }))
+  await patching.entered
+  await stop('A', 'group')
+  patching.release()
+  await first
+  expect(service.stateStore.listPendingStatusCards(app.appId)).toHaveLength(1)
+})
+
+it('omits a quoted file whose author loses access while the status card is posted', async () => {
+  const { service, route, deliveries, prompts, messages, resources, bot } = await setup()
+  bot.members = [{ id: 'sam', name: 'Sam', source: 'lark', workspaceId: app.appId }]
+  messages.original = {
+    message_id: 'original',
+    chat_id: 'group',
+    deleted: false,
+    msg_type: 'file',
+    sender: { id: 'sam', id_type: 'open_id', sender_type: 'user' },
+    body: { content: '{"file_key":"doc","file_name":"notes.txt"}' }
+  }
+  resources.set('original/resources/doc?type=file', Buffer.from('notes'))
+  const client = service.getRestClient(app.appId)!
+  const patching = gate()
+  vi.spyOn(client, 'patchCardMessage').mockImplementationOnce(patching.wait)
+  const first = route(
+    message('A', { mentions: mention, parentId: 'original', threadId: undefined })
+  )
+  await patching.entered
+  bot.members = []
+  patching.release()
+  await first
+  expect(deliveries.map((d) => d.id)).toEqual(['A'])
+  expect(prompts).toEqual(['A'])
 })

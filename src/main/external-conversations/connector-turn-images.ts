@@ -4,7 +4,7 @@ import { cloudConversation } from '../../shared/connectors/connector-cloud-contr
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { larkAskerImages } from '../lark/lark-media'
+import { larkAskerImages } from '../lark/lark-saved-images'
 import { telegramAskerImages } from '../telegram/telegram-asker-images'
 import {
   askerImagesBySource,

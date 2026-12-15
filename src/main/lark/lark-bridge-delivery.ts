@@ -40,6 +40,18 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
   }
 }
 
+/** Quoted authors were checked before the thread and card waits; check them again before sending. */
+export function recheckRoutedQuotes(
+  routed: LarkRoutedMessage
+): { text: string; asker: ConnectorAsker } | null {
+  const prepared = routed.recheckQuotes ? routed.recheckQuotes() : routed
+  if (routed.signal?.aborted || !prepared) {
+    return null
+  }
+  const message = { ...routed, ...prepared }
+  return { text: message.text, asker: buildConnectorAsker(message) }
+}
+
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
 const isReplyInThreadRejection = (error: unknown): boolean =>

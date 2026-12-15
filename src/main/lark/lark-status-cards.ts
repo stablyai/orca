@@ -69,9 +69,18 @@ export async function activateTurnStatusCard(params: {
     )?.messageId
   }
   if (params.signal?.aborted) {
-    if (turn.statusMessageId) {
-      await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
+    const cardId = turn.statusMessageId
+    if (cardId) {
       turn.statusMessageId = undefined
+      // Record it first so the orphan sweep retries a failed recall; its delivery never ran.
+      stateStore.upsertPendingStatusCard({
+        appId: turn.appId,
+        externalId,
+        messageId: cardId,
+        deliveryIds: turn.deliveryIds,
+        createdAt: turn.startedAt
+      })
+      await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
     }
     return
   }
