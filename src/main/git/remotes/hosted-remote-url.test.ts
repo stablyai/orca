@@ -12,6 +12,13 @@ describe('buildHostedRemoteFileUrl line links', () => {
     ).toBe('https://github.com/acme/app/blob/main/CHANGELOG.MD?plain=1#L3-L9')
   })
 
+  // GitHub renders Livebook notebooks and ronn man pages as Markdown too.
+  it.each(['notebook.livemd', 'man/tool.1.ronn'])('asks for the plain view of %s', (file) => {
+    expect(buildHostedRemoteFileUrl('git@github.com:acme/app.git', file, 'main', 2)).toBe(
+      `https://github.com/acme/app/blob/main/${file}?plain=1#L2`
+    )
+  })
+
   it('leaves code files and other hosts as they were', () => {
     expect(buildHostedRemoteFileUrl('git@github.com:acme/app.git', 'src/a.ts', 'main', 5)).toBe(
       'https://github.com/acme/app/blob/main/src/a.ts#L5'

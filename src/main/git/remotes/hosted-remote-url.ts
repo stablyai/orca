@@ -102,7 +102,7 @@ function encodeBitbucketFileLineFragment(path: string, line: number, endLine?: n
   return fileName ? `#${encodeURIComponent(`${fileName}-${line}`)}${rangeSuffix}` : ''
 }
 
-const GITHUB_RENDERED_MARKDOWN = /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx)$/i
+const GITHUB_RENDERED_MARKDOWN = /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx|livemd|ronn)$/i
 
 export function buildHostedRemoteFileUrl(
   remoteUrl: string,
