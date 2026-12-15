@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isHiddenPtyDeliveryGateEnabled,
+  isHiddenRendererPty,
   shouldDropHiddenRendererPtyData
 } from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
 import {
@@ -39,19 +40,14 @@ export function shouldModelAnswerHiddenPtyQueries(opts: {
 }
 
 /** The host's own pane reports this PTY on screen and answers its queries, so a remote desktop view's reply would be a second one (#9156). */
-export function shouldHostPaneAnswerPtyQueries(opts: {
-  ptyId: string
-  settings: TerminalModelQueryAuthoritySettings | null | undefined
-  mobileDriven: boolean
-}): boolean {
-  const { ptyId } = opts
+export function shouldHostPaneAnswerPtyQueries(ptyId: string, mobileDriven: boolean): boolean {
   // A just-revealed pane replays hidden output without answering it; let the viewer's in-flight reply through.
   const since = visibleRendererPtySince.get(ptyId)
   return (
-    !opts.mobileDriven &&
+    !mobileDriven &&
     visibleRendererPtys.has(ptyId) &&
-    // A hidden window's pane gets no output, so it can't answer.
-    !shouldDropHiddenRendererPtyData(ptyId, opts.settings) &&
+    // A hidden window's pane gets no output, or gets it throttled when it keeps delivery for graphics or a sidecar.
+    !isHiddenRendererPty(ptyId) &&
     since !== undefined &&
     performance.now() - since >= HOST_PANE_REVEAL_GRACE_MS
   )

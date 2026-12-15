@@ -170,11 +170,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
 
   /** The host's own pane shows this PTY and answers its queries; a desktop view's replies are dropped. */
   isHostPaneTerminalQueryOwner(ptyId: string): boolean {
-    return shouldHostPaneAnswerPtyQueries({
-      ptyId,
-      settings: this.store?.getSettings(),
-      mobileDriven: this.getDriver(ptyId).kind === 'mobile'
-    })
+    return shouldHostPaneAnswerPtyQueries(ptyId, this.getDriver(ptyId).kind === 'mobile')
   }
 
   protected setDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
