@@ -1,5 +1,5 @@
+import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -53,7 +53,7 @@ function buildProjectHostSetupResult(store: Store, repo: Repo): ProjectHostSetup
 }
 
 export function registerProjectHostSetupHandlers(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: BrowserWindow | null,
   store: Store,
   metadata: RepositoryMetadataOwner,
   ipc: IpcHandleRegistrar

@@ -1,5 +1,5 @@
+import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project, ProjectUpdateArgs } from '../../../shared/project/project-types'
 import {
@@ -38,7 +38,7 @@ import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 export function registerRepoCatalogHandlers(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: BrowserWindow | null,
   store: Store,
   runtime: Pick<OrcaRuntimeService, 'removeProject'>,
   ipc: IpcHandleRegistrar

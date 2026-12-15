@@ -1,5 +1,5 @@
+import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -60,7 +60,7 @@ function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
 }
 
 export function registerProjectGroupHandlers(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: BrowserWindow | null,
   store: Store,
   runtime: Pick<
     OrcaRuntimeService,

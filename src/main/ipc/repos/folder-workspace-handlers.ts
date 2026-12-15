@@ -1,5 +1,5 @@
+import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -27,7 +27,7 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function registerFolderWorkspaceHandlers(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: BrowserWindow | null,
   store: Store,
   runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
     Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,

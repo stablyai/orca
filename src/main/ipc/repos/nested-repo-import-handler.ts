@@ -1,5 +1,5 @@
+import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
@@ -36,7 +36,7 @@ function sanitizeNestedRepoImportError(context: string, error: unknown): string 
 }
 
 export function registerNestedRepoImportHandler(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
   ipc: IpcHandleRegistrar

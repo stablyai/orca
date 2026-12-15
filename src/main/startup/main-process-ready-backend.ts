@@ -15,10 +15,7 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
-import {
-  registerBackendRepoPickers,
-  createCatalogReconnectHandler
-} from '../ipc/runtime-client/backend-catalog-forwarding'
+import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -144,9 +141,8 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
-  const onCatalogConnectionChanged = createCatalogReconnectHandler()
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
-    onCatalogConnectionChanged(next.connected)
+    forwarder.onCatalogConnectionChanged(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()

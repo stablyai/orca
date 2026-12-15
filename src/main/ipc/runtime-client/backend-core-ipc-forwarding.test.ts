@@ -94,10 +94,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import { registerGitHubPRRefreshHandlers } from '../source-control/github-pr-refresh-handlers'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
-import {
-  registerBackendRepoPickers,
-  createCatalogReconnectHandler
-} from './backend-catalog-forwarding'
+import { registerBackendRepoPickers } from '../repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
 function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame?: object }) {
@@ -134,7 +131,7 @@ describe('backend core IPC forwarding and host', () => {
     vi.restoreAllMocks()
   })
 
-  it('refreshes full windows on catalog changes and reconnection while progress stays with its sender', async () => {
+  it('refreshes full windows on catalog changes while progress stays with its sender', async () => {
     sendToAllFullWindows.mockClear()
     const forwarder = createBackendRuntimeForwarder({ callRuntimeControl: vi.fn() })
     const sender = createFakeSender(71)
@@ -146,7 +143,7 @@ describe('backend core IPC forwarding and host', () => {
         channel,
         args
       })
-    const connected = createCatalogReconnectHandler()
+    const connected = forwarder.onCatalogConnectionChanged
     connected(false)
     connected(true)
     expect(sendToAllFullWindows).not.toHaveBeenCalled()
@@ -154,6 +151,7 @@ describe('backend core IPC forwarding and host', () => {
     await send('sparsePresets:changed', null, { repoId: 'r' })
     await send('repos:clone-progress', 71, { percent: 20 })
     await send('projectGroups:scanNestedProgress', 71, { scanId: 'scan' })
+    await send('worktrees:changed', null, { repoId: 'r' })
     connected(false)
     connected(false)
     connected(true)
@@ -161,6 +159,7 @@ describe('backend core IPC forwarding and host', () => {
     expect(sendToAllFullWindows.mock.calls).toEqual([
       ['repos:changed'],
       ['sparsePresets:changed', { repoId: 'r' }],
+      ['worktrees:changed', { repoId: 'r' }],
       ['repos:changed']
     ])
     expect(sender.send.mock.calls).toEqual([

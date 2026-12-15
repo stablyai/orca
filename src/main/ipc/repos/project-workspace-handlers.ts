@@ -1,5 +1,5 @@
+import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
@@ -29,7 +29,7 @@ import {
 import { notifyReposChanged } from './repos-changed-notification'
 
 export function registerProjectWorkspaceHandlers(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: BrowserWindow | null,
   store: Store,
   ipc: IpcHandleRegistrar
 ): void {

@@ -1,14 +1,15 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-catalog-ipc-channels'
+import { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-runtime-contract'
 import {
   closeTestStores,
   createStore,
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
+import { getCompletedNestedRepoScan } from '../ipc/repos/nested-repo-scan-ipc'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
@@ -25,7 +26,12 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
   const store = createStore()
   store.addRepo(makeRepo({ path: testState.dir }))
   const runtime = new OrcaRuntimeService(store)
-  const host = createBackendCoreIpcHost()
+  const progress: unknown[] = []
+  const host = createBackendCoreIpcHost({
+    sendToRenderer(sender, channel, args) {
+      progress.push([sender, channel, ...args])
+    }
+  })
   const registered = new Set<string>()
   const events: unknown[] = []
   const dispose = registerBackendCatalogIpcHandlers({
@@ -68,6 +74,53 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
       [null, 'repos:changed', []],
       [null, 'sparsePresets:changed', [{ repoId: 'r1' }]]
     ])
+
+    const parentPath = join(testState.dir, 'group')
+    const group = store.createProjectGroup({
+      name: 'Group',
+      parentPath,
+      createdFrom: 'folder-scan'
+    })
+    store.addRepo(makeRepo({ id: 'anchor', path: parentPath, kind: 'folder' }))
+    store.addRepo(
+      makeRepo({ id: 'member', path: join(parentPath, 'child'), projectGroupId: group.id })
+    )
+    events.length = 0
+    expect(
+      await invoke('projectGroups:upgradeToMultiRepoProject', { groupId: group.id })
+    ).toMatchObject({ upgraded: true, repoId: 'anchor' })
+    expect(events).toEqual([
+      [null, 'repos:changed', []],
+      [null, 'worktrees:changed', [{ repoId: 'anchor' }]]
+    ])
+
+    await mkdir(join(parentPath, 'child', '.git'), { recursive: true })
+    const scan = (scanId: string, reportProgress: boolean) =>
+      invoke('projectGroups:scanNested', { path: parentPath, scanId, options: { reportProgress } })
+    const quiet = await scan('refresh', false)
+    expect(getCompletedNestedRepoScan({ scanId: 'refresh', parentPath })).toBe(quiet)
+    expect(progress).toEqual([])
+    const live = await scan('interactive', true)
+    expect(live).toMatchObject({
+      ...getCompletedNestedRepoScan({ scanId: 'refresh', parentPath }),
+      durationMs: expect.any(Number)
+    })
+    expect(progress).toEqual([
+      [
+        41,
+        'projectGroups:scanNestedProgress',
+        {
+          scanId: 'interactive',
+          scan: expect.objectContaining({
+            repos: [expect.objectContaining({ displayName: 'child' })]
+          })
+        }
+      ]
+    ])
+    const pending = scan('batch', false)
+    expect(await invoke('projectGroups:cancelNestedScan', { scanId: 'batch' })).toBe(true)
+    expect(await pending).toMatchObject({ stopped: true })
+    expect(progress).toHaveLength(1)
   } finally {
     dispose()
     host.dispose()

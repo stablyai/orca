@@ -59,3 +59,17 @@ export function registerRepoFolderPickerHandlers(
   ipc.handle('repos:pickFolders', (event) => pick(event, true))
   ipc.handle('repos:pickDirectory', async (event) => (await pick(event, false))[0] ?? null)
 }
+
+export function registerBackendRepoPickers(
+  getMainWindow: () => BrowserWindow | null,
+  core: { listRepos(event: IpcMainInvokeEvent): Promise<unknown> }
+): void {
+  registerRepoFolderPickerHandlers(getMainWindow, async (event) => {
+    try {
+      const repos = await core.listRepos(event)
+      return Array.isArray(repos) ? newestLocalProjectParent(repos) : undefined
+    } catch {
+      return undefined
+    }
+  })
+}

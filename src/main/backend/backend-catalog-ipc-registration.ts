@@ -1,7 +1,9 @@
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
-import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
 import {
-  type BroadcastableWindow,
+  isCatalogBroadcast,
+  type BackendCoreIpcHostSendChannel
+} from '../../shared/backend/backend-runtime-contract'
+import {
   setFullWindowBroadcaster,
   setFullWindowLiveChecker
 } from '../host/full-window-broadcast-port'
@@ -29,7 +31,7 @@ export function registerBackendCatalogIpcHandlers(options: {
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
   setFullWindowBroadcaster((_fallback, channel, ...args) => {
-    if (channel !== 'repos:changed' && channel !== 'sparsePresets:changed') {
+    if (!isCatalogBroadcast(channel)) {
       return 0
     }
     void hostSend(null, channel, args)
@@ -73,7 +75,7 @@ const BASE_REF_QUERY_CHANNELS = [
 ] as const
 
 export function registerCatalogHandlers(
-  mainWindow: BroadcastableWindow | null,
+  mainWindow: Parameters<typeof registerRepoCatalogHandlers>[0],
   store: Store,
   runtime: OrcaRuntimeService,
   registrar: IpcHandleRegistrar,
