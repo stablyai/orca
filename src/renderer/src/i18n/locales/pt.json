@@ -26303,10 +26303,13 @@
         "openFullPage": "Abrir página",
         "groupCreated_one": "Automação criada",
         "groupCreated_other": "{{count}} automações criadas",
+        "groupCreated_many": "{{count}} automações criadas",
         "groupUpdated_one": "Automação atualizada",
         "groupUpdated_other": "{{count}} automações atualizadas",
+        "groupUpdated_many": "{{count}} automações atualizadas",
         "groupSaved_one": "Automação salva",
         "groupSaved_other": "{{count}} automações salvas",
+        "groupSaved_many": "{{count}} automações salvas",
         "pausedWhen": "Pausada · {{when}}"
       },
       "connectorOffer": {

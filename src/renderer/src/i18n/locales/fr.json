@@ -24878,10 +24878,13 @@
         "openFullPage": "Ouvrir la page",
         "groupCreated_one": "Automatisation créée",
         "groupCreated_other": "{{count}} automatisations créées",
+        "groupCreated_many": "{{count}} automatisations créées",
         "groupUpdated_one": "Automatisation modifiée",
         "groupUpdated_other": "{{count}} automatisations modifiées",
+        "groupUpdated_many": "{{count}} automatisations modifiées",
         "groupSaved_one": "Automatisation enregistrée",
         "groupSaved_other": "{{count}} automatisations enregistrées",
+        "groupSaved_many": "{{count}} automatisations enregistrées",
         "pausedWhen": "En pause · {{when}}"
       },
       "botContext": {

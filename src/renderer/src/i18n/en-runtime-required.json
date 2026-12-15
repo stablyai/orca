@@ -2419,6 +2419,14 @@
         "whatIn": "{{what}} in {{where}}",
         "whatOn": "{{what}} on {{where}}"
       },
+      "automationSaved": {
+        "groupCreated_one": "Created automation",
+        "groupCreated_other": "Created {{count}} automations",
+        "groupSaved_one": "Saved automation",
+        "groupSaved_other": "Saved {{count}} automations",
+        "groupUpdated_one": "Updated automation",
+        "groupUpdated_other": "Updated {{count}} automations"
+      },
       "backgroundTasks": {
         "agent": "Background agent",
         "command": "Background command",
