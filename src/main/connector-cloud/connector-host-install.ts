@@ -1,8 +1,6 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
-import { access } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { BotAvatarSync } from './bot-avatar-sync'
+import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorGitHubInstallations } from './connector-github-installations'
@@ -276,25 +274,12 @@ export function installConnectorHost({
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
+  let stopped = false
+  const isLinearRefreshActive = () => !stopped && !isFenced()
   const refreshLinearLogins = () => {
-    const orcaDir = join(homedir(), '.orca')
-    void Promise.all(
-      ['linear-workspaces.json', 'linear-tokens', 'linear-token.enc'].map((name) =>
-        access(join(orcaDir, name)).then(
-          () => true,
-          () => false
-        )
-      )
+    void refreshLinearLoginsIfPresent(isLinearRefreshActive).catch((error: unknown) =>
+      console.warn('[linear] login refresh failed', error)
     )
-      .then((present) => {
-        if (!present.some(Boolean)) {
-          return
-        }
-        return import('../linear/accounts/linear-login-refresh').then(
-          ({ refreshDueLinearLogins }) => refreshDueLinearLogins()
-        )
-      })
-      .catch((error: unknown) => console.warn('[linear] login refresh failed', error))
   }
   const linearRefreshTimer = setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS)
   linearRefreshTimer.unref?.()
@@ -302,6 +287,9 @@ export function installConnectorHost({
   return {
     gitHubInstallations,
     refreshLinearLogins,
-    stop: () => stops.splice(0).forEach((stop) => stop())
+    stop: () => {
+      stopped = true
+      stops.splice(0).forEach((stop) => stop())
+    }
   }
 }

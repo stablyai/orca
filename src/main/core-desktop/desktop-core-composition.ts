@@ -165,13 +165,30 @@ function startBrowserAutomation(
     }
     return dispatcherPromise
   }
-  native.configureBrowserAutomation(async (method, params, agent, signal) => {
+  native.configureBrowserAutomation(async (method, params, agent, signal, beforeInvoke) => {
+    let guardError: unknown = null
+    const runGuard = (): void => {
+      try {
+        if (signal.aborted) {
+          throw new BrowserClientPageCommandError('browser_client_page_command_aborted')
+        }
+        beforeInvoke?.()
+      } catch (error) {
+        guardError = error
+        throw error
+      }
+    }
+    runGuard()
     const dispatcher = await getDispatcher()
+    runGuard()
     const response = await dispatcher.dispatch(
       { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
       // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
-      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER }
+      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER, beforeInvoke: runGuard }
     )
+    if (guardError !== null) {
+      throw guardError
+    }
     if (!response.ok) {
       const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
       throw new BrowserClientPageCommandError(response.error.code, {

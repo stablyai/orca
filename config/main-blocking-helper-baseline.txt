@@ -462,13 +462,14 @@
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
-2 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
+4 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
 2 src/main/ephemeral-vm/runtime-attachment.ts
 21 src/main/ephemeral-vm/runtime-provisioning-persistence.ts
 19 src/main/ephemeral-vm/runtime-service.ts
 9 src/main/ephemeral-vm/runtime-ssh-cleanup.ts
 4 src/main/ephemeral-vm/workspace-removal.ts
 7 src/main/ephemeral-vm/workspace-resume.ts
+1 src/main/ephemeral-vm/workspace-resume-wake.ts # split from workspace-resume.ts (8 -> 7 + 1) to decouple wake check from VM resume graph
 3 src/main/ephemeral-vm/workspace-suspend.ts
 8 src/main/external-editors/external-editor-launch.ts
 1 src/main/external-editors/remote-ssh-editor-launch.ts

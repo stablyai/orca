@@ -20,6 +20,10 @@ export function setBrowserExtensionSupportEnabled(enabled: boolean): void {
   }
 }
 
+export function clearBrowserExtensionStartupDeferred(): void {
+  deferredStartupPending = false
+}
+
 export function isBrowserExtensionSupportEnabled(): boolean {
   return supportEnabled
 }

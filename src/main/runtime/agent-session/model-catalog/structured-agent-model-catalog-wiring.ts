@@ -25,6 +25,7 @@ import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata
 } from '../installation/structured-agent-runtime-metadata'
+import { registerStructuredAgentModelCatalogStopper } from '../installation/structured-agent-session-runtime-teardown'
 
 // The store is process-global; hydrate it from disk at most once per process.
 let persistenceAttached: Promise<void> | null = null
@@ -127,6 +128,7 @@ let ownerSlot: { pending: Promise<CatalogOwner>; retired: boolean } | null = nul
 export function ensureStructuredAgentModelCatalogOwner(
   deps: StructuredAgentModelCatalogContext['deps']
 ): Promise<CatalogOwner> {
+  registerStructuredAgentModelCatalogStopper(stopStructuredAgentModelCatalogOwner)
   if (ownerSlot) {
     return ownerSlot.pending
   }

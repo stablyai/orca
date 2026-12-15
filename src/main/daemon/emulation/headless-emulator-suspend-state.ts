@@ -1,4 +1,5 @@
 import type { Terminal } from '@xterm/headless'
+import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readModifyOtherKeysState, restoreModifyOtherKeysState } from './headless-emulator-modes'
 
 type CharsetMap = Record<string, string>
@@ -87,6 +88,8 @@ export type HeadlessEmulatorExtraSuspendState = {
   normalScrollRegion?: { top: number; bottom: number }
   normalSavedCursor?: SavedCursorSnapshot
   altSavedCursor?: SavedCursorSnapshot
+  /** Separately-supplied recovery OSC 8 ranges (not emitted into ANSI by xterm serialize). */
+  restoredOscLinks?: TerminalOscLinkRange[]
 }
 
 function asCore(terminal: Terminal): TerminalInternalCore | undefined {
@@ -187,10 +190,14 @@ function applySavedCursor(
 }
 
 export function readHeadlessExtraSuspendState(
-  terminal: Terminal
+  terminal: Terminal,
+  restoredOscLinks?: readonly TerminalOscLinkRange[]
 ): HeadlessEmulatorExtraSuspendState {
   const core = asCore(terminal)
-  const state: HeadlessEmulatorExtraSuspendState = {}
+  const state: HeadlessEmulatorExtraSuspendState =
+    restoredOscLinks && restoredOscLinks.length > 0
+      ? { restoredOscLinks: restoredOscLinks.slice() }
+      : {}
   const kitty = core?.coreService?.kittyKeyboard
   if (kitty && typeof kitty.flags === 'number') {
     state.kitty = {

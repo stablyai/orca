@@ -1,5 +1,5 @@
 import { app, session as electronSession, type Session, type WebContents } from 'electron'
-import { access, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer, type Server, type Socket } from 'node:net'
 import {
@@ -25,6 +25,7 @@ import {
 import { setPluginFrameGuestHooks } from './plugin-frame-guest-registry'
 import { installPluginFrameGuestDiagnostics } from './plugin-frame-guest-diagnostics'
 import { currentPluginFrameThemeSnapshot } from './plugin-frame-theme-snapshot'
+import { FrameStorageOpQueue, hasPersistedFramePartition } from './plugin-frame-storage-cleanup'
 
 /**
  * One locked-down session per plugin for its `<webview>` frames (plugin-isolated-frames.md):
@@ -48,6 +49,8 @@ const readyKeys = new Set<string>()
 const keyBySession = new WeakMap<Session, string>()
 const pluginKeyByFrameKey = new Map<string, string>()
 const killListCleared = new Set<string>()
+const frameKeyGeneration = new Map<string, number>()
+const frameStorageQueue = new FrameStorageOpQueue()
 let stopServiceBinding: (() => void) | null = null
 let refusingProxyPort: Promise<number> | null = null
 
@@ -207,7 +210,13 @@ export async function preparePluginFrameGuest(
     return null
   }
   const url = withRevision(entryUrl, plugin)
+  frameKeyGeneration.set(frameKey, (frameKeyGeneration.get(frameKey) ?? 0) + 1)
   try {
+    // Serialize with any in-flight storage clear before opening the fresh session.
+    await frameStorageQueue.wait(frameKey)
+    if (!source?.findApprovedPlugin(pluginKey)) {
+      return null
+    }
     // Why before answering: the guest must never start on a session whose proxy is not pinned.
     await ensureSession(frameKey)
   } catch (error) {
@@ -249,19 +258,6 @@ function attachGuest(guest: WebContents, host: WebContents): boolean {
 
 setPluginFrameGuestHooks({ admit: admitAttach, attach: attachGuest })
 
-/** A partition exists only once a frame of that plugin opened, in this run or an earlier one. */
-async function hasFramePartition(frameKey: string): Promise<boolean> {
-  if (sessionsByKey.has(frameKey)) {
-    return true
-  }
-  try {
-    await access(join(app.getPath('userData'), 'Partitions', `orca-plugin-${frameKey}`))
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** The partition's session keeps its handlers; a reinstall re-arms the rest through ensureSession. */
 function forgetPluginFrameSession(pluginKey: string): void {
   const frameKey = pluginFrameKey(pluginKey)
@@ -271,21 +267,45 @@ function forgetPluginFrameSession(pluginKey: string): void {
   killListCleared.delete(pluginKey)
 }
 
+async function clearPluginFrameStorageChecked(
+  pluginKey: string,
+  shouldStillClear?: () => boolean
+): Promise<boolean> {
+  const frameKey = pluginFrameKey(pluginKey)
+  const generation = frameKeyGeneration.get(frameKey) ?? 0
+  const stale = () =>
+    (frameKeyGeneration.get(frameKey) ?? 0) !== generation || shouldStillClear?.() === false
+  return frameStorageQueue.run(frameKey, async () => {
+    try {
+      if (stale()) {
+        return false
+      }
+      // Why check first: fromPartition would create a partition a plugin never had.
+      if (
+        !sessionsByKey.has(frameKey) &&
+        !(await hasPersistedFramePartition(app.getPath('userData'), frameKey))
+      ) {
+        return true
+      }
+      if (stale()) {
+        return false
+      }
+      const sess = electronSession.fromPartition(pluginFramePartition(frameKey))
+      // Why first: a live guest would keep writing into storage being cleared.
+      closePluginFrameGuests(sess)
+      await Promise.all([sess.clearStorageData(), sess.clearCache()])
+      forgetPluginFrameSession(pluginKey)
+      return true
+    } catch (error) {
+      console.warn(`[plugins] could not clear frame storage for ${pluginKey}:`, error)
+      return false
+    }
+  })
+}
+
 /** Uninstall: the plugin's localStorage, IndexedDB, cookies and cache must not outlive it. */
 export async function clearPluginFrameStorage(pluginKey: string): Promise<void> {
-  try {
-    // Why check first: fromPartition would create a partition a plugin never had.
-    if (!(await hasFramePartition(pluginFrameKey(pluginKey)))) {
-      return
-    }
-    const sess = electronSession.fromPartition(pluginFramePartition(pluginFrameKey(pluginKey)))
-    // Why first: a live guest would keep writing into storage being cleared.
-    closePluginFrameGuests(sess)
-    await Promise.all([sess.clearStorageData(), sess.clearCache()])
-    forgetPluginFrameSession(pluginKey)
-  } catch (error) {
-    console.warn(`[plugins] could not clear frame storage for ${pluginKey}:`, error)
-  }
+  await clearPluginFrameStorageChecked(pluginKey)
 }
 
 /** After any plugin change: a disabled, unconsented or kill-listed plugin keeps no live guest,
@@ -318,10 +338,14 @@ async function clearKillListedFrameStorage(): Promise<void> {
       // Leaving the kill list re-arms the one-time clear for a later listing.
       killListCleared.delete(pluginKey)
     } else if (!killListCleared.has(pluginKey)) {
-      killListCleared.add(pluginKey)
-      await clearPluginFrameStorage(pluginKey)
-      // Clearing forgets the session, and with it the mark; keep it until the plugin leaves the list.
-      killListCleared.add(pluginKey)
+      const cleared = await clearPluginFrameStorageChecked(
+        pluginKey,
+        () => source?.isKillListed?.(pluginKey) === true
+      )
+      // Mark cleared only after proven completion while still kill-listed so transient fs errors retry.
+      if (cleared && source?.isKillListed?.(pluginKey) === true) {
+        killListCleared.add(pluginKey)
+      }
     }
   }
 }

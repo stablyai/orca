@@ -80,6 +80,10 @@ export class SessionEmulatorSlot {
   peekResident = (): HeadlessEmulator | null =>
     this.state.kind === 'resident' ? this.state.emulator : null
 
+  /** Returns the suspended checkpoint without waking the emulator. */
+  peekSuspendedCheckpoint = (): SuspendedEmulatorCheckpoint | null =>
+    this.state.kind === 'suspended' ? this.state.checkpoint : null
+
   /** Reads alternate-screen mode without waking a suspended checkpoint. */
   peekAlternateScreen = (): boolean | null =>
     this.state.kind === 'suspended'

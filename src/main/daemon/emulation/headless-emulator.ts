@@ -332,27 +332,22 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalLines(this.terminal, limit)
   }
 
-  captureExtraSuspendState(): HeadlessEmulatorExtraSuspendState {
-    return readHeadlessExtraSuspendState(this.terminal)
-  }
+  captureExtraSuspendState = (): HeadlessEmulatorExtraSuspendState =>
+    readHeadlessExtraSuspendState(this.terminal, this.restoredOscLinks)
 
   restoreExtraSuspendState(state: HeadlessEmulatorExtraSuspendState | undefined): void {
     restoreHeadlessExtraSuspendState(this.terminal, state)
+    this.restoredOscLinks = state?.restoredOscLinks?.slice() ?? this.restoredOscLinks
   }
 
-  getCwd(): string | null {
-    return this.oscText.cwd
-  }
-
-  setCwd(cwd: string | null): void {
+  getCwd = (): string | null => this.oscText.cwd
+  setCwd = (cwd: string | null): void => {
     this.oscText.cwd = cwd
   }
-
-  setLastTitle(title: string): void {
+  setLastTitle = (title: string): void => {
     this.oscText.lastTitle = title
   }
-
-  setRestoredOscLinks(links: TerminalOscLinkRange[] | undefined): void {
+  setRestoredOscLinks = (links: TerminalOscLinkRange[] | undefined): void => {
     this.restoredOscLinks = links?.slice() ?? []
   }
 

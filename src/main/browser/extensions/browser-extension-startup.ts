@@ -9,6 +9,7 @@ import {
   getBrowserExtensionProfileIdForSession
 } from './api-runtime/browser-extension-api-host'
 import {
+  clearBrowserExtensionStartupDeferred,
   isBrowserExtensionSupportEnabled,
   setBrowserExtensionSupportEnabled,
   takePendingSavedBrowserTabs
@@ -165,6 +166,7 @@ function installBrowserExtensionSupport(): void {
     return
   }
   initialized = true
+  clearBrowserExtensionStartupDeferred()
   registerBrowserExtensionRuntimeHooks({
     trackMainWindow: trackBrowserExtensionMainWindow,
     recordActivePage: recordActiveBrowserPage,

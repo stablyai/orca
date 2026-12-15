@@ -4,6 +4,8 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-bundled-approval'
 import { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
+import type { clearRemovedPluginSettings } from '../../plugins/installation/plugin-removal-settings'
+import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import type { PluginService } from '../../plugins/plugin-service'
 
 /** Defers loading bundled-plugin retirement helpers while keeping startup bootstrap in the plugin-startup chunk. */
@@ -13,6 +15,22 @@ export function createLazyBundledPluginBootstrapRequester(
   pluginService: PluginService,
   bundledPluginRoot: string
 ): () => void {
+  type RetirementHelpers = {
+    clearRemovedPluginSettings: typeof clearRemovedPluginSettings
+    clearPluginFrameStorage: typeof clearPluginFrameStorage
+  }
+  let retirementHelpers: RetirementHelpers | null = null
+  const loadRetirementHelpers = async (): Promise<RetirementHelpers> => {
+    if (!retirementHelpers) {
+      const [{ clearRemovedPluginSettings }, { clearPluginFrameStorage }] = await Promise.all([
+        import('../../plugins/installation/plugin-removal-settings'),
+        import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
+      ])
+      retirementHelpers = { clearRemovedPluginSettings, clearPluginFrameStorage }
+    }
+    return retirementHelpers
+  }
+
   let coordinator: PluginBundledBootstrapCoordinator | null = null
   const getCoordinator = (): PluginBundledBootstrapCoordinator =>
     (coordinator ??= new PluginBundledBootstrapCoordinator({
@@ -21,16 +39,14 @@ export function createLazyBundledPluginBootstrapRequester(
       hostVersion: pluginHostVersion(app.getVersion()),
       isEnabled: () => store.getSettings().pluginSystemEnabled === true,
       blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
-      // Why: a retired bundled plugin must not leave consent, theme choices or frame storage behind.
+      // Load both retirement helpers before removal starts so afterRetire cannot fail after lock deletion.
       beforeRetire: async (pluginKey) => {
-        const { clearRemovedPluginSettings } =
-          await import('../../plugins/installation/plugin-removal-settings')
-        clearRemovedPluginSettings(store, pluginKey)
+        const helpers = await loadRetirementHelpers()
+        helpers.clearRemovedPluginSettings(store, pluginKey)
       },
       afterRetire: async (pluginKey) => {
-        const { clearPluginFrameStorage } =
-          await import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
-        await clearPluginFrameStorage(pluginKey)
+        const helpers = retirementHelpers ?? (await loadRetirementHelpers())
+        await helpers.clearPluginFrameStorage(pluginKey)
       },
       refreshPlugins: () => core.pluginService?.refresh() ?? Promise.resolve(),
       approveContentPlugins: (pluginKeys) =>
