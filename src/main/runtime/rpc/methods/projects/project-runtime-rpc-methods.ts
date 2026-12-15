@@ -5,6 +5,7 @@ import { projectRepoResultVisibilityForClient } from '../../workspace-client-vie
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
 import {
   ProjectList,
+  ProjectMemberBaseRefs,
   ProjectReadInlineIcons,
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
@@ -23,6 +24,17 @@ import {
 } from '../../workspace-client-views/deferred-catalog-icons'
 
 export const PROJECT_RUNTIME_METHODS = [
+  defineMethod({
+    name: 'project.memberBaseRefs',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProjectMemberBaseRefs,
+    handler: async (params, { runtime }) => {
+      const { searchMemberBaseRefs } =
+        await import('../../../workspaces/task-folder/member-base-refs')
+      return searchMemberBaseRefs(runtime.requireStore(), params)
+    }
+  }),
   defineMethod({
     name: 'project.list',
     permission: 'workspace',

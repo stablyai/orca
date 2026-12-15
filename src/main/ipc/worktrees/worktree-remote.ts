@@ -15,6 +15,7 @@ import {
   materializeCompanionMembersForWorktree,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { preflightMemberOverrides } from '../../runtime/workspaces/task-folder/member-base-refs'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
@@ -1118,6 +1119,7 @@ async function performLocalWorktreeCreate(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  await preflightMemberOverrides(anchorMemberPlan, args.memberBaseBranches)
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     args.memberBaseBranches
@@ -1740,8 +1742,7 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
-  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
-  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
+  const multiMemberPlan = anchorMemberPlan?.companions.length ? anchorMemberPlan : null
   const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
   if (multiMemberPlan && taskFolderRootPath) {
     worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)

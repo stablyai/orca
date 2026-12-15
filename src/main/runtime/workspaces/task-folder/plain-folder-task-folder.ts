@@ -1,3 +1,4 @@
+import { preflightMemberOverrides } from './member-base-refs'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -71,6 +72,7 @@ export async function materializePlainFolderTaskFolder(args: {
   linkedRootEntries: string[]
 }> {
   const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
+  await preflightMemberOverrides(plan, memberBaseBranches)
   const taskFolderId = crypto.randomUUID()
   const rollbacks: TaskFolderRollbackItem[] = []
   const usedRelativePaths = new Set<string>()
