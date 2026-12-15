@@ -1,4 +1,3 @@
-// Markdown cut at a height with Show more: the item's description and plain comments.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,13 +6,10 @@ import { BotItemMarkdown } from './BotItemMarkdown'
 
 export function BotItemClampedText({
   text,
-  clampClassName,
   onToggle,
   variant = 'default'
 }: {
   text: string
-  /** The cut's max height. */
-  clampClassName: string
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
@@ -24,8 +20,7 @@ export function BotItemClampedText({
   const [clamped, setClamped] = useState(false)
   const body = useRef<HTMLDivElement | null>(null)
   const id = useId()
-  // Remeasured when the pane narrows or the text's own height changes (an image loads), not only
-  // when the text does, so a cut never hides text without Show more.
+  // Images can finish loading inside a preview whose outer height stays fixed.
   useLayoutEffect(() => {
     const node = body.current
     if (!node || open) {
@@ -61,7 +56,7 @@ export function BotItemClampedText({
                   event.target instanceof Element &&
                   event.target.matches(':focus-visible') &&
                   (event.target.getBoundingClientRect().bottom >
-                    node.getBoundingClientRect().bottom + 1 ||
+                    node.getBoundingClientRect().bottom ||
                     node.scrollTop > 0)
                 ) {
                   onToggle?.()
@@ -70,7 +65,7 @@ export function BotItemClampedText({
               }
             : undefined
         }
-        className={open ? undefined : cn('overflow-hidden', clampClassName)}
+        className={open ? undefined : 'line-clamp-3 max-h-20'}
       >
         <BotItemMarkdown text={text} />
       </div>

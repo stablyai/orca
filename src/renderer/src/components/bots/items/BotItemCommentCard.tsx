@@ -227,12 +227,7 @@ export function BotItemCommentCard({
       <div ref={body} className={cn(folded && 'hidden', done && unfolded && 'mt-2')}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText
-              text={words}
-              clampClassName="max-h-[57px]"
-              variant="underlined"
-              onToggle={onToggle}
-            />
+            <BotItemClampedText text={words} variant="underlined" onToggle={onToggle} />
           ) : (
             <BotItemMarkdown
               text={words}

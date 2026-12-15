@@ -338,7 +338,6 @@ export function BotItemBody({
                           {item.description ? (
                             <BotItemClampedText
                               text={item.description}
-                              clampClassName="max-h-[57px]"
                               // Opening the description above the Activity must not follow it to the end.
                               onToggle={leaveEnd}
                             />
