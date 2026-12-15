@@ -16,7 +16,7 @@ export type FakeWeixinQrStep = Record<string, unknown>
 
 export type FakeWeixinCdnRead = { path: string; param: string }
 
-type CdnObject = { status: number; bytes: Buffer }
+type CdnObject = { status: number; bytes: Buffer; location?: string }
 
 type UpdateBatch = { messages: WeixinMessage[]; cursor: string }
 
@@ -102,9 +102,18 @@ export class FakeWeixinServer {
       .map((call) => String(call.body.get_updates_buf ?? ''))
   }
 
-  /** Serves bytes for one download parameter; `status` stands in for a refused CDN response. */
-  queueCdnDownload(param: string, bytes: Buffer, options: { status?: number } = {}): void {
-    this.cdnObjects.set(param, { status: options.status ?? 200, bytes })
+  /** Serves bytes for one download parameter; `status` stands in for a refused CDN response, and
+   *  `location` for a redirect the client must not follow. */
+  queueCdnDownload(
+    param: string,
+    bytes: Buffer,
+    options: { status?: number; location?: string } = {}
+  ): void {
+    this.cdnObjects.set(param, {
+      status: options.status ?? 200,
+      bytes,
+      ...(options.location ? { location: options.location } : {})
+    })
   }
 
   /** Every CDN download in order, so a test can prove which URL a media item used. */
@@ -223,7 +232,10 @@ export class FakeWeixinServer {
           res.end('missing')
           return
         }
-        res.writeHead(object.status, { 'content-type': 'application/octet-stream' })
+        res.writeHead(object.status, {
+          'content-type': 'application/octet-stream',
+          ...(object.location ? { location: object.location } : {})
+        })
         res.end(object.bytes)
         return
       }

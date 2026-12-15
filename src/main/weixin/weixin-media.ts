@@ -7,15 +7,7 @@ import {
   MAX_INBOUND_TOTAL_BYTES
 } from '../external-conversations/connector-file-limits'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import {
-  WEIXIN_ITEM_FILE,
-  WEIXIN_ITEM_IMAGE,
-  WEIXIN_ITEM_VIDEO,
-  WEIXIN_ITEM_VOICE,
-  type WeixinCdnMediaRef,
-  type WeixinMessage,
-  type WeixinMessageItem
-} from './weixin-api-types'
+import type { WeixinCdnMediaRef, WeixinMessage } from './weixin-api-types'
 import { rememberWeixinImage } from './weixin-asker-images'
 import {
   WeixinCdnError,
@@ -24,6 +16,13 @@ import {
   fetchWeixinCdnBytes,
   weixinCdnDownloadUrl
 } from './weixin-cdn'
+import {
+  scanWeixinMedia,
+  type WeixinInboundMedia,
+  type WeixinMediaScan
+} from './weixin-inbound-items'
+
+export type { WeixinInboundMedia, WeixinMediaKind } from './weixin-inbound-items'
 
 const MIB = 1024 * 1024
 /** One message's attachments are read in order, and the whole message has one deadline. */
@@ -41,36 +40,9 @@ export const WEIXIN_MEDIA_NOTICES = {
   storage: 'Could not save an attachment on the connector host. Check chat storage and retry.',
   timeout: 'Timed out waiting for this attachment. Please resend it.',
   voiceNoTranscript:
-    'Received a voice message, but WeChat sent no transcript, so it cannot be read here.'
+    'Received a voice message, but WeChat sent no transcript, so it cannot be read here.',
+  malformed: 'WeChat sent an attachment in a shape Orca could not read. Please resend it.'
 } as const
-
-export type WeixinMediaKind = 'image' | 'voice' | 'file' | 'video'
-export type WeixinInboundMedia = { kind: WeixinMediaKind; index: number; item: WeixinMessageItem }
-
-/** Every item of a message that carries a file, in the order WeChat listed it. */
-export function weixinMediaItems(message: WeixinMessage): WeixinInboundMedia[] {
-  const items: WeixinInboundMedia[] = []
-  for (const [index, item] of (message.item_list ?? []).entries()) {
-    const kind = mediaKind(item.type)
-    if (kind) {
-      items.push({ kind, index, item })
-    }
-  }
-  return items
-}
-
-function mediaKind(type: number | undefined): WeixinMediaKind | null {
-  if (type === WEIXIN_ITEM_IMAGE) {
-    return 'image'
-  }
-  if (type === WEIXIN_ITEM_VOICE) {
-    return 'voice'
-  }
-  if (type === WEIXIN_ITEM_FILE) {
-    return 'file'
-  }
-  return type === WEIXIN_ITEM_VIDEO ? 'video' : null
-}
 
 export type WeixinAttachmentSink = {
   storeFile(name: string, bytes: Buffer): Promise<string>
@@ -84,13 +56,19 @@ export type WeixinMediaDeps = {
   fetchFn?: typeof fetch
   /** Where a chat's files live; the host's attachment store when not given. */
   store?: () => WeixinAttachmentSink | null
+  /** The conversation this message belongs to, so only its own files become its turn's images. */
+  conversation?: string
   signal?: AbortSignal
 }
 
 export type WeixinMediaPrepared = {
-  /** Content lines first, the `saved at` path lines last, so a turn reads its list from the end. */
-  lines: string[]
+  /** A voice transcript, which reads as part of what the person said. Never a file path. */
+  content: string[]
+  /** The `saved at` lines, always last in the turn body: the turn reads its list from the end. */
+  saved: string[]
   notices: string[]
+  /** Items whose shape could not be read, for diagnostics; they are also in `notices`. */
+  rejected: number
 }
 
 type Plan = {
@@ -109,8 +87,8 @@ function declaredBytes(value: unknown): number | undefined {
 }
 
 /** A name safe in one line of a turn body, and never one that escapes its own folder. */
-function safeFileName(name: string | undefined, fallback: string): string {
-  const cleaned = (name ?? '')
+function safeFileName(name: unknown, fallback: string): string {
+  const cleaned = (typeof name === 'string' ? name : '')
     // oxlint-disable-next-line no-control-regex -- stripping control bytes is the point.
     .replace(/[\u0000-\u001f\u007f\u2028\u2029[\]\\/]/g, '_')
     .replace(/^[.\s]+/, '')
@@ -125,8 +103,9 @@ function planFor(media: WeixinInboundMedia, id: string): Plan | string {
     if (!ref) {
       return WEIXIN_MEDIA_NOTICES.noRef
     }
-    // A hex `aeskey` on the image takes precedence; without any key the bytes are already plain.
-    const key = decodeWeixinAesKey(item.image_item?.aeskey ?? ref.aes_key)
+    // A hex `aeskey` on the image takes precedence; a dirty one falls back to `media.aes_key`.
+    // With neither, the bytes the CDN serves are already plaintext.
+    const key = decodeWeixinAesKey(item.image_item?.aeskey) ?? decodeWeixinAesKey(ref.aes_key)
     return {
       ref,
       key,
@@ -209,11 +188,16 @@ export async function prepareWeixinMedia(
   message: WeixinMessage,
   deps: WeixinMediaDeps = {}
 ): Promise<WeixinMediaPrepared> {
-  const items = weixinMediaItems(message)
-  const lines: string[] = []
+  const scan: WeixinMediaScan = scanWeixinMedia(message)
+  const content: string[] = []
+  const saved: string[] = []
   const notices = new Set<string>()
+  if (scan.rejected > 0) {
+    notices.add(WEIXIN_MEDIA_NOTICES.malformed)
+  }
+  const items = scan.items
   if (!items.length) {
-    return { lines, notices: [] }
+    return { content, saved, notices: [...notices], rejected: scan.rejected }
   }
   const deadline = deps.signal
     ? AbortSignal.any([deps.signal, AbortSignal.timeout(MESSAGE_DEADLINE_MS)])
@@ -226,9 +210,9 @@ export async function prepareWeixinMedia(
   let used = 0
   for (const media of items.slice(0, MAX_ASKER_IMAGES)) {
     if (media.kind === 'voice') {
-      const transcript = media.item.voice_item?.text?.trim()
-      if (transcript) {
-        lines.push('[voice message, transcript from WeChat]', transcript)
+      const transcript = media.item.voice_item?.text
+      if (typeof transcript === 'string' && transcript.trim()) {
+        content.push('[voice message, transcript from WeChat]', transcript.trim())
       } else {
         // WeChat made no transcript, and Orca cannot decode the SILK audio itself.
         notices.add(WEIXIN_MEDIA_NOTICES.voiceNoTranscript)
@@ -280,15 +264,18 @@ export async function prepareWeixinMedia(
       continue
     }
     if (extension) {
-      rememberWeixinImage(path)
+      rememberWeixinImage(deps.conversation ?? '', path)
     }
     const kind = extension ? 'image' : 'file'
-    lines.push(`[${kind}: ${basename(path)} (${outcome.length} bytes), saved at ${path}]`)
+    // Collected apart from `content`, so every `saved at` line ends up after it.
+    saved.push(`[${kind}: ${basename(path)} (${outcome.length} bytes), saved at ${path}]`)
   }
-  return { lines, notices: [...notices] }
+  return { content, saved, notices: [...notices], rejected: scan.rejected }
 }
 
-/** The prompt a turn reads: the person's words, then what failed, then the files that arrived. */
+/** The prompt a turn reads: the person's words, what failed, a transcript, then the saved files. */
 export function weixinPrompt(text: string, prepared: WeixinMediaPrepared): string {
-  return [text, prepared.notices.join('\n'), prepared.lines.join('\n')].filter(Boolean).join('\n\n')
+  return [text, prepared.notices.join('\n'), prepared.content.join('\n'), prepared.saved.join('\n')]
+    .filter(Boolean)
+    .join('\n\n')
 }

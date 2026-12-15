@@ -14,12 +14,8 @@ import {
   type WeixinMessage
 } from './weixin-api-types'
 import type { WeixinAccountCredential } from './weixin-credential-store'
-import {
-  prepareWeixinMedia,
-  weixinMediaItems,
-  weixinPrompt,
-  type WeixinMediaDeps
-} from './weixin-media'
+import { scanWeixinMedia } from './weixin-inbound-items'
+import { prepareWeixinMedia, weixinPrompt, type WeixinMediaDeps } from './weixin-media'
 import type { WeixinStateStore } from './weixin-state-store'
 
 export type WeixinRouterDeps = {
@@ -89,8 +85,8 @@ export class WeixinRouter {
       return this.ignore(ilinkBotId, 'not_owner')
     }
     const text = weixinMessageText(message)
-    const media = weixinMediaItems(message)
-    if (!text && !media.length) {
+    const media = scanWeixinMedia(message)
+    if (!text && !media.items.length && !media.rejected) {
       return this.ignore(ilinkBotId, 'no_text')
     }
     const ownerUserId = account.ownerUserId?.trim()
@@ -116,13 +112,16 @@ export class WeixinRouter {
       // Without a context token this message can never be answered in place.
       return this.ignore(ilinkBotId, 'no_context')
     }
+    const externalId = weixinConversationExternalId({ ilinkBotId, userId: senderId })
     // Only after the sender is known to be the owner, so a stranger's file is never fetched.
-    const prepared = await prepareWeixinMedia(message, this.deps.media ?? {})
+    const prepared = await prepareWeixinMedia(message, {
+      ...this.deps.media,
+      conversation: externalId
+    })
     const prompt = weixinPrompt(text, prepared)
     if (!prompt) {
       return this.ignore(ilinkBotId, 'no_text')
     }
-    const externalId = weixinConversationExternalId({ ilinkBotId, userId: senderId })
     await this.deps.stateStore.bindReply(ilinkBotId, {
       externalId,
       messageKey: dedupKey,

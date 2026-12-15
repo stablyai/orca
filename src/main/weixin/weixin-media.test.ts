@@ -9,7 +9,7 @@ import * as attachments from '../native-chat/agent-session-attachments/agent-ses
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { FakeWeixinServer } from './__tests__/fake-weixin-server'
 import type { WeixinCdnMediaRef, WeixinMessage, WeixinMessageItem } from './weixin-api-types'
-import { WEIXIN_MEDIA_NOTICES, prepareWeixinMedia } from './weixin-media'
+import { WEIXIN_MEDIA_NOTICES, prepareWeixinMedia, weixinPrompt } from './weixin-media'
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
@@ -19,6 +19,7 @@ const KEY = Buffer.from('00112233445566778899aabbccddeeff', 'hex')
 /** base64 of the 32 hex characters, the encoding the senders use for files, voice and video. */
 const KEY_AS_BASE64_HEX = Buffer.from(KEY.toString('hex'), 'ascii').toString('base64')
 const MIB = 1024 * 1024
+const CONVERSATION = 'weixin:ilink-1:wxid_owner'
 
 function encrypt(plaintext: Buffer, key: Buffer = KEY): Buffer {
   const cipher = createCipheriv('aes-128-ecb', key, null)
@@ -59,7 +60,11 @@ async function harness() {
     await server.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  const cdn = { cdnBaseUrl: `${base}/c2c`, allowLoopbackCdn: true }
+  const cdn = {
+    cdnBaseUrl: `${base}/c2c`,
+    allowLoopbackCdn: true,
+    conversation: CONVERSATION
+  }
   return { dir, store, server, base, cdn }
 }
 
@@ -84,9 +89,9 @@ describe('prepareWeixinMedia', () => {
       cdn
     )
     expect(prepared.notices).toEqual([])
-    const line = prepared.lines.join('\n')
+    const line = prepared.saved.join('\n')
     expect(line).toMatch(/^\[image: weixin-image-501-0\.png \(\d+ bytes\), saved at .+\]$/)
-    const path = savedPath(prepared.lines.at(-1))
+    const path = savedPath(prepared.saved.at(-1))
     expect(path.startsWith(dir)).toBe(true)
     expect(readFileSync(path).equals(PNG)).toBe(true)
   })
@@ -136,7 +141,7 @@ describe('prepareWeixinMedia', () => {
       cdn
     )
     expect(fromHex.notices).toEqual([])
-    expect(readFileSync(savedPath(fromHex.lines.at(-1))).equals(PNG)).toBe(true)
+    expect(readFileSync(savedPath(fromHex.saved.at(-1))).equals(PNG)).toBe(true)
     const fromBase64Hex = await prepareWeixinMedia(
       message({
         type: 4,
@@ -148,7 +153,7 @@ describe('prepareWeixinMedia', () => {
       cdn
     )
     expect(fromBase64Hex.notices).toEqual([])
-    expect(readFileSync(savedPath(fromBase64Hex.lines.at(-1))).equals(PNG)).toBe(true)
+    expect(readFileSync(savedPath(fromBase64Hex.saved.at(-1))).equals(PNG)).toBe(true)
   })
 
   it('takes an image without any key as plaintext, and skips one over the per-file cap', async () => {
@@ -159,7 +164,7 @@ describe('prepareWeixinMedia', () => {
       cdn
     )
     expect(plain.notices).toEqual([])
-    expect(readFileSync(savedPath(plain.lines.at(-1))).equals(PNG)).toBe(true)
+    expect(readFileSync(savedPath(plain.saved.at(-1))).equals(PNG)).toBe(true)
     const oversized = await prepareWeixinMedia(
       message({
         type: 4,
@@ -171,7 +176,7 @@ describe('prepareWeixinMedia', () => {
       }),
       cdn
     )
-    expect(oversized.lines).toEqual([])
+    expect(oversized.saved).toEqual([])
     expect(oversized.notices).toEqual([WEIXIN_MEDIA_NOTICES.oversize])
     expect(server.cdnReads().map((read) => read.param)).toEqual(['plain-image'])
   })
@@ -200,7 +205,7 @@ describe('prepareWeixinMedia', () => {
       }),
       cdn
     )
-    expect(prepared.lines).toHaveLength(2)
+    expect(prepared.saved).toHaveLength(2)
     expect(prepared.notices).toEqual([WEIXIN_MEDIA_NOTICES.total])
     expect(server.cdnReads().map((read) => read.param)).toEqual(['first', 'second'])
   }, 30_000)
@@ -235,7 +240,7 @@ describe('prepareWeixinMedia', () => {
         })
       }
     )
-    expect(unstoreable.lines).toEqual([])
+    expect(unstoreable.saved).toEqual([])
     expect(unstoreable.notices).toEqual([WEIXIN_MEDIA_NOTICES.storage])
   })
 
@@ -243,7 +248,7 @@ describe('prepareWeixinMedia', () => {
     const { server, cdn } = await harness()
     const missing = await prepareWeixinMedia(message(image({})), cdn)
     expect(missing.notices).toEqual([WEIXIN_MEDIA_NOTICES.noRef])
-    expect(missing.lines).toEqual([])
+    expect(missing.saved).toEqual([])
     const untrusted = await prepareWeixinMedia(
       message(
         image({
@@ -268,14 +273,15 @@ describe('prepareWeixinMedia', () => {
       }),
       cdn
     )
-    expect(transcribed.lines).toEqual(['[voice message, transcript from WeChat]', '把构建跑一遍'])
+    expect(transcribed.content).toEqual(['[voice message, transcript from WeChat]', '把构建跑一遍'])
+    expect(transcribed.saved).toEqual([])
     expect(transcribed.notices).toEqual([])
     expect(server.cdnReads()).toEqual([])
     const silent = await prepareWeixinMedia(
       message({ type: 3, voice_item: { media: { encrypt_query_param: 'voice' } } }),
       cdn
     )
-    expect(silent.lines).toEqual([])
+    expect(silent.saved).toEqual([])
     expect(silent.notices).toEqual([WEIXIN_MEDIA_NOTICES.voiceNoTranscript])
     expect(server.cdnReads()).toEqual([])
   })
@@ -295,7 +301,7 @@ describe('prepareWeixinMedia', () => {
       }),
       cdn
     )
-    const fileLine = prepared.lines.at(-1)!
+    const fileLine = prepared.saved.at(-1)!
     expect(fileLine).not.toContain('\n')
     const name = basename(savedPath(fileLine))
     expect(name.startsWith('.')).toBe(false)
@@ -312,10 +318,10 @@ describe('prepareWeixinMedia', () => {
       }),
       cdn
     )
-    expect(video.lines.at(-1)).toMatch(
+    expect(video.saved.at(-1)).toMatch(
       /^\[file: weixin-video-501-0\.mp4 \(5 bytes\), saved at .+\]$/
     )
-    const videoPath = savedPath(video.lines.at(-1))
+    const videoPath = savedPath(video.saved.at(-1))
     expect(videoPath.startsWith(dir)).toBe(true)
     expect(readFileSync(videoPath, 'utf8')).toBe('movie')
   })
@@ -331,7 +337,7 @@ describe('prepareWeixinMedia', () => {
       message(item('a'), { item_list: ['a', 'b', 'c', 'd', 'e'].map(item) }),
       cdn
     )
-    expect(prepared.lines).toHaveLength(4)
+    expect(prepared.saved).toHaveLength(4)
     expect(prepared.notices).toEqual([WEIXIN_MEDIA_NOTICES.count])
     expect(server.cdnReads()).toHaveLength(4)
     const store = attachments.getAgentSessionAttachmentStore()!
@@ -342,7 +348,7 @@ describe('prepareWeixinMedia', () => {
         userId: 'wxid_owner',
         role: 'owner',
         place: { kind: 'direct_message', id: 'WeChat' },
-        text: prepared.lines.join('\n'),
+        text: prepared.saved.join('\n'),
         context: []
       },
       signal: new AbortController().signal
@@ -350,5 +356,153 @@ describe('prepareWeixinMedia', () => {
     expect(images).toHaveLength(4)
     expect(images.every((path) => path.startsWith(store.rootDir))).toBe(true)
     expect(readFileSync(images[0]!).equals(PNG)).toBe(true)
+  })
+
+  it('keeps every saved-at line at the very end, after an image that a later voice follows', async () => {
+    const { server, cdn } = await harness()
+    server.queueCdnDownload('img-mixed', encrypt(PNG))
+    const prepared = await prepareWeixinMedia(
+      message(
+        image({ media: { encrypt_query_param: 'img-mixed', aes_key: KEY.toString('base64') } }),
+        {
+          item_list: [
+            image({ media: { encrypt_query_param: 'img-mixed', aes_key: KEY.toString('base64') } }),
+            { type: 3, voice_item: { text: 'and this is what I said' } }
+          ]
+        }
+      ),
+      cdn
+    )
+    expect(prepared.saved).toHaveLength(1)
+    expect(prepared.content).toEqual([
+      '[voice message, transcript from WeChat]',
+      'and this is what I said'
+    ])
+    const prompt = weixinPrompt('look', prepared)
+    const lines = prompt.split('\n')
+    expect(lines[0]).toBe('look')
+    // The saved line is the last block, so the turn's own list reader still finds it.
+    expect(lines.at(-1)).toMatch(/^\[image: weixin-image-501-0\.png \(\d+ bytes\), saved at .+\]$/)
+    expect(lines.slice(-2, -1)).toEqual([''])
+    const images = await connectorTurnImages({ cloud: () => null })({
+      botId: 'bot-scout',
+      conversation: { source: 'weixin', externalId: CONVERSATION },
+      asker: {
+        userId: 'wxid_owner',
+        role: 'owner',
+        place: { kind: 'direct_message', id: 'WeChat' },
+        text: prompt,
+        context: []
+      },
+      signal: new AbortController().signal
+    })
+    expect(images).toHaveLength(1)
+    expect(readFileSync(images[0]!).equals(PNG)).toBe(true)
+  })
+
+  it('refuses a CDN redirect instead of following it', async () => {
+    const { server, cdn } = await harness()
+    server.queueCdnDownload('moved', encrypt(PNG), {
+      status: 302,
+      location: 'https://example.test/payload'
+    })
+    const prepared = await prepareWeixinMedia(
+      message(image({ media: { encrypt_query_param: 'moved', aes_key: KEY.toString('base64') } })),
+      cdn
+    )
+    expect(prepared.saved).toEqual([])
+    expect(prepared.notices).toEqual([WEIXIN_MEDIA_NOTICES.undownloadable])
+    // Nothing was fetched from where the redirect pointed.
+    expect(server.cdnReads().map((read) => read.param)).toEqual(['moved'])
+  })
+
+  // The body is larger than the cap it declares, so this case really moves 20 MiB through the CDN.
+  it('bounds the download by the cap, not by the size the sender declared', async () => {
+    const { server, cdn } = await harness()
+    server.queueCdnDownload('liar', Buffer.alloc(MAX_INBOUND_FILE_BYTES + 32, 4))
+    const prepared = await prepareWeixinMedia(
+      message({
+        type: 4,
+        file_item: {
+          file_name: 'small-really.bin',
+          len: '1024',
+          media: { encrypt_query_param: 'liar', aes_key: KEY_AS_BASE64_HEX }
+        }
+      }),
+      cdn
+    )
+    expect(prepared.saved).toEqual([])
+    expect(prepared.notices).toEqual([WEIXIN_MEDIA_NOTICES.oversize])
+    // Same bound when the wire declares nothing at all.
+    server.queueCdnDownload('undeclared', Buffer.alloc(MAX_INBOUND_FILE_BYTES + 32, 4))
+    const undeclared = await prepareWeixinMedia(
+      message({
+        type: 5,
+        video_item: {
+          media: { encrypt_query_param: 'undeclared', aes_key: KEY_AS_BASE64_HEX }
+        }
+      }),
+      cdn
+    )
+    expect(undeclared.saved).toEqual([])
+    expect(undeclared.notices).toEqual([WEIXIN_MEDIA_NOTICES.oversize])
+  }, 30_000)
+
+  it('falls back to the URL built from the base when full_url is not an official host', async () => {
+    const { server, cdn } = await harness()
+    const ciphertext = encrypt(PNG)
+    server.queueCdnDownload('fallback', ciphertext)
+    const prepared = await prepareWeixinMedia(
+      message(
+        image({
+          media: {
+            encrypt_query_param: 'fallback',
+            full_url: 'https://evil.example.test/c2c/download?encrypted_query_param=fallback',
+            aes_key: KEY.toString('base64')
+          }
+        })
+      ),
+      cdn
+    )
+    expect(prepared.notices).toEqual([])
+    expect(server.cdnReads()).toEqual([{ path: '/c2c/download', param: 'fallback' }])
+    expect(readFileSync(savedPath(prepared.saved.at(-1))).equals(PNG)).toBe(true)
+  })
+
+  it('falls back to media.aes_key when image_item.aeskey is a dirty value', async () => {
+    const { server, cdn } = await harness()
+    server.queueCdnDownload('dirty-key', encrypt(PNG))
+    const prepared = await prepareWeixinMedia(
+      message(
+        image({
+          aeskey: 'not-a-key',
+          media: {
+            encrypt_query_param: 'dirty-key',
+            aes_key: KEY.toString('base64')
+          }
+        })
+      ),
+      cdn
+    )
+    expect(prepared.notices).toEqual([])
+    expect(readFileSync(savedPath(prepared.saved.at(-1))).equals(PNG)).toBe(true)
+  })
+
+  it('counts an item whose shape cannot be read and says so, without guessing at it', async () => {
+    const { server, cdn } = await harness()
+    const prepared = await prepareWeixinMedia(
+      message(null as unknown as WeixinMessageItem, {
+        item_list: [
+          { type: 2, image_item: 'not an object' } as unknown as WeixinMessageItem,
+          { type: '2' } as unknown as WeixinMessageItem,
+          { type: 1, text_item: { text: 'hello' } }
+        ]
+      }),
+      cdn
+    )
+    expect(prepared.rejected).toBe(2)
+    expect(prepared.notices).toEqual([WEIXIN_MEDIA_NOTICES.malformed])
+    expect(prepared.saved).toEqual([])
+    expect(server.cdnReads()).toEqual([])
   })
 })
