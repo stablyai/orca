@@ -168,7 +168,11 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
         : getWorktreeCreateCandidate(branchSafeName, suffix),
       args.settings,
       args.username,
-      args.localWorktreeGitOptions
+      args.localWorktreeGitOptions,
+      // A typed new branch is cleaned like any typed name; exact and reuse requests keep Git's error.
+      args.request.branchIntent === undefined || args.request.branchIntent === 'create-new'
+        ? { gitPlatform }
+        : undefined
     )
     const resolvedBranch = await resolveCandidateBranchConflict({
       repoPath: args.repo.path,

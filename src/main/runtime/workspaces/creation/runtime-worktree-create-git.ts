@@ -18,6 +18,7 @@ import {
 import { exactNameBranchConflict } from '../../../workspaces/creation/worktree-create-exact-name'
 import { listWorktrees } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from '../../../ipc/worktrees/creation/worktree-branch-name'
+import { sanitizeWorktreeBranchSegments } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { getHostedReviewForBranch } from '../../../source-control/hosted-review'
 import {
   getSelectedReviewBranch,
@@ -33,7 +34,9 @@ export async function resolveCreateBranchName(
   sanitizedName: string,
   settings: { branchPrefix: string; branchPrefixCustom?: string },
   username: string | null,
-  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {},
+  /** For a new branch named by the user: clean a name Git rejects instead of failing, without a prefix. */
+  cleanInvalidOverride?: { gitPlatform: NodeJS.Platform }
 ): Promise<string> {
   if (!branchNameOverride) {
     return computeValidatedBranchName(
@@ -45,11 +48,21 @@ export async function resolveCreateBranchName(
   if (branchNameOverride.startsWith('-')) {
     throw new Error('Branch name must not start with "-"')
   }
-  await gitExecFileAsync(['check-ref-format', '--branch', branchNameOverride], {
-    cwd: repoPath,
-    ...gitOptions
-  })
-  return branchNameOverride
+  const checkRefFormat = (name: string) =>
+    gitExecFileAsync(['check-ref-format', '--branch', name], { cwd: repoPath, ...gitOptions })
+  try {
+    await checkRefFormat(branchNameOverride)
+    return branchNameOverride
+  } catch (error) {
+    const cleaned = cleanInvalidOverride
+      ? sanitizeWorktreeBranchSegments(branchNameOverride, cleanInvalidOverride.gitPlatform)
+      : ''
+    if (!cleaned || cleaned === branchNameOverride) {
+      throw error
+    }
+    await checkRefFormat(cleaned)
+    return cleaned
+  }
 }
 
 export async function canCheckoutExistingLocalBranch(
