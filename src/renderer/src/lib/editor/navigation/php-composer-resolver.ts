@@ -136,11 +136,13 @@ const PHP_USE_STMT_PATTERN = /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?([^;{}\
 const PHP_REQUIRE_PATTERN =
   /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]{1,512})['"]/g
 
-/** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files. */
+/** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files.
+ * `importText` holds the real `use` statements from the syntax tree (raw source when unparsed). */
 export async function findPhpLocalSymbolImport(
   worktreePath: string,
   currentRelativePath: string,
   sourceText: string,
+  importText: string,
   symbolName: string,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   cacheScopeKey = 'local'
@@ -154,7 +156,7 @@ export async function findPhpLocalSymbolImport(
     return candidates.length > 0 ? { candidates, importedName: shortName } : null
   }
 
-  for (const match of sourceText.matchAll(PHP_GROUP_USE_PATTERN)) {
+  for (const match of importText.matchAll(PHP_GROUP_USE_PATTERN)) {
     const prefix = match[1]
     for (const rawItem of match[2].split(',')) {
       const item = rawItem.trim()
@@ -172,7 +174,7 @@ export async function findPhpLocalSymbolImport(
     }
   }
 
-  for (const match of sourceText.matchAll(PHP_USE_STMT_PATTERN)) {
+  for (const match of importText.matchAll(PHP_USE_STMT_PATTERN)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim().replace(/^\\+/, '')
       const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)

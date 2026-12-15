@@ -1,6 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import { copyFile, readFile, rename, stat, unlink } from 'node:fs/promises'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { orcadCandidateUncommitted } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import {
@@ -54,6 +55,9 @@ export async function liveHandoverDeclineReason(
     procRoot?: string
   }
 ): Promise<string | null> {
+  if (orcadCandidateUncommitted()) {
+    return 'update candidate is not committed yet; keeping the running daemon so rollback preserves open terminals'
+  }
   const platform = options?.platform ?? process.platform
   if (platform === 'linux') {
     if (!options?.runtimeDir) {

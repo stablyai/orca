@@ -1,6 +1,7 @@
-import { mkdtemp, rm, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
@@ -8,9 +9,23 @@ vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
     await importOriginal()
   )
 )
+vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client', async () => {
+  const { OpenCodeSqliteWorkerClient } =
+    await import('../opencode/reader-transport/session-scanner-opencode-sqlite-worker-client')
+  const { handleOpenCodeSqliteRequest } =
+    await import('../opencode/reader-transport/session-scanner-opencode-sqlite-dispatch')
+  const { inProcessWorker } = await import('../../../worker-threads/in-process-worker.test-fixture')
+  const client = new OpenCodeSqliteWorkerClient({
+    workerFactory: inProcessWorker(handleOpenCodeSqliteRequest).factory
+  })
+  return { getNativeOpenCodeSqliteClient: async () => client }
+})
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
 import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import Database from '../../../sqlite/sync-database'
+import { antigravitySessionSlotRoots } from '../../../antigravity/antigravity-session-slot-lookup'
+import { antigravitySessionSlotDir } from '../../../antigravity/antigravity-session-store'
+import { closeCachedAntigravitySummaryDb } from '../antigravity/session-scanner-antigravity-summaries-db-cache'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SessionSearchDirectoryListings } from '../../../ai-vault-search/discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from '../../../ai-vault-search/indexing/session-search-index-consumer'
@@ -75,6 +90,7 @@ describe('Orca journal discovery for isolated-slot Antigravity chats', () => {
   })
 
   afterEach(async () => {
+    closeCachedAntigravitySummaryDb()
     resetSessionParseCacheForTests()
     resetTranscriptConsumersForTests()
     setStructuredAgentSessionHost(null)
@@ -266,6 +282,74 @@ describe('Orca journal discovery for isolated-slot Antigravity chats', () => {
           { sessionId: 'agy-pre-slot', filePath: preSlotTranscript }
         ])
       }
+    })
+  })
+
+  it('keeps pre-/new isolated-slot Antigravity conversations discoverable, workspace-scoped, and searchable without duplicating active chats', async () => {
+    const userData = join(root, 'ud')
+    const cwd = join(root, 'bot')
+    const chatId = '832199e5-dead-4eef-b001-000000006836'
+    const t = 1_775_000_000_000
+    await mkdir(cwd, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData)
+    }
+    const slotDir = antigravitySessionSlotDir(userData, chatId)
+    const brain = join(slotDir, 'brain')
+    const before = await writeExternalTranscript(brain, 'conv-before', 'syzygy before', t + 10_000)
+    const after = await writeExternalTranscript(brain, 'conv-after', 'apogee after', t + 20_000)
+    const sdb = new Database(join(slotDir, 'conversation_summaries.db'))
+    const uri = JSON.stringify([pathToFileURL(cwd).href])
+    sdb.exec(
+      "CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT NOT NULL, title TEXT, parent_conversation_id TEXT NOT NULL DEFAULT '', last_modified_time DATETIME NOT NULL DEFAULT '')"
+    )
+    const ins = sdb.prepare(
+      "INSERT INTO conversation_summaries VALUES (?, ?, ?, '', '2026-12-14T10:00:00Z')"
+    )
+    ins.run('conv-before', uri, 'Before /new')
+    ins.run('conv-after', uri, 'After /new')
+    sdb.close()
+    const list = async (opts: Parameters<typeof scanAiVaultSessions>[0]) =>
+      projectStructuredAiVaultSessions(
+        await scanAiVaultSessions({ ...roots, ...opts }),
+        OPENS_EVERY_STRUCTURED_CHAT
+      )
+    const seed = async (nativeId: string | null, text: string, seq: number) => {
+      const base = antigravityChat(chatId, cwd, nativeId ?? 'conv-before')
+      const record = nativeId ? base : { ...base, providerHandleChain: [] }
+      await rm(roots.orcaJournalDbPath, { force: true })
+      const msg = { itemId: `m${seq}`, ordinal: seq, role: 'user' as const, text }
+      seedJournalDb(roots.orcaJournalDbPath, [
+        { record, lastActivityAt: t + seq * 10_000, lastSequence: seq, messages: [msg] }
+      ])
+      if (!nativeId) {
+        const jdb = new Database(roots.orcaJournalDbPath)
+        jdb
+          .prepare(
+            "INSERT INTO journal_items(session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence, hidden, root, kind, context_clear, payload_json) VALUES (?, 'epoch-1', 'c1', 2, 1, 2, 0, 1, 0, 1, 'status', 1, '{}')"
+          )
+          .run(chatId)
+        jdb.close()
+      }
+      installChats([record])
+    }
+    await seed(null, 'syzygy before', 1)
+    const scoped = await list({ scopePaths: [cwd], scopeOnly: true })
+    expect(scoped.sessions.map((s) => s.sessionId)).toEqual(['conv-after', 'conv-before'])
+    expect(scoped.sessions[1]).toMatchObject({ title: 'Before /new', cwd, filePath: before })
+    expect(scoped.sessions[1]?.structuredSession).toBeUndefined()
+    await seed('conv-after', 'apogee after', 3)
+    resetSessionParseCacheForTests()
+    const listed = await list({ limit: 10, limitPerAgent: 10 })
+    expect(listed.sessions.map((s) => s.sessionId)).toEqual(['conv-after', 'conv-before'])
+    expect(listed.sessions[0]?.structuredSession?.sessionId).toBe(chatId)
+    expect(listed.sessions[1]?.structuredSession).toBeUndefined()
+    await withSearchStore('search-agy-slot.sqlite', async (store, db) => {
+      const listings = new SessionSearchDirectoryListings()
+      await runSessionSearchPass({ store, roots, full: true, recentPerAgent: 10, listings })
+      expect(search(db, 'syzygy')).toEqual([{ sessionId: 'conv-before', filePath: before }])
+      expect(search(db, 'apogee')).toEqual([{ sessionId: 'conv-after', filePath: after }])
     })
   })
 })

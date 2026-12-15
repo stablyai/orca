@@ -1,7 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useConfirmForcePush } from '../../source-control/sync/use-confirm-force-push'
 
 type ChecksPanelBranchActionsInput = Pick<
   ChecksPanelControllerState,
@@ -36,6 +37,8 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     syncBranch
   } = model
+  const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
+  const confirmForcePush = useConfirmForcePush()
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -164,7 +167,75 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     setGitStatusRefreshNonce
   ])
-  return { pushBeforeCreatePullRequest, handlePublishBranch, handleSyncBranch }
+  const handleForcePushBranch = useCallback(async (): Promise<void> => {
+    if (
+      !activeWorktreeId ||
+      !activeWorktree?.path ||
+      isForcePushingBranch ||
+      isRemoteOperationActive
+    ) {
+      return
+    }
+    const connectionId = activeConnectionId ?? undefined
+    const confirmed = await confirmForcePush({
+      worktreeId: activeWorktreeId,
+      worktreePath: activeWorktree.path,
+      connectionId,
+      runtimeTarget: ownerTarget,
+      pushTarget: activeWorktree.pushTarget,
+      branch: activeWorktree.branch
+    })
+    if (!confirmed) {
+      return
+    }
+    setIsForcePushingBranch(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await pushBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            false,
+            connectionId,
+            activeWorktree.pushTarget,
+            { forceWithLease: true, runtimeTarget: ownerTarget }
+          )
+          await fetchUpstreamStatus(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the force push failure toast.
+        }
+      },
+      () => {
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsForcePushingBranch(false)
+      }
+    )
+  }, [
+    activeWorktree,
+    activeWorktreeId,
+    activeConnectionId,
+    confirmForcePush,
+    fetchUpstreamStatus,
+    isForcePushingBranch,
+    isRemoteOperationActive,
+    ownerTarget,
+    pushBranch,
+    setGitStatusRefreshNonce
+  ])
+
+  return {
+    pushBeforeCreatePullRequest,
+    handlePublishBranch,
+    handleSyncBranch,
+    handleForcePushBranch,
+    isForcePushingBranch
+  }
 }
 
 export type ChecksPanelBranchActionsState = ReturnType<typeof useChecksPanelBranchActions>

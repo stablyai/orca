@@ -482,23 +482,25 @@ it.skipIf(process.platform === 'win32')(
         NOW
       )
     const spentGemini = geminiLimits(0)
-    const availableGemini = geminiLimits(0.8)
     const probed: string[] = []
     vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
       probed.push(account.id)
-      if (account.id === 'b') {
-        return { kind: 'ok', limits: spentGemini, refreshedCredentials: null }
-      }
-      if (account.id === 'c') {
-        return { kind: 'error', refreshedCredentials: null }
-      }
-      return { kind: 'ok', limits: availableGemini, refreshedCredentials: null }
+      return { kind: 'ok', limits: spentGemini, refreshedCredentials: null }
     })
 
     const h = await createAgyHarness({
       accounts: [
         storedAccount('a', SOURCE),
-        storedAccount('b', DESTINATION),
+        {
+          ...storedAccount('b', DESTINATION),
+          usage: [
+            {
+              target: { runtime: 'host', wslDistro: null },
+              rateLimits: spentGemini,
+              source: 'active'
+            }
+          ]
+        },
         storedAccount('c', THIRD),
         storedAccount('d', FOURTH)
       ],
@@ -506,55 +508,11 @@ it.skipIf(process.platform === 'win32')(
     })
     const cutOnA = await h.makeCut('chat-verify-a', 'a', 'gemini-4-neon-high')
     const moved = await h.runSwitch([cutOnA])
-    expect(probed).toEqual(['b', 'c', 'd'])
-    expect(moved).toMatchObject({ movedTo: 'd@example.invalid' })
-    expect(h.vault().selectedAccountId).toBe('d')
-    expect(await h.tokenContents()).toBe(FOURTH)
-    expect(probed).toEqual(['b', 'c', 'd'])
-
-    // When the only remaining unread backup cannot be checked, stay put and do not re-probe c.
-    await h.settleRateLimits()
-    const cutOnD = await h.makeCut('chat-verify-d', 'd', 'gemini-4-neon-high')
-    expect(await h.runSwitch([cutOnD])).toEqual({
-      reasons: [{ cut: cutOnD, reason: 'all-cooling-down' }]
-    })
-    expect(h.vault().selectedAccountId).toBe('d')
-    expect(probed).toEqual(['b', 'c', 'd'])
-
-    // With only unchecked c as a backup, report could-not-check, record handled cut, and do not re-probe c.
-    const h2 = await createAgyHarness({
-      accounts: [storedAccount('a', SOURCE), storedAccount('c', THIRD)],
-      withRateLimits: true
-    })
-    const cutOnlyUnchecked = await h2.makeCut('chat-only-c', 'a', 'gemini-4-neon-high')
-    expect(await h2.runSwitch([cutOnlyUnchecked])).toEqual({
-      reasons: [{ cut: cutOnlyUnchecked, reason: 'could-not-check' }]
-    })
-    expect(h2.vault().selectedAccountId).toBe('a')
-    expect(h2.settings().automaticAccountSwitchHandledCuts?.antigravity).toEqual([
-      `chat-only-c:${JSON.stringify(['chat-only-c', RESET])}`
-    ])
-    expect(probed).toEqual(['b', 'c', 'd', 'c'])
-    const repeatCut = await h2.makeCut('chat-only-c-2', 'a', 'gemini-4-neon-high')
-    expect(await h2.runSwitch([repeatCut])).toEqual({
-      reasons: [{ cut: repeatCut, reason: 'could-not-check' }]
-    })
-    expect(probed).toEqual(['b', 'c', 'd', 'c'])
-
-    // A sign-in-hold backup is skipped as not-signed-in and persisted as signedOutAt in the vault.
-    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
-      kind: 'sign-in-hold',
-      refreshedCredentials: null
-    })
-    const h3 = await createAgyHarness({
-      accounts: [storedAccount('a', SOURCE), { ...storedAccount('c', THIRD), updatedAt: 0 }],
-      withRateLimits: true
-    })
-    const cutRejected = await h3.makeCut('chat-rejected-c', 'a', 'gemini-4-neon-high')
-    expect(await h3.runSwitch([cutRejected])).toEqual({
-      reasons: [{ cut: cutRejected, reason: 'not-signed-in' }]
-    })
-    expect(h3.vault().selectedAccountId).toBe('a')
-    expect(h3.vault().accounts.find((a) => a.id === 'c')?.signedOutAt).toBeTypeOf('number')
+    // Skips known-spent b from stored reading, selects unread c in order without probing any account.
+    expect(probed).toEqual([])
+    expect(moved).toMatchObject({ movedTo: 'c@example.invalid' })
+    expect(h.vault().selectedAccountId).toBe('c')
+    expect(await h.tokenContents()).toBe(THIRD)
+    expect(probed).toEqual([])
   }
 )
