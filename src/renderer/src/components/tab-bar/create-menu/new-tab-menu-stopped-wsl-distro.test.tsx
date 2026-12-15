@@ -30,7 +30,13 @@ function preloadApi(detectAgents: (args?: { wakeWslDistro?: boolean }) => Promis
     get: (target, key) =>
       key === 'then' ? undefined : (Reflect.get(target, key) ?? new Proxy(async () => [], inert))
   }
-  return new Proxy({ preflight: new Proxy({ detectAgents }, inert) }, inert)
+  return new Proxy(
+    {
+      preflight: new Proxy({ detectAgents }, inert),
+      runtime: new Proxy({ subscribe: async () => ({ unsubscribe: () => {} }) }, inert)
+    },
+    inert
+  )
 }
 
 // While the distro stays stopped, every probe main receives is refused.
