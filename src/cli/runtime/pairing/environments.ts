@@ -82,7 +82,7 @@ async function translateStoreError<TResult>(fn: () => Promise<TResult>): Promise
       // The store's copy points to desktop Settings, which a headless client doesn't have.
       const message =
         failure?.errorCode === 'alreadyPairedAddAgain'
-          ? `This server is already paired as "${failure.errorParams?.name ?? ''}". Orca couldn't reach it to check this pairing code, so the saved pairing was kept. Run \`orca environment add\` again while the server is reachable to update it.`
+          ? `This server is already paired as "${failure.errorParams?.name ?? ''}". Orca couldn't confirm this pairing code with that server, so the saved pairing was kept. Run \`orca environment add\` again once the server is reachable to update it.`
           : error.message
       throw new RuntimeClientError(toRuntimeClientErrorCode(error.code), message)
     }

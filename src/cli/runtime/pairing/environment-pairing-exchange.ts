@@ -17,6 +17,13 @@ function pairingCodeRefused(): RuntimeClientError {
   )
 }
 
+function mobileOnlyLink(): RuntimeClientError {
+  return new RuntimeClientError(
+    'invalid_argument',
+    'This link grants mobile-only access. Generate a link for another Orca client.'
+  )
+}
+
 /** Best effort: the host's capabilities for a later ticket exchange, or null when it can't be reached. */
 export async function probeCliPairingCode(
   pairingCode: string,
@@ -33,10 +40,7 @@ export async function probeCliPairingCode(
   }
   // A phone's pairing is the phone app's alone; the host takes its calls as the person's.
   if (offer.scope === 'mobile') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'This link grants mobile-only access. Generate a link for another Orca client.'
-    )
+    throw mobileOnlyLink()
   }
   let status: RuntimeRpcResponse<RuntimeStatus>
   try {
@@ -64,6 +68,10 @@ export async function probeCliPairingCode(
       throw pairingCodeRefused()
     }
     return null
+  }
+  // Older codes may omit the scope; the host's answer names it.
+  if (status.result.deviceScope === 'mobile') {
+    throw mobileOnlyLink()
   }
   return { offer, capabilities: status.result.capabilities, runtimeId: status.result.runtimeId }
 }
