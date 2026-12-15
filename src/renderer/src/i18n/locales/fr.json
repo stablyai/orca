@@ -35234,21 +35234,9 @@
       "action": "Passer à {{agent}}"
     },
     "followUpsChangeNotice": {
-      "title": "Les bots traitent désormais les messages de suivi plus vite",
-      "howItWorks": "Comment ça marche"
-    },
-    "followUpsChangeDialog": {
-      "title": "Messages à un bot occupé",
-      "description": "Que se passe-t-il lorsque vous envoyez un message à un bot en plein travail ?",
-      "steerTitle": "Lire à l’étape suivante",
-      "steerTag": "Nouveau réglage par défaut",
-      "steerDescription": "Les corrections arrivent plus tôt. Le bot peut changer de direction en cours de tâche.",
-      "queueTitle": "Attendre la fin de la tâche",
-      "queueTag": "Ancien réglage",
-      "queueDescription": "Le travail en cours se poursuit sans interruption et votre message attend son tour.",
-      "footnote": "Les messages Slack ne sont pas concernés. Vous pouvez modifier ce choix à tout moment dans Paramètres › Bots.",
-      "usePrevious": "Revenir à l’ancien réglage",
-      "keepNew": "Garder le nouveau réglage"
+      "title": "Nouveau : les bots lisent plus tôt",
+      "undo": "Annuler",
+      "undone": "Les bots attendront la fin"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
