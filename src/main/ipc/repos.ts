@@ -5,7 +5,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-catalog-ipc-channels'
-import { registerCatalogHandlers } from './repos/register-catalog-handlers'
+import { registerCatalogHandlers } from '../backend/backend-catalog-ipc-registration'
 
 const REPO_FOLDER_PICKER_CHANNELS = [
   'repos:pickFolder',
