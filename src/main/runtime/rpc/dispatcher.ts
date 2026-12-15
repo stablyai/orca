@@ -24,6 +24,7 @@ import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -60,6 +61,16 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
+    const { method, params } = request
+    const signals = [options?.signal, options?.connectionSignal]
+    const run = (): Promise<RpcResponse> => this.dispatchUntraced(request, options)
+    return traceTrackedRpcCall({ scope: 'local', method, params, signals }, run)
+  }
+
+  private async dispatchUntraced(
+    request: RpcRequest,
+    options?: RpcDispatchStreamingOptions
+  ): Promise<RpcResponse> {
     const meta = this.meta()
     const pendingAdmission = this.admit(
       request,
@@ -91,9 +102,7 @@ export class RpcDispatcher {
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
-        emulatorProbeError(`rpc ${request.method}`, error, {
-          params: request.params
-        })
+        emulatorProbeError(`rpc ${request.method}`, error, { params: request.params })
       }
       return mapDispatcherError(request, meta, error)
     }
@@ -104,11 +113,8 @@ export class RpcDispatcher {
     reply: (response: string) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
-    return this.dispatchStreamingObjects(
-      rawRequest,
-      (response) => reply(JSON.stringify(response)),
-      options
-    )
+    const replyJson = (response: RpcResponse): void => reply(JSON.stringify(response))
+    return this.dispatchStreamingObjects(rawRequest, replyJson, options)
   }
 
   // Transport callbacks must clone or encode synchronously before runtime-owned values change.
