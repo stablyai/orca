@@ -21,7 +21,7 @@ export const PROCESS_START_TIME_TOLERANCE_MS = 2_000
 const PROCESS_START_TIME_TIMEOUT_MS = 5_000
 
 export type AgentSessionProcessProbeDeps = {
-  /** ESRCH means gone; EPERM means present but owned by another user. */
+  /** False is proof that the PID is absent. */
   isPidPresent?: (pid: number) => boolean
   readProcessStartTimeMs?: (pid: number, platform?: NodeJS.Platform) => Promise<number | null>
   /** Token the running child echoed back through the adapter handshake or provider hook. */
@@ -29,13 +29,20 @@ export type AgentSessionProcessProbeDeps = {
   platform?: NodeJS.Platform
 }
 
-function defaultIsPidPresent(pid: number): boolean {
+async function defaultIsPidPresent(pid: number, platform: NodeJS.Platform): Promise<boolean> {
   try {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    // Only ESRCH proves absence; permissions and transient failures remain inconclusive.
-    return (error as NodeJS.ErrnoException)?.code !== 'ESRCH'
+    const code = (error as NodeJS.ErrnoException)?.code
+    if (code === 'ESRCH') {
+      return false
+    }
+    if (platform === 'win32' && code === 'EPERM') {
+      const rows = await readWindowsProcessIdentities({ requireCompleteWalk: true })
+      return rows === null || rows.some((row) => row.pid === pid)
+    }
+    return true
   }
 }
 
@@ -108,37 +115,32 @@ async function readDarwinProcessStartTimesMs(
   return observed
 }
 
+async function readWindowsProcessIdentities(options?: { requireCompleteWalk: boolean }) {
+  if (!isWindowsProcessStartTimeAvailable(options)) {
+    return null
+  }
+  return readWindowsProcessIdentityTableFresh().catch(() => null)
+}
+
 async function readWindowsProcessStartTimeMs(pid: number): Promise<number | null> {
-  // Without creation-time capability, a full native scan would only return null.
-  if (!isWindowsProcessStartTimeAvailable()) {
-    return null
-  }
-  try {
-    // Identity-only reads avoid per-process command-line OpenProcess calls.
-    const row = (await readWindowsProcessIdentityTableFresh()).find(
-      (candidate) => candidate.pid === pid
-    )
-    return row?.creationTimeMs ?? null
-  } catch {
-    return null
-  }
+  const rows = await readWindowsProcessIdentities()
+  return rows?.find((row) => row.pid === pid)?.creationTimeMs ?? null
 }
 
 async function readWindowsProcessStartTimesMs(
   pids: readonly number[]
 ): Promise<Map<number, number | null>> {
   const observed = new Map<number, number | null>(pids.map((pid) => [pid, null]))
-  if (pids.length === 0 || !isWindowsProcessStartTimeAvailable()) {
+  if (pids.length === 0) {
     return observed
   }
-  try {
-    const table = await readWindowsProcessIdentityTableFresh()
-    const startTimesByPid = new Map(table.map((row) => [row.pid, row.creationTimeMs ?? null]))
-    for (const pid of pids) {
-      observed.set(pid, startTimesByPid.get(pid) ?? null)
-    }
-  } catch {
-    // A missing process table is unknown, never evidence that every owner exited.
+  const table = await readWindowsProcessIdentities()
+  if (!table) {
+    return observed
+  }
+  const startTimesByPid = new Map(table.map((row) => [row.pid, row.creationTimeMs ?? null]))
+  for (const pid of pids) {
+    observed.set(pid, startTimesByPid.get(pid) ?? null)
   }
   return observed
 }
@@ -222,11 +224,13 @@ export async function probeAgentSessionProcessIdentity(args: {
 }): Promise<AgentSessionOwnerProbe> {
   const { identity } = args
   const deps = args.deps ?? {}
+  const platform = deps.platform ?? process.platform
   if (args.observedExit) {
     return { outcome: 'exit-observed' }
   }
-  const isPidPresent = deps.isPidPresent ?? defaultIsPidPresent
-  if (!isPidPresent(identity.pid)) {
+  const isPidPresent =
+    deps.isPidPresent?.(identity.pid) ?? (await defaultIsPidPresent(identity.pid, platform))
+  if (!isPidPresent) {
     return { outcome: 'pid-absent' }
   }
   const matchedOn: AgentSessionProcessIdentityField[] = []
@@ -239,9 +243,7 @@ export async function probeAgentSessionProcessIdentity(args: {
   }
   if (identity.processStartTimeMs !== null) {
     const readStartTime = deps.readProcessStartTimeMs ?? readProcessStartTimeMs
-    const observed = await readStartTime(identity.pid, deps.platform ?? process.platform).catch(
-      () => null
-    )
+    const observed = await readStartTime(identity.pid, platform).catch(() => null)
     if (observed !== null) {
       if (Math.abs(observed - identity.processStartTimeMs) > PROCESS_START_TIME_TOLERANCE_MS) {
         if (matchedOn.includes('spawn-token')) {
