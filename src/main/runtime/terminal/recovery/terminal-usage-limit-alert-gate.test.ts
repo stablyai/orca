@@ -227,7 +227,7 @@ function createRig(opts?: {
         agentStateStartedAt: row.stateStartedAt,
         agentTurnEndedAt: row.mainAgent?.stateStartedAt,
         ...(matched && { localLimitSwitchMatched: true as const }),
-        agentPtyId: ptyId
+        ...(!matched && { agentPtyId: ptyId })
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local routing only reads verdict and mute state from the runtime
       {
@@ -479,7 +479,7 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     expect((await gRig.dispatchDesktop(row, origPty)).reason).toBe('host-muted')
     gRig.setMuted(false)
     gRig.ptys.set(PANE_KEY, { ptyId: 'pty-other', incarnationId: 'inc-other' })
-    expect((await gRig.dispatchDesktop(row, origPty)).reason).toBe('suppressed-switch')
+    expect((await gRig.dispatchDesktop(row, origPty, true)).reason).toBe('suppressed-switch')
   })
 
   it('handles host handoff, concurrent windows, paired RPC abort/reconnect, restored row, zero probes, and O(N) pruning', async () => {
@@ -497,7 +497,6 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     const arg = {
       worktreeId: WT,
       paneKey: PANE_KEY,
-      ptyId: 'pty-1-next',
       stateStartedAt: row.stateStartedAt
     }
     const query = (signal?: AbortSignal) =>

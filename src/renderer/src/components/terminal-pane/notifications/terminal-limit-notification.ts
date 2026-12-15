@@ -1,5 +1,4 @@
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import * as sharedWs from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { resolveTerminalNotificationOwner } from '../../../attention/notification-subject-owner'
@@ -125,10 +124,6 @@ export function queryTerminalLimit(
     {
       worktreeId: environmentId ? sharedWs.unscopeSharedFolderWorkspaceKey(worktreeId) : worktreeId,
       paneKey: environmentId ? toHostSessionPaneKey(paneKey) : paneKey,
-      ptyId:
-        environmentId && ptyId
-          ? (parseRemoteRuntimePtyId(ptyId)?.handle ?? ptyId)
-          : (ptyId ?? undefined),
       stateStartedAt: sAt,
       turnEndedAt: eAt
     },

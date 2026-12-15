@@ -61,7 +61,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function admit(paired: boolean, liveHook = true) {
+function admit(paired: boolean, liveHook = true, clearBeforeStop = false) {
   const ptyId = paired ? toRemoteRuntimePtyId('original', 'env-1') : 'original'
   useAppStore.setState({
     tabsByWorktree: { [worktreeId]: [makeTab({ id: tabId, worktreeId, ptyId })] },
@@ -78,9 +78,11 @@ function admit(paired: boolean, liveHook = true) {
   const observe = (payload: AgentCompletionStatusSnapshot) =>
     observeAgentHookCompletionForNotification({ worktreeId, paneKey, payload, liveHook })
   observe({ state: 'working', agentType: 'claude', prompt: 'original', stateStartedAt: now - 2000 })
+  if (clearBeforeStop) {
+    useAppStore.setState({ ptyIdsByTabId: {}, terminalLayoutsByTabId: {} })
+  }
   observe(failure)
   expect(rpc).not.toHaveBeenCalled()
-  return ptyId
 }
 
 function replay() {
@@ -105,10 +107,10 @@ function replay() {
 
 for (const paired of [false, true]) {
   const host = paired ? 'paired' : 'local'
-  it.each(['launch', 'binding'])(
+  it.each(['launch', 'binding', 'cleared', 'stale'])(
     `releases the original ${host} hook once across a %s replacement`,
     async (mode) => {
-      const ptyId = admit(paired)
+      admit(paired, true, mode === 'cleared')
       if (mode === 'launch') {
         replay()
         observeAgentHookCompletionForNotification({
@@ -117,29 +119,30 @@ for (const paired of [false, true]) {
           payload: { ...failure, prompt: 'restated' },
           liveHook: false
         })
-      } else {
+      } else if (mode === 'binding') {
         useAppStore.setState({ ptyIdsByTabId: { [tabId]: ['replacement'] } })
       }
-      rpc.mockResolvedValueOnce(verdict)
+      const reason = mode === 'stale' ? 'All saved accounts are out of usage.' : reasonText
+      rpc.mockResolvedValueOnce({ ...verdict, reasonText: reason })
       await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS - 1)
       expect(rpc).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(rpc).toHaveBeenCalledExactlyOnceWith(
         paired ? { kind: 'environment', environmentId: 'env-1' } : { kind: 'local' },
         'terminal.limitSwitchStatus',
-        { worktreeId, paneKey, ptyId: 'original', stateStartedAt: now, turnEndedAt: now - 1 },
+        { worktreeId, paneKey, stateStartedAt: now, turnEndedAt: now - 1 },
         expect.objectContaining({ background: true })
       )
       expect(delivery).toHaveBeenCalledTimes(1)
+      expect(delivery.mock.calls[0][0]).not.toHaveProperty('agentPtyId')
       expect(delivery.mock.calls[0][0]).toMatchObject({
         paneKey,
         worktreeId,
-        agentPtyId: ptyId,
         agentPrompt: 'original',
         agentStateStartedAt: now,
         agentTurnEndedAt: now - 1,
         agentFailure: verdict.failure,
-        agentFailureReason: reasonText,
+        agentFailureReason: reason,
         ...(paired ? { mobileDeliveredByHost: true } : { localLimitSwitchMatched: true })
       })
       expect(unread).toHaveBeenCalledTimes(1)
@@ -192,6 +195,9 @@ for (const paired of [false, true]) {
       await vi.advanceTimersByTimeAsync(0)
       const ordinaryLocal = !paired && (mode === 'unmatched' || mode === 'rejected')
       expect(delivery).toHaveBeenCalledTimes(ordinaryLocal ? 1 : 0)
+      if (ordinaryLocal) {
+        expect(delivery.mock.calls[0][0].agentPtyId).toBe('original')
+      }
       expect(unread).not.toHaveBeenCalled()
     }
   )

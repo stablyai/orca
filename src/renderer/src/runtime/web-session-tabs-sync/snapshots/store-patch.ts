@@ -232,7 +232,10 @@ export function applyWebSessionTabsStorePatch(
       useAppStore.getState().scheduleAgentStatusFreshness()
     }
     for (const status of acceptedNotificationStatuses) {
-      observeAgentHookCompletionForNotification(status)
+      observeAgentHookCompletionForNotification({
+        ...status,
+        ...(allowCompletionNotification && { liveHook: true })
+      })
     }
   } catch (error) {
     console.warn('[web-session-tabs-sync] post-patch bookkeeping failed:', error)

@@ -267,10 +267,10 @@ function dispatchResolvedTerminalNotification(
     agentTurnEndedAt:
       eventAgentStatusSnapshot?.turnEndedAt ??
       (verdict ? undefined : freshStoredAgentStatus?.turnEndedAt),
-    agentPtyId:
-      event.ptyId ??
-      (!verdict && event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ??
-      undefined,
+    ...(!verdict && {
+      agentPtyId:
+        event.ptyId ?? (event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ?? undefined
+    }),
     ...agentSnapshot
   }
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
