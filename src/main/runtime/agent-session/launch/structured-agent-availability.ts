@@ -26,9 +26,6 @@ import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-se
 import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { managedAgentCommandFor } from '../../../managed-agent-cli/managed-agent-cli-registry'
 
 export type StructuredAgentAvailabilityReader = (
   agents: readonly AgentSessionAgentAvailability[]
@@ -92,8 +89,7 @@ async function observeHostAgent(
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
   runtime: HealthRuntime,
-  cachedOnly = false,
-  cwd?: string
+  cachedOnly = false
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -106,34 +102,17 @@ async function observeChatProgram(
     const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
-      const { isActiveVersionManagerShimCandidate } =
-        await import('../../../../shared/shell/command-resolution/version-manager-shims')
-      if (
-        await isActiveVersionManagerShimCandidate(command, {
-          env,
-          cwd: cwd ?? env.HOME ?? env.USERPROFILE ?? homedir(),
-          useCachedOnly: cachedOnly
-        })
-      ) {
-        return 'available'
-      }
-      if (isTuiAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)) {
-        return 'unknown'
-      }
-      if (isTuiAgent(agent) && managedAgentCommandFor(agent) !== null) {
-        return 'available'
-      }
+      return 'available'
     }
     const path = (env.PATH ?? env.Path ?? '').split(delimiter)
     // A literal `~` entry (e.g. macOS /etc/paths.d/dotnet-cli-tools) practically never names a
     // workspace dir: execvp/libuv never expand it.
     if (
-      !isAbsolute(command) &&
-      (/[\\/]/.test(command) ||
-        path.some((rawEntry) => {
-          const entry = normalizePathEntry(process.platform, rawEntry.trim())
-          return entry && !isAbsolute(entry) && !/^~(?:[\\/]|$)/.test(entry)
-        }))
+      /[\\/]/.test(command) ||
+      path.some((rawEntry) => {
+        const entry = normalizePathEntry(process.platform, rawEntry.trim())
+        return entry && !isAbsolute(entry) && !/^~(?:[\\/]|$)/.test(entry)
+      })
     ) {
       return 'unknown'
     }
@@ -163,8 +142,7 @@ export async function structuredAgentChatProgramNeedsInstall(
 
 async function isChatProgramAvailableOnHost(
   metadata: StructuredAgentRuntimeMetadata,
-  runtime: HealthRuntime,
-  cwd?: string
+  runtime: HealthRuntime
 ): Promise<boolean> {
   if (!metadata.supportsLocation(HOST_LOCATION)) {
     return false
@@ -183,7 +161,7 @@ async function isChatProgramAvailableOnHost(
     }
   }
   return chatProgramInstalled(
-    await observeChatProgram(metadata, runtime, true, cwd).catch(() => 'unknown' as const)
+    await observeChatProgram(metadata, runtime, true).catch(() => 'unknown' as const)
   )
 }
 
@@ -199,7 +177,7 @@ export async function structuredAgentChatProgramInstalled(
 /** One-shot check of installed structured chat programs without spawning or starting the shared monitor. */
 export async function installedStructuredChatAgents(
   runtime: HealthRuntime,
-  options?: { onlyAgent?: string; skipAgents?: ReadonlySet<string>; cwd?: string }
+  options?: { onlyAgent?: string; skipAgents?: ReadonlySet<string> }
 ): Promise<string[]> {
   const candidates = options?.onlyAgent
     ? [structuredAgentRuntimeMetadata(options.onlyAgent)].filter(
@@ -215,9 +193,7 @@ export async function installedStructuredChatAgents(
   return withCliCommandLookupPass(async () => {
     const checked = await Promise.all(
       candidates.map(async (metadata) =>
-        (await isChatProgramAvailableOnHost(metadata, runtime, options?.cwd))
-          ? metadata.definition.agent
-          : null
+        (await isChatProgramAvailableOnHost(metadata, runtime)) ? metadata.definition.agent : null
       )
     )
     return checked.filter((agent): agent is string => agent !== null)
