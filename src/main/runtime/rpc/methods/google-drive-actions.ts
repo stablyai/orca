@@ -2,18 +2,31 @@ import {
   renameDrive,
   copyDrive,
   trashDrive,
-  restoreDrive
+  restoreDrive,
+  shortcutDrive
 } from '../../../google/google-drive-actions'
 import {
   DriveRenameParams,
   DriveCopyParams,
   DriveTrashParams,
-  DriveRestoreParams
+  DriveRestoreParams,
+  DriveShortcutParams
 } from '../../../../shared/rpc-contract/google-drive-actions-params'
 import { defineMethod } from '../core'
-import { googleApiForCaller } from '../google-caller-api'
+import { googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
 
 export const GOOGLE_DRIVE_ACTION_METHODS = [
+  defineMethod({
+    name: 'google.drive.shortcut',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DriveShortcutParams,
+    handler: async (params, context) =>
+      shortcutDrive(await googleApiForCaller(params, context), {
+        ...params,
+        askedBy: await googleWriteAskedBy(params, context)
+      })
+  }),
   defineMethod({
     name: 'google.drive.restore',
     permission: 'workspace',

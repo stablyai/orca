@@ -9,9 +9,15 @@ vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir:
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { renameDrive, copyDrive, trashDrive, restoreDrive } = await import('./google-drive-actions')
-const { DriveRenameParams, DriveCopyParams, DriveTrashParams, DriveRestoreParams } =
-  await import('../../shared/rpc-contract/google-drive-actions-params')
+const { renameDrive, copyDrive, trashDrive, restoreDrive, shortcutDrive } =
+  await import('./google-drive-actions')
+const {
+  DriveRenameParams,
+  DriveCopyParams,
+  DriveTrashParams,
+  DriveRestoreParams,
+  DriveShortcutParams
+} = await import('../../shared/rpc-contract/google-drive-actions-params')
 
 const { searchDrive } = await import('./google-drive')
 const { DriveSearchParams } = await import('../../shared/rpc-contract/google-files-params')
@@ -205,4 +211,55 @@ it('finds a trashed file and restores that same file without replacing its conte
     trashed: false,
     bytes: 'unchanged'
   })
+})
+
+it('creates a resource-keyed shortcut without moving or copying the original file', async () => {
+  const target = {
+    id: ID,
+    name: 'Shared plan',
+    mimeType: 'text/plain',
+    parents: ['source-folder'],
+    bytes: 'untouched'
+  }
+  const created: unknown[] = []
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      expect(new Headers(init?.headers).get('X-Goog-Drive-Resource-Keys')).toBe(`${ID}/${KEY}`)
+      if (init?.method === 'GET') {
+        expect(url.pathname).toBe(`/drive/v3/files/${ID}`)
+        return Response.json(target)
+      }
+      expect(init?.method).toBe('POST')
+      expect(url.pathname).toBe('/drive/v3/files')
+      const metadata = JSON.parse(String(init?.body))
+      expect(metadata).toEqual({
+        name: 'Project plan',
+        mimeType: 'application/vnd.google-apps.shortcut',
+        parents: ['root'],
+        shortcutDetails: { targetId: ID }
+      })
+      created.push(metadata)
+      return Response.json({ id: 'new-shortcut', ...metadata })
+    }
+  })
+  const result = await shortcutDrive(
+    api,
+    DriveShortcutParams.parse({ ref: REF, name: 'Project plan' })
+  )
+  expect(result.file).toMatchObject({
+    id: 'new-shortcut',
+    mimeType: 'application/vnd.google-apps.shortcut'
+  })
+  expect(target).toEqual({
+    id: ID,
+    name: 'Shared plan',
+    mimeType: 'text/plain',
+    parents: ['source-folder'],
+    bytes: 'untouched'
+  })
+  target.mimeType = 'application/vnd.google-apps.shortcut'
+  await expect(shortcutDrive(api, { ref: REF })).rejects.toThrow('original file or folder')
+  expect(created).toHaveLength(1)
 })

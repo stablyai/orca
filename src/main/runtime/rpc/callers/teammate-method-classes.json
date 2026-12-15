@@ -967,6 +967,7 @@
     "google.drive.restore",
     "google.drive.search",
     "google.drive.share",
+    "google.drive.shortcut",
     "google.drive.trash",
     "google.drive.upload",
     "google.gmail.attachment",

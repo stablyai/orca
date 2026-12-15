@@ -3,6 +3,9 @@ import type { DriveWriteView } from '../../shared/google/google-files-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   DriveFileSchema,
+  DRIVE,
+  allDrives,
+  SHORTCUT_TYPE,
   getDriveFile,
   FOLDER_TYPE,
   resolveFolder,
@@ -107,4 +110,40 @@ export async function restoreDrive(api: GoogleApi, args: { ref: string }): Promi
     parseGoogleJson(DriveFileSchema)
   )
   return { account: api.email, file: summarize(file), done: 'Restored from trash' }
+}
+
+export async function shortcutDrive(
+  api: GoogleApi,
+  args: { ref: string; name?: string; folder?: string; askedBy?: string | null }
+): Promise<DriveWriteView> {
+  const ref = requireDriveRef(args.ref)
+  const target = await getDriveFile(api, ref.id, ref.headers)
+  if (target.mimeType === SHORTCUT_TYPE) {
+    throw new GoogleToolError('Choose the original file or folder, not an existing shortcut.')
+  }
+  const { folder, headers } = await actionFolder(api, args.folder)
+  const url = allDrives(new URL(`${DRIVE}/files`))
+  url.searchParams.set('fields', FILE_FIELDS)
+  const file = await api.send(
+    'drive',
+    {
+      method: 'POST',
+      url: url.toString(),
+      headers: resourceKeys(ref.headers, headers),
+      json: {
+        name: args.name ?? target.name,
+        mimeType: SHORTCUT_TYPE,
+        parents: [folder.id],
+        shortcutDetails: { targetId: target.id },
+        ...(args.askedBy ? { description: args.askedBy } : {})
+      }
+    },
+    parseGoogleJson(DriveFileSchema)
+  )
+  return {
+    account: api.email,
+    file: summarize(file),
+    done: `Created shortcut to ${target.id}`,
+    folder
+  }
 }

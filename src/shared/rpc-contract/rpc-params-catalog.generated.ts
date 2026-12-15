@@ -599,6 +599,7 @@ import {
   DriveCopyParams,
   DriveRenameParams,
   DriveRestoreParams,
+  DriveShortcutParams,
   DriveTrashParams
 } from './google-drive-actions-params'
 import {
@@ -2074,6 +2075,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.drive.restore': DriveRestoreParams,
   'google.drive.search': DriveSearchParams,
   'google.drive.share': DriveShareParams,
+  'google.drive.shortcut': DriveShortcutParams,
   'google.drive.trash': DriveTrashParams,
   'google.drive.upload': DriveUploadParams,
   'google.finishSignIn': GoogleFinishSignInParams,

@@ -6,6 +6,15 @@ import { callGoogle, googleCallParams } from './google-call'
 import { formatDriveWrite } from './google-files-format'
 
 export const GOOGLE_DRIVE_ACTION_HANDLERS: Record<string, CommandHandler> = {
+  'drive shortcut': async ({ flags, client, json }) => {
+    const result = await callGoogle<DriveWriteView>(client, 'google.drive.shortcut', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref'),
+      name: getPresentStringFlag(flags, 'name'),
+      folder: getPresentStringFlag(flags, 'folder')
+    })
+    printResult(result, json, formatDriveWrite)
+  },
   'drive restore': async ({ flags, client, json }) => {
     const result = await callGoogle<DriveWriteView>(client, 'google.drive.restore', {
       ...googleCallParams(flags),

@@ -9,6 +9,19 @@ const FILE =
 
 export const GOOGLE_DRIVE_ACTION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['drive', 'shortcut'],
+    summary: 'Create a Drive shortcut to an existing file or folder',
+    usage:
+      'orca drive shortcut <file> [--name <name>] [--folder <folder>] [--account <email>] [--json]',
+    allowedFlags: flags('ref', 'name', 'folder'),
+    positionalArgs: ['ref'],
+    notes: [
+      ACCOUNT,
+      'Creates a shortcut in My Drive unless --folder is given, using the target name unless --name is given. Choose an original file or folder, not another shortcut. The target stays in place and its access permissions are unchanged.'
+    ],
+    examples: ['orca drive shortcut 1AbC…xyz --folder "Project links"']
+  },
+  {
     path: ['drive', 'restore'],
     summary: 'Restore a Drive file from the trash',
     usage: 'orca drive restore <file> [--account <email>] [--json]',
