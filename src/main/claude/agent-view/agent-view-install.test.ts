@@ -156,3 +156,66 @@ it.each([false, true])(
     expect(installClaudeAgentView(join(root, 'settings.json'))).toBe(true)
   }
 )
+
+it('retires Orca binding from minified and BOM-prefixed keybindings without corrupting user bindings', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-agent-view-'))
+  roots.push(root)
+  const settings = join(root, 'settings.json')
+  const bindings = join(root, 'keybindings.json')
+  const seedLegacy = (): void => {
+    const legacy = join(root, 'skills', 'orca-agent-view')
+    mkdirSync(join(legacy, '.claude-plugin'), { recursive: true })
+    writeFileSync(
+      join(legacy, '.claude-plugin', 'orca-managed.json'),
+      JSON.stringify({
+        owner: 'stablyai/orca/claude-agent-view',
+        binding: { context: 'Chat', chord: 'ctrl+alt+g' }
+      })
+    )
+  }
+
+  // Minified user block followed by Orca's appended block (last array element).
+  seedLegacy()
+  writeFileSync(
+    bindings,
+    '{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"user:action"}},{"context":"Chat","bindings":{"ctrl+alt+g":"command:orca-agent-view"}}]}'
+  )
+  await refreshClaudeAgentView(settings)
+  const minifiedRetired = readFileSync(bindings, 'utf8')
+  expect(minifiedRetired).toBe(
+    '{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"user:action"}}]}'
+  )
+  expect(JSON.parse(minifiedRetired)).toEqual({
+    bindings: [{ context: 'Chat', bindings: { 'ctrl+a': 'user:action' } }]
+  })
+
+  // Same-chord reversed pair: Orca's block precedes a user block that binds the same chord.
+  seedLegacy()
+  writeFileSync(
+    bindings,
+    '{"bindings":[{"context":"Chat","bindings":{"ctrl+alt+g":"command:orca-agent-view"}},{"context":"Chat","bindings":{"ctrl+alt+g":"user:action"}}]}'
+  )
+  await refreshClaudeAgentView(settings)
+  const reversedRetired = readFileSync(bindings, 'utf8')
+  expect(reversedRetired).toBe(
+    '{"bindings":[{"context":"Chat","bindings":{"ctrl+alt+g":"user:action"}}]}'
+  )
+  expect(JSON.parse(reversedRetired)).toEqual({
+    bindings: [{ context: 'Chat', bindings: { 'ctrl+alt+g': 'user:action' } }]
+  })
+
+  // Shared block with a trailing comma and UTF-8 BOM + minified retirement.
+  seedLegacy()
+  const bom = String.fromCharCode(0xfeff)
+  writeFileSync(
+    bindings,
+    `${bom}{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"user:action","ctrl+alt+g":"command:orca-agent-view",}}]}`
+  )
+  await refreshClaudeAgentView(settings)
+  const sharedRetired = readFileSync(bindings, 'utf8')
+  expect(sharedRetired.charCodeAt(0)).toBe(0xfeff)
+  expect(parse(sharedRetired.slice(1))).toEqual({
+    bindings: [{ context: 'Chat', bindings: { 'ctrl+a': 'user:action' } }]
+  })
+  expect(sharedRetired).not.toContain('command:orca-agent-view')
+})
