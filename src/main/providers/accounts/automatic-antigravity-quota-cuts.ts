@@ -135,36 +135,6 @@ export function queuedAgyCooldowns(
   return resets
 }
 
-export async function saveLateAgyCooldowns(
-  waiting: ReadonlySet<QueuedCuts>,
-  source: string,
-  home: AutomaticAccountSwitchCut['home'],
-  deps: {
-    settings: () => AccountSwitchSettings
-    saveState: (patch: AccountSwitchStatePatch) => void
-    flushState: () => Promise<void>
-    now: () => number
-  }
-): Promise<void> {
-  // Another cut can queue while the native login or a settings write is in progress.
-  let seen = 0
-  while (seen < waiting.size) {
-    seen = waiting.size
-    const settings = deps.settings()
-    const resets = queuedAgyCooldowns(waiting, source, home, settings, deps.now())
-    if (!Object.keys(resets).length) {
-      return
-    }
-    deps.saveState({
-      accountCooldowns: {
-        ...settings.accountCooldowns,
-        antigravity: { ...settings.accountCooldowns?.antigravity, ...resets }
-      }
-    })
-    await deps.flushState()
-  }
-}
-
 export type AgySwitchCandidateResolution =
   | { candidate: { accountId: string; label: string } }
   | { reason: AutomaticAccountSwitchSkipReason }
@@ -179,7 +149,7 @@ export function createAgyCandidatePicker(
 ) {
   const cache = new Map<string, AgySwitchCandidateResolution>()
   return (group: AgyQuotaGroup, visited?: ReadonlySet<string>) => {
-    const key = visited?.size ? `${group}|${[...visited].sort().join(',')}` : group
+    const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
     let picked = cache.get(key)
     if (!picked) {
       picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
@@ -307,9 +277,7 @@ export function buildAgySwitchOutcome(
         }
       : {}),
     movedTo,
-    handled: onwardMeta
-      ? [trigger]
-      : eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    handled: eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
     ...(skippedReasons.length ? { skippedReasons } : {})
   }
 }

@@ -641,6 +641,31 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   expect(
     readHandledSwitchRoot(handledSet, automaticSwitchCutIdentity(c2.id, c2.cut)).visited.has('a')
   ).toBe(true)
+  // Both coalesced cuts failing onward on b (c1 denial, c2 quota) coalesce b->c, record b for both, and cool b:gemini.
+  const onwardB1 = {
+    ...c1,
+    launchedAccountId: 'b',
+    onward: { accountId: 'b', signedOutAt: NOW + 1_000, cause: 'prediction-denied' as const }
+  }
+  const onwardB2 = {
+    ...c2,
+    launchedAccountId: 'b',
+    onward: {
+      accountId: 'b',
+      signedOutAt: NOW + 1_000,
+      cause: 'quota' as const,
+      resetsAt: NOW + 90_000
+    }
+  }
+  const onwardMoved = await h2.runSwitch([onwardB1, onwardB2], NOW + 1_000)
+  expect(
+    onwardMoved && !('reasons' in onwardMoved) ? onwardMoved.handled?.map((x) => x.id) : []
+  ).toEqual(['chat-c1', 'chat-c2'])
+  expect(h2.settings().accountCooldowns?.antigravity).toEqual({ 'b:gemini': NOW + 90_000 })
+  const afterB = readAutomaticAccountSwitchHandledCuts(h2.settings(), 'antigravity')
+  expect(
+    readHandledSwitchRoot(afterB, automaticSwitchCutIdentity(c2.id, c2.cut)).visited.has('b')
+  ).toBe(true)
 
   const pick = createAgyCandidatePicker(
     [{ account: storedAccount('b', DESTINATION) }, { account: storedAccount('c', THIRD) }],

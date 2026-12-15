@@ -8,10 +8,7 @@ import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/
 import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
-import {
-  cutCooldownResetAt,
-  formatHandledSwitchWalkEntry
-} from '../../shared/settings/host-owned-settings'
+import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
 import {
   isOnwardSwitchCutEligible,
   readHandledSwitchRoot
@@ -85,10 +82,12 @@ export const isAgyAccountCoolingDown = (
 }
 
 export const isAgyCredentialSignedIn = (
-  p: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
+  parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
   now: number
 ): boolean =>
-  Boolean(p.refreshToken) || p.accessTokenExpiresAt === null || p.accessTokenExpiresAt > now
+  Boolean(parsed.refreshToken) ||
+  parsed.accessTokenExpiresAt === null ||
+  parsed.accessTokenExpiresAt > now
 
 export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
@@ -151,17 +150,19 @@ export function pickAgySwitchCandidate(
   now: number,
   staleMs: number
 ): { accountId: string; label: string } | undefined {
-  const hit = backups.find(
-    ({ account }) =>
-      !isAgyAccountCoolingDown(cooldowns, account.id, group, now) &&
-      !agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)
-  )
-  return hit
-    ? {
-        accountId: hit.account.id,
-        label: getOptionalEmailAccountInlineLabel(hit.account, 'Google account')
-      }
-    : undefined
+  for (const { account } of backups) {
+    if (
+      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)
+    ) {
+      continue
+    }
+    return {
+      accountId: account.id,
+      label: getOptionalEmailAccountInlineLabel(account, 'Google account')
+    }
+  }
+  return undefined
 }
 
 type AgySwitchCutLike = {
@@ -178,24 +179,6 @@ type AgySwitchCutLike = {
   }
   home: AgentSessionRecord['accountHome']
   onward?: { accountId: string; signedOutAt: number }
-}
-
-function cutAgyHandleAndGroup(
-  record: AgySwitchCutLike['record'],
-  subject: AgySwitchCutLike['subject'],
-  requirePersonal: boolean
-) {
-  if (!record) {
-    return subject?.kind === 'terminal'
-      ? { handle: undefined, group: agyQuotaGroup(subject.model) }
-      : undefined
-  }
-  const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
-  const acp = handle?.agent === 'antigravity' && handle.transport === 'acp' ? handle : undefined
-  const backend = acp ? readAgyConversationBackend(acp.resumeCursor) : undefined
-  return acp && (!requirePersonal || backend?.auth === 'agy-login')
-    ? { handle: acp, group: agyQuotaGroup(backend?.model) }
-    : undefined
 }
 
 export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
@@ -228,61 +211,33 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
   ) {
     return undefined
   }
-  const resolved = cutAgyHandleAndGroup(record, subject, true)
-  return resolved ? { trigger, cutId: deps.cutId, source: deps.source, ...resolved } : undefined
-}
-
-export function collectAgyGroupResets<
-  T extends Pick<AgySwitchCutLike, 'id' | 'record' | 'subject' | 'cut' | 'onward'>
->(
-  cuts: readonly T[],
-  source: string,
-  group: AgyQuotaGroup,
-  cutId: string,
-  resetAt: number,
-  now: number,
-  deps: {
-    isCurrent: (cut: T) => boolean
-    launchAccountId: (cut: T) => string | undefined
-    cutIdentity: (cut: T) => string
+  if (!record) {
+    return subject?.kind === 'terminal'
+      ? {
+          trigger,
+          cutId: deps.cutId,
+          source: deps.source,
+          handle: undefined,
+          group: agyQuotaGroup(subject.model)
+        }
+      : undefined
   }
-) {
-  const groupResets: Record<string, number> = {}
-  const seenCuts = new Set([cutId])
-  const handledIds = [formatHandledSwitchWalkEntry(cutId, [source])]
-  const addHandled = (id: string) => {
-    if (!seenCuts.has(id)) {
-      seenCuts.add(id)
-      handledIds.push(formatHandledSwitchWalkEntry(id, [source]))
-    }
-  }
-  for (const other of cuts) {
-    if (
-      other.onward ||
-      other.cut.chain !== 0 ||
-      other.cut.turnEndedAt > now ||
-      !deps.isCurrent(other) ||
-      deps.launchAccountId(other) !== source
-    ) {
-      continue
-    }
-    const otherGroup = cutAgyHandleAndGroup(other.record, other.subject, false)?.group
-    if (!otherGroup) {
-      continue
-    }
-    const otherReset = other.cut.switchOnly ? 0 : cutCooldownResetAt(other.cut, now)
-    if (!other.cut.switchOnly && otherReset <= now) {
-      continue
-    }
-    if (otherGroup === group) {
-      resetAt = Math.max(resetAt, otherReset)
-      addHandled(deps.cutIdentity(other))
-    } else if (otherReset > now) {
-      const key = agyCooldownKey(source, otherGroup)
-      groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
-    }
-  }
-  return { resetAt, handledIds, groupResets }
+  const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  const backend =
+    handle?.agent === 'antigravity' && handle.transport === 'acp'
+      ? readAgyConversationBackend(handle.resumeCursor)
+      : undefined
+  return backend?.auth === 'agy-login' &&
+    handle?.agent === 'antigravity' &&
+    handle.transport === 'acp'
+    ? {
+        trigger,
+        cutId: deps.cutId,
+        source: deps.source,
+        handle,
+        group: agyQuotaGroup(backend.model)
+      }
+    : undefined
 }
 
 /** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */

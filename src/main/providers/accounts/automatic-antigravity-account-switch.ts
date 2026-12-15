@@ -1,10 +1,12 @@
 import {
   cutCooldownResetAt,
   formatHandledSwitchWalkEntry,
+  mergeAutomaticAccountSwitchHandledCuts,
+  readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { collectAgyGroupResets, readAgySwitchBackups } from '../../antigravity/agy-quota-group'
+import { readAgySwitchBackups } from '../../antigravity/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
@@ -27,9 +29,9 @@ import {
 } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-const { agyCutAccount: sourceOf, agyCutId: cutIdOf } = quotaCuts
 import { openAgyAttempt } from './automatic-antigravity-switch-deferral'
 import {
+  collectAgyGroupResets,
   commitAgySwitchSelection,
   recordAgySwitchOnlyStop
 } from './automatic-antigravity-switch-commit'
@@ -126,7 +128,7 @@ export async function switchAntigravityAfterLimit(
       }
       const onwardState = await prepareAgyOnwardCut(
         { trigger, cutId, source, handled, snapshot, service, stillValid },
-        deps,
+        { ...deps, flushState: () => bound(deps.flushState()).then(() => {}) },
         () => (settings = deps.settings()),
         reasons
       )
@@ -144,7 +146,10 @@ export async function switchAntigravityAfterLimit(
       }
       if ('reason' in resolution) {
         if (!onward && cut.switchOnly) {
-          settings = await recordAgySwitchOnlyStop(settings, cutId, source, deps)
+          settings = await recordAgySwitchOnlyStop(cutId, source, entryDeadlineAt, deps)
+          if (!stillValid()) {
+            return run.settle()
+          }
         }
         await onwardState.pushReason(resolution.reason)
         continue
@@ -163,34 +168,40 @@ export async function switchAntigravityAfterLimit(
         if (transcript === undefined || !stillValid()) {
           return run.settle()
         }
-        if (
-          !input.isCurrent(trigger) ||
-          (!transcript && (await onwardState.pushReason('history-cannot-move'), true))
-        ) {
+        if (!input.isCurrent(trigger)) {
+          continue
+        }
+        if (!transcript) {
+          if (!onward && cut.switchOnly) {
+            settings = await recordAgySwitchOnlyStop(cutId, source, entryDeadlineAt, deps)
+            if (!stillValid()) {
+              return run.settle()
+            }
+          }
+          await onwardState.pushReason('history-cannot-move')
           continue
         }
       }
-      const { resetAt, handledIds, groupResets } = onward
-        ? {
-            resetAt:
-              onward.cause === 'quota'
-                ? cutCooldownResetAt(
-                    { resetsAt: onward.resetsAt, turnEndedAt: onward.signedOutAt },
-                    now
-                  )
-                : 0,
-            handledIds: [formatHandledSwitchWalkEntry(cutId, [source])],
-            groupResets: undefined
-          }
-        : collectAgyGroupResets(
-            eligibleCuts.map((e) => e.trigger),
-            source,
-            group,
-            cutId,
-            cut.switchOnly ? 0 : cutCooldownResetAt(cut, now),
-            now,
-            { isCurrent: input.isCurrent, launchAccountId: sourceOf, cutIdentity: cutIdOf }
-          )
+      const triggerResetAt = onward
+        ? onward.cause === 'quota'
+          ? cutCooldownResetAt({ resetsAt: onward.resetsAt, turnEndedAt: onward.signedOutAt }, now)
+          : 0
+        : cut.switchOnly
+          ? 0
+          : cutCooldownResetAt(cut, now)
+      const { resetAt, handledIds, groupResets } = collectAgyGroupResets(
+        eligibleCuts,
+        source,
+        group,
+        cutId,
+        triggerResetAt,
+        now,
+        {
+          isCurrent: input.isCurrent,
+          handled,
+          candidateAccountId: candidate.accountId
+        }
+      )
       const outcome = await commitAgySwitchSelection({
         trigger,
         cutId,
@@ -216,14 +227,64 @@ export async function switchAntigravityAfterLimit(
       })
       if (outcome) {
         // Selection already committed, so its normal pane move must still run on a save failure.
-        await quotaCuts
-          .saveLateAgyCooldowns(waiting, source, home, deps)
-          .catch((err: unknown) =>
-            console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
-          )
+        await saveLateAgyCooldowns(waiting, source, home, deps).catch((err: unknown) =>
+          console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
+        )
       }
       return run.end(outcome, entry, reasons)
     }
     return run.settle(reasons.length && stillValid() ? { reasons } : undefined)
   })
+}
+
+async function saveLateAgyCooldowns(
+  waiting: Parameters<typeof quotaCuts.queuedAgyCooldowns>[0],
+  source: string,
+  home: HostAutomaticAccountSwitchRequest['cuts'][number]['home'],
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+    flushState: () => Promise<void>
+    now: () => number
+  }
+): Promise<void> {
+  let seen = 0
+  while (seen < waiting.size) {
+    seen = waiting.size
+    const settings = deps.settings()
+    const now = deps.now()
+    const resets = quotaCuts.queuedAgyCooldowns(waiting, source, home, settings, now)
+    const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
+    const walkUpdates: string[] = []
+    for (const { cuts, isCurrent } of waiting) {
+      for (const { trigger, cutId, source: account } of cuts) {
+        if (
+          account === source &&
+          sameAccountHome(home, trigger.home) &&
+          isCurrent(trigger) &&
+          !readHandledSwitchRoot(handled, cutId).visited.has(source)
+        ) {
+          walkUpdates.push(formatHandledSwitchWalkEntry(cutId, [source]))
+        }
+      }
+    }
+    if (!Object.keys(resets).length && !walkUpdates.length) {
+      return
+    }
+    deps.saveState({
+      ...(Object.keys(resets).length && {
+        accountCooldowns: {
+          ...settings.accountCooldowns,
+          antigravity: { ...settings.accountCooldowns?.antigravity, ...resets }
+        }
+      }),
+      ...(walkUpdates.length && {
+        automaticAccountSwitchHandledCuts: {
+          ...settings.automaticAccountSwitchHandledCuts,
+          antigravity: mergeAutomaticAccountSwitchHandledCuts(handled, walkUpdates)
+        }
+      })
+    })
+    await boundedSwitchAwait(deps.flushState(), now + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
+  }
 }

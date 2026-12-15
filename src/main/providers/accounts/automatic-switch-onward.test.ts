@@ -495,7 +495,7 @@ describe('automatic-switch-onward invariants', () => {
       isSignedOutContinueBlockedOnHost(
         settings,
         'antigravity',
-        'acct-3',
+        'acct-65',
         0,
         NOW,
         'acct-2',
@@ -504,6 +504,18 @@ describe('automatic-switch-onward invariants', () => {
       )
     ).toBe(false)
 
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        'acct-3',
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(true)
     // prepareAgyOnwardCut never writes signedOutAt or signed-out label for prediction-denied or quota.
     const runPromptFreeUsageOp = vi.fn()
     const reasons: Parameters<typeof prepareAgyOnwardCut>[3] = []

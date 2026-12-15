@@ -1,10 +1,7 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
-import {
-  eligibleAccountSwitchCut,
-  switchVerdictCutKey as cutKeyOf
-} from './structured-agent-session-switch-eligibility'
+import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
 import {
   createSwitchVerdictIndex,
   resolveSwitchVerdictWaiters as resolveWaiters,
@@ -15,6 +12,7 @@ import {
   type AccountSwitchVerdict,
   type SwitchVerdictEntry
 } from './structured-agent-session-switch-hold'
+import { automaticSwitchCutIdentity as cutKeyOf } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
@@ -28,11 +26,8 @@ import type { AutomaticAccountSwitchContinuedResult } from '../../../../shared/t
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold, AccountSwitchRuntimeHooks }
 
-type CutRef =
-  | { turnItemId: string; resetsAt?: number; signedOut?: { at: number } }
-  | null
-  | undefined
-type KeptCut = CutRef
+type CutRef = { turnItemId: string; resetsAt?: number } | null | undefined
+type KeptCut = (NonNullable<CutRef> & { signedOut?: unknown }) | null | undefined
 type ContResult = AutomaticAccountSwitchContinuedResult
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
@@ -160,7 +155,7 @@ export function createAccountSwitchVerdicts(
       return existing.verdict === 'stays' ? false : (existing.verdict ?? undecided(id, existing))
     }
     // Once a continuation is accepted, the journal no longer reports a usage-limit cut, so match by turn id.
-    const byTurnKey = !cut.signedOut ? byTurn.get(turnKey(id, cut.turnItemId)) : undefined
+    const byTurnKey = byTurn.get(turnKey(id, cut.turnItemId))
     if (byTurnKey !== undefined && entries.get(byTurnKey)?.verdict === 'moved') {
       return 'moved'
     }

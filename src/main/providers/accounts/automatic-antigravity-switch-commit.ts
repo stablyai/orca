@@ -1,4 +1,5 @@
 import {
+  cutCooldownResetAt,
   formatHandledSwitchWalkEntry,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
@@ -27,29 +28,82 @@ import type {
   AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
-import { boundedSwitchAwait, SWITCH_BOUNDED_TIMEOUT } from './automatic-switch-onward'
+import {
+  boundedSwitchAwait,
+  SWITCH_BOUNDED_TIMEOUT,
+  SWITCH_LOCAL_OP_TIMEOUT_MS
+} from './automatic-switch-onward'
 import { recordHandledSwitchCuts } from './automatic-switch-reason'
 
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
+export function collectAgyGroupResets(
+  cuts: ReturnType<typeof quotaCuts.readAgySwitchCuts>['cuts'],
+  source: string,
+  group: AgyQuotaGroup,
+  cutId: string,
+  resetAt: number,
+  now: number,
+  deps: {
+    isCurrent: HostAutomaticAccountSwitchRequest['isCurrent']
+    handled: ReadonlySet<string>
+    candidateAccountId: string
+  }
+) {
+  const groupResets: Record<string, number> = {}
+  const seenCuts = new Set([cutId])
+  for (const { trigger: other, source: account, group: otherGroup, cutId: otherId } of cuts) {
+    if (account !== source || !deps.isCurrent(other)) {
+      continue
+    }
+    const root = readHandledSwitchRoot(deps.handled, otherId)
+    const canJoin =
+      !root.stopped && !root.visited.has(source) && !root.visited.has(deps.candidateAccountId)
+    const quotaInput = other.onward
+      ? other.onward.cause === 'quota'
+        ? { resetsAt: other.onward.resetsAt, turnEndedAt: other.onward.signedOutAt }
+        : null
+      : other.cut.switchOnly
+        ? null
+        : other.cut
+    const otherReset = quotaInput ? cutCooldownResetAt(quotaInput, now) : 0
+    if (quotaInput && otherReset <= now && !other.onward) {
+      continue
+    }
+    if (otherGroup === group) {
+      if (otherReset > now) {
+        resetAt = Math.max(resetAt, otherReset)
+      }
+      if (canJoin) {
+        seenCuts.add(otherId)
+      }
+    } else if (otherReset > now) {
+      const key = agyCooldownKey(source, otherGroup)
+      groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
+    }
+  }
+  const handledIds = [...seenCuts].map((id) => formatHandledSwitchWalkEntry(id, [source]))
+  return { resetAt, handledIds, groupResets }
+}
+
 export async function recordAgySwitchOnlyStop(
-  settings: AccountSwitchSettings,
   cutId: string,
   source: string,
+  deadlineAt: number,
   deps: {
     saveState: (patch: AccountSwitchStatePatch) => void
     settings: () => AccountSwitchSettings
     flushState: () => Promise<void>
+    now: () => number
   }
 ): Promise<AccountSwitchSettings> {
   deps.saveState(
-    recordHandledSwitchCuts(settings, 'antigravity', [
+    recordHandledSwitchCuts(deps.settings(), 'antigravity', [
       formatHandledSwitchWalkEntry(cutId, [source], true)
     ])
   )
-  const latest = deps.settings()
-  await deps.flushState()
-  return latest
+  await boundedSwitchAwait(deps.flushState(), deadlineAt, deps.now).catch(() => {})
+  return deps.settings()
 }
 
 export function commitAgySwitchSelection(args: {
@@ -158,8 +212,18 @@ export function commitAgySwitchSelection(args: {
             )
             deps.saveState(recorded)
             onSettingsUpdated(deps.settings())
-            await deps.flushState()
-            const personal = await agySignsInWithPersonalGoogle(homePath)
+            await boundedSwitchAwait(
+              deps.flushState(),
+              entryDeadlineAt,
+              deps.now,
+              new AntigravitySelectionSuperseded()
+            )
+            const personal = await boundedSwitchAwait(
+              agySignsInWithPersonalGoogle(homePath),
+              entryDeadlineAt,
+              deps.now,
+              new AntigravitySelectionSuperseded()
+            )
             return () => {
               if (
                 !personal ||
@@ -207,7 +271,11 @@ export function commitAgySwitchSelection(args: {
         releaseWrite?.()
       }
       await quotaCuts.restoreAgySwitchOnFailure(
-        deps,
+        {
+          ...deps,
+          flushState: () =>
+            boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
+        },
         beforeState,
         recorded,
         settled && !committed && (!releaseWrite || definiteUnpublished)

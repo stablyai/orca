@@ -50,7 +50,7 @@ export function readJournalSqlObserver(
       input.firstInputSubmissionKey
     ),
     usageLimitCut,
-    signedOutContinue: readJournalSqlSignedOutContinue(context, 0, latest),
+    signedOutContinue: usageLimitCut ? null : readJournalSqlSignedOutContinue(context, 0, latest),
     work: readJournalSqlWorkState(context, work, input.authority)
   }
 }

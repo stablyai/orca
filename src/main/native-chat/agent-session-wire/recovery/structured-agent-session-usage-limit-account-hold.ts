@@ -31,9 +31,7 @@ import {
 import {
   accountSwitchReset,
   accountSwitchRoom,
-  cutRefForMovedCheck,
   noteAccountMove,
-  unheldAccountVerdict,
   type UsageLimitAccountMove
 } from './structured-agent-session-usage-limit-account-cache'
 import {
@@ -65,7 +63,7 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
+    private isMoved?: (id: string, cut: { turnItemId: string; resetsAt?: number }) => boolean
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -105,14 +103,11 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const savedGroup = this.savedAccounts.groupFor(id, record)
-    if (
-      record &&
-      ((!limited.signedOut && !limited.switchOnly) || limited.signedOut?.cause === 'quota')
-    ) {
+    if (record && !limited.signedOut) {
       this.savedAccounts.note(
         record.provider,
         normalizedHitAccountId,
-        limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt,
+        limited.resetsAt,
         savedGroup,
         now
       )
@@ -216,32 +211,31 @@ export class UsageLimitAccountHolds {
     return holds
   }
 
+  private caches(): Map<string, unknown>[] {
+    return [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]
+  }
+
   retain(shown: ReadonlySet<string>): void {
-    ;[this.holds, this.scopes, this.bindings, this.providers, this.movedSince].forEach((c) =>
-      [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id))
-    )
+    this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
     this.savedAccounts.retain(shown)
     this.relaunched.retain(shown)
   }
 
   clear(): void {
-    ;[this.holds, this.scopes, this.bindings, this.providers, this.movedSince].forEach((c) =>
-      c.clear()
-    )
+    this.caches().forEach((c) => c.clear())
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()
   }
-  isSwitchedMove = (
+
+  withSwitchReset = <T extends NativeChatUsageLimitCut>(id: string, cut: T): T & SwitchReset =>
+    accountSwitchReset(id, cut, this.movedSince, this.relaunched)
+
+  askForRelaunchRoom = (
     id: string,
-    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
-  ) => this.movedSince.get(id)?.cut === switchFreeIdentity(cut)
-  withSwitchReset = <T extends NativeChatUsageLimitCut & { switchOnly?: true }>(
-    id: string,
-    cut: T
-  ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
-  askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
-    accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now)
+    cut: NativeChatUsageLimitCut & SwitchReset,
+    now = Date.now()
+  ): void => accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now)
   verdict(
     id: string,
     limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
@@ -249,45 +243,47 @@ export class UsageLimitAccountHolds {
   ): UsageLimitAccountVerdict {
     const moved = this.movedSince.get(id)
     const movedCut = moved?.cut === switchFreeIdentity(limited)
-    const key = switchFreeIdentity(limited)
     const cut = movedCut
       ? { ...limited, resetsAt: moved.limitedUntil ?? Math.min(limited.resetsAt, moved.at) }
       : limited
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
-    const relaunchedCut = this.relaunched.at(id, key) !== undefined
+    const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     const outOfQuota =
       movedCut && moved.label !== undefined && moved.limitedUntil !== undefined
         ? { limitedAccount: moved.label, limitedAccountMethod: moved.method }
         : {}
     if (!hold && !scope) {
-      return unheldAccountVerdict(cut.resetsAt, awaitingRoom, outOfQuota)
+      return {
+        resetsAt: cut.resetsAt,
+        unknownReset: false,
+        awaitingReading: false,
+        awaitingRoom,
+        releasedByRoom: false,
+        ...outOfQuota
+      }
     }
     if (
       hold?.cut !== identity(cut) ||
       (scope && hold.scope !== scope.scope) ||
       (scope?.account && hold.account !== undefined && hold.account !== scope.account.key)
     ) {
-      this.holds.set(id, (hold = { cut: identity(cut), ...(scope ? { scope: scope.scope } : {}) }))
+      hold = { cut: identity(cut), ...(scope ? { scope: scope.scope } : {}) }
+      this.holds.set(id, hold)
     }
     hold.account = scope?.account?.key ?? hold.account
-    const roomAt = (
-      account: string | undefined,
-      reading: Parameters<UsageLimitRelaunchedCuts['roomAt']>[3]
-    ) => this.relaunched.roomAt(id, key, account, reading, now)
-    return {
-      ...accountHoldVerdict({
-        cut,
-        movedCut,
-        awaitingRoom,
-        relaunched: relaunchedCut,
-        scope,
-        hold,
-        now,
-        roomAt
-      }),
-      ...outOfQuota
-    }
+    const verdict = accountHoldVerdict({
+      cut,
+      movedCut,
+      awaitingRoom,
+      relaunched: relaunchedCut,
+      scope,
+      hold,
+      now,
+      roomAt: (account, reading) =>
+        this.relaunched.roomAt(id, switchFreeIdentity(limited), account, reading, now)
+    })
+    return { ...verdict, ...outOfQuota }
   }
 
   schedulable = (
@@ -299,15 +295,13 @@ export class UsageLimitAccountHolds {
 
   ready(
     id: string,
-    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'turnEndedAt' | 'signedOut'> & {
-      resetsAt: number
-    } & SwitchReset,
+    cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
     now: number,
     notBefore = 0
   ): boolean {
     const moved = this.movedSince.get(id)
     const movedFree =
-      this.isMoved?.(id, cutRefForMovedCheck(cut)) === true &&
+      this.isMoved?.(id, cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut) === true &&
       moved?.cut === switchFreeIdentity(cut) &&
       moved.limitedUntil === undefined
     return isAccountHoldReady({
