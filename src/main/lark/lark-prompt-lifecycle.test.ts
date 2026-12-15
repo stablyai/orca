@@ -16,6 +16,7 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
+import { LarkRestClient } from './lark-rest-client'
 import { larkConversationExternalId } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
@@ -295,7 +296,9 @@ describe('Lark prompt lifecycle', () => {
       false
     )
     expect(approvalPatch.content).toContain('✓ Allow in Orca')
-    expect(service.router.hasPendingPrompt(externalId, 'prompt_orca_ans')).toBe(false)
+    expect(
+      service.router.promptCards.find(`${APP_SCOUT}:${approvalOp.messageId}`) !== undefined
+    ).toBe(false)
 
     // 2) Superseded by a newer prompt on the same conversation.
     const first: ConnectorPrompt = {
@@ -331,7 +334,9 @@ describe('Lark prompt lifecycle', () => {
     expect(JSON.parse(supPatch.content ?? '{}').header?.template).toBe('grey')
     expect(supPatch.content).toContain('This prompt is no longer pending.')
     expect(supPatch.content).not.toContain('Answered in Orca')
-    expect(service.router.hasPendingPrompt(externalId, 'prompt_sup_1')).toBe(false)
+    expect(service.router.promptCards.find(`${APP_SCOUT}:${firstOp.messageId}`) !== undefined).toBe(
+      false
+    )
 
     // 3) Late turn-ended from turn N does NOT retire turn N+1's live approval; turn N+1's own end retires it.
     await vi.waitFor(() =>
@@ -356,7 +361,9 @@ describe('Lark prompt lifecycle', () => {
       stateOnly: true,
       at: 211
     })
-    expect(service.router.hasPendingPrompt(externalId, 'prompt_sup_2')).toBe(true)
+    expect(
+      service.router.promptCards.find(`${APP_SCOUT}:${secondOp.messageId}`) !== undefined
+    ).toBe(true)
     expect(
       server.ops.some((op) => op.kind === 'patch' && op.messageId === secondOp.messageId)
     ).toBe(false)
@@ -380,7 +387,9 @@ describe('Lark prompt lifecycle', () => {
     expect(JSON.parse(endPatch.content ?? '{}').header?.template).toBe('grey')
     expect(endPatch.content).toContain('This prompt is no longer pending.')
     expect(endPatch.content).not.toContain('Answered in Orca')
-    expect(service.router.hasPendingPrompt(externalId, 'prompt_sup_2')).toBe(false)
+    expect(
+      service.router.promptCards.find(`${APP_SCOUT}:${secondOp.messageId}`) !== undefined
+    ).toBe(false)
 
     // 4) Stale click on an already-retired card returns existing toast + grey buttonless replacement card.
     const staleAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
@@ -439,6 +448,106 @@ describe('Lark prompt lifecycle', () => {
         }
       }
     })
-    expect(service.router.hasPendingPrompt(externalId, 'prompt_stale_refused')).toBe(false)
+    expect(
+      service.router.promptCards.find(`${APP_SCOUT}:${staleOpenOp.messageId}`) !== undefined
+    ).toBe(false)
+  })
+  it('closes a card answered in Orca mid-post and refuses stale taps without reopening', async () => {
+    const { server, fake } = await createHarness()
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_race')
+    const base = {
+      conversation: { source: 'lark' as const, externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm'
+    }
+    const prompt = (promptId: string, tool: string): ConnectorPrompt => ({
+      promptId,
+      kind: 'approval',
+      tool,
+      summary: 'run it',
+      options: [{ id: 'allow', label: 'Allow' }],
+      raisedBy: 'conversation'
+    })
+    const cardOp = (tool: string) =>
+      server.ops.find((op) => op.kind === 'send' && op.content?.includes(`Approve ${tool}`))
+    const patches = (messageId: string) =>
+      server.ops.filter((op) => op.kind === 'patch' && op.messageId === messageId)
+
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const post = LarkRestClient.prototype.sendMessage
+    const send = vi
+      .spyOn(LarkRestClient.prototype, 'sendMessage')
+      .mockImplementationOnce(async function (this: LarkRestClient, input) {
+        await held
+        return post.call(this, input)
+      })
+    fake.emit({ ...base, kind: 'prompt', prompt: prompt('prompt_race', 'Race') })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    fake.emit({
+      ...base,
+      kind: 'prompt',
+      prompt: prompt('prompt_race', 'Race'),
+      answered: true,
+      answeredWith: 'Allow'
+    })
+    release()
+    await vi.waitFor(() => expect(cardOp('Race')).toBeDefined())
+    await vi.waitFor(() => expect(patches(cardOp('Race')!.messageId)).toHaveLength(1))
+    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ Allow in Orca')
+
+    fake.emit({ ...base, kind: 'prompt', prompt: prompt('prompt_stale', 'Stale') })
+    await vi.waitFor(() => expect(cardOp('Stale')).toBeDefined())
+    const answer = vi.spyOn(fake.seam, 'answer')
+    const tap = () =>
+      server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+        operator: { open_id: 'ou_owner_ada' },
+        action: {
+          tag: 'button',
+          value: { action: 'answer', promptId: 'prompt_stale', optionId: 'allow' }
+        },
+        context: { open_message_id: cardOp('Stale')!.messageId, open_chat_id: 'oc_dm_race' }
+      })
+    fake.setNextAnswerOutcome({ outcome: 'refused', reason: 'prompt_not_pending' })
+    expect((await tap()).ackData).toMatchObject({
+      toast: { content: 'This prompt is no longer pending.' },
+      card: { data: { header: { template: 'grey' } } }
+    })
+    expect((await tap()).ackData).toMatchObject({
+      toast: { content: 'This prompt has already been resolved.' }
+    })
+    expect(answer).toHaveBeenCalledTimes(1)
+  })
+  it('posts a Lark card again when both the card and its text fallback failed', async () => {
+    const { server, fake } = await createHarness()
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_retry')
+    const event = {
+      kind: 'prompt' as const,
+      conversation: { source: 'lark' as const, externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm',
+      prompt: {
+        promptId: 'prompt_retry',
+        kind: 'approval' as const,
+        tool: 'Retry',
+        summary: 'run it',
+        options: [{ id: 'allow', label: 'Allow' }],
+        raisedBy: 'conversation' as const
+      }
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const send = vi
+      .spyOn(LarkRestClient.prototype, 'sendMessage')
+      .mockRejectedValueOnce(new Error('rate limited'))
+      .mockRejectedValueOnce(new Error('rate limited'))
+    fake.emit(event)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalledTimes(2))
+    fake.emit(event)
+    await vi.waitFor(() =>
+      expect(
+        server.ops.filter((op) => op.kind === 'send' && op.content?.includes('Approve Retry'))
+      ).toHaveLength(1)
+    )
   })
 })
