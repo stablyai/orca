@@ -18,13 +18,14 @@ export function isCodexVisibleHistoryRecord(
   record: Record<string, unknown> | null,
   paginated: boolean
 ): boolean {
-  const type = paginated ? asRecord(record?.payload)?.type : undefined
+  const payload = asRecord(record?.payload)
   return (
     !paginated ||
     !(
       (record?.type === 'response_item' &&
-        (type === 'message' || type === 'reasoning' || type === 'image_generation_call')) ||
-      (record?.type === 'event_msg' && (type === 'user_message' || type === 'agent_message'))
+        ['message', 'reasoning', 'image_generation_call'].includes(String(payload?.type))) ||
+      (record?.type === 'event_msg' &&
+        (payload?.type === 'user_message' || payload?.type === 'agent_message'))
     )
   )
 }
