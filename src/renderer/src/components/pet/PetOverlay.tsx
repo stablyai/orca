@@ -10,25 +10,20 @@ import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/con
 import {
   createPetBaseAnimationSelector,
   resolvePetAnimationName,
-  type PetAnimationName,
-  type PetDragAnimation
+  type PetAgentBaseAnimation,
+  type PetAnimationName
 } from './pet-agent-state'
-import { usePetPointerInteraction } from './usePetPointerInteraction'
 import { saveStoredPosition, usePetOverlayPosition } from './usePetOverlayPosition'
 import { buildSpriteAnimationCss } from './sprite-animation-css'
+import { usePetPerchedPointer } from './use-pet-composer-perch'
 
 type Sprite = NonNullable<CustomPet['sprite']>
 
-function usePetAnimationName(
-  dragging: boolean,
-  dragAnimation: PetDragAnimation,
-  hovering: boolean
-): PetAnimationName {
+function usePetBaseAnimation(): PetAgentBaseAnimation {
   const [selectBaseAnimation] = useState(() =>
     createPetBaseAnimationSelector(getAgentStatusEpochNow, AGENT_STATUS_STALE_AFTER_MS)
   )
-  const baseAnimation = useAppStore(selectBaseAnimation)
-  return resolvePetAnimationName(baseAnimation, { dragging, dragAnimation, hovering })
+  return useAppStore(selectBaseAnimation)
 }
 
 // Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
@@ -217,11 +212,17 @@ export function PetOverlay(): React.JSX.Element {
   const { url, sprite, detected } = usePetUrl()
   const size = useAppStoreKey('petSize')
 
-  const { preferredPosition, position, moveTo } = usePetOverlayPosition(size)
-  const { dragging, dragAnimation, hovering, dragGeneration, handlers } = usePetPointerInteraction(
-    position,
-    moveTo
-  )
+  const baseAnimation = usePetBaseAnimation()
+  const dropped = usePetOverlayPosition(size)
+  const { preferredPosition } = dropped
+  const { perchRect, walkAnimation, pointer } = usePetPerchedPointer({
+    size,
+    baseAnimation,
+    dropped,
+    documentVisible,
+    reducedMotion
+  })
+  const { position, dragging, dragAnimation, hovering, dragGeneration, handlers } = pointer
 
   useEffect(() => {
     if (dragging) {
@@ -234,7 +235,8 @@ export function PetOverlay(): React.JSX.Element {
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
   const bobAnimate = motionAllowed && !dragging
-  const animationName = usePetAnimationName(dragging, dragAnimation, hovering)
+  const animationName =
+    walkAnimation ?? resolvePetAnimationName(baseAnimation, { dragging, dragAnimation, hovering })
 
   return (
     // Only the content-fit wrapper takes pointer events so empty overlay space cannot block app chrome.
@@ -248,7 +250,9 @@ export function PetOverlay(): React.JSX.Element {
         height: size
       }}
     >
-      <div className="pointer-events-none flex size-full items-center justify-end">
+      <div
+        className={`pointer-events-none flex size-full ${perchRect ? 'items-end justify-center' : 'items-center justify-end'}`}
+      >
         <div
           {...handlers}
           className="pointer-events-auto flex h-fit w-fit select-none"
