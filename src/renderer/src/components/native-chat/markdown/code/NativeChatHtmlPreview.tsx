@@ -39,24 +39,35 @@ export function NativeChatHtmlViewToggle({
   onChange: (previewing: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const codeLabel = t('components.native-chat.htmlViewCode', 'Code')
+  const previewLabel = t('components.native-chat.htmlViewPreview', 'Preview')
   const unavailableReasonId = useId()
   const describedBy = previewAvailable ? undefined : unavailableReasonId
   return (
     <ToggleGroup
       type="single"
       variant="segmented-pill"
+      size="xs"
+      density="compact"
       spacing={0.5}
+      className="max-w-full flex-wrap"
       value={previewing ? 'preview' : 'code'}
       // Radix clears the value when the pressed item is pressed again; keep one view selected.
       onValueChange={(value) => value && onChange(value === 'preview')}
       aria-label={t('components.native-chat.htmlView', 'HTML view')}
       aria-describedby={describedBy}
     >
-      <ToggleGroupItem value="code">
-        {t('components.native-chat.htmlViewCode', 'Code')}
+      <ToggleGroupItem value="code" className="max-w-full grow" title={codeLabel}>
+        <span className="truncate">{codeLabel}</span>
       </ToggleGroupItem>
-      <ToggleGroupItem value="preview" disabled={!previewAvailable} aria-describedby={describedBy}>
-        {t('components.native-chat.htmlViewPreview', 'Preview')}
+      <ToggleGroupItem
+        value="preview"
+        className="max-w-full grow"
+        title={previewLabel}
+        disabled={!previewAvailable}
+        aria-describedby={describedBy}
+      >
+        <span className="truncate">{previewLabel}</span>
       </ToggleGroupItem>
       {!previewAvailable ? (
         <span id={unavailableReasonId} className="sr-only">

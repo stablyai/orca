@@ -54,7 +54,9 @@ export function NativeChatFileCard({
       <span
         className={cn(
           'flex shrink-0 items-center justify-center bg-chat-code-surface',
-          row ? 'size-5 rounded' : 'size-8 rounded-md'
+          row
+            ? 'size-5 rounded'
+            : 'size-8 rounded-md @max-[18rem]/native-chat-scroll:row-start-2 @max-[18rem]/native-chat-scroll:size-4'
         )}
       >
         {uploadFailed ? (
@@ -76,8 +78,10 @@ export function NativeChatFileCard({
           <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">{meta}</span>
         </>
       ) : (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm text-chat-foreground">{name}</span>
+        <span className="flex min-w-0 flex-1 flex-col @max-[18rem]/native-chat-scroll:contents">
+          <span className="truncate text-sm text-chat-foreground @max-[18rem]/native-chat-scroll:col-span-2 @max-[18rem]/native-chat-scroll:text-xs">
+            {name}
+          </span>
           <span className="truncate text-xs">{meta}</span>
         </span>
       )}
@@ -90,6 +94,7 @@ export function NativeChatFileCard({
       : // Never wider than its column, so a long name truncates instead of overflowing a narrow chat.
         cn(
           'max-w-[min(18rem,100%)] gap-2.5 rounded-lg border px-2.5 py-2',
+          '@max-[18rem]/native-chat-scroll:grid @max-[18rem]/native-chat-scroll:grid-cols-[auto_minmax(0,1fr)] @max-[18rem]/native-chat-scroll:gap-1 @max-[18rem]/native-chat-scroll:p-1.5 @max-[18rem]/native-chat-scroll:not-first:mt-1.5',
           uploadFailed ? 'border-destructive/70' : 'border-chat-code-border'
         )
   )
