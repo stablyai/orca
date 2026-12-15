@@ -129,6 +129,32 @@ vi.mock('./native-macos-credentials', async (original) => ({
   }
 }))
 
+// Production watches from the watcher child; these tests drive the same entries with an in-process fs.watch.
+vi.mock('../filesystem/directory-entry-watch', async () => {
+  const { watch } = await import('node:fs')
+  return {
+    watchDirectoryEntries: (
+      dir: string,
+      names: readonly string[],
+      onChange: (name: string | null) => void,
+      onError: () => void
+    ) => {
+      try {
+        const watcher = watch(dir, { persistent: false }, (_event, name) => {
+          if (!name || names.includes(name.toString())) {
+            onChange(name ? name.toString() : null)
+          }
+        })
+        watcher.on('error', () => (watcher.close(), onError()))
+        return { close: () => watcher.close() }
+      } catch {
+        queueMicrotask(onError)
+        return { close: () => {} }
+      }
+    }
+  }
+})
+
 const { followAgyLoginChanges, reconcileAgyLoginWatchAfterInAppSignIn } =
   await import('./agy-login-change-watch')
 const {
