@@ -1,5 +1,7 @@
+import { readlink } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { lstatWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import { normalizeExistingPath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import {
   nativeDiskPath,
@@ -15,6 +17,14 @@ import {
 import { getLocalFolderScopeRoots } from '../access/filesystem-allowed-roots'
 import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
 import { getLocalTaskFolders } from '../access/local-task-folder-roots'
+
+function isDirectLink(parent: string, link: string, target: string): boolean {
+  // resolve() would erase a detour through a nested checkout like "other/../file".
+  if (link.split(/[\\/]/).includes('..')) {
+    return link === relative(parent, target)
+  }
+  return resolve(parent, link) === target
+}
 
 async function ownsWorktreeFile(
   root: string,
@@ -49,15 +59,22 @@ async function ownsWorktreeFile(
   if (sourceOwner !== root && sourceOwner !== owner) {
     return false
   }
-  // Two links can enter another checkout and return before the final file.
   if (source !== file) {
-    let directory = root
-    for (const segment of relative(root, source).split(sep).slice(0, -1)) {
-      directory = await normalizeExistingPath(join(directory, segment))
-      const directoryOwner = await findRegisteredWorktreeRoot(directory, paths)
-      if (directoryOwner !== root && directoryOwner !== owner) {
+    let parent = root
+    for (const segment of relative(root, source).split(sep)) {
+      const entry = join(parent, segment)
+      const target = await normalizeExistingPath(entry)
+      // An indirect link can enter another checkout and return within a single realpath call.
+      if (entry !== target && (await lstatWithoutArchiveLock(entry)).isSymbolicLink()) {
+        if (!isDirectLink(parent, await readlink(entry), target)) {
+          return false
+        }
+      }
+      const entryOwner = await findRegisteredWorktreeRoot(target, paths)
+      if (entryOwner !== root && entryOwner !== owner) {
         return false
       }
+      parent = target
     }
   }
   if (owner === root) {
