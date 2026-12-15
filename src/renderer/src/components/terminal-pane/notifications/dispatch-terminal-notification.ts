@@ -39,10 +39,7 @@ import type {
 } from '../agent-completion/agent-completion-coordinator-types'
 import type { NotificationDispatchResult } from '../../../../../shared/notifications/notification-settings-types'
 import { getPtyIdForPaneKey } from '../../../lib/pane-manager/pane-layout/pane-key-pty-id'
-import {
-  queryPairedTerminalLimit,
-  type PairedLimitDeliver
-} from './paired-terminal-limit-notification'
+import { queryTerminalLimit, type LimitDeliver } from './terminal-limit-notification'
 import { getNotificationWorkspaceLabels } from '../../../attention/notification-workspace-labels'
 import { createTerminalAttentionSurface } from './terminal-attention-surface'
 import {
@@ -103,6 +100,17 @@ export function dispatchTerminalNotification(
   worktreeId: string,
   event: TerminalNotificationEvent
 ): boolean {
+  if (queryTerminalLimit(event, dispatchResolvedTerminalNotification)) {
+    return true
+  }
+  return dispatchResolvedTerminalNotification(worktreeId, event)
+}
+
+function dispatchResolvedTerminalNotification(
+  worktreeId: string,
+  event: TerminalNotificationEvent,
+  verdict?: LimitDeliver
+): boolean {
   const state = useAppStore.getState()
   const terminalTitle =
     event.terminalTitle ??
@@ -132,6 +140,7 @@ export function dispatchTerminalNotification(
   // A launch restores the accepted turn; only later agent evidence can finish another one.
   if (
     event.source === 'agent-task-complete' &&
+    !verdict &&
     storedAgentStatus?.state === 'done' &&
     storedAgentStatus.observation?.origin === 'launch' &&
     agentSnapshotMatchesExplicitTitle(storedAgentStatus, explicitTitleAgentType) &&
@@ -167,6 +176,7 @@ export function dispatchTerminalNotification(
       : undefined
   if (
     event.source === 'agent-task-complete' &&
+    !verdict &&
     (isSupersededAgentCompletionSnapshot(storedAgentStatus, eventAgentStatusSnapshot) ||
       isAutoApprovedAntigravityPermission(
         agentStatus,
@@ -180,7 +190,8 @@ export function dispatchTerminalNotification(
     return false
   }
   const agentNotificationStateStartedAt =
-    eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
+    eventAgentStatusSnapshot?.stateStartedAt ??
+    (verdict ? undefined : freshStoredAgentStatus?.stateStartedAt)
   const turnState = completionTurnState(event, agentStatus)
   const readOrchestration = () =>
     event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
@@ -211,10 +222,10 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(
-      state,
-      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
-    )
+    createTerminalAttentionSurface(state, {
+      ownerWindowClosed: event.ownerWindowClosed,
+      switchOwned: Boolean(verdict)
+    })
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {
@@ -253,61 +264,41 @@ export function dispatchTerminalNotification(
   const executionHost = notificationExecutionHostForOwner(owner)
   const turnFields = {
     agentStateStartedAt: agentNotificationStateStartedAt,
-    agentTurnEndedAt: eventAgentStatusSnapshot?.turnEndedAt ?? freshStoredAgentStatus?.turnEndedAt,
+    agentTurnEndedAt:
+      eventAgentStatusSnapshot?.turnEndedAt ??
+      (verdict ? undefined : freshStoredAgentStatus?.turnEndedAt),
     agentPtyId:
-      event.ptyId ?? (event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ?? undefined,
+      event.ptyId ??
+      (!verdict && event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ??
+      undefined,
     ...agentSnapshot
   }
-  const requestDelivery = (
-    request: AgentAttentionDeliveryRequest,
-    paired?: PairedLimitDeliver | null
-  ): void => {
+  const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true
-    const s = paired !== undefined ? useAppStore.getState() : state
-    const o = paired !== undefined ? resolveTerminalNotificationOwner(s, worktreeId, event) : owner
-    const host = paired !== undefined ? notificationExecutionHostForOwner(o) : executionHost
     deliverAgentAttentionNotification(
       {
         source: event.source,
         ...(notificationId ? { notificationId } : {}),
         worktreeId: request.workspaceId,
-        workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(o),
-        ...(host ? { executionHost: host } : {}),
+        workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
+        ...(executionHost ? { executionHost } : {}),
         paneKey: request.subjectKey ?? undefined,
-        ...getNotificationWorkspaceLabels(s, request.workspaceId, terminalTitle ?? undefined),
-        notificationSourceId: notificationSourceForOwner(o, s),
+        ...getNotificationWorkspaceLabels(state, request.workspaceId, terminalTitle ?? undefined),
+        notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
         ...turnFields,
-        ...(paired && {
-          agentFailure: paired.failure,
-          agentFailureReason: paired.reasonText,
-          mobileDeliveredByHost: paired.mobileDeliveredByHost
+        ...(verdict && {
+          ...(!executionHost && { localLimitSwitchMatched: true as const }),
+          agentFailure: verdict.failure,
+          agentFailureReason: verdict.reasonText,
+          mobileDeliveredByHost: executionHost ? verdict.mobileDeliveredByHost : undefined
         })
       },
-      s === state ? sound : readAgentAttentionNotificationSound(s.settings ?? {}),
+      sound,
       event.onDispatchResult
     )
   }
-  const pairedReq = {
-    worktreeId,
-    executionHost,
-    paneKey: event.paneKey,
-    agentState: turnState,
-    ...turnFields
-  }
-  if (
-    queryPairedTerminalLimit(
-      owner?.runtimeEnvironmentId,
-      event,
-      pairedReq,
-      attentionDecision,
-      requestDelivery
-    )
-  ) {
-    return true
-  }
-
   // Why: per-worktree mute stops at the interruptions (OS banner, sound, mobile
   // push, tray dot); the unread writes above the delivery still run.
   const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)

@@ -73,6 +73,9 @@ export async function dispatchWithLimitGate(
     }
     return blocked ? deny(blocked) : dispatch({ ...req, ...extra })
   }
+  if (req.localLimitSwitchMatched) {
+    return deny('suppressed-switch')
+  }
   if (req.executionHost && req.notificationId && req.agentStateStartedAt !== undefined) {
     const id = notificationDeliveryId(req.notificationId, req.executionHost)
     if (announced.hasAnnouncement({ notificationId: id }) || state.claimedPaired.has(id)) {

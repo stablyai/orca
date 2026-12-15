@@ -250,6 +250,12 @@ export function createAgentStatusEventApplicator(
             stateStartedAt: data.stateStartedAt,
             ...pickHostTurnEnd(data)
           },
+          liveHook:
+            !data.isReplay &&
+            (!data.observation ||
+              (data.observation.origin === 'hook' &&
+                data.observation.kind !== 'snapshot' &&
+                data.observation.kind !== 'identity-only')),
           ...(replayed ? { seedOnly: true } : {}),
           ...(data.observeOnly === true ? { observeOnly: true } : {}),
           ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})

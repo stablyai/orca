@@ -15,6 +15,12 @@ export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   turnEndDisposition?: TurnEndDisposition
   /** Renderer-local boundary used only to reject a delayed cross-host completion. */
   localStateStartedAt?: number
+  limitHook?: {
+    paneKey: string
+    worktreeId: string
+    ptyId: string | null
+    snapshot: AgentCompletionStatusSnapshot
+  }
 }
 
 export type AgentCompletionDispatchMeta = {

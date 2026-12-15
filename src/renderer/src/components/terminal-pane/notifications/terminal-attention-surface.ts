@@ -4,8 +4,7 @@ import type {
   AgentAttentionSubject,
   AgentAttentionSurface,
   AgentAttentionSurfaceAdmission,
-  AgentAttentionSurfaceSubject,
-  AgentAttentionLiveness
+  AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
 import {
   isTerminalLeafId,
@@ -26,14 +25,14 @@ type StoreSnapshot = ReturnType<typeof useAppStore.getState>
 function admitTerminalPane(
   state: StoreSnapshot,
   subject: AgentAttentionSurfaceSubject,
-  liveness: AgentAttentionLiveness
+  requireLivePty: boolean
 ): AgentAttentionSurfaceAdmission {
   const tabId = getPaneKeyTabId(subject.surfaceKey)
   if (tabId === null) {
     return { admitted: false, cause: 'unknown-surface' }
   }
   // Late completion from a closed split must not notify just because a sibling pane remains live.
-  const isCurrentPane = liveness.hasLiveSession
+  const isCurrentPane = requireLivePty
     ? isCurrentLivePaneKey(state, subject.workspaceId, subject.surfaceKey)
     : isCurrentKnownPaneKey(state, subject.workspaceId, subject.surfaceKey)
   return isCurrentPane
@@ -54,7 +53,7 @@ function isViewedTerminalPane(state: StoreSnapshot, workspaceId: string, paneKey
 
 export function createTerminalAttentionSurface(
   state: StoreSnapshot,
-  options?: { ownerWindowClosed?: boolean }
+  options?: { ownerWindowClosed?: boolean; switchOwned?: boolean }
 ): AgentAttentionSurface {
   const ownerWindowClosed = options?.ownerWindowClosed === true
   return {
@@ -71,7 +70,7 @@ export function createTerminalAttentionSurface(
           ? { admitted: true, groupId: tabId }
           : { admitted: false, cause: 'unknown-surface' }
       }
-      return admitTerminalPane(state, subject, liveness)
+      return admitTerminalPane(state, subject, liveness.hasLiveSession && !options?.switchOwned)
     },
     isSurfaceViewed: (subject) =>
       !ownerWindowClosed && isViewedTerminalPane(state, subject.workspaceId, subject.surfaceKey),

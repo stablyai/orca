@@ -1,8 +1,10 @@
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NotificationDispatchRequest } from '../../../../../shared/notifications/notification-settings-types'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion/agent-completion-coordinator-types'
 import { useAppStore } from '../../../store/index'
 import { liveTabTitleStoreFor } from '../../../store/keyed-subscriptions/live-tab-title-store'
+import { captureTerminalLimitHook } from './terminal-limit-notification'
 import { dispatchTerminalNotification } from './dispatch-terminal-notification'
 
 const delivered = vi.hoisted((): NotificationDispatchRequest[] => [])
@@ -148,6 +150,10 @@ it('resolves sparse numeric pane slots via PTY bindings and live pane-title stor
 })
 
 it('queries owning runtime for paired supported failures, respects mobileDeliveredByHost and RPC failures, and keeps non-limit paths synchronous', async () => {
+  const previous = useAppStore.getState().tabsByWorktree
+  useAppStore.setState({
+    tabsByWorktree: { 'wt-1': [makeTab({ id: 'tab-1', worktreeId: 'wt-1' })] }
+  })
   const failSnap: AgentCompletionStatusSnapshot = {
     state: 'done',
     agentType: 'claude',
@@ -160,7 +166,10 @@ it('queries owning runtime for paired supported failures, respects mobileDeliver
       source: 'agent-task-complete',
       paneKey,
       workspaceOwner: { executionHostId: null, runtimeEnvironmentId: 'env-1' },
-      agentStatusSnapshot: failSnap,
+      agentStatusSnapshot: {
+        ...failSnap,
+        limitHook: captureTerminalLimitHook('wt-1', paneKey, null, failSnap)
+      },
       ...extra
     })
 
@@ -194,4 +203,5 @@ it('queries owning runtime for paired supported failures, respects mobileDeliver
   fire({ agentStatusSnapshot: { ...failSnap, agentType: 'copilot' } })
   expect(rpcMock).not.toHaveBeenCalled()
   expect(delivered).toHaveLength(3)
+  useAppStore.setState({ tabsByWorktree: previous })
 })
