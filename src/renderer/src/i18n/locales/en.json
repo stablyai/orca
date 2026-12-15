@@ -7710,12 +7710,12 @@
             "leftSuffix": "left",
             "usedSuffix": "used",
             "axisNow": "Now",
-            "projected": "Projected",
             "notRecorded": "Not recorded",
             "notRecordedSince": "Not recorded · recording since {{time}}",
             "pooledLabel": "Pooled",
             "usageLabel": "Usage",
-            "evenPaceLabel": "Even pace"
+            "evenPaceLabel": "Even pace",
+            "resetMarker": "{{account}} reset {{time}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
