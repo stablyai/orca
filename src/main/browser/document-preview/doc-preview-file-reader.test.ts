@@ -362,6 +362,28 @@ describe('readDocPreviewFile granted remote fallback', () => {
     expect(chunkReadsAfterRevoke).toBe(0)
   })
 
+  it('reports a revoked grant instead of file-changed when revoked during the first stat', async () => {
+    // The first stat pins the size used for the too-large branch; revoking inside it must
+    // surface as Not found, not as a changed file or a 413.
+    const grant = grantedAttachmentGrant()
+    mockGrantedAttachmentHost({
+      bytes: Buffer.alloc(11 * 1024 * 1024, 0x61),
+      onStat: (callIndex) => {
+        if (callIndex === 0) {
+          revokeDocPreviewGrant(grant.id)
+        }
+        return undefined
+      }
+    })
+
+    expect(await readDocPreviewFile(grant, 'mock.html')).toEqual({
+      ok: false,
+      status: 404,
+      reason: 'unreadable',
+      message: 'Not found'
+    })
+  })
+
   it('stops paging on grant revocation, rejects mid-read changes, and sniffs binary text', async () => {
     const html = Buffer.from(`<!doctype html><body>${'b'.repeat(600 * 1024)}</body>`, 'utf8')
 

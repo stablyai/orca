@@ -102,6 +102,7 @@ export async function readGrantedDocPreviewFileInChunks(
   assertGrantLive(grant)
   try {
     const pinned = await statRemotePreviewFile(grantedFile, signal, intent)
+    assertGrantLive(grant)
     const mimeType = docPreviewBinaryMimeType(grantedFile.absolutePath)
     if (pinned.size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)) {
       if (streamHtml && isDocPreviewHtmlPath(grantedFile.absolutePath)) {
