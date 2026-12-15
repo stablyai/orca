@@ -119,10 +119,10 @@
         "standardStatus": "표준 사용자",
         "unknownAdministrator": "확인할 수 없음",
         "10aafff216": "세션 관리 열기",
-        "confirmTopoAdministratorRestart": "Topo를 관리자로 다시 시작할까요?",
         "administratorRestartSummary": "로컬 터미널과 에이전트가 닫힙니다. Windows에서 승인을 요청합니다.",
-        "topoCouldNotRestart": "Topo를 다시 시작하지 못했습니다.",
         "manualAdministratorSteps": "수동 단계",
+        "confirmTopoAdministratorRestart": "Topo를 관리자로 다시 시작할까요?",
+        "topoCouldNotRestart": "Topo를 다시 시작하지 못했습니다.",
         "restartTopo": "다시 시작"
       },
       "limit": {
@@ -838,13 +838,6 @@
       "keywordNewline": "줄바꿈",
       "keywordEndOfFile": "파일 끝",
       "62aa3336d9": "마지막 줄바꿈 삽입"
-    },
-    "editorKeybindings": {
-      "vim": "Vim",
-      "vimMode": "Vim 모드",
-      "title": "편집기 키바인딩",
-      "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
-      "default": "기본값"
     },
     "editorEndOfLine": {
       "title": "줄 끝",
@@ -2229,12 +2222,18 @@
           "startup": "시작"
         }
       }
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 모드",
+      "title": "편집기 키바인딩",
+      "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
+      "default": "기본값"
     }
   },
   "menu": {
     "checkForUpdates": "업데이트 확인...",
     "settings": "설정",
-    "exploreTopo": "Topo 둘러보기",
     "gettingStarted": "Topo 시작하기",
     "reportCrash": "크래시 신고...",
     "file": "파일",
@@ -2275,6 +2274,7 @@
     "undo": "실행 취소",
     "unhide": "모두 보기",
     "zoom": "확대/축소",
+    "exploreTopo": "Topo 둘러보기",
     "bringAllToFront": "모두 앞으로 가져오기",
     "mainWindow": "기본 창",
     "moveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
@@ -3040,11 +3040,6 @@
         "projectRootRegistrationFailed": "런타임에서 레시피로 생성된 프로젝트 루트 등록 실패",
         "provisionedRootRequiresSsh": "프로비저닝된 루트 레시피에는 현재 직접 SSH 연결이 필요합니다."
       },
-      "blocked": {
-        "notification": {
-          "fallback": {}
-        }
-      },
       "linear": {
         "usage": {
           "examples": {
@@ -3273,8 +3268,6 @@
           "differentLauncher": "{{path}}이(가) 다른 실행기를 가리킵니다.",
           "launcherMissing": "이 Topo 빌드에 번들된 CLI 실행기가 없습니다.",
           "noWslDistro": "사용 가능한 WSL 배포판이 없습니다.",
-          "notTopoLauncherScript": "{{path}}이(가) 있지만 Topo 실행기 스크립트가 아닙니다.",
-          "notTopoSymlink": "{{path}}이(가) 있지만 Topo 심볼릭 링크가 아닙니다.",
           "olderLauncher": "{{path}}에 이전 버전의 Topo 실행기가 있습니다.",
           "platformUnsupported": "이 플랫폼에서는 CLI 등록이 구현되지 않았습니다.",
           "readlinkPermissionDenied": "Topo에 {{path}}을(를) 검사할 권한이 없습니다. 경로와 상위 디렉터리 권한을 확인한 후 다시 시도하세요.",
@@ -3291,6 +3284,8 @@
           "wslInteropUnavailable": "WSL Windows 상호 운용을 사용할 수 없어 Topo가 WSL에서 Windows CLI를 시작할 수 없습니다.",
           "wslRegistrationUnavailable": "WSL CLI 등록을 사용할 수 없습니다.",
           "wslWindowsOnly": "WSL CLI 등록은 Windows에서만 사용할 수 있습니다.",
+          "notTopoLauncherScript": "{{path}}이(가) 있지만 Topo 실행기 스크립트가 아닙니다.",
+          "notTopoSymlink": "{{path}}이(가) 있지만 Topo 심볼릭 링크가 아닙니다.",
           "appImagePayloadStale": "{{commandPath}}이(가) 현재 Topo AppImage 페이로드를 가리키지 않습니다.",
           "wslDistroRemoved": "{{distro}}은(는) 더 이상 설치된 WSL 배포판이 아니므로 등록된 항목이 없습니다.",
           "wslNotResponding": "WSL({{distro}})이(가) 시간 내에 응답하지 않았습니다. 아직 시작 중일 수 있으니 새로고침 후 다시 시도하세요.",
@@ -3485,6 +3480,10 @@
           "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다"
         }
       },
+      "emulator": {
+        "androidSdkNotFound": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
+        "xcodeSimulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요."
+      },
       "editor": {
         "fileOperations": {
           "ownerChanged": "이 파일의 소유 호스트를 확인할 수 없습니다. 연결이 안정된 후 파일을 다시 여세요.",
@@ -3493,10 +3492,6 @@
           "retargetReasonCollision": "충돌",
           "retargetReasonStale": "만료됨"
         }
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요."
       }
     },
     "hooks": {
@@ -4155,8 +4150,6 @@
         "addHost": "호스트 추가",
         "addSshHost": "SSH 호스트 추가",
         "addSshHostHint": "SSH로 연결",
-        "addRemoteTopoServer": "원격 Topo 서버 추가",
-        "addRemoteTopoServerHint": "다른 컴퓨터의 Topo",
         "hostConnectionFailed": "연결 실패",
         "defaultBranchUpdateFailed": "프로젝트 기본 브랜치를 업데이트할 수 없습니다. 다시 시도해 보세요.",
         "setLocation": "프로젝트 위치 설정",
@@ -4193,7 +4186,9 @@
         "needsGitRepo": "Git 저장소 필요",
         "editingPreset": "사전 설정 편집 중",
         "unsavedChanges": "저장되지 않은 변경 사항",
-        "unsavedPresetCreateHint": "저장되지 않은 사전 설정 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요."
+        "unsavedPresetCreateHint": "저장되지 않은 사전 설정 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요.",
+        "addRemoteTopoServer": "원격 Topo 서버 추가",
+        "addRemoteTopoServerHint": "다른 컴퓨터의 Topo"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "워크트리 만들기",
@@ -4526,7 +4521,6 @@
         "b15ceb409d": "GitHub 이슈 검색...",
         "eee4df4c66": "GitHub PR 검색...",
         "e592d99051": "모든 Jira 사이트",
-        "jiraSiteLabel": "Jira 사이트",
         "d09b7631b7": "Jira 사이트를 전환하지 못했습니다.",
         "8029e2bd4d": "Linear에서 열려면 하나의 Linear 팀을 선택하세요.",
         "609532fae7": "기본 작업 소스를 저장하지 못했습니다.",
@@ -4722,6 +4716,7 @@
           "linearViewRestoreFailed": "저장된 Linear 보기를 복원하지 못했습니다."
         },
         "shownCount_one": "{{count}}개 표시됨",
+        "jiraSiteLabel": "Jira 사이트",
         "gitlabSearchIssues": "GitLab 이슈 또는 #123 검색",
         "gitlabSearchMrs": "GitLab 머지 요청 검색"
       },
@@ -5011,14 +5006,14 @@
               },
               "Comments": {
                 "fd5cccd138": "댓글",
-                "editCommentLabel": "댓글 편집",
                 "1c95937c8b": "댓글을 쓰세요…",
                 "c0e576e96b": "취소",
                 "c3e829b4d9": "저장",
                 "463d030ae4": "삭제",
                 "8564f58542": "편집",
                 "5f104bf855": "아직 댓글이 없습니다.",
-                "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
+                "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
+                "editCommentLabel": "댓글 편집"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "로드 중…",
@@ -5517,9 +5512,6 @@
             "retry": "다시 시도",
             "retrying": "다시 시도 중…",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
-            "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Topo가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Topo를 종료한 후 다시 여세요.",
-            "retryStillHeld": "아직 보류 중입니다. Topo를 종료한 후 다시 여세요.",
-            "retryRunningElsewhere": "이 에이전트 세션은 이미 다른 탭에서 실행 중입니다.",
             "openNewTerminal": "새 터미널 열기",
             "ownerUnknown": "Topo가 이 터미널의 소유자를 확인할 수 없습니다.",
             "42b283ecfc": "호스트가 저장된 세션을 확인할 수 없어 Topo가 이 터미널을 안전하게 다시 연결할 수 없습니다. Topo는 저장된 세션을 변경하지 않고 그대로 두었습니다. 지금 다시 연결하려면 다시 시도를 클릭하세요. 그래도 다시 연결할 수 없으면 새 터미널을 여세요.",
@@ -5532,7 +5524,10 @@
             "ownerHostMismatch": "이 터미널의 저장된 세션은 다른 호스트 연결에 속해 있어 Topo가 여기에서 다시 연결할 수 없습니다. 계속하려면 새 터미널을 여세요.",
             "copyErrorDetails": "오류 세부 정보 복사",
             "wslBridgeDistroMissing": "이 프로젝트의 파일은 해당 배포판에 있습니다. 배포판을 제거했다면 다시 설치하거나 가져오거나, Topo에서 프로젝트를 제거하세요.",
-            "connectHost": "연결"
+            "connectHost": "연결",
+            "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Topo가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Topo를 종료한 후 다시 여세요.",
+            "retryStillHeld": "아직 보류 중입니다. Topo를 종료한 후 다시 여세요.",
+            "retryRunningElsewhere": "이 에이전트 세션은 이미 다른 탭에서 실행 중입니다."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash 콘솔 한도에 도달했습니다",
@@ -5723,7 +5718,6 @@
             "switchTerminal": "터미널 전환",
             "openTaskTerminal": "작업 터미널 열기",
             "systemBrowser": "시스템 브라우저",
-            "topoBrowser": "Topo 브라우저",
             "terminalLinkSettings": "터미널 링크 설정",
             "copyLink": "링크 복사",
             "copyFilePath": "파일 경로 복사",
@@ -5740,7 +5734,8 @@
             "openLinkInThisGroupRefused": "이 그룹에서 링크를 열 수 없습니다",
             "openInNewTab": "새 탭에서 열기",
             "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다",
-            "openFailed": "'{{value0}}'을(를) 열지 못했습니다."
+            "openFailed": "'{{value0}}'을(를) 열지 못했습니다.",
+            "topoBrowser": "Topo 브라우저"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "호스트를 사용할 수 없음",
@@ -6172,12 +6167,8 @@
             "floatingTerminalNewActivity": "{{label}}, 새 활동",
             "4fba7dc1e7": "잔액 {{value0}}",
             "4025a6f62f": "무제한",
-            "a95969101f_one": "크레딧 {{value0}}",
-            "a95969101f_other": "크레딧 {{value0}}",
             "codexSignInSuccess": "Codex에 로그인했습니다",
             "codexSignInError": "Codex 로그인에 실패했습니다. 다시 시도해 주세요.",
-            "codexSignInSuccessOnRuntime": "{{runtime}}에서 Codex에 로그인했습니다",
-            "codexSignInFailedOnRuntime": "{{runtime}}에서 Codex 로그인에 실패했습니다.",
             "cursorUsageMenu": "Cursor 사용량",
             "hiddenUsageProviders": "그 외: {{value0}}",
             "zcodeUsageMenu": "ZCode 사용량",
@@ -6233,7 +6224,11 @@
             "claudeUseMultiKindTooltip_one": "재설정 {{count}}회 중 1회 사용",
             "claudeUseMultiKindTooltip_other": "재설정 {{count}}회 중 1회 사용",
             "claudeLimitResetsAvailable_one": "재설정 {{count}}회 사용 가능",
-            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능"
+            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능",
+            "a95969101f_one": "크레딧 {{value0}}",
+            "a95969101f_other": "크레딧 {{value0}}",
+            "codexSignInSuccessOnRuntime": "{{runtime}}에서 Codex에 로그인했습니다",
+            "codexSignInFailedOnRuntime": "{{runtime}}에서 Codex 로그인에 실패했습니다."
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -6394,8 +6389,6 @@
             "473d45cd0f": "잔액 {{value0}}",
             "f21b2ba897": "크레딧",
             "56c0d70577": "무제한",
-            "87b5bda4d3_one": "크레딧 {{value0}} 사용 가능",
-            "87b5bda4d3_other": "크레딧 {{value0}} 사용 가능",
             "minimax": {
               "expired": {
                 "label": "로그인 만료",
@@ -6449,7 +6442,9 @@
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다."
+            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다.",
+            "87b5bda4d3_one": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_other": "크레딧 {{value0}} 사용 가능"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 호스트"
@@ -6494,7 +6489,8 @@
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
             "apiKeyEstimate": "API 키 · 추정치",
-            "apiSpendToday": "오늘 {{value}}"
+            "apiSpendToday": "오늘 {{value}}",
+            "showingMachine": "{{machine}}의 사용량 표시 중"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} 업데이트 중",
@@ -7684,8 +7680,8 @@
           "removeWithChildrenMixed_other": "이 워크스페이스와 하위 {{count}}개를 Topo에서 제거합니다. Git 워크트리와 병합된 브랜치는 디스크에서 삭제되며 폴더 워크스페이스는 디스크에 유지됩니다.",
           "removeWithChildrenGit_one": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
           "removeWithChildrenGit_other": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
-          "removeSingleFolderFromTopo": "Topo에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "deleteSingleWorktreeAndBranch": "이 워크스페이스를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다."
+          "deleteSingleWorktreeAndBranch": "이 워크스페이스를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
+          "removeSingleFolderFromTopo": "Topo에서 제거합니다. 디스크의 폴더는 유지됩니다."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "불러온 경로 표시",
@@ -9158,6 +9154,7 @@
           "93c47b333a": "로그인 필요",
           "f2a265f8c7": "시스템 기본값",
           "94d351af4a": "AI 계정",
+          "340d6f7a85": "각 계정은 Topo에서 자체 로컬 로그인 컨텍스트를 유지합니다. 계정 인증은 이 기기에 유지됩니다.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}}에 대한 관리된 Claude 계정이 없습니다. Topo는 여기에 추가할 때까지 해당 환경의 시스템 기본 Claude 로그인을 사용합니다.",
           "fcc4093fc1": "{{value0}}의 Codex 로그인을 사용합니다.",
@@ -9267,8 +9264,7 @@
           "bd16d363ed": "Codex 계정",
           "4d274a02f0": "OpenCode Go 세션 쿠키",
           "4d41177f74": "MiniMax 세션 쿠키",
-          "109431f707": "OpenCode Go 워크스페이스 ID",
-          "340d6f7a85": "각 계정은 Topo에서 자체 로컬 로그인 컨텍스트를 유지합니다. 계정 인증은 이 기기에 유지됩니다."
+          "109431f707": "OpenCode Go 워크스페이스 ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "다시 시작",
@@ -13714,9 +13710,9 @@
           "devBuildHelp": "이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
           "legacyHelp": "서버 호스트에서 Topo를 업데이트하세요.",
           "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Topo 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Topo 업데이트”를 선택하세요.",
-          "olderThanClient": "이 앱보다 오래된 버전",
           "pinnedUpdateUnsupportedHelp": "이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Topo를 한 번 업데이트하세요.",
           "updatesDisabledByPolicyHelp": "팀에서 Topo 업데이트를 비활성화했습니다.",
+          "olderThanClient": "이 앱보다 오래된 버전",
           "oldTopodUpdateHelp": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
         },
         "BrowserLinkRoutingSetting": {
@@ -14714,12 +14710,12 @@
           "checking": "{{host}} 확인 중…",
           "sealedElsewhereForgettable": "{{host}}의 다른 Topo 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
           "unreadableKey": "{{host}}의 Topo가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
+          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다.",
           "checkingNoName": "원격 서버 확인 중…",
           "outdatedNoName": "이 키를 원격 서버에 저장하려면 해당 서버의 Topo를 업데이트하세요.",
           "unreachableNoName": "원격 서버에 연결할 수 없어 키가 저장되어 있는지 알 수 없습니다.",
           "sealedElsewhereForgettableNoName": "원격 서버의 다른 Topo 앱에서 저장되어 이 앱에서는 읽을 수 없습니다. 해당 앱에서 변경하거나 여기서 삭제하세요.",
           "unreadableKeyNoName": "원격 서버의 Topo가 저장된 키를 읽을 수 없습니다. 교체하거나 삭제하세요.",
-          "miniMaxApiKeyDescription": "MiniMax 콘솔 → API keys에서 API 키를 붙여 넣으세요. {{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다. API 키가 쿠키보다 우선합니다.",
           "storedOnHostNoName": "원격 서버에 저장됨",
           "miniMaxStorageNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 MiniMax 엔드포인트로 전송됩니다.",
           "cookieNeedsDesktopNoName": "원격 서버에는 세션 쿠키를 보낼 Topo 데스크톱 앱이 없습니다. 대신 API 키를 저장하세요.",
@@ -15458,8 +15454,8 @@
           "balanceDescription": "연결된 DeepSeek API 계정의 실시간 선불 잔액입니다.",
           "keyDescription": "platform.deepseek.com의 API 키를 붙여넣으세요. 로컬에 저장되고 OS에서 지원하는 경우 암호화되며, 잔액 확인을 위해 api.deepseek.com으로만 전송됩니다.",
           "keyOnHostDescription": "platform.deepseek.com의 API 키를 붙여넣으세요. {{host}}에 저장되며 잔액 확인을 위해 해당 호스트에서 api.deepseek.com으로만 전송됩니다.",
-          "keyOnHostDescriptionNoName": "platform.deepseek.com의 API 키를 붙여넣으세요. 원격 서버에 저장되며 잔액 확인을 위해 해당 서버에서 api.deepseek.com으로만 전송됩니다.",
-          "keySaved": "DeepSeek API 키가 저장되었습니다."
+          "keySaved": "DeepSeek API 키가 저장되었습니다.",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com의 API 키를 붙여넣으세요. 원격 서버에 저장되며 잔액 확인을 위해 해당 서버에서 api.deepseek.com으로만 전송됩니다."
         },
         "RemoteCliUsageAccountsSection": {
           "signedInOnHost": "{{server}}에 로그인됨",
@@ -15472,16 +15468,6 @@
           "cursorSignedOutHelp": "{{server}}에서 Cursor IDE로 로그인하거나 cursor-agent login을 실행한 다음 여기서 사용량 새로고침을 클릭하세요.",
           "copilotSignedOut": "{{server}}에서 GitHub Copilot CLI 로그인을 찾을 수 없음",
           "copilotSignedOutHelp": "{{server}}에서 copilot login을 실행한 다음 여기서 사용량 새로고침을 클릭하세요."
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "이 저장소에 맞게 사용자 지정됨",
-          "globalCustomArgs": "전역 사용자 지정 인수",
-          "globalCustomPrompt": "전역 사용자 지정 프롬프트",
-          "noArgs": "인수 없음",
-          "topoDefaultPrompt": "Topo 기본 프롬프트",
-          "repoCustomArgs": "저장소 사용자 지정 인수",
-          "repoCustomPrompt": "저장소 사용자 지정 프롬프트",
-          "usingGlobalSettings": "전역 설정 사용 중"
         },
         "topoAccount": {
           "connected": "연결됨",
@@ -15515,6 +15501,16 @@
           "keywordSignOut": "로그아웃",
           "keywordRelay": "릴레이",
           "keywordCloud": "클라우드"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "이 저장소에 맞게 사용자 지정됨",
+          "globalCustomArgs": "전역 사용자 지정 인수",
+          "globalCustomPrompt": "전역 사용자 지정 프롬프트",
+          "noArgs": "인수 없음",
+          "topoDefaultPrompt": "Topo 기본 프롬프트",
+          "repoCustomArgs": "저장소 사용자 지정 인수",
+          "repoCustomPrompt": "저장소 사용자 지정 프롬프트",
+          "usingGlobalSettings": "전역 설정 사용 중"
         }
       },
       "right": {
@@ -15565,10 +15561,6 @@
               "pending": "동기화 중…",
               "branch": "브랜치 동기화"
             },
-            "force_push": {
-              "pending": "강제 푸시 중…",
-              "branch": "강제 푸시"
-            },
             "430f1a62d4": "선택한 스레드를 호스트에서 해결하지 못했습니다.",
             "updateReactionFailed": "반응을 업데이트하지 못했습니다.",
             "gitlabMoreActions": "더 많은 MR 작업",
@@ -15578,7 +15570,11 @@
             "3b7d0e95c2": "에이전트를 시작했습니다. 해결된 스레드: {{value0}}개, 실패: {{value1}}개.{{value2}}",
             "9e41c7a6d8": "에이전트를 시작했습니다. 해결된 스레드: {{value0}}개.",
             "6f2a8d13b4": "에이전트를 시작했습니다.",
-            "d84c2f0e61": "에이전트를 시작했지만 선택한 스레드를 해결할 수 없습니다."
+            "d84c2f0e61": "에이전트를 시작했지만 선택한 스레드를 해결할 수 없습니다.",
+            "force_push": {
+              "pending": "강제 푸시 중…",
+              "branch": "강제 푸시"
+            }
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "{{value0}} 푸시 및 생성",
@@ -16308,10 +16304,6 @@
                   "title": "브랜치 동기화 필요",
                   "body": "{{reviewLabel}}을 만들기 전에 이 브랜치를 업스트림과 동기화하세요."
                 },
-                "needs_force_push": {
-                  "title": "브랜치에 강제 푸시가 필요합니다",
-                  "body": "갈라진 브랜치를 확인한 다음 {{reviewLabel}}을(를) 만들기 전에 강제 푸시하세요."
-                },
                 "auth_required": {
                   "title": "{{provider}} 연결",
                   "body": "Topo가 {{reviewLabel}}을 만들려면 이 환경에서 {{provider}}이(가) 연결되어 있어야 합니다."
@@ -16347,6 +16339,10 @@
                 "unsupported": {
                   "title": "여기서 {{reviewLabelCap}}이 지원되지 않음",
                   "body": "이 저장소 공급자는 Topo에서 {{reviewLabel}}을 만드는 것을 지원하지 않습니다."
+                },
+                "needs_force_push": {
+                  "title": "브랜치에 강제 푸시가 필요합니다",
+                  "body": "갈라진 브랜치를 확인한 다음 {{reviewLabel}}을(를) 만들기 전에 강제 푸시하세요."
                 }
               },
               "loadFailedOnMachine": "{{machine}}에서 로드할 수 없습니다: {{detail}}",
@@ -17383,7 +17379,6 @@
             "workspaceName": "워크스페이스 이름",
             "loadingJira": "Jira 이슈 불러오는 중…",
             "jiraDisconnected": "이 이슈를 연결하려면 설정에서 Jira를 연결하세요",
-            "jiraDisconnectedRelayedWsl": "이 이슈를 연결하려면 {{machine}}의 Topo에서 이 프로젝트의 WSL 호스트에 Jira를 연결하세요",
             "jiraSiteNotConnected": "이 Jira 사이트는 연결되어 있지 않습니다",
             "jiraRuntimeUpdate": "Jira를 연결하려면 원격 런타임을 업데이트하세요",
             "jiraReadFailed": "이 Jira 이슈를 불러오지 못했습니다",
@@ -17403,7 +17398,8 @@
             "crossRepoDifferentTaskSource": "GitHub URL이 선택한 작업 소스와 다른 {{repo}} 저장소를 가리킵니다.",
             "crossRepoDifferentProject": "GitHub URL이 선택한 프로젝트와 다른 {{repo}} 저장소를 가리킵니다.",
             "useAsWorkspaceName": "<name>\"{{name}}\"</name>을(를) 워크스페이스 이름으로 사용",
-            "createNewBranchNamed": "새 브랜치 <name>{{name}}</name> 만들기"
+            "createNewBranchNamed": "새 브랜치 <name>{{name}}</name> 만들기",
+            "jiraDisconnectedRelayedWsl": "이 이슈를 연결하려면 {{machine}}의 Topo에서 이 프로젝트의 WSL 호스트에 Jira를 연결하세요"
           },
           "ProjectCombobox": {
             "empty": "검색과 일치하는 프로젝트가 없습니다.",
@@ -21454,8 +21450,8 @@
         "continueRebaseNeedsNewerHost": "리베이스를 계속하려면 이 호스트에 최신 Topo가 필요합니다. 해당 호스트에서 Topo를 업데이트하세요."
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "스테이징된 변경 사항을 안전하게 버리려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. Topo를 업데이트하거나 언스테이징을 사용해 변경 사항을 검토한 후 버리세요.",
-        "resolveConflictNeedsNewerHost": "충돌을 해결하려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. 해당 호스트의 Topo를 업데이트하세요."
+        "resolveConflictNeedsNewerHost": "충돌을 해결하려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. 해당 호스트의 Topo를 업데이트하세요.",
+        "discardStagedNeedsNewerHost": "스테이징된 변경 사항을 안전하게 버리려면 이 호스트에 더 최신 버전의 Topo가 필요합니다. Topo를 업데이트하거나 언스테이징을 사용해 변경 사항을 검토한 후 버리세요."
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Bitbucket 자격 증명을 원격 Topo 서버에 저장하려면 해당 서버를 업데이트하세요."
@@ -21815,13 +21811,13 @@
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionBackendChanged": "Antigravity 로그인 상태가 변경되어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
-        "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열 수 없어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}}을(를) 사용할 수 없어 이 채팅은 계속 {{agent}}을(를) 사용합니다. 해당 컴퓨터에 {{targetAgent}}을(를) 설치하거나 다른 에이전트를 선택하세요.",
         "agentSwitchNoAccount": "{{targetAgent}}(으)로 전환하지 못했습니다. 여기에서 로그인되어 있지 않습니다. {{targetAgent}}에 로그인한 다음 이 메시지를 다시 보내세요. 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
         "agentSwitchDropsApprovals": "{{targetAgent}}은(는) 작업 전에 승인을 요청할 수 없으므로, 승인을 요청하는 동안 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
         "agentSwitchFailed": "에이전트를 전환하지 못해 이 채팅은 계속 {{agent}}을(를) 사용합니다.",
         "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
+        "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
       },
       "writeNotice": {
@@ -21849,10 +21845,6 @@
         "diskFull": "이 채팅을 실행 중인 컴퓨터의 디스크가 가득 찼습니다.",
         "freeDiskSpace": "해당 디스크의 공간을 확보한 후 다시 시도하세요.",
         "savedInOtherFolder": "이 대화는 다른 폴더에 저장되었습니다.",
-        "savedByNewerTopo": "채팅이 최신 버전의 Topo에서 저장되었습니다.",
-        "updateTopoToKeepUsing": "계속 사용하려면 Topo를 업데이트하세요.",
-        "chatSavedByNewerTopo": "이 채팅은 최신 버전의 Topo에서 저장되었습니다.",
-        "updateTopoToOpenChat": "열려면 Topo를 업데이트하세요.",
         "unsupported": "이 채팅을 실행 중인 컴퓨터에 최신 버전의 Topo가 필요합니다. 해당 컴퓨터에서 Topo를 업데이트한 후 다시 시도하세요.",
         "notAvailable": "이 채팅에서는 사용할 수 없습니다.",
         "cannotRunHere": "Topo는 여기에서 이 에이전트를 채팅으로 실행할 수 없습니다.",
@@ -21860,8 +21852,6 @@
         "recordFailed": "Topo가 이 내용을 채팅 기록에 저장하지 못했습니다.",
         "attachmentExpired": "이 첨부 파일이 만료되었습니다.",
         "reattachFile": "제거한 후 다시 첨부하세요.",
-        "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
-        "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요.",
         "reattachFiles": "제거한 후 다시 첨부하세요.",
         "mailOwnerUnconfirmed": "Topo가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
         "conversationCleared": "이 대화는 지워졌습니다.",
@@ -21909,7 +21899,13 @@
         "pendingWork": "이 명령을 사용하기 전에 보류 중인 작업과 메시지가 완료될 때까지 기다리세요.",
         "notDoneGoalChangeIncomplete": "목표 변경을 완료하지 못했습니다. 채팅을 확인하세요.",
         "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+        "savedByNewerTopo": "채팅이 최신 버전의 Topo에서 저장되었습니다.",
+        "updateTopoToKeepUsing": "계속 사용하려면 Topo를 업데이트하세요.",
+        "chatSavedByNewerTopo": "이 채팅은 최신 버전의 Topo에서 저장되었습니다.",
+        "updateTopoToOpenChat": "열려면 Topo를 업데이트하세요.",
+        "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
+        "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요."
       },
       "composer": {
         "planMode": "계획",
@@ -21987,8 +21983,8 @@
           "xhigh": "매우 높음",
           "max": "최대",
           "ultra": "울트라",
-          "persistent": "지속",
-          "standard": "표준"
+          "standard": "표준",
+          "persistent": "지속"
         },
         "noCommandsOrSkills": "일치하는 명령 또는 스킬이 없습니다",
         "commands": "명령",
@@ -22300,21 +22296,6 @@
         "attachFolded": "답변에 파일을 첨부하려면 질문을 여세요."
       },
       "approval": {
-        "title": "{{value0}}을(를) 허용하시겠습니까?",
-        "allow": "허용",
-        "deny": "거부",
-        "cancel": "취소",
-        "reason": "이유",
-        "reasonSentAsMessage": "사유 (메시지로 전송)",
-        "needsAccess": "접근이 필요한 경로",
-        "needsNewerTopo": "이 요청에는 최신 버전의 Topo가 필요합니다.",
-        "denyAndSend": "거부하고 보내기",
-        "sendAndKeepPlanning": "보내고 계속 계획하기",
-        "declineWords": "또는 {{agent}}에게 대신 할 작업을 알려주세요…",
-        "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
-        "cancelWords": "취소",
-        "cancelWordsLabel": "메모 취소",
-        "escKey": "Esc",
         "folderTrust": {
           "title": "이 폴더를 신뢰할까요?",
           "hint": "에이전트는 이 폴더의 파일을 읽고 편집하고 실행하기 전에 먼저 확인을 요청합니다.",
@@ -22324,6 +22305,13 @@
         "startupMenu": {
           "title": "{{value0}}이(가) 터미널에서 선택을 기다리고 있습니다"
         },
+        "title": "{{value0}}을(를) 허용하시겠습니까?",
+        "allow": "허용",
+        "deny": "거부",
+        "cancel": "취소",
+        "reason": "이유",
+        "reasonSentAsMessage": "사유 (메시지로 전송)",
+        "needsAccess": "접근이 필요한 경로",
         "plan": {
           "file": "계획 파일",
           "reviewTitle": "제안된 계획 검토",
@@ -22363,6 +22351,14 @@
           "allowedUnnamed": "<tool>{{tool}}</tool> 허용됨",
           "deniedUnnamed": "<tool>{{tool}}</tool> 거부됨"
         },
+        "denyAndSend": "거부하고 보내기",
+        "sendAndKeepPlanning": "보내고 계속 계획하기",
+        "declineWords": "또는 {{agent}}에게 대신 할 작업을 알려주세요…",
+        "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
+        "cancelWords": "취소",
+        "cancelWordsLabel": "메모 취소",
+        "escKey": "Esc",
+        "needsNewerTopo": "이 요청에는 최신 버전의 Topo가 필요합니다.",
         "allowForSession": "이 세션에서 허용",
         "stop": "중지",
         "yes": "예",
@@ -22632,10 +22628,6 @@
         "unreported": "이 세션에서는 컨텍스트 사용량을 확인할 수 없습니다."
       },
       "agentMessage": {
-        "automationsSender": "자동화",
-        "itemsSender": "항목",
-        "backgroundTasksSender": "백그라운드 작업",
-        "sideChatSender": "사이드 채팅",
         "unnamedSender": "에이전트",
         "goToAgent": "에이전트로 이동",
         "senderReplaced": "{{name}}이(가) 더 이상 해당 터미널에서 실행되지 않습니다. 현재 다른 에이전트가 실행 중입니다. 필요하면 사이드바에서 해당 터미널을 여세요.",
@@ -22672,7 +22664,11 @@
         "foldedCount": "메시지 {{count}}개",
         "foldedCount_one": "메시지 {{count}}개",
         "foldedCount_other": "메시지 {{count}}개",
-        "foldedSinglePreview": "{{subject}} 외 {{more}}개"
+        "foldedSinglePreview": "{{subject}} 외 {{more}}개",
+        "automationsSender": "자동화",
+        "itemsSender": "항목",
+        "backgroundTasksSender": "백그라운드 작업",
+        "sideChatSender": "사이드 채팅"
       },
       "goal": {
         "placeholder": "목표를 설명하고, 최상의 결과를 위해 측정 가능한 결과를 정의하세요.",
@@ -23493,7 +23489,6 @@
         "notSent": "보내지 않음: {{agent}}에 로그인하지 않았습니다.",
         "notSignedIn": "{{agent}}에 로그인하지 않았습니다.",
         "notSignedInOnAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다.",
-        "notSignedInOnHost": "{{host}}의 {{agent}}에 로그인하지 않았습니다.",
         "switchedAccountNotSignedIn": "Topo가 이 채팅을 ‘{{account}}’ 계정으로 전환했지만, 해당 계정에는 로그인되어 있지 않습니다.",
         "opensAntigravitySettings": "설정 → 계정 → Antigravity를 엽니다",
         "signIn": "로그인",
@@ -23501,7 +23496,8 @@
         "signsInCodexAccount": "이 Codex 계정으로 로그인합니다",
         "runsCommand": "터미널에서 {{command}}을(를) 실행합니다",
         "thenSlashCommand": "로그인한 뒤 {{slashCommand}}을(를) 입력하세요.",
-        "signsInAgy": "브라우저에서 Google로 agy에 로그인합니다"
+        "signsInAgy": "브라우저에서 Google로 agy에 로그인합니다",
+        "notSignedInOnHost": "{{host}}의 {{agent}}에 로그인하지 않았습니다."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity는 {{method}}(으)로 로그인합니다. 변경",
@@ -23591,11 +23587,6 @@
         "stopName": "{{name}} · {{title}} 중지",
         "stopping": "중지 중…",
         "clear": "지우기",
-        "endedNoDetails": "실패 세부 정보가 없습니다.",
-        "endedSavingNoChat": "저장 중입니다. 잠시 후 다시 시도하세요.",
-        "endedFinishedNoChat": "종료됨. 열 수 있는 채팅 없음.",
-        "showMore": "더 보기",
-        "showLess": "간략히 보기",
         "stop": "중지",
         "coordinator": "코디네이터 대기 중",
         "starting": "시작 중",
@@ -23659,6 +23650,11 @@
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
+        "endedNoDetails": "실패 세부 정보가 없습니다.",
+        "endedSavingNoChat": "저장 중입니다. 잠시 후 다시 시도하세요.",
+        "endedFinishedNoChat": "종료됨. 열 수 있는 채팅 없음.",
+        "showMore": "더 보기",
+        "showLess": "간략히 보기",
         "unknownAgent": "에이전트"
       },
       "webhookSetup": {
@@ -23932,11 +23928,6 @@
         "notAnsweredStop": "중지 전 응답 없음",
         "unread": "읽기 대기 중"
       },
-      "duration": {
-        "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
-        "minutesSeconds": "{{minutes}}분 {{seconds}}초",
-        "seconds": "{{seconds}}초"
-      },
       "modelDescriptions": {
         "grok_4_7": "xAI의 최신 프런티어 모델",
         "grok_4_6": "xAI의 이전 프런티어 모델",
@@ -23945,6 +23936,11 @@
         "opus": "일상적인 복잡한 작업에 가장 적합",
         "sonnet": "일상 작업에 효율적",
         "haiku": "빠른 답변에 가장 빠름"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
+        "minutesSeconds": "{{minutes}}분 {{seconds}}초",
+        "seconds": "{{seconds}}초"
       }
     },
     "tab": {
@@ -25320,11 +25316,11 @@
         "copyId": "ID 복사"
       },
       "ForgetSshWorkspaceDialog": {
-        "removeFromTopoTitle": "{{name}}을(를) Topo에서 제거할까요?",
         "ghostHostLine": "{{host}}은(는) 더 이상 저장된 호스트가 아닙니다. 파일은 그대로 남습니다.",
         "disconnectedHostLine": "{{host}}이(가) 연결되어 있지 않습니다. 파일은 호스트에 남습니다.",
         "filesStayLine": "파일은 {{host}}에 남습니다.",
-        "removing": "제거 중…"
+        "removing": "제거 중…",
+        "removeFromTopoTitle": "{{name}}을(를) Topo에서 제거할까요?"
       }
     },
     "terminal": {
@@ -25930,14 +25926,14 @@
       "importing": "가져오는 중…",
       "submit": "가져오기",
       "result": {
+        "extensionsCount": "{{count}}개 설치됨",
+        "extensionsAlready": "{{count}}개는 이미 설치됨",
         "passwordsCount_one": "비밀번호 {{count}}개 추가됨",
         "passwordsCount_other": "비밀번호 {{count}}개 추가됨",
         "cookiesCount_one": "쿠키 {{count}}개 가져옴",
         "cookiesCount_other": "쿠키 {{count}}개 가져옴",
         "historyCount_one": "페이지 {{count}}개 가져옴",
-        "historyCount_other": "페이지 {{count}}개 가져옴",
-        "extensionsCount": "{{count}}개 설치됨",
-        "extensionsAlready": "{{count}}개는 이미 설치됨"
+        "historyCount_other": "페이지 {{count}}개 가져옴"
       },
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
@@ -26000,21 +25996,21 @@
       "elementCount": "요소 {{count}}개"
     },
     "signInImport": {
-      "bannerLabel": "브라우저 로그인 가져오기",
       "title": "{{browser}}에서 {{site}} 로그인을 가져올까요?",
-      "dontAsk": "묻지 않기",
       "never": "이 사이트는 묻지 않기",
       "importing": "가져오는 중…",
       "retry": "다시 시도",
-      "importAction": "가져오기",
-      "importFailed": "{{browser}}에서 로그인 정보를 가져오지 못했습니다.",
-      "showDetails": "세부 정보 표시",
-      "hideDetails": "세부 정보 숨기기",
       "notNow": "나중에",
       "imported_other": "{{browser}}에서 {{site}} 쿠키 {{count}}개를 가져왔습니다",
       "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
       "settingLabel": "로그인 페이지에서 로그인 가져오기 제안",
-      "settingDescription": "로그인 페이지가 열리고 이 컴퓨터의 다른 브라우저에 해당 사이트의 더 최근 쿠키가 있으면 그 사이트만 가져오도록 제안합니다."
+      "settingDescription": "로그인 페이지가 열리고 이 컴퓨터의 다른 브라우저에 해당 사이트의 더 최근 쿠키가 있으면 그 사이트만 가져오도록 제안합니다.",
+      "bannerLabel": "브라우저 로그인 가져오기",
+      "dontAsk": "묻지 않기",
+      "importAction": "가져오기",
+      "importFailed": "{{browser}}에서 로그인 정보를 가져오지 못했습니다.",
+      "showDetails": "세부 정보 표시",
+      "hideDetails": "세부 정보 숨기기"
     },
     "cookieRefresh": {
       "errors": {
@@ -26202,7 +26198,6 @@
       "statusDetails": {
         "runningListUnavailable": "Windows에서 배포판의 실행 여부를 보고하지 않았습니다.",
         "guestUnanswered": "배포판이 실행 중이지만 Topo의 확인 요청에 응답하지 않았습니다.",
-        "topodUnanswered": "배포판 내 Topo 서버가 응답하지 않았습니다.",
         "restartGaveUp_one": "{{distro}}의 Topo 서버를 {{count}}회 시도했지만 다시 시작할 수 없습니다",
         "restartGaveUp_other": "{{count}}회 시도 후에도 {{distro}}의 Topo 서버를 다시 시작하지 못했습니다",
         "serviceUnconfirmed": "WSL 서비스가 배포판의 실행 여부를 확인해 주지 않았습니다.",
@@ -26214,7 +26209,8 @@
         "installLockWait_other": "이 배포판에서 다른 Topo 설치가 끝나기를 기다리는 중입니다. 끝나지 않으면 약 {{count}}분 후 Topo가 이어받습니다.",
         "installLockWaitGivesUp_one": "이 배포판에서 진행 중인 다른 Topo 설치가 끝나기를 기다리는 중입니다. 끝나지 않으면 약 {{count}}분 뒤 Topo가 기다리기를 중단합니다.",
         "installLockWaitGivesUp_other": "이 배포판에서 다른 Topo 설치가 끝나기를 기다리는 중입니다. 끝나지 않으면 약 {{count}}분 후 Topo가 대기를 멈춥니다.",
-        "installLockWaitHolderGone": "이 배포판의 다른 Topo 설치가 중단되었습니다. 몇 초 후 Topo가 이어받습니다."
+        "installLockWaitHolderGone": "이 배포판의 다른 Topo 설치가 중단되었습니다. 몇 초 후 Topo가 이어받습니다.",
+        "topodUnanswered": "배포판 내 Topo 서버가 응답하지 않았습니다."
       }
     },
     "agentSummary": {
@@ -26649,7 +26645,10 @@
     "recentValidationFailed": "최근 파일을 확인할 수 없습니다: {{error}}",
     "installRipgrepOnRemote": "gitignore 규칙을 반영한 파일 목록을 빠르게 표시하려면 원격 호스트에 <code>ripgrep</code>을 설치하세요:",
     "scanTooLarge": "Quick Open 스캔 범위가 너무 큽니다({{reason}}).",
-    "workspaceSymbolsPrompt": "워크스페이스에서 기호를 검색하려면 # 뒤에 2자 이상 입력하세요."
+    "goToFileOrSymbolPlaceholder": "파일로 이동 (또는 #기호)...",
+    "workspaceSymbolsPrompt": "워크스페이스에서 기호를 검색하려면 # 뒤에 2자 이상 입력하세요.",
+    "workspaceSymbolsLoading": "기호 검색 중...",
+    "workspaceSymbolsEmpty": "일치하는 기호가 없습니다."
   },
   "checksPanel": {
     "commentsUnavailable": "댓글을 불러오지 못했습니다.",
@@ -26683,12 +26682,12 @@
       "prRefreshFailed": "PR 상태를 새로고침하지 못했습니다.",
       "batchCommitted": "커밋 완료 ({{summary}})",
       "batchPushed": "푸시 완료 ({{repos}})",
-      "commit": "커밋",
-      "batchCommit": "커밋 ({{count}})",
       "commitPlaceholder": "커밋 메시지",
       "batchPushPr": "푸시 및 PR ({{count}})",
       "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
       "includeAll": "모두 포함",
+      "commit": "커밋",
+      "batchCommit": "커밋 ({{count}})",
       "unavailable": "사용 불가",
       "projectOverview": "원본 체크아웃",
       "projectHint": "읽기 전용 보기입니다. 별도 브랜치에서 작업하려면 워크스페이스를 만드세요.",
@@ -26783,9 +26782,9 @@
         "stackRegistrationFailed": "PR이 생성되었지만 GitHub가 스택에 추가하지 못했습니다. 다시 시도하여 스택 등록을 완료하세요."
       },
       "baseHeadTitleRequired": "기준 브랜치, 헤드 브랜치, 제목이 필요합니다.",
-      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다.",
       "authRequiredGitea": "Gitea가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_GITEA_TOKEN과 설정 > 연동의 Gitea 서버 URL(또는 ORCA_GITEA_API_BASE_URL)을 설정하세요.",
-      "signInHintGitea": "설정 > 연동에서 ORCA_GITEA_TOKEN과 Gitea 서버 URL을 설정하세요"
+      "signInHintGitea": "설정 > 연동에서 ORCA_GITEA_TOKEN과 Gitea 서버 URL을 설정하세요",
+      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다."
     },
     "model": {
       "auto": "자동",
@@ -26975,7 +26974,6 @@
         "sync": "동기화가 병합 충돌로 중단되었습니다. 소스 제어에서 충돌을 해결한 후 병합을 커밋하세요.",
         "pull": "풀이 병합 충돌로 중단되었습니다. 소스 제어에서 충돌을 해결한 후 병합을 커밋하세요."
       },
-      "syncRequiresReview": "동기화가 중단되었습니다. 푸시하기 전에 갈라진 브랜치를 확인하세요.",
       "syncRemoteMoved": "동기화에 실패했습니다 — 동기화 중 원격 저장소가 변경되었습니다. 다시 시도하세요.",
       "forcePushRejected": "강제 푸시가 거부되었습니다 — 마지막으로 가져온 이후 원격 저장소가 변경되었습니다. 먼저 가져온 후 다시 시도하세요.",
       "pushRejected": "푸시가 거부되었습니다 — 원격 저장소에 변경 사항이 있습니다. 먼저 풀한 후 다시 시도하세요.",
@@ -26984,7 +26982,8 @@
         "fastForward": "Fast-forward 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요.",
         "pull": "풀 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요."
       },
-      "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요."
+      "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요.",
+      "syncRequiresReview": "동기화가 중단되었습니다. 푸시하기 전에 갈라진 브랜치를 확인하세요."
     },
     "submodule": {
       "worktreeOnlyLabel": "하위 모듈 내에서 스테이징",
@@ -27165,8 +27164,6 @@
       "transcriptTooLarge": "{{label}} 대화가 너무 커서 세션 기록에 불러올 수 없습니다. {{label}}에서 직접 이어서 진행해 보세요.",
       "openCodeScannerUnavailable": "백그라운드 스캐너를 시작할 수 없어 OpenCode 기록을 건너뛰었습니다. 앱은 계속 응답합니다.",
       "openCodeScanIncomplete": "OpenCode 기록 스캔이 완료되지 않았습니다: {{detail}}",
-      "topoJournalScannerUnavailable": "스캐너를 시작할 수 없어 Topo 채팅 기록을 건너뛰었습니다.",
-      "topoJournalScanIncomplete": "Topo 채팅 기록 스캔이 완료되지 않았습니다: {{detail}}",
       "openCodeWslReaderPreparing": "WSL SQLite 리더를 준비하는 중입니다. 설정이 끝나면 세션 기록을 새로고침하세요.",
       "openCodeWslReaderNotPrepared": "WSL SQLite 리더가 준비되지 않았습니다. 세션 기록을 새로고침하여 다시 시도하세요.",
       "openCodeDatabaseBusy": "{{label}}에서 현재 {{name}}에 쓰는 중이므로 기록을 건너뛰었습니다. 다음 새로고침 때 다시 읽습니다.",
@@ -27187,7 +27184,9 @@
       "scannerPaused": "반복된 실패로 세션 스캔이 일시 중지되었습니다. 새로고침하여 다시 시도하세요.",
       "scannerBusy": "동시에 진행 중인 세션 스캔이 너무 많습니다. 잠시 기다린 후 새로고침하세요.",
       "scannerMissing": "이 Topo 설치에는 세션 스캐너가 없습니다. Topo를 다시 설치하면 복원됩니다.",
-      "scannerStopped": "세션 스캐너가 예기치 않게 중지되었습니다. 새로고침하여 다시 시도하세요."
+      "scannerStopped": "세션 스캐너가 예기치 않게 중지되었습니다. 새로고침하여 다시 시도하세요.",
+      "topoJournalScannerUnavailable": "스캐너를 시작할 수 없어 Topo 채팅 기록을 건너뛰었습니다.",
+      "topoJournalScanIncomplete": "Topo 채팅 기록 스캔이 완료되지 않았습니다: {{detail}}"
     },
     "sessionAccount": "계정",
     "sessionAccountUnknown": "알 수 없음"
@@ -27399,8 +27398,6 @@
       "chatPasteCode": "코드를 붙여넣으세요",
       "chatPasteCodeLabel": "로그인 후 Google이 보여 주는 코드 또는 그 페이지의 주소",
       "launchesUse": "새로 실행하는 agy는 이 계정을 사용합니다",
-      "chatBillingDetail": "사용량 과금",
-      "chatBillingShort": "GCP",
       "loginNow": "현재 agy 로그인",
       "signedInUnread": "agy에 로그인되어 있습니다",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
@@ -27440,6 +27437,8 @@
       "terminalAccountFallbackActual": "Antigravity가 {{account}} 계정으로 열렸습니다",
       "terminalAccountFallbackCurrent": "계정을 전환하지 않고 Antigravity를 열었습니다",
       "terminalAccountFallbackDescription": "{{selected}}을(를) 사용할 수 없음: {{reason}}",
+      "chatBillingDetail": "사용량 과금",
+      "chatBillingShort": "GCP",
       "addAdc": "이 호스트는 gcloud를 사용합니다. Google 계정을 추가하려면 AGY_ADC_AUTH 설정을 해제하세요.",
       "addCheck": "Antigravity 로그인 가능 여부를 확인하는 중…",
       "addExpired": "먼저 만료된 계정에 다시 로그인하세요.",
@@ -27453,8 +27452,6 @@
       "systemDefault": "시스템 기본값",
       "unnamedAccount": "Claude 계정",
       "systemDefaultNamed": "시스템 기본값: {{value0}}",
-      "systemDefaultMissingSignIn": "{{value0}}에 대한 Claude 로그인을 찾을 수 없습니다.",
-      "systemDefaultExpiredSignIn": "{{value0}}의 Claude 로그인은 다시 로그인해야 합니다.",
       "systemDefaultIsSaved": "시스템 기본값은 {{value0}}(으)로 로그인되어 있으며, 이는 저장된 계정이기도 합니다. 이전 Topo 버전에서 해당 로그인을 여기에 복사했을 수 있습니다. 본인의 로그인이 아니라면 시스템 기본값을 선택하고 claude /login을 실행하세요.",
       "systemDefaultIsSavedDismiss": "닫기",
       "signInRequired": "이 계정을 사용하려면 다시 로그인하세요",
@@ -27530,7 +27527,9 @@
         "about": "Claude 사용량 주기적 조회 정보"
       },
       "organizationSuffix": "조직 ···{{suffix}}",
-      "personalOrganization": "개인"
+      "personalOrganization": "개인",
+      "systemDefaultMissingSignIn": "{{value0}}에 대한 Claude 로그인을 찾을 수 없습니다.",
+      "systemDefaultExpiredSignIn": "{{value0}}의 Claude 로그인은 다시 로그인해야 합니다."
     },
     "codex": {
       "usageSignInLabel": "로그아웃됨",
@@ -27561,6 +27560,55 @@
     },
     "remoteCodexAddFailed": "{{value0}}에 Codex 계정을 추가할 수 없습니다.",
     "remoteScopeAccountsAddHere": "{{value0}}에서 관리하는 계정을 표시합니다. 거기에 새 계정이 로그인됩니다. 이 기기의 브라우저에서 완료합니다.",
+    "selection": {
+      "claudeRemoteWslDefaultUnavailable": "이 호스트의 WSL 계정을 시스템 기본값으로 다시 전환하는 작업은 아직 여기에서 할 수 없습니다.",
+      "claudeWslLanesNotReset": "WSL Claude 계정은 아직 여기에서 시스템 기본값으로 되돌릴 수 없습니다.",
+      "codexSystemDefaultIncludingWsl": "WSL을 포함해 {{value0}}의 Codex 로그인을 사용합니다.",
+      "systemDefaultIncludingWsl": "{{value0}} · WSL 포함",
+      "claudeSwitchesHostOnly": "호스트만 전환합니다. WSL은 현재 Claude 계정을 유지합니다."
+    },
+    "rename": {
+      "action": "이름 바꾸기",
+      "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Topo를 업데이트하세요.",
+      "inputLabel": "계정 이름"
+    },
+    "lastSignedInTooltip": "마지막 로그인: {{value0}}",
+    "search": {
+      "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
+      "resultsStatus": "계정 {{value1}}개 중 {{value0}}개",
+      "clear": "검색 지우기",
+      "clearButton": "지우기"
+    },
+    "order": {
+      "handle": "{{account}} 순서 바꾸기",
+      "moveDown": "아래로 이동",
+      "moveUp": "위로 이동",
+      "saveFailed": "계정 순서를 저장할 수 없습니다"
+    },
+    "automaticSwitchReason": {
+      "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
+      "allCoolingDown": "저장된 모든 {{agent}} 계정의 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
+      "allPaused": "{{agent}}의 사용량이 소진되었으며 다른 계정이 일시 중지되어 있습니다. 전환하려면 설정에서 하나를 재개하세요.",
+      "notSignedIn": "{{agent}}의 사용량이 소진되었습니다. Topo가 전환하려면 다른 계정에 다시 로그인해야 합니다.",
+      "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
+      "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
+      "onwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환했습니다.",
+      "onwardStopped": "{{from}}에 로그인되어 있지 않고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요.",
+      "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다."
+    },
+    "automaticSwitch": {
+      "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
+      "title": "계정 자동 전환"
+    },
+    "pause": {
+      "pause": "자동 전환에서 계정 일시 중지",
+      "resume": "자동 전환용 계정 재개"
+    },
+    "rowMenu": {
+      "moreActions": "추가 작업",
+      "moreActionsFor": "{{label}}의 추가 작업",
+      "remove": "제거…"
+    },
     "directory": {
       "active": "활성",
       "addProvider": "{{provider}} 계정 추가",
@@ -27594,55 +27642,6 @@
       "signInCodex": "Codex로 로그인",
       "switch": "전환",
       "usageOnly": "사용량만"
-    },
-    "selection": {
-      "claudeRemoteWslDefaultUnavailable": "이 호스트의 WSL 계정을 시스템 기본값으로 다시 전환하는 작업은 아직 여기에서 할 수 없습니다.",
-      "claudeSwitchesHostOnly": "호스트만 전환합니다. WSL은 현재 Claude 계정을 유지합니다.",
-      "claudeWslLanesNotReset": "WSL Claude 계정은 아직 여기에서 시스템 기본값으로 되돌릴 수 없습니다.",
-      "codexSystemDefaultIncludingWsl": "WSL을 포함해 {{value0}}의 Codex 로그인을 사용합니다.",
-      "systemDefaultIncludingWsl": "{{value0}} · WSL 포함"
-    },
-    "rename": {
-      "action": "이름 바꾸기",
-      "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Topo를 업데이트하세요.",
-      "inputLabel": "계정 이름"
-    },
-    "lastSignedInTooltip": "마지막 로그인: {{value0}}",
-    "search": {
-      "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
-      "clear": "검색 지우기",
-      "clearButton": "지우기",
-      "resultsStatus": "계정 {{value1}}개 중 {{value0}}개"
-    },
-    "order": {
-      "handle": "{{account}} 순서 바꾸기",
-      "moveDown": "아래로 이동",
-      "moveUp": "위로 이동",
-      "saveFailed": "계정 순서를 저장할 수 없습니다"
-    },
-    "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
-      "allCoolingDown": "저장된 모든 {{agent}} 계정의 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
-      "allPaused": "{{agent}}의 사용량이 소진되었으며 다른 계정이 일시 중지되어 있습니다. 전환하려면 설정에서 하나를 재개하세요.",
-      "notSignedIn": "{{agent}}의 사용량이 소진되었습니다. Topo가 전환하려면 다른 계정에 다시 로그인해야 합니다.",
-      "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
-      "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
-      "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
-      "onwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환했습니다.",
-      "onwardStopped": "{{from}}에 로그인되어 있지 않고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
-    },
-    "automaticSwitch": {
-      "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
-      "title": "계정 자동 전환"
-    },
-    "pause": {
-      "pause": "자동 전환에서 계정 일시 중지",
-      "resume": "자동 전환용 계정 재개"
-    },
-    "rowMenu": {
-      "moreActions": "추가 작업",
-      "moreActionsFor": "{{label}}의 추가 작업",
-      "remove": "제거…"
     }
   },
   "osDocumentOpen": {
@@ -28422,9 +28421,6 @@
     "wslMoveInstallHeld": "프로젝트를 WSL 호스트로 옮기는 중입니다. 이동이 끝난 후 업데이트를 설치하세요.",
     "wslMoveUndoInstallHeld": "프로젝트를 WSL 호스트에서 다시 가져오는 중입니다. 완료된 후 업데이트를 설치하세요.",
     "failure": {
-      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Topo가 이후 업데이트 확인에서 다시 시도합니다.",
-      "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Topo를 종료한 뒤 다시 여세요.",
-      "automaticInstallCheckpointFailed": "Topo가 다시 시작하기 전에 현재 창을 저장하지 못했습니다. 업데이트를 다시 설치해 보세요.",
       "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요.",
       "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
       "daemonProtocolDowngrade": "이 버전은 현재 Topo보다 오래된 터미널 서비스를 사용할 수 있어, 여기에 설치하면 열려 있는 터미널과 채팅이 끊어질 수 있습니다. 그래도 사용하려면 터미널과 채팅을 닫고 Topo를 종료한 다음 릴리스 페이지에서 수동으로 설치하세요.",
@@ -28456,6 +28452,9 @@
       "rateLimitedInMinutesSignedOut_one": "GitHub 요청 한도에 도달했습니다. 약 {{count}}분 뒤에 다시 시도하거나, `gh auth login`을 실행해 Topo가 계정의 더 높은 한도를 사용하게 하세요.",
       "rateLimitedInMinutesSignedOut_other": "GitHub 속도 제한에 도달했습니다. 약 {{count}}분 후 다시 시도하거나 `gh auth login`을 실행하여 Topo가 계정의 더 높은 한도를 사용할 수 있도록 하세요.",
       "teamUpdatePolicy": "팀에서 Topo 업데이트를 관리합니다.",
+      "automaticInstallCheckpointFailed": "Topo가 다시 시작하기 전에 현재 창을 저장하지 못했습니다. 업데이트를 다시 설치해 보세요.",
+      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Topo가 이후 업데이트 확인에서 다시 시도합니다.",
+      "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Topo를 종료한 뒤 다시 여세요.",
       "restartToInstallFailedMac": "업데이트를 설치하기 위해 재시작할 수 없습니다. Topo를 종료했다가 다시 연 다음 시도하세요.",
       "installerStartFailed": "업데이트 설치 프로그램을 시작할 수 없습니다. Topo는 계속 열려 있습니다.",
       "runningInstancesCheckFailed": "실행 중인 다른 Topo 인스턴스를 확인할 수 없습니다. Topo는 계속 열려 있습니다. 다시 시도하세요. 확인이 계속 실패하면 다른 Topo 인스턴스와 백그라운드 topo serve 서버를 닫은 다음 Topo를 종료해 종료 시 업데이트가 설치되도록 하세요. 그 후 Topo를 다시 여세요.",
@@ -28526,7 +28525,6 @@
       "observedTime": "마지막 관찰: {{time}}",
       "retry": "다시 시도",
       "loading": "터미널 불러오는 중…",
-      "noLocalTopoPtys": "로컬 Topo PTY 없음",
       "openNamed": "{{terminal}} 열기",
       "endNamed": "{{terminal}} 종료",
       "endShort": "종료",
@@ -28557,7 +28555,8 @@
       "endCount": "{{count}}개 종료",
       "notEnded": "종료되지 않음",
       "endRefusedCount_one": "터미널 {{count}}개를 종료하지 못했습니다.",
-      "endRefusedCount_other": "터미널 {{count}}개를 종료하지 못했습니다."
+      "endRefusedCount_other": "터미널 {{count}}개를 종료하지 못했습니다.",
+      "noLocalTopoPtys": "로컬 Topo PTY 없음"
     },
     "resources": "리소스",
     "ptys": "PTY",
@@ -29147,10 +29146,10 @@
       "alreadyPairedAddAgain": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 연결 정보를 업데이트하려면 설정 > 원격 Topo 서버에서 다시 추가하세요.",
       "alreadyPairedUnreadable": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있지만 이 버전의 Topo에서는 저장된 설정을 읽을 수 없습니다.",
       "nameTaken": "\"{{name}}\" 이름의 서버가 이미 있습니다.",
-      "idNeedsNewerTopo": "이 ID의 서버가 더 최신 버전의 Topo가 필요한 형식으로 이미 존재합니다.",
       "hostSaveFailed": "Topo가 호스트를 확인했지만 저장하지 못했습니다. 로컬 설정 저장소를 확인한 후 다시 시도하세요.",
       "repairSaveFailed": "Topo가 서버를 확인했지만 새 페어링을 저장하지 못했습니다. 로컬 설정 저장소를 확인한 후 다시 시도하세요.",
-      "repairCloudWorkspace": "이 서버는 클라우드 워크스페이스에 속해 있으며 워크스페이스가 재개되면 다시 페어링됩니다."
+      "repairCloudWorkspace": "이 서버는 클라우드 워크스페이스에 속해 있으며 워크스페이스가 재개되면 다시 페어링됩니다.",
+      "idNeedsNewerTopo": "이 ID의 서버가 더 최신 버전의 Topo가 필요한 형식으로 이미 존재합니다."
     }
   },
   "native": {
@@ -29631,7 +29630,6 @@
   },
   "automations": {
     "runFailures": {
-      "botProviderErrorNotSaved": "봇의 턴이 실패했지만 이번 실행에는 공급자의 오류가 저장되지 않았습니다. 원래 채팅에 더 자세한 내용이 있을 수 있습니다.",
       "noDispatchHost": "자동화를 시작할 수 있는 Topo 창이 없었습니다.",
       "unevaluableSchedule": "Topo가 이 자동화를 평가할 수 없어 이번 실행을 건너뛰었습니다.",
       "noRunnableHost": "이 자동화에는 실행할 호스트가 없습니다.",
@@ -29675,6 +29673,7 @@
         "signIn": "에이전트가 로그인하기를 기다리고 있습니다.",
         "prompt": "에이전트가 응답이 필요한 프롬프트에서 멈췄습니다."
       },
+      "botProviderErrorNotSaved": "봇의 턴이 실패했지만 이번 실행에는 공급자의 오류가 저장되지 않았습니다. 원래 채팅에 더 자세한 내용이 있을 수 있습니다.",
       "botsOff": "설정에서 봇이 꺼져 있어 Topo가 이 실행을 건너뛰었습니다.",
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Topo가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
@@ -30196,8 +30195,6 @@
     "allBranches": "모든 브랜치",
     "chosenBranches": "선택한 브랜치",
     "searchRefs": "브랜치 및 태그 검색",
-    "moreRefs_one": "브랜치 또는 태그 {{count}}개 더 보기",
-    "moreRefs_other": "브랜치 또는 태그 {{count}}개 더 보기",
     "oldServer": "이 서버의 Topo 버전은 현재 브랜치만 표시합니다",
     "copyBranch": "브랜치 이름 복사",
     "switchWorkspace": "워크스페이스로 전환",
@@ -30248,7 +30245,9 @@
     "branchName": "브랜치 이름",
     "invalidBranchName": "이 브랜치 이름은 유효하지 않습니다. 다른 이름을 선택하세요.",
     "createBranchFailed": "Topo가 브랜치를 만들지 못했습니다. 터미널에서 이 저장소를 확인한 후 다시 시도하세요.",
-    "openDiff": "차이 열기"
+    "openDiff": "차이 열기",
+    "moreRefs_one": "브랜치 또는 태그 {{count}}개 더 보기",
+    "moreRefs_other": "브랜치 또는 태그 {{count}}개 더 보기"
   },
   "bots": {
     "deepLink": {
@@ -31170,10 +31169,10 @@
       "hideSleepingBots": "절전 중인 봇 숨기기",
       "hideSleepingBotsAria": "실행 중인 작업, 확인이 필요한 항목 또는 읽지 않은 항목이 없는 봇 숨기기",
       "noneMatch": "이 필터와 일치하는 봇이 없습니다.",
-      "hidePoppedOut": "별도 창으로 분리된 봇 숨기기",
       "viewAs": "보기 방식",
       "layoutList": "목록",
-      "layoutGrid": "그리드"
+      "layoutGrid": "그리드",
+      "hidePoppedOut": "별도 창으로 분리된 봇 숨기기"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -32837,7 +32836,6 @@
       "back": "뒤로",
       "update": "{{bot}} 업데이트",
       "copyMessage": "메시지 복사",
-      "copyFailed": "메시지를 복사하지 못했습니다",
       "dropHint": "여기에 놓거나",
       "chooseFolder": "폴더를 선택하세요…",
       "replyPlaceholder": "답장이 있으면 붙여넣으세요",
@@ -32859,7 +32857,8 @@
       "titleFrom": "{{source}}에서 가져오기",
       "import": "가져오기",
       "importing": "가져오는 중…",
-      "fromExport": "내보낸 데이터에서 가져오기"
+      "fromExport": "내보낸 데이터에서 가져오기",
+      "copyFailed": "메시지를 복사하지 못했습니다"
     },
     "composio": {
       "connectedAs": "{{label}}(으)로 연결됨",
@@ -33232,7 +33231,6 @@
       "computerFoot": "커넥터, 도구, 파일은 이 컴퓨터에 있습니다.",
       "pairedServer": "페어링된 서버 · 이 봇의 채팅, 도구, 자동화를 실행",
       "thisComputerDetail": "이 컴퓨터",
-      "topoAccount": "Topo 계정",
       "folder": "폴더",
       "copyPath": "경로 복사",
       "topicFiles": "주제 파일",
@@ -33281,6 +33279,7 @@
       "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
       "standaloneBot": "연결 안 함",
       "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다.",
+      "topoAccount": "Topo 계정",
       "tidyUpShort": {
         "day": "매일",
         "sevenDays": "7일마다"
@@ -33930,6 +33929,9 @@
     "lark": {
       "setup": {
         "isIn": "{{name}}이(가) {{service}}에 연결됨",
+        "pendingTitle": "관리자 승인 대기 중",
+        "pendingDetail": "앱이 활성화되면 다이렉트 메시지와 <code>@{{name}}</code> 멘션이 작동합니다. 관리자가 승인하면 <code>@{{name}}</code> 없는 후속 메시지도 자동으로 작동합니다.",
+        "pendingStatus": "{{org}}에서 승인 대기 중…",
         "copyAdminLink": "관리자 승인 링크 복사",
         "checkAgain": "다시 확인",
         "useQrInstead": "대신 QR 코드 사용",
@@ -33949,6 +33951,7 @@
         "disconnectTitle": "{{service}} 연결을 해제할까요?",
         "disconnectDescription": "다른 계정을 연결할 수 있도록 이 호스트에서 {{name}}의 {{service}} 앱을 제거합니다.",
         "disconnectConfirm": "연결 해제",
+        "yourOrg": "내 조직",
         "tryItDmExample": "오늘 배포 내용 요약해 줘",
         "tryItGroupExample": "@{{name}} 스테이징 로그 확인해 줘",
         "connectBotTitle": "{{name}}을(를) {{service}}에 연결",
@@ -33959,10 +33962,6 @@
         "linkExpired": "링크가 만료되었습니다.",
         "waitingCountdown": "스캔 대기 중 · {{time}} 후 만료",
         "updateCredentialsTitle": "{{service}} 자격 증명 업데이트",
-        "pendingTitle": "관리자 승인 대기 중",
-        "pendingDetail": "앱이 활성화되면 다이렉트 메시지와 <code>@{{name}}</code> 멘션이 작동합니다. 관리자가 승인하면 <code>@{{name}}</code> 없는 후속 메시지도 자동으로 작동합니다.",
-        "pendingStatus": "{{org}}에서 승인 대기 중…",
-        "yourOrg": "내 조직",
         "pendingMentionOnly": "다이렉트 메시지와 <code>@{{name}}</code> 멘션은 지금 바로 사용할 수 있습니다(그룹에서 이어서 대화할 때는 매번 다시 멘션하세요).",
         "pendingOptionalAdmin": "선택 사항: 조직 관리자가 여기에서 스레드 이어가기 권한을 승인할 수 있습니다.",
         "pendingEnableBody": "누군가 메시지를 보내려면 {{org}}의 {{service}} 관리자가 {{name}}을(를) 활성화해야 합니다."
@@ -34390,28 +34389,6 @@
     "suggestionUse": "사용"
   },
   "agentCliUpdate": {
-    "managedStatus": "관리됨",
-    "outdated": "이전 버전",
-    "allMachines": "연결된 모든 컴퓨터",
-    "mixed": "혼합",
-    "none": "수정 가능한 컴퓨터 없음",
-    "older": "변경하려면 서버를 업데이트하세요",
-    "offline": "오프라인",
-    "unconfirmed": "미확인",
-    "loading": "불러오는 중…",
-    "choose": "선택…",
-    "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
-    "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
-    "saved": "저장됨",
-    "unchanged": "변경 없음",
-    "saving": "저장 중 ({{done}}/{{total}})…",
-    "offHelp": "Topo가 CLI 업데이트를 확인하지 않습니다",
-    "remind": "업데이트 알림",
-    "remindHelp": "업데이트가 있으면 알림 표시",
-    "auto": "자동 업데이트",
-    "policy": "팀에서 업데이트를 관리합니다",
-    "invite": "에이전트 CLI를 자동으로 업데이트할까요?",
-    "keep": "알림 유지",
     "updating": "업데이트 중…",
     "tryAgain": "다시 시도",
     "update": "업데이트",
@@ -34473,6 +34450,28 @@
     "openInstructions": "업데이트 안내 열기",
     "open": "열기",
     "updateInstructions": "업데이트 안내:",
+    "managedStatus": "관리됨",
+    "outdated": "이전 버전",
+    "allMachines": "연결된 모든 컴퓨터",
+    "mixed": "혼합",
+    "none": "수정 가능한 컴퓨터 없음",
+    "older": "변경하려면 서버를 업데이트하세요",
+    "offline": "오프라인",
+    "unconfirmed": "미확인",
+    "loading": "불러오는 중…",
+    "choose": "선택…",
+    "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
+    "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
+    "saved": "저장됨",
+    "unchanged": "변경 없음",
+    "saving": "저장 중 ({{done}}/{{total}})…",
+    "offHelp": "Topo가 CLI 업데이트를 확인하지 않습니다",
+    "remind": "업데이트 알림",
+    "remindHelp": "업데이트가 있으면 알림 표시",
+    "auto": "자동 업데이트",
+    "policy": "팀에서 업데이트를 관리합니다",
+    "invite": "에이전트 CLI를 자동으로 업데이트할까요?",
+    "keep": "알림 유지",
     "waiting": "팀 정책을 기다리는 중",
     "managed": "팀에서 관리함",
     "modelSectionRequires": "{{product}} {{version}}+ 필요",

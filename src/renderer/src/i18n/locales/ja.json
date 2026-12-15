@@ -2227,7 +2227,6 @@
   "menu": {
     "checkForUpdates": "アップデートを確認…",
     "settings": "設定",
-    "exploreTopo": "Topo を探索",
     "gettingStarted": "Topo を使い始める",
     "reportCrash": "クラッシュを報告…",
     "file": "ファイル",
@@ -2268,6 +2267,7 @@
     "undo": "元に戻す",
     "unhide": "すべて表示",
     "zoom": "ズーム",
+    "exploreTopo": "Topo を探索",
     "bringAllToFront": "すべてを手前に移動",
     "mainWindow": "メインウィンドウ",
     "moveWorkspaceToNewWindow": "ワークスペースを新規ウィンドウへ移動",
@@ -3032,11 +3032,6 @@
         "projectRootRegistrationFailed": "レシピによって作成されたプロジェクトルートをランタイムに登録できませんでした。",
         "provisionedRootRequiresSsh": "現在、プロビジョニングされたルートレシピには直接 SSH 接続が必要です。"
       },
-      "blocked": {
-        "notification": {
-          "fallback": {}
-        }
-      },
       "linear": {
         "usage": {
           "examples": {
@@ -3265,8 +3260,6 @@
           "differentLauncher": "{{path}} は別のランチャーを指しています。",
           "launcherMissing": "この Topo ビルドには同梱の CLI ランチャーがありません。",
           "noWslDistro": "利用可能な WSL ディストリビューションがありません。",
-          "notTopoLauncherScript": "{{path}} は存在しますが、Topo のランチャー スクリプトではありません。",
-          "notTopoSymlink": "{{path}} は存在しますが、Topo のシンボリックリンクではありません。",
           "olderLauncher": "{{path}} には古い Topo ランチャーが含まれています。",
           "platformUnsupported": "このプラットフォームでは CLI の登録が実装されていません。",
           "readlinkPermissionDenied": "Topo には {{path}} を確認する権限がありません。パスとその親ディレクトリの権限を確認してから、もう一度お試しください。",
@@ -3283,6 +3276,8 @@
           "wslInteropUnavailable": "WSL の Windows 相互運用が利用できないため、Topo は WSL から Windows CLI を起動できません。",
           "wslRegistrationUnavailable": "WSL CLI の登録を利用できません。",
           "wslWindowsOnly": "WSL CLI の登録は Windows でのみ利用できます。",
+          "notTopoLauncherScript": "{{path}} は存在しますが、Topo のランチャー スクリプトではありません。",
+          "notTopoSymlink": "{{path}} は存在しますが、Topo のシンボリックリンクではありません。",
           "appImagePayloadStale": "{{commandPath}} は現在の Topo AppImage ペイロードを指していません。",
           "wslDistroRemoved": "{{distro}} はインストール済みの WSL ディストリビューションではなくなったため、登録されている項目はありません。",
           "wslNotResponding": "WSL（{{distro}}）が時間内に応答しませんでした。まだ起動中の可能性があります。更新してもう一度お試しください。",
@@ -3477,6 +3472,10 @@
           }
         }
       },
+      "emulator": {
+        "androidSdkNotFound": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
+        "xcodeSimulatorToolsUnavailable": "Xcode Simulator ツールを利用できません。完全版の Xcode をインストールして一度起動してから、`sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` で選択してください。"
+      },
       "editor": {
         "fileOperations": {
           "ownerChanged": "このファイルを所有するホストを確認できませんでした。接続が安定してからファイルを開き直してください。",
@@ -3485,10 +3484,6 @@
           "retargetReasonCollision": "パスの競合",
           "retargetReasonStale": "状態が古い"
         }
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator ツールを利用できません。完全版の Xcode をインストールして一度起動してから、`sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` で選択してください。"
       }
     },
     "hooks": {
@@ -4518,7 +4513,6 @@
         "b15ceb409d": "GitHub Issue を検索…",
         "eee4df4c66": "GitHub PR を検索…",
         "e592d99051": "すべての Jira サイト",
-        "jiraSiteLabel": "Jira サイト",
         "d09b7631b7": "Jira サイトの切り替えに失敗しました。",
         "8029e2bd4d": "Linear で開く Linear チームを 1 つ選択",
         "609532fae7": "デフォルトのタスクソースを保存できませんでした。",
@@ -4714,6 +4708,7 @@
         "memberCount_one": "{{count}} 件のメンバー",
         "changedFileCount_one": "{{count}} 個のファイル",
         "shownCount_one": "{{count}} 件を表示",
+        "jiraSiteLabel": "Jira サイト",
         "gitlabSearchIssues": "GitLab の Issue または #123 を検索",
         "gitlabSearchMrs": "GitLab のマージリクエストを検索"
       },
@@ -5003,14 +4998,14 @@
               },
               "Comments": {
                 "fd5cccd138": "コメント",
-                "editCommentLabel": "コメントを編集",
                 "1c95937c8b": "コメントを書いて…",
                 "c0e576e96b": "キャンセル",
                 "c3e829b4d9": "保存",
                 "463d030ae4": "削除",
                 "8564f58542": "編集",
                 "5f104bf855": "コメントはまだありません。",
-                "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
+                "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
+                "editCommentLabel": "コメントを編集"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "読み込み中…",
@@ -5509,9 +5504,6 @@
             "retry": "再試行",
             "retrying": "再試行中…",
             "retryUnavailable": "再試行はまだ再接続できませんでした。しばらくしてからもう一度お試しください。",
-            "ownerUnaskedDaemon": "古いターミナルサービスがまだこのターミナルを実行している可能性があるため、Topo は 2 つ目のコピーを開始しませんでした。再接続を試すには、Topo を終了してから再度開いてください。",
-            "retryStillHeld": "まだ保留中です。Topo を終了してから再度開いてください。",
-            "retryRunningElsewhere": "この Agent セッションは別のタブですでに実行中です。",
             "openNewTerminal": "新しいターミナルを開く",
             "ownerUnknown": "Topo はこのターミナルの所有者を確認できませんでした。",
             "42b283ecfc": "ホストが保存されたセッションを確認できなかったため、Topo はこのターミナルを安全に再接続できませんでした。 Topo は保存されたセッションを変更せずに残しました。今すぐ再接続を試みるには、「再試行」をクリックします。それでも再接続できない場合は、新規ターミナルを開きます。",
@@ -5524,7 +5516,10 @@
             "ownerHostMismatch": "このターミナルの保存済みセッションは別のホスト接続に属しているため、Topo はここで再接続できません。続行するには、新規ターミナルを開いてください。",
             "copyErrorDetails": "エラーの詳細をコピー",
             "wslBridgeDistroMissing": "このプロジェクトのファイルはそのディストリビューション内にあります。削除した場合は、再インストールまたはインポートするか、Topo からプロジェクトを削除してください。",
-            "connectHost": "接続"
+            "connectHost": "接続",
+            "ownerUnaskedDaemon": "古いターミナルサービスがまだこのターミナルを実行している可能性があるため、Topo は 2 つ目のコピーを開始しませんでした。再接続を試すには、Topo を終了してから再度開いてください。",
+            "retryStillHeld": "まだ保留中です。Topo を終了してから再度開いてください。",
+            "retryRunningElsewhere": "この Agent セッションは別のタブですでに実行中です。"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash のコンソール上限に達しました",
@@ -6163,12 +6158,8 @@
             "floatingTerminalNewActivity": "{{label}}、新規アクティビティ",
             "4fba7dc1e7": "残高 {{value0}}",
             "4025a6f62f": "無制限",
-            "a95969101f_one": "{{value0}} クレジット",
-            "a95969101f_other": "{{value0}} クレジット",
             "codexSignInSuccess": "Codex にサインインしました",
             "codexSignInError": "Codex のサインインに失敗しました。もう一度お試しください。",
-            "codexSignInSuccessOnRuntime": "{{runtime}} で Codex にサインインしました",
-            "codexSignInFailedOnRuntime": "{{runtime}} で Codex のサインインに失敗しました。",
             "cursorUsageMenu": "Cursor の使用状況",
             "hiddenUsageProviders": "ほかに: {{value0}}",
             "zcodeUsageMenu": "ZCode の使用量",
@@ -6225,7 +6216,11 @@
             "claudeUseMultiKindTooltip_one": "リセット {{count}} 回のうち 1 回を使用します",
             "claudeUseMultiKindTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
             "claudeLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
-            "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能"
+            "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能",
+            "a95969101f_one": "{{value0}} クレジット",
+            "a95969101f_other": "{{value0}} クレジット",
+            "codexSignInSuccessOnRuntime": "{{runtime}} で Codex にサインインしました",
+            "codexSignInFailedOnRuntime": "{{runtime}} で Codex のサインインに失敗しました。"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -6386,8 +6381,6 @@
             "473d45cd0f": "残高 {{value0}}",
             "f21b2ba897": "クレジット",
             "56c0d70577": "無制限",
-            "87b5bda4d3_one": "利用可能 {{value0}} クレジット",
-            "87b5bda4d3_other": "利用可能 {{value0}} クレジット",
             "minimax": {
               "expired": {
                 "label": "サインインの有効期限が切れました",
@@ -6441,7 +6434,9 @@
               }
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
-            "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。"
+            "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
+            "87b5bda4d3_one": "利用可能 {{value0}} クレジット",
+            "87b5bda4d3_other": "利用可能 {{value0}} クレジット"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH ホスト"
@@ -6486,7 +6481,8 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}"
+            "apiSpendToday": "本日 {{value}}",
+            "showingMachine": "{{machine}} の使用量を表示中"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}}を更新中",
@@ -7670,14 +7666,14 @@
           "removeWithChildrenFolder_other": "このワークスペースと {{count}} 件の子ワークスペースを Topo から削除します。ディスク上のフォルダーは保持されます。",
           "removeWithChildrenMixed_other": "このワークスペースと {{count}} 個の子ワークスペースを Topo から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダーワークスペースはディスクに残ります。",
           "removeWithChildrenGit_other": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
-          "removeSingleFolderFromTopo": "Topo から削除します。ディスク上のフォルダーは保持されます。",
           "deleteSingleWorktreeAndBranch": "このワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
           "removeWithChildrenGit_one": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
           "removeWithChildrenFolder_one": "このワークスペースと {{count}} 件の子ワークスペースを Topo から削除します。ディスク上のフォルダーは保持されます。",
           "removeWithChildrenMixed_one": "このワークスペースと {{count}} 個の子ワークスペースを Topo から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダーワークスペースはディスクに残ります。",
           "removeBatchFolder_one": "<target>{{count}} 件のワークスペース</target>を Topo から削除します。ディスク上のプロジェクトフォルダーは削除されません。",
           "removeBatchMixed_one": "<target>{{count}} 件のワークスペース</target>を Topo から削除します。Git ワークツリーは Git とディスクからも削除されますが、フォルダーワークスペースは Topo の一覧からのみ削除されます。",
-          "removeBatchGit_one": "{{count}} 個のワークツリーとそのブランチを削除します（未マージの場合は保持されます）。"
+          "removeBatchGit_one": "{{count}} 個のワークツリーとそのブランチを削除します（未マージの場合は保持されます）。",
+          "removeSingleFolderFromTopo": "Topo から削除します。ディスク上のフォルダーは保持されます。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "読み込まれたパスを表示",
@@ -9150,6 +9146,7 @@
           "93c47b333a": "サインインが必要です",
           "f2a265f8c7": "システムのデフォルト",
           "94d351af4a": "AI アカウント",
+          "340d6f7a85": "各アカウントは、Topo で独自のローカルサインインコンテキストを保持します。アカウント認証はこのデバイスに残ります。",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} の管理対象 Claude アカウントはありません。ここで追加するまで、Topo はその環境のシステムデフォルトの Claude ログインを使用します。",
           "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
@@ -9259,8 +9256,7 @@
           "bd16d363ed": "Codex アカウント",
           "4d274a02f0": "OpenCode Go セッション Cookie",
           "4d41177f74": "MiniMax セッション Cookie",
-          "109431f707": "OpenCode Go ワークスペース ID",
-          "340d6f7a85": "各アカウントは、Topo で独自のローカルサインインコンテキストを保持します。アカウント認証はこのデバイスに残ります。"
+          "109431f707": "OpenCode Go ワークスペース ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "再起動",
@@ -13698,9 +13694,9 @@
           "devBuildHelp": "このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
           "legacyHelp": "サーバーホスト上で Topo を更新してください。",
           "managedOverSshRowMenuHelp": "このデスクトップクライアントは SSH 経由でこのサーバーを更新します。「リモート Topo サーバー」で、サーバーの ⋯ メニューから「このホストの Topo を更新」を選択してください。",
-          "olderThanClient": "このアプリより古い",
           "pinnedUpdateUnsupportedHelp": "このサーバーは古いため、チームの更新ポリシーを適用できません。自動更新を有効にするには、サーバー上で Topo を一度更新してください。",
           "updatesDisabledByPolicyHelp": "チームにより Topo の更新が無効化されています。",
+          "olderThanClient": "このアプリより古い",
           "oldTopodUpdateHelp": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
         },
         "BrowserLinkRoutingSetting": {
@@ -14698,12 +14694,12 @@
           "checking": "{{host}} を確認しています…",
           "sealedElsewhereForgettable": "{{host}} の別の Topo アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
           "unreadableKey": "{{host}} の Topo は保存済みのキーを読み取れません。置き換えるか削除してください。",
+          "miniMaxApiKeyDescription": "MiniMax コンソールの API keys から API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。",
           "checkingNoName": "リモートサーバーを確認しています…",
           "outdatedNoName": "このキーをリモートサーバーに保存するには、そのサーバーの Topo を更新してください。",
           "unreachableNoName": "リモートサーバーに接続できないため、キーが保存されているかどうかは不明です。",
           "sealedElsewhereForgettableNoName": "リモートサーバーの別の Topo アプリで保存されており、このアプリでは読み取れません。そのアプリで変更するか、ここで削除してください。",
           "unreadableKeyNoName": "リモートサーバーの Topo は保存済みのキーを読み取れません。置き換えるか削除してください。",
-          "miniMaxApiKeyDescription": "MiniMax コンソールの API keys から API キーを貼り付けてください。{{host}} に保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。API キーは Cookie より優先されます。",
           "storedOnHostNoName": "リモートサーバーに保存済み",
           "miniMaxStorageNoName": "リモートサーバーに保存され、使用量の更新時にそこから選択した MiniMax エンドポイントへ送信されます。",
           "cookieNeedsDesktopNoName": "リモートサーバーにはセッション Cookie を送信する Topo デスクトップアプリがありません。代わりに API キーを保存してください。",
@@ -15442,8 +15438,8 @@
           "balanceDescription": "連携された DeepSeek API アカウントのリアルタイムなプリペイド残高です。",
           "keyDescription": "platform.deepseek.com から API キーを貼り付けてください。ローカルに保存され（OS が対応している場合は暗号化されます）、残高確認のために api.deepseek.com にのみ送信されます。",
           "keyOnHostDescription": "platform.deepseek.com から API キーを貼り付けてください。{{host}} に保存され、残高確認のために api.deepseek.com にのみ送信されます。",
-          "keyOnHostDescriptionNoName": "platform.deepseek.com から API キーを貼り付けてください。リモートサーバーに保存され、残高確認のためにそこから api.deepseek.com にのみ送信されます。",
-          "keySaved": "DeepSeek API キーを保存しました。"
+          "keySaved": "DeepSeek API キーを保存しました。",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com から API キーを貼り付けてください。リモートサーバーに保存され、残高確認のためにそこから api.deepseek.com にのみ送信されます。"
         },
         "RemoteCliUsageAccountsSection": {
           "signedInOnHost": "{{server}} でサインイン済み",
@@ -15456,16 +15452,6 @@
           "cursorSignedOutHelp": "{{server}} で Cursor IDE にサインインするか cursor-agent login を実行してから、ここで「使用状況を更新」をクリックしてください。",
           "copilotSignedOut": "{{server}} で GitHub Copilot CLI のサインインが見つかりません",
           "copilotSignedOutHelp": "{{server}} で copilot login を実行してから、ここで「使用状況を更新」をクリックしてください。"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "このリポジトリ用にカスタマイズ済み",
-          "globalCustomArgs": "グローバルのカスタム引数",
-          "globalCustomPrompt": "グローバルのカスタムプロンプト",
-          "noArgs": "引数なし",
-          "topoDefaultPrompt": "Topo のデフォルトプロンプト",
-          "repoCustomArgs": "リポジトリのカスタム引数",
-          "repoCustomPrompt": "リポジトリのカスタムプロンプト",
-          "usingGlobalSettings": "グローバル設定を使用中"
         },
         "topoAccount": {
           "connected": "接続済み",
@@ -15499,6 +15485,16 @@
           "keywordSignOut": "サインアウト",
           "keywordRelay": "リレー",
           "keywordCloud": "雲"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "このリポジトリ用にカスタマイズ済み",
+          "globalCustomArgs": "グローバルのカスタム引数",
+          "globalCustomPrompt": "グローバルのカスタムプロンプト",
+          "noArgs": "引数なし",
+          "topoDefaultPrompt": "Topo のデフォルトプロンプト",
+          "repoCustomArgs": "リポジトリのカスタム引数",
+          "repoCustomPrompt": "リポジトリのカスタムプロンプト",
+          "usingGlobalSettings": "グローバル設定を使用中"
         }
       },
       "right": {
@@ -15549,10 +15545,6 @@
               "pending": "同期中…",
               "branch": "ブランチを同期"
             },
-            "force_push": {
-              "pending": "強制プッシュ中…",
-              "branch": "強制プッシュ"
-            },
             "430f1a62d4": "選択したスレッドをホスト上で解決できませんでした。",
             "updateReactionFailed": "反応を更新できませんでした。",
             "gitlabMoreActions": "その他の MR 操作",
@@ -15562,7 +15554,11 @@
             "3b7d0e95c2": "Agent を開始しました。解決したスレッド: {{value0}} 件、失敗: {{value1}} 件。{{value2}}",
             "9e41c7a6d8": "Agent を開始しました。解決したスレッド: {{value0}} 件。",
             "6f2a8d13b4": "Agent を開始しました。",
-            "d84c2f0e61": "Agent を開始しましたが、選択したスレッドを解決できませんでした。"
+            "d84c2f0e61": "Agent を開始しましたが、選択したスレッドを解決できませんでした。",
+            "force_push": {
+              "pending": "強制プッシュ中…",
+              "branch": "強制プッシュ"
+            }
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "プッシュして{{value0}}を作成",
@@ -16292,10 +16288,6 @@
                   "title": "ブランチの同期が必要です",
                   "body": "{{reviewLabel}} を作成する前に、このブランチをアップストリームと同期してください。"
                 },
-                "needs_force_push": {
-                  "title": "ブランチの強制プッシュが必要です",
-                  "body": "分岐したブランチの内容を確認してから、{{reviewLabel}} を作成する前に強制プッシュしてください。"
-                },
                 "auth_required": {
                   "title": "{{provider}} に接続",
                   "body": "Topo が {{reviewLabel}} を作成する前に、この環境で {{provider}} を接続する必要があります。"
@@ -16331,6 +16323,10 @@
                 "unsupported": {
                   "title": "ここでは {{reviewLabelCap}} はサポートされていません",
                   "body": "このリポジトリプロバイダーは、Topo からの {{reviewLabel}} の作成をサポートしていません。"
+                },
+                "needs_force_push": {
+                  "title": "ブランチの強制プッシュが必要です",
+                  "body": "分岐したブランチの内容を確認してから、{{reviewLabel}} を作成する前に強制プッシュしてください。"
                 }
               },
               "loadFailedOnMachine": "{{machine}} から読み込めませんでした: {{detail}}",
@@ -17367,7 +17363,6 @@
             "workspaceName": "ワークスペース名",
             "loadingJira": "Jira Issue を読み込み中…",
             "jiraDisconnected": "この Issue をリンクするには、設定で Jira に接続してください",
-            "jiraDisconnectedRelayedWsl": "この Issue をリンクするには、{{machine}} の Topo でこのプロジェクトの WSL ホストに Jira を接続してください",
             "jiraSiteNotConnected": "この Jira サイトは接続されていません",
             "jiraRuntimeUpdate": "Jira をリンクするには、リモートランタイムを更新してください",
             "jiraReadFailed": "この Jira Issue を読み込めませんでした",
@@ -17387,7 +17382,8 @@
             "crossRepoDifferentTaskSource": "GitHub URL は、選択したタスクソースとは異なる {{repo}} を指しています。",
             "crossRepoDifferentProject": "GitHub URL は、選択したプロジェクトとは異なる {{repo}} を指しています。",
             "useAsWorkspaceName": "<name>「{{name}}」</name>をワークスペース名に使用",
-            "createNewBranchNamed": "新規ブランチ <name>{{name}}</name> を作成"
+            "createNewBranchNamed": "新規ブランチ <name>{{name}}</name> を作成",
+            "jiraDisconnectedRelayedWsl": "この Issue をリンクするには、{{machine}} の Topo でこのプロジェクトの WSL ホストに Jira を接続してください"
           },
           "ProjectCombobox": {
             "empty": "検索条件に一致するプロジェクトはありません。",
@@ -21438,8 +21434,8 @@
         "continueRebaseNeedsNewerHost": "リベースを続行するには、このホストの Topo を更新する必要があります。そのホストで Topo を更新してください。"
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストに最新バージョンの Topo が必要です。Topo を更新するか、「アンステージ」を使用して変更を確認してから破棄してください。",
-        "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Topo が必要です。このホストの Topo を更新してください。"
+        "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Topo が必要です。このホストの Topo を更新してください。",
+        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストに最新バージョンの Topo が必要です。Topo を更新するか、「アンステージ」を使用して変更を確認してから破棄してください。"
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "リモート Topo サーバーに Bitbucket の認証情報を保存するには、そのサーバーを更新してください。"
@@ -21799,13 +21795,13 @@
         "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
-        "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
         "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
         "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使用します。そのコンピューターに {{targetAgent}} をインストールするか、別の Agent を選んでください。",
         "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送信してください。このチャットでは引き続き {{agent}} を使用します。",
         "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認待ちの間はこのチャットで引き続き {{agent}} を使用します。",
         "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
         "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
+        "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
         "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
       },
       "writeNotice": {
@@ -21833,10 +21829,6 @@
         "diskFull": "このチャットを実行しているコンピューターのディスクがいっぱいです。",
         "freeDiskSpace": "そのディスクの空き容量を増やしてから、もう一度お試しください。",
         "savedInOtherFolder": "この会話は別のフォルダーに保存されています。",
-        "savedByNewerTopo": "チャットは新しいバージョンの Topo で保存されました。",
-        "updateTopoToKeepUsing": "引き続き使用するには、Topo を更新してください。",
-        "chatSavedByNewerTopo": "このチャットは新しいバージョンの Topo で保存されました。",
-        "updateTopoToOpenChat": "開くには Topo を更新してください。",
         "unsupported": "このチャットを実行しているコンピューターに新しいバージョンの Topo が必要です。そのコンピューターで Topo を更新してから、もう一度お試しください。",
         "notAvailable": "このチャットでは利用できません。",
         "cannotRunHere": "Topo はここでこの Agent をチャットで実行できません。",
@@ -21892,6 +21884,10 @@
         "notDoneGoalChangeIncomplete": "目標の変更を完了できませんでした。チャットを確認してください。",
         "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
         "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。",
+        "savedByNewerTopo": "チャットは新しいバージョンの Topo で保存されました。",
+        "updateTopoToKeepUsing": "引き続き使用するには、Topo を更新してください。",
+        "chatSavedByNewerTopo": "このチャットは新しいバージョンの Topo で保存されました。",
+        "updateTopoToOpenChat": "開くには Topo を更新してください。",
         "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
         "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
       },
@@ -21969,8 +21965,8 @@
           "xhigh": "最高",
           "max": "最大",
           "ultra": "ウルトラ",
-          "persistent": "持続",
-          "standard": "標準"
+          "standard": "標準",
+          "persistent": "持続"
         },
         "noCommandsOrSkills": "一致するコマンドやスキルがありません",
         "commands": "コマンド",
@@ -22284,21 +22280,6 @@
         "attachFolded": "回答にファイルを添付するには、質問を開いてください。"
       },
       "approval": {
-        "title": "{{value0}} を許可しますか?",
-        "allow": "許可する",
-        "deny": "拒否",
-        "cancel": "キャンセル",
-        "reason": "理由",
-        "reasonSentAsMessage": "理由（メッセージとして送信）",
-        "needsAccess": "アクセスが必要なパス",
-        "needsNewerTopo": "このリクエストには新しいバージョンの Topo が必要です。",
-        "denyAndSend": "拒否して送信",
-        "sendAndKeepPlanning": "送信してプランを続行",
-        "declineWords": "または {{agent}} に別の指示を入力…",
-        "declineWordsPlan": "または {{agent}} に変更内容を入力…",
-        "cancelWords": "キャンセル",
-        "cancelWordsLabel": "メモをキャンセル",
-        "escKey": "Esc",
         "folderTrust": {
           "title": "このフォルダーを信頼しますか?",
           "hint": "Agent は、このフォルダー内のファイルを読み取り・編集・実行する前に確認を求めます。",
@@ -22308,6 +22289,13 @@
         "startupMenu": {
           "title": "{{value0}} がターミナルで選択を待っています"
         },
+        "title": "{{value0}} を許可しますか?",
+        "allow": "許可する",
+        "deny": "拒否",
+        "cancel": "キャンセル",
+        "reason": "理由",
+        "reasonSentAsMessage": "理由（メッセージとして送信）",
+        "needsAccess": "アクセスが必要なパス",
         "plan": {
           "file": "計画ファイル",
           "reviewTitle": "提案されたプランをレビュー",
@@ -22347,6 +22335,14 @@
           "allowedUnnamed": "<tool>{{tool}}</tool> が許可されました",
           "deniedUnnamed": "<tool>{{tool}}</tool> が拒否されました"
         },
+        "denyAndSend": "拒否して送信",
+        "sendAndKeepPlanning": "送信してプランを続行",
+        "declineWords": "または {{agent}} に別の指示を入力…",
+        "declineWordsPlan": "または {{agent}} に変更内容を入力…",
+        "cancelWords": "キャンセル",
+        "cancelWordsLabel": "メモをキャンセル",
+        "escKey": "Esc",
+        "needsNewerTopo": "このリクエストには新しいバージョンの Topo が必要です。",
         "allowForSession": "このセッションで許可",
         "stop": "停止",
         "yes": "はい",
@@ -22616,10 +22612,6 @@
         "unreported": "このセッションではコンテキストの使用量を表示できません。"
       },
       "agentMessage": {
-        "automationsSender": "自動化",
-        "itemsSender": "アイテム",
-        "backgroundTasksSender": "バックグラウンドタスク",
-        "sideChatSender": "サイドチャット",
         "unnamedSender": "Agent",
         "goToAgent": "Agent に移動",
         "senderReplaced": "{{name}} はターミナルで実行されていません。現在は別の Agent が実行されています。必要に応じてサイドバーからターミナルを開いてください。",
@@ -22656,7 +22648,11 @@
         "foldedCount": "{{count}} 件のメッセージ",
         "foldedCount_one": "{{count}} 件のメッセージ",
         "foldedCount_other": "{{count}} 件のメッセージ",
-        "foldedSinglePreview": "{{subject}}、他 {{more}} 件"
+        "foldedSinglePreview": "{{subject}}、他 {{more}} 件",
+        "automationsSender": "自動化",
+        "itemsSender": "アイテム",
+        "backgroundTasksSender": "バックグラウンドタスク",
+        "sideChatSender": "サイドチャット"
       },
       "goal": {
         "placeholder": "目標を説明し、最良の結果を得るために測定可能な結果を​​定義する",
@@ -23277,11 +23273,6 @@
         "stopName": "{{name}} · {{title}} を停止",
         "stopping": "停止中…",
         "clear": "クリア",
-        "endedNoDetails": "エラーの詳細がありません。",
-        "endedSavingNoChat": "保存中です。少し後でお試しください。",
-        "endedFinishedNoChat": "終了済み。チャットはありません。",
-        "showMore": "もっと見る",
-        "showLess": "折りたたむ",
         "stop": "停止",
         "coordinator": "コーディネーターの応答待ち",
         "starting": "起動中",
@@ -23346,6 +23337,11 @@
         "elsewhereRow_one": "{{chat}}、{{count}} 個のワーカーが実行中、チャットを開く",
         "elsewhereRowStatic_one": "{{chat}}、{{count}} 個のワーカーが実行中",
         "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中",
+        "endedNoDetails": "エラーの詳細がありません。",
+        "endedSavingNoChat": "保存中です。少し後でお試しください。",
+        "endedFinishedNoChat": "終了済み。チャットはありません。",
+        "showMore": "もっと見る",
+        "showLess": "折りたたむ",
         "unknownAgent": "Agent"
       },
       "webhookSetup": {
@@ -23585,7 +23581,6 @@
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
         "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
-        "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
         "switchedAccountNotSignedIn": "Topo はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
         "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
         "signIn": "サインイン",
@@ -23593,7 +23588,8 @@
         "signsInCodexAccount": "この Codex アカウントにサインインします",
         "runsCommand": "ターミナルで {{command}} を実行します",
         "thenSlashCommand": "サインインしてから {{slashCommand}} を入力してください。",
-        "signsInAgy": "ブラウザで Google を使って agy にサインインします"
+        "signsInAgy": "ブラウザで Google を使って agy にサインインします",
+        "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。"
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity のサインイン方法: {{method}}。変更",
@@ -23916,11 +23912,6 @@
         "notAnsweredStop": "停止前に未回答",
         "unread": "未読"
       },
-      "duration": {
-        "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
-        "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
-        "seconds": "{{seconds}}秒"
-      },
       "modelDescriptions": {
         "grok_4_7": "xAI の最新のフロンティアモデル",
         "grok_4_6": "xAI の前世代のフロンティアモデル",
@@ -23929,6 +23920,11 @@
         "opus": "日常の複雑なタスクに最適",
         "sonnet": "日常のタスクを効率的に処理",
         "haiku": "素早い回答に最適"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
+        "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
+        "seconds": "{{seconds}}秒"
       }
     },
     "tab": {
@@ -25304,11 +25300,11 @@
         "copyId": "ID をコピー"
       },
       "ForgetSshWorkspaceDialog": {
-        "removeFromTopoTitle": "{{name}} を Topo から削除しますか?",
         "ghostHostLine": "{{host}} は保存済みのホストではなくなりました。ファイルはそのホストに残ります。",
         "disconnectedHostLine": "{{host}} は接続されていません。ファイルはホストに残ります。",
         "filesStayLine": "ファイルは {{host}} に残ります。",
-        "removing": "削除中…"
+        "removing": "削除中…",
+        "removeFromTopoTitle": "{{name}} を Topo から削除しますか?"
       }
     },
     "terminal": {
@@ -25914,14 +25910,14 @@
       "importing": "インポート中…",
       "submit": "インポート",
       "result": {
+        "extensionsCount": "{{count}} 件インストール済み",
+        "extensionsAlready": "{{count}} 件はすでにインストール済み",
         "passwordsCount_one": "パスワードを {{count}} 件追加",
         "passwordsCount_other": "パスワードを {{count}} 件追加",
         "cookiesCount_one": "Cookie を {{count}} 件インポート",
         "cookiesCount_other": "Cookie を {{count}} 件インポート",
         "historyCount_one": "ページを {{count}} 件インポート",
-        "historyCount_other": "ページを {{count}} 件インポート",
-        "extensionsCount": "{{count}} 件インストール済み",
-        "extensionsAlready": "{{count}} 件はすでにインストール済み"
+        "historyCount_other": "ページを {{count}} 件インポート"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
@@ -26186,7 +26182,6 @@
       "statusDetails": {
         "runningListUnavailable": "Windows からディストリビューションの実行状態が報告されませんでした。",
         "guestUnanswered": "ディストリビューションは実行中ですが、Topo の確認に応答しませんでした。",
-        "topodUnanswered": "ディストリビューション内の Topo サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Topo サーバーを再起動できませんでした",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Topo は WSL ホストに、このコンピューター上の別の Topo がまだ使用しているかを問い合わせられませんでした: {{detail}}",
@@ -26198,7 +26193,8 @@
         "installLockWaitHolderGone": "このディストリビューションの別の Topo のインストールが停止しました。数秒後に Topo が引き継ぎます。",
         "restartGaveUp_one": "{{count}} 回試行しましたが、{{distro}} の Topo サーバーを再起動できませんでした",
         "installLockWait_one": "このディストリビューションで別の Topo インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に Topo が処理を引き継ぎます。",
-        "installLockWaitGivesUp_one": "このディストリビューションで別の Topo インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に待機を終了します。"
+        "installLockWaitGivesUp_one": "このディストリビューションで別の Topo インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に待機を終了します。",
+        "topodUnanswered": "ディストリビューション内の Topo サーバーが応答しませんでした。"
       }
     },
     "agentSummary": {
@@ -26666,12 +26662,12 @@
       "prRefreshFailed": "プルリクエストの状態を更新できませんでした。",
       "batchCommitted": "{{summary}} をコミットしました",
       "batchPushed": "{{repos}} をプッシュしました",
-      "commit": "コミット",
-      "batchCommit": "コミット（{{count}}）",
       "commitPlaceholder": "コミットメッセージ",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{total}} 個中 {{included}} 個のリポジトリを含む",
       "includeAll": "すべて含める",
+      "commit": "コミット",
+      "batchCommit": "コミット（{{count}}）",
       "unavailable": "利用不可",
       "projectOverview": "元のチェックアウト",
       "projectHint": "読み取り専用ビューです。別のブランチで作業するにはワークスペースを作成してください。",
@@ -26766,9 +26762,9 @@
         "stackRegistrationFailed": "PR は作成されましたが、GitHub がスタックに追加できませんでした。再試行してスタックへの登録を完了してください。"
       },
       "baseHeadTitleRequired": "ベースブランチ、ヘッドブランチ、タイトルは必須です。",
-      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。",
       "authRequiredGitea": "Gitea が認証されていません。次の手順：「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定するか、この環境で ORCA_GITEA_API_BASE_URL を設定してください。",
-      "signInHintGitea": "「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定"
+      "signInHintGitea": "「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定",
+      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。"
     },
     "model": {
       "auto": "自動",
@@ -26958,7 +26954,6 @@
         "sync": "同期がマージ競合で停止しました。ソース管理で解決してから、マージをコミットしてください。",
         "pull": "プルがマージ競合で停止しました。ソース管理で解決してから、マージをコミットしてください。"
       },
-      "syncRequiresReview": "同期を停止しました。プッシュする前に、分岐したブランチの内容を確認してください。",
       "syncRemoteMoved": "同期に失敗しました — 同期中にリモートが変更されました。もう一度お試しください。",
       "forcePushRejected": "フォースプッシュが拒否されました — 最後のフェッチ以降にリモートが変更されました。先にフェッチしてから、もう一度お試しください。",
       "pushRejected": "プッシュが拒否されました — リモートに変更があります。先にプルしてから、もう一度お試しください。",
@@ -26967,7 +26962,8 @@
         "fastForward": "Fast-forward がブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。",
         "pull": "プルがブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。"
       },
-      "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。"
+      "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。",
+      "syncRequiresReview": "同期を停止しました。プッシュする前に、分岐したブランチの内容を確認してください。"
     },
     "submodule": {
       "worktreeOnlyLabel": "サブモジュール内でステージ",
@@ -27382,8 +27378,6 @@
       "chatPasteCodeLabel": "サインイン後に Google が表示するコード、またはそのページのアドレス",
       "apiKeyGet": "APIキーを取得する",
       "launchesUse": "新しく起動する agy はこのアカウントを使います",
-      "chatBillingDetail": "従量課金",
-      "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
       "signedInUnread": "agy はサインイン済みです",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
@@ -27423,6 +27417,8 @@
       "terminalAccountFallbackActual": "Antigravity を {{account}} で開きました",
       "terminalAccountFallbackCurrent": "アカウントを切り替えずに Antigravity を開きました",
       "terminalAccountFallbackDescription": "{{selected}} を使用できませんでした：{{reason}}",
+      "chatBillingDetail": "従量課金",
+      "chatBillingShort": "GCP",
       "addAdc": "このホストでは gcloud が使用されています。Google アカウントを追加するには AGY_ADC_AUTH を解除してください。",
       "addCheck": "Antigravity のサインイン利用可否を確認しています…",
       "addExpired": "先に期限切れのアカウントに再度サインインしてください。",
@@ -27436,8 +27432,6 @@
       "systemDefault": "システムのデフォルト",
       "unnamedAccount": "Claude アカウント",
       "systemDefaultNamed": "システムのデフォルト: {{value0}}",
-      "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
-      "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Topo がそのログインをここにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
@@ -27513,7 +27507,9 @@
         "about": "Claude の使用量の定期取得について"
       },
       "organizationSuffix": "組織 ···{{suffix}}",
-      "personalOrganization": "個人"
+      "personalOrganization": "個人",
+      "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
+      "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。"
     },
     "codex": {
       "usageSignInLabel": "サインアウト済み",
@@ -27544,6 +27540,55 @@
     },
     "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。",
+    "selection": {
+      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
+      "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
+      "codexSystemDefaultIncludingWsl": "{{value0}} の Codex ログインを使用します（WSL を含む）。",
+      "systemDefaultIncludingWsl": "{{value0}} · WSL を含む",
+      "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。"
+    },
+    "rename": {
+      "action": "名前を変更",
+      "unsupportedHost": "この設定を変更するには、{{host}} の Topo を更新してください。",
+      "inputLabel": "アカウント名"
+    },
+    "lastSignedInTooltip": "最終サインイン: {{value0}}",
+    "search": {
+      "noMatches": "「{{value0}}」に一致するアカウントはありません",
+      "resultsStatus": "{{value1}} 件中 {{value0}} 件のアカウント",
+      "clear": "検索をクリア",
+      "clearButton": "クリア"
+    },
+    "order": {
+      "handle": "{{account}} の順序を変更",
+      "moveDown": "下へ移動",
+      "moveUp": "上へ移動",
+      "saveFailed": "アカウントの順序を保存できませんでした"
+    },
+    "automaticSwitchReason": {
+      "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
+      "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
+      "allPaused": "{{agent}} の使用量が上限に達しており、他のアカウントは一時停止中です。切り替えるには設定でいずれかを再開してください。",
+      "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
+      "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
+      "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
+      "onwardMoved": "{{from}} はサインインしていないため、{{to}} に切り替えました。",
+      "onwardStopped": "{{from}} はサインインしておらず、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
+      "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
+    },
+    "automaticSwitch": {
+      "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
+      "title": "アカウントを自動で切り替え"
+    },
+    "pause": {
+      "pause": "自動切り替えからアカウントを一時停止",
+      "resume": "自動切り替え用にアカウントを再開"
+    },
+    "rowMenu": {
+      "moreActions": "その他の操作",
+      "moreActionsFor": "{{label}} のその他の操作",
+      "remove": "削除…"
+    },
     "directory": {
       "active": "アクティブ",
       "addProvider": "{{provider}} アカウントを追加",
@@ -27577,55 +27622,6 @@
       "signInCodex": "Codex でサインイン",
       "switch": "切り替え",
       "usageOnly": "使用量のみ"
-    },
-    "selection": {
-      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
-      "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。",
-      "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
-      "codexSystemDefaultIncludingWsl": "{{value0}} の Codex ログインを使用します（WSL を含む）。",
-      "systemDefaultIncludingWsl": "{{value0}} · WSL を含む"
-    },
-    "rename": {
-      "action": "名前を変更",
-      "unsupportedHost": "この設定を変更するには、{{host}} の Topo を更新してください。",
-      "inputLabel": "アカウント名"
-    },
-    "lastSignedInTooltip": "最終サインイン: {{value0}}",
-    "search": {
-      "noMatches": "「{{value0}}」に一致するアカウントはありません",
-      "clear": "検索をクリア",
-      "clearButton": "クリア",
-      "resultsStatus": "{{value1}} 件中 {{value0}} 件のアカウント"
-    },
-    "order": {
-      "handle": "{{account}} の順序を変更",
-      "moveDown": "下へ移動",
-      "moveUp": "上へ移動",
-      "saveFailed": "アカウントの順序を保存できませんでした"
-    },
-    "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
-      "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
-      "allPaused": "{{agent}} の使用量が上限に達しており、他のアカウントは一時停止中です。切り替えるには設定でいずれかを再開してください。",
-      "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
-      "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
-      "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
-      "onwardMoved": "{{from}} はサインインしていないため、{{to}} に切り替えました。",
-      "onwardStopped": "{{from}} はサインインしておらず、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
-      "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
-    },
-    "automaticSwitch": {
-      "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
-      "title": "アカウントを自動で切り替え"
-    },
-    "pause": {
-      "pause": "自動切り替えからアカウントを一時停止",
-      "resume": "自動切り替え用にアカウントを再開"
-    },
-    "rowMenu": {
-      "moreActions": "その他の操作",
-      "moreActionsFor": "{{label}} のその他の操作",
-      "remove": "削除…"
     }
   },
   "osDocumentOpen": {
@@ -28405,9 +28401,6 @@
     "wslMoveInstallHeld": "プロジェクトを WSL ホストへ移動しています。移動が完了してからアップデートをインストールしてください。",
     "wslMoveUndoInstallHeld": "プロジェクトを WSL ホストから戻しています。完了してからアップデートをインストールしてください。",
     "failure": {
-      "automaticInstallTerminalBusy": "再起動すると一部のターミナルが終了します。Topo は次回以降のアップデート確認時に再試行します。",
-      "macStagingTimeout": "macOS がアップデートを準備しています。この状態が続く場合は、Topo を終了して開き直してください。",
-      "automaticInstallCheckpointFailed": "再起動前に現在のウィンドウを保存できませんでした。アップデートのインストールをやり直してください。",
       "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。",
       "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
       "daemonProtocolDowngrade": "このバージョンは、この Topo より古いターミナルサービスを使用する可能性があるため、ここでインストールすると開いているターミナルとチャットが切断されるおそれがあります。それでも使用する場合は、ターミナルとチャットを閉じて Topo を終了してから、リリースページから手動でインストールしてください。",
@@ -28434,11 +28427,14 @@
       "rateLimitedSoonSignedOut": "GitHub のレート制限に達しました。数分後にもう一度試すか、`gh auth login` を実行して Topo がアカウントのより高い上限を利用できるようにしてください。",
       "rateLimitedInMinute": "GitHub のレート制限に達しました。約 1 分後にもう一度お試しください。",
       "rateLimitedInMinuteSignedOut": "GitHub のレート制限に達しました。約 1 分後にもう一度試すか、`gh auth login` を実行して Topo がアカウントのより高い上限を利用できるようにしてください。",
-      "rateLimitedInMinutes_one": "GitHub のレート制限に達しました。約 {{count}} 分後にもう一度お試しください。",
       "rateLimitedInMinutes_other": "GitHub のレート制限に達しました。約 {{count}} 分後にもう一度お試しください。",
-      "rateLimitedInMinutesSignedOut_one": "GitHub のレート制限に達しました。約 {{count}} 分後にもう一度お試しいただくか、`gh auth login` を実行してアカウントの上位レート制限を使用できるようにしてください。",
       "rateLimitedInMinutesSignedOut_other": "GitHub のレート制限に達しました。約 {{count}} 分後にもう一度試すか、`gh auth login` を実行して Topo がアカウントのより高い上限を利用できるようにしてください。",
       "teamUpdatePolicy": "Topo のアップデートはチームによって管理されています。",
+      "automaticInstallCheckpointFailed": "再起動前に現在のウィンドウを保存できませんでした。アップデートのインストールをやり直してください。",
+      "automaticInstallTerminalBusy": "再起動すると一部のターミナルが終了します。Topo は次回以降のアップデート確認時に再試行します。",
+      "macStagingTimeout": "macOS がアップデートを準備しています。この状態が続く場合は、Topo を終了して開き直してください。",
+      "rateLimitedInMinutes_one": "GitHub のレート制限に達しました。約 {{count}} 分後にもう一度お試しください。",
+      "rateLimitedInMinutesSignedOut_one": "GitHub のレート制限に達しました。約 {{count}} 分後にもう一度お試しいただくか、`gh auth login` を実行してアカウントの上位レート制限を使用できるようにしてください。",
       "restartToInstallFailedMac": "アップデートをインストールするための再起動ができませんでした。Topo を終了して開き直し、もう一度お試しください。",
       "installerStartFailed": "アップデートインストーラーを起動できませんでした。Topo は開いたままです。",
       "runningInstancesCheckFailed": "他の実行中 Topo インスタンスを確認できませんでした。Topo は開いたままです。もう一度お試しください。確認に失敗し続ける場合は、他の Topo インスタンスとバックグラウンドの topo serve サーバーを閉じ、Topo を終了して終了時にアップデートをインストールさせてください。その後 Topo を開き直してください。",
@@ -28509,7 +28505,6 @@
       "observedTime": "最終観測: {{time}}",
       "retry": "再試行",
       "loading": "ターミナルを読み込み中…",
-      "noLocalTopoPtys": "ローカル Topo PTY はありません",
       "openNamed": "{{terminal}} を開く",
       "endNamed": "{{terminal}} を終了",
       "endShort": "終了",
@@ -28540,7 +28535,8 @@
       "endCount": "{{count}} 件を終了",
       "notEnded": "未終了",
       "endRefusedCount_one": "{{count}} 個のターミナルを終了できませんでした。",
-      "endRefusedCount_other": "{{count}} 個のターミナルを終了できませんでした。"
+      "endRefusedCount_other": "{{count}} 個のターミナルを終了できませんでした。",
+      "noLocalTopoPtys": "ローカル Topo PTY はありません"
     },
     "resources": "リソース",
     "ptys": "PTY",
@@ -29129,10 +29125,10 @@
       "alreadyPairedAddAgain": "このサーバーはすでに「{{name}}」としてペアリングされています。接続情報を更新するには、設定 > リモート Topo サーバーで再度追加してください。",
       "alreadyPairedUnreadable": "このサーバーはすでに「{{name}}」としてペアリングされていますが、このバージョンの Topo では保存済みの設定を読み取れません。",
       "nameTaken": "「{{name}}」という名前のサーバーはすでに存在します。",
-      "idNeedsNewerTopo": "この ID のサーバーは、新しいバージョンの Topo が必要な形式ですでに存在します。",
       "hostSaveFailed": "Topo はホストを検証しましたが、保存できませんでした。ローカル設定の保存先を確認し、もう一度お試しください。",
       "repairSaveFailed": "Topo はサーバーを検証しましたが、新しいペアリングを保存できませんでした。ローカル設定の保存先を確認し、もう一度お試しください。",
-      "repairCloudWorkspace": "このサーバーはクラウドワークスペースに属しており、ワークスペースの再開時に再びペアリングされます。"
+      "repairCloudWorkspace": "このサーバーはクラウドワークスペースに属しており、ワークスペースの再開時に再びペアリングされます。",
+      "idNeedsNewerTopo": "この ID のサーバーは、新しいバージョンの Topo が必要な形式ですでに存在します。"
     }
   },
   "native": {
@@ -29613,7 +29609,6 @@
   },
   "automations": {
     "runFailures": {
-      "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "noDispatchHost": "オートメーションを起動できる Topo ウィンドウがありませんでした。",
       "unevaluableSchedule": "Topo はこのオートメーションを評価できず、今回の実行をスキップしました。",
       "noRunnableHost": "このオートメーションには実行するホストがありません。",
@@ -29647,6 +29642,12 @@
         "error": "選択したオートメーションのホストで、プロジェクトのセットアップに失敗しました。",
         "unsupported": "選択したオートメーションのホストは、このプロジェクトをサポートしていません。"
       },
+      "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
+      "botsOff": "設定でボットがオフになっているため、Topo はこの実行をスキップしました。",
+      "botsOffByTeam": "Bots はチームによってオフにされているため、Topo はこの実行をスキップしました。",
+      "botMissing": "このオートメーションを実行するボットはもう存在しません。",
+      "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
+      "botPaused": "{{bot}} は一時停止中のため、Topo はこの実行をスキップしました。",
       "blocked": {
         "trustWorkspace": "Agent はこのフォルダーを信頼するよう求めて待機しています。",
         "trustWorkspaceNamed": "{{agent}} はこのフォルダーを信頼するよう求めて待機しています。",
@@ -29657,11 +29658,6 @@
         "signIn": "Agent はサインインを待っています。",
         "prompt": "Agent は応答が必要なプロンプトで停止しました。"
       },
-      "botsOff": "設定でボットがオフになっているため、Topo はこの実行をスキップしました。",
-      "botsOffByTeam": "Bots はチームによってオフにされているため、Topo はこの実行をスキップしました。",
-      "botMissing": "このオートメーションを実行するボットはもう存在しません。",
-      "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
-      "botPaused": "{{bot}} は一時停止中のため、Topo はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Topo はこの実行をスキップしました。",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
@@ -30236,8 +30232,6 @@
     "allBranches": "すべてのブランチ",
     "chosenBranches": "選択したブランチ",
     "searchRefs": "ブランチとタグを検索",
-    "moreRefs_one": "他に {{count}} 件のブランチまたはタグ",
-    "moreRefs_other": "他に {{count}} 件のブランチまたはタグ",
     "oldServer": "このサーバーのTopoは現在のブランチのみ表示します",
     "copyBranch": "ブランチ名をコピー",
     "switchWorkspace": "ワークスペースに切り替え",
@@ -30288,7 +30282,9 @@
     "branchName": "ブランチ名",
     "invalidBranchName": "このブランチ名は無効です。別の名前を選んでください。",
     "createBranchFailed": "Topo はブランチを作成できませんでした。ターミナルでこのリポジトリを確認してから、もう一度お試しください。",
-    "openDiff": "差分を開く"
+    "openDiff": "差分を開く",
+    "moreRefs_one": "他に {{count}} 件のブランチまたはタグ",
+    "moreRefs_other": "他に {{count}} 件のブランチまたはタグ"
   },
   "bots": {
     "deepLink": {
@@ -31210,10 +31206,10 @@
       "hideSleepingBots": "スリープ中のボットを非表示",
       "hideSleepingBotsAria": "実行中・要確認・未読のないボットを非表示にする",
       "noneMatch": "これらのフィルターに一致するボットはありません。",
-      "hidePoppedOut": "別ウィンドウのボットを隠す",
       "viewAs": "表示形式",
       "layoutList": "リスト",
-      "layoutGrid": "グリッド"
+      "layoutGrid": "グリッド",
+      "hidePoppedOut": "別ウィンドウのボットを隠す"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -32876,7 +32872,6 @@
       "importedBefore": "{{bot}} はこのボットから作成されました",
       "update": "{{bot}} を更新",
       "copyMessage": "メッセージをコピーする",
-      "copyFailed": "メッセージのコピーに失敗しました",
       "dropHint": "ここにドロップ、または",
       "chooseFolder": "フォルダーを選択…",
       "replyPlaceholder": "返信があれば貼り付けてください",
@@ -32899,7 +32894,8 @@
       "import": "インポート",
       "importing": "インポート中…",
       "fromExport": "エクスポートから",
-      "back": "戻る"
+      "back": "戻る",
+      "copyFailed": "メッセージのコピーに失敗しました"
     },
     "composio": {
       "connectedAs": "{{label}} として接続済み",
@@ -33277,7 +33273,6 @@
       "computerFoot": "コネクター、ツール、ファイルはこのコンピュータにあります。",
       "pairedServer": "ペアリング済みサーバー · このボットのチャット、ツール、オートメーションを実行します",
       "thisComputerDetail": "このコンピュータ",
-      "topoAccount": "Topo アカウント",
       "folder": "フォルダー",
       "copyPath": "パスをコピー",
       "topicFiles": "トピックファイル",
@@ -33321,6 +33316,7 @@
       "youAndOthers_other": "あなたと他 {{count}} 人",
       "shareAction": "共有",
       "sharingOn": "オン",
+      "topoAccount": "Topo アカウント",
       "tidyUpShort": {
         "day": "毎日",
         "sevenDays": "7 日ごと"
@@ -33970,6 +33966,9 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} は {{service}} に追加済みです",
+        "pendingTitle": "管理者の承認待ち",
+        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
+        "pendingStatus": "{{org}} で承認を待機中…",
         "copyAdminLink": "管理者承認リンクをコピー",
         "checkAgain": "再確認",
         "useQrInstead": "代わりに QR コードを使用",
@@ -33989,6 +33988,7 @@
         "disconnectTitle": "{{service}} との接続を解除しますか？",
         "disconnectDescription": "このホストから {{name}} の {{service}} アプリを削除し、別のアカウントを接続できるようにします。",
         "disconnectConfirm": "接続を解除",
+        "yourOrg": "所属組織",
         "tryItDmExample": "今日のデプロイを要約して",
         "tryItGroupExample": "@{{name}} ステージングのログを確認して",
         "connectBotTitle": "{{name}} を {{service}} に接続",
@@ -33999,10 +33999,6 @@
         "linkExpired": "リンクの有効期限が切れました。",
         "waitingCountdown": "スキャンを待機中 · 残り {{time}}",
         "updateCredentialsTitle": "{{service}} の認証情報を更新",
-        "pendingTitle": "管理者の承認待ち",
-        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
-        "pendingStatus": "{{org}} で承認を待機中…",
-        "yourOrg": "所属組織",
         "pendingMentionOnly": "ダイレクトメッセージと <code>@{{name}}</code> へのメンションは今すぐ利用できます（グループで続けてやり取りする際は毎回メンションしてください）。",
         "pendingOptionalAdmin": "任意: 組織管理者はここでスレッドのフォローを承認できます。",
         "pendingEnableBody": "誰かがメッセージを送信できるようにするには、{{org}} の {{service}} 管理者が {{name}} を有効にする必要があります。"
@@ -34364,28 +34360,6 @@
     "pluginsDisabledCount_one": "{{count}} 件のコミュニティ翻訳にはプラグインの有効化が必要です。"
   },
   "agentCliUpdate": {
-    "managedStatus": "管理対象",
-    "outdated": "旧バージョン",
-    "allMachines": "接続中のすべてのマシン",
-    "mixed": "混在",
-    "none": "変更可能なマシンなし",
-    "older": "変更するにはサーバーを更新してください",
-    "offline": "オフライン",
-    "unconfirmed": "未確認",
-    "loading": "読み込み中…",
-    "choose": "選択…",
-    "automaticHelp": "セッションの合間に対応する CLI を更新",
-    "veto": "{{host}} では自動更新を利用できません",
-    "saved": "保存済み",
-    "unchanged": "変更なし",
-    "saving": "保存中（{{done}} / {{total}}）…",
-    "offHelp": "Topo は CLI の更新を確認しません",
-    "remind": "更新通知",
-    "remindHelp": "更新があるときに通知",
-    "auto": "自動更新",
-    "policy": "更新はチームが管理しています",
-    "invite": "Agent CLI を自動更新しますか？",
-    "keep": "通知を継続",
     "updating": "更新中…",
     "tryAgain": "再試行",
     "update": "更新",
@@ -34447,6 +34421,28 @@
     "openInstructions": "更新手順を開く",
     "open": "開く",
     "updateInstructions": "更新手順：",
+    "managedStatus": "管理対象",
+    "outdated": "旧バージョン",
+    "allMachines": "接続中のすべてのマシン",
+    "mixed": "混在",
+    "none": "変更可能なマシンなし",
+    "older": "変更するにはサーバーを更新してください",
+    "offline": "オフライン",
+    "unconfirmed": "未確認",
+    "loading": "読み込み中…",
+    "choose": "選択…",
+    "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "veto": "{{host}} では自動更新を利用できません",
+    "saved": "保存済み",
+    "unchanged": "変更なし",
+    "saving": "保存中（{{done}} / {{total}}）…",
+    "offHelp": "Topo は CLI の更新を確認しません",
+    "remind": "更新通知",
+    "remindHelp": "更新があるときに通知",
+    "auto": "自動更新",
+    "policy": "更新はチームが管理しています",
+    "invite": "Agent CLI を自動更新しますか？",
+    "keep": "通知を継続",
     "waiting": "チームポリシーを待機中",
     "managed": "チームが管理しています",
     "modelSectionRequires": "{{product}} {{version}}+ が必要",

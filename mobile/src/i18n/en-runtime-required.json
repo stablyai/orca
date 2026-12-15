@@ -939,9 +939,9 @@
     "googleSignInSaveFailed": "Topo couldn’t save the Google account on this computer. Try again.",
     "mcpServerRemoved": "Topo removed this server. Your next message restarts the chat without it.",
     "noMergeInProgress": "There is no merge in progress.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Topo cancelled it.",
     "topoAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
     "topoAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
-    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Topo cancelled it.",
     "transcriptUnavailable": "Transcript unavailable"
   },
   "hostScreen": {

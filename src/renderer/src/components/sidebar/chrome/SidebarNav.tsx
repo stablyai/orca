@@ -83,11 +83,11 @@ const SidebarNav = React.memo(function SidebarNav({
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
   const openAutomationsPage = appStoreActions.openAutomationsPage
   const openMobilePage = appStoreActions.openMobilePage
+  const openHarnessPage = appStoreActions.openHarnessPage
   const openArtifactsPage = appStoreActions.openArtifactsPage
   const openSkillsPage = appStoreActions.openSkillsPage
   const openModal = appStoreActions.openModal
   const updateSettings = appStoreActions.updateSettings
-  const openHarnessPage = appStoreActions.openHarnessPage
   const activeView = useAppStore((s) => s.activeView)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))

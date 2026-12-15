@@ -57,6 +57,7 @@ const REPLY_REFUSALS: Readonly<Record<string, string>> = {
 type ReplyCaller = { paneKey: string } | { sessionId: string }
 
 function replyCaller(): ReplyCaller {
+  // Claude can scrub names containing KEY from its tools' environment; the alias survives.
   const paneKey = readCallerPaneKey(process.env)
   // A native chat's agent has no pane; its session id names the chat.
   const sessionId = readInjectedAgentSessionId()

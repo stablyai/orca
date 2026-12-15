@@ -18,7 +18,7 @@ export type TabReference = {
   topoSessionId?: string | null
 }
 
-/** Resolve the `browserPageId` an agent can pass to `orca` CLI commands for this browser tab. */
+/** Resolve the `browserPageId` an agent can pass to `topo` CLI commands for this browser tab. */
 export function resolveBrowserTabReferencePageId(
   tab: Pick<BrowserWorkspace, 'id' | 'activePageId' | 'pageIds'>,
   browserPagesByWorkspace: Record<string, BrowserPage[]>,

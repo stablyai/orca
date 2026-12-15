@@ -77,7 +77,6 @@
       "showDetails": "세부 정보 표시",
       "loading": "에이전트 세션 로드 중…",
       "showAllAgents": "모든 에이전트 표시",
-      "needsNewerTopo": "에이전트 기록을 사용하려면 더 최신 버전이 필요합니다.",
       "missingResumeId": "이 세션에는 재개 ID가 없습니다.",
       "noSearchResults": "검색 조건에 맞는 세션이 없습니다.",
       "noSessions": "에이전트 세션 없음",
@@ -91,7 +90,8 @@
       "title": "에이전트 기록",
       "unknownHostPlatform": "호스트 플랫폼을 확인할 수 없습니다.",
       "waitingForHost": "호스트 대기 중…",
-      "workspace": "워크스페이스"
+      "workspace": "워크스페이스",
+      "needsNewerTopo": "에이전트 기록을 사용하려면 더 최신 버전이 필요합니다."
     },
     "resumeTarget": {
       "differentHost": "이 세션은 다른 호스트에 속합니다. 재개하려면 같은 호스트의 워크스페이스를 여세요.",
@@ -1053,7 +1053,6 @@
       "noEffortLevels": "사용 가능한 추론 수준 없음",
       "toggleOption": "{{value0}} 전환",
       "ultra": "울트라",
-      "persistent": "지속",
       "xhigh": "매우 높음",
       "xhighShort": "매우 높음",
       "ultracode": "Ultracode",
@@ -1061,7 +1060,8 @@
       "permissionAppliesNextMessageCompact": "{{saved}} · 다음 메시지부터",
       "permissionAppliesNextMessageTiming": "다음 메시지부터 적용 · 현재 {{active}} 사용 중",
       "modelsLoading": "모델 로드 중…",
-      "signInForModels": "사용할 수 있는 모델을 보려면 로그인하세요."
+      "signInForModels": "사용할 수 있는 모델을 보려면 로그인하세요.",
+      "persistent": "지속"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "에이전트에 전송됨 — 확인되지 않음",
@@ -1504,6 +1504,16 @@
       "loading": "첨부 파일 불러오는 중…",
       "markdownTruncated": "전체 {{total}} 중 처음 {{loaded}}을(를) 표시 중입니다. 나머지를 보려면 소스를 탭하세요."
     },
+    "topoStop": {
+      "canContinue": "이 대화에서 계속할 수 있습니다.",
+      "crash": "이 응답이 진행되는 동안 {{machine}}의 Topo가 예기치 않게 중지되었습니다.",
+      "quit": "이 응답이 진행되는 동안 {{machine}}의 Topo가 종료되었습니다.",
+      "reboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+      "rebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
+      "remote": "이 응답이 진행되는 동안 {{machine}}의 Topo가 중지되었습니다.",
+      "unnamedServer": "원격 서버",
+      "update": "이 응답이 진행되는 동안 {{machine}}의 Topo가 업데이트를 위해 다시 시작되었습니다."
+    },
     "fileAttachment": {
       "attachFailed": "해당 파일을 첨부하지 못했습니다",
       "uploadFailed": "{{name}}을(를) 업로드하지 못했습니다",
@@ -1532,16 +1542,6 @@
       "runCommandTitle": "명령을 실행할까요?",
       "approveActionTitle": "이 작업을 승인할까요?",
       "allowToolCallTitle": "이 도구 호출을 허용할까요?"
-    },
-    "topoStop": {
-      "canContinue": "이 대화에서 계속할 수 있습니다.",
-      "crash": "이 응답이 진행되는 동안 {{machine}}의 Topo가 예기치 않게 중지되었습니다.",
-      "quit": "이 응답이 진행되는 동안 {{machine}}의 Topo가 종료되었습니다.",
-      "reboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
-      "rebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
-      "remote": "이 응답이 진행되는 동안 {{machine}}의 Topo가 중지되었습니다.",
-      "unnamedServer": "원격 서버",
-      "update": "이 응답이 진행되는 동안 {{machine}}의 Topo가 업데이트를 위해 다시 시작되었습니다."
     }
   },
   "common": {
@@ -2787,14 +2787,14 @@
         "items_one": "항목 {{count}}개"
       },
       "pairComputer": "컴퓨터를 페어링하면 여기에 해당 컴퓨터의 봇이 표시됩니다.",
-      "needsNewerTopo": "봇을 사용하려면 더 최신 버전이 필요합니다.",
       "search": "봇 검색",
       "filterNeedsYou": "확인 필요 항목만",
       "filterPaused": "일시 중지됨",
       "filterPausedLabel": "일시 중지된 봇 표시",
       "clearSearchAndFilters": "검색 및 필터 지우기",
       "newGroupOn": "새 그룹을 만들 컴퓨터",
-      "new": "새 봇 또는 그룹"
+      "new": "새 봇 또는 그룹",
+      "needsNewerTopo": "봇을 사용하려면 더 최신 버전이 필요합니다."
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"
@@ -2817,8 +2817,8 @@
       "showFor": "자동화를 볼 컴퓨터",
       "toggleFailed": "{{name}}을(를) 업데이트할 수 없습니다",
       "pairComputer": "자동화를 보고 실행하려면 컴퓨터를 페어링하세요.",
-      "needsNewerTopo": "자동화를 사용하려면 더 최신 버전이 필요합니다.",
-      "loading": "자동화 불러오는 중…"
+      "loading": "자동화 불러오는 중…",
+      "needsNewerTopo": "자동화를 사용하려면 더 최신 버전이 필요합니다."
     },
     "listFooter": {
       "openTasksOn": "작업을 열 호스트"
@@ -2893,7 +2893,6 @@
       "updateStepsServiceManager": "패키지 관리자 또는 서비스 관리자로 업데이트하세요.",
       "updateStepsSourceCheckout": "소스 체크아웃에서 업데이트하세요.",
       "updateStepsServer": "서버에서 Topo를 업데이트한 뒤 다시 시작하세요.",
-      "topoVersion": "Topo 버전",
       "computerNotFound": "이 휴대폰에서 이 컴퓨터를 찾을 수 없습니다.",
       "goBack": "돌아가기",
       "name": "이름",
@@ -2904,6 +2903,7 @@
       "save": "저장",
       "removeComputer": "컴퓨터 제거",
       "updateStepsDesktop": "컴퓨터에서 Topo를 열고 업데이트를 확인하세요.",
+      "topoVersion": "Topo 버전",
       "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
     },
     "updates": {
@@ -2929,13 +2929,11 @@
       "updatingTo": "{{version}}(으)로 업데이트 중…",
       "hide": "숨기기",
       "version": "버전",
-      "updateTopo": "Topo 업데이트",
       "restarting": "{{host}}의 Topo를 다시 시작하는 중…",
       "notBack": "{{host}}이(가) 아직 다시 연결되지 않음",
       "mayStillInstall": "아직 설치 중일 수 있습니다.",
       "checkAgain": "다시 확인",
       "couldntUpdate": "업데이트하지 못함",
-      "restartTopo": "Topo 다시 시작",
       "downloading": "다운로드 중",
       "percent": "{{percent}}%",
       "download": "다운로드",
@@ -2944,7 +2942,6 @@
       "failedPolicy": "업데이트 정책에서 이 업데이트를 허용하지 않습니다.",
       "failedServerPolicy": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다.",
       "failedVersionMismatch": "다운로드한 업데이트가 설치 전에 변경되었습니다. 재시도하기 전에 다시 확인하세요.",
-      "failedRuntimeChanged": "확인한 이후 Topo가 다시 시작되었습니다. 재시도하기 전에 다시 확인하세요.",
       "failedGone": "컴퓨터에서 더 이상 이 업데이트를 제공하지 않습니다.",
       "failedDownload": "다운로드가 중단되었습니다.",
       "failedTimeout": "컴퓨터가 더 이상 업데이트 요청에 응답하지 않습니다.",
@@ -2966,6 +2963,9 @@
       "serverUpdatedTo": "{{server}}: {{version}}(으)로 업데이트됨",
       "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요",
       "updateInstructions": "업데이트 안내:",
+      "updateTopo": "Topo 업데이트",
+      "restartTopo": "Topo 다시 시작",
+      "failedRuntimeChanged": "확인한 이후 Topo가 다시 시작되었습니다. 재시도하기 전에 다시 확인하세요.",
       "failure": {
         "restartToInstallFailedMac": "업데이트를 설치하기 위해 다시 시작하지 못했습니다. Topo를 종료한 뒤 다시 열고 다시 시도하세요.",
         "installerStartFailed": "업데이트 설치 프로그램을 시작하지 못했습니다. Topo는 열려 있는 상태로 유지됩니다.",
@@ -3875,7 +3875,6 @@
       "notSignedIn": "{{agent}}에 로그인되어 있지 않습니다.",
       "previousExitUnverifiable": "이전에 실행된 {{agent}}을(를) 중지하지 못했습니다.",
       "sessionBackendChanged": "Antigravity에 이전과 다르게 로그인되어 있어 이 채팅은 이전 메시지가 포함된 새 대화에서 이어집니다.",
-      "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
       "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열지 못해 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
       "providerExitedAnswer": "{{agent}}이(가) 중지되어 답변이 전송되지 않았습니다. 계속하려면 메시지를 보내세요.",
       "providerExitedRejection": "이 메시지가 전송되기 전에 {{agent}}이(가) 중지되었습니다.",
@@ -3944,6 +3943,7 @@
       "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex의 시스템 기본 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
       "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
+      "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
       "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
     },
     "fileReader": {
@@ -4360,8 +4360,6 @@
       "fallback": "워크트리"
     },
     "writeNotice": {
-      "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
-      "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요.",
       "agentRefused": "에이전트가 이를 거부했습니다.",
       "agentStarting": "에이전트가 아직 시작 중입니다.",
       "agentStillWorking": "에이전트가 아직 작업 중입니다.",
@@ -4372,7 +4370,6 @@
       "cannotRunHere": "Topo는 여기에서 이 에이전트를 채팅으로 실행할 수 없습니다.",
       "capacity": "이 채팅을 실행하는 컴퓨터의 Topo가 요청 한도에 도달했습니다. 해당 컴퓨터에서 Topo를 업데이트한 다음 다시 시도하세요.",
       "chatNotFound": "Topo에서 이 채팅을 찾을 수 없습니다.",
-      "chatSavedByNewerTopo": "이 채팅은 최신 버전의 Topo에서 저장되었습니다.",
       "clearAfterAnswer": "에이전트의 질문 또는 승인 요청에 응답한 다음 /clear를 실행하세요.",
       "clearAfterRetry": "이전 메시지 전송을 다시 시도한 다음 /clear를 실행하세요.",
       "clearAfterSending": "이전 메시지를 아직 보내는 중입니다. 전송이 끝나면 /clear를 실행하세요.",
@@ -4423,7 +4420,6 @@
       "restartFailed": "에이전트를 다시 시작하지 못했습니다.",
       "runClearWhenDone": "작업이 끝나면 /clear를 실행하세요.",
       "runCompactWhenDone": "작업이 끝나면 /compact를 실행하세요.",
-      "savedByNewerTopo": "채팅이 최신 버전의 Topo에서 저장되었습니다.",
       "sendOutcomeLost": "Topo가 메시지가 에이전트에 전달되었는지 확인하지 못했습니다. 채팅을 확인하고 필요하면 다시 보내세요.",
       "settleEarlierMessage": "앞서 보낸 메시지가 전달될 때까지 기다리거나 다시 시도하세요.",
       "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
@@ -4436,8 +4432,6 @@
       "turnActive": "에이전트가 아직 응답 중입니다.",
       "unreachable": "Topo가 에이전트에 연결하지 못했습니다.",
       "unsupported": "이 채팅을 실행 중인 컴퓨터에 최신 버전의 Topo가 필요합니다. 해당 컴퓨터에서 Topo를 업데이트한 후 다시 시도하세요.",
-      "updateTopoToKeepUsing": "계속 사용하려면 Topo를 업데이트하세요.",
-      "updateTopoToOpenChat": "열려면 Topo를 업데이트하세요.",
       "waitForBackgroundTasks": "백그라운드 작업이 끝날 때까지 기다리세요.",
       "waitForCommand": "/compact 또는 /clear가 끝날 때까지 기다리세요.",
       "waitForStart": "에이전트가 시작을 마칠 때까지 기다리세요.",
@@ -4445,14 +4439,20 @@
       "waitMoment": "잠시 기다리세요.",
       "mailOwnerUnconfirmed": "Topo가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
       "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+      "chatSavedByNewerTopo": "이 채팅은 최신 버전의 Topo에서 저장되었습니다.",
+      "savedByNewerTopo": "채팅이 최신 버전의 Topo에서 저장되었습니다.",
+      "updateTopoToKeepUsing": "계속 사용하려면 Topo를 업데이트하세요.",
+      "updateTopoToOpenChat": "열려면 Topo를 업데이트하세요.",
+      "workerTaskOpen": "이 채팅에 아직 열려 있는 워커 작업이 있습니다.",
+      "waitForWorkerTask": "해당 작업이 끝난 후 다시 시도하세요."
     },
     "workerAutoClose": {
-      "badge": "워커",
-      "badgeTooltip": "오케스트레이션 워커",
       "keepOpen": "열어 두기",
       "running": "완료 2분 후 닫힘",
-      "finished": "{{countdown}} 후 닫힘"
+      "finished": "{{countdown}} 후 닫힘",
+      "badge": "워커",
+      "badgeTooltip": "오케스트레이션 워커"
     },
     "terminalLayoutSheet": {
       "title": "터미널 레이아웃",
@@ -4651,14 +4651,14 @@
       "multilineConfirmAction": "그대로 보내기",
       "unbracketedBlocked": "전송되지 않음 — 보내기 전에 여러 줄 항목을 검토하세요"
     },
+    "topoCommands": {
+      "desktopOnly": "데스크톱 앱에서 사용할 수 있습니다"
+    },
     "terminal": {
       "inputLabel": "터미널 입력"
     },
     "terminalSelection": {
       "selectAll": "모두 선택"
-    },
-    "topoCommands": {
-      "desktopOnly": "데스크톱 앱에서 사용할 수 있습니다"
     }
   },
   "settings": {
@@ -4730,13 +4730,6 @@
       "terminal": "터미널",
       "troubleshooting": "문제 해결",
       "voice": "음성"
-    },
-    "defaultAgentView": {
-      "title": "기본 에이전트 보기",
-      "chat": "채팅 UI",
-      "tui": "TUI",
-      "chatDescription": "서식이 적용된 메시지와 코드를 읽습니다.",
-      "tuiDescription": "터미널에서 에이전트를 제어합니다."
     },
     "menuScreen": {
       "privacyPolicy": "개인정보 처리방침",
@@ -4885,6 +4878,13 @@
       "title": "공유 링크",
       "bots": "Bots",
       "description": "게시한 링크입니다."
+    },
+    "defaultAgentView": {
+      "title": "기본 에이전트 보기",
+      "chat": "채팅 UI",
+      "tui": "TUI",
+      "chatDescription": "서식이 적용된 메시지와 코드를 읽습니다.",
+      "tuiDescription": "터미널에서 에이전트를 제어합니다."
     }
   },
   "sourceControl": {
@@ -5267,81 +5267,73 @@
       "syncStatus": "{{ahead}}개 앞섬, {{behind}}개 뒤처짐"
     },
     "textGenerationFailure": {
-      "openCodeInvalidEvents": "OpenCode가 잘못된 JSON 이벤트를 반환했습니다.",
+      "agentBinaryNotFound": "PATH에서 {{binary}}을(를) 찾을 수 없습니다. AI 커밋 메시지를 사용하려면 {{label}}을(를) 설치하세요.",
+      "agentCannotGenerateBranchName": "\"{{agent}}\" 에이전트는 소스 제어 AI의 브랜치 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "agentCannotGenerateChatName": "\"{{agent}}\" 에이전트는 채팅 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "agentCannotGenerateCommitMessage": "\"{{agent}}\" 에이전트는 소스 제어 AI의 커밋 메시지를 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "agentCannotGeneratePullRequest": "\"{{agent}}\" 에이전트는 소스 제어 AI의 PR 세부 정보를 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "agentCouldNotStart": "{{label}}을(를) 시작할 수 없습니다. 설정에서 에이전트 명령을 확인하고 다시 시도하세요.",
+      "agentFailedToStart": "{{label}} 시작에 실패했습니다. 설정에서 에이전트 명령을 확인하고 다시 시도하세요.",
+      "agentReportedError": "{{label}}에서 오류를 보고했습니다.",
       "antigravityInvalidEvents": "Antigravity가 잘못된 JSON 이벤트를 반환했습니다.",
       "antigravityInvalidResult": "Antigravity가 잘못된 결과를 반환했습니다.",
       "antigravityNoFinalResult": "Antigravity가 최종 결과를 반환하지 않았습니다.",
-      "kimiUnreadableOutput": "Kimi가 Topo에서 읽을 수 없는 출력을 반환했습니다. 다시 시도하세요.",
-      "kimiSessionOccupied": "다른 클라이언트에서 활성 상태인 세션이므로 Kimi가 이 세션을 사용할 수 없습니다. 해당 클라이언트에서 세션을 중지하거나 클라이언트를 종료한 후 다시 시도하세요.",
-      "kimiInterrupted": "Kimi가 텍스트 생성을 마치기 전에 중단되었습니다. 다시 시도하세요.",
-      "kimiFailed": "Kimi가 텍스트 생성을 완료하지 못했습니다. 다시 시도하기 전에 실행 호스트에서 Kimi를 열어 오류를 확인하세요.",
-      "kimiAgentOptionsConflict": "Kimi가 충돌하거나 중복된 에이전트 옵션을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에 --agent 또는 --agent-file 옵션을 하나만 남긴 후 다시 시도하세요.",
-      "kimiOptionRejected": "Kimi가 옵션 또는 인수를 거부했습니다. 텍스트 생성 레시피 또는 CLI 인수를 수정한 후 다시 시도하세요.",
-      "kimiSessionNotFound": "Kimi가 요청한 세션을 찾지 못했습니다. 기존 세션을 사용하거나 새 세션을 시작하세요.",
-      "kimiSessionOtherDirectory": "이 Kimi 세션은 다른 디렉터리에 속합니다. 해당 디렉터리에서 재개하거나 이 워크스페이스용으로 만든 세션을 사용하세요.",
-      "kimiCredentialVariableMissing": "Kimi에 자격 증명용으로 지정된 환경 변수가 없습니다. 다시 시도하기 전에 실행 호스트에서 설정하세요.",
-      "kimiCredentialsRequired": "Kimi에 공급자 자격 증명이 필요합니다. 실행 호스트에서 Kimi를 열어 공급자를 구성하거나 로그인한 후 다시 시도하세요.",
-      "kimiModelMissing": "Kimi에 사용 가능한 모델이 구성되어 있지 않습니다. 실행 호스트에서 Kimi를 열어 모델을 구성하거나 선택한 후 다시 시도하세요.",
-      "kimiPromptHookBlocked": "Kimi 프롬프트 훅이 요청을 차단했거나 턴을 시작할 수 없습니다. 다시 시도하기 전에 Kimi 훅과 구성을 검토하세요.",
-      "kimiCancelled": "Kimi가 텍스트 생성을 마치기 전에 요청을 취소했습니다. 다시 시도하세요.",
-      "kimiEmptyPrompt": "Kimi가 빈 프롬프트를 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
-      "kimiEmptyModel": "Kimi가 빈 모델 값을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
-      "kimiEmptyAgent": "Kimi가 빈 에이전트 값을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
-      "kimiEmptyAgentFilePath": "Kimi가 빈 에이전트 파일 경로를 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
-      "kimiOutputFormatInvalid": "Kimi 출력 형식에는 프롬프트 모드와 지원되는 text 또는 stream-json 값이 필요합니다. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
-      "kimiSessionIdRequired": "Kimi가 프롬프트 모드에서 재개하려면 세션 ID가 필요합니다. 텍스트 생성 레시피 또는 CLI 인수를 수정한 후 다시 시도하세요.",
-      "kimiConflictingOptions": "Kimi가 충돌하는 옵션을 받았습니다: {{option}} 및 {{otherOption}}. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
-      "kimiContinueSessionConflict": "Kimi가 충돌하는 옵션을 받았습니다: --continue, --session. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
-      "kimiAgentChangeOnResume": "Kimi는 세션을 재개할 때 에이전트를 변경할 수 없습니다. 텍스트 생성 레시피 또는 CLI 인수에서 에이전트 재정의를 제거하거나 새 세션을 시작하세요.",
-      "kimiResponseBlocked": "응답이 차단되어 Kimi가 응답을 반환하지 못했습니다. 다시 시도하기 전에 프롬프트 또는 모델 구성을 수정하세요.",
-      "kimiAuthFailed": "Kimi가 인증하지 못했습니다. 실행 호스트에서 로그인하거나 공급자 자격 증명을 수정한 후 다시 시도하세요.",
-      "kimiConnectionFailed": "Kimi가 공급자에 연결하지 못했습니다. 실행 호스트의 네트워크를 확인한 후 다시 시도하세요.",
-      "kimiProviderLimited": "Kimi가 공급자 한도에 도달했거나 공급자가 혼잡한 상태입니다. 잠시 기다린 후 다시 시도하거나 요청 빈도를 줄이세요.",
-      "kimiContextOverflow": "Kimi의 컨텍스트 한도에 도달했습니다. 프롬프트를 줄이거나 새 세션을 시작한 후 다시 시도하세요.",
-      "kimiConfigInvalid": "Kimi의 구성이 잘못되었습니다. 다시 시도하기 전에 실행 호스트의 모델 및 공급자 구성을 확인하세요.",
-      "promptTooLargeForWindows": "{{label}} 프롬프트가 Windows 명령줄에서 사용하기에 너무 큽니다. 스테이징할 변경 사항을 줄이고 다시 시도하세요.",
-      "promptTooLargeForArgument": "{{label}} 프롬프트가 너무 커서 단일 명령줄 인수로 전달할 수 없습니다. 스테이징할 변경 사항을 줄이고 다시 시도하세요.",
-      "agentCouldNotStart": "{{label}}을(를) 시작할 수 없습니다. 설정에서 에이전트 명령을 확인하고 다시 시도하세요.",
-      "agentFailedToStart": "{{label}} 시작에 실패했습니다. 설정에서 에이전트 명령을 확인하고 다시 시도하세요.",
-      "agentBinaryNotFound": "PATH에서 {{binary}}을(를) 찾을 수 없습니다. AI 커밋 메시지를 사용하려면 {{label}}을(를) 설치하세요.",
-      "timedOut": "생성 제한 시간({{seconds}}초)을 초과했습니다.",
-      "outputTooLarge": "{{label}} CLI 명령의 출력이 너무 많습니다. 에이전트 CLI 설정을 확인하고 다시 시도하세요.",
-      "windowsBatchUnsafeArguments": "{{label}}은(는) 여러 줄 프롬프트를 인수로 받을 수 없는 Windows 배치 스크립트를 통해 실행됩니다. 설정에서 에이전트 실행 파일을 지정하거나, Topo가 프롬프트를 stdin으로 보내도록 {prompt}가 없는 사용자 지정 명령을 사용하세요.",
-      "cliTerminated": "{{label}} CLI 명령이 종료되기 전에 중단되었습니다.",
-      "cliTerminatedWithDetail": "{{label}} CLI 명령이 종료되기 전에 중단되었습니다: {{detail}}",
+      "chatNameAgentUnsupported": "설정 -> 채팅 -> 채팅 이름에서 이 작업에 사용할 수 있는 채팅 이름 생성 에이전트를 선택하세요. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "chatNameCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 -> 채팅 -> 채팅 이름에서 추가하세요.",
       "cliFailed": "{{label}} CLI 명령이 코드 {{exitCode}}로 실패했습니다.",
       "cliFailedWithDetail": "{{label}} CLI 명령이 코드 {{exitCode}}로 실패했습니다: {{detail}}",
-      "agentReportedError": "{{label}}에서 오류를 보고했습니다.",
-      "emptyCommitMessage": "{{label}}에서 빈 메시지를 반환했습니다.",
-      "emptyCommitMessageWithDetail": "{{label}}에서 빈 메시지를 반환했습니다. CLI 출력: {{detail}}",
-      "emptyPullRequestDetails": "{{label}}에서 빈 세부 정보를 반환했습니다.",
-      "emptyPullRequestDetailsWithDetail": "{{label}}에서 빈 세부 정보를 반환했습니다. CLI 출력: {{detail}}",
-      "emptyJiraSummary": "{{label}}에서 빈 요약을 반환했습니다.",
-      "emptyJiraSummaryWithDetail": "{{label}}에서 빈 요약을 반환했습니다. CLI 출력: {{detail}}",
-      "commitMessageUnparseable": "생성된 커밋 메시지를 구문 분석할 수 없습니다.",
-      "pullRequestDetailsUnparseable": "생성된 PR 세부 정보를 구문 분석할 수 없습니다.",
-      "jiraSummaryEmptyAfterSanitization": "생성된 요약이 정제 후 비어 있습니다.",
-      "jiraDescriptionRequired": "설명은 필수입니다.",
-      "jiraAccountDisconnected": "이 호스트에서 선택한 Jira 계정을 다시 연결하세요.",
-      "jiraSummaryBusyInOtherDraft": "다른 초안에서 이미 Jira 제목을 생성하고 있습니다.",
-      "stagedChangesReadFailed": "스테이징된 변경 사항을 읽을 수 없습니다.",
-      "noStagedChanges": "요약할 스테이징된 변경 사항이 없습니다.",
-      "noBranchChanges": "요약할 브랜치 변경 사항이 없습니다.",
-      "commandTemplateEmptyCommitMessage": "커밋 메시지용 명령 템플릿이 비어 있습니다.",
-      "commandTemplateEmptyPullRequest": "PR 세부 정보용 명령 템플릿이 비어 있습니다.",
+      "cliTerminated": "{{label}} CLI 명령이 종료되기 전에 중단되었습니다.",
+      "cliTerminatedWithDetail": "{{label}} CLI 명령이 종료되기 전에 중단되었습니다: {{detail}}",
       "commandTemplateEmptyBranchName": "브랜치 이름용 명령 템플릿이 비어 있습니다.",
       "commandTemplateEmptyChatName": "채팅 이름용 명령 템플릿이 비어 있습니다.",
-      "sourceControlAgentUnsupported": "설정 -> Git -> 소스 제어 AI에서 이 작업에 사용할 수 있는 에이전트를 선택하세요. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
-      "chatNameAgentUnsupported": "설정 -> 채팅 -> 채팅 이름에서 이 작업에 사용할 수 있는 채팅 이름 생성 에이전트를 선택하세요. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
-      "sourceControlCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 -> Git -> 소스 제어 AI에서 추가하세요.",
-      "chatNameCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 -> 채팅 -> 채팅 이름에서 추가하세요.",
-      "agentCannotGenerateCommitMessage": "\"{{agent}}\" 에이전트는 소스 제어 AI의 커밋 메시지를 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
-      "agentCannotGeneratePullRequest": "\"{{agent}}\" 에이전트는 소스 제어 AI의 PR 세부 정보를 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
-      "agentCannotGenerateBranchName": "\"{{agent}}\" 에이전트는 소스 제어 AI의 브랜치 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
-      "agentCannotGenerateChatName": "\"{{agent}}\" 에이전트는 채팅 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "commandTemplateEmptyCommitMessage": "커밋 메시지용 명령 템플릿이 비어 있습니다.",
+      "commandTemplateEmptyPullRequest": "PR 세부 정보용 명령 템플릿이 비어 있습니다.",
+      "commitMessageUnparseable": "생성된 커밋 메시지를 구문 분석할 수 없습니다.",
+      "emptyCommitMessage": "{{label}}에서 빈 메시지를 반환했습니다.",
+      "emptyCommitMessageWithDetail": "{{label}}에서 빈 메시지를 반환했습니다. CLI 출력: {{detail}}",
+      "emptyJiraSummary": "{{label}}에서 빈 요약을 반환했습니다.",
+      "emptyJiraSummaryWithDetail": "{{label}}에서 빈 요약을 반환했습니다. CLI 출력: {{detail}}",
+      "emptyPullRequestDetails": "{{label}}에서 빈 세부 정보를 반환했습니다.",
+      "emptyPullRequestDetailsWithDetail": "{{label}}에서 빈 세부 정보를 반환했습니다. CLI 출력: {{detail}}",
+      "jiraAccountDisconnected": "이 호스트에서 선택한 Jira 계정을 다시 연결하세요.",
+      "jiraDescriptionRequired": "설명은 필수입니다.",
+      "jiraSummaryBusyInOtherDraft": "다른 초안에서 이미 Jira 제목을 생성하고 있습니다.",
+      "jiraSummaryEmptyAfterSanitization": "생성된 요약이 정제 후 비어 있습니다.",
+      "kimiAgentChangeOnResume": "Kimi는 세션을 재개할 때 에이전트를 변경할 수 없습니다. 텍스트 생성 레시피 또는 CLI 인수에서 에이전트 재정의를 제거하거나 새 세션을 시작하세요.",
+      "kimiAgentOptionsConflict": "Kimi가 충돌하거나 중복된 에이전트 옵션을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에 --agent 또는 --agent-file 옵션을 하나만 남긴 후 다시 시도하세요.",
+      "kimiAuthFailed": "Kimi가 인증하지 못했습니다. 실행 호스트에서 로그인하거나 공급자 자격 증명을 수정한 후 다시 시도하세요.",
+      "kimiCancelled": "Kimi가 텍스트 생성을 마치기 전에 요청을 취소했습니다. 다시 시도하세요.",
+      "kimiConfigInvalid": "Kimi의 구성이 잘못되었습니다. 다시 시도하기 전에 실행 호스트의 모델 및 공급자 구성을 확인하세요.",
+      "kimiConflictingOptions": "Kimi가 충돌하는 옵션을 받았습니다: {{option}} 및 {{otherOption}}. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
+      "kimiConnectionFailed": "Kimi가 공급자에 연결하지 못했습니다. 실행 호스트의 네트워크를 확인한 후 다시 시도하세요.",
+      "kimiContextOverflow": "Kimi의 컨텍스트 한도에 도달했습니다. 프롬프트를 줄이거나 새 세션을 시작한 후 다시 시도하세요.",
+      "kimiContinueSessionConflict": "Kimi가 충돌하는 옵션을 받았습니다: --continue, --session. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
+      "kimiCredentialVariableMissing": "Kimi에 자격 증명용으로 지정된 환경 변수가 없습니다. 다시 시도하기 전에 실행 호스트에서 설정하세요.",
+      "kimiCredentialsRequired": "Kimi에 공급자 자격 증명이 필요합니다. 실행 호스트에서 Kimi를 열어 공급자를 구성하거나 로그인한 후 다시 시도하세요.",
+      "kimiEmptyAgent": "Kimi가 빈 에이전트 값을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
+      "kimiEmptyAgentFilePath": "Kimi가 빈 에이전트 파일 경로를 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
+      "kimiEmptyModel": "Kimi가 빈 모델 값을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
+      "kimiEmptyPrompt": "Kimi가 빈 프롬프트를 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
+      "kimiFailed": "Kimi가 텍스트 생성을 완료하지 못했습니다. 다시 시도하기 전에 실행 호스트에서 Kimi를 열어 오류를 확인하세요.",
+      "kimiInterrupted": "Kimi가 텍스트 생성을 마치기 전에 중단되었습니다. 다시 시도하세요.",
+      "kimiModelMissing": "Kimi에 사용 가능한 모델이 구성되어 있지 않습니다. 실행 호스트에서 Kimi를 열어 모델을 구성하거나 선택한 후 다시 시도하세요.",
+      "kimiOptionRejected": "Kimi가 옵션 또는 인수를 거부했습니다. 텍스트 생성 레시피 또는 CLI 인수를 수정한 후 다시 시도하세요.",
+      "kimiOutputFormatInvalid": "Kimi 출력 형식에는 프롬프트 모드와 지원되는 text 또는 stream-json 값이 필요합니다. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
+      "kimiPromptHookBlocked": "Kimi 프롬프트 훅이 요청을 차단했거나 턴을 시작할 수 없습니다. 다시 시도하기 전에 Kimi 훅과 구성을 검토하세요.",
+      "kimiProviderLimited": "Kimi가 공급자 한도에 도달했거나 공급자가 혼잡한 상태입니다. 잠시 기다린 후 다시 시도하거나 요청 빈도를 줄이세요.",
+      "kimiResponseBlocked": "응답이 차단되어 Kimi가 응답을 반환하지 못했습니다. 다시 시도하기 전에 프롬프트 또는 모델 구성을 수정하세요.",
+      "kimiSessionIdRequired": "Kimi가 프롬프트 모드에서 재개하려면 세션 ID가 필요합니다. 텍스트 생성 레시피 또는 CLI 인수를 수정한 후 다시 시도하세요.",
+      "kimiSessionNotFound": "Kimi가 요청한 세션을 찾지 못했습니다. 기존 세션을 사용하거나 새 세션을 시작하세요.",
+      "kimiSessionOccupied": "다른 클라이언트에서 활성 상태인 세션이므로 Kimi가 이 세션을 사용할 수 없습니다. 해당 클라이언트에서 세션을 중지하거나 클라이언트를 종료한 후 다시 시도하세요.",
+      "kimiSessionOtherDirectory": "이 Kimi 세션은 다른 디렉터리에 속합니다. 해당 디렉터리에서 재개하거나 이 워크스페이스용으로 만든 세션을 사용하세요.",
+      "kimiUnreadableOutput": "Kimi가 Topo에서 읽을 수 없는 출력을 반환했습니다. 다시 시도하세요.",
+      "noBranchChanges": "요약할 브랜치 변경 사항이 없습니다.",
       "noModelForAgent": "{{label}}에서 사용할 수 있는 모델이 없습니다.",
-      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git → AI 커밋 메시지에서 추가하세요.",
+      "noStagedChanges": "요약할 스테이징된 변경 사항이 없습니다.",
+      "openCodeInvalidEvents": "OpenCode가 잘못된 JSON 이벤트를 반환했습니다.",
+      "outputTooLarge": "{{label}} CLI 명령의 출력이 너무 많습니다. 에이전트 CLI 설정을 확인하고 다시 시도하세요.",
       "planAgentUnsupported": "\"{{agent}}\" 에이전트는 AI 커밋 메시지를 지원하지 않습니다.",
+      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git → AI 커밋 메시지에서 추가하세요.",
       "planModelUnavailable": "\"{{model}}\" 모델은 {{label}}에서 사용할 수 없습니다.",
       "planModelWithoutThinking": "\"{{model}}\" 모델은 사고 강도 설정을 지원하지 않습니다.",
       "planThinkingLevelInvalid": "{{model}}에서는 사고 강도 \"{{level}}\" 설정을 사용할 수 없습니다.",
@@ -5349,6 +5341,14 @@
       "claudeCliCannotRunToolFree": "Claude Code를 업데이트해야 합니다.",
       "dictationCleanupAgentUnsupported": "설정 -> 음성 -> 정리에서 AI 정리를 지원하는 에이전트를 선택하세요. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "agentCannotGenerateDictationCleanup": "\"{{agent}}\" 에이전트는 받아쓰기 정리를 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "promptTooLargeForArgument": "{{label}} 프롬프트가 너무 커서 단일 명령줄 인수로 전달할 수 없습니다. 스테이징할 변경 사항을 줄이고 다시 시도하세요.",
+      "promptTooLargeForWindows": "{{label}} 프롬프트가 Windows 명령줄에서 사용하기에 너무 큽니다. 스테이징할 변경 사항을 줄이고 다시 시도하세요.",
+      "pullRequestDetailsUnparseable": "생성된 PR 세부 정보를 구문 분석할 수 없습니다.",
+      "sourceControlAgentUnsupported": "설정 -> Git -> 소스 제어 AI에서 이 작업에 사용할 수 있는 에이전트를 선택하세요. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
+      "sourceControlCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 -> Git -> 소스 제어 AI에서 추가하세요.",
+      "stagedChangesReadFailed": "스테이징된 변경 사항을 읽을 수 없습니다.",
+      "timedOut": "생성 제한 시간({{seconds}}초)을 초과했습니다.",
+      "windowsBatchUnsafeArguments": "{{label}}은(는) 여러 줄 프롬프트를 인수로 받을 수 없는 Windows 배치 스크립트를 통해 실행됩니다. 설정에서 에이전트 실행 파일을 지정하거나, Topo가 프롬프트를 stdin으로 보내도록 {prompt}가 없는 사용자 지정 명령을 사용하세요.",
       "agentAccountPrepareFailed": "커밋 메시지 생성을 위해 선택한 에이전트 계정을 준비하지 못했습니다.",
       "branchNameEmptyAfterSanitization": "생성된 브랜치 이름이 정리 후 비어 있습니다.",
       "dictationReturnedNoText": "{{agent}}가 텍스트를 반환하지 않았습니다."
@@ -5485,13 +5485,13 @@
       "teams": "팀",
       "site": "사이트",
       "backToFilter": "필터로 돌아가기",
+      "which": "범위",
+      "show": "표시",
+      "whichAfterSearch": "범위(변경하려면 검색어를 지우세요)",
       "gitlabInbox": "수신함 소스",
       "gitlabInboxDefault": "기본 체크아웃",
       "gitlabInboxScope": "선택한 계정의 모든 할 일",
-      "gitlabInboxUnavailable": "사용할 수 없음",
-      "which": "범위",
-      "show": "표시",
-      "whichAfterSearch": "범위(변경하려면 검색어를 지우세요)"
+      "gitlabInboxUnavailable": "사용할 수 없음"
     },
     "itemComments": {
       "noComments": "아직 댓글이 없습니다",
@@ -6398,15 +6398,15 @@
       "copyRunId": "실행 ID 복사",
       "copyFailed": "복사하지 못함",
       "searchRuns": "실행 검색",
-      "searchAutomations": "자동화 검색",
       "filter": "필터",
       "filterActive": "필터, {{count}}개 적용 중",
       "reset": "재설정",
       "done": "완료",
       "noMatchingRuns": "일치하는 실행이 없습니다",
+      "once": "한 번",
       "needsNewerTopo": "여기에서 자동화를 실행하려면 필요합니다",
       "agentVerificationNeedsNewerTopo": "이 프로젝트의 에이전트를 확인하려면 더 최신 버전이 필요합니다.",
-      "once": "한 번"
+      "searchAutomations": "자동화 검색"
     },
     "orphanIssues": {
       "hostReselection": "실행하기 전에 이 자동화를 편집하고 호스트를 다시 선택하세요.",
@@ -6696,10 +6696,6 @@
           "grokBillingUsageMissing": "Grok 결제 응답에 크레딧 사용량이 없습니다",
           "grokUsageUnauthorizedHttp": "Grok 사용량 요청이 승인되지 않았습니다 (HTTP {{status}})",
           "grokUsageFailedHttp": "Grok 사용량 요청에 실패했습니다 (HTTP {{status}})",
-          "geminiOauthDisabled": "설정에서 Gemini CLI OAuth가 비활성화되어 있습니다",
-          "geminiCredentialsNotFound": "Gemini CLI 자격 증명을 찾을 수 없습니다",
-          "geminiProjectIdNotFound": "Gemini 프로젝트 ID를 찾을 수 없습니다",
-          "tokenRefreshFailed": "토큰 새로고침에 실패했습니다",
           "codexNotSignedIn": "Codex에 로그인하지 않았습니다",
           "codexHomeUnavailable": "Codex 홈을 사용할 수 없습니다",
           "wslCodexHomeUnavailable": "{{distro}}의 WSL Codex 홈을 사용할 수 없습니다",
@@ -6718,9 +6714,6 @@
           "ptyUsageTimeout": "PTY 시간 초과 — /usage 패널이 표시되지 않았습니다",
           "cliExitedBeforeUsage": "/usage가 표시되기 전에 CLI가 종료되었습니다",
           "cliExitedBeforeStatus": "상태를 받기 전에 CLI가 종료되었습니다",
-          "quotaFetchFailed": "할당량을 가져오지 못했습니다 ({{status}})",
-          "geminiProjectIdLoadFailed": "Gemini 프로젝트 ID를 불러오지 못했습니다 (HTTP {{status}})",
-          "geminiProjectIdMissingInResponse": "API 응답에서 Gemini 프로젝트 ID를 찾을 수 없습니다",
           "minimaxUsageFetchFailed": "MiniMax 사용량을 가져오지 못했습니다 ({{status}})",
           "minimaxReturnedError": "MiniMax가 오류를 반환했습니다",
           "minimaxInvalidUsageResponse": "MiniMax 사용량 응답이 올바르지 않습니다",
@@ -6745,6 +6738,13 @@
           "noSubscriptionApiKeyBilling": "구독 플랜 없음 — API 키 과금",
           "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로고침이 대기 중입니다.",
           "unknown": "알 수 없는 오류",
+          "geminiOauthDisabled": "설정에서 Gemini CLI OAuth가 비활성화되어 있습니다",
+          "geminiCredentialsNotFound": "Gemini CLI 자격 증명을 찾을 수 없습니다",
+          "geminiProjectIdNotFound": "Gemini 프로젝트 ID를 찾을 수 없습니다",
+          "tokenRefreshFailed": "토큰 새로고침에 실패했습니다",
+          "quotaFetchFailed": "할당량을 가져오지 못했습니다 ({{status}})",
+          "geminiProjectIdLoadFailed": "Gemini 프로젝트 ID를 불러오지 못했습니다 (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "API 응답에서 Gemini 프로젝트 ID를 찾을 수 없습니다",
           "codexTemporarilyRateLimited": "Codex 사용량이 일시적으로 요청 제한에 걸렸습니다.",
           "copilotNoLocalSignIn": "이 컴퓨터에서 GitHub Copilot CLI 로그인을 찾을 수 없습니다 — 터미널에서 `copilot login`을 실행하세요.",
           "copilotNoWslSignIn": "WSL({{distro}})에서 GitHub Copilot CLI 로그인을 찾을 수 없습니다 — 해당 환경에서 `copilot login`을 실행하세요.",
@@ -7002,7 +7002,6 @@
       "tidyUp": "정리"
     },
     "link": {
-      "updateTopo": "Topo 업데이트",
       "openRequestFailed": "요청을 열 수 없습니다",
       "botNotFound": "봇을 찾을 수 없습니다",
       "openOn": "{{name}}을(를) 열 컴퓨터",
@@ -7026,10 +7025,11 @@
       "unreachableSingle": "{{name}}에 연결할 수 없습니다. 해당 컴퓨터에서 Topo가 실행 중인지 확인한 다음 다시 시도하세요.",
       "workspaceUnavailable": "이 채팅의 워크스페이스를 {{name}}에서 더 이상 사용할 수 없습니다.",
       "workspaceUnavailableUnnamed": "이 채팅의 워크스페이스를 내 컴퓨터에서 더 이상 사용할 수 없습니다.",
-      "needsNewerTopo": "이 링크를 열려면 더 최신 버전이 필요합니다.",
       "itemNotOpened": "열 수 없습니다",
       "itemNotOwner": "이 작업은 소유자의 Topo에서 추적됩니다. 에이전트의 소유자만 열 수 있습니다.",
-      "itemMissing": "해당 항목이 이 컴퓨터에 없습니다."
+      "itemMissing": "해당 항목이 이 컴퓨터에 없습니다.",
+      "updateTopo": "Topo 업데이트",
+      "needsNewerTopo": "이 링크를 열려면 더 최신 버전이 필요합니다."
     },
     "activity": {
       "loading": "활동 불러오는 중…",
@@ -7431,7 +7431,6 @@
       "deleteBot": "봇 삭제…",
       "accountChecking": "확인 중…",
       "signedOut": "Topo에서 로그아웃했습니다",
-      "topoAccount": "Topo 계정",
       "folder": "폴더",
       "copyPath": "경로 복사",
       "pathCopied": "경로 복사됨",
@@ -7468,6 +7467,7 @@
       "deleteDetailNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다.",
       "backToAgent": "에이전트 및 모델로 돌아가기",
       "useChatDefaults": "채팅 기본값 사용",
+      "topoAccount": "Topo 계정",
       "tidyEveryDayLine": "매일 {{time}} 이후",
       "tidyEveryWeekLine": "7일마다 {{time}} 이후"
     },
@@ -7623,10 +7623,10 @@
       "starting": "시작 중…",
       "peerReadReplyFrom": "{{reader}}이(가) {{peer}}의 답장을 읽음",
       "stopValue": "{{value0}} 중지",
-      "peerNeedsNewerTopo": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다.",
       "memberAgents_one": "에이전트 {{count}}개",
       "stoppedBeforeReply": "응답하기 전에 중단됨",
-      "noReply": "응답 없이 종료됨"
+      "noReply": "응답 없이 종료됨",
+      "peerNeedsNewerTopo": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다."
     },
     "templates": {
       "title": "봇 템플릿",
@@ -8638,8 +8638,8 @@
       },
       "copiedKey": "키 복사됨",
       "back": "웹훅으로 돌아가기",
-      "needsNewerTopo": "웹훅을 사용하려면 더 최신 버전이 필요합니다.",
-      "startsAutomation": "“{{automation}}” · {{results}}"
+      "startsAutomation": "“{{automation}}” · {{results}}",
+      "needsNewerTopo": "웹훅을 사용하려면 더 최신 버전이 필요합니다."
     },
     "errors": {
       "generic": "문제가 발생했습니다. 다시 시도하세요."
@@ -8839,8 +8839,8 @@
       "valueNew": "새 값",
       "valueSaved": "저장됨",
       "hostMcpServers": "내 MCP 서버",
-      "signInNeedsNewerTopo": "앱에 로그인하려면 더 최신 버전이 필요합니다.",
-      "lostLogin": "저장된 로그인 정보 또는 키가 없습니다"
+      "lostLogin": "저장된 로그인 정보 또는 키가 없습니다",
+      "signInNeedsNewerTopo": "앱에 로그인하려면 더 최신 버전이 필요합니다."
     },
     "handToBot": {
       "title": "{{name}}을(를) 봇에게 넘기기",
@@ -9525,8 +9525,6 @@
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",
-    "moveToTopo": "Topo로 이동",
-    "copyToTopo": "Topo로 복사",
     "signInAgain": "다시 로그인",
     "signOut": "로그아웃",
     "workspaces": "워크스페이스",
@@ -9550,7 +9548,6 @@
     "allWorkspaces": "모든 워크스페이스",
     "includingLater": "나중에 추가되는 워크스페이스 포함",
     "appliesToNewNote": "변경 사항은 새 세션부터 적용됩니다.",
-    "workspacesBotsHint": "봇은 각 봇의 도구 설정에서 “{{setting}}”도 켜야 합니다.",
     "allAgents": "모든 에이전트",
     "agentsOf": "{{total}}개 중 {{on}}개",
     "workspacesAll": "전체",
@@ -9586,7 +9583,10 @@
     "restartSkippedOnly_one": "세션 {{count}}개를 다시 시작하지 못했습니다(작업 중이거나 닫힘)",
     "restartedWithSkipped_one": "세션 {{count}}개 다시 시작됨 · {{skipped}}개 건너뜀",
     "restarted_one": "세션 {{count}}개를 다시 시작했습니다",
-    "workspacesCount_one": "워크스페이스 {{count}}개"
+    "workspacesCount_one": "워크스페이스 {{count}}개",
+    "moveToTopo": "Topo로 이동",
+    "copyToTopo": "Topo로 복사",
+    "workspacesBotsHint": "봇은 각 봇의 도구 설정에서 “{{setting}}”도 켜야 합니다."
   },
   "hostFolders": {
     "chooseFolderTitle": "폴더 선택",

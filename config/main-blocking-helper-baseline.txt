@@ -795,9 +795,9 @@
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry.ts
 4 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
 2 src/main/opencode/transcripts/opencode-transcript-import.ts
+1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 8 src/main/persistence/importing-orca-user-data/orca-database-snapshot.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 5 src/main/persistence/importing-orca-user-data/orca-user-data-import.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts

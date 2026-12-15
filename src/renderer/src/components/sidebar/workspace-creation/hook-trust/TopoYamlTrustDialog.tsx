@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { TopoHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/topo-hook-trust-entries'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -23,7 +24,6 @@ import {
   getDescription,
   getScriptHeading
 } from './topo-yaml-trust-copy'
-import { appStoreActions } from '@/store/actions'
 
 type ScriptKind = TopoHookTrustKind
 
@@ -32,9 +32,6 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = appStoreActions.closeModal
-  const markTopoHookScriptConfirmed = appStoreActions.markTopoHookScriptConfirmed
-  const markTopoHookRepoAlwaysTrusted = appStoreActions.markTopoHookRepoAlwaysTrusted
 
   const isOpen = activeModal === 'confirm-topo-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
@@ -75,25 +72,16 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
     (decision: 'run' | 'trust' | 'skip') => {
       if (decision !== 'skip' && repoId) {
         if (versionOnly && contentHash) {
-          markTopoHookScriptConfirmed(repoId, scriptKind, contentHash)
+          appStoreActions.markTopoHookScriptConfirmed(repoId, scriptKind, contentHash)
         }
         if (decision === 'trust') {
-          markTopoHookRepoAlwaysTrusted(repoId)
+          appStoreActions.markTopoHookRepoAlwaysTrusted(repoId)
         }
       }
       onResolve?.(decision)
-      closeModal()
+      appStoreActions.closeModal()
     },
-    [
-      versionOnly,
-      closeModal,
-      contentHash,
-      markTopoHookRepoAlwaysTrusted,
-      markTopoHookScriptConfirmed,
-      onResolve,
-      repoId,
-      scriptKind
-    ]
+    [versionOnly, contentHash, onResolve, repoId, scriptKind]
   )
 
   const handleOpenChange = useCallback(

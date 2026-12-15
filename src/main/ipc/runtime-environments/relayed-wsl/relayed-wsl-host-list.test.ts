@@ -1,3 +1,5 @@
+// One machine's notice re-reads every paired machine's list: a machine that is just offline then
+// answers null, so the window keeps its hosts, and a failed read is retried on its next socket.
 import { beforeEach, expect, it, vi } from 'vitest'
 
 type Environment = { id: string; name: string; topodDeployment?: unknown }

@@ -202,6 +202,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
       expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
     })
   })
+
   it.each<PreloadWindowKind>(['workspace', 'project', 'bot', 'tab'])(
     'omits all app-wide cards in %s windows while keeping WorkspaceCleanupRunCard',
     async (kind) => {

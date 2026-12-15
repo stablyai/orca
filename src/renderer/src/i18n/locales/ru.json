@@ -179,7 +179,6 @@
       "statusDetails": {
         "runningListUnavailable": "Windows не сообщила, запущен ли дистрибутив.",
         "guestUnanswered": "Дистрибутив запущен, но не ответил на проверочный запрос Topo.",
-        "topodUnanswered": "Сервер Topo в дистрибутиве не ответил.",
         "restartGaveUp_one": "Не удалось перезапустить сервер Topo в {{distro}} после {{count}} попытки",
         "restartGaveUp_other": "Не удалось перезапустить сервер Topo в {{distro}} после {{count}} попытки",
         "restartGaveUp_few": "Не удалось перезапустить сервер Topo в {{distro}} после {{count}} попыток",
@@ -197,7 +196,8 @@
         "installLockWaitGivesUp_other": "Ожидание завершения другой установки Topo в этом дистрибутиве. Если она не завершится, Topo перестанет ждать примерно через {{count}} минуты.",
         "installLockWaitGivesUp_few": "Ожидание завершения другой установки Topo в этом дистрибутиве. Если она не завершится, Topo перестанет ждать примерно через {{count}} минуты.",
         "installLockWaitGivesUp_many": "Ожидание завершения другой установки Topo в этом дистрибутиве. Если она не завершится, Topo перестанет ждать примерно через {{count}} минут.",
-        "installLockWaitHolderGone": "Другая установка Topo в этом дистрибутиве остановилась. Topo перехватит её через несколько секунд."
+        "installLockWaitHolderGone": "Другая установка Topo в этом дистрибутиве остановилась. Topo перехватит её через несколько секунд.",
+        "topodUnanswered": "Сервер Topo в дистрибутиве не ответил."
       }
     },
     "agentSummary": {
@@ -369,6 +369,9 @@
       "workspaceUnread": "Непрочитанное в этом рабочем пространстве",
       "unreadTab": "Непрочитанная вкладка"
     },
+    "agentMarkStack": {
+      "summary": "{{agents}} · {{status}}"
+    },
     "windowMarker": {
       "inAnotherWindow": "В другом окне",
       "inOtherWindows": "В других окнах",
@@ -410,9 +413,6 @@
     "botWindow": {
       "offlineNotice": "Сервер не в сети. Действия недоступны до восстановления подключения.",
       "offlineBot": "Бот не в сети"
-    },
-    "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
     },
     "tabWindow": {
       "deletedBotFallback": "Бот",
@@ -932,6 +932,8 @@
       "importing": "Импорт…",
       "submit": "Импортировать",
       "result": {
+        "extensionsCount": "Установлено расширений: {{count}}",
+        "extensionsAlready": "Уже установлено: {{count}}",
         "passwordsCount_one": "Добавлен {{count}} пароль",
         "passwordsCount_few": "Добавлено {{count}} пароля",
         "passwordsCount_many": "Добавлено {{count}} паролей",
@@ -943,9 +945,7 @@
         "historyCount_one": "Импортирована {{count}} страница",
         "historyCount_few": "Импортировано {{count}} страницы",
         "historyCount_many": "Импортировано {{count}} страниц",
-        "historyCount_other": "Импортировано {{count}} страницы",
-        "extensionsCount": "Установлено расширений: {{count}}",
-        "extensionsAlready": "Уже установлено: {{count}}"
+        "historyCount_other": "Импортировано {{count}} страницы"
       },
       "cookieWarning": {
         "undecryptable": "Не удалось расшифровать файлы cookie ({{count}}). Попробуйте закрыть браузер или импортировать файл с cookie.",
@@ -3404,7 +3404,6 @@
   "menu": {
     "checkForUpdates": "Проверить обновления…",
     "settings": "Настройки",
-    "exploreTopo": "Возможности Topo",
     "gettingStarted": "Начало работы с Topo",
     "reportCrash": "Сообщить о сбое…",
     "file": "Файл",
@@ -3445,6 +3444,7 @@
     "undo": "Отменить",
     "unhide": "Показать все",
     "zoom": "Изменить размер окна",
+    "exploreTopo": "Возможности Topo",
     "bringAllToFront": "Все окна — на передний план",
     "mainWindow": "Главное окно",
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
@@ -4217,11 +4217,6 @@
         "projectRootRegistrationFailed": "Не удалось зарегистрировать корень проекта, созданный по рецепту, в среде выполнения.",
         "provisionedRootRequiresSsh": "Рецепты с подготовкой корня проекта пока требуют прямого SSH-подключения."
       },
-      "blocked": {
-        "notification": {
-          "fallback": {}
-        }
-      },
       "linear": {
         "usage": {
           "examples": {
@@ -4452,8 +4447,6 @@
           "differentLauncher": "{{path}} указывает на другой лаунчер.",
           "launcherMissing": "В этой сборке Topo отсутствует встроенный лаунчер CLI.",
           "noWslDistro": "Нет доступных дистрибутивов WSL.",
-          "notTopoLauncherScript": "{{path}} существует, но это не скрипт запуска Topo.",
-          "notTopoSymlink": "{{path}} существует, но это не символическая ссылка Topo.",
           "olderLauncher": "{{path}} содержит устаревший лаунчер Topo.",
           "platformUnsupported": "Регистрация CLI не реализована на этой платформе.",
           "readlinkPermissionDenied": "У Topo нет разрешения на проверку {{path}}. Проверьте разрешения для пути и его родительского каталога и повторите попытку.",
@@ -4470,6 +4463,8 @@
           "wslInteropUnavailable": "Взаимодействие WSL с Windows недоступно; Topo не может запустить Windows CLI из WSL.",
           "wslRegistrationUnavailable": "Регистрация WSL CLI недоступна.",
           "wslWindowsOnly": "Регистрация WSL CLI доступна только в Windows.",
+          "notTopoLauncherScript": "{{path}} существует, но это не скрипт запуска Topo.",
+          "notTopoSymlink": "{{path}} существует, но это не символическая ссылка Topo.",
           "appImagePayloadStale": "{{commandPath}} не указывает на текущее содержимое Topo AppImage.",
           "wslDistroRemoved": "{{distro}} больше не является установленным дистрибутивом WSL, поэтому в нём ничего не зарегистрировано.",
           "wslNotResponding": "WSL ({{distro}}) не ответил вовремя. Возможно, он ещё запускается; обновите и повторите попытку.",
@@ -4567,11 +4562,6 @@
           "failedToLoadUsage": "Не удалось загрузить данные об использовании",
           "failedToParseCliOutput": "Не удалось разобрать вывод CLI",
           "fetchAborted": "Получение лимитов запросов прервано",
-          "geminiCredentialsNotFound": "Данные для входа в Gemini CLI не найдены",
-          "geminiOauthDisabled": "OAuth для Gemini CLI отключён в настройках",
-          "geminiProjectIdLoadFailed": "Не удалось загрузить ID проекта Gemini (HTTP {{status}})",
-          "geminiProjectIdMissingInResponse": "В ответе API нет ID проекта Gemini",
-          "geminiProjectIdNotFound": "ID проекта Gemini не найден",
           "grokAuthInvalid": "Файл аутентификации Grok недействителен",
           "grokAuthUnreadable": "Не удалось прочитать файл аутентификации Grok",
           "grokBillingConfigMissing": "Ответ биллинга Grok не содержит конфигурации",
@@ -4610,13 +4600,11 @@
           "opencodeNoWorkspaceIdShort": "ID рабочего пространства не найден",
           "ptyTimeout": "Тайм-аут PTY",
           "ptyUsageTimeout": "Тайм-аут PTY — панель /usage не отобразилась",
-          "quotaFetchFailed": "Не удалось получить квоту ({{status}})",
           "rpcFailed": "Ошибка RPC",
           "rpcProcessExited": "Процесс RPC неожиданно завершился",
           "rpcTimeout": "Тайм-аут RPC",
           "sessionCookieNotConfigured": "Cookie сессии не настроен",
           "signInWithChatgpt": "Войти через ChatGPT",
-          "tokenRefreshFailed": "Не удалось обновить токен",
           "unknown": "Неизвестная ошибка",
           "usagePageFetchFailed": "Не удалось получить страницу использования ({{status}})",
           "waitingForClaudeSession": "Ожидание сессии Claude",
@@ -4624,6 +4612,13 @@
           "wslClaudeConfigUnavailable": "Конфигурация Claude в WSL недоступна для {{distro}}",
           "wslCodexHomeUnavailable": "Домашний каталог Codex в WSL недоступен для {{distro}}",
           "wslKimiHomeUnavailable": "Домашний каталог Kimi в WSL недоступен для {{distro}}",
+          "geminiCredentialsNotFound": "Данные для входа в Gemini CLI не найдены",
+          "geminiOauthDisabled": "OAuth для Gemini CLI отключён в настройках",
+          "geminiProjectIdLoadFailed": "Не удалось загрузить ID проекта Gemini (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "В ответе API нет ID проекта Gemini",
+          "geminiProjectIdNotFound": "ID проекта Gemini не найден",
+          "quotaFetchFailed": "Не удалось получить квоту ({{status}})",
+          "tokenRefreshFailed": "Не удалось обновить токен",
           "codexTemporarilyRateLimited": "Запрос использования Codex временно ограничен лимитом запросов.",
           "copilotNoLocalSignIn": "На этом компьютере не найден вход в GitHub Copilot CLI — выполните `copilot login` в терминале.",
           "copilotNoWslSignIn": "В WSL ({{distro}}) не найден вход в GitHub Copilot CLI — выполните `copilot login` там.",
@@ -4664,6 +4659,10 @@
           "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления"
         }
       },
+      "emulator": {
+        "androidSdkNotFound": "Android SDK не найден. Установите Android Studio и задайте ANDROID_HOME.",
+        "xcodeSimulatorToolsUnavailable": "Инструменты Xcode Simulator недоступны. Установите полную версию Xcode, откройте её один раз, затем выберите её командой `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
+      },
       "editor": {
         "fileOperations": {
           "ownerChanged": "Не удалось проверить, какому хосту принадлежит этот файл. Откройте файл заново после стабилизации подключения.",
@@ -4672,10 +4671,6 @@
           "retargetReasonCollision": "конфликт",
           "retargetReasonStale": "устарело"
         }
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK не найден. Установите Android Studio и задайте ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Инструменты Xcode Simulator недоступны. Установите полную версию Xcode, откройте её один раз, затем выберите её командой `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
       }
     },
     "hooks": {
@@ -5742,7 +5737,6 @@
         "b15ceb409d": "Поиск задач GitHub…",
         "eee4df4c66": "Поиск пул-реквестов GitHub…",
         "e592d99051": "Все сайты Jira",
-        "jiraSiteLabel": "Сайт Jira",
         "d09b7631b7": "Не удалось переключить сайт Jira.",
         "8029e2bd4d": "Выберите одну команду Linear, чтобы открыть её в Linear",
         "609532fae7": "Не удалось сохранить источник задач по умолчанию.",
@@ -5948,6 +5942,7 @@
           "linearViewNotFound": "Сохранённое представление Linear не найдено.",
           "linearViewRestoreFailed": "Не удалось восстановить сохранённое представление Linear."
         },
+        "jiraSiteLabel": "Сайт Jira",
         "gitlabSearchIssues": "Поиск задач GitLab или #123",
         "gitlabSearchMrs": "Поиск запросов на слияние GitLab"
       },
@@ -6241,14 +6236,14 @@
               },
               "Comments": {
                 "fd5cccd138": "Комментарий",
-                "editCommentLabel": "Редактировать комментарий",
                 "1c95937c8b": "Написать комментарий…",
                 "c0e576e96b": "Отмена",
                 "c3e829b4d9": "Сохранить",
                 "463d030ae4": "Удалить",
                 "8564f58542": "Редактировать",
                 "5f104bf855": "Комментариев пока нет.",
-                "commentTooLarge": "Комментарий слишком большой. Сократите его перед отправкой."
+                "commentTooLarge": "Комментарий слишком большой. Сократите его перед отправкой.",
+                "editCommentLabel": "Редактировать комментарий"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Загрузка…",
@@ -6751,9 +6746,6 @@
             "retry": "Повторить",
             "retrying": "Повторная попытка…",
             "retryUnavailable": "Пока не удалось восстановить соединение. Повторите попытку чуть позже.",
-            "ownerUnaskedDaemon": "Этот терминал, возможно, всё ещё выполняется старой службой терминала, поэтому Topo не запустила вторую копию. Завершите работу Topo и откройте её снова, чтобы попробовать переподключиться.",
-            "retryStillHeld": "Терминал всё ещё удерживается. Завершите работу Topo и откройте её снова.",
-            "retryRunningElsewhere": "Этот сеанс агента уже запущен в другой вкладке.",
             "openNewTerminal": "Открыть новый терминал",
             "a7e2fd2699": "создайте задачу об ошибке",
             "5c8ce20be6": "Если проблема повторяется,",
@@ -6770,7 +6762,10 @@
             "hostTerminalCap": "На этом компьютере уже запущено максимальное разрешённое Topo число терминалов. Закройте ненужный терминал и повторите попытку.",
             "copyErrorDetails": "Копировать сведения об ошибке",
             "wslBridgeDistroMissing": "Файлы этого проекта находятся в этом дистрибутиве. Если вы его удалили, переустановите или импортируйте его либо удалите проект из Topo.",
-            "connectHost": "Подключиться"
+            "connectHost": "Подключиться",
+            "ownerUnaskedDaemon": "Этот терминал, возможно, всё ещё выполняется старой службой терминала, поэтому Topo не запустила вторую копию. Завершите работу Topo и откройте её снова, чтобы попробовать переподключиться.",
+            "retryStillHeld": "Терминал всё ещё удерживается. Завершите работу Topo и откройте её снова.",
+            "retryRunningElsewhere": "Этот сеанс агента уже запущен в другой вкладке."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Достигнут лимит консолей Git Bash",
@@ -7418,14 +7413,8 @@
             "floatingTerminalNewActivity": "{{label}}, новая активность",
             "4fba7dc1e7": "баланс {{value0}}",
             "4025a6f62f": "Без ограничений",
-            "a95969101f_one": "{{value0}} кредит",
-            "a95969101f_few": "{{value0}} кредита",
-            "a95969101f_many": "{{value0}} кредитов",
-            "a95969101f_other": "{{value0}} кредита",
             "codexSignInSuccess": "Вход в Codex выполнен",
             "codexSignInError": "Не удалось войти в Codex. Повторите попытку.",
-            "codexSignInSuccessOnRuntime": "Вход в Codex выполнен ({{runtime}})",
-            "codexSignInFailedOnRuntime": "Не удалось войти в Codex ({{runtime}}).",
             "cursorUsageMenu": "Использование Cursor",
             "hiddenUsageProviders": "Также: {{value0}}",
             "zcodeUsageMenu": "Использование ZCode",
@@ -7503,7 +7492,13 @@
             "claudeLimitResetsAvailable_one": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_few": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_many": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}"
+            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}",
+            "a95969101f_one": "{{value0}} кредит",
+            "a95969101f_few": "{{value0}} кредита",
+            "a95969101f_many": "{{value0}} кредитов",
+            "a95969101f_other": "{{value0}} кредита",
+            "codexSignInSuccessOnRuntime": "Вход в Codex выполнен ({{runtime}})",
+            "codexSignInFailedOnRuntime": "Не удалось войти в Codex ({{runtime}})."
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Подключить учётную запись",
@@ -7699,10 +7694,6 @@
             "473d45cd0f": "Баланс: {{value0}}",
             "f21b2ba897": "Кредиты",
             "56c0d70577": "Без ограничений",
-            "87b5bda4d3_one": "Доступен {{value0}} кредит",
-            "87b5bda4d3_few": "Доступно {{value0}} кредита",
-            "87b5bda4d3_many": "Доступно {{value0}} кредитов",
-            "87b5bda4d3_other": "Доступно {{value0}} кредита",
             "minimax": {
               "expired": {
                 "label": "Срок авторизации истёк",
@@ -7749,7 +7740,11 @@
                 "apiKey": "Ключ API DeepSeek отклонён. Замените его в настройках."
               }
             },
-            "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение."
+            "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение.",
+            "87b5bda4d3_one": "Доступен {{value0}} кредит",
+            "87b5bda4d3_few": "Доступно {{value0}} кредита",
+            "87b5bda4d3_many": "Доступно {{value0}} кредитов",
+            "87b5bda4d3_other": "Доступно {{value0}} кредита"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-сервер"
@@ -7786,7 +7781,8 @@
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
             "apiKeyEstimate": "API-ключ · прибл.",
-            "apiSpendToday": "сегодня {{value}}"
+            "apiSpendToday": "сегодня {{value}}",
+            "showingMachine": "Показано использование с {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Обновление {{value0}}/{{value1}}",
@@ -9119,8 +9115,8 @@
           "removeWithChildrenGit_other": "Удаляет это рабочее пространство и {{count}} дочерних с диска. Слитые ветки также удаляются.",
           "removeWithChildrenGit_few": "Удаляет это рабочее пространство и {{count}} дочерних с диска. Слитые ветки также удаляются.",
           "removeWithChildrenGit_many": "Удаляет это рабочее пространство и {{count}} дочерних с диска. Слитые ветки также удаляются.",
-          "removeSingleFolderFromTopo": "Удаляет его из Topo. Папка на диске сохраняется.",
-          "deleteSingleWorktreeAndBranch": "Удаляет это рабочее пространство с диска. Слитые ветки также удаляются."
+          "deleteSingleWorktreeAndBranch": "Удаляет это рабочее пространство с диска. Слитые ветки также удаляются.",
+          "removeSingleFolderFromTopo": "Удаляет его из Topo. Папка на диске сохраняется."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Показать загруженные пути",
@@ -10160,7 +10156,6 @@
           "sshConfigPickerEmptyHint": "Добавьте туда запись Host или вернитесь и введите параметры вручную.",
           "sshConfigPickerNoMatchHint": "Попробуйте другой фильтр или вернитесь и введите параметры вручную.",
           "sshConfigPickerMoreResults": "Показаны первые {{value0}} совпадений. Уточните фильтр для поиска остальных.",
-          "sshConfigPickerInTopo": "В Topo",
           "sshConfigPickerPreviouslyRemoved": "Убрано из Topo",
           "sshConfigPickerBack": "Назад",
           "fillFromSshConfig": "Заполнить из ~/.ssh/config…",
@@ -10172,14 +10167,15 @@
           "sshConfigPickerRetry": "Попробовать ещё раз",
           "sshConfigPickerResolving": "Чтение…",
           "pairingHelpShareComputer": "Создайте это на другом компьютере: Настройки → Удалённые серверы Topo → Поделиться этим компьютером.",
-          "nameInTopo": "Имя в Topo",
           "sshConfigPickerImportDescription": "Выберите сервер, чтобы заполнить форму, или добавьте все новые серверы в список серверов Topo.",
           "sshImportSynced_one": "В Topo добавлен {{count}} сервер.",
           "sshImportSynced_other": "В Topo добавлено {{count}} сервера.",
           "sshImportSynced_few": "В Topo добавлено {{count}} сервера.",
           "sshImportSynced_many": "В Topo добавлено {{count}} серверов.",
           "sshConfigPickerInvalidResponse": "Недопустимый ответ о сервере из конфигурации SSH",
-          "sshImportSynced": "В Topo добавлено серверов: {{value0}}{{value1}}."
+          "sshImportSynced": "В Topo добавлено серверов: {{value0}}{{value1}}.",
+          "sshConfigPickerInTopo": "В Topo",
+          "nameInTopo": "Имя в Topo"
         },
         "ForgetSshWorkspaceDialog": {
           "cancel": "Отмена",
@@ -10649,6 +10645,7 @@
           "93c47b333a": "Требуется вход",
           "f2a265f8c7": "Как в системе",
           "94d351af4a": "Учётные записи ИИ",
+          "340d6f7a85": "У каждой учётной записи отдельный локальный контекст входа в Topo. Данные авторизации остаются на этом устройстве.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Нет управляемых учётных записей Claude для {{value0}}. Пока вы не добавите их здесь, Topo использует системную учётную запись Claude по умолчанию для этой среды.",
           "fcc4093fc1": "Использовать вход Codex на {{value0}}.",
@@ -10754,8 +10751,7 @@
           "bd16d363ed": "Учётные записи Codex",
           "4d274a02f0": "Cookie сессии OpenCode Go",
           "4d41177f74": "Cookie сессии MiniMax",
-          "109431f707": "ID рабочего пространства OpenCode Go",
-          "340d6f7a85": "У каждой учётной записи отдельный локальный контекст входа в Topo. Данные авторизации остаются на этом устройстве."
+          "109431f707": "ID рабочего пространства OpenCode Go"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Перезапустить",
@@ -15174,9 +15170,9 @@
           "devBuildHelp": "На этом сервере работает сборка для разработки. Обновите её из исходного кода.",
           "legacyHelp": "Обновите Topo на хосте сервера.",
           "managedOverSshRowMenuHelp": "Topo на этом компьютере обновляет сервер по SSH. Откройте «Удалённые серверы Topo» и выберите «Обновить Topo на этом хосте» в меню ⋯ нужного сервера.",
-          "olderThanClient": "Старее этого приложения",
           "pinnedUpdateUnsupportedHelp": "Этот сервер слишком стар, чтобы применять политику обновлений вашей команды. Один раз обновите Topo на сервере, чтобы включить автоматические обновления.",
           "updatesDisabledByPolicyHelp": "Ваша команда отключила обновления Topo.",
+          "olderThanClient": "Старее этого приложения",
           "disabledByHostPolicyHelp": "Администратор этого сервера отключил обновления Topo.",
           "oldTopodUpdateHelp": "На этом сервере установлена более старая версия, которая не поддерживает обновления с другого устройства. Обновите его один раз на самом сервере, после чего сможете обновлять отсюда."
         },
@@ -15792,7 +15788,6 @@
           "keyDescription": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится локально и шифруется, если это поддерживает операционная система. Topo отправляет ключ только на api.deepseek.com для проверки баланса.",
           "keyHelp": "Ключ используется только для чтения баланса в долларах США или китайских юанях через GET api.deepseek.com/user/balance.",
           "keyOnHostDescription": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится на сервере {{host}} и отправляется оттуда только на api.deepseek.com для проверки баланса.",
-          "keyOnHostDescriptionNoName": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится на удалённом сервере и отправляется оттуда только на api.deepseek.com для проверки баланса.",
           "keyPlaceholder": "Вставьте API-ключ DeepSeek (sk-...)",
           "keySaveFailed": "Не удалось обновить API-ключ DeepSeek.",
           "keySaved": "API-ключ DeepSeek сохранён.",
@@ -15815,7 +15810,8 @@
           "usingEnvHelp": "Topo читает DEEPSEEK_API_KEY из окружения этого компьютера. Чтобы использовать другой ключ, сохраните его ниже.",
           "usingEnvOnHostHelp": "Topo читает DEEPSEEK_API_KEY из окружения сервера {{host}}. Чтобы использовать другой ключ, сохраните его ниже.",
           "usingEnvOnHostHelpNoName": "Topo читает DEEPSEEK_API_KEY из окружения удалённого сервера. Чтобы использовать другой ключ, сохраните его ниже.",
-          "title": "DeepSeek API"
+          "title": "DeepSeek API",
+          "keyOnHostDescriptionNoName": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится на удалённом сервере и отправляется оттуда только на api.deepseek.com для проверки баланса."
         },
         "CursorAccountsSection": {
           "source": {
@@ -16193,12 +16189,12 @@
           "checking": "Проверка {{host}}…",
           "sealedElsewhereForgettable": "Сохранено другим приложением Topo на {{host}}, и это приложение не может прочитать данные. Измените их в том приложении или удалите здесь.",
           "unreadableKey": "Topo на {{host}} не может прочитать сохранённый ключ. Замените или удалите его.",
+          "miniMaxApiKeyDescription": "Вставьте API-ключ из консоли MiniMax → API keys. Хранится на {{host}} и отправляется оттуда на выбранный адрес API MiniMax для обновления расхода. API-ключ имеет приоритет над cookie.",
           "checkingNoName": "Проверка удалённого сервера…",
           "outdatedNoName": "Обновите Topo на удалённом сервере, чтобы сохранять ключ там.",
           "unreachableNoName": "Не удалось подключиться к удалённому серверу, поэтому неизвестно, сохранён ли там ключ.",
           "sealedElsewhereForgettableNoName": "Сохранено другим приложением Topo на удалённом сервере, и это приложение не может прочитать данные. Измените их в том приложении или удалите здесь.",
           "unreadableKeyNoName": "Topo на удалённом сервере не может прочитать сохранённый ключ. Замените или удалите его.",
-          "miniMaxApiKeyDescription": "Вставьте API-ключ из консоли MiniMax → API keys. Хранится на {{host}} и отправляется оттуда на выбранный адрес API MiniMax для обновления расхода. API-ключ имеет приоритет над cookie.",
           "storedOnHostNoName": "Хранится на удалённом сервере",
           "miniMaxStorageNoName": "Хранится на удалённом сервере и отправляется оттуда на выбранный адрес API MiniMax для обновления расхода.",
           "cookieNeedsDesktopNoName": "На удалённом сервере нет настольного приложения Topo для отправки cookie сессии. Сохраните API-ключ.",
@@ -16975,16 +16971,6 @@
           "copilotSignedOut": "Вход в GitHub Copilot CLI на {{server}} не найден",
           "copilotSignedOutHelp": "Выполните copilot login на {{server}}, затем нажмите «Обновить использование» здесь."
         },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Настроено для этого репозитория",
-          "globalCustomArgs": "Глобальные пользовательские аргументы",
-          "globalCustomPrompt": "Глобальный пользовательский промпт",
-          "noArgs": "Без аргументов",
-          "topoDefaultPrompt": "Промпт Topo по умолчанию",
-          "repoCustomArgs": "Пользовательские аргументы репозитория",
-          "repoCustomPrompt": "Пользовательский промпт репозитория",
-          "usingGlobalSettings": "Используются глобальные настройки"
-        },
         "topoAccount": {
           "connected": "Подключена",
           "reconnectRequired": "Срок действия сессии истёк. Войдите снова, чтобы пользоваться облачными функциями.",
@@ -17018,6 +17004,16 @@
           "keywordRelay": "ретранслятор",
           "keywordCloud": "облако",
           "mdmManaged": "Ваша организация требует входа в аккаунт на этом устройстве."
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Настроено для этого репозитория",
+          "globalCustomArgs": "Глобальные пользовательские аргументы",
+          "globalCustomPrompt": "Глобальный пользовательский промпт",
+          "noArgs": "Без аргументов",
+          "topoDefaultPrompt": "Промпт Topo по умолчанию",
+          "repoCustomArgs": "Пользовательские аргументы репозитория",
+          "repoCustomPrompt": "Пользовательский промпт репозитория",
+          "usingGlobalSettings": "Используются глобальные настройки"
         }
       },
       "right": {
@@ -17069,10 +17065,6 @@
               "pending": "Синхронизация…",
               "branch": "Синхронизировать ветку"
             },
-            "force_push": {
-              "pending": "Принудительная отправка…",
-              "branch": "Force Push"
-            },
             "430f1a62d4": "Не удалось закрыть выбранное обсуждение на хостинге.",
             "updateReactionFailed": "Не удалось обновить реакцию.",
             "gitlabMoreActions": "Другие действия с MR",
@@ -17083,7 +17075,11 @@
             "3b7d0e95c2": "Агент запущен. Закрыто обсуждений: {{value0}}, ошибок: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Агент запущен. Закрыто обсуждений: {{value0}}.",
             "6f2a8d13b4": "Агент запущен.",
-            "d84c2f0e61": "Агент запущен, но не удалось закрыть выбранные обсуждения."
+            "d84c2f0e61": "Агент запущен, но не удалось закрыть выбранные обсуждения.",
+            "force_push": {
+              "pending": "Принудительная отправка…",
+              "branch": "Force Push"
+            }
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Отправить и создать {{value0}}",
@@ -17856,10 +17852,6 @@
                   "title": "Нужно синхронизировать ветку",
                   "body": "Синхронизируйте эту ветку с отслеживаемой удалённой веткой перед созданием {{reviewLabel}}."
                 },
-                "needs_force_push": {
-                  "title": "Ветке требуется принудительная отправка",
-                  "body": "Проверьте разошедшиеся ветки, затем выполните принудительную отправку перед созданием {{reviewLabel}}."
-                },
                 "auth_required": {
                   "title": "Подключить {{provider}}",
                   "body": "Для создания {{reviewLabel}} в Topo нужно подключить {{provider}} в этой среде."
@@ -17895,6 +17887,10 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} здесь не поддерживается",
                   "body": "Хостинг этого репозитория не поддерживает создание {{reviewLabel}} из Topo."
+                },
+                "needs_force_push": {
+                  "title": "Ветке требуется принудительная отправка",
+                  "body": "Проверьте разошедшиеся ветки, затем выполните принудительную отправку перед созданием {{reviewLabel}}."
                 }
               },
               "runTime": {
@@ -19000,7 +18996,6 @@
             "workspaceName": "Название рабочего пространства",
             "loadingJira": "Загрузка задачи Jira…",
             "jiraDisconnected": "Подключите Jira в настройках, чтобы связать эту задачу",
-            "jiraDisconnectedRelayedWsl": "Подключите Jira для хоста WSL этого проекта в Topo на {{machine}}, чтобы связать эту задачу",
             "jiraSiteNotConnected": "Этот сайт Jira не подключён",
             "jiraRuntimeUpdate": "Обновите удалённую среду выполнения, чтобы связать Jira",
             "jiraReadFailed": "Не удалось загрузить эту задачу Jira",
@@ -19020,7 +19015,8 @@
             "crossRepoDifferentTaskSource": "URL GitHub указывает на {{repo}}, который отличается от выбранного источника задач.",
             "crossRepoDifferentProject": "URL GitHub указывает на {{repo}}, который отличается от выбранного проекта.",
             "useAsWorkspaceName": "Использовать <name>«{{name}}»</name> как имя рабочего пространства",
-            "createNewBranchNamed": "Создать новую ветку <name>{{name}}</name>"
+            "createNewBranchNamed": "Создать новую ветку <name>{{name}}</name>",
+            "jiraDisconnectedRelayedWsl": "Подключите Jira для хоста WSL этого проекта в Topo на {{machine}}, чтобы связать эту задачу"
           },
           "ProjectCombobox": {
             "empty": "По вашему запросу проекты не найдены.",
@@ -23140,8 +23136,8 @@
         "reconnectTimeout": "Сервер не подключился заново с обновлённой версией.",
         "policyBlocked": "Текущая политика обновлений запрещает это обновление сервера.",
         "versionMismatch": "Загруженное обновление сервера изменилось до установки. Проверьте обновления перед повторной попыткой.",
-        "runtimeChanged": "Этот сервер перезапустился после последней проверки. Проверьте обновления перед повторной попыткой.",
-        "serverPolicyBlocked": "Политика администратора сервера запрещает это обновление."
+        "serverPolicyBlocked": "Политика администратора сервера запрещает это обновление.",
+        "runtimeChanged": "Этот сервер перезапустился после последней проверки. Проверьте обновления перед повторной попыткой."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Рабочее пространство не подключено к удалённому компьютеру Topo.",
@@ -23178,8 +23174,8 @@
         "continueRebaseNeedsNewerHost": "Чтобы продолжить rebase, на этом хосте нужна более новая версия Topo. Обновите Topo на этом хосте."
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "Для безопасной отмены изменений в индексе нужна более новая версия Topo на этом сервере. Обновите Topo или используйте «Убрать из индекса» и проверьте изменения перед отменой.",
-        "resolveConflictNeedsNewerHost": "Для разрешения конфликтов нужна более новая версия Topo на этом сервере. Обновите Topo на этом сервере."
+        "resolveConflictNeedsNewerHost": "Для разрешения конфликтов нужна более новая версия Topo на этом сервере. Обновите Topo на этом сервере.",
+        "discardStagedNeedsNewerHost": "Для безопасной отмены изменений в индексе нужна более новая версия Topo на этом сервере. Обновите Topo или используйте «Убрать из индекса» и проверьте изменения перед отменой."
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Обновите удалённый сервер Topo, чтобы сохранять на нём учётные данные Bitbucket."
@@ -23541,7 +23537,6 @@
         "claudeBackgroundSessionOwned": "Claude уже ведёт этот разговор в фоновой сессии. Чтобы продолжить здесь, найдите сессию командой `claude agents` и остановите её. Текущая работа прервётся.",
         "codexSystemHomeMissing": "При запуске чата папка Codex для варианта «Системная по умолчанию» отсутствовала. На компьютере, где работает чат, откройте терминал с тем же значением HOME и выполните `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`, используя ту же поддерживаемую версию Codex. Когда Codex создаст ~/.codex, остановите команду и попробуйте снова открыть чат.",
         "sessionBackendChanged": "Вход в Antigravity изменился. Чат продолжится в новом разговоре, в который перенесены прежние сообщения.",
-        "sessionReplacedForMcpServers": "Настройки MCP-серверов в сохранённом разговоре могли устареть, поэтому чат продолжается в новом разговоре с предыдущими сообщениями.",
         "sessionRestoredWithHistory": "Агент {{agent}} не смог снова открыть прежнюю сессию. Чат продолжится в новом разговоре с прежними сообщениями.",
         "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
         "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
@@ -23550,6 +23545,7 @@
         "agentSwitchDropsApprovals": "Агент {{targetAgent}} не может запрашивать одобрение перед действием, поэтому чат остаётся с агентом {{agent}}, пока тот запрашивает одобрение.",
         "agentSwitchFailed": "Не удалось сменить агента, поэтому чат остаётся с агентом {{agent}}.",
         "permissionCheckUnavailable": "Агент {{agent}} не смог проверить разрешения для инструментов. Некоторые действия не выполнены. Вы можете продолжить в этом чате.",
+        "sessionReplacedForMcpServers": "Настройки MCP-серверов в сохранённом разговоре могли устареть, поэтому чат продолжается в новом разговоре с предыдущими сообщениями.",
         "antigravityAuthUnreachable": "Antigravity не удалось связаться с Google, чтобы подтвердить ваш вход."
       },
       "writeNotice": {
@@ -23578,10 +23574,6 @@
         "diskFull": "Диск на компьютере, где работает этот чат, заполнен.",
         "freeDiskSpace": "Освободите место на этом диске и повторите попытку.",
         "savedInOtherFolder": "Этот разговор сохранён в другой папке.",
-        "savedByNewerTopo": "Чаты сохранены более новой версией Topo.",
-        "updateTopoToKeepUsing": "Обновите Topo, чтобы продолжить работу с ними.",
-        "chatSavedByNewerTopo": "Этот чат сохранён более новой версией Topo.",
-        "updateTopoToOpenChat": "Обновите Topo, чтобы открыть его.",
         "unsupported": "На компьютере с этим чатом нужна более новая Topo. Обновите её и повторите попытку.",
         "notAvailable": "В этом чате действие недоступно.",
         "cannotRunHere": "Здесь Topo не может запустить этого агента в чате.",
@@ -23636,6 +23628,10 @@
         "pendingWork": "Дождитесь завершения текущей работы и отправки сообщений перед выполнением этой команды.",
         "pickDropsApprovals": "Выбранный агент не может запрашивать разрешение перед действием, а в этом чате оно требуется. В чате останется прежний агент.",
         "pickUnavailable": "Выбранный агент недоступен на компьютере, где запущен этот чат, поэтому в чате остаётся прежний агент. Установите выбранного агента на этом компьютере или выберите другого.",
+        "savedByNewerTopo": "Чаты сохранены более новой версией Topo.",
+        "updateTopoToKeepUsing": "Обновите Topo, чтобы продолжить работу с ними.",
+        "chatSavedByNewerTopo": "Этот чат сохранён более новой версией Topo.",
+        "updateTopoToOpenChat": "Обновите Topo, чтобы открыть его.",
         "workerTaskOpen": "В этом чате ещё открыта задача воркера.",
         "waitForWorkerTask": "Повторите попытку после завершения этой задачи."
       },
@@ -23838,8 +23834,8 @@
           "xhigh": "Очень высокий",
           "max": "Максимальный",
           "ultra": "Предельный",
-          "persistent": "Упорный",
-          "standard": "Стандартный"
+          "standard": "Стандартный",
+          "persistent": "Упорный"
         },
         "pendingAttachmentLimit": "Слишком много вложений ожидает отправки. Завершите сообщение, прежде чем добавлять ещё.",
         "viewAttachment": "Посмотреть изображение",
@@ -24298,14 +24294,6 @@
         "reason": "Причина",
         "reasonSentAsMessage": "Причина (отправляется сообщением)",
         "needsAccess": "Требуется доступ к",
-        "needsNewerTopo": "Для этого запроса нужна более новая версия Topo.",
-        "denyAndSend": "Отклонить и отправить",
-        "sendAndKeepPlanning": "Отправить и продолжить планирование",
-        "declineWords": "Или укажите агенту {{agent}}, что сделать вместо этого…",
-        "declineWordsPlan": "Или укажите агенту {{agent}}, что изменить…",
-        "cancelWords": "Отмена",
-        "cancelWordsLabel": "Отменить ввод примечания",
-        "escKey": "Esc",
         "folderTrust": {
           "title": "Доверять этой папке?",
           "hint": "Агент спросит разрешение, прежде чем читать, изменять и запускать файлы в этой папке.",
@@ -24354,6 +24342,14 @@
           "allowedUnnamed": "Разрешено: <tool>{{tool}}</tool>",
           "deniedUnnamed": "Отклонено: <tool>{{tool}}</tool>"
         },
+        "denyAndSend": "Отклонить и отправить",
+        "sendAndKeepPlanning": "Отправить и продолжить планирование",
+        "declineWords": "Или укажите агенту {{agent}}, что сделать вместо этого…",
+        "declineWordsPlan": "Или укажите агенту {{agent}}, что изменить…",
+        "cancelWords": "Отмена",
+        "cancelWordsLabel": "Отменить ввод примечания",
+        "escKey": "Esc",
+        "needsNewerTopo": "Для этого запроса нужна более новая версия Topo.",
         "allowForSession": "Разрешить для этой сессии",
         "stop": "Остановить",
         "yes": "Да",
@@ -24495,10 +24491,6 @@
         "unreported": "Размер контекста недоступен для этой сессии."
       },
       "agentMessage": {
-        "automationsSender": "Автоматизации",
-        "itemsSender": "Элементы",
-        "backgroundTasksSender": "Фоновые задачи",
-        "sideChatSender": "Побочный чат",
         "unnamedSender": "агента",
         "goToAgent": "Перейти к агенту",
         "senderReplaced": "{{name}} больше не работает в своём терминале; теперь там работает другой агент. При необходимости откройте этот терминал через боковую панель.",
@@ -24537,7 +24529,11 @@
         "foldedCount_other": "Сообщений: {{count}}",
         "foldedSinglePreview": "{{subject}} и ещё {{more}}",
         "foldedCount_few": "Сообщений: {{count}}",
-        "foldedCount_many": "Сообщений: {{count}}"
+        "foldedCount_many": "Сообщений: {{count}}",
+        "automationsSender": "Автоматизации",
+        "itemsSender": "Элементы",
+        "backgroundTasksSender": "Фоновые задачи",
+        "sideChatSender": "Побочный чат"
       },
       "goal": {
         "placeholder": "Опишите цель и укажите измеримые результаты",
@@ -25270,7 +25266,6 @@
         "notSent": "Не отправлено: вход в {{agent}} не выполнен.",
         "notSignedIn": "Вход в {{agent}} не выполнен.",
         "notSignedInOnAccount": "Вход в {{agent}} с учётной записью «{{account}}» не выполнен.",
-        "notSignedInOnHost": "Вход в {{agent}} на хосте «{{host}}» не выполнен.",
         "switchedAccountNotSignedIn": "Topo переключила этот чат на учётную запись «{{account}}». Вход в неё не выполнен.",
         "opensAntigravitySettings": "Открывает «Настройки → Учётные записи → Antigravity»",
         "signIn": "Войти",
@@ -25278,7 +25273,8 @@
         "signsInCodexAccount": "Выполняет вход в эту учётную запись Codex",
         "runsCommand": "Выполняет {{command}} в терминале",
         "thenSlashCommand": "Войдите, затем введите {{slashCommand}}.",
-        "signsInAgy": "Выполняет вход в agy через Google в браузере"
+        "signsInAgy": "Выполняет вход в agy через Google в браузере",
+        "notSignedInOnHost": "Вход в {{agent}} на хосте «{{host}}» не выполнен."
       },
       "antigravityAuth": {
         "chipLabel": "Способ входа в Antigravity: {{method}}. Изменить",
@@ -25370,11 +25366,6 @@
         "stopName": "Остановить {{name}} · {{title}}",
         "stopping": "Остановка…",
         "clear": "Очистить",
-        "endedNoDetails": "Подробностей ошибки нет.",
-        "endedSavingNoChat": "Сохраняется. Повторите позже.",
-        "endedFinishedNoChat": "Завершено; чат недоступен.",
-        "showMore": "Показать больше",
-        "showLess": "Свернуть",
         "stop": "Остановить",
         "coordinator": "Ждёт координатора",
         "starting": "Запускается",
@@ -25454,6 +25445,11 @@
         "workersAndSubagentsRegion": "Исполнители и субагенты",
         "subagentCount_few": "Субагентов: {{count}}",
         "subagentCount_many": "Субагентов: {{count}}",
+        "endedNoDetails": "Подробностей ошибки нет.",
+        "endedSavingNoChat": "Сохраняется. Повторите позже.",
+        "endedFinishedNoChat": "Завершено; чат недоступен.",
+        "showMore": "Показать больше",
+        "showLess": "Свернуть",
         "unknownAgent": "Агент"
       },
       "webhookSetup": {
@@ -25819,11 +25815,6 @@
         "notAnsweredStop": "Без ответа до остановки",
         "unread": "Ожидает прочтения"
       },
-      "duration": {
-        "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
-        "minutesSeconds": "{{minutes}} мин {{seconds}} с",
-        "seconds": "{{seconds}} с"
-      },
       "modelDescriptions": {
         "fable": "Самая мощная для самых сложных и длительных задач",
         "grok_4_5": "Одна из прежних передовых моделей xAI",
@@ -25832,6 +25823,11 @@
         "haiku": "Для максимально быстрых ответов",
         "opus": "Лучший выбор для сложных повседневных задач",
         "sonnet": "Эффективна для типовых задач"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
+        "minutesSeconds": "{{minutes}} мин {{seconds}} с",
+        "seconds": "{{seconds}} с"
       }
     },
     "tab": {
@@ -27256,11 +27252,11 @@
         "copyId": "Копировать ID"
       },
       "ForgetSshWorkspaceDialog": {
-        "removeFromTopoTitle": "Убрать {{name}} из Topo?",
         "ghostHostLine": "{{host}} больше не сохранённый хост. Файлы остаются на нём.",
         "disconnectedHostLine": "{{host}} не подключён. Файлы остаются на хосте.",
         "filesStayLine": "Файлы остаются на {{host}}.",
-        "removing": "Удаление…"
+        "removing": "Удаление…",
+        "removeFromTopoTitle": "Убрать {{name}} из Topo?"
       }
     },
     "terminal": {
@@ -27670,38 +27666,36 @@
       "status": "Связь с PR №{{number}} удалена"
     },
     "createReviewFailure": {
+      "authRequiredBitbucket": "Вход в Bitbucket не выполнен. Следующий шаг: подключите Bitbucket в разделе «Настройки > Интеграции» или задайте TOPO_BITBUCKET_* в этом окружении.",
       "authRequiredCommand": "Вход в {{providerName}} не выполнен. Следующий шаг: выполните {{command}} в этом окружении.",
       "authRequiredVariable": "Вход в {{providerName}} не выполнен. Следующий шаг: задайте {{variable}} в этом окружении.",
-      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите TOPO_GITEA_TOKEN. URL сервера задайте в разделе «Настройки» → «Интеграции» или через TOPO_GITEA_API_BASE_URL в этой среде.",
-      "authRequiredBitbucket": "Вход в Bitbucket не выполнен. Следующий шаг: подключите Bitbucket в разделе «Настройки > Интеграции» или задайте TOPO_BITBUCKET_* в этом окружении.",
-      "signInHintCommand": "Выполните {{command}} в этом окружении",
-      "signInHintVariable": "Задайте {{variable}} в этом окружении",
-      "signInHintGitea": "Укажите TOPO_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки» › «Интеграции»",
-      "signInHintBitbucket": "Подключите Bitbucket в разделе «Настройки > Интеграции»",
-      "dirty": "создайте коммит с локальными изменениями или отмените их, прежде чем создать {{reviewLabel}}.",
-      "detachedHead": "переключитесь на ветку, прежде чем создать {{reviewLabel}}.",
+      "baseNotOnRemote": "базовая ветка ещё не отправлена в удалённый репозиторий. Выберите отправленную базовую ветку или сначала отправьте эту.",
+      "branchChanged": "вернитесь на выбранную ветку, прежде чем создать {{reviewLabel}}.",
+      "branchStatusUnverified": "не удалось проверить состояние ветки. Обновите данные управления версиями и повторите попытку.",
+      "createFailed": "{{providerName}} не удалось создать {{reviewLabel}}. Повторите попытку чуть позже.",
+      "creationUnconfirmed": "Возможно, создание {{shortLabel}} завершено. Обновление состояния проверки ветки…",
       "defaultBranch": "выберите ветку для разработки, прежде чем создать {{reviewLabel}}.",
-      "noUpstream": "опубликуйте эту ветку, прежде чем создать {{reviewLabel}}.",
+      "detachedHead": "переключитесь на ветку, прежде чем создать {{reviewLabel}}.",
+      "dirty": "создайте коммит с локальными изменениями или отмените их, прежде чем создать {{reviewLabel}}.",
+      "existingReview": "Для этой ветки уже существует {{reviewLabel}}.",
+      "namedBaseNotOnRemote": "базовая ветка «{{base}}» ещё не отправлена в удалённый репозиторий. Выберите отправленную базовую ветку или сначала отправьте эту.",
       "needsPush": "отправьте эту ветку, прежде чем создать {{reviewLabel}}.",
       "needsSync": "синхронизируйте эту ветку, прежде чем создать {{reviewLabel}}.",
       "needsForcePush": "сначала принудительно отправьте ветку после rebase, затем создайте {{reviewLabel}}.",
       "needsPull": "сначала получите и слейте последние коммиты, затем создайте {{reviewLabel}}.",
+      "noUpstream": "опубликуйте эту ветку, прежде чем создать {{reviewLabel}}.",
+      "providerNotSupported": "Создание запросов на проверку для этого провайдера пока не поддерживается.",
+      "pushFailed": "Не удалось отправить изменения. Устраните причину ошибки отправки, затем повторите попытку.",
       "refreshStatus": "обновите данные управления версиями и повторите попытку.",
-      "namedBaseNotOnRemote": "базовая ветка «{{base}}» ещё не отправлена в удалённый репозиторий. Выберите отправленную базовую ветку или сначала отправьте эту.",
-      "baseNotOnRemote": "базовая ветка ещё не отправлена в удалённый репозиторий. Выберите отправленную базовую ветку или сначала отправьте эту.",
-      "branchChanged": "вернитесь на выбранную ветку, прежде чем создать {{reviewLabel}}.",
-      "branchStatusUnverified": "не удалось проверить состояние ветки. Обновите данные управления версиями и повторите попытку.",
-      "reviewLookupUnavailable": "Topo не удалось подтвердить, существует ли уже {{reviewLabel}} для этой ветки. Повторите попытку, когда запрос к {{providerName}} выполнится успешно.",
-      "sameBaseBranch": "выберите другую базовую ветку, прежде чем создать {{reviewLabel}}.",
       "rejected": "{{providerName}} отклонил {{reviewLabel}}. Проверьте базовую ветку и состояние текущей ветки, затем повторите попытку.",
       "repositoryNotFound": "{{providerName}} не удалось найти репозиторий. Убедитесь, что используемые учётные данные предоставляют доступ к нему на запись.",
-      "createFailed": "{{providerName}} не удалось создать {{reviewLabel}}. Повторите попытку чуть позже.",
+      "reviewLookupUnavailable": "Topo не удалось подтвердить, существует ли уже {{reviewLabel}} для этой ветки. Повторите попытку, когда запрос к {{providerName}} выполнится успешно.",
+      "sameBaseBranch": "выберите другую базовую ветку, прежде чем создать {{reviewLabel}}.",
+      "signInHintBitbucket": "Подключите Bitbucket в разделе «Настройки > Интеграции»",
+      "signInHintCommand": "Выполните {{command}} в этом окружении",
+      "signInHintVariable": "Задайте {{variable}} в этом окружении",
       "unsupportedProvider": "Чтобы создать {{reviewLabel}}, нужен удалённый репозиторий на {{providerName}}.",
-      "providerNotSupported": "Создание запросов на проверку для этого провайдера пока не поддерживается.",
-      "existingReview": "Для этой ветки уже существует {{reviewLabel}}.",
-      "creationUnconfirmed": "Возможно, создание {{shortLabel}} завершено. Обновление состояния проверки ветки…",
       "withDetail": "Не удалось создать {{shortLabel}}: {{detail}}",
-      "pushFailed": "Не удалось отправить изменения. Устраните причину ошибки отправки, затем повторите попытку.",
       "stacked": {
         "stackGithubOnly": "Создание пул-реквестов в стеке доступно только для репозиториев GitHub.",
         "stackGithubComOnly": "Пул-реквесты в стеках GitHub доступны только на GitHub.com.",
@@ -27721,6 +27715,8 @@
         "stackRegistrationFailed": "Пул-реквест создан, но GitHub не удалось добавить его в стек. Повторите попытку, чтобы завершить регистрацию в стеке."
       },
       "baseHeadTitleRequired": "обязательны базовая ветка, исходная ветка и заголовок.",
+      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите TOPO_GITEA_TOKEN. URL сервера задайте в разделе «Настройки» → «Интеграции» или через TOPO_GITEA_API_BASE_URL в этой среде.",
+      "signInHintGitea": "Укажите TOPO_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки» › «Интеграции»",
       "baseAndTitleRequired": "необходимо указать базовую ветку и заголовок."
     },
     "model": {
@@ -27911,7 +27907,6 @@
         "sync": "Синхронизация остановлена из-за конфликтов слияния. Разрешите их в разделе «Управление версиями», затем создайте коммит слияния.",
         "pull": "Получение и слияние остановлены из-за конфликтов слияния. Разрешите их в разделе «Управление версиями», затем создайте коммит слияния."
       },
-      "syncRequiresReview": "Синхронизация остановлена. Перед отправкой проверьте разошедшиеся ветки.",
       "syncRemoteMoved": "Синхронизация не удалась — во время неё удалённый репозиторий изменился. Повторите попытку.",
       "forcePushRejected": "Принудительная отправка отклонена — удалённый репозиторий изменился с момента последнего получения изменений. Сначала получите изменения, затем повторите попытку.",
       "pushRejected": "Отправка отклонена — в удалённом репозитории есть изменения. Сначала получите и слейте их, затем повторите попытку.",
@@ -27920,7 +27915,8 @@
         "fastForward": "Перемотка вперёд заблокирована — сначала переместите, удалите или добавьте неотслеживаемые файлы.",
         "pull": "Получение и слияние заблокированы — сначала переместите, удалите или добавьте неотслеживаемые файлы."
       },
-      "authenticationFailed": "Ошибка аутентификации. Проверьте учётные данные для удалённого репозитория."
+      "authenticationFailed": "Ошибка аутентификации. Проверьте учётные данные для удалённого репозитория.",
+      "syncRequiresReview": "Синхронизация остановлена. Перед отправкой проверьте разошедшиеся ветки."
     },
     "submodule": {
       "worktreeOnlyLabel": "Добавить в индекс внутри подмодуля",
@@ -27976,12 +27972,12 @@
       "prRefreshFailed": "Не удалось обновить состояние пул-реквеста.",
       "batchCommitted": "Созданы коммиты: {{summary}}",
       "batchPushed": "Изменения отправлены: {{repos}}",
-      "commit": "Коммит",
-      "batchCommit": "Коммит ({{count}})",
       "commitPlaceholder": "Сообщение коммита",
       "batchPushPr": "Push и PR ({{count}})",
       "includedSummary": "Включено репозиториев: {{included}} из {{total}}",
       "includeAll": "Включить все",
+      "commit": "Коммит",
+      "batchCommit": "Коммит ({{count}})",
       "unavailable": "Недоступно",
       "projectOverview": "Исходные копии",
       "projectHint": "Просмотр только для чтения. Создайте рабочее пространство, чтобы работать в отдельных ветках.",
@@ -28213,8 +28209,6 @@
       "transcriptTooLarge": "Разговор {{label}} слишком большой, чтобы загрузить его в историю сессий. Попробуйте продолжить его прямо в {{label}}.",
       "openCodeScannerUnavailable": "История OpenCode пропущена, так как не удалось запустить фоновый сканер; приложение по-прежнему реагирует на действия.",
       "openCodeScanIncomplete": "Сканирование истории OpenCode не завершено: {{detail}}",
-      "topoJournalScannerUnavailable": "История чатов Topo пропущена, так как не удалось запустить её сканер.",
-      "topoJournalScanIncomplete": "Сканирование истории чатов Topo не завершено: {{detail}}",
       "openCodeWslReaderPreparing": "Подготовка модуля чтения SQLite в WSL. Обновите Vault после завершения настройки.",
       "openCodeWslReaderNotPrepared": "Модуль чтения SQLite в WSL не подготовлен. Обновите Vault, чтобы повторить попытку.",
       "openCodeDatabaseBusy": "{{label}} сейчас выполняет запись в {{name}}, поэтому история пропущена. Она будет прочитана повторно при следующем обновлении.",
@@ -28237,7 +28231,9 @@
       "scannerPaused": "После повторных сбоев сканирование сессий приостановлено. Обновите, чтобы повторить попытку.",
       "scannerBusy": "Одновременно выполняется слишком много сканирований сессий. Подождите немного, затем обновите.",
       "scannerMissing": "В этой установке Topo отсутствует сканер сессий. Переустановка Topo восстановит его.",
-      "scannerStopped": "Сканер сессий неожиданно остановился. Обновите, чтобы повторить попытку."
+      "scannerStopped": "Сканер сессий неожиданно остановился. Обновите, чтобы повторить попытку.",
+      "topoJournalScannerUnavailable": "История чатов Topo пропущена, так как не удалось запустить её сканер.",
+      "topoJournalScanIncomplete": "Сканирование истории чатов Topo не завершено: {{detail}}"
     },
     "sessionAccount": "Учётная запись",
     "sessionAccountUnknown": "Неизвестно"
@@ -28627,8 +28623,6 @@
       "chatPasteCode": "Вставьте код",
       "chatPasteCodeLabel": "Код, который Google показывает после входа, или адрес той страницы",
       "launchesUse": "Новые запуски agy используют этот аккаунт",
-      "chatBillingDetail": "оплата по использованию",
-      "chatBillingShort": "GCP",
       "loginNow": "Текущий вход agy",
       "signedInUnread": "В agy выполнен вход",
       "unreadDetail": "Покажите учётную запись, чтобы узнать, какая это. macOS может попросить разрешить доступ к связке ключей.",
@@ -28676,6 +28670,8 @@
       "terminalAccountFallbackActual": "Antigravity запущен с учётной записью {{account}}",
       "terminalAccountFallbackCurrent": "Antigravity запущен без переключения учётной записи",
       "terminalAccountFallbackDescription": "Не удалось воспользоваться учётной записью {{selected}}: {{reason}}",
+      "chatBillingDetail": "оплата по использованию",
+      "chatBillingShort": "GCP",
       "addAdc": "Этот хост использует gcloud. Сбросьте переменную AGY_ADC_AUTH, чтобы добавить аккаунт Google.",
       "addCheck": "Проверка доступности входа в Antigravity…",
       "addExpired": "Сначала повторно войдите в истёкший аккаунт.",
@@ -28688,8 +28684,6 @@
       "nextLaunch": "{{value0}} → {{value1}}. Следующий запуск Claude использует эту учётную запись. Работающие сессии сохраняют свою.",
       "systemDefault": "Как в системе",
       "systemDefaultNamed": "Системная по умолчанию: {{value0}}",
-      "systemDefaultMissingSignIn": "Данные входа Claude для среды «{{value0}}» не найдены.",
-      "systemDefaultExpiredSignIn": "Вход в Claude для среды «{{value0}}» требует повторной авторизации.",
       "systemDefaultIsSaved": "Системная учётная запись по умолчанию вошла как {{value0}}, и она также сохранена отдельно. Возможно, старая версия Topo скопировала туда этот вход. Если это не ваша учётная запись, выберите «Системная по умолчанию» и выполните claude /login.",
       "systemDefaultIsSavedDismiss": "Скрыть",
       "signInRequired": "Войдите снова для использования этой учётной записи",
@@ -28772,7 +28766,9 @@
         "about": "Об опросе использования Claude"
       },
       "organizationSuffix": "Организация ···{{suffix}}",
-      "personalOrganization": "Личная"
+      "personalOrganization": "Личная",
+      "systemDefaultMissingSignIn": "Данные входа Claude для среды «{{value0}}» не найдены.",
+      "systemDefaultExpiredSignIn": "Вход в Claude для среды «{{value0}}» требует повторной авторизации."
     },
     "codex": {
       "usageSignInLabel": "Вход не выполнен",
@@ -28815,6 +28811,55 @@
     },
     "remoteCodexAddFailed": "Не удалось добавить учётную запись Codex на {{value0}}.",
     "remoteScopeAccountsAddHere": "Показаны учётные записи под управлением {{value0}}. Новые учётные записи выполняют вход там; завершите вход в браузере этого устройства.",
+    "selection": {
+      "claudeRemoteWslDefaultUnavailable": "Вернуть WSL этого сервера к системной учётной записи по умолчанию отсюда пока нельзя.",
+      "claudeWslLanesNotReset": "Учётные записи Claude в WSL пока нельзя сбросить отсюда.",
+      "codexSystemDefaultIncludingWsl": "Использовать вход Codex на {{value0}}, включая WSL.",
+      "systemDefaultIncludingWsl": "{{value0}} · включая WSL",
+      "claudeSwitchesHostOnly": "Переключает только хост. WSL сохраняет текущую учётную запись Claude."
+    },
+    "rename": {
+      "action": "Переименовать",
+      "unsupportedHost": "Обновите Topo на {{host}}, чтобы изменить там этот параметр.",
+      "inputLabel": "Имя учётной записи"
+    },
+    "automaticSwitch": {
+      "title": "Переключать учётные записи автоматически",
+      "saveFailed": "Не удалось сохранить настройку автоматического переключения аккаунтов"
+    },
+    "lastSignedInTooltip": "Последний вход: {{value0}}",
+    "order": {
+      "handle": "Переместить учётную запись {{account}}",
+      "moveDown": "Переместить вниз",
+      "moveUp": "Переместить вверх",
+      "saveFailed": "Не удалось сохранить порядок учётных записей"
+    },
+    "search": {
+      "noMatches": "Нет учётных записей, соответствующих «{{value0}}»",
+      "resultsStatus": "Учётные записи: {{value0}} из {{value1}}",
+      "clear": "Очистить поиск",
+      "clearButton": "Очистить"
+    },
+    "automaticSwitchReason": {
+      "noOtherAccount": "Квота {{agent}} исчерпана. Сохранена только одна учётная запись {{agent}}, поэтому переключиться не на что.",
+      "allCoolingDown": "Квоты всех сохранённых учётных записей {{agent}} исчерпаны. Чат продолжится, когда обновится квота хотя бы одной из них.",
+      "allPaused": "Квота {{agent}} исчерпана, остальные учётные записи на паузе. Чтобы переключиться, возобновите одну из них в настройках.",
+      "notSignedIn": "Квота {{agent}} исчерпана. Чтобы Topo могла переключиться, войдите снова в одну из других учётных записей.",
+      "couldNotCheck": "Не удалось проверить другие учётные записи {{agent}}, поэтому чат останется на текущей.",
+      "historyCannotMove": "Квота {{agent}} исчерпана. Чтобы воспользоваться другой учётной записью, начните новый чат.",
+      "onwardMoved": "Вход в {{from}} не выполнен. Переключились на {{to}}.",
+      "onwardStopped": "Вход в {{from}} не выполнен, а другие учётные записи {{agent}} недоступны. Войдите в {{from}}, чтобы продолжить.",
+      "staysOnProfile": "Этот чат остаётся на {{from}}. Новые чаты используют {{to}}."
+    },
+    "pause": {
+      "pause": "Исключить из автоматического переключения",
+      "resume": "Вернуть в автоматическое переключение"
+    },
+    "rowMenu": {
+      "moreActions": "Другие действия",
+      "moreActionsFor": "Другие действия для {{label}}",
+      "remove": "Удалить…"
+    },
     "directory": {
       "active": "Активен",
       "addProvider": "Добавить аккаунт {{provider}}",
@@ -28848,55 +28893,6 @@
       "signInCodex": "Войти через Codex",
       "switch": "Переключить",
       "usageOnly": "Только использование"
-    },
-    "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Вернуть WSL этого сервера к системной учётной записи по умолчанию отсюда пока нельзя.",
-      "claudeSwitchesHostOnly": "Переключает только хост. WSL сохраняет текущую учётную запись Claude.",
-      "claudeWslLanesNotReset": "Учётные записи Claude в WSL пока нельзя сбросить отсюда.",
-      "codexSystemDefaultIncludingWsl": "Использовать вход Codex на {{value0}}, включая WSL.",
-      "systemDefaultIncludingWsl": "{{value0}} · включая WSL"
-    },
-    "rename": {
-      "action": "Переименовать",
-      "unsupportedHost": "Обновите Topo на {{host}}, чтобы изменить там этот параметр.",
-      "inputLabel": "Имя учётной записи"
-    },
-    "automaticSwitch": {
-      "title": "Переключать учётные записи автоматически",
-      "saveFailed": "Не удалось сохранить настройку автоматического переключения аккаунтов"
-    },
-    "lastSignedInTooltip": "Последний вход: {{value0}}",
-    "order": {
-      "handle": "Переместить учётную запись {{account}}",
-      "moveDown": "Переместить вниз",
-      "moveUp": "Переместить вверх",
-      "saveFailed": "Не удалось сохранить порядок учётных записей"
-    },
-    "search": {
-      "noMatches": "Нет учётных записей, соответствующих «{{value0}}»",
-      "clear": "Очистить поиск",
-      "clearButton": "Очистить",
-      "resultsStatus": "Учётные записи: {{value0}} из {{value1}}"
-    },
-    "automaticSwitchReason": {
-      "noOtherAccount": "Квота {{agent}} исчерпана. Сохранена только одна учётная запись {{agent}}, поэтому переключиться не на что.",
-      "allCoolingDown": "Квоты всех сохранённых учётных записей {{agent}} исчерпаны. Чат продолжится, когда обновится квота хотя бы одной из них.",
-      "allPaused": "Квота {{agent}} исчерпана, остальные учётные записи на паузе. Чтобы переключиться, возобновите одну из них в настройках.",
-      "notSignedIn": "Квота {{agent}} исчерпана. Чтобы Topo могла переключиться, войдите снова в одну из других учётных записей.",
-      "couldNotCheck": "Не удалось проверить другие учётные записи {{agent}}, поэтому чат останется на текущей.",
-      "historyCannotMove": "Квота {{agent}} исчерпана. Чтобы воспользоваться другой учётной записью, начните новый чат.",
-      "onwardMoved": "Вход в {{from}} не выполнен. Переключились на {{to}}.",
-      "onwardStopped": "Вход в {{from}} не выполнен, а другие учётные записи {{agent}} недоступны. Войдите в {{from}}, чтобы продолжить.",
-      "staysOnProfile": "Этот чат остаётся на {{from}}. Новые чаты используют {{to}}."
-    },
-    "pause": {
-      "pause": "Исключить из автоматического переключения",
-      "resume": "Вернуть в автоматическое переключение"
-    },
-    "rowMenu": {
-      "moreActions": "Другие действия",
-      "moreActionsFor": "Другие действия для {{label}}",
-      "remove": "Удалить…"
     }
   },
   "fileSearch": {
@@ -29375,9 +29371,6 @@
     "wslMoveInstallHeld": "Проект переносится на свой хост WSL. Установите обновление, когда перенос завершится.",
     "wslMoveUndoInstallHeld": "Проект возвращается со своего хоста WSL. Установите обновление, когда это завершится.",
     "failure": {
-      "automaticInstallTerminalBusy": "При перезапуске некоторые терминалы завершат работу. Topo повторит попытку при одной из следующих проверок обновлений.",
-      "macStagingTimeout": "macOS всё ещё подготавливает обновление. Если это продолжается, завершите работу Topo и откройте приложение снова.",
-      "automaticInstallCheckpointFailed": "Topo не удалось сохранить текущее окно перед перезапуском. Попробуйте установить обновление ещё раз.",
       "releaseNotReady": "Более новый выпуск пока недоступен для этого устройства. Проверьте позже.",
       "updateServerUnreachable": "Не удалось связаться с сервером обновлений. Повторите попытку через несколько минут.",
       "daemonProtocolDowngrade": "Эта сборка может использовать более старую службу терминалов, чем эта копия Topo, поэтому её установка здесь может прервать открытые терминалы и чаты. Чтобы всё равно её использовать, закройте терминалы и чаты, завершите работу Topo и установите сборку вручную со страницы выпуска.",
@@ -29406,19 +29399,22 @@
       "rateLimitedInMinuteSignedOut": "Достигнут лимит запросов GitHub. Повторите попытку примерно через минуту или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи.",
       "rateLimitedInMinutes_one": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуту.",
       "rateLimitedInMinutes_other": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты.",
+      "rateLimitedInMinutes_few": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты.",
+      "rateLimitedInMinutes_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут.",
       "rateLimitedInMinutesSignedOut_one": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуту или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи.",
       "rateLimitedInMinutesSignedOut_other": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи.",
+      "rateLimitedInMinutesSignedOut_few": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи.",
+      "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи.",
       "teamUpdatePolicy": "Обновлениями Topo управляет ваша команда.",
+      "automaticInstallCheckpointFailed": "Topo не удалось сохранить текущее окно перед перезапуском. Попробуйте установить обновление ещё раз.",
+      "automaticInstallTerminalBusy": "При перезапуске некоторые терминалы завершат работу. Topo повторит попытку при одной из следующих проверок обновлений.",
+      "macStagingTimeout": "macOS всё ещё подготавливает обновление. Если это продолжается, завершите работу Topo и откройте приложение снова.",
       "restartToInstallFailedMac": "Не удалось перезапустить для установки обновления. Закройте и снова откройте Topo, затем повторите попытку.",
       "installerStartFailed": "Не удалось запустить установщик обновления. Topo остаётся открытым.",
       "runningInstancesCheckFailed": "Не удалось проверить наличие других запущенных экземпляров Topo. Topo остаётся открытым. Повторите попытку. Если проверка продолжает завершаться ошибкой, закройте другие экземпляры Topo и фоновые серверы topo serve, затем выйдите из Topo, чтобы обновление установилось при выходе. После этого снова откройте Topo.",
       "serveRestartPrepareFailed": "Не удалось подготовить контролируемый перезапуск сервера. Topo продолжает работу.",
       "serveNotSupervised": "Этот процесс topo serve не был запущен супервизором с поддержкой обновлений. Оставьте его запущенным и обновите Topo через менеджер служб.",
-      "serveUpdateIncomplete": "Обновление сервера не завершилось: {{reason}}",
-      "rateLimitedInMinutes_few": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты.",
-      "rateLimitedInMinutes_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут.",
-      "rateLimitedInMinutesSignedOut_few": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи.",
-      "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Topo могла использовать более высокий лимит вашей учётной записи."
+      "serveUpdateIncomplete": "Обновление сервера не завершилось: {{reason}}"
     },
     "automatic": {
       "downloading": "Загрузка Topo {{version}}…",
@@ -29650,7 +29646,6 @@
       "observedTime": "Последнее наблюдение: {{time}}",
       "retry": "Повторить",
       "loading": "Загрузка терминалов…",
-      "noLocalTopoPtys": "Нет локальных PTY Topo",
       "openNamed": "Открыть {{terminal}}",
       "endNamed": "Завершить {{terminal}}",
       "endShort": "Завершить",
@@ -29689,7 +29684,8 @@
       "endAllUnverifiableCount_few": "Терминалов, в которых не удалось проверить активность: {{count}}.",
       "endAllUnverifiableCount_many": "Терминалов, в которых не удалось проверить активность: {{count}}.",
       "endRefusedCount_few": "Не удалось завершить работу терминалов ({{count}}).",
-      "endRefusedCount_many": "Не удалось завершить работу терминалов ({{count}})."
+      "endRefusedCount_many": "Не удалось завершить работу терминалов ({{count}}).",
+      "noLocalTopoPtys": "Нет локальных PTY Topo"
     },
     "resources": "Ресурсы",
     "ptys": "PTY",
@@ -30150,17 +30146,17 @@
       "repairOneWay": "Восстановление нельзя отменить: после него эти рабочие пространства работают только с Git для Windows."
     }
   },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Оставить на {{drive}}, запускать агентов в {{distro}}",
+    "updateHost": "Обновите Topo в {{distro}}, чтобы запускать там агентов в папке на диске Windows.",
+    "warning": "Только для агентов и терминалов. Управление версиями, рабочие деревья и ветки остаются в записи Windows. Изменения, сделанные в Windows, появляются при обновлении. Поиск и быстрое открытие в больших папках могут работать медленно или прерываться по тайм-ауту. Git, который агенты сами запускают там, может сообщать о ложных изменениях окончаний строк и работать медленно."
+  },
   "wslRuntimeRetired": {
     "hint": "Чтобы запускать агентов в WSL, добавьте проект на его хосте WSL.",
     "addedTitle": "{{name}} работает в Windows",
     "pinnedBody": "Topo больше не запускает в WSL проекты, хранящиеся на дисках Windows, поэтому Git, терминалы и агенты этого проекта работают в Windows. Чтобы запускать агентов и в {{distro}}, добавьте эту папку также в {{distro}}.",
     "leaveProject": "WSL нельзя выбрать снова; вместо этого вы можете добавить проект на его хосте WSL.",
     "leaveDefault": "WSL нельзя выбрать снова; вместо этого вы можете добавлять проекты на их хосте WSL. Проекты, использующие значение по умолчанию, также перестанут использовать WSL."
-  },
-  "wslHostWindowsDriveFolder": {
-    "choice": "Оставить на {{drive}}, запускать агентов в {{distro}}",
-    "updateHost": "Обновите Topo в {{distro}}, чтобы запускать там агентов в папке на диске Windows.",
-    "warning": "Только для агентов и терминалов. Управление версиями, рабочие деревья и ветки остаются в записи Windows. Изменения, сделанные в Windows, появляются при обновлении. Поиск и быстрое открытие в больших папках могут работать медленно или прерываться по тайм-ауту. Git, который агенты сами запускают там, может сообщать о ложных изменениях окончаний строк и работать медленно."
   },
   "wslDriveUnc": {
     "label": "Расположение",
@@ -30259,10 +30255,10 @@
       "alreadyPairedAddAgain": "Этот сервер уже сопряжён как «{{name}}». Чтобы обновить подключение, добавьте его снова в разделе Настройки > Удалённые серверы Topo.",
       "alreadyPairedUnreadable": "Этот сервер уже сопряжён как «{{name}}», но эта версия Topo не может прочитать его сохранённые настройки.",
       "nameTaken": "Сервер с именем «{{name}}» уже существует.",
-      "idNeedsNewerTopo": "Сервер с этим идентификатором уже существует в формате, для которого нужна более новая версия Topo.",
       "hostSaveFailed": "Topo проверила сервер, но не смогла сохранить его. Проверьте локальное хранилище настроек и повторите попытку.",
       "repairSaveFailed": "Topo проверила сервер, но не смогла сохранить новое сопряжение. Проверьте локальное хранилище настроек и повторите попытку.",
-      "repairCloudWorkspace": "Этот сервер принадлежит облачному рабочему пространству, которое повторно сопрягает его при возобновлении работы."
+      "repairCloudWorkspace": "Этот сервер принадлежит облачному рабочему пространству, которое повторно сопрягает его при возобновлении работы.",
+      "idNeedsNewerTopo": "Сервер с этим идентификатором уже существует в формате, для которого нужна более новая версия Topo."
     }
   },
   "taskProviders": {
@@ -30682,7 +30678,6 @@
   },
   "automations": {
     "runFailures": {
-      "botProviderErrorNotSaved": "Ход бота завершился с ошибкой, но этот запуск не сохранил ошибку провайдера. В исходном чате могут быть подробности.",
       "noDispatchHost": "Для запуска автоматизации не было доступного окна Topo.",
       "unevaluableSchedule": "Topo не удалось оценить эту автоматизацию, поэтому этот запуск был пропущен.",
       "noRunnableHost": "У этой автоматизации нет сервера выполнения.",
@@ -30706,7 +30701,6 @@
       "hooksReviewBlocked": "Агент ждёт, пока кто-нибудь проверит новые или изменённые хуки («Hooks need review»). Откройте этот запуск и разрешите выполнение этих хуков или удалите их. Запланированные запуски продолжаются и будут успешными, когда больше ничего не будет требовать проверки.",
       "agentNeverStarted": "Агент автоматизации так и не запустился после отправки запроса.",
       "agentNoCompletion": "Агент автоматизации не сообщил о завершении.",
-      "agentInterrupted": "Агент был прерван до завершения этого запуска.",
       "watchTimedOut": "После 6 часов без сигнала о завершении Topo больше не отслеживает этот запуск.",
       "wslDistroStopped": "Дистрибутив WSL {{distro}} остановлен, поэтому этот запуск по расписанию его не запустил. Запустите дистрибутив или используйте «Запустить сейчас»; следующие запуски пройдут, пока он работает.",
       "wslBridgeOffline": "Проекты {{distro}}, открытые из Windows, в офлайне. Перенесите их на хост {{distro}} или удалите из Topo.",
@@ -30716,6 +30710,8 @@
         "error": "Не удалось настроить проект на выбранном сервере автоматизации.",
         "unsupported": "Выбранный сервер автоматизации не поддерживает этот проект."
       },
+      "botProviderErrorNotSaved": "Ход бота завершился с ошибкой, но этот запуск не сохранил ошибку провайдера. В исходном чате могут быть подробности.",
+      "agentInterrupted": "Агент был прерван до завершения этого запуска.",
       "blocked": {
         "trustWorkspace": "Агент ждёт, пока вы подтвердите доверие к этой папке.",
         "trustWorkspaceNamed": "{{agent}} ждёт, пока вы подтвердите доверие к этой папке.",
@@ -33002,7 +32998,6 @@
       "back": "Назад",
       "update": "Обновить {{bot}}",
       "copyMessage": "Копировать сообщение",
-      "copyFailed": "Не удалось скопировать сообщение",
       "dropHint": "Перетащите сюда или",
       "chooseFolder": "выберите папку…",
       "replyPlaceholder": "Вставьте его ответ, если он есть",
@@ -33023,7 +33018,8 @@
       "titleFrom": "Импорт из {{source}}",
       "import": "Импортировать",
       "importing": "Импорт…",
-      "fromExport": "Из копии бота"
+      "fromExport": "Из копии бота",
+      "copyFailed": "Не удалось скопировать сообщение"
     },
     "section": {
       "collapse": "Свернуть «Topos»"
@@ -33596,7 +33592,6 @@
       "computerFoot": "Его коннекторы, инструменты и файлы находятся на этом компьютере.",
       "pairedServer": "Сопряжённый сервер · запускает чаты, инструменты и автоматизации этого бота",
       "thisComputerDetail": "Этот компьютер",
-      "topoAccount": "Учётная запись Topo",
       "folder": "Папка",
       "copyPath": "Копировать путь",
       "topicFiles": "Тематические файлы",
@@ -33644,6 +33639,7 @@
       "youAndOthers_other": "Вы и ещё {{count}} человека",
       "youAndOthers_few": "Вы и ещё {{count}} человека",
       "youAndOthers_many": "Вы и ещё {{count}} человек",
+      "topoAccount": "Учётная запись Topo",
       "tidyUpShort": {
         "day": "Каждый день",
         "sevenDays": "Каждые 7 дней"
@@ -34510,10 +34506,10 @@
       "hideSleepingBots": "Скрыть спящие Bots",
       "hideSleepingBotsAria": "Скрыть Bots, у которых нет запущенных задач, запросов к вам или непрочитанных событий",
       "noneMatch": "По этим фильтрам не найдено ни одного Bot.",
-      "hidePoppedOut": "Скрыть ботов в отдельных окнах",
       "viewAs": "Вид",
       "layoutList": "Список",
-      "layoutGrid": "Сетка"
+      "layoutGrid": "Сетка",
+      "hidePoppedOut": "Скрыть ботов в отдельных окнах"
     },
     "toolApp": {
       "address": "Адрес",
@@ -34772,45 +34768,6 @@
       "viewing": "Рабочее пространство пользователя {{name}}",
       "youOwner": "Вы · владелец"
     },
-    "windowMenu": {
-      "busy": "Бот уже перемещается между окнами.",
-      "notFound": "Бот больше недоступен.",
-      "failed": "Не удалось открыть бота в новом окне.",
-      "moveBackFailed": "Не удалось вернуть бота в главное окно.",
-      "moveBackToMainWindow": "Вернуть в главное окно",
-      "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
-      "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
-      "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
-      "openCountInNewWindow_other": "Открыть {{count}} ботов в новом окне"
-    },
-    "batchMenu": {
-      "pauseDisabled": "Приостановить ботов",
-      "pauseCount_one": "Приостановить {{count}} бота",
-      "pauseCount_few": "Приостановить {{count}} бота",
-      "pauseCount_many": "Приостановить {{count}} ботов",
-      "pauseCount_other": "Приостановить {{count}} ботов",
-      "resumeCount_one": "Возобновить {{count}} бота",
-      "resumeCount_few": "Возобновить {{count}} бота",
-      "resumeCount_many": "Возобновить {{count}} ботов",
-      "resumeCount_other": "Возобновить {{count}} ботов",
-      "markCountRead": "Отметить {{count}} как прочитанные",
-      "markCountUnread": "Отметить {{count}} как непрочитанные",
-      "deleteDisabled": "Удалить ботов…",
-      "deleteCount_one": "Удалить {{count}} бота…",
-      "deleteCount_few": "Удалить {{count}} бота…",
-      "deleteCount_many": "Удалить {{count}} ботов…",
-      "deleteCount_other": "Удалить {{count}} ботов…",
-      "deleteTitle_one": "Удалить {{count}} бота?",
-      "deleteTitle_few": "Удалить {{count}} бота?",
-      "deleteTitle_many": "Удалить {{count}} ботов?",
-      "deleteTitle_other": "Удалить {{count}} ботов?",
-      "deleteDescription": "Их папки с личностью и памятью останутся на диске: {{names}}.",
-      "deleteConfirm_one": "Удалить {{count}} бота",
-      "deleteConfirm_few": "Удалить {{count}} бота",
-      "deleteConfirm_many": "Удалить {{count}} ботов",
-      "deleteConfirm_other": "Удалить {{count}} ботов",
-      "andMore": "{{names}} и ещё {{count}}"
-    },
     "discord": {
       "errors": {
         "capacityReached": "Бета-версия Discord сейчас достигла лимита. Мы сообщим, когда появятся свободные места.",
@@ -35013,6 +34970,9 @@
     "lark": {
       "setup": {
         "isIn": "Бот {{name}} подключён к {{service}}",
+        "pendingTitle": "Ожидание одобрения администратора",
+        "pendingDetail": "Личные сообщения и упоминания <code>@{{name}}</code> заработают сразу после включения приложения. Ответы без <code>@{{name}}</code> начнут обрабатываться автоматически после одобрения администратора.",
+        "pendingStatus": "Ожидание одобрения в {{org}}…",
         "copyAdminLink": "Скопировать ссылку для администратора",
         "checkAgain": "Проверить снова",
         "useQrInstead": "Использовать QR-код",
@@ -35032,6 +34992,7 @@
         "disconnectTitle": "Отключить {{service}}?",
         "disconnectDescription": "Приложение {{service}} для бота {{name}} будет удалено с этого сервера, чтобы вы могли подключить другую учётную запись.",
         "disconnectConfirm": "Отключить",
+        "yourOrg": "Ваша организация",
         "tryItDmExample": "Сделай сводку сегодняшнего деплоя",
         "tryItGroupExample": "@{{name}} проверь логи стейджинга",
         "connectBotTitle": "Подключить {{name}} к {{service}}",
@@ -35042,10 +35003,6 @@
         "linkExpired": "Срок действия ссылки истёк.",
         "waitingCountdown": "Ожидание сканирования · истекает через {{time}}",
         "updateCredentialsTitle": "Обновить учётные данные {{service}}",
-        "pendingTitle": "Ожидание одобрения администратора",
-        "pendingDetail": "Личные сообщения и упоминания <code>@{{name}}</code> заработают сразу после включения приложения. Ответы без <code>@{{name}}</code> начнут обрабатываться автоматически после одобрения администратора.",
-        "pendingStatus": "Ожидание одобрения в {{org}}…",
-        "yourOrg": "Ваша организация",
         "pendingMentionOnly": "Личные сообщения и упоминания <code>@{{name}}</code> уже работают (в группах упоминайте снова для каждого продолжения).",
         "pendingOptionalAdmin": "Необязательно: администратор организации может одобрить отслеживание обсуждений здесь.",
         "pendingEnableBody": "{{org}} требует, чтобы администратор {{service}} включил {{name}}, прежде чем кто-либо сможет писать ему."
@@ -35138,6 +35095,45 @@
         "appNotEnabled": "Приложение не включено",
         "appNotEnabledDetail": "Администратор организации {{org}} должен включить {{name}}, прежде чем заработают личные сообщения или упоминания <code>@{{name}}</code>."
       }
+    },
+    "windowMenu": {
+      "busy": "Бот уже перемещается между окнами.",
+      "notFound": "Бот больше недоступен.",
+      "failed": "Не удалось открыть бота в новом окне.",
+      "moveBackFailed": "Не удалось вернуть бота в главное окно.",
+      "moveBackToMainWindow": "Вернуть в главное окно",
+      "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
+      "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
+      "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
+      "openCountInNewWindow_other": "Открыть {{count}} ботов в новом окне"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Приостановить ботов",
+      "pauseCount_one": "Приостановить {{count}} бота",
+      "pauseCount_few": "Приостановить {{count}} бота",
+      "pauseCount_many": "Приостановить {{count}} ботов",
+      "pauseCount_other": "Приостановить {{count}} ботов",
+      "resumeCount_one": "Возобновить {{count}} бота",
+      "resumeCount_few": "Возобновить {{count}} бота",
+      "resumeCount_many": "Возобновить {{count}} ботов",
+      "resumeCount_other": "Возобновить {{count}} ботов",
+      "markCountRead": "Отметить {{count}} как прочитанные",
+      "markCountUnread": "Отметить {{count}} как непрочитанные",
+      "deleteDisabled": "Удалить ботов…",
+      "deleteCount_one": "Удалить {{count}} бота…",
+      "deleteCount_few": "Удалить {{count}} бота…",
+      "deleteCount_many": "Удалить {{count}} ботов…",
+      "deleteCount_other": "Удалить {{count}} ботов…",
+      "deleteTitle_one": "Удалить {{count}} бота?",
+      "deleteTitle_few": "Удалить {{count}} бота?",
+      "deleteTitle_many": "Удалить {{count}} ботов?",
+      "deleteTitle_other": "Удалить {{count}} ботов?",
+      "deleteDescription": "Их папки с личностью и памятью останутся на диске: {{names}}.",
+      "deleteConfirm_one": "Удалить {{count}} бота",
+      "deleteConfirm_few": "Удалить {{count}} бота",
+      "deleteConfirm_many": "Удалить {{count}} ботов",
+      "deleteConfirm_other": "Удалить {{count}} ботов",
+      "andMore": "{{names}} и ещё {{count}}"
     },
     "sideChats": "Боковые чаты",
     "imessage": {
@@ -35375,10 +35371,6 @@
     "allBranches": "Все ветки",
     "chosenBranches": "Выбранные ветки",
     "searchRefs": "Поиск веток и тегов",
-    "moreRefs_one": "Ещё {{count}} ветка или тег",
-    "moreRefs_few": "Ещё {{count}} ветки или тега",
-    "moreRefs_many": "Ещё {{count}} веток или тегов",
-    "moreRefs_other": "Ещё {{count}} ветки или тега",
     "oldServer": "Эта версия Topo на сервере показывает только текущую ветку",
     "copyBranch": "Копировать имя ветки",
     "switchWorkspace": "Перейти в рабочее пространство",
@@ -35429,7 +35421,11 @@
     "branchName": "Название ветки",
     "invalidBranchName": "Это имя ветки недопустимо. Выберите другое имя.",
     "createBranchFailed": "Topo не удалось создать ветку. Проверьте этот репозиторий в терминале и повторите попытку.",
-    "openDiff": "Открыть diff"
+    "openDiff": "Открыть diff",
+    "moreRefs_one": "Ещё {{count}} ветка или тег",
+    "moreRefs_few": "Ещё {{count}} ветки или тега",
+    "moreRefs_many": "Ещё {{count}} веток или тегов",
+    "moreRefs_other": "Ещё {{count}} ветки или тега"
   },
   "speechModelUpdate": {
     "update": "Обновить",
@@ -35582,28 +35578,6 @@
     "suggestionUse": "Использовать"
   },
   "agentCliUpdate": {
-    "managedStatus": "Управляется",
-    "outdated": "Устарело",
-    "allMachines": "Все подключённые компьютеры",
-    "mixed": "Разные значения",
-    "none": "Нет доступных для изменения компьютеров",
-    "older": "Для изменения обновите сервер",
-    "offline": "Не в сети",
-    "unconfirmed": "Не подтверждено",
-    "loading": "Загрузка…",
-    "choose": "Выбрать…",
-    "automaticHelp": "Обновлять поддерживаемые CLI между сеансами",
-    "veto": "Автообновление недоступно на {{host}}",
-    "saved": "Сохранено",
-    "unchanged": "Без изменений",
-    "saving": "Сохранение: {{done}} из {{total}}…",
-    "offHelp": "Topo не будет проверять обновления CLI",
-    "remind": "Напоминание",
-    "remindHelp": "Напоминать о доступных обновлениях",
-    "auto": "Автообновление",
-    "policy": "Обновлениями управляет ваша команда",
-    "invite": "Обновлять CLI агентов автоматически?",
-    "keep": "Оставить напоминания",
     "updating": "Обновление…",
     "tryAgain": "Повторить попытку",
     "update": "Обновить",
@@ -35673,6 +35647,28 @@
     "openInstructions": "Открыть инструкцию по обновлению",
     "open": "Открыть",
     "updateInstructions": "Инструкция по обновлению:",
+    "managedStatus": "Управляется",
+    "outdated": "Устарело",
+    "allMachines": "Все подключённые компьютеры",
+    "mixed": "Разные значения",
+    "none": "Нет доступных для изменения компьютеров",
+    "older": "Для изменения обновите сервер",
+    "offline": "Не в сети",
+    "unconfirmed": "Не подтверждено",
+    "loading": "Загрузка…",
+    "choose": "Выбрать…",
+    "automaticHelp": "Обновлять поддерживаемые CLI между сеансами",
+    "veto": "Автообновление недоступно на {{host}}",
+    "saved": "Сохранено",
+    "unchanged": "Без изменений",
+    "saving": "Сохранение: {{done}} из {{total}}…",
+    "offHelp": "Topo не будет проверять обновления CLI",
+    "remind": "Напоминание",
+    "remindHelp": "Напоминать о доступных обновлениях",
+    "auto": "Автообновление",
+    "policy": "Обновлениями управляет ваша команда",
+    "invite": "Обновлять CLI агентов автоматически?",
+    "keep": "Оставить напоминания",
     "waiting": "Ожидание политики команды",
     "managed": "Управляется вашей командой",
     "modelSectionRequires": "Требуется {{product}} {{version}} или новее",
@@ -35932,6 +35928,60 @@
       "fromSuffix": "(заметка от {{clock}})"
     }
   },
+  "newWorkspace": {
+    "memberBaseBranches": {
+      "title": "Базовые ветки компонентов ({{count}})",
+      "overrideCount": "Переопределено: {{count}}",
+      "usingDefaults": "По умолчанию для проекта",
+      "memberInputAria": "Базовая ветка для {{name}}",
+      "choose": "Репозитории",
+      "include": "Включить {{name}}",
+      "selected": "{{count}} из {{total}}",
+      "selected_one": "{{count}} из {{total}}",
+      "selected_few": "{{count}} из {{total}}",
+      "selected_many": "{{count}} из {{total}}",
+      "selected_other": "{{count}} из {{total}}"
+    }
+  },
+  "hosts": {
+    "relayedWsl": {
+      "label": "{{distro}} на {{machine}}",
+      "needsUpdate": "Обновите Topo в {{distro}}, чтобы открывать здесь проекты этого дистрибутива",
+      "asleep": "Спит на {{machine}}",
+      "asleepShort": "Спит",
+      "wake": "Разбудить",
+      "wakeFailed": "Не удалось разбудить {{distro}} на {{machine}}. Проверьте его в Topo на {{machine}}.",
+      "stopped": "Остановлен. Запустите его в Topo на {{machine}}"
+    }
+  },
+  "shell": {
+    "uncConfirm": {
+      "title": "Открыть файл в сетевой папке \\\\{{host}}?",
+      "detail": "Windows может передать данные вашей учётной записи серверу {{host}}. Продолжайте, только если доверяете этому серверу.",
+      "open": "Открыть",
+      "alwaysAllow": "Всегда разрешать для {{host}}",
+      "cancel": "Отмена"
+    }
+  },
+  "topoProfiles": {
+    "reopenNotice": {
+      "okButton": "ОК",
+      "detail": "Откройте Topo снова, чтобы завершить.",
+      "switchedTitle": "Профиль переключён",
+      "movedTitle": "Проект перемещён"
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "Параметр allowedOrgIds нельзя задать, если requireSignIn имеет значение false.",
+        "invalidAllowedOrgIds": "Недопустимое значение allowedOrgIds в управляемой политике.",
+        "invalidDisableTelemetry": "Недопустимое значение disableTelemetry в управляемой политике.",
+        "invalidOfflineGraceHours": "Параметр offlineGraceHours должен быть целым числом от 1 до {{max}}.",
+        "invalidRequireSignIn": "Недопустимое значение requireSignIn в управляемой политике.",
+        "invalidSsoDomainHint": "Недопустимое значение ssoDomainHint в управляемой политике.",
+        "notObject": "Управляемая политика должна быть JSON-объектом или словарём."
+      }
+    }
+  },
   "window": {
     "workspaceHeader": {
       "moveBack": "Вернуть",
@@ -35993,60 +36043,6 @@
     "chip_many": "{{count}} вкладок в {{window}}",
     "chip_other": "{{count}} вкладок в {{window}}",
     "hostOutdated": "Обновите Topo на сервере этого рабочего пространства, чтобы переносить его вкладки между окнами."
-  },
-  "newWorkspace": {
-    "memberBaseBranches": {
-      "title": "Базовые ветки компонентов ({{count}})",
-      "overrideCount": "Переопределено: {{count}}",
-      "usingDefaults": "По умолчанию для проекта",
-      "memberInputAria": "Базовая ветка для {{name}}",
-      "choose": "Репозитории",
-      "include": "Включить {{name}}",
-      "selected": "{{count}} из {{total}}",
-      "selected_one": "{{count}} из {{total}}",
-      "selected_few": "{{count}} из {{total}}",
-      "selected_many": "{{count}} из {{total}}",
-      "selected_other": "{{count}} из {{total}}"
-    }
-  },
-  "hosts": {
-    "relayedWsl": {
-      "label": "{{distro}} на {{machine}}",
-      "needsUpdate": "Обновите Topo в {{distro}}, чтобы открывать здесь проекты этого дистрибутива",
-      "asleep": "Спит на {{machine}}",
-      "asleepShort": "Спит",
-      "wake": "Разбудить",
-      "wakeFailed": "Не удалось разбудить {{distro}} на {{machine}}. Проверьте его в Topo на {{machine}}.",
-      "stopped": "Остановлен. Запустите его в Topo на {{machine}}"
-    }
-  },
-  "shell": {
-    "uncConfirm": {
-      "title": "Открыть файл в сетевой папке \\\\{{host}}?",
-      "detail": "Windows может передать данные вашей учётной записи серверу {{host}}. Продолжайте, только если доверяете этому серверу.",
-      "open": "Открыть",
-      "alwaysAllow": "Всегда разрешать для {{host}}",
-      "cancel": "Отмена"
-    }
-  },
-  "topoProfiles": {
-    "reopenNotice": {
-      "okButton": "ОК",
-      "detail": "Откройте Topo снова, чтобы завершить.",
-      "switchedTitle": "Профиль переключён",
-      "movedTitle": "Проект перемещён"
-    },
-    "managedPolicy": {
-      "errors": {
-        "allowedOrgIdsWithoutSignIn": "Параметр allowedOrgIds нельзя задать, если requireSignIn имеет значение false.",
-        "invalidAllowedOrgIds": "Недопустимое значение allowedOrgIds в управляемой политике.",
-        "invalidDisableTelemetry": "Недопустимое значение disableTelemetry в управляемой политике.",
-        "invalidOfflineGraceHours": "Параметр offlineGraceHours должен быть целым числом от 1 до {{max}}.",
-        "invalidRequireSignIn": "Недопустимое значение requireSignIn в управляемой политике.",
-        "invalidSsoDomainHint": "Недопустимое значение ssoDomainHint в управляемой политике.",
-        "notObject": "Управляемая политика должна быть JSON-объектом или словарём."
-      }
-    }
   },
   "pullRequestTab": {
     "openAction": "Открыть пул-реквест",

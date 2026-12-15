@@ -28,8 +28,8 @@ export const chatStylesSheet = themedStyles((_colors, scheme) => {
     codeText: { ...base.codeText, fontSize: 15, lineHeight: 21 },
     tableCell: {
       ...base.tableCell,
-      fontSize: 16,
-      lineHeight: 22,
+      fontSize: 15,
+      lineHeight: 20,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm
     },

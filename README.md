@@ -303,6 +303,12 @@ Pair with your desktop app to monitor and steer your agents from your phone.
 
 ## Community &amp; Support
 
+- **Discord:** Join the community on **[Discord](https://discord.gg/fzjDKHxv8Q)**.
+- **Twitter / X:** Follow **[@topo_build](https://x.com/topo_build)** for updates and announcements.
+- **WeChat:** Scan to join Topo community WeChat Group 27.
+
+  <img src="docs/assets/wechat-qr.png" alt="WeChat QR code for Topo community Group 27" width="160" />
+
 - **Feedback &amp; Ideas:** We ship fast. Missing something? [Request a new feature](https://github.com/brandonhsz/Topoductor/issues).
 - **Privacy:** See the [privacy &amp; telemetry docs](https://github.com/brandonhsz/Topoductor/blob/main/docs/site/content/docs/telemetry.mdx) for what anonymous usage data Topo collects and how to opt out.
 - **Show Support:** [Star](https://github.com/brandonhsz/Topoductor) this repo to follow along with our daily ships.

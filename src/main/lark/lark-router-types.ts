@@ -26,6 +26,7 @@ export type LarkPendingPrompt = {
   kind: 'approval' | 'question'
   title: string
   openMessageId: string
+  ownerOnly: boolean
   options?: readonly { id: string; label: string }[]
 }
 

@@ -190,7 +190,7 @@ export const electronViteConfig: UserConfig = {
       // Local builds and PR fixtures skip hidden maps unless opted in; official releases always retain them.
       ...(topoBuildIdentity !== 'stable' &&
       topoBuildIdentity !== 'rc' &&
-      process.env.TOPO_MAIN_SOURCEMAPS !== '1'
+      process.env.TOPO_CI_MAIN_SOURCEMAPS !== '1'
         ? { sourcemap: false }
         : {}),
       // Forked daemon-entry.js must be unpacked; its Node resolver cannot reach app.asar, and startup-critical JS must survive partial Windows resource copies.

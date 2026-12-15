@@ -88,8 +88,6 @@ export function TopoYamlApprovalRow({
       ),
     [repos, projectGroups, repoTrust, repoId, hostId]
   )
-  const clearTopoHookTrustForRepo = appStoreActions.clearTopoHookTrustForRepo
-
   const title = t(
     'components.settings.RepositoryHooksSection.topoYamlApprovalTitle',
     'topo.yaml scripts'
@@ -170,7 +168,7 @@ export function TopoYamlApprovalRow({
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => clearTopoHookTrustForRepo(repoId)}
+            onClick={() => appStoreActions.clearTopoHookTrustForRepo(repoId)}
             aria-label={t(
               'components.settings.RepositoryHooksSection.revokeTopoYamlApprovalAria',
               'Revoke approval of topo.yaml scripts'

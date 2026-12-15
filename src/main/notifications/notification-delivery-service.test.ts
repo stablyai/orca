@@ -68,7 +68,7 @@ function viewedPromptDelivery(suppressWhenFocused: boolean) {
 it('alerts this desktop, not phones, on a viewed prompt when focus suppression is off', () => {
   const { announced, service, deliverNative, dispatchMobileNotification } =
     viewedPromptDelivery(false)
-  expect(service.dispatch(request)).toEqual({ delivered: true, nativeBannerTrusted: true })
+  expect(service.dispatch(request)).toEqual({ delivered: true })
   expect(deliverNative).toHaveBeenCalledOnce()
   expect(dispatchMobileNotification).not.toHaveBeenCalled()
   // The next view of the chat leaves the banner up.

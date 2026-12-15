@@ -1361,6 +1361,7 @@ jobs:
             throw "Signed inner artifact did not round-trip cleanly ($($failures.Count) failures)."
           }
 
+      # Recompute template checksums over the signed bytes, then verify the template as release-cut does.
       - name: Reseal the topod template over its signed binaries (source-tree tooling)
         shell: pwsh
         working-directory: source-tree

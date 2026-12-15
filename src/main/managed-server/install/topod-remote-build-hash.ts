@@ -1,9 +1,9 @@
 import { TOPOD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/topod-distribution/topod-artifacts'
 import { TOPOD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/topod-distribution/topod-build-identity'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { remoteSha256Command } from './remote-sha256-command'
 import { execTopodRemote, type TopodRemoteExecTarget } from './topod-remote-runtime-control'
 import { topodWindowsSlotOpCommand } from './topod-remote-windows-node'
-import { remoteSha256Command } from './remote-sha256-command'
 import { TOPOD_BUILD_HASH_MARKER as BUILD_HASH_MARKER } from '../host-state/topod-windows-host-script'
 import {
   isWindowsRemoteHost,

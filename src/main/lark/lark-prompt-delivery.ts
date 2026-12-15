@@ -83,6 +83,7 @@ export async function postLarkPromptCard(
         kind: prompt.kind,
         title,
         openMessageId: sent.messageId,
+        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'topo',
         options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
       }
     : null
@@ -104,7 +105,8 @@ export async function patchResolvedLarkPromptCard(
   resolveActorName?: (appId: string, openId: string) => string
 ): Promise<void> {
   const optionLabel = prompt.options?.find((opt) => opt.id === optionId)?.label ?? optionId
-  const actorName = resolveActorName?.(prompt.appId, actorOpenId) || 'a member'
+  const fallbackActor = prompt.ownerOnly ? 'the owner' : 'a member'
+  const actorName = resolveActorName?.(prompt.appId, actorOpenId) || fallbackActor
   const resolved = buildResolvedPromptCard({
     title: prompt.title,
     resolutionText: `Answered by ${escapeLarkMarkdownInline(actorName)}: **${escapeLarkMarkdownInline(optionLabel)}**`

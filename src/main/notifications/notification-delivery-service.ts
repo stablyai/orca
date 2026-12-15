@@ -294,7 +294,7 @@ export function createNotificationDeliveryService(
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =
           deps.platform !== 'darwin'
-            ? deliverNative(true)
+            ? deliverNative(false)
             : deps.readAuthorizationStatus().then(async (authorization) => {
                 if (
                   (!request.viewedPrompt && deps.wasRead?.(request)) ||

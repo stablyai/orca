@@ -172,7 +172,6 @@
       "statusDetails": {
         "runningListUnavailable": "Windows, dağıtımın çalışıp çalışmadığını bildirmedi.",
         "guestUnanswered": "Dağıtım çalışıyor ancak Topo'nın kontrolüne yanıt vermedi.",
-        "topodUnanswered": "Dağıtım içindeki Topo sunucusu yanıt vermedi.",
         "restartGaveUp_one": "{{count}} denemeden sonra {{distro}} içindeki Topo sunucusu yeniden başlatılamadı",
         "restartGaveUp_other": "{{count}} denemeden sonra {{distro}} içindeki Topo sunucusu yeniden başlatılamadı",
         "serviceUnconfirmed": "WSL hizmeti dağıtımın çalışıp çalışmadığını doğrulamadı.",
@@ -184,7 +183,8 @@
         "installLockWait_other": "Bu dağıtımdaki başka bir Topo kurulumunun bitmesi bekleniyor. Bitmezse Topo yaklaşık {{count}} dakika içinde devralır.",
         "installLockWaitGivesUp_one": "Bu dağıtımdaki başka bir Topo kurulumunun bitmesi bekleniyor. Bitmezse Topo yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
         "installLockWaitGivesUp_other": "Bu dağıtımdaki başka bir Topo kurulumunun bitmesi bekleniyor. Bitmezse Topo yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
-        "installLockWaitHolderGone": "Bu dağıtımdaki diğer Topo kurulumu durdu. Topo birkaç saniye içinde devralır."
+        "installLockWaitHolderGone": "Bu dağıtımdaki diğer Topo kurulumu durdu. Topo birkaç saniye içinde devralır.",
+        "topodUnanswered": "Dağıtım içindeki Topo sunucusu yanıt vermedi."
       }
     },
     "agentSummary": {
@@ -838,14 +838,14 @@
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
+        "extensionsCount": "{{count}} uzantı yüklendi",
+        "extensionsAlready": "{{count}} uzantı zaten yüklü",
         "passwordsCount_one": "{{count}} parola eklendi",
         "passwordsCount_other": "{{count}} parola eklendi",
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
         "historyCount_one": "{{count}} sayfa içe aktarıldı",
-        "historyCount_other": "{{count}} sayfa içe aktarıldı",
-        "extensionsCount": "{{count}} uzantı yüklendi",
-        "extensionsAlready": "{{count}} uzantı zaten yüklü"
+        "historyCount_other": "{{count}} sayfa içe aktarıldı"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
@@ -3214,7 +3214,6 @@
   "menu": {
     "checkForUpdates": "Güncellemeleri Kontrol Et...",
     "settings": "Ayarlar",
-    "exploreTopo": "Topo'yı Keşfet",
     "gettingStarted": "Topo ile Başlarken",
     "reportCrash": "Çökme Bildir...",
     "file": "Dosya",
@@ -3255,6 +3254,7 @@
     "undo": "Geri al",
     "unhide": "Tümünü göster",
     "zoom": "Pencereyi büyüt",
+    "exploreTopo": "Topo'yı Keşfet",
     "bringAllToFront": "Tümünü Öne Getir",
     "mainWindow": "Ana Pencere",
     "moveWorkspaceToNewWindow": "Çalışma Alanını Yeni Pencereye Taşı",
@@ -4019,11 +4019,6 @@
         "projectRootRegistrationFailed": "Tarif ile oluşturulan proje kökü çalışma zamanına kaydedilemedi.",
         "provisionedRootRequiresSsh": "Sağlanmış kök tarifleri şu anda doğrudan bir SSH bağlantısı gerektirir."
       },
-      "blocked": {
-        "notification": {
-          "fallback": {}
-        }
-      },
       "linear": {
         "usage": {
           "examples": {
@@ -4243,8 +4238,6 @@
           "differentLauncher": "{{path}} farklı bir başlatıcıyı gösteriyor.",
           "launcherMissing": "Bu Topo derlemesinde paketlenmiş CLI başlatıcısı eksik.",
           "noWslDistro": "Kullanılabilir WSL dağıtımı yok.",
-          "notTopoLauncherScript": "{{path}} mevcut ancak bir Topo başlatıcı betiği değil.",
-          "notTopoSymlink": "{{path}} mevcut ancak bir Topo sembolik bağlantısı değil.",
           "olderLauncher": "{{path}} eski bir Topo başlatıcısı içeriyor.",
           "platformUnsupported": "CLI kaydı bu platformda uygulanmamış.",
           "readlinkPermissionDenied": "Topo’nın {{path}} öğesini denetleme izni yok. Yolun ve üst dizininin izinlerini kontrol edip yeniden deneyin.",
@@ -4261,6 +4254,8 @@
           "wslInteropUnavailable": "WSL Windows birlikte çalışabilirliği kullanılamıyor; Topo, Windows CLI’yi WSL’den başlatamıyor.",
           "wslRegistrationUnavailable": "WSL CLI kaydı kullanılamıyor.",
           "wslWindowsOnly": "WSL CLI kaydı yalnızca Windows’ta kullanılabilir.",
+          "notTopoLauncherScript": "{{path}} mevcut ancak bir Topo başlatıcı betiği değil.",
+          "notTopoSymlink": "{{path}} mevcut ancak bir Topo sembolik bağlantısı değil.",
           "appImagePayloadStale": "{{commandPath}}, geçerli Topo AppImage paketini işaret etmiyor.",
           "wslDistroRemoved": "{{distro}} artık yüklü bir WSL dağıtımı değil, bu yüzden içinde kayıtlı bir şey yok.",
           "wslNotResponding": "WSL ({{distro}}) zamanında yanıt vermedi. Hâlâ başlatılıyor olabilir; yeniden denemek için yenileyin.",
@@ -4464,6 +4459,10 @@
           "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
         }
       },
+      "emulator": {
+        "androidSdkNotFound": "Android SDK bulunamadı. Android Studio'yu yükleyin ve ANDROID_HOME değişkenini ayarlayın.",
+        "xcodeSimulatorToolsUnavailable": "Xcode Simulator araçları kullanılamıyor. Xcode'un tam sürümünü yükleyin, bir kez açın, ardından `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` komutuyla seçin."
+      },
       "editor": {
         "fileOperations": {
           "ownerChanged": "Bu dosyanın hangi ana makineye ait olduğu doğrulanamadı. Bağlantı oturduktan sonra dosyayı yeniden açın.",
@@ -4472,10 +4471,6 @@
           "retargetReasonCollision": "çakışma",
           "retargetReasonStale": "güncel değil"
         }
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK bulunamadı. Android Studio'yu yükleyin ve ANDROID_HOME değişkenini ayarlayın.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator araçları kullanılamıyor. Xcode'un tam sürümünü yükleyin, bir kez açın, ardından `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` komutuyla seçin."
       }
     },
     "hooks": {
@@ -5519,7 +5514,6 @@
         "b15ceb409d": "GitHub sorunlarında ara…",
         "eee4df4c66": "GitHub PR'larında ara...",
         "e592d99051": "Tüm Jira siteleri",
-        "jiraSiteLabel": "Jira sitesi",
         "d09b7631b7": "Jira sitesi değiştirilemedi.",
         "8029e2bd4d": "Linear'da açmak için bir Linear takımı seçin",
         "609532fae7": "Varsayılan görev kaynağı kaydedilemedi.",
@@ -5716,6 +5710,7 @@
           "linearViewRestoreFailed": "Kaydedilen Linear görünümü geri yüklenemedi."
         },
         "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
+        "jiraSiteLabel": "Jira sitesi",
         "gitlabSearchIssues": "GitLab sorunlarını veya #123 ara",
         "gitlabSearchMrs": "GitLab birleştirme isteklerini ara"
       },
@@ -6005,14 +6000,14 @@
               },
               "Comments": {
                 "fd5cccd138": "Yorum",
-                "editCommentLabel": "Yorumu düzenle",
                 "1c95937c8b": "Bir yorum yazın…",
                 "c0e576e96b": "İptal",
                 "c3e829b4d9": "Kaydet",
                 "463d030ae4": "Sil",
                 "8564f58542": "Düzenle",
                 "5f104bf855": "Henüz yorum yok.",
-                "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük."
+                "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük.",
+                "editCommentLabel": "Yorumu düzenle"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Yükleniyor…",
@@ -6507,9 +6502,6 @@
             "retry": "Yeniden dene",
             "retrying": "Yeniden deneniyor…",
             "retryUnavailable": "Yeniden deneme henüz bağlanamadı. Kısa süre sonra tekrar deneyin.",
-            "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Topo ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Topo'dan çıkıp yeniden açın.",
-            "retryStillHeld": "Hâlâ bekletiliyor. Topo'dan çıkıp yeniden açın.",
-            "retryRunningElsewhere": "Bu ajan oturumu zaten başka bir sekmede çalışıyor.",
             "openNewTerminal": "Yeni terminal aç",
             "a7e2fd2699": "bir sorun bildirin",
             "5c8ce20be6": "Bu sorun devam ederse, lütfen",
@@ -6526,7 +6518,10 @@
             "hostTerminalCap": "Bu ana makine zaten Topo'nın izin verdiği en yüksek sayıda terminali çalıştırıyor. Artık ihtiyacınız olmayan bir terminali kapatıp tekrar deneyin.",
             "copyErrorDetails": "Hata ayrıntılarını kopyala",
             "wslBridgeDistroMissing": "Bu projenin dosyaları o dağıtımda. Dağıtımı kaldırdıysanız yeniden yükleyin veya içe aktarın ya da projeyi Topo'dan kaldırın.",
-            "connectHost": "Bağlan"
+            "connectHost": "Bağlan",
+            "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Topo ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Topo'dan çıkıp yeniden açın.",
+            "retryStillHeld": "Hâlâ bekletiliyor. Topo'dan çıkıp yeniden açın.",
+            "retryRunningElsewhere": "Bu ajan oturumu zaten başka bir sekmede çalışıyor."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash konsol sınırına ulaşıldı",
@@ -7153,12 +7148,8 @@
             "floatingTerminalNewActivity": "{{label}}, yeni etkinlik",
             "4fba7dc1e7": "{{value0}} bakiye",
             "4025a6f62f": "Sınırsız",
-            "a95969101f_one": "{{value0}} kredi",
-            "a95969101f_other": "{{value0}} kredi",
             "codexSignInSuccess": "Codex'te oturum açıldı",
             "codexSignInError": "Codex'te oturum açılamadı. Lütfen tekrar deneyin.",
-            "codexSignInSuccessOnRuntime": "Codex'te {{runtime}} üzerinde oturum açıldı",
-            "codexSignInFailedOnRuntime": "Codex'te {{runtime}} üzerinde oturum açılamadı.",
             "cursorUsageMenu": "Cursor Kullanımı",
             "hiddenUsageProviders": "Ayrıca: {{value0}}",
             "zcodeUsageMenu": "ZCode Kullanımı",
@@ -7215,7 +7206,11 @@
             "claudeUseMultiKindTooltip_one": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
-            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir"
+            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir",
+            "a95969101f_one": "{{value0}} kredi",
+            "a95969101f_other": "{{value0}} kredi",
+            "codexSignInSuccessOnRuntime": "Codex'te {{runtime}} üzerinde oturum açıldı",
+            "codexSignInFailedOnRuntime": "Codex'te {{runtime}} üzerinde oturum açılamadı."
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -7403,8 +7398,6 @@
             "473d45cd0f": "Bakiye {{value0}}",
             "f21b2ba897": "Krediler",
             "56c0d70577": "Sınırsız",
-            "87b5bda4d3_one": "{{value0}} kullanılabilir kredi",
-            "87b5bda4d3_other": "{{value0}} kullanılabilir kredi",
             "minimax": {
               "expired": {
                 "label": "Oturum açma süresi doldu",
@@ -7449,7 +7442,9 @@
                 "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünde değiştirin."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir."
+            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir.",
+            "87b5bda4d3_one": "{{value0}} kullanılabilir kredi",
+            "87b5bda4d3_other": "{{value0}} kullanılabilir kredi"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"
@@ -7486,7 +7481,8 @@
             "refreshing": "Yenileniyor…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API anahtarı · tahm.",
-            "apiSpendToday": "bugün {{value}}"
+            "apiSpendToday": "bugün {{value}}",
+            "showingMachine": "{{machine}} kullanımı gösteriliyor"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} güncelleniyor",
@@ -10174,6 +10170,7 @@
           "93c47b333a": "Giriş gerekli",
           "f2a265f8c7": "Sistem varsayılanı",
           "94d351af4a": "Yapay zekâ hesapları",
+          "340d6f7a85": "Her hesap, Topo içinde kendi yerel giriş bağlamını korur. Hesap kimlik doğrulaması bu cihazda kalır.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} için yönetilen Claude hesabı yok. Siz burada bir hesap ekleyene kadar Topo, o ortamın sistem varsayılan Claude girişini kullanacak.",
           "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
@@ -10279,8 +10276,7 @@
           "bd16d363ed": "Codex Hesapları",
           "4d274a02f0": "OpenCode Go Oturum Çerezi",
           "4d41177f74": "MiniMax Oturum Çerezi",
-          "109431f707": "OpenCode Go Çalışma Alanı Kimliği",
-          "340d6f7a85": "Her hesap, Topo içinde kendi yerel giriş bağlamını korur. Hesap kimlik doğrulaması bu cihazda kalır."
+          "109431f707": "OpenCode Go Çalışma Alanı Kimliği"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Yeniden başlat",
@@ -14686,9 +14682,9 @@
           "devBuildHelp": "Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
           "legacyHelp": "Sunucunun ana makinesinde Topo'yı güncelleyin.",
           "managedOverSshRowMenuHelp": "Bu masaüstü istemcisi sunucuyu SSH üzerinden günceller. “Uzak Topo Sunucuları” bölümünde sunucunun ⋯ menüsünden “Bu ana makinedeki Topo'yı güncelle” seçeneğini seçin.",
-          "olderThanClient": "Bu uygulamadan daha eski",
           "pinnedUpdateUnsupportedHelp": "Bu sunucu ekibinizin güncelleme politikasını uygulayamayacak kadar eski. Otomatik güncellemeleri etkinleştirmek için Topo'yı sunucuda bir kez güncelleyin.",
           "updatesDisabledByPolicyHelp": "Ekibiniz Topo güncellemelerini devre dışı bıraktı.",
+          "olderThanClient": "Bu uygulamadan daha eski",
           "oldTopodUpdateHelp": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
         },
         "BrowserLinkRoutingSetting": {
@@ -15661,12 +15657,12 @@
           "checking": "{{host}} denetleniyor…",
           "sealedElsewhereForgettable": "{{host}} üzerindeki başka bir Topo uygulamasında kaydedilmiş; bu uygulama okuyamıyor. İlgili uygulamada değiştirin veya buradan unutun.",
           "unreadableKey": "{{host}} üzerindeki Topo kayıtlı anahtarı okuyamıyor. Anahtarı değiştirin veya unutun.",
+          "miniMaxApiKeyDescription": "MiniMax konsolunuzun API keys bölümündeki API anahtarını yapıştırın. {{host}} üzerinde saklanır ve kullanım bilgilerini yenilemek için seçilen MiniMax uç noktasına buradan gönderilir. API anahtarı çerezden önceliklidir.",
           "checkingNoName": "Uzak sunucu denetleniyor…",
           "outdatedNoName": "Bu anahtarı oraya kaydetmek için uzak sunucudaki Topo'yı güncelleyin.",
           "unreachableNoName": "Uzak sunucuya ulaşılamadığı için orada kayıtlı bir anahtar olup olmadığı bilinmiyor.",
           "sealedElsewhereForgettableNoName": "Uzak sunucudaki başka bir Topo uygulamasında kaydedilmiş; bu uygulama okuyamıyor. İlgili uygulamada değiştirin veya buradan unutun.",
           "unreadableKeyNoName": "Uzak sunucudaki Topo kayıtlı anahtarı okuyamıyor. Anahtarı değiştirin veya unutun.",
-          "miniMaxApiKeyDescription": "MiniMax konsolunuzun API keys bölümündeki API anahtarını yapıştırın. {{host}} üzerinde saklanır ve kullanım bilgilerini yenilemek için seçilen MiniMax uç noktasına buradan gönderilir. API anahtarı çerezden önceliklidir.",
           "storedOnHostNoName": "Uzak sunucuda saklanıyor",
           "miniMaxStorageNoName": "Uzak sunucuda saklanır ve kullanım bilgilerini yenilemek için seçilen MiniMax uç noktasına oradan gönderilir.",
           "cookieNeedsDesktopNoName": "Uzak sunucuda oturum çerezi gönderebilecek bir Topo masaüstü uygulaması yok. Bunun yerine bir API anahtarı kaydedin.",
@@ -16444,8 +16440,8 @@
           "balanceDescription": "Bağlı DeepSeek API hesabının güncel ön ödemeli bakiyesi.",
           "keyDescription": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Yerel olarak saklanır, işletim sistemi destekliyorsa şifrelenir ve bakiye kontrolü için yalnızca api.deepseek.com adresine gönderilir.",
           "keyOnHostDescription": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. {{host}} üzerinde saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir.",
-          "keyOnHostDescriptionNoName": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Uzak sunucuda saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir.",
-          "keySaved": "DeepSeek API anahtarı kaydedildi."
+          "keySaved": "DeepSeek API anahtarı kaydedildi.",
+          "keyOnHostDescriptionNoName": "platform.deepseek.com adresinden aldığınız API anahtarını yapıştırın. Uzak sunucuda saklanır ve bakiye kontrolü için yalnızca oradan api.deepseek.com adresine gönderilir."
         },
         "RemoteCliUsageAccountsSection": {
           "signedInOnHost": "{{server}} üzerinde oturum açıldı",
@@ -16458,16 +16454,6 @@
           "cursorSignedOutHelp": "{{server}} üzerinde Cursor IDE ile oturum açın veya cursor-agent login komutunu çalıştırın, ardından buradaki Kullanımı yenile düğmesine tıklayın.",
           "copilotSignedOut": "{{server}} üzerinde GitHub Copilot CLI oturumu bulunamadı",
           "copilotSignedOutHelp": "{{server}} üzerinde copilot login komutunu çalıştırın, ardından buradaki Kullanımı yenile düğmesine tıklayın."
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Bu depo için özelleştirildi",
-          "globalCustomArgs": "Genel özel argümanlar",
-          "globalCustomPrompt": "Genel özel istem",
-          "noArgs": "Argüman yok",
-          "topoDefaultPrompt": "Topo varsayılan istemi",
-          "repoCustomArgs": "Depo özel argümanları",
-          "repoCustomPrompt": "Depo özel istemi",
-          "usingGlobalSettings": "Genel ayarlar kullanılıyor"
         },
         "topoAccount": {
           "connected": "Bağlı",
@@ -16501,6 +16487,16 @@
           "keywordSignOut": "oturumu kapat",
           "keywordRelay": "relay",
           "keywordCloud": "bulut"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Bu depo için özelleştirildi",
+          "globalCustomArgs": "Genel özel argümanlar",
+          "globalCustomPrompt": "Genel özel istem",
+          "noArgs": "Argüman yok",
+          "topoDefaultPrompt": "Topo varsayılan istemi",
+          "repoCustomArgs": "Depo özel argümanları",
+          "repoCustomPrompt": "Depo özel istemi",
+          "usingGlobalSettings": "Genel ayarlar kullanılıyor"
         }
       },
       "right": {
@@ -16551,10 +16547,6 @@
               "pending": "Senkronize ediliyor…",
               "branch": "Branch'i Senkronize Et"
             },
-            "force_push": {
-              "pending": "Force push yapılıyor…",
-              "branch": "Force Push"
-            },
             "430f1a62d4": "Sunucudaki seçili yorum dizisi çözüldü olarak işaretlenemedi.",
             "updateReactionFailed": "Tepki güncellenemedi.",
             "gitlabMoreActions": "Diğer MR işlemleri",
@@ -16564,7 +16556,11 @@
             "3b7d0e95c2": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}, başarısız: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}.",
             "6f2a8d13b4": "Ajan başlatıldı.",
-            "d84c2f0e61": "Ajan başlatıldı, ancak seçilen yorum dizileri çözülemedi."
+            "d84c2f0e61": "Ajan başlatıldı, ancak seçilen yorum dizileri çözülemedi.",
+            "force_push": {
+              "pending": "Force push yapılıyor…",
+              "branch": "Force Push"
+            }
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push Yap ve {{value0}} Oluştur",
@@ -17295,10 +17291,6 @@
                   "title": "Branch senkronize edilmeli",
                   "body": "Bir {{reviewLabel}} oluşturmadan önce bu branch'i upstream'i ile senkronize edin."
                 },
-                "needs_force_push": {
-                  "title": "Dal için force push gerekiyor",
-                  "body": "Ayrışan dalları inceleyin, ardından {{reviewLabel}} oluşturmadan önce force push yapın."
-                },
                 "auth_required": {
                   "title": "{{provider}} bağlantısı kur",
                   "body": "Topo'nın bir {{reviewLabel}} oluşturabilmesi için {{provider}} bu ortamda bağlı olmalı."
@@ -17334,6 +17326,10 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} burada desteklenmiyor",
                   "body": "Bu repository sağlayıcısı Topo'dan {{reviewLabel}} oluşturmayı desteklemiyor."
+                },
+                "needs_force_push": {
+                  "title": "Dal için force push gerekiyor",
+                  "body": "Ayrışan dalları inceleyin, ardından {{reviewLabel}} oluşturmadan önce force push yapın."
                 }
               },
               "runTime": {
@@ -18379,7 +18375,6 @@
             "workspaceName": "Çalışma alanı adı",
             "loadingJira": "Jira sorunu yükleniyor…",
             "jiraDisconnected": "Bu sorunu bağlamak için Ayarlar'da Jira'yı bağlayın",
-            "jiraDisconnectedRelayedWsl": "Bu sorunu bağlamak için {{machine}} üzerindeki Topo'da bu projenin WSL ana makinesi için Jira'yı bağlayın",
             "jiraSiteNotConnected": "Bu Jira sitesi bağlı değil",
             "jiraRuntimeUpdate": "Jira'yı bağlamak için uzak çalışma zamanını güncelleyin",
             "jiraReadFailed": "Bu Jira sorunu yüklenemedi",
@@ -18399,7 +18394,8 @@
             "crossRepoDifferentTaskSource": "GitHub URL'si, seçili görev kaynağından farklı olan {{repo}} reposunu gösteriyor.",
             "crossRepoDifferentProject": "GitHub URL'si, seçili projeden farklı olan {{repo}} reposunu gösteriyor.",
             "useAsWorkspaceName": "Çalışma alanı adı olarak <name>\"{{name}}\"</name> kullan",
-            "createNewBranchNamed": "<name>{{name}}</name> adlı yeni branch oluştur"
+            "createNewBranchNamed": "<name>{{name}}</name> adlı yeni branch oluştur",
+            "jiraDisconnectedRelayedWsl": "Bu sorunu bağlamak için {{machine}} üzerindeki Topo'da bu projenin WSL ana makinesi için Jira'yı bağlayın"
           },
           "ProjectCombobox": {
             "empty": "Aramanızla eşleşen proje yok.",
@@ -22415,8 +22411,8 @@
         "continueRebaseNeedsNewerHost": "Rebase’e devam etmek için bu ana bilgisayarda daha yeni bir Topo gerekir. O ana bilgisayarda Topo’yı güncelleyin."
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Topo sürümü gerekir. Topo’yı güncelleyin veya “Stage'den çıkar” seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
-        "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Topo sürümü gerekir. Bu ana makinedeki Topo’yı güncelleyin."
+        "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Topo sürümü gerekir. Bu ana makinedeki Topo’yı güncelleyin.",
+        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Topo sürümü gerekir. Topo’yı güncelleyin veya “Stage'den çıkar” seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın."
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Bitbucket kimlik bilgilerini uzak Topo sunucusuna kaydetmek için sunucuyu güncelleyin."
@@ -22790,13 +22786,13 @@
         "autoPermissionUnavailable": "{{agent}}, bu bilgisayarda veya hesapta Benim yerime onayla seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı yeniden deneyin.",
         "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
         "sessionBackendChanged": "Antigravity'de artık farklı bir şekilde oturum açılmış; bu nedenle bu sohbet, önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",
-        "sessionReplacedForMcpServers": "Kaydedilen konuşmadaki MCP sunucusu ayarları güncelliğini yitirmiş olabileceği için bu sohbet önceki mesajlarla birlikte yeni bir konuşmada devam ediyor.",
         "sessionRestoredWithHistory": "{{agent}} önceki oturumunu yeniden açamadı; bu nedenle bu sohbet, önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",
         "agentSwitchUnavailable": "{{targetAgent}} bu sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet {{agent}} ile devam ediyor. {{targetAgent}} ajanını o bilgisayara yükleyin veya başka bir ajan seçin.",
         "agentSwitchNoAccount": "{{targetAgent}} ajanı burada oturum açmadığı için geçiş yapılamadı. {{targetAgent}} için oturum açın, ardından bu mesajı yeniden gönderin. Bu sohbet hâlâ {{agent}} ile devam ediyor.",
         "agentSwitchDropsApprovals": "{{targetAgent}} işlem yapmadan önce onay isteyemiyor; bu nedenle onay istenirken sohbet {{agent}} ile devam ediyor.",
         "agentSwitchFailed": "Ajan değiştirilemediği için bu sohbet {{agent}} ile devam ediyor.",
         "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
+        "sessionReplacedForMcpServers": "Kaydedilen konuşmadaki MCP sunucusu ayarları güncelliğini yitirmiş olabileceği için bu sohbet önceki mesajlarla birlikte yeni bir konuşmada devam ediyor.",
         "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
       },
       "writeNotice": {
@@ -22825,10 +22821,6 @@
         "diskFull": "Bu sohbeti çalıştıran bilgisayarın diski dolu.",
         "freeDiskSpace": "Bu diskte yer açın, ardından tekrar deneyin.",
         "savedInOtherFolder": "Bu konuşma başka bir klasöre kaydedildi.",
-        "savedByNewerTopo": "Sohbetler daha yeni bir Topo sürümüyle kaydedildi.",
-        "updateTopoToKeepUsing": "Kullanmaya devam etmek için Topo'yı güncelleyin.",
-        "chatSavedByNewerTopo": "Bu sohbet daha yeni bir Topo sürümüyle kaydedilmiş.",
-        "updateTopoToOpenChat": "Açmak için Topo'yı güncelleyin.",
         "unsupported": "Bu işlem, sohbetin çalıştığı bilgisayarda daha yeni bir Topo sürümü gerektiriyor. Oradaki Topo'yı güncelleyip tekrar deneyin.",
         "notAvailable": "Bu özellik bu sohbette kullanılamıyor.",
         "cannotRunHere": "Topo bu ajanı burada bir sohbette çalıştıramıyor.",
@@ -22883,6 +22875,10 @@
         "mailOwnerUnconfirmed": "Topo bu mesajın hâlâ bu sohbet için olduğunu doğrulayamadı.",
         "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
         "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
+        "savedByNewerTopo": "Sohbetler daha yeni bir Topo sürümüyle kaydedildi.",
+        "updateTopoToKeepUsing": "Kullanmaya devam etmek için Topo'yı güncelleyin.",
+        "chatSavedByNewerTopo": "Bu sohbet daha yeni bir Topo sürümüyle kaydedilmiş.",
+        "updateTopoToOpenChat": "Açmak için Topo'yı güncelleyin.",
         "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
         "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
       },
@@ -23072,9 +23068,9 @@
           "xhigh": "Ekstra yüksek",
           "max": "Maks",
           "ultra": "Ultra",
-          "persistent": "Sürekli",
           "standard": "Standart",
-          "ultracode": "Ultracode"
+          "ultracode": "Ultracode",
+          "persistent": "Sürekli"
         },
         "pendingAttachmentLimit": "Bekleyen ek sayısı çok fazla. Daha fazla eklemeden önce yazmayı bitirin.",
         "viewAttachment": "Görseli görüntüle",
@@ -23457,16 +23453,15 @@
         "deny": "Reddet",
         "cancel": "İptal",
         "reason": "Neden",
-        "reasonSentAsMessage": "Mesaj olarak gönderilen gerekçe",
         "needsAccess": "Erişim gerekiyor:",
-        "needsNewerTopo": "Bu istek için Topo'nın daha yeni bir sürümü gerekiyor.",
-        "denyAndSend": "Reddet ve gönder",
-        "sendAndKeepPlanning": "Gönder ve planlamaya devam et",
-        "declineWords": "Veya {{agent}} ajanına bunun yerine ne yapacağını söyleyin…",
-        "declineWordsPlan": "Veya {{agent}} ajanına neyi değiştireceğini söyleyin…",
-        "cancelWords": "İptal",
-        "cancelWordsLabel": "İptal notu",
-        "escKey": "Esc",
+        "plan": {
+          "file": "Plan dosyası",
+          "reviewTitle": "Önerilen planı incele",
+          "refineHint": "Planı iyileştir seçeneği, değişiklik isteklerinizi gönderebilmeniz için incelemeyi kapatır.",
+          "approve": "Planı onayla",
+          "keepPlanning": "Planlamaya devam et"
+        },
+        "reasonSentAsMessage": "Mesaj olarak gönderilen gerekçe",
         "folderTrust": {
           "title": "Bu klasöre güveniyor musunuz?",
           "hint": "Ajan bu klasördeki dosyaları okumadan, düzenlemeden veya çalıştırmadan önce izin ister.",
@@ -23475,13 +23470,6 @@
         },
         "startupMenu": {
           "title": "{{value0}} terminalde seçim yapmanızı bekliyor"
-        },
-        "plan": {
-          "file": "Plan dosyası",
-          "reviewTitle": "Önerilen planı incele",
-          "refineHint": "Planı iyileştir seçeneği, değişiklik isteklerinizi gönderebilmeniz için incelemeyi kapatır.",
-          "approve": "Planı onayla",
-          "keepPlanning": "Planlamaya devam et"
         },
         "worker": "Alt ajan · {{name}}",
         "openWorker": "Alt ajanı aç",
@@ -23515,6 +23503,14 @@
           "allowedUnnamed": "<tool>{{tool}}</tool> aracına izin verildi",
           "deniedUnnamed": "<tool>{{tool}}</tool> aracına izin verilmedi"
         },
+        "denyAndSend": "Reddet ve gönder",
+        "sendAndKeepPlanning": "Gönder ve planlamaya devam et",
+        "declineWords": "Veya {{agent}} ajanına bunun yerine ne yapacağını söyleyin…",
+        "declineWordsPlan": "Veya {{agent}} ajanına neyi değiştireceğini söyleyin…",
+        "cancelWords": "İptal",
+        "cancelWordsLabel": "İptal notu",
+        "escKey": "Esc",
+        "needsNewerTopo": "Bu istek için Topo'nın daha yeni bir sürümü gerekiyor.",
         "allowForSession": "Bu oturum için izin ver",
         "stop": "Durdur",
         "yes": "Evet",
@@ -23641,10 +23637,6 @@
         "unreported": "Bu oturum için bağlam kullanımı bilgisi mevcut değil."
       },
       "agentMessage": {
-        "automationsSender": "Otomasyonlar",
-        "itemsSender": "Öğeler",
-        "backgroundTasksSender": "Arka plan görevleri",
-        "sideChatSender": "Yan sohbet",
         "unnamedSender": "bir ajan",
         "senderReplaced": "{{name}} artık kendi terminalinde çalışmıyor; orada şimdi başka bir ajan çalışıyor. Gerekirse terminali kenar çubuğundan açın.",
         "senderAmbiguous": "Topo, {{name}} adlı ajanın hangi terminalde çalıştığını belirleyemiyor. Terminali kenar çubuğundan açın.",
@@ -23681,7 +23673,11 @@
         "foldedCount": "{{count}} mesaj",
         "foldedCount_one": "{{count}} mesaj",
         "foldedCount_other": "{{count}} mesaj",
-        "foldedSinglePreview": "{{subject}} ve {{more}} tane daha"
+        "foldedSinglePreview": "{{subject}} ve {{more}} tane daha",
+        "automationsSender": "Otomasyonlar",
+        "itemsSender": "Öğeler",
+        "backgroundTasksSender": "Arka plan görevleri",
+        "sideChatSender": "Yan sohbet"
       },
       "goal": {
         "placeholder": "Hedefinizi açıklayın; en iyi sonuçlar için ölçülebilir sonuçlar tanımlayın",
@@ -24439,7 +24435,6 @@
         "notSent": "Gönderilmedi: {{agent}} oturumu açık değil.",
         "notSignedIn": "{{agent}} oturumu açık değil.",
         "notSignedInOnAccount": "{{agent}} için “{{account}}” hesabında oturum açık değil.",
-        "notSignedInOnHost": "{{host}} üzerinde {{agent}} oturumu açık değil.",
         "switchedAccountNotSignedIn": "Topo bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesapta oturum açık değil.",
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
         "signIn": "Oturum aç",
@@ -24447,7 +24442,8 @@
         "signsInCodexAccount": "Bu Codex hesabında oturum açar",
         "runsCommand": "Terminalde {{command}} komutunu çalıştırır",
         "thenSlashCommand": "Oturum açtıktan sonra {{slashCommand}} yazın.",
-        "signsInAgy": "agy oturumunu tarayıcınızda Google ile açar"
+        "signsInAgy": "agy oturumunu tarayıcınızda Google ile açar",
+        "notSignedInOnHost": "{{host}} üzerinde {{agent}} oturumu açık değil."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity oturum açma yöntemi: {{method}}. Değiştir",
@@ -24534,11 +24530,6 @@
         "stopName": "Durdur: {{name}} · {{title}}",
         "stopping": "Durduruluyor…",
         "clear": "Temizle",
-        "endedNoDetails": "Hata ayrıntısı yok.",
-        "endedSavingNoChat": "Kaydediliyor. Az sonra deneyin.",
-        "endedFinishedNoChat": "Bitti; kullanılabilir sohbet yok.",
-        "showMore": "Daha fazla göster",
-        "showLess": "Daha az göster",
         "stop": "Durdur",
         "coordinator": "Koordinatör bekleniyor",
         "starting": "Başlatılıyor",
@@ -24602,6 +24593,11 @@
         "subagentCount_other": "{{count}} alt ajan",
         "subagentsAndCommandsRegion": "Alt ajanlar ve arka plan komutları",
         "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları",
+        "endedNoDetails": "Hata ayrıntısı yok.",
+        "endedSavingNoChat": "Kaydediliyor. Az sonra deneyin.",
+        "endedFinishedNoChat": "Bitti; kullanılabilir sohbet yok.",
+        "showMore": "Daha fazla göster",
+        "showLess": "Daha az göster",
         "unknownAgent": "Ajan"
       },
       "webhookSetup": {
@@ -24919,11 +24915,6 @@
         "retry": "Yeniden dene",
         "unavailable": "{{server}} uygulaması kullanılamıyor"
       },
-      "duration": {
-        "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
-        "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
-        "seconds": "{{seconds}} sn"
-      },
       "modelDescriptions": {
         "fable": "En zor ve en uzun süren görevler için en yetkin model",
         "grok_4_5": "xAI'ın daha eski bir öncü modeli",
@@ -24932,6 +24923,11 @@
         "haiku": "Hızlı yanıtlar için en hızlı model",
         "opus": "Günlük ve karmaşık görevler için en iyi model",
         "sonnet": "Rutin görevler için verimli"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
+        "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
+        "seconds": "{{seconds}} sn"
       }
     },
     "tab": {
@@ -26232,11 +26228,11 @@
         "copyId": "Kimliği kopyala"
       },
       "ForgetSshWorkspaceDialog": {
-        "removeFromTopoTitle": "{{name}} Topo'dan kaldırılsın mı?",
         "ghostHostLine": "{{host}} artık kayıtlı bir ana makine değil. Dosyalar orada kalır.",
         "disconnectedHostLine": "{{host}} bağlı değil. Dosyalar ana makinede kalır.",
         "filesStayLine": "Dosyalar {{host}} üzerinde kalır.",
-        "removing": "Kaldırılıyor…"
+        "removing": "Kaldırılıyor…",
+        "removeFromTopoTitle": "{{name}} Topo'dan kaldırılsın mı?"
       }
     },
     "terminal": {
@@ -26694,12 +26690,12 @@
       "prRefreshFailed": "Pull request durumu yenilenemedi.",
       "batchCommitted": "Commit edildi: {{summary}}",
       "batchPushed": "Push edildi: {{repos}}",
-      "commit": "Commit",
-      "batchCommit": "Commit ({{count}})",
       "commitPlaceholder": "Commit mesajı",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{total}} repodan {{included}} tanesi dahil edildi",
       "includeAll": "Tümünü dahil et",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "unavailable": "Kullanılamıyor",
       "projectOverview": "Özgün checkout’lar",
       "projectHint": "Salt okunur görünüm. Ayrı branch’lerde çalışmak için bir çalışma alanı oluşturun.",
@@ -26794,9 +26790,9 @@
         "stackRegistrationFailed": "Pull request oluşturuldu, ancak GitHub bunu yığına ekleyemedi. Yığın kaydını tamamlamak için yeniden deneyin."
       },
       "baseHeadTitleRequired": "temel branch, head branch ve başlık gereklidir.",
-      "baseAndTitleRequired": "temel dal ve başlık gereklidir.",
       "authRequiredGitea": "Gitea için kimlik doğrulaması yapılmamış. Sonraki adım: bu ortamda Ayarlar > Entegrasyonlar bölümünden ORCA_GITEA_TOKEN değerini ve Gitea sunucu URL'nizi (veya ORCA_GITEA_API_BASE_URL) ayarlayın.",
-      "signInHintGitea": "Ayarlar > Entegrasyonlar bölümünden ORCA_GITEA_TOKEN değerini ve Gitea sunucu URL'nizi ayarlayın"
+      "signInHintGitea": "Ayarlar > Entegrasyonlar bölümünden ORCA_GITEA_TOKEN değerini ve Gitea sunucu URL'nizi ayarlayın",
+      "baseAndTitleRequired": "temel dal ve başlık gereklidir."
     },
     "model": {
       "auto": "Otomatik",
@@ -26986,7 +26982,6 @@
         "sync": "Senkronizasyon merge çakışmaları nedeniyle durdu. Kaynak Kontrolü bölümünde çakışmaları çözün, ardından merge işlemini commit'leyin.",
         "pull": "Pull merge çakışmaları nedeniyle durdu. Kaynak Kontrolü bölümünde çakışmaları çözün, ardından merge işlemini commit'leyin."
       },
-      "syncRequiresReview": "Senkronizasyon durduruldu. Push yapmadan önce ayrışan dalları inceleyin.",
       "syncRemoteMoved": "Senkronizasyon yapılamadı — senkronizasyon sırasında remote değişti. Tekrar deneyin.",
       "forcePushRejected": "Force push reddedildi — son fetch'ten bu yana remote değişti. Önce fetch yapıp tekrar deneyin.",
       "pushRejected": "Push reddedildi — remote'da değişiklikler var. Önce pull yapıp tekrar deneyin.",
@@ -26995,7 +26990,8 @@
         "fastForward": "Fast-forward engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin.",
         "pull": "Pull engellendi — önce izlenmeyen dosyaları taşıyın, kaldırın veya ekleyin."
       },
-      "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin."
+      "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin.",
+      "syncRequiresReview": "Senkronizasyon durduruldu. Push yapmadan önce ayrışan dalları inceleyin."
     },
     "submodule": {
       "worktreeOnlyLabel": "Alt modül içinde stage'e ekle",
@@ -27193,9 +27189,9 @@
       "openInSidebarCopy": "Hatırladığınızı yazın veya bir ajana sorun: “giriş zaman aşımını düzelttiğimiz oturumu bul.”",
       "open": "Aç",
       "enableOnAll": "Her yerde etkinleştir",
+      "computersConsent": "Her bilgisayar ajan sohbetleri için kendi arama indeksini tutar. Kimliği doğrulanmış, eşleştirilmiş istemciler arama sonuçlarını alabilir.",
       "wslHostNotRunning": "Çalışmıyor. Oturum aramasını değiştirmek için başlatın.",
-      "wslHostUnavailable": "Şu anda kullanılamıyor.",
-      "computersConsent": "Her bilgisayar ajan sohbetleri için kendi arama indeksini tutar. Kimliği doğrulanmış, eşleştirilmiş istemciler arama sonuçlarını alabilir."
+      "wslHostUnavailable": "Şu anda kullanılamıyor."
     },
     "dialog": {
       "select": "Seç",
@@ -27603,8 +27599,6 @@
       "chatPasteCode": "Kodu yapıştır",
       "chatPasteCodeLabel": "Oturum açtıktan sonra Google'ın gösterdiği kod veya o sayfanın adresi",
       "launchesUse": "Yeni agy başlatmaları bu hesabı kullanır",
-      "chatBillingDetail": "kullandıkça öde",
-      "chatBillingShort": "GCP",
       "loginNow": "agy'nin şu anki oturumu",
       "signedInUnread": "agy'de oturum açık",
       "unreadDetail": "Hangisi olduğunu görmek için hesabı gösterin. macOS anahtar zinciri erişimine izin vermenizi isteyebilir.",
@@ -27644,6 +27638,8 @@
       "terminalAccountFallbackActual": "Antigravity, {{account}} hesabıyla açıldı",
       "terminalAccountFallbackCurrent": "Antigravity hesap değiştirmeden açıldı",
       "terminalAccountFallbackDescription": "{{selected}} kullanılamadı: {{reason}}",
+      "chatBillingDetail": "kullandıkça öde",
+      "chatBillingShort": "GCP",
       "addAdc": "Bu ana bilgisayar gcloud kullanıyor. Google hesabı eklemek için AGY_ADC_AUTH değişkenini kaldırın.",
       "addCheck": "Antigravity oturum açma kullanılabilirliği denetleniyor…",
       "addExpired": "Önce süresi dolan hesaba yeniden oturum açın.",
@@ -27657,8 +27653,6 @@
       "systemDefault": "Sistem varsayılanı",
       "unnamedAccount": "Claude hesabı",
       "systemDefaultNamed": "Sistem varsayılanı: {{value0}}",
-      "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
-      "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor.",
       "systemDefaultIsSaved": "Sistem varsayılanında, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile oturum açılmış. Önceki bir Topo sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Sistem varsayılanı seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",
@@ -27734,7 +27728,9 @@
         "about": "Claude kullanım sorgulaması hakkında"
       },
       "organizationSuffix": "Kuruluş ···{{suffix}}",
-      "personalOrganization": "Kişisel"
+      "personalOrganization": "Kişisel",
+      "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
+      "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor."
     },
     "codex": {
       "usageSignInLabel": "Oturum kapalı",
@@ -27777,6 +27773,55 @@
     },
     "remoteCodexAddFailed": "{{value0}} üzerinde Codex hesabı eklenemedi.",
     "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız.",
+    "selection": {
+      "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",
+      "claudeWslLanesNotReset": "WSL Claude hesapları henüz buradan sıfırlanamıyor.",
+      "codexSystemDefaultIncludingWsl": "WSL dahil, {{value0}} üzerindeki Codex oturumunu kullanın.",
+      "systemDefaultIncludingWsl": "{{value0}} · WSL dahil",
+      "claudeSwitchesHostOnly": "Yalnızca ana makineyi değiştirir. WSL mevcut Claude hesabını korur."
+    },
+    "rename": {
+      "action": "Yeniden adlandır",
+      "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Topo'yı güncelleyin.",
+      "inputLabel": "Hesap adı"
+    },
+    "lastSignedInTooltip": "Son oturum açma: {{value0}}",
+    "search": {
+      "noMatches": "“{{value0}}” ile eşleşen hesap yok",
+      "resultsStatus": "{{value1}} hesaptan {{value0}} tanesi",
+      "clear": "Aramayı temizle",
+      "clearButton": "Temizle"
+    },
+    "order": {
+      "handle": "{{account}} hesabının sırasını değiştir",
+      "moveDown": "Aşağı taşı",
+      "moveUp": "Yukarı taşı",
+      "saveFailed": "Hesap sırası kaydedilemedi"
+    },
+    "automaticSwitchReason": {
+      "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
+      "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
+      "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
+      "notSignedIn": "{{agent}} kullanım hakkı doldu. Topo'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
+      "couldNotCheck": "Diğer {{agent}} hesapları kontrol edilemediği için bu sohbet mevcut hesapta kalıyor.",
+      "historyCannotMove": "{{agent}} kullanım hakkı doldu ancak bu sohbet başka bir hesapta devam edemez. Başka bir hesap kullanmak için yeni bir sohbet başlatın.",
+      "onwardMoved": "{{from}} hesabında oturum açık değil. {{to}} hesabına geçildi.",
+      "onwardStopped": "{{from}} hesabında oturum açık değil ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
+      "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır."
+    },
+    "automaticSwitch": {
+      "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
+      "title": "Hesapları otomatik değiştir"
+    },
+    "pause": {
+      "pause": "Hesabı otomatik geçişten duraklat",
+      "resume": "Hesabı otomatik geçiş için sürdür"
+    },
+    "rowMenu": {
+      "moreActions": "Diğer işlemler",
+      "moreActionsFor": "{{label}} için diğer işlemler",
+      "remove": "Kaldır…"
+    },
     "directory": {
       "active": "Etkin",
       "addProvider": "{{provider}} hesabı ekle",
@@ -27810,55 +27855,6 @@
       "signInCodex": "Codex ile oturum aç",
       "switch": "Değiştir",
       "usageOnly": "Yalnızca kullanım"
-    },
-    "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",
-      "claudeSwitchesHostOnly": "Yalnızca ana makineyi değiştirir. WSL mevcut Claude hesabını korur.",
-      "claudeWslLanesNotReset": "WSL Claude hesapları henüz buradan sıfırlanamıyor.",
-      "codexSystemDefaultIncludingWsl": "WSL dahil, {{value0}} üzerindeki Codex oturumunu kullanın.",
-      "systemDefaultIncludingWsl": "{{value0}} · WSL dahil"
-    },
-    "rename": {
-      "action": "Yeniden adlandır",
-      "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Topo'yı güncelleyin.",
-      "inputLabel": "Hesap adı"
-    },
-    "lastSignedInTooltip": "Son oturum açma: {{value0}}",
-    "search": {
-      "noMatches": "“{{value0}}” ile eşleşen hesap yok",
-      "clear": "Aramayı temizle",
-      "clearButton": "Temizle",
-      "resultsStatus": "{{value1}} hesaptan {{value0}} tanesi"
-    },
-    "order": {
-      "handle": "{{account}} hesabının sırasını değiştir",
-      "moveDown": "Aşağı taşı",
-      "moveUp": "Yukarı taşı",
-      "saveFailed": "Hesap sırası kaydedilemedi"
-    },
-    "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
-      "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
-      "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
-      "notSignedIn": "{{agent}} kullanım hakkı doldu. Topo'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
-      "couldNotCheck": "Diğer {{agent}} hesapları kontrol edilemediği için bu sohbet mevcut hesapta kalıyor.",
-      "historyCannotMove": "{{agent}} kullanım hakkı doldu ancak bu sohbet başka bir hesapta devam edemez. Başka bir hesap kullanmak için yeni bir sohbet başlatın.",
-      "onwardMoved": "{{from}} hesabında oturum açık değil. {{to}} hesabına geçildi.",
-      "onwardStopped": "{{from}} hesabında oturum açık değil ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
-      "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır."
-    },
-    "automaticSwitch": {
-      "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
-    },
-    "pause": {
-      "pause": "Hesabı otomatik geçişten duraklat",
-      "resume": "Hesabı otomatik geçiş için sürdür"
-    },
-    "rowMenu": {
-      "moreActions": "Diğer işlemler",
-      "moreActionsFor": "{{label}} için diğer işlemler",
-      "remove": "Kaldır…"
     }
   },
   "fileSearch": {
@@ -28351,15 +28347,15 @@
       "rateLimitedInMinutesSignedOut_one": "GitHub istek sınırına ulaşıldı. Yaklaşık {{count}} dakika sonra tekrar deneyin veya Topo'nın hesabınızdaki daha yüksek sınırı kullanabilmesi için `gh auth login` komutunu çalıştırın.",
       "rateLimitedInMinutesSignedOut_other": "GitHub istek sınırına ulaşıldı. Yaklaşık {{count}} dakika sonra tekrar deneyin veya Topo'nın hesabınızdaki daha yüksek sınırı kullanabilmesi için `gh auth login` komutunu çalıştırın.",
       "teamUpdatePolicy": "Topo güncellemelerini ekibiniz yönetiyor.",
+      "automaticInstallCheckpointFailed": "Topo, yeniden başlamadan önce geçerli pencereyi kaydedemedi. Güncellemeyi yeniden yüklemeyi deneyin.",
+      "automaticInstallTerminalBusy": "Yeniden başlatma bazı terminalleri kapatır. Topo daha sonraki bir güncelleme denetiminde yeniden dener.",
+      "macStagingTimeout": "macOS hâlâ güncellemeyi hazırlıyor. Bu durum sürerse Topo’dan çıkıp uygulamayı yeniden açın.",
       "restartToInstallFailedMac": "Güncellemeyi yüklemek için yeniden başlatılamadı. Topo'dan çıkıp yeniden açın, ardından tekrar deneyin.",
       "installerStartFailed": "Güncelleme yükleyicisi başlatılamadı. Topo açık kalmaya devam ediyor.",
       "runningInstancesCheckFailed": "Çalışan diğer Topo örnekleri denetlenemedi. Topo açık kalmaya devam ediyor. Tekrar deneyin. Denetim başarısız olmaya devam ederse diğer Topo örneklerini ve arka plandaki topo serve sunucularını kapatın, ardından güncellemenin çıkışta yüklenmesi için Topo'dan çıkın. Sonrasında Topo'yı yeniden açın.",
       "serveRestartPrepareFailed": "Denetimli sunucu yeniden başlatması hazırlanamadı. Topo çalışmaya devam ediyor.",
       "serveNotSupervised": "Bu topo serve işlemi güncelleme destekli bir denetleyici tarafından başlatılmadı. Çalışır durumda bırakın ve Topo'yı hizmet yöneticisi üzerinden güncelleyin.",
-      "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}",
-      "automaticInstallCheckpointFailed": "Topo, yeniden başlamadan önce geçerli pencereyi kaydedemedi. Güncellemeyi yeniden yüklemeyi deneyin.",
-      "automaticInstallTerminalBusy": "Yeniden başlatma bazı terminalleri kapatır. Topo daha sonraki bir güncelleme denetiminde yeniden dener.",
-      "macStagingTimeout": "macOS hâlâ güncellemeyi hazırlıyor. Bu durum sürerse Topo’dan çıkıp uygulamayı yeniden açın."
+      "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
     },
     "automatic": {
       "downloading": "Topo {{version}} indiriliyor…",
@@ -28584,7 +28580,6 @@
       "observedTime": "Son gözlem: {{time}}",
       "retry": "Yeniden dene",
       "loading": "Terminaller yükleniyor…",
-      "noLocalTopoPtys": "Yerel Topo PTY'si yok",
       "openNamed": "{{terminal}} terminalini aç",
       "endNamed": "{{terminal}} terminalini sonlandır",
       "endShort": "Sonlandır",
@@ -28615,7 +28610,8 @@
       "endCount": "{{count}} tanesini sonlandır",
       "notEnded": "Sonlandırılmadı",
       "endRefusedCount_one": "{{count}} terminal sonlandırılamadı.",
-      "endRefusedCount_other": "{{count}} terminal sonlandırılamadı."
+      "endRefusedCount_other": "{{count}} terminal sonlandırılamadı.",
+      "noLocalTopoPtys": "Yerel Topo PTY'si yok"
     },
     "resources": "Kaynaklar",
     "ptys": "PTY'ler",
@@ -29096,10 +29092,10 @@
       "alreadyPairedAddAgain": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bağlantısını güncellemek için Ayarlar > Uzak Topo Sunucuları bölümünden yeniden ekleyin.",
       "alreadyPairedUnreadable": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş, ancak sunucunun kayıtlı ayarları Topo'nın bu sürümünde okunamıyor.",
       "nameTaken": "\"{{name}}\" adlı bir sunucu zaten var.",
-      "idNeedsNewerTopo": "Bu kimliğe sahip bir sunucu, Topo'nın daha yeni bir sürümünü gerektiren bir biçimde zaten var.",
       "hostSaveFailed": "Topo sunucuyu doğruladı ancak sunucu kaydedilemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
       "repairSaveFailed": "Topo sunucuyu doğruladı ancak yeni eşleştirme kaydedilemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
-      "repairCloudWorkspace": "Bu sunucu, devam ettirildiğinde onu yeniden eşleştiren bir bulut çalışma alanına ait."
+      "repairCloudWorkspace": "Bu sunucu, devam ettirildiğinde onu yeniden eşleştiren bir bulut çalışma alanına ait.",
+      "idNeedsNewerTopo": "Bu kimliğe sahip bir sunucu, Topo'nın daha yeni bir sürümünü gerektiren bir biçimde zaten var."
     }
   },
   "taskProviders": {
@@ -29497,7 +29493,6 @@
   },
   "automations": {
     "runFailures": {
-      "botProviderErrorNotSaved": "Botun turu başarısız oldu ancak bu çalıştırmada sağlayıcının hatası kaydedilmedi. Asıl sohbette daha fazla ayrıntı olabilir.",
       "noDispatchHost": "Otomasyonu başlatmak için kullanılabilir bir Topo penceresi yoktu.",
       "unevaluableSchedule": "Topo bu otomasyonu değerlendiremedi ve bu çalıştırmayı atladı.",
       "noRunnableHost": "Bu otomasyonun çalışacağı bir sunucu yok.",
@@ -29521,7 +29516,6 @@
       "hooksReviewBlocked": "Ajan, yeni veya değiştirilmiş hook'ların incelenmesini bekliyor (\"Hooks need review\"). Bu çalıştırmayı açıp hook'lara güvenin veya onları kaldırın. Zamanlanmış çalıştırmalar devam eder ve incelenecek bir şey kalmadığında başarıyla tamamlanır.",
       "agentNeverStarted": "İstem gönderildikten sonra otomasyon ajanı hiç başlatılmadı.",
       "agentNoCompletion": "Otomasyon ajanı tamamlanma bildirimi göndermedi.",
-      "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "watchTimedOut": "Topo, 6 saat boyunca tamamlanma sinyali gelmeyince bu çalıştırmayı izlemeyi durdurdu.",
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Topo'dan kaldırın.",
@@ -29531,6 +29525,15 @@
         "error": "Proje seçili otomasyon sunucusunda kurulamadı.",
         "unsupported": "Seçili otomasyon sunucusu bu projeyi desteklemiyor."
       },
+      "botProviderErrorNotSaved": "Botun turu başarısız oldu ancak bu çalıştırmada sağlayıcının hatası kaydedilmedi. Asıl sohbette daha fazla ayrıntı olabilir.",
+      "botsOff": "Botlar Ayarlar’da kapalı olduğu için Topo bu çalıştırmayı atladı.",
+      "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Topo bu çalıştırmayı atladı.",
+      "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
+      "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "runCancelled": "Topo bitişini görmeden önce iptal edildi.",
+      "botPaused": "{{bot}} duraklatıldığı için Topo bu çalıştırmayı atladı.",
+      "sessionBusy": "Oturum meşgul",
+      "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "blocked": {
         "trustWorkspace": "Ajan bu klasöre güvendiğinizi onaylamanızı bekliyor.",
         "trustWorkspaceNamed": "{{agent}} bu klasöre güvendiğinizi onaylamanızı bekliyor.",
@@ -29541,18 +29544,11 @@
         "signIn": "Ajan oturum açmanızı bekliyor.",
         "prompt": "Ajan, yanıtınızı gerektiren bir soruda durdu."
       },
-      "botsOff": "Botlar Ayarlar’da kapalı olduğu için Topo bu çalıştırmayı atladı.",
-      "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Topo bu çalıştırmayı atladı.",
-      "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
-      "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
-      "botPaused": "{{bot}} duraklatıldığı için Topo bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Topo bunu atladı.",
-      "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
       "chatDidNotTakeRun": "Ajanın sohbeti bu çalıştırmayı {{seconds}} sn içinde almadı.",
       "terminalDidNotStart": "Ajanın terminali {{seconds}} sn içinde başlamadı.",
-      "runCancelled": "Topo bitişini görmeden önce iptal edildi.",
       "agentDidNotReceiveQueuedPrompt": "{{agent}} kuyruktaki bu istemi almadı. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} bu çalıştırmanın istemini onaylayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentCouldNotConfirmPromptOpenChat": "{{agent}} bu çalıştırmanın istemini onaylayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
@@ -31761,7 +31757,6 @@
       "back": "Geri",
       "update": "{{bot}} botunu güncelle",
       "copyMessage": "Mesajı kopyala",
-      "copyFailed": "Mesaj kopyalanamadı",
       "dropHint": "Buraya bırakın veya",
       "chooseFolder": "bir klasör seçin…",
       "replyPlaceholder": "Bir yanıt yazdıysa yapıştırın",
@@ -31782,7 +31777,8 @@
       "titleFrom": "{{source}} uygulamasından içe aktar",
       "import": "İçe aktar",
       "importing": "İçe aktarılıyor…",
-      "fromExport": "Dışa aktarımdan"
+      "fromExport": "Dışa aktarımdan",
+      "copyFailed": "Mesaj kopyalanamadı"
     },
     "section": {
       "collapse": "Topos'u daralt"
@@ -31818,7 +31814,6 @@
       "computerFoot": "Bağlayıcıları, araçları ve dosyaları bu bilgisayarda bulunur.",
       "pairedServer": "Eşleştirilmiş sunucu · Bu botun sohbetlerini, araçlarını ve otomasyonlarını çalıştırır",
       "thisComputerDetail": "Bu bilgisayar",
-      "topoAccount": "Topo hesabı",
       "folder": "Klasör",
       "copyPath": "Yolu kopyala",
       "topicFiles": "Konu dosyaları",
@@ -31842,6 +31837,7 @@
       "noHome": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor. Bu dosyalar {{path}} konumundaki klasöründe tutulur.",
       "unreadOffline": "{{host}} yeniden bağlandığında {{file}} açılır.",
       "items": "Öğeler",
+      "topoAccount": "Topo hesabı",
       "tidyUpShort": {
         "day": "Her gün",
         "sevenDays": "Her 7 günde bir"
@@ -33284,10 +33280,10 @@
       "hideSleepingBots": "Uykudaki botları gizle",
       "hideSleepingBotsAria": "Çalışan işi, sizi bekleyen işi veya okunmamış öğesi olmayan botları gizle",
       "noneMatch": "Bu filtrelerle eşleşen bot yok.",
-      "hidePoppedOut": "Ayrı penceredeki botları gizle",
       "viewAs": "Görünüm",
       "layoutList": "Liste",
-      "layoutGrid": "Izgara"
+      "layoutGrid": "Izgara",
+      "hidePoppedOut": "Ayrı penceredeki botları gizle"
     },
     "toolApp": {
       "address": "Adres",
@@ -33705,6 +33701,9 @@
     "lark": {
       "setup": {
         "isIn": "{{name}}, {{service}} üzerinde",
+        "pendingTitle": "Yönetici onayı bekleniyor",
+        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
+        "pendingStatus": "{{org}} içinde onay bekleniyor…",
         "copyAdminLink": "Yönetici onay bağlantısını kopyala",
         "checkAgain": "Yeniden kontrol et",
         "useQrInstead": "Bunun yerine QR kodu kullan",
@@ -33724,6 +33723,7 @@
         "disconnectTitle": "{{service}} bağlantısı kesilsin mi?",
         "disconnectDescription": "Bu işlem, başka bir hesap bağlayabilmeniz için {{name}} adlı botun {{service}} uygulamasını bu ana makineden kaldırır.",
         "disconnectConfirm": "Bağlantıyı kes",
+        "yourOrg": "Kuruluşunuz",
         "tryItDmExample": "Bugünkü dağıtımı özetle",
         "tryItGroupExample": "@{{name}} staging günlüklerini kontrol et",
         "connectBotTitle": "{{name}} adlı botu {{service}} ile bağla",
@@ -33734,10 +33734,6 @@
         "linkExpired": "Bağlantının süresi doldu.",
         "waitingCountdown": "Tarama bekleniyor · {{time}} içinde sona erecek",
         "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle",
-        "pendingTitle": "Yönetici onayı bekleniyor",
-        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
-        "pendingStatus": "{{org}} içinde onay bekleniyor…",
-        "yourOrg": "Kuruluşunuz",
         "pendingMentionOnly": "Doğrudan mesajlar ve <code>@{{name}}</code> etiketlemeleri şu anda çalışıyor (gruptaki her devam mesajı için tekrar etiketleyin).",
         "pendingOptionalAdmin": "İsteğe bağlı: bir kuruluş yöneticisi ileti dizisi takibini buradan onaylayabilir.",
         "pendingEnableBody": "{{org}}, herhangi birinin {{name}} adlı bota mesaj gönderebilmesi için bir {{service}} yöneticisinin onu etkinleştirmesini gerektiriyor."
@@ -34109,8 +34105,6 @@
     "allBranches": "Tüm dallar",
     "chosenBranches": "Seçilen dallar",
     "searchRefs": "Dal ve etiket ara",
-    "moreRefs_one": "{{count}} dal veya etiket daha",
-    "moreRefs_other": "{{count}} dal ve etiket daha",
     "oldServer": "Bu sunucunun Topo sürümü yalnızca geçerli dalı gösterir",
     "copyBranch": "Dal adını kopyala",
     "switchWorkspace": "Çalışma alanına geç",
@@ -34161,7 +34155,9 @@
     "branchName": "Dal adı",
     "invalidBranchName": "Bu dal adı geçersiz. Farklı bir ad seçin.",
     "createBranchFailed": "Topo dalı oluşturamadı. Bu depoyu terminalde kontrol edip yeniden deneyin.",
-    "openDiff": "Diff aç"
+    "openDiff": "Diff aç",
+    "moreRefs_one": "{{count}} dal veya etiket daha",
+    "moreRefs_other": "{{count}} dal ve etiket daha"
   },
   "speechModelUpdate": {
     "update": "Güncelle",
@@ -34378,28 +34374,6 @@
     "sendReport": "Raporu gönder"
   },
   "agentCliUpdate": {
-    "managedStatus": "Yönetiliyor",
-    "outdated": "Eski sürüm",
-    "allMachines": "Tüm bağlı makineler",
-    "mixed": "Karışık",
-    "none": "Düzenlenebilir makine yok",
-    "older": "Değiştirmek için sunucuyu güncelleyin",
-    "offline": "Çevrimdışı",
-    "unconfirmed": "Doğrulanmadı",
-    "loading": "Yükleniyor…",
-    "choose": "Seç…",
-    "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
-    "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
-    "saved": "Kaydedildi",
-    "unchanged": "Değişmedi",
-    "saving": "Kaydediliyor: {{done}} / {{total}}…",
-    "offHelp": "Topo CLI güncellemelerini denetlemez",
-    "remind": "Güncelleme hatırlatıcısı",
-    "remindHelp": "Güncelleme olduğunda hatırlat",
-    "auto": "Otomatik güncelle",
-    "policy": "Güncellemeleri ekibiniz yönetiyor",
-    "invite": "Ajan CLI’ları otomatik güncellensin mi?",
-    "keep": "Hatırlatmaya devam et",
     "thisComputer": "Bu bilgisayar",
     "updating": "Güncelleniyor…",
     "tryAgain": "Yeniden deneyin",
@@ -34461,6 +34435,28 @@
     "openInstructions": "Güncelleme talimatlarını aç",
     "open": "Aç",
     "updateInstructions": "Güncelleme talimatları:",
+    "managedStatus": "Yönetiliyor",
+    "outdated": "Eski sürüm",
+    "allMachines": "Tüm bağlı makineler",
+    "mixed": "Karışık",
+    "none": "Düzenlenebilir makine yok",
+    "older": "Değiştirmek için sunucuyu güncelleyin",
+    "offline": "Çevrimdışı",
+    "unconfirmed": "Doğrulanmadı",
+    "loading": "Yükleniyor…",
+    "choose": "Seç…",
+    "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
+    "saved": "Kaydedildi",
+    "unchanged": "Değişmedi",
+    "saving": "Kaydediliyor: {{done}} / {{total}}…",
+    "offHelp": "Topo CLI güncellemelerini denetlemez",
+    "remind": "Güncelleme hatırlatıcısı",
+    "remindHelp": "Güncelleme olduğunda hatırlat",
+    "auto": "Otomatik güncelle",
+    "policy": "Güncellemeleri ekibiniz yönetiyor",
+    "invite": "Ajan CLI’ları otomatik güncellensin mi?",
+    "keep": "Hatırlatmaya devam et",
     "waiting": "Ekip politikası bekleniyor",
     "managed": "Ekibiniz tarafından yönetiliyor",
     "modelSectionRequires": "{{product}} {{version}}+ gerekir",

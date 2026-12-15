@@ -38,7 +38,10 @@ function botById(
 
 /** A Home chat keeps the mode it started with; the owner's pick on the bot's page replaces it, as
  *  picking it in that chat would. Serialized per bot and re-read inside, so the latest pick wins. */
-export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string) {
+export function syncBotHomePermission(
+  runtime: HomePermissionRuntime,
+  botId: string
+): Promise<void> {
   syncRequests.set(botId, (syncRequests.get(botId) ?? 0) + 1)
   return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
     const bot = botById(runtime.bots, botId)
