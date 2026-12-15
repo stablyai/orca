@@ -34381,7 +34381,7 @@
     "homeAgentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
-      "body": "Bu sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack konuları değişmeyecek."
+      "body": "Bu sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",
