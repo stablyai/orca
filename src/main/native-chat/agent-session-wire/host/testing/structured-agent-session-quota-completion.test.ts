@@ -3,7 +3,11 @@ import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { buildAgentFailureNotificationText } from '../../../../ipc/notifications/agent-failure-notification-body'
+import {
+  agentSessionFailureFact,
+  readWholeAgentSessionFailureFact
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionAttentionFailure,
@@ -131,7 +135,8 @@ for (const provider of ['codex', 'claude'] as const) {
               kind: 'status',
               ...agentSessionFailureWords(
                 agentSessionFailureFact('usageLimitReached', {
-                  usageLimit: { resetsAt, window: 'weeklyModel' }
+                  usageLimit:
+                    provider === 'codex' && n === 2 ? {} : { resetsAt, window: 'weeklyModel' }
                 }),
                 { surface: 'row' }
               )
@@ -173,13 +178,49 @@ for (const provider of ['codex', 'claude'] as const) {
         expect(agentSessionAttentionFailure(edges[0]!)).toMatchObject({
           agentFailure: {
             kind: 'usageLimitReached',
-            usageLimit: { window: 'weeklyModel', resetsAt }
+            ...(provider === 'claude' ? { usageLimit: { window: 'weeklyModel', resetsAt } } : {})
           },
           agentFailureReason: `All saved ${label} accounts are out of usage. This chat will continue once one resets.`
         })
+        const text = buildAgentFailureNotificationText(
+          {
+            source: 'agent-task-complete',
+            agentType: provider,
+            agentState: 'done',
+            agentTurnOutcome: 'failure',
+            ...JSON.parse(JSON.stringify(agentSessionAttentionFailure(edges[0]!)))
+          },
+          (_, fallback) => fallback,
+          true,
+          (text) => text
+        )
+        expect(text?.split('All saved ')).toHaveLength(2)
+        if (provider === 'codex') {
+          expect(text).toBe(
+            'Codex hit its usage limit. All saved Codex accounts are out of usage. This chat will continue once one resets.'
+          )
+        }
       } finally {
         await rig.dispose()
       }
     }
   )
 }
+
+it('round trips only known limit details', () => {
+  const kind = 'usageLimitReached'
+  for (const usageLimit of [
+    { window: undefined, resetsAt: undefined },
+    { window: 'weekly' },
+    { resetsAt: NOW },
+    { window: 'session', resetsAt: NOW }
+  ] as const) {
+    const wire = JSON.parse(JSON.stringify(agentSessionFailureFact(kind, { usageLimit })))
+    expect(readWholeAgentSessionFailureFact(wire)).toStrictEqual(
+      usageLimit.window || usageLimit.resetsAt ? { kind, usageLimit } : { kind }
+    )
+  }
+  for (const usageLimit of [{}, { window: 'weekly', unknown: true }]) {
+    expect(readWholeAgentSessionFailureFact({ kind, usageLimit })).toBeUndefined()
+  }
+})
