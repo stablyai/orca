@@ -1,9 +1,24 @@
 // Environment tokens override keyring credentials and cannot be refreshed through gh auth refresh.
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import type { GhAuthDiagnostic, GhAuthAccount } from '../../../shared/github/accounts/auth-types'
+import { ghTokenEnvVarForHost } from '../../../shared/github/accounts/account-binding'
+import type {
+  GhAuthDiagnostic,
+  GhAuthAccount,
+  GhEnvTokenVar
+} from '../../../shared/github/accounts/auth-types'
 
 // ProjectV2 and surrounding repository/organization queries require these scopes.
 const REQUIRED_SCOPES = ['project', 'read:org', 'repo'] as const
+
+// gh help environment: the variables gh reads for each host family, in its precedence order.
+const ENV_TOKEN_VARS_BY_HOST: Record<
+  ReturnType<typeof ghTokenEnvVarForHost>,
+  readonly GhEnvTokenVar[]
+> = {
+  GH_TOKEN: ['GH_TOKEN', 'GITHUB_TOKEN'],
+  GH_ENTERPRISE_TOKEN: ['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+}
+const ENV_TOKEN_VARS = Object.values(ENV_TOKEN_VARS_BY_HOST).flat()
 
 /** gh auth status has used both streams; accept either supplied diagnostic text. */
 export function parseAuthStatus(text: string): GhAuthAccount[] {
@@ -26,8 +41,7 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
       // Inline host labels survive unfamiliar section-header formats.
       const host = loggedIn[1] || currentHost || 'github.com'
       const sourceLabel = (loggedIn[3] ?? '').trim()
-      const envToken =
-        sourceLabel === 'GITHUB_TOKEN' || sourceLabel === 'GH_TOKEN' ? sourceLabel : null
+      const envToken = ENV_TOKEN_VARS.find((name) => name === sourceLabel) ?? null
       current = {
         host,
         user: loggedIn[2],
@@ -66,7 +80,12 @@ function ghDefaultHost(accounts: GhAuthAccount[]): string {
   if (envHost) {
     return envHost
   }
-  const hosts = new Set(accounts.filter((a) => !a.envToken).map((a) => a.host.toLowerCase()))
+  // Only GH_TOKEN/GITHUB_TOKEN make gh list a host (github.com) that hosts.yml lacks.
+  const hosts = new Set(
+    accounts
+      .filter((a) => a.envToken !== 'GH_TOKEN' && a.envToken !== 'GITHUB_TOKEN')
+      .map((a) => a.host.toLowerCase())
+  )
   return hosts.size === 1 ? [...hosts][0] : 'github.com'
 }
 
@@ -107,11 +126,8 @@ export async function diagnoseGhAuth(
   const diagnosedHost = normalizedRequiredHost ?? ghDefaultHost(accounts)
   const hostAccounts = accounts.filter((a) => a.host.toLowerCase() === diagnosedHost)
   const active = hostAccounts.find((a) => a.active) ?? hostAccounts[0] ?? null
-  const envTokenInProcess: 'GITHUB_TOKEN' | 'GH_TOKEN' | null = process.env.GH_TOKEN
-    ? 'GH_TOKEN'
-    : process.env.GITHUB_TOKEN
-      ? 'GITHUB_TOKEN'
-      : null
+  const envTokenVars = ENV_TOKEN_VARS_BY_HOST[ghTokenEnvVarForHost(diagnosedHost)]
+  const envTokenInProcess = envTokenVars.find((name) => process.env[name]) ?? null
   const missingScopes = active
     ? REQUIRED_SCOPES.filter((s) => !active.scopes.includes(s))
     : [...REQUIRED_SCOPES]
