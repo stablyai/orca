@@ -2155,7 +2155,13 @@
         "permissionFromAgentSettings": "{{mode}}, {{agent}} ayarlarından",
         "mcpSkillConnecting": "Bağlanıyor… Hazır olduğunda becerileri görünür.",
         "mcpSkillNeedsSignIn": "Oturum açmanız gerekiyor. Becerilerini kullanmak için /mcp üzerinden oturum açın.",
-        "mcpSkillSignInNotShared": "Sohbet bu sunucudaki becerileri kontrol edemiyor: oturum bilgisi Claude Code'da."
+        "mcpSkillSignInNotShared": "Sohbet bu sunucudaki becerileri kontrol edemiyor: oturum bilgisi Claude Code'da.",
+        "commands": "Komutlar",
+        "skills": "Beceriler",
+        "agents": "Ajanlar",
+        "recent": "Son kullanılanlar",
+        "bots": "Botlar",
+        "files": "Dosyalar"
       },
       "goal": {
         "sentAsGoal": "Hedef olarak gönderildi"
@@ -4013,7 +4019,8 @@
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
       "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
-      "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz."
+      "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
+      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
     },
     "fileReader": {
       "copyReviewNotes": "İnceleme notlarını kopyala",
@@ -8804,7 +8811,9 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "action": "{{agent}} ajanına geç"
+      "action": "{{agent}} ajanına geç",
+      "continueDescription": "{{name}} botunun Ana sohbeti {{agent}} üzerinde devam eder. {{agent}} ayrıca otomasyonlar, yeni Slack ileti dizileri, Etrafa göz at, Bellek bakımı ve yeni yan sohbetler için varsayılan olur.",
+      "staysSame": "Aynı kalır: bu konuşma, bellek, beceriler, araçlar ve öğeler. Diğer sohbetler ve Slack ileti dizileri kendi ajanlarını korur."
     },
     "tools": {
       "add": "Araç ekle",

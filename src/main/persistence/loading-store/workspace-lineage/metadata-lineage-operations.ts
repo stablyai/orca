@@ -32,6 +32,10 @@ import {
   selectProbeableLocalWorktreeMetadataCandidates as selectProbeableLocalWorktreeMetadataCandidatesOperation
 } from '../../tracking-repos/missing-local-worktree-metadata-pruning'
 import {
+  findDeletedStaleWorktreeMeta,
+  removeStillStaleWorktreeMeta
+} from '../../tracking-repos/stale-worktree-meta-gc'
+import {
   captureNativeLocalWorktreeMetadataScanExpectation as captureNativeLocalWorktreeMetadataScanExpectationOperation,
   type LocalWorktreeMetadataPruneExpectation,
   type NativeLocalWorktreeMetadataScanExpectation
@@ -179,6 +183,20 @@ export class MetadataLineageOperations {
       )
     }
     return removed
+  }
+
+  /** Stats each idle row's folder and volume, so callers run it after profile load and startup. */
+  async gcStaleWorktreeMeta(): Promise<number> {
+    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    const now = Date.now()
+    const deleted = await findDeletedStaleWorktreeMeta(runtime.state, now)
+    const removed = removeStillStaleWorktreeMeta(runtime.state, deleted, now)
+    if (removed.length > 0) {
+      scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+        removedWorktreeMetaIds: new Set(removed)
+      })
+    }
+    return removed.length
   }
 
   getWorktreeLineage(worktreeId: string): WorktreeLineage | undefined {

@@ -2209,7 +2209,13 @@
         "permissionFromAgentSettings": "{{mode}}, conforme as configurações do {{agent}}",
         "mcpSkillConnecting": "Conectando… as skills aparecem assim que estiver pronto.",
         "mcpSkillNeedsSignIn": "Requer login. Faça login em /mcp para usar suas skills.",
-        "mcpSkillSignInNotShared": "O chat não pode verificar skills neste servidor: o Claude Code mantém o login dele."
+        "mcpSkillSignInNotShared": "O chat não pode verificar skills neste servidor: o Claude Code mantém o login dele.",
+        "commands": "Comandos",
+        "skills": "Skills",
+        "agents": "Agentes",
+        "recent": "Recentes",
+        "bots": "Bots",
+        "files": "Arquivos"
       },
       "turnDiff": {
         "partial": "Diff parcial",
@@ -4141,7 +4147,8 @@
       "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
       "codexSystemHomeMissing": "A pasta padrão do sistema do Codex estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
       "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
-      "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat."
+      "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
+      "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisão",
@@ -8588,7 +8595,9 @@
     },
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
-      "action": "Mudar para {{agent}}"
+      "action": "Mudar para {{agent}}",
+      "continueDescription": "O Home Chat de {{name}} continua no {{agent}}. {{agent}} também se torna o padrão para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos.",
+      "staysSame": "Permanece igual: esta conversa, memória, skills, ferramentas e itens. Outros chats e threads do Slack mantêm seu agente."
     },
     "tools": {
       "add": "Adicionar uma ferramenta",
