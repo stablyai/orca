@@ -28,6 +28,7 @@ export type ActivityBarItem = {
   id: ActiveRightSidebarTab
   pluginKey?: string
   icon: React.ComponentType<{ size?: number; className?: string }>
+  iconClassName?: string
   title: string
   accessibleTitle?: string
   shortcut: string
@@ -263,12 +264,12 @@ export function ActivityBarButton({
     >
       {showLabel ? (
         <>
-          <Icon size={14} className="shrink-0" />
+          <Icon size={14} className={cn('shrink-0', item.iconClassName)} />
           <span className="min-w-0 truncate">{item.title}</span>
           {item.count ? <ActivityCount count={item.count} /> : null}
         </>
       ) : isPill ? (
-        <Icon size={14} />
+        <Icon size={14} className={item.iconClassName} />
       ) : (
         <span
           className={cn(
@@ -278,7 +279,7 @@ export function ActivityBarButton({
               : 'bg-pill-bg group-hover:bg-pill-hover-bg'
           )}
         >
-          <Icon size={isTop ? 14 : 18} />
+          <Icon size={isTop ? 14 : 18} className={item.iconClassName} />
         </span>
       )}
 

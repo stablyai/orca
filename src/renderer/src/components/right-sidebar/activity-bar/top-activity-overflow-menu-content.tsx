@@ -92,7 +92,7 @@ export function TopActivityOverflowMenuContent({
                 aria-current={active ? 'page' : undefined}
                 aria-label={activityItemAriaLabel(item, status, t)}
               >
-                <Icon size={14} />
+                <Icon size={14} className={item.iconClassName} />
                 <span>{item.title}</span>
                 {status && status !== 'neutral' ? (
                   <span

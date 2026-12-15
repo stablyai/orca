@@ -6,8 +6,14 @@ import { getIndexedWorktreeMap } from '../../../../store/slices/worktrees/listin
 import type { CheckStatus as CoarseCheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
 type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
+import type {
+  HostedReviewProvider,
+  HostedReviewState
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'
+import { isStaleMergedGitHubReviewForHead } from '../../../../store/slices/hosted-review/hosted-review-cache-state'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+import { resolvePullRequestTabIcon } from '../presentation/pull-request-state-icon'
 
 // Derive input types and cache keys together so a newly read field must also invalidate the cache.
 const REQUIRED_INPUT_KEYS = [
@@ -36,10 +42,16 @@ function branchDisplayName(branch: string): string {
   return branch.replace(/^refs\/heads\//, '')
 }
 
+export type ActivePullRequestTabState = {
+  state: HostedReviewState
+  provider: HostedReviewProvider
+  checksStatus: CheckStatus | null
+}
+
 // The always-mounted sidebar runs this on every store write; cache by input references to avoid rebuilding keys.
-let activeChecksStatusCache: {
+let activeTabStateCache: {
   inputs: ActiveChecksStatusInputs
-  status: CheckStatus | null
+  tabState: ActivePullRequestTabState | null
 } | null = null
 
 function hasSameInputs(inputs: ActiveChecksStatusInputs, state: ActiveChecksStatusState): boolean {
@@ -51,20 +63,46 @@ function hasSameInputs(inputs: ActiveChecksStatusInputs, state: ActiveChecksStat
   return true
 }
 
-export function getActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus | null {
-  const cached = activeChecksStatusCache
+export function getActivePullRequestTabState(
+  state: ActiveChecksStatusState
+): ActivePullRequestTabState | null {
+  const cached = activeTabStateCache
   if (cached && hasSameInputs(cached.inputs, state)) {
-    return cached.status
+    return cached.tabState
   }
-  const status = computeActiveChecksStatus(state)
+  const next = computeActivePullRequestTabState(state)
+  const prev = cached?.tabState ?? null
+  const tabState =
+    prev &&
+    next &&
+    prev.state === next.state &&
+    prev.provider === next.provider &&
+    prev.checksStatus === next.checksStatus
+      ? prev
+      : next
   const inputs = Object.fromEntries(
     ACTIVE_CHECKS_STATUS_INPUT_KEYS.map((key) => [key, state[key]])
   ) as ActiveChecksStatusInputs
-  activeChecksStatusCache = { inputs, status }
-  return status
+  activeTabStateCache = { inputs, tabState }
+  return tabState
 }
 
-function computeActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus | null {
+export function getActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus | null {
+  return resolvePullRequestTabIcon(getActivePullRequestTabState(state)).statusIndicator
+}
+
+function toTabState(
+  state: HostedReviewState,
+  provider: HostedReviewProvider,
+  checksSummary: Parameters<typeof getProviderChecksOutcome>[0],
+  status: CoarseCheckStatus
+): ActivePullRequestTabState {
+  return { state, provider, checksStatus: getProviderChecksOutcome(checksSummary, status) }
+}
+
+function computeActivePullRequestTabState(
+  state: ActiveChecksStatusState
+): ActivePullRequestTabState | null {
   const activeWorktree = state.activeWorktreeId
     ? (getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(state.activeWorktreeId) ?? null)
     : null
@@ -101,9 +139,17 @@ function computeActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus 
     activeRepo.executionHostId,
     true
   )
-  const hostedReview = state.hostedReviewCache?.[hostedReviewCacheKey]?.data ?? null
+  const hostedReviewEntry = state.hostedReviewCache?.[hostedReviewCacheKey]
+  const hostedReview = isStaleMergedGitHubReviewForHead(hostedReviewEntry, activeWorktree.head)
+    ? null
+    : (hostedReviewEntry?.data ?? null)
   if (hostedReview && hostedReview.provider !== 'github') {
-    return getProviderChecksOutcome(hostedReview.checksSummary, hostedReview.status)
+    return toTabState(
+      hostedReview.state,
+      hostedReview.provider,
+      hostedReview.checksSummary,
+      hostedReview.status
+    )
   }
   if (
     (activeWorktree.linkedGitLabMR ?? null) !== null ||
@@ -113,12 +159,21 @@ function computeActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus 
   ) {
     return null
   }
-  const branchPR = state.prCache[prCacheKey]?.data ?? null
-  if (branchPR && !isGitHubPRSuppressed(activeWorktree, branchPR.number)) {
-    return getProviderChecksOutcome(branchPR.checksSummary, branchPR.checksStatus)
+  const prEntry = state.prCache[prCacheKey]
+  const branchPR = isStaleMergedGitHubReviewForHead(prEntry, activeWorktree.head)
+    ? null
+    : (prEntry?.data ?? null)
+  const linkedPR = activeWorktree.linkedPR ?? null
+  if (
+    branchPR &&
+    (linkedPR === null || branchPR.number === linkedPR) &&
+    !isGitHubPRSuppressed(activeWorktree, branchPR.number)
+  ) {
+    return toTabState(branchPR.state, 'github', branchPR.checksSummary, branchPR.checksStatus)
   }
   return hostedReview?.provider === 'github' &&
+    (linkedPR === null || hostedReview.number === linkedPR) &&
     !isGitHubPRSuppressed(activeWorktree, hostedReview.number)
-    ? getProviderChecksOutcome(hostedReview.checksSummary, hostedReview.status)
+    ? toTabState(hostedReview.state, 'github', hostedReview.checksSummary, hostedReview.status)
     : null
 }

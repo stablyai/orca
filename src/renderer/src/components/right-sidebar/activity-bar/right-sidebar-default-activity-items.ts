@@ -24,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  pullRequestIcon
 }: {
   t: Translate
   explorerShortcut: string
@@ -37,6 +38,7 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  pullRequestIcon?: { icon: ActivityBarItem['icon']; iconClassName?: string }
 }): ActivityBarItem[] {
   return [
     {
@@ -132,7 +134,8 @@ export function getDefaultRightSidebarActivityItems({
     },
     {
       id: 'checks',
-      icon: GitPullRequest,
+      icon: pullRequestIcon?.icon ?? GitPullRequest,
+      iconClassName: pullRequestIcon?.iconClassName,
       title: t('auto.components.right.sidebar.index.pullRequest', 'Pull request'),
       shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
       gitOnly: true

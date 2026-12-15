@@ -29,11 +29,12 @@ import {
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
-import { getActiveChecksStatus } from '../checks-panel/status/active-checks-status'
+import { getActivePullRequestTabState } from '../checks-panel/status/active-checks-status'
+import { resolvePullRequestTabIcon } from '../checks-panel/presentation/pull-request-state-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
-import { activityItemStatus } from './activity-bar-item-names'
+import { activityItemStatus, type ActivityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
@@ -43,6 +44,7 @@ import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
+  checksStatus: ActivityItemStatus | null
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
@@ -122,9 +124,11 @@ export function useRightSidebarActivityItems({
     [installedPlugins]
   )
   // Why here: the checks tab announces this status, so a plugin tab's name is judged against it.
-  const checksStatus = useAppStore((s) =>
-    s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
+  const pullRequestTab = useAppStore((s) =>
+    s.rightSidebarOpen && !creatingWorktree ? getActivePullRequestTabState(s) : null
   )
+  const pullRequestIcon = useMemo(() => resolvePullRequestTabIcon(pullRequestTab), [pullRequestTab])
+  const checksStatus = pullRequestIcon.statusIndicator
 
   // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.
   const activityItems = useMemo<ActivityBarItem[]>(() => {
@@ -138,7 +142,8 @@ export function useRightSidebarActivityItems({
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
-      showsPeopleTab
+      showsPeopleTab,
+      pullRequestIcon
     })
     return [
       ...builtInItems,
@@ -166,6 +171,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
+    pullRequestIcon,
     languageRevision,
     t
   ])
@@ -202,6 +208,7 @@ export function useRightSidebarActivityItems({
 
   return {
     visibleItems,
+    checksStatus,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
