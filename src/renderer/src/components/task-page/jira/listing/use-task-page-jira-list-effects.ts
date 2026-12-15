@@ -37,6 +37,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     jiraTaskSourceScopeKey,
     jiraSearchPersistReadyRef,
     taskResumeApplied,
+    selectedJiraIssueKey,
     setSelectedJiraIssue,
     setJiraIssues,
     setJiraLoading,
@@ -254,12 +255,13 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     statusOrderRuntimeScopeKey
   ])
   useEffect(() => {
-    // Only a just-created issue is selected here, and the current list may not include it, so the list never closes it.
-    if (!taskResumeApplied || taskSource !== 'jira' || jiraConnected) {
+    // Only a just-created issue is selected here, and the current list may not include it, so the
+    // list never closes it. A disconnect does, also when the new issue's read lands after it.
+    if (!taskResumeApplied || taskSource !== 'jira' || jiraConnected || !selectedJiraIssueKey) {
       return
     }
     setSelectedJiraIssue(null)
-  }, [jiraConnected, setSelectedJiraIssue, taskResumeApplied, taskSource])
+  }, [jiraConnected, selectedJiraIssueKey, setSelectedJiraIssue, taskResumeApplied, taskSource])
 
   // Linear string IDs need the provider-generic numeric placeholder 0.
   return model

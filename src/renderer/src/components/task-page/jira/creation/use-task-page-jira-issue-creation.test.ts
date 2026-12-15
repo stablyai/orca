@@ -12,14 +12,17 @@ const created = { key: 'P-2', title: 'New', siteId: 's1' } as JiraIssue
 vi.mock('@/runtime/jira/runtime-jira-user-fields-client', () => ({
   jiraCreateIssue: async () => ({ ok: true, key: 'P-2' })
 }))
-vi.mock('@/runtime/jira/runtime-jira-client', () => ({ jiraGetIssue: async () => created }))
+const reads = vi.hoisted(() => ({ next: null as Promise<unknown> | null }))
+vi.mock('@/runtime/jira/runtime-jira-client', () => ({
+  jiraGetIssue: async () => reads.next ?? created
+}))
 
 afterEach(cleanup)
 
 const ignore = () => {}
 const none: never[] = []
 
-it('keeps a created issue open when the refreshed list does not include it', async () => {
+function renderCreation() {
   const lists: ((issues: JiraIssue[]) => void)[] = []
   const listJiraIssues = () =>
     new Promise<JiraIssue[]>((resolve) => {
@@ -99,6 +102,11 @@ it('keeps a created issue open when the refreshed list does not include it', asy
     },
     { initialProps: { jiraConnected: true } }
   )
+  return { lists, result, rerender }
+}
+
+it('keeps a created issue open when the refreshed list does not include it', async () => {
+  const { lists, result, rerender } = renderCreation()
   await act(async () => lists[0]!([]))
 
   await act(() => result.current.handleCreateNewJiraIssue())
@@ -111,5 +119,19 @@ it('keeps a created issue open when the refreshed list does not include it', asy
   expect(result.current.selectedJiraIssueKey).toBe('P-2')
 
   rerender({ jiraConnected: false })
+  expect(result.current.selectedJiraIssueKey).toBeNull()
+})
+
+it('keeps the details closed when the created issue is read after Jira disconnects', async () => {
+  const read = Promise.withResolvers<JiraIssue>()
+  reads.next = read.promise
+  const { lists, result, rerender } = renderCreation()
+  await act(async () => lists[0]!([]))
+  await act(() => result.current.handleCreateNewJiraIssue())
+
+  rerender({ jiraConnected: false })
+  await act(async () => read.resolve(created))
+  rerender({ jiraConnected: true })
+  reads.next = null
   expect(result.current.selectedJiraIssueKey).toBeNull()
 })
