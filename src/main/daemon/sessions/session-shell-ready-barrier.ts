@@ -11,6 +11,11 @@ import {
   scanShellStartupOutput,
   type ShellStartupOutputScanState
 } from '../../pty/shell-startup/shell-startup-output-scanner'
+import {
+  gateStartupCommandOnTimeout,
+  type ShellForegroundProbe,
+  type StartupTimeoutGate
+} from '../../pty/shell-startup/shell-startup-timeout-gate'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { basename } from 'node:path'
@@ -51,6 +56,7 @@ export type SessionShellReadyBarrierDeps = {
   noteQueuedInputWritten?(): void
   /** Use an injected file-log sink because detached daemon stdio is ignored. */
   reportReadinessEvent?(event: string, details: Record<string, unknown>): void
+  probeShellForeground?: ShellForegroundProbe | null
 }
 
 /** Strip startup markers and hold startup commands until shell readiness resolves. */
@@ -58,6 +64,7 @@ export class SessionShellReadyBarrier {
   private _state: ShellReadyState
   private scanState: ShellStartupOutputScanState | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
+  private timeoutGate: StartupTimeoutGate | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
@@ -164,6 +171,8 @@ export class SessionShellReadyBarrier {
       clearTimeout(this.readyTimer)
       this.readyTimer = null
     }
+    this.timeoutGate?.cancel()
+    this.timeoutGate = null
   }
 
   clearPendingWrites(): void {
@@ -182,7 +191,7 @@ export class SessionShellReadyBarrier {
   }
 
   unfreezeAfterAbortedHandover(): void {
-    if (this._state === 'pending' && !this.readyTimer) {
+    if (this._state === 'pending' && !this.readyTimer && !this.timeoutGate) {
       const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
       this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
     } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
@@ -236,6 +245,28 @@ export class SessionShellReadyBarrier {
 
   private onShellReadyTimeout(): void {
     this.readyTimer = null
+    if (this._state !== 'pending') {
+      return
+    }
+    if (this.preReadyStdinQueue.length === 0) {
+      this.releaseOnTimeout()
+      return
+    }
+    this.timeoutGate = gateStartupCommandOnTimeout({
+      rootPid: this.deps.subprocess.pid,
+      slavePath: this.deps.subprocess.slavePath,
+      probe: this.deps.probeShellForeground,
+      onReady: () => this.releaseOnTimeout(),
+      onHeld: (details) =>
+        this.reportReadiness('startup-command-held', {
+          timeoutMs: this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS,
+          ...details
+        })
+    })
+  }
+
+  private releaseOnTimeout(): void {
+    this.clearReadyTimer()
     if (this._state !== 'pending') {
       return
     }

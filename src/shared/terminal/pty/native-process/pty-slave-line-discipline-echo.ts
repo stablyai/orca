@@ -6,7 +6,14 @@ import { execFile, type ExecFileException } from 'node:child_process'
 /** `unknown` means "could not be determined", never "assume quiet". */
 export type PtySlaveLineDisciplineEcho = 'echoing' | 'quiet' | 'unknown'
 
-export type PtySlaveLineEditorState = 'line-editor' | 'other' | 'unknown' | 'unavailable'
+export type PtySlaveLineEditorState =
+  | 'line-editor'
+  | 'raw-quiet'
+  | 'raw-echoing'
+  | 'canonical-quiet'
+  | 'canonical-echoing'
+  | 'unknown'
+  | 'unavailable'
 
 export type PtySlaveLineEditorProbe = () => Promise<PtySlaveLineEditorState>
 
@@ -24,15 +31,19 @@ function sttyArgs(ptsName: string, platform: NodeJS.Platform): readonly string[]
     : ['-a', '-F', ptsName]
 }
 
-function parseLineEditorState(sttyOutput: string): PtySlaveLineEditorState {
+export function parseLineEditorState(sttyOutput: string): PtySlaveLineEditorState {
   const echo = ECHO_FLAG.exec(sttyOutput)
   const icanon = ICANON_FLAG.exec(sttyOutput)
   if (!echo || !icanon) {
     return 'unknown'
   }
-  return echo[1] === '-' && icanon[1] === '-' && LNEXT_UNDEFINED.test(sttyOutput)
-    ? 'line-editor'
-    : 'other'
+  if (icanon[1] !== '-') {
+    return echo[1] === '-' ? 'canonical-quiet' : 'canonical-echoing'
+  }
+  if (echo[1] !== '-') {
+    return 'raw-echoing'
+  }
+  return LNEXT_UNDEFINED.test(sttyOutput) ? 'line-editor' : 'raw-quiet'
 }
 
 type SttyProbeResult = { stdout: string | null; permanent: boolean }

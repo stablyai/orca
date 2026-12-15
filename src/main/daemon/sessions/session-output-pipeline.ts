@@ -64,6 +64,9 @@ export function createSessionShellReady(
     responderParser: opts.shellReadySupported ? output.responderParser : undefined,
     shellReadySupported: opts.shellReadySupported,
     ...(opts.reportReadinessEvent ? { reportReadinessEvent: opts.reportReadinessEvent } : {}),
+    ...(opts.probeShellForeground !== undefined
+      ? { probeShellForeground: opts.probeShellForeground }
+      : {}),
     shellReadyTimeoutMs: opts.shellReadyTimeoutMs,
     installDeviceAttributesFilter: () => output.installDeviceAttributesFilter(),
     releaseDeviceAttributesFilter: () => output.releaseDeviceAttributesFilter(),

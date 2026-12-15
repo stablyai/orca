@@ -4,6 +4,7 @@ import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingre
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import type { OutputPlaneHandoverHydration } from './session-handover-state'
+import type { ShellForegroundProbe } from '../../pty/shell-startup/shell-startup-timeout-gate'
 
 export type SessionOptions = {
   sessionId: string
@@ -20,6 +21,7 @@ export type SessionOptions = {
   shellReadyTimeoutMs?: number
   /** Use the daemon file log: detached stdio is ignored. */
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
+  probeShellForeground?: ShellForegroundProbe | null
   historySeedChunks?: readonly string[]
   historySeedAfterContent?: true
   scrollback?: number
