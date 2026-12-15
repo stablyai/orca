@@ -66,7 +66,9 @@ export async function botChatFor(
     return refused(refusal)
   }
   // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const linked = findLink(store, key)
+  const found = findLink(store, key)
+  // Ignore links owned by another bot so a moved connector opens this bot's own chat.
+  const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
   if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')
@@ -95,20 +97,41 @@ export async function botChatFor(
             botSwitch: {
               resolve: (record) => {
                 const target = readTarget(bot.botId)
-                const linkAgent = findLink(store, key)?.link.agent
+                const link = findLink(store, key)?.link
+                // Links written before agentSwitchFence existed fall back to comparing provider with link.agent.
                 const handSwitched =
-                  record.providerSwitchedAtFence !== undefined && record.provider !== linkAgent
-                return target &&
+                  record.providerSwitchedAtFence !== undefined &&
+                  (link?.agentSwitchFence !== undefined
+                    ? record.providerSwitchedAtFence !== link.agentSwitchFence
+                    : record.provider !== link?.agent)
+                const picked =
+                  target &&
                   record.provider !== target.agent &&
                   !handSwitched &&
                   record.stagedTargetSelection === undefined
-                  ? target
-                  : null
-              },
-              mark: (agent) => {
-                if (isNativeChatAgent(agent)) {
-                  writeLinkFact(store, key, { agent }, linked.workspace)
+                    ? target
+                    : null
+                if (picked && isNativeChatAgent(picked.agent)) {
+                  const baseFence = record.providerSwitchedAtFence
+                  writeLinkFact(
+                    store,
+                    key,
+                    {
+                      pendingAgentSwitch: {
+                        agent: picked.agent,
+                        ...(baseFence !== undefined ? { baseFence } : {})
+                      }
+                    },
+                    linked.workspace
+                  )
+                } else if (
+                  link?.pendingAgentSwitch &&
+                  (record.providerSwitchedAtFence !== link.pendingAgentSwitch.baseFence ||
+                    record.stagedTargetSelection?.agent === link.pendingAgentSwitch.agent)
+                ) {
+                  writeLinkFact(store, key, { pendingAgentSwitch: undefined }, linked.workspace)
                 }
+                return picked
               }
             }
           }

@@ -1,6 +1,11 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import {
+  canActOnLocalConversation,
+  localSenderRole
+} from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
+import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
+import { listLarkMessageAttachments } from './lark-attachments'
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
@@ -27,7 +32,6 @@ export type {
 export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 
 const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
-const UNSUPPORTED_MESSAGE_NOTICE = "Attachments can't be read here. Paste the text instead."
 const MAX_TEAMMATE_CONTEXT_LINES = 20
 export {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -129,7 +133,7 @@ export class LarkRouter {
     }
     this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
-    const role = this.resolveSenderRole(app, bot, event.senderOpenId)
+    const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId)
 
     if (event.chatType === 'p2p') {
       if (text !== null && (await this.tryManualOwnerPairing(app, event, text))) {
@@ -169,8 +173,12 @@ export class LarkRouter {
       }
       return
     }
-    if (text === null) {
-      await this.maybeSendNotice(app, event, 'unsupported', UNSUPPORTED_MESSAGE_NOTICE)
+    const attachments = listLarkMessageAttachments(event.msgType, event.content)
+    const hasDownloadable = attachments.some((a) => a.kind !== 'unsupported')
+    if (text === null && !hasDownloadable) {
+      if (attachments.length > 0) {
+        await this.deps.sendNote?.(app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
+      }
       return
     }
     const teammateContext = this.teammateContext.get(ctxKey) ?? []
@@ -180,7 +188,7 @@ export class LarkRouter {
         app,
         bot,
         event,
-        text,
+        text: text ?? '',
         role,
         isGroup: true,
         existingThreadId: thread.threadId,
@@ -201,9 +209,15 @@ export class LarkRouter {
       return toast('warning', 'This bot is no longer connected.')
     }
     const action = asLarkString(event.actionValue.action)
-    const role = this.resolveSenderRole(app, bot, event.operatorOpenId)
+    const allowed = canActOnLocalConversation(
+      bot,
+      'lark',
+      app.appId,
+      app.ownerOpenId,
+      event.operatorOpenId
+    )
     if (action === 'stop') {
-      if (!role) {
+      if (!allowed) {
         return toast('warning', `Only authorized members can stop ${bot.name}.`)
       }
       const externalId = asLarkString(event.actionValue.externalId)
@@ -217,7 +231,7 @@ export class LarkRouter {
     if (action !== 'answer') {
       return toast('info', 'Action received.')
     }
-    if (!role) {
+    if (!allowed) {
       return toast('warning', `Only authorized members can answer ${bot.name}.`)
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
@@ -225,9 +239,6 @@ export class LarkRouter {
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
       return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
-    }
-    if (prompt.ownerOnly && role !== 'owner') {
-      return toast('warning', 'Only the owner can approve this.')
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
     if (settled) {
@@ -237,14 +248,6 @@ export class LarkRouter {
     return this.pendingPrompts.has(mapKey)
       ? toast('info', 'This prompt is no longer pending.')
       : staleCardResponse(prompt.title, 'This prompt is no longer pending.')
-  }
-
-  private resolveSenderRole(
-    app: LarkAppCredential,
-    bot: Bot,
-    openId: string
-  ): 'owner' | 'member' | null {
-    return localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, openId)
   }
 
   private async tryManualOwnerPairing(
@@ -271,41 +274,32 @@ export class LarkRouter {
   ): Promise<void> {
     if (!role) {
       await this.maybeSendUnauthorizedNotice(app, bot, event)
-    } else if (text === null) {
-      await this.maybeSendNotice(app, event, 'unsupported', UNSUPPORTED_MESSAGE_NOTICE)
-    } else {
-      await this.deps.onAuthorizedMessage({
-        app,
-        bot,
-        event,
-        text,
-        role,
-        isGroup,
-        teammateContext: []
-      })
+      return
     }
+    const attachments = listLarkMessageAttachments(event.msgType, event.content)
+    if (text === null && !attachments.some((a) => a.kind !== 'unsupported')) {
+      if (attachments.length > 0) {
+        await this.deps.sendNote?.(app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
+      }
+      return
+    }
+    await this.deps.onAuthorizedMessage({
+      app,
+      bot,
+      event,
+      text: text ?? '',
+      role,
+      isGroup,
+      teammateContext: []
+    })
   }
 
-  private maybeSendUnauthorizedNotice(
+  private async maybeSendUnauthorizedNotice(
     app: LarkAppCredential,
     bot: Bot,
     event: LarkInboundMessageEvent
   ): Promise<void> {
-    return this.maybeSendNotice(
-      app,
-      event,
-      'unauthorized',
-      `Only the owner or invited people can ask ${bot.name}.`
-    )
-  }
-
-  private async maybeSendNotice(
-    app: LarkAppCredential,
-    event: LarkInboundMessageEvent,
-    kind: 'unauthorized' | 'unsupported',
-    text: string
-  ): Promise<void> {
-    const key = `${app.appId}:${event.chatId}:${event.senderOpenId}:${kind}`
+    const key = `${app.appId}:${event.chatId}:${event.senderOpenId}:unauthorized`
     const now = this.now()
     for (const [k, sentAt] of this.noticeCooldown) {
       if (now - sentAt >= NOTICE_COOLDOWN_MS) {
@@ -317,6 +311,6 @@ export class LarkRouter {
       return
     }
     this.noticeCooldown.set(key, now)
-    await this.deps.sendNotice(app, event, text, kind)
+    await this.deps.sendNotice(app, event, `Only the owner or invited people can ask ${bot.name}.`)
   }
 }

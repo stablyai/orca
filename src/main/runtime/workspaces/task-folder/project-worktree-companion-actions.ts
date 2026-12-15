@@ -199,20 +199,9 @@ export async function pushCompanionMember(args: {
   }
 }
 
-export async function getCompanionFileDiff(args: {
-  store: CompanionMetaStore
-  worktreeId: string
-  memberRootPath: string
-  filePath: string
-  untracked?: boolean
-}): Promise<{ diff: string }> {
-  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
-  if (!member) {
-    throw new Error('Repository not found in this workspace')
-  }
-  await assertMemberIdentity(member)
+function checkedDiffPath(filePath: string, root: string): string {
   // Status paths are Git-reported; a POSIX backslash is part of the name, not a separator.
-  const normalizedRel = gitReportedPath(args.filePath, member.checkoutPath, {}).replace(/^\.\//, '')
+  const normalizedRel = gitReportedPath(filePath, root, {}).replace(/^\.\//, '')
   if (
     !normalizedRel ||
     normalizedRel.startsWith('/') ||
@@ -221,19 +210,40 @@ export async function getCompanionFileDiff(args: {
     throw new Error('Invalid file path')
   }
 
+  return normalizedRel
+}
+
+export async function getCompanionFileDiff(args: {
+  store: CompanionMetaStore
+  worktreeId: string
+  memberRootPath: string
+  filePath: string
+  oldPath?: string
+  untracked?: boolean
+}): Promise<{ diff: string }> {
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
+  if (!member) {
+    throw new Error('Repository not found in this workspace')
+  }
+  await assertMemberIdentity(member)
+  const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
   if (args.untracked) {
     const rootReal = await fs.realpath(member.checkoutPath)
     const candidate = path.join(rootReal, ...normalizedRel.split('/'))
-    const fileReal = await fs.realpath(candidate)
+    // Resolve parent links for containment, but preview a final symlink as Git stores it.
+    const parent = await fs.realpath(path.dirname(candidate))
+    const fileReal = path.join(parent, path.basename(candidate))
     const rel = path.relative(rootReal, fileReal)
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw new Error('File path outside repository root')
     }
-    const stat = await fs.stat(fileReal)
+    const stat = await fs.lstat(fileReal)
     const truncated = stat.size > MAX_DIFF_PREVIEW_BYTES
-    const text = stat.isDirectory()
-      ? null
-      : await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated)
+    const text = stat.isSymbolicLink()
+      ? await fs.readlink(fileReal)
+      : stat.isFile()
+        ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
+        : null
     if (text === null) {
       return { diff: '' }
     }
@@ -243,8 +253,14 @@ export async function getCompanionFileDiff(args: {
   }
 
   const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
+  const stagedPaths = [pathspec]
+  if (args.oldPath) {
+    stagedPaths.push(
+      literalPathspec(checkedDiffPath(args.oldPath, member.checkoutPath), member.checkoutPath, {})
+    )
+  }
   const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', pathspec]),
+    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', ...stagedPaths]),
     runTaskFolderGit(member.checkoutPath, ['diff', '--', pathspec])
   ])
   const diff =

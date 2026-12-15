@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import * as React from 'react'
 import * as ReactJsxRuntime from 'react/jsx-runtime'
 import { sha256 } from '@noble/hashes/sha256'
@@ -61,8 +60,6 @@ export function nativeMountingSubstitutes(): Map<string, unknown> {
         digest: async (_algorithm: string, data: Uint8Array) => sha256(data).buffer
       })
     ],
-    // The RN polyfill mobile bundles is this same pure implementation of the same encoding.
-    ['buffer', partialNativeModule('buffer', { Buffer })],
     [
       'react-native',
       partialNativeModule('react-native', {

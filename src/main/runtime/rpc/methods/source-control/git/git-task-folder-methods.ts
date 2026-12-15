@@ -88,6 +88,7 @@ export const GIT_TASK_FOLDER_METHODS = [
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         filePath: params.filePath,
+        oldPath: params.oldPath,
         ...(params.untracked === undefined ? {} : { untracked: params.untracked })
       })
   })

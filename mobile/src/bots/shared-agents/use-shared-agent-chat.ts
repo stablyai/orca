@@ -3,7 +3,9 @@
 // around it; the chat is the page.
 import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Constants from 'expo-constants'
 import { DEFAULT_LINK_OPEN_MODE, loadLinkOpenMode } from '../../storage/preferences'
+import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { useMobileSessionImageAttachments } from '../../files/attachments/use-mobile-session-image-attachments'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileNativeChatStructuredComposer } from '../../session/native-chat/composer/commands/use-mobile-native-chat-structured-composer'
@@ -78,6 +80,9 @@ export function useSharedAgentChat(args: {
     nativeChatInputLeaseReady: false,
     connState,
     agentSessionHostSupport: hostSupport,
+    hostCapabilities: args.capabilities,
+    hostAppVersion: client ? (readRuntimeStatusProbe(client)?.appVersion ?? null) : null,
+    clientAppVersion: Constants.expoConfig?.version ?? null,
     onSendError: sendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: sendError.clear
