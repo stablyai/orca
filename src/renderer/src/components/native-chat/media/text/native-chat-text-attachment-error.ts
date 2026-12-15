@@ -53,6 +53,26 @@ export function formatAttachmentPreviewError(message: string, t: Translate = tra
         'components.native-chat.textAttachmentPreview.exportError',
         'Unable to export attachment. Try again.'
       )
+    case 'This attachment is no longer pending on this device.':
+      return t(
+        'components.native-chat.textAttachmentPreview.stagedExpired',
+        'This attachment is no longer pending on this device.'
+      )
+    case 'Attachment changed while it was loading.':
+      return t(
+        'components.native-chat.textAttachmentPreview.stagedChanged',
+        'Attachment changed while it was loading.'
+      )
+    case 'Unable to read this attachment on this device. The file may have been removed or changed.':
+      return t(
+        'components.native-chat.textAttachmentPreview.stagedReadFailed',
+        'Unable to read this attachment on this device. The file may have been removed or changed.'
+      )
+    case 'This file is too large to preview.':
+      return t(
+        'components.native-chat.attachmentPreview.tooLarge',
+        'This file is too large to preview.'
+      )
     default:
       return message
   }

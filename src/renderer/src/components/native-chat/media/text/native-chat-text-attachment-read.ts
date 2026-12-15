@@ -162,6 +162,9 @@ function createStagedChatAttachmentReader(
         ) {
           throw error
         }
+        if (error instanceof Error && error.message === 'File changed during read') {
+          throw new Error(STAGED_CHANGED_ERROR)
+        }
         throw new Error(STAGED_READ_ERROR)
       }
     },

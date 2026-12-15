@@ -21,6 +21,7 @@ import {
 } from '../../../../../../shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { NativeChatTextAttachmentPreview } from '../text/NativeChatTextAttachmentPreview'
+import { formatAttachmentPreviewError } from '../text/native-chat-text-attachment-error'
 import { createChatAttachmentReader } from '../text/native-chat-text-attachment-read'
 import { saveNativeChatAttachment } from './native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from './NativeChatAttachmentPreviewHeader'
@@ -162,7 +163,7 @@ function loadErrorMessage(error: unknown, t: Translate): string {
   return error instanceof AttachmentOverSizeLimitError
     ? t('components.native-chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
     : error instanceof Error && error.message
-      ? error.message
+      ? formatAttachmentPreviewError(error.message, t)
       : t('components.native-chat.attachmentPreview.loadFailed', "Couldn't load this attachment.")
 }
 
