@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BotWorkerHistory } from './BotWorkerHistory'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
@@ -78,13 +80,31 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   return bot ? <BotChatsTab key={bot.id} bot={bot} workspaceId={workspaceId ?? undefined} /> : null
 }
 
-export function BotChatsTab({
-  bot,
-  workspaceId
-}: {
-  bot: Bot
-  workspaceId?: string
-}): React.JSX.Element {
+type BotChatsProps = { bot: Bot; workspaceId?: string }
+
+export function BotChatsTab(props: BotChatsProps): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Tabs defaultValue="chats" className="min-h-0 flex-1 gap-0">
+      <TabsList size="segmented" className="mx-2 mt-2">
+        <TabsTrigger value="chats">{t('bots.chats.title', 'Chats')}</TabsTrigger>
+        <TabsTrigger value="history">{t('bots.history.title', 'Worker history')}</TabsTrigger>
+      </TabsList>
+      <TabsContent
+        value="chats"
+        forceMount
+        className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+      >
+        <BotChatList {...props} />
+      </TabsContent>
+      <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-sleek">
+        <BotWorkerHistory key={`${props.bot.hostId}:${props.bot.id}`} bot={props.bot} />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function BotChatList({ bot, workspaceId }: BotChatsProps): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.

@@ -53,6 +53,21 @@ const whoseSchema = () =>
 const workerSchema = lazyZodSchema(() =>
   z.looseObject({
     key: z.string(),
+    attempt: salvagedOptional(
+      'attempt',
+      z.object({
+        taskId: z.string(),
+        retryOf: z.string().optional(),
+        outcome: z.enum(['completed', 'failed', 'stopped']),
+        requestedAgent: z.string().optional(),
+        requestedModel: z.string().optional(),
+        requestedEffort: z.string().optional(),
+        launchModel: z.string().optional(),
+        launchEffort: z.string().optional(),
+        observedModel: z.string().optional(),
+        observedEffort: z.string().optional()
+      })
+    ),
     title: z.string(),
     branch: salvagedOptional('branch', z.string()),
     state: z.enum(WORKER_STATES),
@@ -110,6 +125,7 @@ const chatSchema = lazyZodSchema(() =>
 
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
+  workerHistory: salvagedOptional('workerHistory', z.literal(true)),
   workspaceChats: salvagingRecord(z.string(), z.string())
 })
 
