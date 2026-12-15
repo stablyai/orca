@@ -174,6 +174,7 @@ export function useBotTranscriptFollow({
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
     readerAtEnd: scroll.readerAtEnd,
+    isFollowingEnd: scroll.isFollowingEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
