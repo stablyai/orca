@@ -108,6 +108,7 @@ export const LEGACY_PROOF_COPIES_TABLE = 7
 export type LegacySourceRetiring = {
   version: 2
   phase: 'retiring'
+  requireRecords: true
   layout: LegacyProofLayout
   proof: string
   store: string
@@ -120,6 +121,7 @@ export type LegacySourceRetiring = {
 export type LegacySourceProving = {
   version: 2
   phase: 'proving'
+  requireRecords: true
   layout: LegacyProofLayout
   proof: string
   store: string
@@ -140,6 +142,9 @@ export function decodeLegacySourceProving(value: string | null): LegacySourcePro
     typeof data !== 'object' ||
     !('phase' in data) ||
     data.phase !== 'proving' ||
+    // Earlier walks could skip nonempty chats without records.
+    !('requireRecords' in data) ||
+    data.requireRecords !== true ||
     !('version' in data) ||
     data.version !== 2 ||
     !('proof' in data) ||
@@ -170,6 +175,7 @@ export function decodeLegacySourceProving(value: string | null): LegacySourcePro
   return {
     version: 2,
     phase: 'proving',
+    requireRecords: true,
     layout: data.layout,
     proof: data.proof,
     store: data.store,

@@ -262,6 +262,7 @@ export class JournalLegacyRetirement {
       const retiring: LegacySourceRetiring = {
         version: 2,
         phase: 'retiring',
+        requireRecords: true,
         layout: this.proof.layout,
         proof: observation.proof,
         store: observation.store
