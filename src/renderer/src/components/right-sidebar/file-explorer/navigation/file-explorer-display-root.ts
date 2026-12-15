@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
 import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
+import { getRevealTarget } from './file-explorer-paths'
 
 export type ExplorerRootOption = { value: string; label: string }
 
@@ -74,9 +75,24 @@ export function getExplorerDisplayDepth(
 /** Includes the displayed root for loading and refresh without persisting it as a user-expanded folder. */
 export function getExplorerEffectiveExpanded(
   expanded: Set<string>,
-  displayRootPath: string | null
+  displayRootPath: string | null,
+  worktreePath: string | null
 ): Set<string> {
-  return displayRootPath && !expanded.has(displayRootPath)
-    ? new Set([...expanded, displayRootPath])
-    : expanded
+  // Keep descendants in the saved expansion, but let full refresh mark their listings stale
+  // until the user opens the collapsed ancestor. A scoped root is visible in its own right.
+  const effective = new Set<string>()
+  for (const path of expanded) {
+    const target =
+      (displayRootPath && getRevealTarget(displayRootPath, path)) ||
+      (worktreePath && getRevealTarget(worktreePath, path))
+    if (!target || target.ancestorDirs.every((dir) => expanded.has(dir))) {
+      effective.add(path)
+    }
+  }
+  if (displayRootPath) {
+    effective.add(displayRootPath)
+  }
+  return effective.size === expanded.size && (!displayRootPath || expanded.has(displayRootPath))
+    ? expanded
+    : effective
 }
