@@ -8,6 +8,7 @@ import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { readProfileStateSnapshot } from '../documents/profile-state-documents'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
+import { ProfileStateIdleWriterStop } from './profile-state-idle-writer-stop'
 import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
 import { ProfileStateWorkerAuthority } from '../profile-state-worker-authority'
 
@@ -306,5 +307,36 @@ describe('persistent profile state write worker', () => {
     } finally {
       closeSpy.mockRestore()
     }
+  })
+
+  it('adaptively extends idle stop after repeated short reopens and restores fast stop after sustained idle', () => {
+    let now = 0
+    const idleStop = new ProfileStateIdleWriterStop({
+      delay: () => 45_000,
+      maxDelay: () => 120_000,
+      now: () => now,
+      getWriter: () => null,
+      shouldSchedule: () => false,
+      stop: () => {}
+    })
+    expect(idleStop.effectiveDelayMs()).toBe(45_000)
+
+    now = 45_000
+    idleStop.recordIdleStop()
+    now = 60_000
+    idleStop.recordReopen()
+    expect(idleStop.effectiveDelayMs()).toBe(45_000)
+
+    now = 105_000
+    idleStop.recordIdleStop()
+    now = 120_000
+    idleStop.recordReopen()
+    expect(idleStop.effectiveDelayMs()).toBe(120_000)
+
+    now = 240_000
+    idleStop.recordIdleStop()
+    now = 320_000
+    idleStop.recordReopen()
+    expect(idleStop.effectiveDelayMs()).toBe(45_000)
   })
 })

@@ -62,6 +62,7 @@ export class PluginService {
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
   private refreshChain: Promise<void> = Promise.resolve()
+  private latestRefresh: Promise<void> | null = null
   private disposed = false
   private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
@@ -152,12 +153,15 @@ export class PluginService {
     await waitForPluginRefreshSettlement(() => this.refreshChain)
   }
 
+  readonly getLatestRefresh = (): Promise<void> | null => this.latestRefresh
+
   refresh(): Promise<void> {
     // Snapshot off→on transitions so reconciliation cannot miss worker/panel revocation.
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
     const consentLists = snapshotPluginConsentLists(this.options)
-    return this.enqueue(() => this.performRefresh(enabled, devPaths, consentLists))
+    this.latestRefresh = this.enqueue(() => this.performRefresh(enabled, devPaths, consentLists))
+    return this.latestRefresh
   }
 
   /** Serializes discovery, removal, and reconciliation so none sees another's partial state. */

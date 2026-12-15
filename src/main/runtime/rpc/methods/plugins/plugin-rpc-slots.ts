@@ -1,8 +1,13 @@
 import type { Store } from '../../../../persistence/loading-store/store'
 import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
 import type { PluginViewDesktop } from '../../../../plugins/view/plugin-view-desktop'
+
+export type PluginRuntimeLoaderOptions = {
+  activatedAtRuntime?: boolean
+}
 
 export type PluginServiceRpcWrites = {
   applyConsent: (request: PluginConsentRequest) => Promise<void>
@@ -30,16 +35,44 @@ let pluginServiceWritesForRpc: PluginServiceRpcWrites | null = null
 let installServicesForRpc: PluginInstallRpcServices | null = null
 let pluginViewSourceForRpc: PluginViewRpcSource | null = null
 let pluginViewPromiseForRpc: Promise<PluginViewDesktop> | null = null
-let pluginRuntimeLoaderForRpc: (() => Promise<void>) | null = null
+let pluginRuntimeLoaderForRpc: ((options?: PluginRuntimeLoaderOptions) => Promise<void>) | null =
+  null
+let pluginSystemEnabledForRpc: ((enabled: boolean) => void) | null = null
+let idlePluginListForRpc: (() => Promise<PluginHostListEntry[] | null>) | null = null
 
-export function setPluginRuntimeLoaderForRpc(loader: (() => Promise<void>) | null): void {
+export function setPluginRuntimeLoaderForRpc(
+  loader: ((options?: PluginRuntimeLoaderOptions) => Promise<void>) | null
+): void {
   pluginRuntimeLoaderForRpc = loader
 }
 
-export async function ensurePluginRuntimeForRpc(): Promise<void> {
+export async function ensurePluginRuntimeForRpc(
+  options?: PluginRuntimeLoaderOptions
+): Promise<void> {
   if (!pluginServiceForRpc && pluginRuntimeLoaderForRpc) {
-    await pluginRuntimeLoaderForRpc()
+    await pluginRuntimeLoaderForRpc(options)
   }
+}
+
+export function setPluginSystemEnabledForRpc(setter: ((enabled: boolean) => void) | null): void {
+  pluginSystemEnabledForRpc = setter
+}
+
+export function getPluginSystemEnabledForRpc(): ((enabled: boolean) => void) | null {
+  return pluginSystemEnabledForRpc
+}
+
+export function setIdlePluginListForRpc(
+  provider: (() => Promise<PluginHostListEntry[] | null>) | null
+): void {
+  idlePluginListForRpc = provider
+}
+
+export async function listIdlePluginsForRpc(): Promise<PluginHostListEntry[] | null> {
+  if (pluginServiceForRpc || !idlePluginListForRpc) {
+    return null
+  }
+  return idlePluginListForRpc()
 }
 
 export function setPluginServiceForRpc(

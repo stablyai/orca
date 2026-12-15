@@ -121,11 +121,18 @@ export function watchTeamPluginPolicy(
   }
 
   const unsubscribe = onTeamCapabilitiesInvalidated(reconcile)
-  const initial = setTimeout(reconcile, scheduleDelayMs)
-  initial.unref?.()
+  let initial: ReturnType<typeof setTimeout> | null = null
+  if (scheduleDelayMs <= 0) {
+    reconcile()
+  } else {
+    initial = setTimeout(reconcile, scheduleDelayMs)
+    initial.unref?.()
+  }
   return () => {
     disposed = true
-    clearTimeout(initial)
+    if (initial) {
+      clearTimeout(initial)
+    }
     unsubscribe()
     publish(undefined)
   }

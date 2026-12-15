@@ -1,37 +1,28 @@
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { onTeamCapabilitiesInvalidated } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
-  getActiveTeamCapabilities,
-  onTeamCapabilitiesInvalidated
-} from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import {
+  setIdlePluginListForRpc,
   setPluginInstallServicesForRpc,
   setPluginRuntimeLoaderForRpc,
   setPluginServiceForRpc,
+  setPluginSystemEnabledForRpc,
   setPluginViewForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import {
   reconcileDisabledPluginAutomations,
   startDisabledPluginMcpServerReconciliation
 } from './disabled-plugin-reconciliation'
-
-function hasTeamPluginPolicy(): boolean {
-  const policy = getActiveTeamCapabilities()?.teamPolicy
-  return Boolean(
-    policy &&
-    (policy.requiredPlugins?.length ||
-      policy.requiredPluginRules?.length ||
-      policy.internalCatalogs?.length)
-  )
-}
+import { hasActiveTeamPluginPolicy, listIdlePluginsWhileDisabled } from './idle-plugin-inventory'
 
 function shouldInitializePluginsAtStartup(store: Store): boolean {
   const settings = store.getSettings()
   return (
     settings.pluginSystemEnabled === true ||
     (Array.isArray(settings.devPluginPaths) && settings.devPluginPaths.length > 0) ||
-    hasTeamPluginPolicy()
+    hasActiveTeamPluginPolicy()
   )
 }
 
@@ -65,7 +56,8 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
   let unsubscribeSettings: (() => void) | null = null
   let unsubscribeTeamCapabilities: (() => void) | null = null
   let disabledCleanupAbort = new AbortController()
-  let disabledCleanupStarted = false
+  let pendingRuntimeActivation = false
+  let pendingTeamPolicyWake = false
 
   const stopWatchers = (): void => {
     unsubscribeSettings?.()
@@ -75,12 +67,16 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
   }
 
   const startDisabledMcpCleanup = (): void => {
-    if (disposed || core.pluginService || store.getSettings().pluginSystemEnabled === true) {
+    if (
+      disposed ||
+      core.pluginService ||
+      inFlight ||
+      store.getSettings().pluginSystemEnabled === true
+    ) {
       return
     }
     disabledCleanupAbort.abort()
     disabledCleanupAbort = new AbortController()
-    disabledCleanupStarted = true
     startDisabledPluginMcpServerReconciliation(
       core,
       store,
@@ -91,7 +87,14 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
 
   const ensureInitialized = (options?: {
     activatedAtRuntime?: boolean
+    reconcileTeamPolicyImmediately?: boolean
   }): Promise<PluginService | null> => {
+    if (options?.activatedAtRuntime) {
+      pendingRuntimeActivation = true
+    }
+    if (options?.reconcileTeamPolicyImmediately) {
+      pendingTeamPolicyWake = true
+    }
     if (disposed) {
       return Promise.resolve(null)
     }
@@ -112,7 +115,18 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
           return null
         }
         await initializeMainProcessPlugins(core, store, {
-          ...options,
+          activatedAtRuntime: options?.activatedAtRuntime,
+          reconcileTeamPolicyImmediately: options?.reconcileTeamPolicyImmediately,
+          consumeRuntimeActivation: () => {
+            const value = pendingRuntimeActivation
+            pendingRuntimeActivation = false
+            return value
+          },
+          consumeTeamPolicyWake: () => {
+            const value = pendingTeamPolicyWake
+            pendingTeamPolicyWake = false
+            return value
+          },
           isDisposed: () => disposed
         })
         if (disposed) {
@@ -132,7 +146,7 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
             }
             if (
               !disposed &&
-              disabledCleanupStarted &&
+              !core.pluginService &&
               store.getSettings().pluginSystemEnabled !== true
             ) {
               startDisabledMcpCleanup()
@@ -155,15 +169,35 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
     return inFlight
   }
 
+  const isPluginRuntimeIdle = (): boolean =>
+    !disposed && !core.pluginService && !inFlight && !shouldInitializePluginsAtStartup(store)
+
   core.ensurePluginsInitialized = ensureInitialized
-  setPluginRuntimeLoaderForRpc(async () => {
-    await ensureInitialized()
+  setPluginRuntimeLoaderForRpc(async (options) => {
+    await ensureInitialized(options)
+  })
+  setPluginSystemEnabledForRpc((pluginSystemEnabled) => {
+    store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true })
+  })
+  setIdlePluginListForRpc(async () => {
+    if (!isPluginRuntimeIdle()) {
+      return null
+    }
+    const appEnv = getAppEnvironment()
+    const entries = await listIdlePluginsWhileDisabled({
+      userDataPath: appEnv.getPath('userData'),
+      appVersion: appEnv.getVersion(),
+      settings: store.getSettings()
+    })
+    return isPluginRuntimeIdle() ? entries : null
   })
   core.stopLazyPluginWatchers = () => {
     disposed = true
     disabledCleanupAbort.abort()
     stopWatchers()
     setPluginRuntimeLoaderForRpc(null)
+    setPluginSystemEnabledForRpc(null)
+    setIdlePluginListForRpc(null)
     core.ensurePluginsInitialized = null
   }
 
@@ -172,8 +206,14 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
     return
   }
 
-  // Subscribe before awaiting automation reconciliation so policy/settings changes during the await are never lost.
   unsubscribeSettings = store.onSettingsChanged((updates) => {
+    if (updates.pluginSystemEnabled === false) {
+      pendingRuntimeActivation = false
+      if (!core.pluginService && !inFlight) {
+        startDisabledMcpCleanup()
+      }
+      return
+    }
     const enabledNow = updates.pluginSystemEnabled === true
     const devPathsAdded = Array.isArray(updates.devPluginPaths) && updates.devPluginPaths.length > 0
     if (enabledNow || devPathsAdded) {
@@ -183,21 +223,22 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
     }
   })
   unsubscribeTeamCapabilities = onTeamCapabilitiesInvalidated(() => {
-    if (hasTeamPluginPolicy()) {
-      void ensureInitialized().catch((error: unknown) =>
+    if (hasActiveTeamPluginPolicy()) {
+      void ensureInitialized({ reconcileTeamPolicyImmediately: true }).catch((error: unknown) =>
         console.warn('[plugins] failed to initialize plugin system for team policy:', error)
       )
     }
   })
 
-  // Preserve disabled-state cleanup for automations and MCP servers without loading the plugin runtime.
-  await reconcileDisabledPluginAutomations(core)
-  if (disposed) {
-    return
-  }
-  if (shouldInitializePluginsAtStartup(store)) {
-    await ensureInitialized()
-    return
+  // Pause leftover plugin automations synchronously; track disk persistence separately through shutdown.
+  const automationPersistence = reconcileDisabledPluginAutomations(core)
+  if (automationPersistence) {
+    core.pendingDisabledPluginAutomationPersistence = automationPersistence
+    void automationPersistence.finally(() => {
+      if (core.pendingDisabledPluginAutomationPersistence === automationPersistence) {
+        core.pendingDisabledPluginAutomationPersistence = null
+      }
+    })
   }
   startDisabledMcpCleanup()
 }

@@ -45,10 +45,21 @@ const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
 // Why: the official catalog fetch must not compete with first paint; opening the marketplace seeds sooner.
 const PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS = 15_000
 
+export type InitializeMainProcessPluginsOptions = {
+  activatedAtRuntime?: boolean
+  reconcileTeamPolicyImmediately?: boolean
+  consumeRuntimeActivation?: () => boolean
+  consumeTeamPolicyWake?: () => boolean
+  isDisposed?: () => boolean
+}
+
+const warnSafetyListRefresh = (error: unknown): void =>
+  console.warn('[plugins] failed to refresh plugin safety list; using cached state:', error)
+
 export async function initializeMainProcessPlugins(
   core: DesktopCore,
   store: Store,
-  options?: { activatedAtRuntime?: boolean; isDisposed?: () => boolean }
+  options?: InitializeMainProcessPluginsOptions
 ): Promise<void> {
   const { keybindings, runtime } = core
   if (!keybindings || !runtime) {
@@ -167,13 +178,6 @@ export async function initializeMainProcessPlugins(
       bundledPluginRoot
     })
     const pluginService = core.pluginService
-    core.stopTeamPluginPolicy?.()
-    core.stopTeamPluginPolicy = watchTeamPluginPolicy(
-      pluginService,
-      ensureMarketplaceServices,
-      PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
-      store
-    )
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,
@@ -217,14 +221,7 @@ export async function initializeMainProcessPlugins(
           requestOfficialMarketplaceSeed()
         }
         if (app.isPackaged && updates.pluginSystemEnabled === true) {
-          void killListService
-            .refresh()
-            .catch((error) =>
-              console.warn(
-                '[plugins] failed to refresh plugin safety list; using cached state:',
-                error
-              )
-            )
+          void killListService.refresh().catch(warnSafetyListRefresh)
         }
         if (app.isPackaged && updates.pluginSystemEnabled !== undefined) {
           killListService.syncPeriodicRefresh(updates.pluginSystemEnabled === true)
@@ -251,6 +248,13 @@ export async function initializeMainProcessPlugins(
       runRollbacks()
       return
     }
+    const activatedAtRuntime = Boolean(
+      (options?.consumeRuntimeActivation?.() || options?.activatedAtRuntime) &&
+      store.getSettings().pluginSystemEnabled === true
+    )
+    const reconcileTeamPolicyImmediately = Boolean(
+      options?.consumeTeamPolicyWake?.() || options?.reconcileTeamPolicyImmediately
+    )
     // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
     void core.pluginService
       .initialize()
@@ -259,30 +263,39 @@ export async function initializeMainProcessPlugins(
           durationMs: Number((performance.now() - pluginSystemStartupStartedAt).toFixed(2)),
           installedPlugins: core.pluginService?.getDiscovered().length ?? 0
         })
-        if (options?.activatedAtRuntime) {
+        const syncIfCurrent = (): void => {
           if (core.pluginService === pluginService) {
             syncPluginAutoUpdate(true)
           }
+        }
+        if (activatedAtRuntime) {
+          syncIfCurrent()
           return
         }
         // Why delayed: catalog fetches and git checkouts must not compete with startup.
-        setTimeout(() => {
-          if (core.pluginService === pluginService) {
-            syncPluginAutoUpdate(true)
-          }
-        }, PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
+        setTimeout(syncIfCurrent, PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
       })
       .catch((error) => console.warn('[plugins] failed to initialize plugin service:', error))
+    core.stopTeamPluginPolicy?.()
+    const stopTeamPluginPolicy = watchTeamPluginPolicy(
+      pluginService,
+      ensureMarketplaceServices,
+      reconcileTeamPolicyImmediately ? 0 : PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
+      store
+    )
+    core.stopTeamPluginPolicy = stopTeamPluginPolicy
+    rollbacks.push(() => {
+      stopTeamPluginPolicy()
+      if (core.stopTeamPluginPolicy === stopTeamPluginPolicy) {
+        core.stopTeamPluginPolicy = null
+      }
+    })
     if (app.isPackaged && store.getSettings().pluginSystemEnabled === true) {
-      void killListService
-        .refresh()
-        .catch((error) =>
-          console.warn('[plugins] failed to refresh plugin safety list; using cached state:', error)
-        )
+      void killListService.refresh().catch(warnSafetyListRefresh)
       killListService.syncPeriodicRefresh(true)
     }
     requestBundledPluginBootstrap()
-    if (options?.activatedAtRuntime) {
+    if (activatedAtRuntime) {
       requestOfficialMarketplaceSeed()
     } else {
       setTimeout(() => {

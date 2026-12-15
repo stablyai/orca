@@ -8,6 +8,7 @@ import {
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
@@ -31,7 +32,11 @@ function isUnpackedMainChunkFile(fileName: string): boolean {
 }
 
 function isPackedLazyMainChunkFile(fileName: string): boolean {
-  return fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js')
+  return (
+    (fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) ||
+      fileName.startsWith(`chunks/${PACKED_BACKEND_LAZY_CHUNK_PREFIX}`)) &&
+    fileName.endsWith('.js')
+  )
 }
 
 function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']): void {
@@ -199,9 +204,28 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         )
       }
 
-      assertDeferredPluginAndBackendReadyIsolation(allMainChunks, byFileName, (id) =>
-        this.getModuleInfo(id)
+      const guardedEntries = ['index', 'backend-entry']
+        .map((name) => entryByName.get(name))
+        .filter((entry): entry is OutputChunk => entry !== undefined)
+      assertDeferredPluginAndBackendReadyIsolation(
+        allMainChunks,
+        byFileName,
+        (id) => this.getModuleInfo(id),
+        guardedEntries
       )
+
+      const backendEntry = entryByName.get('backend-entry')
+      if (backendEntry) {
+        const leakedBackendLazy = collectChunkClosure(backendEntry, byFileName, false).filter(
+          (chunk) => isPackedLazyMainChunkFile(chunk.fileName)
+        )
+        if (leakedBackendLazy.length > 0) {
+          throw new Error(
+            `[main-chunk-budget-guard] lazy chunk(s) entered backend-entry synchronous startup closure: ` +
+              `${leakedBackendLazy.map((c) => c.fileName).join(', ')}`
+          )
+        }
+      }
 
       const indexEntry = entryByName.get('index')
       let preWhenReadyChunks: OutputChunk[] = []

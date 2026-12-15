@@ -6,16 +6,20 @@ import {
   UNPACKED_CHUNK_PREFIX
 } from './main-chunk-entry-groups'
 
+// Tiny pre-whenReady leaf helpers stay isolated from the controller/menu backend-ready chunk.
+export const PRE_READY_LEAF_ROOT_SUFFIXES = [
+  '/src/main/wsl/host-lifecycle/wsl-host-early-wake.ts',
+  '/src/main/startup/diagnostics/event-loop-stall-probe.ts'
+] as const
+
 export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
   '/src/main/system/system-boot.ts',
-  '/src/main/wsl/host-lifecycle/wsl-host-early-wake.ts',
   '/src/main/wsl/discovery/wsl-installation.ts',
   '/src/main/startup/shell-environment/hydrate-shell-path.ts',
-  '/src/main/startup/diagnostics/event-loop-stall-probe.ts',
   '/src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts',
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
@@ -68,8 +72,26 @@ export const PLUGIN_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/plugins/plugins.ts'
 ] as const
 
+// Deferred plugin runtime modules that must never enter synchronous entry, boot, or misc closures.
+export const FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES = [
+  ...PLUGIN_STARTUP_ROOT_SUFFIXES,
+  '/src/main/plugins/plugin-service.ts',
+  '/src/main/startup/plugin-startup/main-process-plugin-rpc.ts',
+  '/src/main/startup/plugin-startup/register-plugin-image-protocol.ts',
+  '/src/main/startup/plugin-startup/team-plugin-policy-reconciliation.ts'
+] as const
+
+// Desktop-core boot modules that must stay out of backend-owned ready boot.
+export const FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES = [
+  '/src/main/startup/main-process-ready-foundation.ts',
+  '/src/main/startup/main-process-ready-runtime.ts',
+  '/src/main/startup/runtime-startup/main-process-runtime-launch.ts',
+  '/src/main/core-desktop/desktop-core-shutdown.ts'
+] as const
+
 export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
+  mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
@@ -256,6 +278,9 @@ export function classifyMainBuildModule(
   }
   if (isMainStatic) {
     return 'main-startup'
+  }
+  if (sets.mainPreReadyLeafStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
   if (sets.mainBackendReadyStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
