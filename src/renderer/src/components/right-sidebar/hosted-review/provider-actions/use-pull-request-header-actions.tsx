@@ -27,7 +27,6 @@ import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import {
   ActionTooltip,
   AiBlockerActionButton,
-  ClosedReviewActions,
   MergedReviewActions,
   shouldUseAutoMergePrimary,
   type PullRequestPrimaryAiAction
@@ -82,28 +81,19 @@ export function usePullRequestHeaderActions(props: {
             })
       const ReopenIcon = stateUpdating === 'open' ? LoaderCircle : CircleDot
       return {
-        inlineActions: hideDeleteWorkspace ? (
-          <ClosedReviewActions
-            shortLabel={actions.shortLabel}
-            stateUpdating={stateUpdating}
-            actionError={null}
-            onReopenReview={() => void actions.handleReopenReview()}
-          />
-        ) : (
+        inlineActions: hideDeleteWorkspace ? null : (
           <MergedReviewActions
             isMainWorktree={worktree.isMainWorktree}
             isDeletingWorktree={actions.isDeletingWorktree}
             onDeleteWorktree={actions.handleDeleteWorktree}
           />
         ),
-        overflowAction: hideDeleteWorkspace
-          ? null
-          : {
-              label: reopenLabel,
-              disabled: stateUpdating !== null,
-              icon: <ReopenIcon className={cn(stateUpdating === 'open' && 'animate-spin')} />,
-              onSelect: () => void actions.handleReopenReview()
-            },
+        overflowAction: {
+          label: reopenLabel,
+          disabled: stateUpdating !== null,
+          icon: <ReopenIcon className={cn(stateUpdating === 'open' && 'animate-spin')} />,
+          onSelect: () => void actions.handleReopenReview()
+        },
         actionError
       }
     }
@@ -156,11 +146,10 @@ export function usePullRequestHeaderActions(props: {
         <div className="flex shrink-0 items-center gap-1.5">
           <span
             className="inline-flex h-7 items-center gap-1.5 text-xs font-medium text-muted-foreground"
-            aria-label={t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
             title={t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
           >
             <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
-            <span className="hidden @[288px]:inline">
+            <span className="sr-only @[288px]:not-sr-only">
               {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
             </span>
           </span>

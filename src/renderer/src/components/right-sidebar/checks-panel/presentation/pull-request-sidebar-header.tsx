@@ -112,11 +112,9 @@ export function PullRequestSidebarHeader(props: {
       () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
     )
   const headerLinkTooltip = [
-    repoSlug ? `${repoSlug} ${numberLabel}` : null,
+    repoSlug ? `${repoSlug} ${numberLabel}` : numberLabel,
     hint ? `${openLabel}. ${hint}` : openLabel
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  ].join(' · ')
   return (
     <div className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
       <div className="flex min-h-7 items-center gap-1.5">
@@ -147,7 +145,12 @@ export function PullRequestSidebarHeader(props: {
                 <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
               </button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" align="start" sideOffset={4}>
+            <TooltipContent
+              side="bottom"
+              align="start"
+              sideOffset={4}
+              className="max-w-64 break-words"
+            >
               {headerLinkTooltip}
             </TooltipContent>
           </Tooltip>
