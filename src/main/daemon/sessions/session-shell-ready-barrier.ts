@@ -181,17 +181,13 @@ export class SessionShellReadyBarrier {
     this.postReadyFlushGate.clear()
   }
 
-  clearFlushGate(): void {
-    this.postReadyFlushGate.clear()
-  }
-
   freezeForHandover(): void {
     this.clearReadyTimer()
     this.postReadyFlushGate.clear()
   }
 
   unfreezeAfterAbortedHandover(): void {
-    if (this._state === 'pending' && !this.readyTimer && !this.timeoutGate) {
+    if (this._state === 'pending' && !this.readyTimer) {
       const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
       this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
     } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
@@ -249,28 +245,25 @@ export class SessionShellReadyBarrier {
       return
     }
     if (this.preReadyStdinQueue.length === 0) {
-      this.releaseOnTimeout()
+      this.releaseOnTimeout('shell-ready-timeout')
       return
     }
     this.timeoutGate = gateStartupCommandOnTimeout({
       rootPid: this.deps.subprocess.pid,
       slavePath: this.deps.subprocess.slavePath,
       probe: this.deps.probeShellForeground,
-      onReady: () => this.releaseOnTimeout(),
-      onHeld: (details) =>
-        this.reportReadiness('startup-command-held', {
-          timeoutMs: this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS,
-          ...details
-        })
+      onReady: () => this.releaseOnTimeout('shell-ready-timeout'),
+      onHeld: (details) => this.reportReadiness('startup-command-held', details),
+      onExpired: () => {
+        this.clearPendingWrites()
+        this.releaseOnTimeout('startup-command-held-expired')
+      }
     })
   }
 
-  private releaseOnTimeout(): void {
+  private releaseOnTimeout(event: string): void {
     this.clearReadyTimer()
-    if (this._state !== 'pending') {
-      return
-    }
-    this.reportReadiness('shell-ready-timeout', {
+    this.reportReadiness(event, {
       timeoutMs: this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
     })
     this._state = 'timed_out'

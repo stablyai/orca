@@ -1,4 +1,3 @@
-import { basename } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import {
@@ -9,39 +8,23 @@ import {
   createPtySlaveLineEditorProbe,
   type PtySlaveLineEditorState
 } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
-import {
-  listChildProcessIds,
-  readShellProcessReadiness
-} from '../../../shared/terminal/pty/native-process/shell-process-readiness'
 import { commandExecutable } from '../../providers/foreground/agent-process'
 import { readPtyTerminalRows } from '../process-retirement/terminal-process-rows'
 
-const INITIAL_HOLD_POLL_MS = 500
-const MAX_HOLD_POLL_MS = 2_000
+const HOLD_POLL_MS = 2_000
+export const STARTUP_COMMAND_HOLD_MAX_MS = 120_000
 
-const HOLD_REASONS: Record<
-  Exclude<PtySlaveLineEditorState, 'line-editor' | 'raw-quiet'>,
-  string
-> = {
-  'canonical-quiet': 'password_prompt',
-  'canonical-echoing': 'canonical_input',
-  'raw-echoing': 'echoing_input',
-  unknown: 'line_discipline_unknown',
-  unavailable: 'line_discipline_unavailable'
-}
-
+/** null: the probe cannot tell (no ps/stty, or it failed), so the caller sends as before the gate existed. */
 export type ShellForegroundOwnership =
   | { owned: true }
   | { owned: false; foreground: string; reason: string }
+  | null
 
 export type ShellForegroundProbe = () => Promise<ShellForegroundOwnership>
 export type StartupTimeoutGate = { cancel(): void }
 
 const isActiveForeground = (row: ProcessTableRow): boolean =>
   row.stat.includes('+') && !/[TZ]/.test(row.stat)
-
-const isPromptLineDiscipline = (state: PtySlaveLineEditorState): boolean =>
-  state === 'line-editor' || state === 'raw-quiet'
 
 const processName = (command: string): string =>
   (unreadableArgvName(command) ?? commandExecutable(command))
@@ -54,51 +37,27 @@ export function classifyShellForeground(
   rows: readonly ProcessTableRow[] | null,
   state: PtySlaveLineEditorState
 ): ShellForegroundOwnership {
-  if (!rows) {
-    return { owned: false, foreground: 'unknown', reason: 'process_table_unavailable' }
+  if (!rows || state === 'unknown' || state === 'unavailable') {
+    return null
   }
   const foreground = rows.filter(isActiveForeground)
-  if (foreground.length === 0) {
-    return { owned: false, foreground: 'none', reason: 'no_foreground_process' }
-  }
   const nonShell = foreground.find(
     (row) =>
       !isShellProcess(processName(row.command)) ||
       recognizeAgentProcessFromCommandLine(row.command) !== null
   )
-  if (nonShell) {
-    return {
-      owned: false,
-      foreground: processName(nonShell.command),
-      reason: 'non_shell_foreground'
-    }
+  if (foreground.length === 0 || nonShell) {
+    return nonShell
+      ? { owned: false, foreground: processName(nonShell.command), reason: 'non_shell_foreground' }
+      : { owned: false, foreground: 'none', reason: 'no_foreground' }
   }
   return state === 'line-editor' || state === 'raw-quiet'
     ? { owned: true }
-    : { owned: false, foreground: processName(foreground[0]!.command), reason: HOLD_REASONS[state] }
-}
-
-// A PTY relay (e.g. kiro-cli-term) runs the shell on an inner PTY while holding the outer PTY raw.
-async function hasRelayedShellAtPrompt(
-  rows: readonly ProcessTableRow[],
-  outerSlavePath: string
-): Promise<boolean> {
-  for (const row of rows.filter(isActiveForeground)) {
-    for (const childPid of await listChildProcessIds(row.pid).catch(() => [])) {
-      const child = await readShellProcessReadiness(childPid).catch(() => null)
-      const innerState =
-        child?.foreground &&
-        child.ttyPath &&
-        child.ttyPath !== outerSlavePath &&
-        isShellProcess(basename(child.executablePath))
-          ? await createPtySlaveLineEditorProbe(child.ttyPath)?.()
-          : undefined
-      if (innerState && isPromptLineDiscipline(innerState)) {
-        return true
+    : {
+        owned: false,
+        foreground: processName(foreground[0]!.command),
+        reason: 'shell_reading_input'
       }
-    }
-  }
-  return false
 }
 
 function createPosixProbe(
@@ -110,31 +69,19 @@ function createPosixProbe(
     return null
   }
   return async () => {
-    const [rows, state] = await Promise.all([
-      readPtyTerminalRows(slavePath, rootPid),
-      probeState().catch(() => 'unknown' as const)
-    ])
-    const verdict = classifyShellForeground(rows, state)
-    if (
-      !verdict.owned &&
-      verdict.reason === 'non_shell_foreground' &&
-      isPromptLineDiscipline(state) &&
-      rows &&
-      (await hasRelayedShellAtPrompt(rows, slavePath))
-    ) {
-      return { owned: true }
-    }
-    return verdict
+    const [rows, state] = await Promise.all([readPtyTerminalRows(slavePath, rootPid), probeState()])
+    return classifyShellForeground(rows, state)
   }
 }
 
+/** On shell-ready timeout, send only once a shell owns the PTY; give up after STARTUP_COMMAND_HOLD_MAX_MS. */
 export function gateStartupCommandOnTimeout(options: {
   rootPid: number
   slavePath: string | undefined
   probe?: ShellForegroundProbe | null
   onReady: () => void
   onHeld: (details: { foreground: string; reason: string }) => void
-  pollIntervalMs?: number
+  onExpired: () => void
 }): StartupTimeoutGate | null {
   const probe =
     options.probe !== undefined
@@ -145,40 +92,33 @@ export function gateStartupCommandOnTimeout(options: {
     return null
   }
   let cancelled = false
-  let reportedHeld = false
+  let polls = 0
   let pollTimer: ReturnType<typeof setTimeout> | null = null
-  let delayMs = options.pollIntervalMs ?? INITIAL_HOLD_POLL_MS
   const cancel = (): void => {
     cancelled = true
     if (pollTimer) {
       clearTimeout(pollTimer)
-      pollTimer = null
     }
   }
   const check = async (): Promise<void> => {
-    const result = await probe().catch((): ShellForegroundOwnership => ({
-      owned: false,
-      foreground: 'unknown',
-      reason: 'probe_error'
-    }))
+    const result = await probe().catch(() => null)
     if (cancelled) {
       return
     }
-    if (result.owned) {
+    if (!result || result.owned) {
       cancel()
       options.onReady()
       return
     }
-    if (!reportedHeld) {
-      reportedHeld = true
+    if (polls === 0) {
       options.onHeld({ foreground: result.foreground, reason: result.reason })
     }
-    const nextDelay = delayMs
-    delayMs = Math.min(delayMs * 2, Math.max(MAX_HOLD_POLL_MS, nextDelay))
-    pollTimer = setTimeout(() => {
-      pollTimer = null
-      void check()
-    }, nextDelay)
+    if (++polls > STARTUP_COMMAND_HOLD_MAX_MS / HOLD_POLL_MS) {
+      cancel()
+      options.onExpired()
+      return
+    }
+    pollTimer = setTimeout(() => void check(), HOLD_POLL_MS)
   }
   void check()
   return { cancel }

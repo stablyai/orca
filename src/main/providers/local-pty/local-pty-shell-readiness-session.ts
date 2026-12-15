@@ -34,12 +34,11 @@ export type LocalPtyShellReadinessSession = {
 export function createLocalPtyShellReadinessSession(args: {
   id: string
   spawn: PtySpawnOptions
-  plan: Pick<LocalPtyLaunchPlan, 'shellPath' | 'effectiveCwd' | 'shellReadyLaunch'>
+  plan: LocalPtyLaunchPlan
   env: Record<string, string>
   proc: pty.IPty
   startupIngress: PtyStartupIngress
   probeShellForeground?: ShellForegroundProbe | null
-  onStartupCommandHeld?: (details: { foreground: string; reason: string }) => void
 }): LocalPtyShellReadinessSession {
   const { id, spawn, plan, env, proc, startupIngress } = args
   let resolveShellReady: ((signal: ShellReadySignal) => void) | null = null
@@ -102,24 +101,27 @@ export function createLocalPtyShellReadinessSession(args: {
     if (plan.shellReadyLaunch?.supportsReadyMarker) {
       shellReadyTimeout = setTimeout(() => {
         shellReadyTimeout = null
+        const log = (event: string, details?: object): void =>
+          console.warn(`[pty] ${event}`, {
+            sessionId: id,
+            shell: basename(plan.shellPath),
+            ...details
+          })
+        const release = (): void => {
+          releaseHeldShellReadyBytes()
+          finishShellReady({ postMarkerBytesObserved: false })
+        }
         timeoutGate = gateStartupCommandOnTimeout({
           rootPid: proc.pid,
           slavePath: readPtySlavePath(proc),
           probe: args.probeShellForeground,
-          onReady: () => {
-            timeoutGate = null
-            releaseHeldShellReadyBytes()
-            finishShellReady({ postMarkerBytesObserved: false })
-          },
-          onHeld: (details) =>
-            args.onStartupCommandHeld
-              ? args.onStartupCommandHeld(details)
-              : console.warn('[pty] startup-command-held', {
-                  sessionId: id,
-                  shell: basename(plan.shellPath),
-                  timeoutMs: STARTUP_COMMAND_READY_MAX_WAIT_MS,
-                  ...details
-                })
+          onReady: release,
+          onHeld: (details) => log('startup-command-held', details),
+          onExpired: () => {
+            log('startup-command-held-expired')
+            startupCommandCleanup?.()
+            release()
+          }
         })
       }, STARTUP_COMMAND_READY_MAX_WAIT_MS)
     } else {

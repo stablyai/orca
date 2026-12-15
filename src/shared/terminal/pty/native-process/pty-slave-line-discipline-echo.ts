@@ -9,9 +9,7 @@ export type PtySlaveLineDisciplineEcho = 'echoing' | 'quiet' | 'unknown'
 export type PtySlaveLineEditorState =
   | 'line-editor'
   | 'raw-quiet'
-  | 'raw-echoing'
-  | 'canonical-quiet'
-  | 'canonical-echoing'
+  | 'other'
   | 'unknown'
   | 'unavailable'
 
@@ -37,11 +35,8 @@ export function parseLineEditorState(sttyOutput: string): PtySlaveLineEditorStat
   if (!echo || !icanon) {
     return 'unknown'
   }
-  if (icanon[1] !== '-') {
-    return echo[1] === '-' ? 'canonical-quiet' : 'canonical-echoing'
-  }
-  if (echo[1] !== '-') {
-    return 'raw-echoing'
+  if (echo[1] !== '-' || icanon[1] !== '-') {
+    return 'other'
   }
   return LNEXT_UNDEFINED.test(sttyOutput) ? 'line-editor' : 'raw-quiet'
 }

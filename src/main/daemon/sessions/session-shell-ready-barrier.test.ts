@@ -3,9 +3,10 @@ import { Session } from './session'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
-import type {
-  ShellForegroundOwnership,
-  ShellForegroundProbe
+import {
+  STARTUP_COMMAND_HOLD_MAX_MS,
+  type ShellForegroundOwnership,
+  type ShellForegroundProbe
 } from '../../pty/shell-startup/shell-startup-timeout-gate'
 
 function createBarrier(shellReadyTimeoutMs = 50) {
@@ -154,7 +155,7 @@ describe('Session startup-command foreground gate on shell-ready timeout', () =>
     vi.useRealTimers()
   })
 
-  it('holds the startup command when a login prompt owns the foreground and never logs command text', async () => {
+  it('holds the startup command while a login prompt owns the foreground, drops it at expiry, and never logs command text', async () => {
     vi.useFakeTimers()
     const harness = createSessionHarness({
       probe: async () => ({
@@ -170,7 +171,12 @@ describe('Session startup-command foreground gate on shell-ready timeout', () =>
       expect(harness.writes).toEqual([])
       expect(harness.session.shellState).toBe('pending')
 
-      await vi.advanceTimersByTimeAsync(300_000)
+      await vi.advanceTimersByTimeAsync(STARTUP_COMMAND_HOLD_MAX_MS)
+      expect(harness.writes).toEqual([])
+      expect(harness.session.shellState).toBe('timed_out')
+      expect(harness.session.startupInputQueued()).toBe(false)
+      expect(harness.events.some((e) => e.event === 'startup-command-held-expired')).toBe(true)
+      await vi.advanceTimersByTimeAsync(60_000)
       expect(harness.writes).toEqual([])
       const heldEvents = harness.events.filter((e) => e.event === 'startup-command-held')
       expect(heldEvents).toHaveLength(1)
@@ -276,6 +282,7 @@ describe('Session startup-command foreground gate on shell-ready timeout', () =>
       expect(probeCalls).toBeGreaterThan(0)
 
       harness.emitExit(0)
+      expect(harness.session.startupInputQueued()).toBe(false)
       const callsAtExit = probeCalls
       ownership = { owned: true }
       await vi.advanceTimersByTimeAsync(60_000)
