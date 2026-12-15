@@ -1,3 +1,6 @@
+/** The catalog id of the one OpenAI-compatible (Groq, Mistral, local) speech model. */
+export const OPENAI_COMPATIBLE_SPEECH_MODEL_ID = 'openai-compatible'
+
 const TRANSCRIPTION_PATH = '/audio/transcriptions'
 
 /** Accepts a base like `https://api.groq.com/openai/v1` or the full transcriptions URL. */
