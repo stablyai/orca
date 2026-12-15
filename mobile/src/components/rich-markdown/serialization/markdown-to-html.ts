@@ -157,11 +157,7 @@ export function markdownToHtml(
       pushBlock(blockStart, index, '<hr />')
       continue
     }
-    if (
-      line.includes('|') &&
-      index + 1 < lines.length &&
-      isTableSeparator(lines[index + 1] ?? '')
-    ) {
+    if (index + 1 < lines.length && isTableSeparator(line, lines[index + 1] ?? '')) {
       const headers = splitTableRow(line)
       const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
@@ -233,11 +229,7 @@ export function markdownToHtml(
       index < lines.length &&
       (lines[index] ?? '').trim() &&
       !isBlockStart(lines[index] ?? '') &&
-      !(
-        index + 1 < lines.length &&
-        (lines[index] ?? '').includes('|') &&
-        isTableSeparator(lines[index + 1] ?? '')
-      )
+      !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
     ) {
       paragraph.push(lines[index] ?? '')
       index += 1
