@@ -5,6 +5,7 @@ import {
   addFanoutListeners
 } from '../../../runtime/events/event-listener-fanout'
 import { isWindowShownAndVisible } from '../../../window/visibility/main-window-visibility'
+import { keepPluginViewPainting } from '../../view/plugin-view-painting'
 
 export function trackDeclarativePanelVisibility(
   owner: BrowserWindow,
@@ -14,13 +15,15 @@ export function trackDeclarativePanelVisibility(
   const host = owner.webContents
   const runnerPrefix = pluginDeclarativeHostUrl(frameKey, '')
   let panelVisible = false
-  let lifted = false
+  let releasePainting: (() => void) | undefined
   let windowVisible = isWindowShownAndVisible(owner)
   const sync = (): void => {
     const active = panelVisible && windowVisible && isWindowShownAndVisible(owner)
-    if (!guest.isDestroyed() && lifted !== active) {
-      lifted = active
-      guest.setBackgroundThrottling(!active)
+    if (active) {
+      releasePainting ??= keepPluginViewPainting(guest)
+    } else {
+      releasePainting?.()
+      releasePainting = undefined
     }
   }
   const stopPanel = addFanoutListener(
@@ -54,6 +57,7 @@ export function trackDeclarativePanelVisibility(
   })
   guest.on('render-process-gone', reset)
   guest.once('destroyed', () => {
+    releasePainting?.()
     stopPanel()
     stopHide()
     stopShow()

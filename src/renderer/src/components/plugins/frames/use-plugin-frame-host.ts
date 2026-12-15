@@ -50,7 +50,8 @@ export function usePluginFrameHost(options: {
     trackHostCall,
     visible = true
   } = options
-  const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
+  // Each load owns its visibility grant and probe, even when navigation reuses the frame key.
+  const [loadedDocument, setLoadedDocument] = useState<{ frameKey: string } | null>(null)
   const onUnresponsiveRef = useRef(options.onUnresponsive)
   const onGuestGoneRef = useRef(options.onGuestGone)
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
@@ -124,7 +125,7 @@ export function usePluginFrameHost(options: {
         })
       }
     }
-    const onReady = (): void => setLoadedFrameKey(frameKey)
+    const onReady = (): void => setLoadedDocument({ frameKey })
     const onGone = (): void => onGuestGoneRef.current?.()
     element.addEventListener('ipc-message', onMessage)
     element.addEventListener('dom-ready', onReady)
@@ -166,7 +167,7 @@ export function usePluginFrameHost(options: {
   useLayoutEffect(() => {
     // Why not while hidden: a hidden page's timers are throttled, so a late pong could suspend a
     // healthy panel. Showing it again starts the watchdog, which pings at once.
-    if (!frameKey || loadedFrameKey !== frameKey || !visible) {
+    if (!frameKey || loadedDocument?.frameKey !== frameKey || !visible) {
       return
     }
     const guestId = isDeclarative ? pluginGuestId(frameRef.current) : null
@@ -181,9 +182,9 @@ export function usePluginFrameHost(options: {
         setVisible?.(guestId, false)
       }
     }
-  }, [frameKey, frameRef, isDeclarative, loadedFrameKey, visible, watchdog])
+  }, [frameKey, frameRef, isDeclarative, loadedDocument, visible, watchdog])
 
-  return { onFrameLoad: () => setLoadedFrameKey(frameKey) }
+  return { onFrameLoad: () => setLoadedDocument(frameKey ? { frameKey } : null) }
 }
 
 function pluginGuestId(element: PluginFrameElement | null): number | null {
