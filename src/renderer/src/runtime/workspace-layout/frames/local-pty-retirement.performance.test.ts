@@ -1,5 +1,5 @@
 // PR #69736: a pane update used to inventory a whole workspace and visit every coalesced row.
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -204,12 +204,34 @@ function terminalRow(
   }
 }
 
-it.each([20, 200])('leaves %i pane bindings unread for an aligned already-absent PTY', (depth) => {
+it.each(
+  [20, 200].flatMap((depth) =>
+    (['already absent', 'still bound', 'list-only retirement'] as const).map(
+      (scenario) => [depth, scenario] as const
+    )
+  )
+)('bounds reads for %i attached IDs on an aligned row (%s)', (depth, scenario) => {
   const { flush, tabs } = seed(1, depth)
   const { retired } = flush({ bindings: { set: [replacement] } })
   const { id, terminal } = tabs[0]!
   const rows = [terminalRow(id, 'hot', 0, 'new')]
   const ids = ['new', ...terminal.panes.slice(1).map(({ ptyId }) => ptyId)]
+  const expected = ids.slice(0, -1)
+  if (scenario !== 'already absent') {
+    ids[depth - 1] = 'old-0-0'
+  }
+  let listReads = 0
+  let listCopyRequests = 0
+  const countedIds = new Proxy(ids, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        listReads++
+      } else if (key === 'constructor') {
+        listCopyRequests++
+      }
+      return Reflect.get(target, key, receiver)
+    }
+  })
   let bindingMapReads = 0
   let bindingValueReads = 0
   const ptyIdsByLeafId: Record<string, string> = {}
@@ -218,12 +240,12 @@ it.each([20, 200])('leaves %i pane bindings unread for an aligned already-absent
       enumerable: true,
       get() {
         bindingValueReads++
-        return ids[i]
+        return scenario === 'still bound' && i === depth - 1 ? 'old-0-0' : `live-${i}`
       }
     })
   }
   const tabsByWorktree = { hot: rows }
-  const ptyIdsByTabId = { [id]: ids }
+  const ptyIdsByTabId = { [id]: countedIds }
   const state = {
     tabsByWorktree,
     ptyIdsByTabId,
@@ -239,15 +261,39 @@ it.each([20, 200])('leaves %i pane bindings unread for an aligned already-absent
       }
     }
   }
-  const patch = frameRetiredLocalRowBindingsPatch(state, retired!)
+  const set = vi.spyOn(globalThis, 'Set')
+  const values = vi.spyOn(Object, 'values')
+  let patch: ReturnType<typeof frameRetiredLocalRowBindingsPatch>
+  let setCalls: number
+  let valuesCalls: number
+  try {
+    patch = frameRetiredLocalRowBindingsPatch(state, retired!)
+    setCalls = set.mock.calls.length
+    valuesCalls = values.mock.calls.length
+  } finally {
+    values.mockRestore()
+    set.mockRestore()
+  }
+  if (scenario === 'list-only retirement') {
+    expect(patch.ptyIdsByTabId?.[id]).toEqual(expected)
+    expect(patch.tabsByWorktree).toBeUndefined()
+    expect(listReads).toBeLessThan(2 * depth)
+    expect(listCopyRequests).toBe(1)
+    expect(valuesCalls).toBe(0)
+    return
+  }
   expect(patch).toEqual({})
   const applied = { ...state, ...patch }
   expect(applied.tabsByWorktree).toBe(tabsByWorktree)
   expect(applied.tabsByWorktree.hot).toBe(rows)
   expect(applied.ptyIdsByTabId).toBe(ptyIdsByTabId)
-  expect(applied.ptyIdsByTabId[id]).toBe(ids)
-  expect(bindingValueReads).toBe(0)
-  expect(bindingMapReads).toBe(0)
+  expect(applied.ptyIdsByTabId[id]).toBe(countedIds)
+  expect(listReads).toBeLessThanOrEqual(depth)
+  expect(listCopyRequests).toBe(0)
+  expect(setCalls).toBe(0)
+  expect(valuesCalls).toBe(0)
+  expect(bindingValueReads).toBe(scenario === 'already absent' ? 0 : depth)
+  expect(bindingMapReads).toBe(scenario === 'already absent' ? 0 : 1)
 })
 
 it.each([20, 200])(
