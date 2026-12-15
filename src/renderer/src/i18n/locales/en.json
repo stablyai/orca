@@ -28150,7 +28150,7 @@
       "titleChats_other": "Move {{count}} chats to {{account}}?",
       "titleTerminals_one": "Move {{count}} terminal to {{account}}?",
       "titleTerminals_other": "Move {{count}} terminals to {{account}}?",
-      "title": "Move {{count}} running chats and terminals to {{account}}?",
+      "title": "Move {{count}} chats and terminals to {{account}}?",
       "body": "Busy ones finish their current turn first. Unsent input is kept.",
       "workers_one": "Includes {{count}} worker.",
       "workers_other": "Includes {{count}} workers.",
@@ -28158,11 +28158,13 @@
       "move": "Move",
       "blockedTitle": "Some terminals didn't move to {{account}}",
       "saveFailed": "Couldn't save your choice. Change it in Settings → Accounts.",
-      "answerFailed": "Couldn't move chats and terminals."
+      "answerFailed": "Couldn't move chats and terminals.",
+      "allStopped": "All stopped by a usage limit.",
+      "someStopped": "{{count}} stopped by a usage limit."
     },
     "runningSwitch": {
       "title": "After you switch accounts",
-      "description": "Chats and terminals already running when you switch.",
+      "description": "Chats and terminals that are running or stopped by a usage limit.",
       "keyword": {
         "chat": "chat",
         "terminal": "terminal",

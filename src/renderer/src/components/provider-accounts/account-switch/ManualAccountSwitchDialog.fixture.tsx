@@ -14,7 +14,7 @@ import ManualAccountSwitchDialog from './ManualAccountSwitchDialog'
 const LOCAL = { kind: 'local' } as const
 
 const ask = (
-  counts: ManualAccountSwitchCounts,
+  counts: ManualAccountSwitchCounts & Partial<Record<'limitStopped' | 'busy', number>>,
   blocked: ManualAccountSwitchBlockedReason[] = []
 ): ManualAccountSwitchPrompt => ({
   owner: LOCAL,
@@ -42,6 +42,12 @@ export const chatsOnly = dialog(ask({ chats: 2, terminals: 0, workers: 0 }))
 export const oneChat = dialog(ask({ chats: 1, terminals: 0, workers: 0 }))
 export const terminalsOnly = dialog(ask({ chats: 0, terminals: 3, workers: 0 }))
 export const mixedWithWorkers = dialog(ask({ chats: 2, terminals: 3, workers: 2 }))
+export const mixedLimitStopped = dialog(
+  ask({ chats: 2, terminals: 3, workers: 1, limitStopped: 2, busy: 1 })
+)
+export const allStopped = dialog(
+  ask({ chats: 1, terminals: 2, workers: 0, limitStopped: 3, busy: 0 })
+)
 export const withBlocked = dialog(
   ask({ chats: 1, terminals: 2, workers: 0 }, [
     'terminal_draft',

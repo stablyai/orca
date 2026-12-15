@@ -11,10 +11,13 @@ import {
 import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/ConfirmationDialogSurface'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ManualAccountSwitchPrompt } from '@/lib/provider-accounts/manual-account-switch-prompt'
-import type { ManualAccountSwitchAnswerAction } from '../../../../../shared/agent-accounts/manual-account-switch-types'
+import type {
+  ManualAccountSwitchAnswerAction,
+  ManualAccountSwitchCounts
+} from '../../../../../shared/agent-accounts/manual-account-switch-types'
 import { ManualAccountSwitchBlockedLines } from './ManualAccountSwitchBlockedLines'
 
-/** Asks, after a manual account switch, whether running chats and terminals move to the new account. */
+/** Asks, after a manual account switch, whether running or limit-stopped chats and terminals move. */
 export default function ManualAccountSwitchDialog({
   prompt: { owner, result },
   onAnswer
@@ -24,8 +27,13 @@ export default function ManualAccountSwitchDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [remember, setRemember] = useState(false)
-  const { chats, terminals, workers } = result.counts
+  // limitStopped and busy come from hosts that report them; both are part of chats and terminals.
+  const counts: ManualAccountSwitchCounts & Partial<Record<'limitStopped' | 'busy', number>> =
+    result.counts
+  const { chats, terminals, workers, limitStopped = 0, busy } = counts
   const account = result.targetLabel
+  const allStopped = limitStopped > 0 && limitStopped >= chats + terminals
+  const showBusy = busy === undefined ? !allStopped : busy > 0
   const title =
     terminals === 0
       ? t('accounts.manualSwitch.titleChats', 'Move {{count}} chats to {{account}}?', {
@@ -39,11 +47,10 @@ export default function ManualAccountSwitchDialog({
             account,
             defaultValue_one: 'Move {{count}} terminal to {{account}}?'
           })
-        : t(
-            'accounts.manualSwitch.title',
-            'Move {{count}} running chats and terminals to {{account}}?',
-            { count: chats + terminals, account }
-          )
+        : t('accounts.manualSwitch.title', 'Move {{count}} chats and terminals to {{account}}?', {
+            count: chats + terminals,
+            account
+          })
   return (
     <Dialog
       open
@@ -57,9 +64,26 @@ export default function ManualAccountSwitchDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {t(
-              'accounts.manualSwitch.body',
-              'Busy ones finish their current turn first. Unsent input is kept.'
+            {allStopped ? (
+              <span className="block">
+                {t('accounts.manualSwitch.allStopped', 'All stopped by a usage limit.')}
+              </span>
+            ) : (
+              limitStopped > 0 && (
+                <span className="block">
+                  {t('accounts.manualSwitch.someStopped', '{{count}} stopped by a usage limit.', {
+                    count: limitStopped
+                  })}
+                </span>
+              )
+            )}
+            {showBusy && (
+              <span className="block">
+                {t(
+                  'accounts.manualSwitch.body',
+                  'Busy ones finish their current turn first. Unsent input is kept.'
+                )}
+              </span>
             )}
             {workers > 0 && (
               <span className="block">
