@@ -275,4 +275,33 @@ describe('useAgyAccountList usageMenu reduced mode', () => {
     expect(rpcMock.call.mock.calls[0]?.[4]?.timeoutMs).toBeLessThanOrEqual(20_000)
     menu.unmount()
   })
+  it('releases a lost queued fallback at the original deadline and ignores its late reply', async () => {
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    const lost = Promise.withResolvers<AntigravityAccountState>()
+    rpcMock.call
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(lost.promise)
+      .mockResolvedValue(makeState('a2'))
+    const menu = renderHook(() => useAgyAccountList(LOCAL, HOST, { follow: true, usageMenu: true }))
+    try {
+      await act(async () => {
+        void menu.result.current.refresh({ fresh: true })
+      })
+      await act(async () => {
+        vi.advanceTimersByTime(5000)
+        first.resolve(makeState('a1'))
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000)
+      })
+      await act(async () => {
+        rpcMock.handlers.at(-1)?.onEvent({ loginRevision: 1, followId: 'after-timeout' })
+      })
+      expect(menu.result.current.activeAccountId).toBe('a2')
+      await act(async () => lost.resolve(makeState('a1')))
+      expect(menu.result.current.activeAccountId).toBe('a2')
+    } finally {
+      menu.unmount()
+    }
+  })
 })

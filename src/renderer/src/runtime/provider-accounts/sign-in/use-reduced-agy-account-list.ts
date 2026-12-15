@@ -4,7 +4,11 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import {
+  ANTIGRAVITY_LIST_TIMEOUT_MS,
+  callAntigravityAccounts
+} from './runtime-antigravity-accounts-client'
 import { agyLoginRevisions } from './agy-login-revision-store'
 import type {
   AgyAccountListSequence,
@@ -32,7 +36,8 @@ export function useAgyMenuList(
 ) {
   const [answer, setAnswer] = useState<Answer | null>(null)
   const pending = useRef<Promise<AntigravityAccountState | null> | null>(null)
-  const queued = useRef(false)
+  const queued = useRef<{ deadline?: number } | null>(null)
+  const controller = useRef<AbortController | null>(null)
   const current = useRef<(() => void) | null>(null)
   const refresh = useCallback(
     function read(
@@ -43,7 +48,12 @@ export function useAgyMenuList(
       }
       if (pending.current) {
         if (options?.fresh) {
-          queued.current = true
+          // A real login change supersedes a missing-frame fallback.
+          if (options.timeoutMs === undefined) {
+            queued.current = {}
+          } else if (!queued.current) {
+            queued.current = { deadline: performance.now() + options.timeoutMs }
+          }
         }
         return pending.current
       }
@@ -53,12 +63,18 @@ export function useAgyMenuList(
           if (pending.current !== request) {
             return null
           }
-          queued.current = false
+          queued.current = null
           const sequence = captureSequence()
           const login = currentLogin(owner)
-          const state = await callAntigravityAccounts(owner, target, 'List', undefined, {
+          const abort = new AbortController()
+          controller.current = abort
+          const reply = callAntigravityAccounts(owner, target, 'List', undefined, {
             usageMenu: true,
             timeoutMs: options?.timeoutMs
+          })
+          const state = await sharedPromiseSettlementWaiters(reply).wait({
+            signal: abort.signal,
+            timeoutMs: options?.timeoutMs ?? ANTIGRAVITY_LIST_TIMEOUT_MS
           })
           if (
             pending.current !== request ||
@@ -77,8 +93,15 @@ export function useAgyMenuList(
             return
           }
           pending.current = null
-          if (queued.current) {
-            void read()
+          controller.current = null
+          const next = queued.current
+          queued.current = null
+          if (next) {
+            const timeoutMs =
+              next.deadline === undefined ? undefined : next.deadline - performance.now()
+            if (timeoutMs === undefined || timeoutMs > 0) {
+              void read({ timeoutMs })
+            }
           }
         })
       pending.current = request
@@ -89,11 +112,13 @@ export function useAgyMenuList(
   useLayoutEffect(() => {
     current.current = refresh
     pending.current = null
-    queued.current = false
+    queued.current = null
     setAnswer(null)
     return () => {
       pending.current = null
       current.current = null
+      controller.current?.abort()
+      controller.current = null
     }
   }, [refresh])
 
