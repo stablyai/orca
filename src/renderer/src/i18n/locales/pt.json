@@ -9923,8 +9923,6 @@
               "cards": {
                 "c90f2ef419": "Verificar novamente",
                 "dd3529015d": "Desconectar {{value0}}",
-                "8b2408a8e5": "O Jira está conectado para este runtime. Verifique novamente se a lista de sites conectados parece desatualizada.",
-                "8c20e76308": "Cada site do Jira conectado tem um token armazenado pelo runtime ativo.",
                 "c24e56c532": "Testar",
                 "3e7c10d286": "Testando...",
                 "a2c0015fb8": "Verificado",
@@ -9932,16 +9930,11 @@
                 "60996beda6": "Adicionar site do Jira",
                 "7ca5ffffdb": "Navegue, crie e comece a trabalhar a partir de issues do Jira Cloud.",
                 "a1093a06c7": "Verificando o acesso ao Jira antes de mostrar as ações de configuração.",
-                "cef18762a2": "Adicione acesso com uma chave de API pessoal das suas configurações do Linear. Chaves com acesso total podem ver todas as equipes que o titular da chave pode acessar.",
-                "6224fe9d34": "Cada espaço de trabalho do Linear conectado tem uma chave armazenada pelo runtime ativo. Chaves com acesso total podem cobrir todas as equipes que o titular da chave pode acessar; chaves restritas podem ser substituídas a qualquer momento.",
                 "1a12e33fe5": "Adicionar acesso ao Linear",
                 "622c224082": "Adicionar acesso ao espaço de trabalho",
                 "eae4a9f16b": "Adicione acesso ao Linear para navegar e vincular issues.",
                 "fe9231215b": "Verificando o acesso ao Linear antes de mostrar as ações de configuração.",
                 "disconnect_all": "Desconectar",
-                "account_scope_prefix": "Escopo da conta",
-                "2d60ec7921": "Conecte um site do Jira Cloud com um token de API, ou um Jira auto-hospedado com um token de acesso pessoal ou nome de usuário e senha. As credenciais são enviadas ao runtime remoto selecionado e armazenadas ali com a criptografia suportada pelo runtime.",
-                "977e360b71": "Conecte um site do Jira Cloud com um token de API, ou um Jira auto-hospedado com um token de acesso pessoal ou nome de usuário e senha. As credenciais são armazenadas localmente e criptografadas quando o armazenamento do runtime local oferece suporte.",
                 "statusConnected": "Conectado",
                 "statusNotConnected": "Não conectado",
                 "linearTokenName": "Seu token de API do Linear",
@@ -10747,10 +10740,8 @@
                   "installed": "Instalado",
                   "notInstalled": "Não instalado",
                   "recheck": "Verificar novamente",
-                  "description": "Permita que agentes leiam e editem tarefas do Linear. A configuração guiada completa (conectar + skill + visibilidade) está em Configurações → Origens de Tarefas.",
                   "copyFailed": "Falha ao copiar o comando.",
                   "copyCommand": "Copiar comando",
-                  "installedDescription": "Skill de agente instalada. Para atualizá-la, execute:",
                   "copiedCommand": "Comando copiado."
                 }
               },
@@ -19892,7 +19883,6 @@
                 "c377a4f06a": "Search",
                 "c392c749a6": "API REST",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Escopo do orçamento",
                 "remainingOfLimitResetsIn": "Restante: {{remaining}} de {{limit}} · redefinição em {{reset}}"
               }
             }
@@ -23360,7 +23350,6 @@
                 "14e144f7a7": "Orçamento da API do GitLab",
                 "0a891e8935": "API REST",
                 "953f7c6062": "Este host do GitLab não retornou cabeçalhos de limite de taxa.",
-                "budget_scope_prefix": "Escopo do orçamento",
                 "resetUnknown": "desconhecido",
                 "remainingOfLimit": "{{remaining}} de {{limit}} restantes, redefine em {{reset}}"
               }
@@ -28053,13 +28042,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Não foi possível desconectar o Linear.",
-        "updateHostToChange": "Atualize o Orca em {{host}} para alterar o acesso ao Linear por aqui.",
-        "hostUnreachable": "Não foi possível ler o acesso ao Linear de {{host}}. Nada deste computador é exibido no lugar."
+        "updateHostToChange": "Atualize o Orca em {{host}} para alterar o acesso ao Linear por aqui."
       },
       "jira": {
         "disconnectFailed": "Não foi possível desconectar o Jira.",
-        "updateHostToChange": "Atualize o Orca em {{host}} para alterar o acesso ao Jira por aqui.",
-        "hostUnreachable": "Não foi possível ler o acesso ao Jira de {{host}}. Nada deste computador é exibido no lugar."
+        "updateHostToChange": "Atualize o Orca em {{host}} para alterar o acesso ao Jira por aqui."
       },
       "statusUnavailable": "Indisponível"
     },
