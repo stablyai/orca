@@ -7,6 +7,10 @@ import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium
 import { stripInheritedBuildModeEnv } from '../../pty/shell-startup/build-mode-env'
 import { stripPiProcessOwnerEnv } from '../../pty/shell-startup/pi-process-owner-env'
 import { removeInheritedNoColor } from '../../pty/shell-startup/terminal-color-env'
+import {
+  ORCA_VIRTUAL_DISPLAY_ENV,
+  removeOrcaVirtualDisplayEnv
+} from '../../pty/shell-startup/virtual-display-terminal-env'
 import { stampInheritedTmuxEnv } from '../../pty/shell-startup/inherited-tmux-env'
 import { isWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
 import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -79,6 +83,7 @@ export function buildInheritedLocalPtyEnvironment(
   removeAppImageRuntimeEnv(spawnEnv)
   removeChromiumDisabledSessionBus(spawnEnv)
   removeInheritedNoColor(spawnEnv)
+  removeOrcaVirtualDisplayEnv(spawnEnv, explicitEnv, inheritedEnv[ORCA_VIRTUAL_DISPLAY_ENV])
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
   for (const key of envToDelete) {
     delete spawnEnv[key]

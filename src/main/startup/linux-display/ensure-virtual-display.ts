@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { isAbsolute, join } from 'node:path'
 import { app } from 'electron'
+import { ORCA_VIRTUAL_DISPLAY_ENV } from '../../pty/shell-startup/virtual-display-terminal-env'
 import {
   displayOwnership,
   hasAbstractXSocket,
@@ -40,6 +41,12 @@ function configureHeadlessServeChromiumFlags(): void {
   // External displays may also be Xvfb; GPU forks can trap before serve readiness.
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-gpu')
+}
+
+function adoptVirtualDisplay(display: string): void {
+  process.env.DISPLAY = display
+  // Why: terminals inherit this env; the marker lets PTY spawns drop a DISPLAY no user can see.
+  process.env[ORCA_VIRTUAL_DISPLAY_ENV] = display
 }
 
 function isManagedDisplayNumber(displayNumber: number): boolean {
@@ -198,7 +205,7 @@ export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boo
       // Reuse only a live server: orphan sockets would advertise browser support that crashes on first tab.
       if (isManagedDisplayServerAlive(displayNumber)) {
         if (isUnixSocket(xvfbSocketPath(displayNumber))) {
-          process.env.DISPLAY = `:${displayNumber}`
+          adoptVirtualDisplay(`:${displayNumber}`)
           servesOnOwnVirtualDisplay = true
           return true
         }
@@ -266,7 +273,7 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
     return started
   }
 
-  process.env.DISPLAY = display
+  adoptVirtualDisplay(display)
 
   // -terminate waits for a first client; retain explicit cleanup until Electron is ready.
   process.once('exit', stopVirtualDisplay)
