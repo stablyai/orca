@@ -27095,6 +27095,7 @@
     }
   },
   "sourceControl": {
+    "createPrIntentDraftSupportUnconfirmed": "Draft support could not be confirmed. Refresh or update the host and retry, or use the PR composer to create a regular PR.",
     "bitbucketDraftUnavailable": "This host cannot create a Bitbucket draft. Update the host, or clear Create as draft to create a regular PR.",
     "sectionAgentStarted": "Started in {{value0}}",
     "actionSaveFailed": "Could not save this action. Try saving it again in Settings.",

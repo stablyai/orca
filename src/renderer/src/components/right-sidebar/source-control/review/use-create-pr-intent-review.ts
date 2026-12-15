@@ -40,6 +40,7 @@ import {
 } from '../panel/worktree-operation-store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { createPrIntentDraftSupportNotice } from './create-pr-intent-draft-support-notice'
 
 /** Resolve unattended review fields without a composer; reveal only while the run owns the foreground worktree. */
 export function useSourceControlCreatePrIntentReview({
@@ -98,7 +99,7 @@ export function useSourceControlCreatePrIntentReview({
         return false
       }
 
-      const savedDefaults = resolveSourceControlAiPrCreationDefaults({
+      const currentDefaults = resolveSourceControlAiPrCreationDefaults({
         settings: useAppStore.getState().settings ?? {},
         repo: activeRepo
       })
@@ -110,12 +111,14 @@ export function useSourceControlCreatePrIntentReview({
                 .getKnownWorktreeById(token.worktreeId, getRepoExecutionHostId(activeRepo))
             )
           : null
-      const draftCreationSupported = hostedReviewProviderSupportsDraft(
+      const canDraft = hostedReviewProviderSupportsDraft(
         eligibility.provider,
         eligibility.bitbucketDraftCreationSupported
       )
-      const currentDefaults = { ...savedDefaults }
-      currentDefaults.draft = savedDefaults.draft && draftCreationSupported
+      if (currentDefaults.draft && !canDraft) {
+        setCreatePrIntentNotice(operationStore, createPrIntentDraftSupportNotice())
+        return false
+      }
       let fields = {
         base,
         title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
@@ -160,11 +163,7 @@ export function useSourceControlCreatePrIntentReview({
             })
             return false
           }
-          const resolved = resolveCreatePrIntentGeneratedReviewFields(
-            fields,
-            generated,
-            draftCreationSupported
-          )
+          const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated, canDraft)
           if (!resolved.ok) {
             setCreatePrIntentNotice(operationStore, {
               tone: 'destructive',
