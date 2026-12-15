@@ -24,6 +24,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attribution'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { rollbackTaskAnchor } from '../task-folder/task-folder-rollback'
 import {
   cleanupCompanionMembersForWorktree,
@@ -85,6 +86,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   let materializedTaskFolder: Awaited<
     ReturnType<typeof materializeCompanionMembersForWorktree>
   > | null = null
+  const anchorMarker =
+    args.multiMemberPlan && args.taskFolderRootPath
+      ? await readCheckoutMarkerIdentity(created.path, localWorktreeGitOptions)
+      : undefined
   if (args.multiMemberPlan && args.taskFolderRootPath) {
     try {
       materializedTaskFolder = await materializeCompanionMembersForWorktree({
@@ -98,9 +103,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     } catch (error) {
       await rollbackTaskAnchor(
         repo.path,
-        created.path,
+        created,
         !checkoutExistingBranch,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        anchorMarker
       ).catch(() => undefined)
       await fs.rmdir(args.taskFolderRootPath).catch(() => undefined)
       throw error
@@ -197,9 +203,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     if (materializedTaskFolder) {
       await rollbackTaskAnchor(
         repo.path,
-        created.path,
+        created,
         !checkoutExistingBranch,
         localWorktreeGitOptions,
+        anchorMarker,
         materializedTaskFolder.nestedLinks
       ).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({

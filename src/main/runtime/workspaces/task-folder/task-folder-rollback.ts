@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveExpectedBranchOid } from '../../../git/worktrees/creation/worktree-add-missing-registration'
 import { findRegisteredWorktreeAtPath } from '../../../git/worktrees/creation/worktree-registered-at-path'
@@ -28,15 +30,42 @@ export type TaskFolderRollbackItem =
 
 export async function rollbackTaskAnchor(
   repoPath: string,
-  checkoutPath: string,
+  anchor: Pick<GitWorktreeInfo, 'path' | 'branch' | 'head'>,
   deleteBranch: boolean,
   options: LocalGitExecOptions,
+  expectedMarker: string | undefined,
   nestedLinks: readonly NestedCompanionLink[] = []
 ): Promise<void> {
-  await rollbackNestedLinks(nestedLinks)
-  if (!(await isTaskFolderGitDirty(checkoutPath, true))) {
-    await removeWorktree(repoPath, checkoutPath, false, { ...options, deleteBranch })
+  const checkoutPath = anchor.path
+  const isOriginal = async () => {
+    if (
+      !expectedMarker ||
+      (await readCheckoutMarkerIdentity(checkoutPath, options)) !== expectedMarker
+    ) {
+      return false
+    }
+    const registered = await findRegisteredWorktreeAtPath(repoPath, checkoutPath, options)
+    return (
+      registered &&
+      registered.head === anchor.head &&
+      normalizeLocalBranchRef(registered.branch) === normalizeLocalBranchRef(anchor.branch)
+    )
   }
+  if (!(await isOriginal())) {
+    return
+  }
+  await rollbackNestedLinks(nestedLinks)
+  await removeWorktree(repoPath, checkoutPath, false, {
+    ...options,
+    deleteBranch,
+    expectedMarker,
+    knownRemovedWorktree: anchor,
+    beforeCheckoutDelete: async () => {
+      if (!(await isOriginal()) || (await isTaskFolderGitDirty(checkoutPath, true))) {
+        throw new Error('Preserving changed task anchor during rollback')
+      }
+    }
+  })
 }
 
 async function rollbackGitMember(item: GitRollback): Promise<void> {

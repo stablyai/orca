@@ -45,6 +45,7 @@ import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
+import { readCheckoutMarkerIdentity } from '../../workspaces/removal/worktree-removal-gitdir-identity'
 import { rollbackTaskAnchor } from '../../runtime/workspaces/task-folder/task-folder-rollback'
 import type {
   AddWorktreeOptions,
@@ -1909,6 +1910,10 @@ async function performLocalWorktreeCreate(
   let materializedTaskFolder: Awaited<
     ReturnType<typeof materializeCompanionMembersForWorktree>
   > | null = null
+  const anchorMarker =
+    multiMemberPlan && taskFolderRootPath
+      ? await readCheckoutMarkerIdentity(created.path, localWorktreeGitOptions)
+      : undefined
   if (multiMemberPlan && taskFolderRootPath) {
     try {
       materializedTaskFolder = await materializeCompanionMembersForWorktree({
@@ -1922,9 +1927,10 @@ async function performLocalWorktreeCreate(
     } catch (error) {
       await rollbackTaskAnchor(
         repo.path,
-        created.path,
+        created,
         !checkoutExistingBranch,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        anchorMarker
       ).catch(() => undefined)
       await rmdir(taskFolderRootPath).catch(() => undefined)
       throw error
@@ -2014,9 +2020,10 @@ async function performLocalWorktreeCreate(
     if (materializedTaskFolder) {
       await rollbackTaskAnchor(
         repo.path,
-        created.path,
+        created,
         !checkoutExistingBranch,
         localWorktreeGitOptions,
+        anchorMarker,
         materializedTaskFolder.nestedLinks
       ).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({
