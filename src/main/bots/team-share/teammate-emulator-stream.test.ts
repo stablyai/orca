@@ -4,7 +4,7 @@
 // stops it only once no one else watches: a desktop that still holds a stream connection.
 import { randomUUID } from 'node:crypto'
 import { createServer, type Server, type Socket } from 'node:net'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
@@ -17,7 +17,6 @@ import {
   encodeBrowserNetworkTunnelFrame,
   encodeBrowserNetworkTunnelOpen
 } from '../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
-import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { openForwardConnections } from '../../runtime/rpc/methods/workspace-ports/paired-forward-connections'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
 import { OTHER, rig, settleTeammateRig, SCOPE } from './teammate-tabs.test-support'
@@ -192,7 +191,15 @@ it('streams the hostâ€™s simulator to a teammate, opening nothing in the ownerâ€
   await ownerUntouchedBy(
     r,
     async () => {
-      const sends = vi.spyOn(getRuntimeDesktopSurface(), 'sendToWindow')
+      const autoAttachCalls: unknown[][] = []
+      const previousNotifier = r.runtime['notifier']!
+      r.runtime.setNotifier({
+        ...previousNotifier,
+        emulatorAutoAttach: (worktreeId: string, info: EmulatorSessionInfo, openTab?: boolean) => {
+          autoAttachCalls.push([worktreeId, info, openTab])
+          return previousNotifier.emulatorAutoAttach?.(worktreeId, info, openTab)
+        }
+      })
       const attached = await call('mate-desk', 'emulator.attach', {
         worktree: r.home,
         backend: 'ios',
@@ -202,20 +209,12 @@ it('streams the hostâ€™s simulator to a teammate, opening nothing in the ownerâ€
         result: { attached: true, info: { deviceUdid: 'SIM-1' } }
       })
       // Only the session, for a pane the owner already shows; no tab opens and nothing focuses.
-      expect(sends.mock.calls).toEqual([
-        [
-          1,
-          'ui:emulatorAutoAttach',
-          {
-            worktreeId: r.home,
-            info: expect.objectContaining({ deviceUdid: 'SIM-1' }),
-            openTab: false
-          }
-        ]
+      expect(autoAttachCalls).toEqual([
+        [r.home, expect.objectContaining({ deviceUdid: 'SIM-1' }), false]
       ])
       expect(await forward('mate-desk', helper.port)).toBe('opened')
     },
-    { shownPaneFacts: ['sendToWindow:ui:emulatorAutoAttach'] }
+    { shownPaneFacts: ['emulatorAutoAttach'] }
   )
   await expect.poll(helper.accepted).toBe(1)
 })

@@ -1,4 +1,6 @@
 import { claudeResumeFolderLaunch, isClaudeLaunchWord } from './claude-resume-folder'
+import { isPlainShellWord } from '../../shell/launch/shell-argument-quoting'
+import { quoteStartupArg } from './tui-agent-startup-shell'
 
 export type ClaudeAgentTeamsMode = 'off' | 'in-process' | 'native-panes-shim'
 
@@ -127,6 +129,16 @@ export function tmuxSendKeysText(tokens: string[], literal: boolean): string {
     result += tmuxSpecialKeyText(token) ?? token
   }
   return result
+}
+
+/** One argument is a shell command; several are tmux's direct (argv) form, so keep their boundaries. */
+export function tmuxPaneCommand(positional: readonly string[], platform: NodeJS.Platform): string {
+  if (platform === 'win32' || positional.length < 2) {
+    return positional.join(' ')
+  }
+  return positional
+    .map((arg) => (isPlainShellWord(arg) ? arg : quoteStartupArg(arg, 'posix')))
+    .join(' ')
 }
 
 function tmuxSpecialKeyText(token: string): string | null {

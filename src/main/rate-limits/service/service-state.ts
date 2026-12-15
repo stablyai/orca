@@ -8,6 +8,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import {
   type ActiveRateLimitProvider,
   type InactiveCodexAccountInfo,
@@ -21,7 +22,6 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
-  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -93,6 +93,7 @@ export abstract class RateLimitServiceState {
     deepseek: 0
   }
   protected mainWindow: BrowserWindow | null = null
+  protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
@@ -110,6 +111,7 @@ export abstract class RateLimitServiceState {
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
+  protected isAntigravityCycleRunning = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
@@ -204,7 +206,14 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
-  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
+  protected inactiveAntigravityQueue: InactiveAntigravityQueueHost['state'] = {
+    inFlight: null,
+    forceQueued: false,
+    signInHolds: new Map(),
+    lastReadAt: new Map(),
+    readStatus: new Map(),
+    inFlightProbes: new Map()
+  }
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>

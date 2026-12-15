@@ -5,6 +5,8 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -26,10 +28,17 @@ import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActiv
 import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
-import { BotSidebarRow } from './BotSidebarRow'
+import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { BotRowWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -45,7 +54,10 @@ export function BotGroupRow({
   onOpen,
   onManageMembers,
   onDelete,
-  dragHandle = false
+  dragHandle = false,
+  beginRename = false,
+  onBeginRenameConsumed,
+  selection
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -56,18 +68,31 @@ export function BotGroupRow({
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
+  selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
+    workspaceId,
+    group.hostId,
+    ownershipIndex
+  )
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
   const status = useAppStore((state) => selectGroupStatus(state, group))
   const hasThreads = (group.threads?.length ?? 0) > 0
+  // A group shown in another window is a marker row: its threads live there.
+  const showsThreads = hasThreads && !windowMarkerKey
   const foldKey = getBotGroupThreadsKey(group.id)
-  const folded = useAppStore((state) => state.collapsedGroups.has(foldKey))
-  const toggleCollapsedGroup = useAppStore((state) => state.toggleCollapsedGroup)
+  const folded = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(foldKey)
+  )
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const line: BotRowLine = {
     kind: 'activity',
@@ -85,15 +110,25 @@ export function BotGroupRow({
           />
         }
         name={group.name}
+        windowBadge={
+          windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
+        }
+        windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={LOCAL_EXECUTION_HOST_ID}
         status={status}
         isUnread={home.isUnread}
-        isActive={isActive}
-        expanded={hasThreads ? !folded : undefined}
+        isActive={isActive && !windowMarkerKey}
+        expanded={showsThreads ? !folded : undefined}
         dragHandle={dragHandle}
+        beginRename={beginRename}
+        onBeginRenameConsumed={onBeginRenameConsumed}
         onOpen={(event) => {
           if (event.detail > 1 || event.repeat) {
+            return
+          }
+          if (windowMarkerKey) {
+            void focusWindowByKey(windowMarkerKey).catch(() => {})
             return
           }
           void openBotGroup(group).then(onOpen).catch(reportBotGroupOpenError)
@@ -109,10 +144,12 @@ export function BotGroupRow({
             throw new Error(botErrorMessage(error))
           }
         }}
-        age={botRowLineAge(line, now, intlLocale)}
-        line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
+        age={windowMarkerKey ? null : botRowLineAge(line, now, intlLocale)}
+        line={
+          windowMarkerKey ? null : <BotRowLineView line={line} unread={home.isUnread} now={now} />
+        }
         trailing={
-          hasThreads ? (
+          windowMarkerKey ? null : hasThreads ? (
             <BotRowFoldToggle
               folded={folded}
               onToggle={() => toggleCollapsedGroup(foldKey)}
@@ -134,6 +171,17 @@ export function BotGroupRow({
             latest={<BotHoverLatestLine line={line} now={now} />}
           />
         )}
+        menuHeader={
+          windowMarkerKey ? (
+            <BotRowWindowMenuItems
+              bot={group}
+              home={home}
+              windowKey={windowMarkerKey}
+              offline={false}
+              allowPopOut={false}
+            />
+          ) : null
+        }
         menuItems={
           <ContextMenuItem onSelect={onManageMembers}>
             <Users className="size-3.5" />
@@ -149,8 +197,9 @@ export function BotGroupRow({
             </ContextMenuItem>
           </>
         }
+        selection={selection}
       />
-      {hasThreads && !folded ? (
+      {showsThreads && !folded ? (
         <div
           role="group"
           aria-label={group.name}

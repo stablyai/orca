@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from '@/components/ui/dialog'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ManagedSkillInstall,
   SkillInstallResult
@@ -29,7 +30,7 @@ export function SkillInstallManagementDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const copy = skillInstallManagementCopy(t)
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [environmentId, setEnvironmentId] = useState('local')
   const [installs, setInstalls] = useState<ManagedSkillInstall[]>([])
   const [selectedKey, setSelectedKey] = useState('')
@@ -41,7 +42,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const installProgress = useSkillInstallProgress()
+  const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
 

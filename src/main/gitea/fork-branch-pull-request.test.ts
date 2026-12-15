@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { getGiteaPullRequestForBranchOrThrow } from './client'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
 import type * as RepositoryRef from './repository-ref'
@@ -28,9 +29,13 @@ const review = (number: number, headRepo: string | null, state = 'open') => ({
 
 // Like a server without the `head` filter, the lookup by head sees only the newest PR.
 function servePulls(...pulls: ReturnType<typeof review>[]): void {
-  vi.stubGlobal('fetch', async (input: URL) =>
-    Response.json(input.searchParams.get('limit') === '1' ? pulls.slice(0, 1) : pulls)
-  )
+  setMainHttpClient({
+    fetch: async (input: string | URL) => {
+      const url = new URL(input)
+      return Response.json(url.searchParams.get('limit') === '1' ? pulls.slice(0, 1) : pulls)
+    },
+    proxySession: () => null
+  })
 }
 
 beforeEach(() => {
@@ -40,7 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   _resetGiteaPullRequestScanCache()
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 

@@ -53,7 +53,10 @@ export function AccountSwitchRowItem({
             <span className="truncate text-2xs text-muted-foreground">{detail}</span>
           ) : null}
         </span>
-        {children ? <div className="w-1/2 max-w-48 shrink-0 text-xs">{children}</div> : null}
+        {/* Why: a disabled (current) row drops hit testing, which would hide its meters' hover reasons. */}
+        {children ? (
+          <div className="pointer-events-auto w-1/2 max-w-48 shrink-0 text-xs">{children}</div>
+        ) : null}
       </DropdownMenuItem>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

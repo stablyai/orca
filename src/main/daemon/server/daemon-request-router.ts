@@ -65,6 +65,7 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
+      case 'canImportHandover':
       case 'exportHandoverState':
       case 'importHandoverState':
       case 'abortHandoverState':

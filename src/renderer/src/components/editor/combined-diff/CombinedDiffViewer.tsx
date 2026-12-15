@@ -1,6 +1,7 @@
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import React, { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import { useVisibleWorktreeDiffComments } from '../../diff-comments/use-visible-worktree-diff-comments'
@@ -39,6 +40,7 @@ import {
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { appStoreActions } from '@/store/actions'
 
 export default function CombinedDiffViewer({
   file,
@@ -51,24 +53,29 @@ export default function CombinedDiffViewer({
   viewStateKey: string
   viewStateScopeId?: string
 }): React.JSX.Element {
-  const combinedDiffFileTreeVisibleByDefault = useAppStore(
-    (s) => s.settings?.combinedDiffFileTreeVisibleByDefault
+  const combinedDiffFileTreeVisibleByDefault = useAppStoreKey(
+    'settings',
+    (settings) => settings?.combinedDiffFileTreeVisibleByDefault
   )
-  const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
-  const gitStatusEntries = useAppStore(
-    (s) => s.gitStatusByWorktree[file.worktreeId] ?? EMPTY_GIT_STATUS_ENTRIES
+  const diffDefaultView = useAppStoreKey('settings', (settings) => settings?.diffDefaultView)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
+  const gitStatusEntries = useAppStoreEntry(
+    'gitStatusByWorktree',
+    file.worktreeId,
+    (entry) => entry ?? EMPTY_GIT_STATUS_ENTRIES
   )
-  const liveBranchEntries = useAppStore(
-    (s) => s.gitBranchChangesByWorktree[file.worktreeId] ?? EMPTY_GIT_BRANCH_ENTRIES
+  const liveBranchEntries = useAppStoreEntry(
+    'gitBranchChangesByWorktree',
+    file.worktreeId,
+    (entry) => entry ?? EMPTY_GIT_BRANCH_ENTRIES
   )
-  const branchSummary = useAppStore((s) => s.gitBranchCompareSummaryByWorktree[file.worktreeId])
-  const openConflictReview = useAppStore((s) => s.openConflictReview)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const branchSummary = useAppStoreEntry('gitBranchCompareSummaryByWorktree', file.worktreeId)
+  const openConflictReview = appStoreActions.openConflictReview
+  const updateSettings = appStoreActions.updateSettings
   // The notes of the copy this diff was read from (the file's server when it names one).
   const notesView = useVisibleWorktreeDiffComments(file.worktreeId, file)
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[file.worktreeId])
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', file.worktreeId)
   const canOpenWorkspaceFileBrowserForPath = useWorkspaceFileBrowserActionPredicate(file.worktreeId)
   const isDark = useDocumentDarkTheme()
 
@@ -131,8 +138,13 @@ export default function CombinedDiffViewer({
     sections
   })
   const { hasDirectScrollInput, markDirectScrollInput } = useCombinedDiffDirectScrollInput()
-  const { cleanupActiveScrollbarDrag, handleScrollbarPointerDown, scrollThumb, updateScrollbar } =
-    useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
+  const {
+    cleanupActiveScrollbarDrag,
+    handleScrollbarPointerDown,
+    scrollbarTrackRef,
+    scrollbarThumbRef,
+    updateScrollbar
+  } = useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
   const virtualizer = useCombinedDiffVirtualizer({
     generation,
     programmaticScrollMarks,
@@ -196,6 +208,7 @@ export default function CombinedDiffViewer({
   const combinedGitStatusSignature = useCombinedDiffSectionRevalidation({
     file,
     gitStatusEntries,
+    hasUncommittedEntriesSnapshot: entrySet.hasUncommittedEntriesSnapshot,
     registry,
     requestSectionReload,
     sectionIndexByKeyRef: treeNavigation.sectionIndexByKeyRef,
@@ -373,7 +386,8 @@ export default function CombinedDiffViewer({
           openSection={openSection}
           openSectionPreview={openSectionPreview}
           retrySection={retrySection}
-          scrollThumb={scrollThumb}
+          scrollbarTrackRef={scrollbarTrackRef}
+          scrollbarThumbRef={scrollbarThumbRef}
           sectionHeights={sectionHeights}
           sections={sections}
           setScrollContainerRef={setScrollContainerRef}

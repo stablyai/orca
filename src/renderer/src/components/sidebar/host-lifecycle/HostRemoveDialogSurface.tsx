@@ -14,8 +14,10 @@ import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   toSshExecutionHostId,
   type ExecutionHostId
@@ -103,7 +105,7 @@ function HostRemoveDialogBody({
   const [deleteWorkspaces, setDeleteWorkspaces] = useState(false)
   const mountedRef = useMountedRef()
 
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const detectedWorktreesByRepo = useAppStore(selectDetectedWorktreesByRepo)
 
@@ -203,9 +205,8 @@ function HostRemoveDialogBody({
           )
         } catch (err) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
+            readIpcErrorDetail(err) ??
+              t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
           )
         }
       },

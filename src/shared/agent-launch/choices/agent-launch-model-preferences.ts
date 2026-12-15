@@ -7,12 +7,17 @@ import {
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
+import {
+  launchAcceptsChoice,
+  resolveAgentSessionOptionLaunch
+} from '../../agent-session/options/launch/agent-session-option-launch'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
 export const OPENCODE_MODEL_VERSION_REFUSAL =
   'OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.'
+export const OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL =
+  'Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice.'
 export const OPENCODE_MODEL_NOT_FOUND_REFUSAL =
   'OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice.'
 export const OPENCODE_MODEL_TRANSPORT_REFUSAL =
@@ -90,10 +95,7 @@ export function checkAgentLaunchModelPreferences(args: {
       (!model
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
-    if (
-      option?.kind.type !== 'select' ||
-      !option.kind.choices.some((choice) => choice.value === args.effort)
-    ) {
+    if (!option || !launchAcceptsChoice(catalog, model, option, args.effort)) {
       return refuse(
         'invalid_argument',
         `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`

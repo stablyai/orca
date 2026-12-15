@@ -143,6 +143,7 @@ export function mutateCsvTextDocument(
         ? ''
         : document.source.slice(document.contentEnds[sourceRow], document.ends[sourceRow])
     const ending = hasFollowing || finalTerminated ? originalEnding || document.lineEnding : ''
+    const atDocumentStart = index === 0 && !document.bom
     if (
       sourceRow >= 0 &&
       mutation.kind !== 'insert-column' &&
@@ -156,16 +157,18 @@ export function mutateCsvTextDocument(
       // An empty record vanishes unterminated at EOF, or when its LF joins a preceding CR as CRLF.
       const emptyRecordLost =
         original === '' && (!ending || (previousEnding === '\r' && ending === '\n'))
-      // A newly following row must not fall inside an unterminated quoted field.
+      // A newly following row must not fall inside an unterminated quoted field, and a
+      // record moved to the start of a BOM-less file must not begin with a raw U+FEFF.
       parts.push(
         emptyRecordLost
           ? '""'
-          : !originalEnding && hasFollowing
+          : (!originalEnding && hasFollowing) || (atDocumentStart && original.startsWith('\ufeff'))
             ? serializeCsvRecord(
                 rows[index]!,
                 document.delimiter,
                 document.rows[sourceRow],
-                csvRecordTokens(document, sourceRow)
+                csvRecordTokens(document, sourceRow),
+                atDocumentStart
               )
             : original
       )
@@ -177,7 +180,8 @@ export function mutateCsvTextDocument(
           rows[index]!,
           document.delimiter,
           columns.map((column) => values[column] ?? ''),
-          columns.map((column) => tokens[column] ?? '')
+          columns.map((column) => tokens[column] ?? ''),
+          atDocumentStart
         )
       )
     }

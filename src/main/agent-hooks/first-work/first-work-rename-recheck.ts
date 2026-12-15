@@ -6,15 +6,16 @@ import { probeBranchUpstream, type GitExec } from '../../git/worktrees/checkout/
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import type { FirstWorkAttempt, FirstWorkRenameVerdict } from './first-work-rename-attempts'
-import { verdictBuilders } from './first-work-rename-verdicts'
+import type { FirstWorkVerdictBuilders } from './first-work-rename-verdicts'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 
 /** The mutable guards with no awaits, so a caller can run them in the same turn as the mutation. */
-export function syncRenameGuards(
+function syncRenameGuards(
   worktreeId: string,
   deps: FirstWorkBranchRenameDeps,
-  attempt: FirstWorkAttempt
+  attempt: FirstWorkAttempt,
+  { stop, defer }: FirstWorkVerdictBuilders
 ): FirstWorkRenameVerdict | null {
-  const { stop, defer } = verdictBuilders(worktreeId, deps)
   attempt.assertIncarnation()
   if (!deps.getSettings().autoRenameBranchFromWork) {
     return {
@@ -36,7 +37,7 @@ export function syncRenameGuards(
 }
 
 /** Side-effect-free form of {@link syncRenameGuards} for the runner's admission-time `canStart`. */
-export function renameGuardsPass(
+function renameGuardsPass(
   worktreeId: string,
   deps: FirstWorkBranchRenameDeps,
   attempt: FirstWorkAttempt
@@ -53,14 +54,15 @@ export function renameGuardsPass(
 }
 
 /** The Git-backed rechecks before the rename; the synchronous guards run again at child admission. */
-export async function recheckBeforeRename(
+async function recheckBeforeRename(
   worktreeId: string,
   currentBranch: string,
   exec: GitExec,
   deps: FirstWorkBranchRenameDeps,
-  attempt: FirstWorkAttempt
+  attempt: FirstWorkAttempt,
+  verdicts: FirstWorkVerdictBuilders
 ): Promise<FirstWorkRenameVerdict | null> {
-  const { stop, defer } = verdictBuilders(worktreeId, deps)
+  const { stop, defer } = verdicts
   attempt.assertIncarnation()
   const probe = await probeBranchUpstream(exec)
   // Read HEAD after the probe so the probe provably described `currentBranch`.
@@ -80,5 +82,48 @@ export async function recheckBeforeRename(
   if (probe.outcome === 'probe-failed') {
     return defer('interrupted', `upstream probe failed after generation: ${probe.message}`)
   }
-  return syncRenameGuards(worktreeId, deps, attempt)
+  return syncRenameGuards(worktreeId, deps, attempt, verdicts)
+}
+
+export function checkoutGitExec(checkoutPath: string): GitExec {
+  return (args) => gitExecFileAsync(args, { cwd: checkoutPath })
+}
+
+/** Recheck `checkoutPath` and rename its branch; a verdict means the rename did not run. */
+export async function renameCheckedOutBranch(
+  worktreeId: string,
+  checkoutPath: string,
+  currentBranch: string,
+  newBranch: string,
+  deps: FirstWorkBranchRenameDeps,
+  attempt: FirstWorkAttempt,
+  verdicts: FirstWorkVerdictBuilders
+): Promise<FirstWorkRenameVerdict | null> {
+  const exec = checkoutGitExec(checkoutPath)
+  const blocked = await recheckBeforeRename(
+    worktreeId,
+    currentBranch,
+    exec,
+    deps,
+    attempt,
+    verdicts
+  )
+  if (blocked) {
+    return blocked
+  }
+  try {
+    // Name the source branch so a later checkout cannot redirect the rename. The runner runs
+    // canStart after admission, immediately before spawning: the guards' final check point.
+    await gitExecFileAsync(['branch', '-m', currentBranch, newBranch], {
+      cwd: checkoutPath,
+      canStart: () => renameGuardsPass(worktreeId, deps, attempt)
+    })
+  } catch (error) {
+    const refused = syncRenameGuards(worktreeId, deps, attempt, verdicts)
+    if (refused) {
+      return refused
+    }
+    throw error
+  }
+  return null
 }

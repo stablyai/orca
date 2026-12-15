@@ -28,6 +28,7 @@ import {
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
@@ -63,6 +64,8 @@ export function registerRepoCreationHandlers(
       }
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, result.repo)
+      } else {
+        void restoreOrphanedChats(store, result.repo)
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)

@@ -37,8 +37,8 @@ export type CombinedDiffViewLease = {
 }
 
 // Drafts and mounted views are pinned, so the cache may exceed this while they are held.
-const MAX_CACHED_COMBINED_DIFF_VIEWS = 20
-const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 16_000_000
+const MAX_CACHED_COMBINED_DIFF_VIEWS = 10
+const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 6_000_000
 
 const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()

@@ -16,7 +16,7 @@ import {
   waitingAskOf,
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
-import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -32,6 +32,10 @@ export class BotItemsTables {
     readonly readOnly: boolean,
     protected readonly canMutateSchema: boolean = !readOnly
   ) {}
+
+  protected get columns() {
+    return itemColumns(this.canMutateSchema)
+  }
 
   dispose(): void {
     this.db.close()
@@ -64,7 +68,7 @@ export class BotItemsTables {
   }
 
   get(uid: string): BotItemRecord | null {
-    const row = this.db.prepare('SELECT * FROM items WHERE uid = ?').get(uid)
+    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
     return row ? itemRecordOf(row) : null
   }
 
@@ -74,7 +78,9 @@ export class BotItemsTables {
   }
 
   byNumber(number: number): BotItemRecord | null {
-    const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
+      .get(number)
     return row ? itemRecordOf(row) : null
   }
 
@@ -84,28 +90,22 @@ export class BotItemsTables {
   }
 
   links(uid: string): BotItemLinkRecord[] {
+    const sql = `SELECT ${this.columns.link} FROM item_links WHERE item_uid = ? ORDER BY added_event, ref`
     return this.db
-      .prepare('SELECT * FROM item_links WHERE item_uid = ? ORDER BY added_event, ref')
+      .prepare(sql)
       .all(uid)
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
   events(uid: string, afterId: number, limit: number): BotItemEventRecord[] {
-    return this.db
-      .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
-      .all(uid, afterId, limit)
-      .map(eventRecordOf)
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?`
+    return this.db.prepare(sql).all(uid, afterId, limit).map(eventRecordOf)
   }
 
   /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
-    return this.db
-      .prepare(
-        'SELECT * FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?'
-      )
-      .all(uid, beforeId, beforeId, limit)
-      .map(eventRecordOf)
-      .toReversed()
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`
+    return this.db.prepare(sql).all(uid, beforeId, beforeId, limit).map(eventRecordOf).toReversed()
   }
 
   protected appendEvent(
@@ -197,11 +197,8 @@ export class BotItemsTables {
   }
 
   private canceledByOwner(uid: string): boolean {
-    const row = this.db
-      .prepare(
-        `SELECT * FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
-      )
-      .get(uid)
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
+    const row = this.db.prepare(sql).get(uid)
     return row !== undefined && eventRecordOf(row).actor.kind === 'owner'
   }
 
@@ -254,7 +251,9 @@ export class BotItemsTables {
     if (item.status !== 'waiting' || item.waitEvent === null) {
       return null
     }
-    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(item.waitEvent)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+      .get(item.waitEvent)
     const note = row === undefined ? null : eventRecordOf(row).data.note
     return typeof note === 'string' ? note : null
   }

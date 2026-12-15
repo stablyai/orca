@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
+import { stat } from 'node:fs/promises'
+import { basename } from 'node:path'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
 } from '../../../shared/agent-accounts/managed-account-types'
-import { claudeStateFile, isSameClaudeLogin, readClaudeFolderLogin } from './claude-account-folder'
+import {
+  claudeStateFileAsync,
+  isSameClaudeLogin,
+  readClaudeFolderLoginAsync
+} from './claude-account-folder'
+import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'
 import type {
   ClaudeAccountRuntime,
   ClaudeAccountSelection,
@@ -90,8 +97,24 @@ export class ClaudeAccountRegistration {
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     // Merge onboarding into the state file created by login.
     const folder = await runtimeAuth.prepareAccountFolder(signIn.accountId, target)
-    const login = readClaudeFolderLogin(claudeStateFile(folder.readPath))
+    const stateFile = await claudeStateFileAsync(folder.readPath)
+    const login = await readClaudeFolderLoginAsync(stateFile)
     if (!login) {
+      const { legacyFile, primaryFile } = claudeGlobalConfigCandidates({
+        env: { CLAUDE_CONFIG_DIR: folder.readPath },
+        homeDir: folder.readPath,
+        style: process.platform === 'win32' ? 'win32' : 'posix'
+      })
+      const [legacyStat, primaryStat] = await Promise.all([
+        stat(legacyFile).catch(() => null),
+        stat(primaryFile).catch(() => null)
+      ])
+      console.warn('[claude-accounts] Could not resolve account email after login:', {
+        runtime: target.runtime ?? 'host',
+        selectedFile: basename(stateFile),
+        legacySize: legacyStat?.isFile() ? legacyStat.size : null,
+        primarySize: primaryStat?.isFile() ? primaryStat.size : null
+      })
       throw new Error(notSignedInMessage)
     }
     const accounts = store.getSettings().claudeManagedAccounts

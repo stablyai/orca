@@ -1,6 +1,8 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
 import type { Bot } from '../../shared/bot-types'
-import type { TelegramCallbackQuery, TelegramMessage } from './telegram-api-types'
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { escapeRegex } from '../../shared/text/regex-escaping'
+import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export type TelegramBotRef = Pick<
@@ -36,7 +38,7 @@ export type TelegramRoutedMessage = {
   role: 'owner' | 'member'
   isDm: boolean
   isNewThread: boolean
-  contextBlock?: string
+  context: ConnectorContextItem[]
 }
 
 export type TelegramRoutedCallback = {
@@ -60,6 +62,7 @@ export type TelegramRouteDecision =
       kind: 'notice'
       botRef: TelegramBotRef
       chatId: number
+      chatType?: TelegramChatType
       messageThreadId?: number
       replyToMessageId?: number
       text: string
@@ -120,7 +123,10 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
       (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
     )
   })
-  return byEnt || new RegExp(`${target}(?![a-z0-9_])`).test(text.toLowerCase())
+  const mentionRe = new RegExp(
+    `(?:^|[^a-z0-9_]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
+  )
+  return byEnt || mentionRe.test(text.toLowerCase())
 }
 
 export function addressesOther(msg: TelegramMessage, botId: string, username: string) {

@@ -10,6 +10,21 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it('keeps prose after a tilde-fenced block in the reply document caption', () => {
+    const markdown = [
+      'Summary before.',
+      '',
+      '~~~sh',
+      'echo sample\n'.repeat(12),
+      '~~~',
+      '',
+      'Next: check results.'
+    ].join('\n')
+    expect(buildReplyDocumentSummary(markdown, 80)).toBe(
+      'Summary before. [code block] Next: check results.'
+    )
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
@@ -49,6 +64,22 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
+  it('renders + bullet lists like the other CommonMark markers', () => {
+    expect(markdownToTelegramHtml('+ one\n+ two\n  + nested')).toBe('• one\n• two\n  • nested')
+    // A leading plus that is not a list marker stays literal.
+    expect(markdownToTelegramHtml('+1 50% done')).toBe('+1 50% done')
+  })
+
+  it('keeps emphasis delimiters that do not touch text literal', () => {
+    const literal = '2 * 3 * 4, *.ts and *.tsx, 2 ** 3 ** 2, a ~~ b ~~ c, _ and _'
+    expect(markdownToTelegramHtml(literal)).toBe(literal)
+    expect(markdownToTelegramHtml('w * h, *w* is **the width**, ~~not~~ _height_')).toBe(
+      'w * h, <i>w</i> is <b>the width</b>, <s>not</s> <i>height</i>'
+    )
+    expect(markdownToTelegramHtml('**** a**')).toBe('**** a**')
+    expect(markdownToTelegramHtml('***bold italic***')).toBe('<i><b>bold italic</b></i>')
+  })
+
   it('splits long HTML under 4,096 chars and balances open <pre><code> tags across chunks', () => {
     const codeLines = Array.from({ length: 120 }, (_, i) => `line_${i} = "value_${i}_abcdef"`).join(
       '\n'
@@ -73,6 +104,24 @@ describe('telegram-format', () => {
     ).toBe(true)
   })
 
+  it('converts a table whose delimiter cells have fewer than three hyphens (GFM spec example)', () => {
+    expect(markdownToTelegramHtml('| abc | defghi |\n:-: | -----------:\nbar | baz')).toBe(
+      '• <b>bar</b>\n  defghi: baz'
+    )
+  })
+
+  it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
+    expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
+      '| <b>a</b> | b |\n|-|-|\n\nnext'
+    )
+    expect(markdownToTelegramHtml('| a | b |\n|-|-|-|\n| 1 | 2 |')).toBe(
+      '| a | b |\n|-|-|-|\n| 1 | 2 |'
+    )
+    expect(chunkTelegramHtml(markdownToTelegramHtml('| a | b |\n|-|-|'))).toEqual([
+      '| a | b |\n|-|-|'
+    ])
+  })
+
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
     const table = markdownToTelegramHtml('| Pattern | State |\n| --- | --- |\n| `a\\|b` | OK |')
     expect(table).toBe('• <b><code>a|b</code></b>\n  State: OK')
@@ -81,6 +130,84 @@ describe('telegram-format', () => {
     expect(fenced).toBe('<pre><code>one\n```not-a-close\ntwo</code></pre>\n<b>after</b>')
 
     expect(markdownToTelegramHtml('[x](https://example.com/`a`)')).not.toContain('href=')
+  })
+
+  it('parses CommonMark code fences without swallowing prose on inline backticks or rich info strings', () => {
+    expect(markdownToTelegramHtml('``` foo ```\n\n**Next step:** run tests')).toBe(
+      '<code>foo</code>\n\n<b>Next step:</b> run tests'
+    )
+    expect(markdownToTelegramHtml('```c#\nConsole.WriteLine("hi");\n```\n\n**Done.**')).toBe(
+      '<pre><code class="language-c#">Console.WriteLine("hi");</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(
+      markdownToTelegramHtml('```ts:src/app.ts\nexport const ok = true\n```\n\n**Done.**')
+    ).toBe('<pre><code class="language-ts">export const ok = true</code></pre>\n\n<b>Done.</b>')
+    expect(markdownToTelegramHtml('```jsx{1-3}\n<App />\n```\n\n**Done.**')).toBe(
+      '<pre><code class="language-jsx">&lt;App /&gt;</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(markdownToTelegramHtml('```js title=`a.js`\nconst a = 1\n```\n\n**Done.**')).toBe(
+      '<pre><code class="language-js">const a = 1</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(markdownToTelegramHtml('``` ts\nconst x = 1\n```')).toBe(
+      '<pre><code class="language-ts">const x = 1</code></pre>'
+    )
+    expect(markdownToTelegramHtml('```{r}\nx <- 1\n```\n\n**Done.**')).toBe(
+      '<pre><code>x &lt;- 1</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(
+      markdownToTelegramHtml('````markdown\n```ts\nconst x = 1\n```\n````\n\n**After.**')
+    ).toBe(
+      '<pre><code class="language-markdown">```ts\nconst x = 1\n```</code></pre>\n\n<b>After.</b>'
+    )
+    expect(markdownToTelegramHtml('~~~markdown\n```ts\nconst x = 1\n```\n~~~~\n\n**After.**')).toBe(
+      '<pre><code class="language-markdown">```ts\nconst x = 1\n```</code></pre>\n\n<b>After.</b>'
+    )
+  })
+
+  it('removes the list indentation from a code block nested in a list item', () => {
+    expect(
+      markdownToTelegramHtml('1. Add the helper:\n   ```py\n   def f():\n       return 1\n   ```')
+    ).toBe('1. Add the helper:\n<pre><code class="language-py">def f():\n    return 1</code></pre>')
+  })
+
+  it('parses multi-backtick inline code spans per CommonMark rules', () => {
+    expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
+      'Use <code>`foo`</code> or <code>a`b</code> here'
+    )
+    expect(markdownToTelegramHtml('Wrap in ```code``` here')).toBe('Wrap in <code>code</code> here')
+    expect(markdownToTelegramHtml('Spaces: `` ` `` and ``  `` and ``  a  ``')).toBe(
+      'Spaces: <code>`</code> and <code>  </code> and <code> a </code>'
+    )
+    expect(markdownToTelegramHtml('`foo``bar``')).toBe('`foo<code>bar</code>')
+    expect(markdownToTelegramHtml('``open `a`')).toBe('``open <code>a</code>')
+    expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
+    expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
+      '<a href="https://example.com">run <code>`cmd`</code></a>'
+    )
+  })
+
+  it('keeps balanced and escaped parentheses in link destinations', () => {
+    expect(
+      markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">f</a>.')
+    expect(markdownToTelegramHtml('[x](https://a.example/b\\(c)')).toBe(
+      '<a href="https://a.example/b(c">x</a>'
+    )
+    expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
+      '[x](https://a.example/(b) more'
+    )
+    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe(
+      'cfg (C:\\Users\\me\\.config)'
+    )
+    expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
+      '[see <a href="https://a.example/d">docs</a>'
+    )
+    expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
+      '<a href="https://a.example">a\\[b</a>'
+    )
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe(
+      'log (C:\\logs\\(old)\\a.txt)'
+    )
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {

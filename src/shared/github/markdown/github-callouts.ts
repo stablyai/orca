@@ -53,16 +53,17 @@ function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
   return kind
 }
 
-/** Each GitHub alert (`> [!NOTE]`) in the tree, its marker removed. Desktop and mobile mark them. */
+/** Mark alerts while keeping markers inside Markdown lists and quoted examples literal. */
 export function forEachGitHubCallout(
   node: Nodes,
   mark: (quote: Blockquote, kind: GitHubCalloutKind) => void
 ): void {
-  if ('children' in node) {
+  if (node.type === 'blockquote') {
+    const kind = takeGitHubCalloutMarker(node)
+    if (kind) {
+      mark(node, kind)
+    }
+  } else if (node.type !== 'list' && 'children' in node) {
     node.children.forEach((child) => forEachGitHubCallout(child, mark))
-  }
-  const kind = node.type === 'blockquote' ? takeGitHubCalloutMarker(node) : null
-  if (kind && node.type === 'blockquote') {
-    mark(node, kind)
   }
 }

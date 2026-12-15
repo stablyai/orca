@@ -174,10 +174,11 @@ export function useMobileNewTabAgentOptions(args: {
         ? listed.map((option) => ({
             ...option,
             cliOnly: !surfaces.canChat(option.agent),
-            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent)
+            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent),
+            terminalView: picked.value === 'terminal'
           }))
         : listed,
-    [listed, surfaces]
+    [listed, picked.value, surfaces]
   )
   const onSelect = useCallback(
     (surface: AgentLaunchSurface) => {

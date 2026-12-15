@@ -38,6 +38,8 @@ export type BrowserScreencastEmulatedViewport = {
   isApplied: (viewport: BrowserScreencastViewport) => boolean
   /** True while guest frames must be dropped pending re-emulation. */
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
+  /** Releases any embedder webview box size override held by this stream. */
+  releaseHostViewport: () => Promise<void> | void
 }
 
 const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
@@ -47,6 +49,9 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
   mobile: false
 }
 
+// Bound teardown preset restoration so a wedged guest CDP call can never hang session.done.
+const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
+
 function viewportsEqual(a: BrowserScreencastViewport, b: BrowserScreencastViewport): boolean {
   return (
     a.viewportWidth === b.viewportWidth &&
@@ -54,6 +59,21 @@ function viewportsEqual(a: BrowserScreencastViewport, b: BrowserScreencastViewpo
     a.deviceScaleFactor === b.deviceScaleFactor &&
     a.mobile === b.mobile
   )
+}
+
+function hostViewportSizeFor(
+  viewport: BrowserScreencastViewport
+): { width: number; height: number } | null {
+  return viewport.viewportWidth !== undefined && viewport.viewportHeight !== undefined
+    ? { width: viewport.viewportWidth, height: viewport.viewportHeight }
+    : null
+}
+
+function sameHostViewportSize(
+  a: { width: number; height: number } | null,
+  b: { width: number; height: number } | null
+): boolean {
+  return a?.width === b?.width && a?.height === b?.height
 }
 
 /** The page's one emulated viewport, which every lane of its stream shows. */
@@ -78,6 +98,12 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   // Seed rollback from initialViewport until the first confirmed apply so a rejected resize never clears initial metrics.
   let rollbackViewport: BrowserScreencastViewport = { ...initialViewport }
   let guestViewSize: BrowserScreencastGuestViewSize | null = null
+  let lastHostViewportSize: { width: number; height: number } | null = null
+  let failedHostViewportSize: { width: number; height: number } | null = null
+  let resizingHostViewportCount = 0
+  let pendingHostRollback = false
+  let hostViewportTouched = false
+  let released = false
   let requestVersion = 0
   let emulationGeneration = 0
   let appliedEmulationGeneration = 0
@@ -92,8 +118,37 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     return changed
   }
 
+  const syncReleasedOrRolledBackHostViewport = (
+    nextSize: { width: number; height: number } | null,
+    forceClear = false,
+    restorePreset = false
+  ): Promise<void> | void => {
+    if (!embedderSizedGuest || !options.setHostViewport) {
+      return
+    }
+    if (!forceClear && sameHostViewportSize(lastHostViewportSize, nextSize)) {
+      return
+    }
+    lastHostViewportSize = nextSize
+    if (nextSize === null && restorePreset) {
+      hostViewportTouched = false
+    }
+    guestViewSize = null
+    return options
+      .setHostViewport(nextSize, restorePreset ? { restorePreset: true } : undefined)
+      .then(() => undefined)
+      .catch(() => undefined)
+  }
+
   const restoreRollbackViewport = (): void => {
     requestedViewport = { ...rollbackViewport }
+    if (!released) {
+      if (resizingHostViewportCount > 0) {
+        pendingHostRollback = true
+      } else {
+        syncReleasedOrRolledBackHostViewport(hostViewportSizeFor(rollbackViewport))
+      }
+    }
     // Keep the observed guest-view limit so a timed-out clamp or resize never widens options past the embedder.
     Object.assign(options, clampScreencastViewportToGuestView(rollbackViewport, guestViewSize))
   }
@@ -111,7 +166,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       return false
     }
     const version = requestVersion
-    const generation = emulationGeneration
+    let generation = emulationGeneration
     const maxAttempts = opts?.maxAttempts ?? 1
     const deadlineAt = opts?.deadlineAt ?? Date.now() + VIEWPORT_APPLY_BUDGET_MS
     try {
@@ -123,6 +178,49 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           break
         }
         opts?.invalidate?.()
+        const nextHostSize = hostViewportSizeFor(requestedViewport)
+        if (
+          !released &&
+          embedderSizedGuest &&
+          options.setHostViewport &&
+          nextHostSize !== null &&
+          !sameHostViewportSize(lastHostViewportSize, nextHostSize) &&
+          !sameHostViewportSize(failedHostViewportSize, nextHostSize)
+        ) {
+          hostViewportTouched = true
+          resizingHostViewportCount += 1
+          let delivered = false
+          try {
+            delivered = (await options.setHostViewport(nextHostSize, { deadlineAt })) !== false
+          } catch {
+            delivered = false
+          } finally {
+            resizingHostViewportCount -= 1
+          }
+          if (released) {
+            return false
+          }
+          if (!delivered) {
+            // Leave existing guestViewSize clamp intact and don't retry this size in a frame-clamp loop.
+            failedHostViewportSize = nextHostSize
+          } else {
+            failedHostViewportSize = null
+            lastHostViewportSize = nextHostSize
+            if (pendingHostRollback) {
+              pendingHostRollback = false
+              syncReleasedOrRolledBackHostViewport(hostViewportSizeFor(rollbackViewport))
+              return false
+            }
+            // Drop stale pre-resize clamps whenever the host box actually grew, including superseded same-size DPR updates.
+            guestViewSize = null
+            applyEffectiveViewport()
+            if (version !== requestVersion || opts?.isCancelled?.()) {
+              // Queued superseding apply sees lastHostViewportSize = nextHostSize and awaits its own resize/clear.
+              return false
+            }
+            generation = emulationGeneration
+          }
+        }
         const target: BrowserScreencastViewport = {
           viewportWidth: options.viewportWidth,
           viewportHeight: options.viewportHeight,
@@ -136,6 +234,9 @@ export function createBrowserScreencastEmulatedViewport(deps: {
         if (applied) {
           if (opts?.isCancelled?.() || version !== requestVersion) {
             return false
+          }
+          if (nextHostSize === null && lastHostViewportSize !== null) {
+            syncReleasedOrRolledBackHostViewport(null)
           }
           rollbackViewport = target
           if (!viewportsEqual(appliedViewport, target)) {
@@ -168,7 +269,11 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   return {
     request: (viewport) => {
       requestVersion += 1
+      pendingHostRollback = false
       requestedViewport = { ...viewport }
+      if (!sameHostViewportSize(failedHostViewportSize, hostViewportSizeFor(viewport))) {
+        failedHostViewportSize = null
+      }
       applyEffectiveViewport()
     },
     rollbackPendingRequest,
@@ -187,6 +292,9 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       if (!embedderSizedGuest) {
         return false
       }
+      if (resizingHostViewportCount > 0) {
+        return true
+      }
       const size = readScreencastGuestViewSize(metadata)
       if (size && (guestViewSize?.width !== size.width || guestViewSize.height !== size.height)) {
         guestViewSize = size
@@ -197,6 +305,25 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       }
       // Reject old-layout crops until queued viewport metrics have landed.
       return appliedEmulationGeneration < emulationGeneration
+    },
+    releaseHostViewport: () => {
+      released = true
+      pendingHostRollback = false
+      failedHostViewportSize = null
+      if (lastHostViewportSize !== null || hostViewportTouched) {
+        const pending = syncReleasedOrRolledBackHostViewport(null, true, true)
+        if (!pending) {
+          return undefined
+        }
+        return new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
+          void pending.finally(() => {
+            clearTimeout(timer)
+            resolve()
+          })
+        })
+      }
+      return undefined
     }
   }
 }

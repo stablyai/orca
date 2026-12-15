@@ -17,6 +17,7 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { pluginCommandUnavailableReason } from '@/components/plugins/page/plugin-contribution-action-availability'
 import {
   usePluginStatusBarItems,
@@ -45,7 +46,7 @@ function PluginStatusBarItem({
   unavailableOnPage?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Why: palette and shortcuts skip workspace commands with no workspace; pressing must too.
   const unavailable =
     item.command &&

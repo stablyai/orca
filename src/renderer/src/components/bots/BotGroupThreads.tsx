@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { flashRoomPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
