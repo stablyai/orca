@@ -266,6 +266,34 @@ export function useBotMascotTileLooks(
   return (id) => tileLook(id, worn, layers, largeArt, size)
 }
 
+const NO_TILE_LOOK: BotMascotTileLook = { face: null, outfit: null }
+
+/** One mascot's bitmap tile layers wearing `outfit`; pass `size = null` while awaiting a positive
+ *  element measurement so folded/hidden tiles defer outfit art fetches until visible. When
+ *  `fallbackToSmall` is set (auto-upgraded small tiles), serves small art until large JSON lands
+ *  and also exposes `fallback` small art in case the large WebP fails on first mount. */
+export function useBotMascotTileLook(
+  id: BotMascotId | null,
+  outfit: BotAvatarOutfit | null | undefined = null,
+  size: BotPictureSize | null = 'small',
+  fallbackToSmall = false
+): { look: BotMascotTileLook; fallback: BotMascotTileLook | null } {
+  const worn = id && size !== null ? (outfit ?? null) : null
+  const layers = useBotOutfitLayers(worn)
+  const largeArt = useBotOutfitLargeArt(worn, size === 'large')
+  if (!id || size === null) {
+    return { look: NO_TILE_LOOK, fallback: null }
+  }
+  if (size === 'large' && fallbackToSmall) {
+    const smallLook = tileLook(id, worn, layers, null, 'small')
+    if (!largeArt?.layers[id]) {
+      return { look: smallLook, fallback: null }
+    }
+    return { look: tileLook(id, worn, layers, largeArt, 'large'), fallback: smallLook }
+  }
+  return { look: tileLook(id, worn, layers, largeArt, size), fallback: null }
+}
+
 /** One mascot's picture in layers, its SVG on `color` with the outfit's art apart from it: the art
  *  decodes as its own image, which costs a sidebar of avatars far less than art drawn inside the SVG. */
 export function useBotMascotLayers(
