@@ -35,6 +35,7 @@ import {
   sharedDirectoryNames
 } from './codex-account-history-fastpath'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
+import { migrateStaleMemoriesLinks } from './codex-account-memories-migration'
 import {
   forgetSettledConflicts,
   recordSettledConflicts
@@ -189,6 +190,16 @@ export async function shareCodexAccountHistory(
   if (await keepsThreadLock(keptLocks)) {
     return 'busy'
   }
+  if (
+    !(await migrateStaleMemoriesLinks({
+      accountHome: args.accountHome,
+      storeHome: args.storeHome,
+      platform: args.platform,
+      onWarning
+    }))
+  ) {
+    failed = true
+  }
   for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
     try {
       await link(name)
@@ -209,17 +220,28 @@ export async function shareCodexAccountHistory(
 }
 
 /**
- * Sharing turned off: later conversations stay private. Links become fresh empty folders, and the
- * home's pre-share databases (they list files that now live in the store) move aside so Codex
- * starts a private index. History already shared stays in the store. False when a link stayed.
+ * Sharing turned off: later conversations stay private. History links become fresh empty folders,
+ * stale memories links from older builds copy back into real folders, and the home's pre-share
+ * databases (they list files that now live in the store) move aside so Codex starts a private
+ * index. History already shared stays in the store. False when a link or migration stayed.
  */
 export async function unshareCodexAccountHistory(args: {
   accountHome: string
   storeHome: string
+  platform?: NodeJS.Platform
   onWarning: (error: unknown) => void
 }): Promise<boolean> {
+  let memoriesMigrated = true
+  if (!(await isSameDirectory(args.accountHome, args.storeHome))) {
+    memoriesMigrated = await migrateStaleMemoriesLinks({
+      accountHome: args.accountHome,
+      storeHome: args.storeHome,
+      platform: args.platform ?? process.platform,
+      onWarning: args.onWarning
+    })
+  }
   let unlinked = false
-  let complete = true
+  let unshareComplete = true
   for (const entry of await readEntries(args.accountHome)) {
     const link = join(args.accountHome, entry.name)
     if (
@@ -238,20 +260,20 @@ export async function unshareCodexAccountHistory(args: {
       await mkdir(link)
       unlinked = true
     } catch (error) {
-      complete = false
+      unshareComplete = false
       args.onWarning(error)
     }
   }
   await writeSharedSqliteHome(args.accountHome, null)
   const pending = join(args.accountHome, UNSHARE_PENDING)
   if (!unlinked && !(await lstatIfPresent(pending))) {
-    return complete
+    return memoriesMigrated && unshareComplete
   }
   const holding = join(args.accountHome, PRE_SHARE_DATABASES_DIR, String(Date.now()))
   if (!(await setAsideCodexDatabases(args.accountHome, holding, args.onWarning))) {
-    complete = false
+    unshareComplete = false
   }
-  if (complete) {
+  if (unshareComplete) {
     await unlink(pending)
   }
   await recordCodexHistoryLeftBehind({
@@ -260,7 +282,7 @@ export async function unshareCodexAccountHistory(args: {
     outcome: 'unshared',
     databasesMovedToStore: false
   }).catch(args.onWarning)
-  return complete
+  return memoriesMigrated && unshareComplete
 }
 
 /** Rollout file names whose rows the store's index still owes. */

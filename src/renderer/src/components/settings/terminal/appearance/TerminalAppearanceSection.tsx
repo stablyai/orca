@@ -8,7 +8,7 @@ import {
   scoreSettingsSearch,
   type SettingsSearchEntry
 } from '../../search/settings-search'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getTerminalAdvancedTypographySearchEntries,
   getTerminalCursorSearchEntries,
@@ -93,7 +93,7 @@ export function TerminalAppearanceSection({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: TerminalAppearanceSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const [previewFontFamily, setPreviewFontFamily] = useState<string | null>(null)
   const showDesktopThemeImports = !isWebClientLocation()

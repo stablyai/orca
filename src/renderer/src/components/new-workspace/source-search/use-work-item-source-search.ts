@@ -1,6 +1,6 @@
 import { resolveWorkItemSourceRow } from './work-item-source-selection'
 import { useCallback, useEffect, useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getJiraIssueSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
 import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
@@ -26,7 +26,7 @@ export function useWorkItemSourceSearch({
   ...props
 }: WorkItemSourceSearchProps) {
   // Why: translate()-based options must refresh on language changes without remounting.
-  useTranslation()
+  useUiLanguageRevision()
   const normalizedProps: NormalizedWorkItemSourceSearchProps = {
     ...props,
     jiraSourceContext,

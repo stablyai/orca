@@ -9,6 +9,7 @@ import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { usePluginFontFamilies } from '@/store/plugins/appearance/plugin-fonts'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
@@ -54,8 +55,8 @@ import { appStoreActions } from '@/store/actions'
 
 export function useSettingsStoreModel() {
   const hookSettingsGroups = useSupportedGroupHookSettings()
-  const settings = useAppStore((s) => s.settings)
-  const keybindings = useAppStore((s) => s.keybindings)
+  const settings = useAppStoreKey('settings')
+  const keybindings = useAppStoreKey('keybindings')
   const updateSettings = appStoreActions.updateSettings
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const setActiveRuntimeEnvironmentPreference =
@@ -64,22 +65,22 @@ export function useSettingsStoreModel() {
   const fetchKeybindings = appStoreActions.fetchKeybindings
   const closeSettingsPage = appStoreActions.closeSettingsPage
   const repos = useUserManagedRepos()
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
   const updateProject = appStoreActions.updateProject
   const updateRepo = appStoreActions.updateRepo
   const removeProject = appStoreActions.removeProject
-  const settingsNavigationTarget = useAppStore((s) => s.settingsNavigationTarget)
+  const settingsNavigationTarget = useAppStoreKey('settingsNavigationTarget')
   const clearSettingsTarget = appStoreActions.clearSettingsTarget
-  const settingsProjectHostSelection = useAppStore((s) => s.settingsProjectHostSelection)
-  const settingsProjectSetupSelection = useAppStore((s) => s.settingsProjectSetupSelection)
+  const settingsProjectHostSelection = useAppStoreKey('settingsProjectHostSelection')
+  const settingsProjectSetupSelection = useAppStoreKey('settingsProjectSetupSelection')
   const setSettingsProjectHostSelection = appStoreActions.setSettingsProjectHostSelection
-  const settingsSearchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
   const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
-  const modelStates = useAppStore((s) => s.modelStates)
+  const modelStates = useAppStoreKey('modelStates')
   const refreshModelStates = appStoreActions.refreshModelStates
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
 
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const groupingSettings = getProjectGroupingSettings(settings)
@@ -149,8 +150,8 @@ export function useSettingsStoreModel() {
   const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
   // Keep import state above sections so remounts cannot close the modal.
-  const terminalConfigImport = useTerminalConfigImport(updateSettings, settings)
-  const warpThemes = useWarpThemeImport(updateSettings, settings)
+  const terminalConfigImport = useTerminalConfigImport(settings)
+  const warpThemes = useWarpThemeImport(settings)
   const [installedFontSuggestions, setInstalledFontSuggestions] = useState<string[]>(
     mergeFontSuggestions([], getFallbackTerminalFonts())
   )
