@@ -28126,7 +28126,8 @@
       "useGoogleInstead": "Use Google account instead",
       "chatsUseKey": "New chats use this key",
       "chatsUseLogin": "New chats use this login",
-      "terminalUses": "agy in the terminal uses this account"
+      "terminalUses": "agy in the terminal uses this account",
+      "chatsUseActive": "New chats use the active account"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

@@ -93,7 +93,7 @@ it('shows a key method as a row with no Switch or Active tag, and switches back 
 
 it('offers Edit settings for a project method, a Retry after a failed read, nothing under Google', async () => {
   renderRow(auth({ method: 'oauth-business', gcpProject: 'p', gcpLocation: 'us-central1' }))
-  expect(screen.getByText('New chats use this login · p · us-central1')).toBeTruthy()
+  expect(screen.getByText('New chats use the active account · p · us-central1')).toBeTruthy()
   await open('More actions for Gemini Enterprise')
   expect(screen.getByText('Edit settings…')).toBeTruthy()
   cleanup()

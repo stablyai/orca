@@ -71,7 +71,9 @@ export function AntigravityChatAuthMethodRow({
           billing?.detail
         ])
       : joinAccountDetails([
-          t('accounts.antigravity.chatsUseLogin', 'New chats use this login'),
+          method === 'oauth-business'
+            ? t('accounts.antigravity.chatsUseActive', 'New chats use the active account')
+            : t('accounts.antigravity.chatsUseLogin', 'New chats use this login'),
           config.gcpProject,
           method === 'oauth-business' ? config.gcpLocation : billing?.detail
         ])
