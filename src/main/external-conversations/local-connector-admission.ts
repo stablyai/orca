@@ -2,7 +2,26 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConnectorStartInput, ConversationKey, Delivery } from './external-conversation-types'
 import { botMemberSource, type Bot } from '../../shared/bot-types'
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+
+export type LocalConnectorContextLine = {
+  userId: string
+  name?: string
+  text: string
+}
+
+export function localConnectorContextItem(
+  line: LocalConnectorContextLine,
+  role: 'owner' | 'member' | null
+): Extract<ConnectorContextItem, { kind: 'earlier' | 'no_access' }> {
+  return {
+    kind: role ? 'earlier' : 'no_access',
+    userId: line.userId,
+    ...(line.name ? { name: line.name } : {}),
+    text: line.text
+  }
+}
 
 export function localSenderRole(
   bot: Pick<Bot, 'members'>,
