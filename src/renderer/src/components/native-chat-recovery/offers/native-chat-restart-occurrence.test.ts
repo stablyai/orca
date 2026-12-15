@@ -3,7 +3,9 @@ import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grou
 import type { RestartContinuationBatchResult } from '../runs/native-chat-restart-continuation-chunks'
 import type * as HostOffer from './native-chat-restart-host-offer'
 import type * as Chunks from '../runs/native-chat-restart-continuation-chunks'
+import type * as RemoteOffer from './native-chat-remote-restart-offer'
 import { startRestartContinue } from './native-chat-restart-action-turn'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const sent: string[][] = []
 const replies: ((result: RestartContinuationBatchResult) => void)[] = []
@@ -38,7 +40,8 @@ vi.mock('./native-chat-restart-host-offer', async (actual) => ({
     })
   }
 }))
-vi.mock('./native-chat-remote-restart-offer', () => ({
+vi.mock('./native-chat-remote-restart-offer', async (actual) => ({
+  ...(await actual<typeof RemoteOffer>()),
   createRemoteRestartOfferLifecycle: () => ({
     dispose: () => {},
     observeRuntimeStatus: () => {}
@@ -50,6 +53,11 @@ vi.mock('./native-chat-resume-offered-chat-watch', () => ({
 }))
 vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', () => ({
   getStructuredAgentSessionStatusFeed: () => undefined
+}))
+const dialogRequests: string[] = []
+vi.mock('../dialogs/native-chat-resume-on-restart-dialog', () => ({
+  requestNativeChatResumeOnRestartDialog: (key: string) => dialogRequests.push(key),
+  consumeNativeChatResumeOnRestartDialogRequest: () => {}
 }))
 vi.mock('./native-chat-launch-resume-decision', () => ({
   markNativeChatLaunchResumeDecided: () => {}
@@ -65,9 +73,9 @@ const chat = (sessionId: string): ResumeCandidate => ({
 })
 let offered: ResumeCandidate[] = []
 
-async function occurrence() {
+async function occurrence(target: RuntimeClientTarget = { kind: 'local' }) {
   const { createNativeChatRestartOccurrence } = await import('./native-chat-restart-occurrence')
-  const store = createNativeChatRestartOccurrence({ kind: 'local' }, 'local', new Set())
+  const store = createNativeChatRestartOccurrence(target, 'key', new Set())
   await store.readNativeChatRestartOffer()
   return store
 }
@@ -76,6 +84,7 @@ beforeEach(() => {
   sent.length = 0
   replies.length = 0
   dismissed.length = 0
+  dialogRequests.length = 0
   offered = [chat('a'), chat('b'), chat('failed')]
 })
 
@@ -278,4 +287,36 @@ it('has nothing to send for an empty selection and refuses a disposed occurrence
   store.dispose()
   expect(startRestartContinue(store, ['a'])).toBe('busy')
   expect(sent).toEqual([])
+})
+
+it("reports a server's own launch resume only when an agent did not come back", async () => {
+  offered = []
+  const store = await occurrence({ kind: 'environment', environmentId: 'example-server' })
+  const clean = store.continueNativeChatRestartOffer(['a', 'b'], 'launch', [chat('a'), chat('b')])
+  await vi.waitFor(() => expect(sent).toEqual([['a', 'b']]))
+  reply({
+    attempted: ['a', 'b'],
+    continued: [
+      { sessionId: 'a', outcome: 'continued' },
+      { sessionId: 'b', outcome: 'continued' }
+    ],
+    skipped: new Set()
+  })
+  await clean
+  expect(dialogRequests).toEqual([])
+  expect(store.getNativeChatRestartRun()).toBeNull()
+
+  const failed = store.continueNativeChatRestartOffer(['a', 'b'], 'launch', [chat('a'), chat('b')])
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  reply({
+    attempted: ['a', 'b'],
+    continued: [
+      { sessionId: 'a', outcome: 'continued' },
+      { sessionId: 'b', outcome: 'refused' }
+    ],
+    skipped: new Set()
+  })
+  await failed
+  expect(dialogRequests).toEqual(['key'])
+  store.dispose()
 })

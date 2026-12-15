@@ -1,6 +1,11 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import {
+  isOverloadSignature,
+  nodeToSite,
+  withParsedTree,
+  type SymbolDefinitionSite
+} from './tree-sitter-runtime'
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
@@ -228,10 +233,10 @@ function isInsideCommentOrString(node: Node): boolean {
   return false
 }
 
-/** Excludes function-local `const`/`let` bindings from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
+/** Excludes function-local `const`/`let` bindings and non-ambient overload signatures from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
 function shouldIncludeDocumentSymbol(decl: Node): boolean {
   if (decl.type !== 'variable_declarator') {
-    return true
+    return !isOverloadSignature(decl)
   }
   const valueType = decl.childForFieldName('value')?.type ?? ''
   if (/function|arrow|class/.test(valueType)) {
@@ -246,6 +251,10 @@ function shouldIncludeDocumentSymbol(decl: Node): boolean {
     scopeParent.type === 'program' ||
     scopeParent.type === 'export_statement' ||
     scopeParent.type === 'module' ||
-    (scopeParent.type === 'statement_block' && scopeParent.parent?.type === 'internal_module')
+    scopeParent.type === 'ambient_declaration' ||
+    (scopeParent.type === 'statement_block' &&
+      (scopeParent.parent?.type === 'internal_module' ||
+        scopeParent.parent?.type === 'module' ||
+        scopeParent.parent?.type === 'ambient_declaration'))
   )
 }
