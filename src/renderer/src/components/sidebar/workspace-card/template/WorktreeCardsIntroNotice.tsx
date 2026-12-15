@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { PopoverArrow, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectSavedWorktreeCardStyle
@@ -50,10 +50,9 @@ function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
     settings ? isWorktreeCardStyleInSettings(settings) : null
   )
   const hasProjects = useAppStore((s) => s.repos.length > 0 || selectFolderWorkspaces(s).length > 0)
-  const hasRanAgent = useAppStoreKeys2(
-    'agentStatusByPaneKey',
-    'settings',
-    (agentStatusByPaneKey, settings) =>
+  const hasRanAgent = useAppStoreFields(
+    ['agentStatusByPaneKey', 'settings'],
+    ({ agentStatusByPaneKey, settings }) =>
       agentStatusByPaneKey.size > 0 ||
       settings?.telemetry?.protectedMilestones?.firstAgentInteractionDay !== undefined
   )

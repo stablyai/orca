@@ -20,6 +20,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { sshConnectVerb } from '@/ssh/ssh-connect-verb'
@@ -90,18 +91,18 @@ export function HostSectionHeaderMenuBody({
   const [removeOpen, setRemoveOpen] = useState(false)
   const [repairOpen, setRepairOpen] = useState(false)
   const mountedRef = useMountedRef()
-  const sshStatus = useAppStore((s) => {
+  const sshStatus = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
     const parsed = parseExecutionHostId(row.hostId)
     if (parsed?.kind !== 'ssh') {
       return null
     }
-    return s.sshConnectionStates.get(parsed.targetId)?.status ?? null
+    return sshConnectionStates.get(parsed.targetId)?.status ?? null
   })
 
   const parsedHost = parseExecutionHostId(row.hostId)
   const runtimeEnvironmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
-  const repairRoute = useAppStore((s) => {
-    const environment = s.runtimeEnvironments.find((entry) => entry.id === runtimeEnvironmentId)
+  const repairRoute = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const environment = runtimeEnvironments.find((entry) => entry.id === runtimeEnvironmentId)
     return environment ? runtimePairingRepairRoute(environment) : 'access-link'
   })
   const repairableWithAccessLink = repairRoute === 'access-link'

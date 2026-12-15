@@ -30,6 +30,7 @@ import {
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
@@ -97,21 +98,26 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
-  const activeView = useAppStore((s) => s.activeView)
-  const activeModal = useAppStore((s) => s.activeModal)
+  const activeView = useAppStoreKey('activeView')
+  const activeModal = useAppStoreKey('activeModal')
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const shouldMountDictation = useAppStore(
     (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
   )
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const petVisible = useAppStore((s) => s.petVisible)
-  const shouldMountUpdateCard = useAppStore((s) => shouldMountUpdateCardForStatus(s.updateStatus))
-  const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
-  const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
-  const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const petVisible = useAppStoreKey('petVisible')
+  const shouldMountUpdateCard = useAppStoreKey('updateStatus', (updateStatus) =>
+    shouldMountUpdateCardForStatus(updateStatus)
+  )
+  const activeContextualTourId = useAppStoreKey('activeContextualTourId')
+  const hasSshCredentialRequest = useAppStoreKey(
+    'sshCredentialQueue',
+    (sshCredentialQueue) => sshCredentialQueue.length > 0
+  )
+  const remoteServerUpdateDialogOpen = useAppStoreKey('remoteServerUpdateDialogOpen')
 
   return (
     <>

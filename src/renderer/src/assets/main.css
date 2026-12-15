@@ -269,6 +269,12 @@
   inherits: false;
 }
 
+/* Only the list reads its measured height. Inheriting it restyles every result on resize. */
+@property --cmdk-list-height {
+  syntax: '*';
+  inherits: false;
+}
+
 /* Why: only the drawer that carries it reads the live sidebar width; don't restyle its subtree per drag frame. */
 @property --workspace-sidebar-live-width {
   syntax: '*';

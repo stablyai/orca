@@ -95,7 +95,7 @@ function botLinkHostAnswers(): BotLinkHostAnswer<Bot, ExecutionHostId>[] {
   ]
 }
 
-const fetchBotHomeFolders = (bot: Bot): Promise<void> =>
+export const fetchBotHomeFolders = (bot: Bot): Promise<void> =>
   useAppStore
     .getState()
     .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
