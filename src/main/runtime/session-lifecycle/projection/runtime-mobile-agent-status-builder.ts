@@ -297,8 +297,10 @@ export function buildRuntimeMobileAgentStatus(
       paneKey,
       ...(terminalHandle ? { terminalHandle } : {}),
       ...(agentType ? { agentType } : {}),
-      // An idle session outlives hook freshness; its model picker must keep switching (#26191).
-      ...(agentType && hookRow.model?.agentType === agentType
+      // An idle session outlives hook freshness, but a shell title means the agent has quit (#26191).
+      ...(agentType &&
+      hookRow.model?.agentType === agentType &&
+      !terminalTitleBlocksExplicitAgentStatus(ptyTitle)
         ? {
             model: hookRow.model.model,
             ...(hookRow.model.modelSwitchCommand
