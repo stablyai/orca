@@ -190,6 +190,7 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
       if (folder) {
         const watcher = watchFolder(store, home, target)
         watchers.set(dir, watcher)
+        await watcher.ready
         if (target !== dir) {
           // The next folder down may have appeared after the read above, before this watch.
           const next = relative(target, dir).split(sep)[0]
@@ -286,13 +287,15 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
       newlyAttached.add(store.dir)
+      // Read once the watch is live, so a write in between is in the read or the watch.
       setups.push(
-        attach(store, home),
-        readAgyLoginStoreSnapshot(store, { signal: watchSignal }).then((contents) => {
-          if (at === generation && !seen.has(store.dir)) {
-            seen.set(store.dir, contents)
-          }
-        })
+        attach(store, home)
+          .then(() => readAgyLoginStoreSnapshot(store, { signal: watchSignal }))
+          .then((contents) => {
+            if (at === generation && !seen.has(store.dir)) {
+              seen.set(store.dir, contents)
+            }
+          })
       )
     }
   }

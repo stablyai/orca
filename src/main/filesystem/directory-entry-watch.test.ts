@@ -35,10 +35,10 @@ it('names changed entries and fails once, releasing the child subscription', asy
   const fake = fakeSubscribe()
   const onChange = vi.fn()
   const onError = vi.fn()
-  watchDirectoryEntries('/root', ['a', 'b'], onChange, onError, fake.subscribe)
+  const watch = watchDirectoryEntries('/root', ['a', 'b'], onChange, onError, fake.subscribe)
   expect(fake.subscribe.mock.calls[0]?.[2]).toEqual({ mode: 'shallow', include: ['a', 'b'] })
   fake.resolve()
-  await Promise.resolve()
+  await watch.ready
   fake.emit(null, ['a', 'b'])
   fake.emit(new Error('root deleted'), [])
   fake.emit(new Error('again'), [])
@@ -59,8 +59,10 @@ it('releases a subscription that settles after close, without reporting it', asy
   expect(closedFirst.unsubscribe).toHaveBeenCalledTimes(1)
 
   const failedAfterClose = fakeSubscribe()
-  watchDirectoryEntries('/root', ['a'], vi.fn(), onError, failedAfterClose.subscribe).close()
+  const failed = watchDirectoryEntries('/root', ['a'], vi.fn(), onError, failedAfterClose.subscribe)
+  failed.close()
   failedAfterClose.reject()
-  await Promise.resolve()
+  // A failed watch still settles `ready`, so callers waiting on it go on to read.
+  await failed.ready
   expect(onError).not.toHaveBeenCalled()
 })

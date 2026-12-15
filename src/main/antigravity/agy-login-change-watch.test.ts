@@ -146,10 +146,10 @@ vi.mock('../filesystem/directory-entry-watch', async () => {
           }
         })
         watcher.on('error', () => (watcher.close(), onError()))
-        return { close: () => watcher.close() }
+        return { close: () => watcher.close(), ready: Promise.resolve() }
       } catch {
         queueMicrotask(onError)
-        return { close: () => {} }
+        return { close: () => {}, ready: Promise.resolve() }
       }
     }
   }

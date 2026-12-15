@@ -2,7 +2,8 @@ import { basename } from 'node:path'
 import type { subscribeViaWatcherProcess } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessSubscription } from '../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
 
-export type DirectoryEntryWatch = { close: () => void }
+/** `ready` settles once the child watches, or the watch failed: a read after it misses no change. */
+export type DirectoryEntryWatch = { close: () => void; ready: Promise<void> }
 
 // Lazy so importers don't pull the watcher child's launch graph (and its import-time probe) into theirs.
 const subscribeViaWatcherChild: typeof subscribeViaWatcherProcess = async (...args) =>
@@ -34,7 +35,7 @@ export function watchDirectoryEntries(
       onError()
     }
   }
-  subscribe(
+  const ready = subscribe(
     dir,
     (error, events) => {
       if (error) {
@@ -55,5 +56,5 @@ export function watchDirectoryEntries(
       void next.unsubscribe().catch(() => {})
     }
   }, fail)
-  return { close }
+  return { close, ready }
 }

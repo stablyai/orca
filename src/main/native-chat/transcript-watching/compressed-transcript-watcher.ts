@@ -47,6 +47,8 @@ function observeLocalTwinDirectory(filePath: string, onChange: () => Promise<voi
     },
     () => fallback(true)
   )
+  // The caller's first check may beat the registration: check again once watched.
+  void watcher.ready.then(() => !stopped && watcher && void onChange())
   return () => ((stopped = true), clearTimeout(timer), watcher?.close())
 }
 

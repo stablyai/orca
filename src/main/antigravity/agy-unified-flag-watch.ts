@@ -66,6 +66,7 @@ export async function attachAgyUnifiedFlagWatch(
   watcher = attached
   notify = onChange
   home = userHome
+  await attached.ready
   const slot = await activeSlot()
   if (watcher === attached && seenSlot === undefined) {
     seenSlot = slot
