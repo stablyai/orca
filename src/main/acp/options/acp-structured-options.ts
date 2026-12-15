@@ -1,4 +1,4 @@
-import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
+import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
 import * as menu from './acp-model-menu'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
@@ -18,14 +18,11 @@ import type {
   AvailableCommand,
   InitializeResponse,
   SessionConfigOption,
+  SessionModeState,
   SessionModelState
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
-
-function isSelect(option: SessionConfigOption): option is SelectOption {
-  return option.type === 'select'
-}
 
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {}
@@ -33,6 +30,9 @@ export class AcpStructuredOptions {
   private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
+  modes?: SessionModeState | null
+  /** Maps session mode IDs to the permission selector's values when the two differ. */
+  modeValues?: ReadonlyMap<string, string>
   private models: SessionModelState | null = null
   hasSteerCommand = false
   steerReceipt?: string
@@ -91,11 +91,13 @@ export class AcpStructuredOptions {
   adoptSession(
     response: {
       configOptions?: SessionConfigOption[] | null
+      modes?: SessionModeState | null
       models?: SessionModelState | null
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
     this.configOptions = response.configOptions ?? []
+    this.modes = response.modes
     this.models = response.models ?? null
     this.resolvesConfig = origin === 'new'
     this.appliedInput.clear()
@@ -181,7 +183,11 @@ export class AcpStructuredOptions {
   }
 
   adoptCurrentMode(modeId: string): void {
-    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+    if (this.modes) {
+      this.modes = { ...this.modes, currentModeId: modeId }
+    }
+    const value = this.modeValues?.get(modeId) ?? modeId
+    this.configOptions = acpWithCurrentMode(this.configOptions, value) ?? this.configOptions
   }
 
   notePick(key: string): void {
@@ -208,7 +214,7 @@ export class AcpStructuredOptions {
         this.unobservedCurrent.delete(k)
       }
     }
-    const effortOpt = this.effortOption()
+    const effortOpt = acpEffortOption(this.configOptions)
     obs('model', this.select('model'))
     obs('effort', effortOpt)
     if (
@@ -317,7 +323,9 @@ export class AcpStructuredOptions {
     if (!values) {
       return this.applied.get('permissionMode') ?? null
     }
-    const current = this.select(this.permissionCategory())?.currentValue
+    const current =
+      this.select(this.permissionCategory())?.currentValue ??
+      (this.modes && this.modeValues?.get(this.modes.currentModeId))
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
@@ -346,17 +354,10 @@ export class AcpStructuredOptions {
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
-  private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
-
   private idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
-    return option && isSelect(option) ? option : null
+    return option?.type === 'select' ? option : null
   }
 
-  private select(category: string): SelectOption | null {
-    const option = this.configOptions.find(
-      (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
-    )
-    return option && isSelect(option) ? option : null
-  }
+  private select = (category: string) => acpSelectByCategory(this.configOptions, category)
 }

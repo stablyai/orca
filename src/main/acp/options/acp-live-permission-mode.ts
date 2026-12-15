@@ -3,12 +3,15 @@ import {
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { withinAwakeDeadline } from '../../power/awake-deadline'
+import type { SetSessionConfigOptionResponse } from '../generated/acp-protocol.generated'
 import {
   acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
   isAutoPermissionOmitted,
   reconcileAcpHandshakePermissionChild
 } from '../launch/acp-launch-permission-modes'
+import type { AcpSessionRuntime } from '../protocol/acp-session-runtime'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
@@ -92,12 +95,61 @@ export type AcpHandshakePermissionResult = {
   fellBackFromAuto?: true
 }
 
+const HERMES_MODE_VALUES = new Map([
+  ['default', 'ask'],
+  ['accept_edits', 'workspace_session'],
+  ['dont_ask', 'session']
+])
+
+type PermissionConnection = Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'> &
+  Partial<Pick<AcpSessionRuntime, 'setMode'>>
+
+async function setPermission(
+  connection: PermissionConnection,
+  options: LivePermissionSession['options'],
+  value: string,
+  timeoutMs?: number,
+  assertStarting?: () => void
+): Promise<void> {
+  const { modes, modeValues } = options
+  if (modes && modeValues) {
+    const mode = modes.availableModes.find(({ id }) => modeValues.get(id) === value)
+    if (mode && connection.setMode) {
+      const write = connection.setMode(mode.id)
+      await (timeoutMs == null ? write : withinAwakeDeadline(write, timeoutMs, 'ACP mode timeout'))
+      assertStarting?.()
+      // A current_mode_update can supersede the empty set_mode response.
+      if (options.modes !== modes && options.modes?.currentModeId !== mode.id) {
+        throw new Error('Permission mode could not be confirmed')
+      }
+      options.adoptCurrentMode(mode.id)
+      return
+    }
+    if (!options.hasPermissionConfigOption()) {
+      throw new Error(`Hermes did not offer the ${value} edit policy`)
+    }
+  }
+  const configId = options.permissionConfigId()
+  const confirm = ({ configOptions }: SetSessionConfigOptionResponse) => {
+    assertStarting?.()
+    if (configOptions.find((option) => option.id === configId)?.currentValue !== value) {
+      throw new Error('Permission mode could not be confirmed')
+    }
+    options.adoptConfigOptions(configOptions)
+  }
+  if (assertStarting) {
+    await connection.setConfigOption(configId, value, undefined, confirm)
+  } else {
+    confirm(await connection.setConfigOption(configId, value, undefined, undefined, timeoutMs))
+  }
+}
+
 /** Applies the chat's permission mode during session handshake. */
 export async function applyAcpHandshakePermissionMode(input: {
   child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
     autoUnavailableByPolicy?: boolean
   }
-  connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
+  connection: PermissionConnection
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
@@ -108,17 +160,11 @@ export async function applyAcpHandshakePermissionMode(input: {
   assertStarting: () => void
 }): Promise<AcpHandshakePermissionResult> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
-  const reconciled = reconcileAcpHandshakePermissionChild({
-    child,
-    options,
-    launchVersion: input.launchVersion,
-    agentVersion: input.agentVersion,
-    wanted: input.wanted,
-    kept: Boolean(connection.kept),
-    allowAutoFallback: input.allowAutoFallback,
-    agentName
+  let { fellBackFromAuto } = reconcileAcpHandshakePermissionChild({
+    ...input,
+    kept: Boolean(connection.kept)
   })
-  let fellBackFromAuto = reconciled.fellBackFromAuto
+  options.modeValues = child.spec.agent === 'hermes' ? HERMES_MODE_VALUES : undefined
   const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
     ...(deferred ? { deferred } : {}),
     ...(fellBackFromAuto ? { fellBackFromAuto: true } : {})
@@ -133,8 +179,8 @@ export async function applyAcpHandshakePermissionMode(input: {
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
-  const configId = options.permissionConfigId()
   if (mode.checkAutoOffered && wanted === 'auto') {
+    const configId = options.permissionConfigId()
     if (
       input.allowAutoFallback &&
       isAutoPermissionOmitted(options.configOptions, configId, requested) &&
@@ -148,39 +194,18 @@ export async function applyAcpHandshakePermissionMode(input: {
       assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
     }
   }
-  const current = (configOptions: typeof options.configOptions) =>
-    configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-  if (
-    reopen &&
-    mode.reopenReportsEnforcedMode === true &&
-    current(options.configOptions) === requested
-  ) {
+  if (reopen && mode.reopenReportsEnforcedMode && acpRunningPermission(child) === wanted) {
     return outcome()
   }
   try {
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
-      assertStarting()
-      if (current(configOptions) !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
+    await setPermission(connection, options, requested, undefined, assertStarting)
   } catch (error) {
     assertStarting()
-    if (
-      !reopen ||
-      mode.reopenReportsEnforcedMode !== true ||
-      !isAcpPermissionModeBusy(child, error)
-    ) {
+    if (!reopen || !mode.reopenReportsEnforcedMode || !isAcpPermissionModeBusy(child, error)) {
       throw error
     }
-    const reported = options.reportedPermissionMode(child.permissionModes)
-    syncDeferredAcpCommandPermission(
-      child,
-      wanted,
-      isAgentChatPermissionMode(reported) ? reported : null
-    )
+    syncDeferredAcpCommandPermission(child, wanted)
     return outcome(wanted)
   }
   assertStarting()
@@ -245,9 +270,7 @@ export function queueAcpPermissionWrite(
   ) => Promise<void>
 ): Promise<void> {
   const written = (modeWrites.get(session) ?? Promise.resolve()).then(() =>
-    task((mode, timeoutMs, expectedVersion) =>
-      writeAcpSessionMode(session, mode, timeoutMs, expectedVersion)
-    )
+    task((...args) => writeAcpSessionMode(session, ...args))
   )
   modeWrites.set(
     session,
@@ -288,43 +311,28 @@ async function writeAcpSessionMode(
   if (value === undefined) {
     return
   }
-  if (mode === 'auto' && session.spec.permissionModeConfig?.checkAutoOffered) {
-    assertAutoPermissionOffered(
-      session.options.configOptions,
-      session.options.permissionConfigId(),
-      value,
-      acpAgentName(session.spec.agent)
-    )
+  const { spec, connection, options } = session
+  if (mode === 'auto' && spec.permissionModeConfig?.checkAutoOffered) {
+    const configId = options.permissionConfigId()
+    assertAutoPermissionOffered(options.configOptions, configId, value, acpAgentName(spec.agent))
   }
   session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
-  const configId = session.options.permissionConfigId()
   // Not the shared option writer: its revision would supersede a send's model or effort write.
-  const reply = await session.connection
-    .setConfigOption(configId, value, undefined, undefined, timeoutMs)
-    .catch((error: unknown) => {
-      // Only the agent's refusal proves the mode held; otherwise the next send restarts the agent.
-      if (!(error instanceof AcpAgentError)) {
-        unansweredModes.add(session)
-        if (session.permission === 'full-access') {
-          session.permission = 'ask'
-        }
-      } else if (session.connection.kept && !isAcpPermissionModeBusy(session, error)) {
-        refusedModes.add(session)
+  await setPermission(connection, options, value, timeoutMs).catch((error: unknown) => {
+    // Only the agent's refusal proves the mode held; otherwise the next send restarts the agent.
+    if (!(error instanceof AcpAgentError)) {
+      unansweredModes.add(session)
+      if (session.permission === 'full-access') {
+        session.permission = 'ask'
       }
-      throw error
-    })
-  if (reply.configOptions.find((option) => option.id === configId)?.currentValue !== value) {
-    // Do not treat the prior cached mode as proof when the reply omits or disagrees with the mode.
-    unansweredModes.add(session)
-    if (session.permission === 'full-access') {
-      session.permission = 'ask'
+    } else if (connection.kept && !isAcpPermissionModeBusy(session, error)) {
+      refusedModes.add(session)
     }
-    throw new Error('Permission mode could not be confirmed')
-  }
-  session.options.adoptConfigOptions(reply.configOptions)
+    throw error
+  })
   applyConfirmedCommandPermission(session, mode, expectedVersion)
 }
