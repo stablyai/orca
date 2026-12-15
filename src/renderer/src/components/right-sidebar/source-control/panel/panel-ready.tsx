@@ -220,6 +220,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               anchorContent={
                 <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
               }
+              anchorActionInFlight={props.model.isCommitting || props.model.isRemoteOperationActive}
+              recoveryAi={props.model}
             />
           ) : (
             <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />

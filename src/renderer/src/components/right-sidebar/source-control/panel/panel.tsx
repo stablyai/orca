@@ -55,6 +55,7 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
             members={activeWorktree.taskFolderMembers ?? []}
             anchorCheckoutPath=""
             anchorContent={null}
+            recoveryAi={model}
           />
         </div>
       )

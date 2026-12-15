@@ -37,6 +37,7 @@ type SourceControlRecoveryNoticeProps = {
   connectionId?: string | null
   repoId?: string | null
   launchPlatform?: NodeJS.Platform
+  initialCwd?: string
   sourceControlAiActionsVisible: boolean
   isLaunching: boolean
   recipe?: SourceControlActionRecipe
@@ -179,6 +180,7 @@ export function SourceControlRecoveryNotice({
   connectionId,
   repoId,
   launchPlatform,
+  initialCwd,
   sourceControlAiActionsVisible,
   isLaunching,
   recipe,
@@ -234,6 +236,7 @@ export function SourceControlRecoveryNotice({
     connectionId,
     repoId,
     launchPlatform,
+    initialCwd,
     prompt,
     isLaunching,
     savedAgentId: readSourceControlLaunchRecipeAgentId(recipe),
@@ -267,7 +270,7 @@ export function SourceControlRecoveryNotice({
                 </span>
               ) : null}
             </div>
-            <p className="col-start-2 mt-0.5 line-clamp-3 min-w-0 font-mono text-[11px] leading-4 break-words text-muted-foreground [overflow-wrap:anywhere]">
+            <p className="col-start-2 mt-0.5 line-clamp-3 min-w-0 font-mono text-2xs leading-4 break-words whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
               {summary}
             </p>
           </div>
@@ -302,12 +305,19 @@ export function SourceControlRecoveryNotice({
       </div>
       {hasDetails ? (
         <Dialog key={worktreeKey} open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="sm:max-w-2xl">
+          <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{detailsTitle}</DialogTitle>
-              <DialogDescription>{summary}</DialogDescription>
+              {/* Multi-repo summaries list one repository per line; keep them from crowding out Close. */}
+              {summary.includes('\n') ? (
+                <div className="max-h-24 overflow-auto scrollbar-sleek">
+                  <DialogDescription className="whitespace-pre-line">{summary}</DialogDescription>
+                </div>
+              ) : (
+                <DialogDescription>{summary}</DialogDescription>
+              )}
             </DialogHeader>
-            <pre className="max-h-[60vh] overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-sleek">
+            <pre className="min-h-0 max-h-[60vh] flex-1 overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-sleek">
               {detailText}
             </pre>
             <DialogFooter>
