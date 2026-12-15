@@ -83,6 +83,8 @@ export type KeybindingActionId =
   | 'tab.previousRecent'
   | 'tab.nextTerminal'
   | 'tab.previousTerminal'
+  | 'tab.focusLeftSplit'
+  | 'tab.focusRightSplit'
   | 'tab.selectByIndex'
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'

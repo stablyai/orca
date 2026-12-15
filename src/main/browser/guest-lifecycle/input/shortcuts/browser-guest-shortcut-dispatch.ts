@@ -262,6 +262,15 @@ export function forwardGuestShortcutInput(
     matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
   ) {
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
+    if (
+      keybindingMatchesAction('tab.focusLeftSplit', input, process.platform, keybindings) ||
+      keybindingMatchesAction('tab.focusRightSplit', input, process.platform, keybindings)
+    ) {
+      // Transfer WebContents focus off the guest so the target split's host surface can receive typing.
+      if (typeof renderer.focus === 'function') {
+        renderer.focus()
+      }
+    }
     const { key, code, alt, meta, control, shift, doubleTapModifier } = input
     const shortcut: BrowserPageTabShortcut = {
       key,
@@ -270,7 +279,8 @@ export function forwardGuestShortcutInput(
       meta,
       control,
       shift,
-      doubleTapModifier
+      doubleTapModifier,
+      ...(page ? { sourceBrowserPageId: browserTabId } : {})
     }
     renderer.send('ui:browserPageTabShortcut', shortcut)
   } else {

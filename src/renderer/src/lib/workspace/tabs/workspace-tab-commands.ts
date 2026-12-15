@@ -30,6 +30,10 @@ import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-wo
 import { isBotChatTab } from '@/components/bots/bot-workspace'
 import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import {
+  focusTabGroupInDirection,
+  type TabGroupFocusDirection
+} from '@/lib/workspace/tabs/tab-group-focus'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 export type WorkspaceTabTarget =
@@ -54,6 +58,13 @@ export type WorkspaceTabCommand =
     }
   | { type: 'previous-recent'; floatingPanelOwned?: boolean }
   | { type: 'move'; direction: -1 | 1; floatingPanelOwned?: boolean }
+  | {
+      type: 'focus-group'
+      direction: TabGroupFocusDirection
+      floatingPanelOwned?: boolean
+      sourceBrowserPageId?: string
+      claimOnly?: boolean
+    }
 
 type TabState = ReturnType<typeof useAppStore.getState>
 
@@ -256,6 +267,17 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     return moveActiveTab(
       floatingPanelOwned ? FLOATING_TERMINAL_WORKTREE_ID : state.activeWorktreeId,
       command.direction
+    )
+  }
+  if (command.type === 'focus-group') {
+    const floatingPanelOwned = command.floatingPanelOwned || isFloatingWorkspacePanelFocused()
+    return focusTabGroupInDirection(
+      floatingPanelOwned ? FLOATING_TERMINAL_WORKTREE_ID : state.activeWorktreeId,
+      command.direction,
+      {
+        sourceBrowserPageId: command.sourceBrowserPageId,
+        claimOnly: command.claimOnly
+      }
     )
   }
   if (command.floatingPanelOwned || isFloatingWorkspacePanelFocused()) {

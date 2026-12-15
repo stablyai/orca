@@ -13,4 +13,7 @@ export type BrowserHistoryNavigateCommand = BrowserPageCommandTarget & {
 export type BrowserPageTabShortcut = Pick<
   WindowShortcutInput,
   'key' | 'code' | 'alt' | 'meta' | 'control' | 'shift' | 'doubleTapModifier'
->
+> & {
+  /** Originating browser page ID so split-group navigation starts from the focused guest even if renderer group focus lagged. */
+  sourceBrowserPageId?: string
+}

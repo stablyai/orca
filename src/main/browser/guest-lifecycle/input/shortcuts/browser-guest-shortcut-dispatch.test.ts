@@ -152,6 +152,54 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
       forward({ key: 'K', code: 'KeyK', shift: true, isAutoRepeat: true }, keybindings)
     ).toEqual({ handled: true, sent: [] })
   })
+
+  it('transfers WebContents focus and includes sourceBrowserPageId when forwarding default split-group focus chords', () => {
+    const events: unknown[] = []
+    const renderer = {
+      focus: () => events.push('focus'),
+      send: (channel: string, payload?: unknown) => events.push([channel, payload])
+    }
+    const input = {
+      type: 'keyDown',
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      meta: false,
+      control: true,
+      alt: false,
+      shift: true
+    }
+
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'page-9',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        getKeybindings: () => ({}),
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      { preventDefault: () => {} } as unknown as Electron.Event,
+      input
+    )
+
+    expect(handled).toBe(true)
+    expect(events).toEqual([
+      'focus',
+      [
+        'ui:browserPageTabShortcut',
+        {
+          key: 'ArrowRight',
+          code: 'ArrowRight',
+          alt: false,
+          meta: false,
+          control: true,
+          shift: true,
+          doubleTapModifier: undefined,
+          sourceBrowserPageId: 'page-9'
+        }
+      ]
+    ])
+  })
 })
 
 describe('setupGuestShortcutForwarding pageZoomId for non-browser-page guests', () => {

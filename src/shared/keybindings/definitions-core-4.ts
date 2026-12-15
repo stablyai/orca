@@ -185,6 +185,28 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'tab.focusLeftSplit',
+    title: 'Focus left split',
+    group: 'Tab Navigation',
+    scope: 'tabs',
+    conflictGroups: ['tabs', 'terminal'],
+    implicitDefaultYields: true,
+    searchKeywords: ['shortcut', 'tab', 'split', 'group', 'pane', 'focus', 'left', 'switch'],
+    defaultBindings: platformBindings(['Ctrl+Shift+ArrowLeft']),
+    allowInTerminal: true
+  },
+  {
+    id: 'tab.focusRightSplit',
+    title: 'Focus right split',
+    group: 'Tab Navigation',
+    scope: 'tabs',
+    conflictGroups: ['tabs', 'terminal'],
+    implicitDefaultYields: true,
+    searchKeywords: ['shortcut', 'tab', 'split', 'group', 'pane', 'focus', 'right', 'switch'],
+    defaultBindings: platformBindings(['Ctrl+Shift+ArrowRight']),
+    allowInTerminal: true
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',

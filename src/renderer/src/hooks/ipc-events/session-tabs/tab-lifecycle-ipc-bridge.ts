@@ -20,8 +20,11 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
             shiftKey: input.shift,
             cancelable: true
           }),
-          // Why: keybinding matching reads this field, so a double-tap binding matches the replay too.
-          { doubleTapModifier: input.doubleTapModifier }
+          // Why: keybinding matching reads doubleTapModifier, and split-group focus reads sourceBrowserPageId.
+          {
+            doubleTapModifier: input.doubleTapModifier,
+            sourceBrowserPageId: input.sourceBrowserPageId
+          }
         )
       )
     )

@@ -90,6 +90,9 @@ const STATIC_TITLE_COPY = {
   'tab.nextTerminal': () => translate('keybindings.title.tabNextTerminal', 'Next terminal tab'),
   'tab.previousTerminal': () =>
     translate('keybindings.title.tabPreviousTerminal', 'Previous terminal tab'),
+  'tab.focusLeftSplit': () => translate('keybindings.title.tabFocusLeftSplit', 'Focus left split'),
+  'tab.focusRightSplit': () =>
+    translate('keybindings.title.tabFocusRightSplit', 'Focus right split'),
   'tab.selectByIndex': () => translate('keybindings.title.eca3c9fdd7', 'Select tab 1–9'),
   'tab.openQuickCommandsMenu': () =>
     translate('keybindings.title.tabOpenQuickCommandsMenu', 'Toggle Quick Commands menu'),
