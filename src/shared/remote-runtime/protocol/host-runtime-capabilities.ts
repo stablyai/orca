@@ -31,6 +31,7 @@ export const SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'runtime.settings-changed-event.v1' as const
 // Why: hosts without it never computed their own usage; clients say to update instead of showing zeros.
 export const USAGE_ANALYTICS_RUNTIME_CAPABILITY = 'usage.analytics.v1' as const
+export const ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY = 'usage.analytics.antigravity.v1' as const
 // settings.get/update carry hostNotifications and accept nativeChatQueueFollowUps/nativeChatCiResultLines; older hosts refuse them (strict).
 // A Mac answers settings for the phones it relays, so read this from the host that answers the write.
 export const HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY =
@@ -54,6 +55,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY,
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY,
   HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY,
   RUNTIME_BINARY_CHANNELS_CAPABILITY
 ] as const

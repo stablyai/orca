@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import type { Worker } from 'node:worker_threads'
+import { access } from 'node:fs/promises'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -19,31 +18,51 @@ import {
   scanClaudeUsageOnWorker,
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
+  scanAntigravityUsageOnWorker,
+  type AntigravityUsageScanRequest,
   scanOpenCodeUsageOnWorker,
-  UsageScanWorkerClient
+  UsageScanWorkerClient,
+  UsageScanWorkerUnavailableError
 } from './usage-scan-worker-client'
 
 // Keep built-entry layout and the shared singleton outside provider stores and the transport client.
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
-function defaultWorkerFactory(): Worker {
+type SharedClient = Pick<UsageScanWorkerClient, 'scan' | 'splitCacheFile' | 'dispose'>
+let sharedClient: SharedClient | null = null
+
+function getSharedClient(): SharedClient {
+  if (sharedClient) {
+    return sharedClient
+  }
   const workerPath = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     USAGE_SCAN_WORKER_ENTRY_FILENAME
   )
-  // Reject missing entries synchronously; never await a worker that cannot become ready.
-  if (!existsSync(workerPath)) {
-    throw new Error(`Usage scan worker entry not found: ${workerPath}`)
+  const client = new UsageScanWorkerClient({
+    workerFactory: () => spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
+  })
+  // Check the entry without blocking the host or queuing a request on a missing worker.
+  const ready = access(workerPath).catch(() => {
+    if (sharedClient === shared) {
+      sharedClient = null
+    }
+    throw new UsageScanWorkerUnavailableError(`Usage scan worker entry not found: ${workerPath}`)
+  })
+  const shared: SharedClient = {
+    scan: async (body) => {
+      await ready
+      return client.scan(body)
+    },
+    splitCacheFile: async (request) => {
+      await ready
+      return client.splitCacheFile(request)
+    },
+    dispose: () => client.dispose()
   }
-  return spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
-}
-
-let sharedClient: UsageScanWorkerClient | null = null
-
-function getSharedClient(): UsageScanWorkerClient {
-  sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient
+  sharedClient = shared
+  return shared
 }
 
 export function scanClaudeUsageFilesViaWorker(
@@ -96,6 +115,10 @@ export function scanMuseUsageFilesViaWorker(
   dailyAggregates: MuseUsageDailyAggregate[]
 }> {
   return scanMuseUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+}
+
+export function scanAntigravityUsageViaWorker(request: AntigravityUsageScanRequest) {
+  return scanAntigravityUsageOnWorker((body) => getSharedClient().scan(body), request)
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */

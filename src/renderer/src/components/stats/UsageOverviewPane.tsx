@@ -9,10 +9,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens } from './usage-formatters'
+import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
-import { getIntlLocale, translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 const RECENT_DAY_COUNT = 42
@@ -24,20 +23,11 @@ function formatPercent(value: number | null): string {
   return `${Math.round(value * 100)}%`
 }
 
-function formatUpdatedAt(
-  timestamp: number | null,
-  t: Translate = translate,
-  intlLocale: string = getIntlLocale()
-): string {
-  if (!timestamp) {
-    return t('auto.components.stats.usageFormatters.notScannedYet', 'Not scanned yet')
-  }
-  return t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
-    time: new Date(timestamp).toLocaleString(intlLocale)
-  })
-}
-
-export function UsageOverviewPane(): React.JSX.Element {
+export function UsageOverviewPane({
+  supportsAntigravity
+}: {
+  supportsAntigravity: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
@@ -56,24 +46,32 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStore((state) => state.museUsageScanState)
   const museSummary = useAppStore((state) => state.museUsageSummary)
   const museDaily = useAppStore((state) => state.museUsageDaily)
+  const antigravityFailure = useAppStore((state) => state.antigravityUsageFailure)
+  const antigravityScanState = useAppStore((state) => state.antigravityUsageScanState)
+  const antigravitySummary = useAppStore((state) => state.antigravityUsageSummary)
+  const antigravityDaily = useAppStore((state) => state.antigravityUsageDaily)
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
   const observeMuseUsage = appStoreActions.observeMuseUsage
+  const observeAntigravityUsage = appStoreActions.observeAntigravityUsage
   const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
   const refreshCodexUsage = appStoreActions.refreshCodexUsage
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
   const refreshMuseUsage = appStoreActions.refreshMuseUsage
+  const refreshAntigravityUsage = appStoreActions.refreshAntigravityUsage
   const enableClaudeUsage = appStoreActions.enableClaudeUsage
   const enableCodexUsage = appStoreActions.enableCodexUsage
   const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
   const enableMuseUsage = appStoreActions.enableMuseUsage
+  const enableAntigravityUsage = appStoreActions.enableAntigravityUsage
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
+  useUsageObservation(observeAntigravityUsage, supportsAntigravity)
 
   const overview = useMemo(
     () =>
@@ -97,7 +95,16 @@ export function UsageOverviewPane(): React.JSX.Element {
           scanState: museScanState,
           summary: museSummary,
           daily: museDaily
-        }
+        },
+        ...(supportsAntigravity
+          ? {
+              antigravity: {
+                scanState: antigravityScanState,
+                summary: antigravitySummary,
+                daily: antigravityDaily
+              }
+            }
+          : {})
       }),
     [
       claudeDaily,
@@ -106,6 +113,10 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      supportsAntigravity,
+      antigravityDaily,
+      antigravitySummary,
+      antigravityScanState,
       museDaily,
       museScanState,
       museSummary,
@@ -120,11 +131,25 @@ export function UsageOverviewPane(): React.JSX.Element {
   )
   const isScanning = overview.providers.some((provider) => provider.isScanning)
 
+  const unavailable = antigravityScanState?.enabled
+    ? (antigravityScanState.coverage?.unavailable ?? 0)
+    : 0
+  const antigravityWarning =
+    unavailable > 0
+      ? t('usage.antigravity.unavailable', 'Sources that could not be refreshed ({{value}})', {
+          value: unavailable.toLocaleString(intlLocale)
+        })
+      : null
   const failures = [
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
-    { name: 'Muse', message: usageFailureMessage(museFailure, t) }
+    { name: 'Muse', message: usageFailureMessage(museFailure, t) },
+    {
+      name: 'Antigravity',
+      message:
+        supportsAntigravity && (usageFailureMessage(antigravityFailure, t) ?? antigravityWarning)
+    }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -136,7 +161,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
-    muse: museScanState
+    muse: museScanState,
+    ...(supportsAntigravity ? { antigravity: antigravityScanState } : {})
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const canRefresh =
@@ -154,6 +180,10 @@ export function UsageOverviewPane(): React.JSX.Element {
         : Promise.resolve(),
       openCodeScanState?.enabled || openCodeFailure || !openCodeScanState
         ? refreshOpenCodeUsage()
+        : Promise.resolve(),
+      supportsAntigravity &&
+      (antigravityScanState?.enabled || antigravityFailure || !antigravityScanState)
+        ? refreshAntigravityUsage()
         : Promise.resolve(),
       museScanState?.enabled || museFailure || !museScanState
         ? refreshMuseUsage()
@@ -215,7 +245,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                 <p className="mt-1 text-sm text-muted-foreground">
                   {t(
                     'auto.components.stats.UsageOverviewPane.6c00c46815',
-                    'Enable a provider to scan local agent logs and build the combined token ledger.'
+                    'Enable a provider to count tokens from its local session databases or logs on the selected host.'
                   )}
                 </p>
               </div>
@@ -263,6 +293,21 @@ export function UsageOverviewPane(): React.JSX.Element {
                 >
                   {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
                 </Button>
+                {supportsAntigravity && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      recordFeatureInteraction('usage-tracking')
+                      void enableAntigravityUsage()
+                    }}
+                    disabled={!antigravityScanState}
+                  >
+                    {t('usage.measured.enableProvider', 'Enable {{provider}}', {
+                      provider: 'Antigravity'
+                    })}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -295,7 +340,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'No local Antigravity, Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -348,6 +393,8 @@ export function UsageOverviewPane(): React.JSX.Element {
                   void enableCodexUsage()
                 } else if (provider.id === 'opencode') {
                   void enableOpenCodeUsage()
+                } else if (provider.id === 'antigravity') {
+                  void enableAntigravityUsage()
                 } else {
                   void enableMuseUsage()
                 }
