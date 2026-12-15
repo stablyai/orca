@@ -101,14 +101,26 @@ export function slackThreadKeyOf(conversation: SlackConversationLike): string | 
   return place?.threadTs ? `${place.teamId}:${place.channelId}:${place.threadTs}` : null
 }
 
-/** Validated `SlackPlace` from a cloud-stamped `messageRef` when `key` is an opaque Slack id. */
+/** Validated `SlackPlace` from a cloud-stamped `messageRef` (or carried `later` sends) for an opaque Slack id. */
 export function opaqueSlackPlaceFromRef(
   key: { source: string; externalId: string },
-  messageRef: string | undefined
+  messageRef: string | undefined,
+  later?: readonly { asker?: { messageRef?: string } }[]
 ): SlackPlace | null {
-  return key.source === 'slack' && parseSlackPlace(key.externalId) === null
-    ? slackPlaceOfRef(messageRef)
-    : null
+  if (key.source !== 'slack' || parseSlackPlace(key.externalId) !== null) {
+    return null
+  }
+  const direct = slackPlaceOfRef(messageRef)
+  if (direct || !later?.length) {
+    return direct
+  }
+  for (const next of later) {
+    const place = slackPlaceOfRef(next.asker?.messageRef)
+    if (place) {
+      return place
+    }
+  }
+  return null
 }
 
 /** Channel place descriptor for naming an adopted Slack channel thread; null for DMs or non-Slack. */

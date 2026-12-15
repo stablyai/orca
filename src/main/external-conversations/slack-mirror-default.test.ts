@@ -162,7 +162,6 @@ it('resolves Slack mirror, URL, DM, and relink persistence identically for opaqu
   expect(isSlackChannelThread(opaqueDm)).toBe(false)
   expect(slackThreadKeyOf(opaque)).toBe(`T1:C1:${TS}`)
   expect(slackThreadKeyOf(opaqueDm)).toBeNull()
-
   expect(slackMirrorAvailable(opaque)).toBe(true)
   expect(slackMirrorAvailable(opaqueNoPlace)).toBe(false)
   expect(slackThreadUrl(opaque)).toBe(`https://app.slack.com/client/T1/C1/thread/C1-${TS}`)
@@ -190,28 +189,18 @@ it('resolves Slack mirror, URL, DM, and relink persistence identically for opaqu
   }
   const store: ExternalConversationLinkStore = {
     getWorktreeMeta: (id) => (id === WORKTREE ? record : undefined),
-    setWorktreeMeta: (_target, updates) => {
-      record = { ...record, ...updates }
-    },
+    setWorktreeMeta: (_t, updates) => void (record = { ...record, ...updates }),
     getRepos: () => [],
     getAllWorktreeMeta: () => ({ [WORKTREE]: record })
   }
   const key = { source: 'slack' as const, externalId: 'trigger:abc123deadbeef' }
-  writeChatLink(store, key, {
+  const chat = {
     worktreeId: WORKTREE,
-    sessionId: 's1',
-    agent: 'claude',
-    bot: { kind: 'bot', botId: 'b1' },
-    slackPlace: channelPlace
-  })
-  expect(readLinks(store, workspace)[0]?.slackPlace).toEqual(channelPlace)
-  // Relinking without passing slackPlace preserves it, and writeLinkFact never overwrites it.
-  writeChatLink(store, key, {
-    worktreeId: WORKTREE,
-    sessionId: 's2',
-    agent: 'claude',
-    bot: { kind: 'bot', botId: 'b1' }
-  })
+    agent: 'claude' as const,
+    bot: { kind: 'bot' as const, botId: 'b1' }
+  }
+  writeChatLink(store, key, { ...chat, sessionId: 's1', slackPlace: channelPlace })
+  writeChatLink(store, key, { ...chat, sessionId: 's2' })
   expect(readLinks(store, workspace)[0]?.slackPlace).toEqual(channelPlace)
   expect(
     writeLinkFact(store, key, { slackPlace: { teamId: 'T9', channelId: 'C9', threadTs: TS } })
@@ -219,15 +208,8 @@ it('resolves Slack mirror, URL, DM, and relink persistence identically for opaqu
   expect(readLinks(store, workspace)[0]?.slackPlace).toEqual(channelPlace)
 
   const standardKey = { source: 'slack' as const, externalId: `T1:C1:${TS}:UBOT` }
-  writeChatLink(store, standardKey, {
-    worktreeId: WORKTREE,
-    sessionId: 's3',
-    agent: 'claude',
-    bot: { kind: 'bot', botId: 'b1' },
-    slackPlace: channelPlace
-  })
+  writeChatLink(store, standardKey, { ...chat, sessionId: 's3', slackPlace: channelPlace })
   expect(
-    readLinks(store, workspace).find((entry) => entry.externalId === standardKey.externalId)
-      ?.slackPlace
+    readLinks(store, workspace).find((e) => e.externalId === standardKey.externalId)?.slackPlace
   ).toBeUndefined()
 })

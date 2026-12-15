@@ -128,6 +128,9 @@ export function noteOpaqueSlackPlace(
     console.warn('[connectors] could not persist Slack coordinates on link', error)
     return false
   }
+  if (!findLink(deps.store, key)?.link.slackPlace) {
+    return false
+  }
   deps.onLinked?.()
   return true
 }

@@ -116,28 +116,32 @@ async function botHome() {
 function connector(store: ReturnType<typeof createStore>) {
   const receipts = new DeliveryReceipts(() => orchestration)
   const turns: string[] = []
+  const run = (
+    key: ConnectorConversation,
+    id: string,
+    kind: 'connector.start' | 'connector.send',
+    text: string
+  ) =>
+    receipts.run(key, id, kind, [text], async () => {
+      turns.push(text)
+      return { outcome: 'accepted' }
+    })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam implements only delivery/mute members.
   const seam = {
     receipts,
     noteSlackPlace: (key: ConnectorConversation, place: SlackPlace) =>
       noteOpaqueSlackPlace({ store }, key, place),
     start: async (
-      _host: unknown,
+      _h: unknown,
       key: ConnectorConversation,
       id: string,
       input: { prompt: string }
     ) => ({
       conversation: key,
-      initial: await receipts.run(key, id, 'connector.start', [input.prompt], async () => {
-        turns.push(input.prompt)
-        return { outcome: 'accepted' }
-      })
+      initial: await run(key, id, 'connector.start', input.prompt)
     }),
-    send: (_host: unknown, key: ConnectorConversation, id: string, message: { text: string }) =>
-      receipts.run(key, id, 'connector.send', [message.text], async () => {
-        turns.push(message.text)
-        return { outcome: 'accepted' }
-      })
+    send: (_h: unknown, key: ConnectorConversation, id: string, msg: { text: string }) =>
+      run(key, id, 'connector.send', msg.text)
   } as unknown as ExternalConversationSeam
   const deps = {
     waiting: new Map<string, Promise<unknown>>(),
@@ -145,7 +149,7 @@ function connector(store: ReturnType<typeof createStore>) {
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     mentionsKnown: () => true,
-    queued: (_key: ConnectorConversation, work?: () => Promise<unknown>) =>
+    queued: (_k: ConnectorConversation, work?: () => Promise<unknown>) =>
       Promise.resolve(work?.()).then(() => undefined)
   }
   const machine = {
@@ -158,21 +162,17 @@ function connector(store: ReturnType<typeof createStore>) {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stand-in seam never reads host.
   const host = {} as ExternalConversationHost
-  const deliver = async (raw: unknown) =>
-    await dispatchDelivery(seam, host, machine, raw, () => 60_000)?.done
+  const deliver = async (raw: unknown, later: Parameters<typeof dispatchDelivery>[5] = []) =>
+    await dispatchDelivery(seam, host, machine, raw, () => 60_000, later)?.done
   return { deliver, turns }
 }
 
-function leaveContextFor(
-  store: ReturnType<typeof createStore>,
-  key: ConnectorConversation,
-  sessionId = 'session-bot1'
-) {
+const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation) => {
   const linked = findLink(store, key)
   const target = linked ? replyTargetOf(linked, TURN_ID) : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
-  return {
-    orchestrationCaller: { sessionId },
+  const ctx = {
+    orchestrationCaller: { sessionId: 'session-bot1' },
     runtime: {
       bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
@@ -187,10 +187,8 @@ function leaveContextFor(
       })
     }
   } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
+  return CONNECTOR_LEAVE_THREAD_METHOD.handler({ sessionId: 'session-bot1' }, ctx)
 }
-
-const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation) =>
-  CONNECTOR_LEAVE_THREAD_METHOD.handler({ sessionId: 'session-bot1' }, leaveContextFor(store, key))
 
 describe('automation-adopted opaque Slack threads', () => {
   it('adopts with slackPlace (mirror off), survives restart, leaves, silences plain replies and automations, and reopens on mention', async () => {
@@ -311,21 +309,19 @@ describe('automation-adopted opaque Slack threads', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backfill reads only id and bot.
       { id: 'auto-1', bot: { botId: 'bot1' } } as ReturnType<typeof store.listAutomations>[number]
     ])
+    const run = (trigger: string, conversation: ConnectorConversation) => ({
+      trigger,
+      event: { source: 'slack', subject: THREAD, conversation }
+    })
     const runsSpy = vi.spyOn(store, 'listAutomationRunsByAutomation').mockReturnValue(
       new Map([
         [
           'auto-1',
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backfill reads only trigger and event.
           [
-            {
-              trigger: 'manual',
-              event: { source: 'slack', subject: THREAD, conversation: replayKey }
-            },
-            { trigger: 'event', event: { source: 'slack', subject: THREAD, conversation: OPAQUE } },
-            {
-              trigger: 'event',
-              event: { source: 'slack', subject: THREAD, conversation: secondKey }
-            }
+            run('manual', replayKey),
+            run('event', OPAQUE),
+            run('event', secondKey)
           ] as unknown as ReturnType<typeof store.listAutomationRuns>
         ]
       ])
@@ -387,11 +383,37 @@ describe('automation-adopted opaque Slack threads', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const failingKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:unwritable' }
-    seedLink(store, worktreeId, failingKey, 'fail')
+    seedLink(store, worktreeId, failingKey, 'fail', { muted: true })
+    const mutedRetry = send(failingKey, 'muted retry')
     vi.spyOn(store, 'updateFolderWorkspace').mockImplementationOnce(() => {
       throw new Error('disk_readonly')
     })
-    expect(noteOpaqueSlackPlace({ store }, failingKey, PLACE)).toBe(false)
+    // First muted send fails to save coordinates but still records mute receipt; retry recovers them.
+    expect(await deliver(mutedRetry)).toEqual(MUTED)
+    expect(findLink(store, failingKey)?.link.slackPlace).toBeUndefined()
+    expect(await deliver(mutedRetry)).toEqual(MUTED)
+    expect(findLink(store, failingKey)?.link.slackPlace).toEqual(PLACE)
+
+    // Carried later send recovers coordinates when the batch head omits messageRef.
+    const batchKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:batchlater' }
+    seedLink(store, worktreeId, batchKey, 'batch')
+    const headNoRef = send(batchKey, 'head', {
+      asker: { ...send(batchKey, 'head').asker, messageRef: undefined }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test send matches SendDelivery shape.
+    const laterWithRef = send(batchKey, 'later') as unknown as NonNullable<
+      Parameters<typeof dispatchDelivery>[5]
+    >[number]
+    expect(await deliver(headNoRef, [laterWithRef])).toEqual({ outcome: 'accepted' })
+    expect(findLink(store, batchKey)?.link.slackPlace).toEqual(PLACE)
+
+    // Silent no-op store write must not report success or fire onLinked.
+    const noopKey: ConnectorConversation = { source: 'slack', externalId: 'trigger:noopwrite' }
+    seedLink(store, worktreeId, noopKey, 'noop')
+    const onLinked = vi.fn()
+    vi.spyOn(store, 'updateFolderWorkspace').mockImplementationOnce(() => null)
+    expect(noteOpaqueSlackPlace({ store, onLinked }, noopKey, PLACE)).toBe(false)
+    expect(onLinked).not.toHaveBeenCalled()
     warn.mockRestore()
   })
 })
