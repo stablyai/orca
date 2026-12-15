@@ -258,7 +258,7 @@ export function FileExplorerRow({
           ) : null}
           {nodeStatus ? (
             <span
-              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide mr-2"
+              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
               style={{ color: statusColor ?? undefined }}
             >
               {STATUS_LABELS[nodeStatus]}
@@ -269,7 +269,7 @@ export function FileExplorerRow({
                 'auto.components.right.sidebar.FileExplorerRow.e26010014a',
                 'Ignored by .gitignore'
               )}
-              className="ml-auto size-3 shrink-0 mr-2"
+              className="ml-auto size-3 shrink-0"
               style={{ color: 'var(--git-decoration-ignored)' }}
             />
           ) : null}
