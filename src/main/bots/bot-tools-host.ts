@@ -12,6 +12,7 @@ import type {
 } from '../../shared/bot-tools'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { readClaudeInheritedTools } from './bot-tools-claude'
+import { readOpenCodeInheritedTools } from './bot-tools-opencode'
 import {
   codexTakenToolProblems,
   codexTakenToolProblem,
@@ -83,10 +84,13 @@ export function codexSession<T>(
   })
 }
 
-/** The tools the bot gets from its owner's own Claude Code or Codex config; none read for another agent. */
+/** The tools the bot gets from its owner's own agent config; none read for another agent. */
 export async function inheritedTools(cli: BotToolsHome): Promise<BotInheritedTool[]> {
   if (cli.agent === 'claude') {
-    return await readClaudeInheritedTools(cli.accountHome)
+    return await readClaudeInheritedTools(cli.accountHome, cli.folder)
+  }
+  if (cli.agent === 'opencode' || cli.agent === 'opencode2') {
+    return await readOpenCodeInheritedTools(cli)
   }
   if (cli.agent !== 'codex') {
     return []
@@ -224,7 +228,8 @@ export async function botToolNameTaken(
   if (servers.some((server) => server.name === name && server.name !== editingName)) {
     return new BotFailureError('toolNameTaken', { name })
   }
-  const agent = cli.agent === 'claude' ? 'Claude Code' : 'Codex'
+  const agent =
+    cli.agent === 'claude' ? 'Claude Code' : cli.agent === 'codex' ? 'Codex' : 'OpenCode'
   return inherited.some((tool) => !tool.plugin && tool.name === name)
     ? new BotFailureError('toolNameTakenByAgent', { agent, name })
     : null

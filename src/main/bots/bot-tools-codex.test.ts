@@ -9,7 +9,12 @@ import {
   newBotToolCredentialId,
   useBotToolCredentialsRoot
 } from './bot-tool-credentials'
-import { codexBotToolsThreadConfig, codexToolProblems } from './bot-tools-codex'
+import {
+  codexBotToolsThreadConfig,
+  codexToolProblems,
+  readCodexInheritedToolNames,
+  readCodexStdioToolNames
+} from './bot-tools-codex'
 import { addBotTool, botToolProblems, type BotToolsHome } from './bot-tools-host'
 
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }
@@ -42,6 +47,33 @@ describe('codexBotToolsThreadConfig', () => {
       'mcp_servers.docs.command': 'npx',
       'mcp_servers.docs.args': ['docs-mcp']
     })
+  })
+})
+
+describe('inherited Codex tools', () => {
+  it('omits disabled servers from inherited and stdio names', async () => {
+    const codexHome = tempDir('codex-home-')
+    writeFileSync(
+      join(codexHome, 'config.toml'),
+      [
+        '[mcp_servers.active]',
+        'command = "active-mcp"',
+        '',
+        '[mcp_servers.off]',
+        'command = "off-mcp"',
+        'enabled = false',
+        '',
+        '[mcp_servers.remote]',
+        'url = "https://remote.example"',
+        '',
+        '[mcp_servers.inline-off]',
+        'command = "inline-off-mcp"',
+        'enabled = false'
+      ].join('\n')
+    )
+
+    expect(await readCodexInheritedToolNames(codexHome)).toEqual(['active', 'remote'])
+    expect([...(await readCodexStdioToolNames(codexHome))]).toEqual(['active'])
   })
 })
 

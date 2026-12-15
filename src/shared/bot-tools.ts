@@ -1,5 +1,5 @@
 // A bot's tools (MCP servers): its own, kept in its home folder through its agent's own per-folder
-// mechanism, beside the ones it inherits from its owner's Claude Code or Codex.
+// mechanism, beside the ones it inherits from its owner's Claude Code, Codex or OpenCode.
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
@@ -203,7 +203,7 @@ export type BotInheritedTool = { name: string; plugin?: true }
 export type BotTools = {
   agent: BotAgent
   own: BotOwnTool[]
-  /** Read from Claude Code's or Codex's config; another agent's own config isn't read, so none. */
+  /** Read from Claude Code's, Codex's or OpenCode's config; another agent's own config isn't read. */
   inherited: BotInheritedTool[]
   /** Whether its sessions also take the host's MCP server list; absent from an older host. */
   hostMcpServers?: boolean

@@ -24,11 +24,20 @@ export type BotToolsCli = BotToolsFolder & {
   accountHome: string | null
 }
 
+/** OpenCode bots also expose their resolved launch environment so inherited config reads match a turn. */
+export type BotToolsOpenCodeHome = BotToolsFolder & {
+  agent: 'opencode' | 'opencode2'
+  env?: Record<string, string>
+}
+
 /** A bot's tools on this host. Only Claude Code and Codex have a CLI Orca checks and signs them in
  *  through; another agent's tools are its folder's file, delivered at launch. */
 export type BotToolsHome =
   | BotToolsCli
-  | (BotToolsFolder & { agent: Exclude<BotAgent, BotToolsCli['agent']> })
+  | BotToolsOpenCodeHome
+  | (BotToolsFolder & {
+      agent: Exclude<BotAgent, BotToolsCli['agent'] | BotToolsOpenCodeHome['agent']>
+    })
 
 export const hasBotToolsCli = (home: BotToolsHome): home is BotToolsCli =>
   home.agent === 'claude' || home.agent === 'codex'

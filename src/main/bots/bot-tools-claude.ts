@@ -17,6 +17,7 @@ import {
 import { toClaudeTrustKey } from '../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { agentMcpConfigEntryDisabled } from '../../shared/mcp/agent-mcp-config-entry'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -43,16 +44,27 @@ export function claudeAccountConfigFile(configDir: string | null): Promise<strin
   })
 }
 
-/** The owner's user servers and enabled plugins, which every one of their Claude sessions loads. */
+/** The owner's enabled user servers and plugins, which every one of their Claude sessions loads. */
 export async function readClaudeInheritedTools(
-  configDir: string | null
+  configDir: string | null,
+  folder?: string
 ): Promise<BotInheritedTool[]> {
   const config = await readJson(await claudeAccountConfigFile(configDir))
   const settings = await readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
   const plugins = Object.entries(record(settings.enabledPlugins)).flatMap(([key, on]) =>
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )
-  const servers = Object.keys(record(config.mcpServers)).map((name) => ({ name }))
+  const project = folder ? record(record(config.projects)[toClaudeTrustKey(folder, style)]) : {}
+  const disabledNames = new Set(
+    Array.isArray(project.disabledMcpServers)
+      ? project.disabledMcpServers.filter((name): name is string => typeof name === 'string')
+      : []
+  )
+  const servers = Object.entries(record(config.mcpServers)).flatMap(([name, raw]) =>
+    disabledNames.has(name) || agentMcpConfigEntryDisabled(record(raw), 'mcp-json')
+      ? []
+      : [{ name }]
+  )
   return [...servers, ...plugins]
 }
 

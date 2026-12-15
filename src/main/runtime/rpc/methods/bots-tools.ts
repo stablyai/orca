@@ -1,9 +1,8 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
-import type { Bot, BotAgent } from '../../../../shared/bot-types'
+import type { Bot } from '../../../../shared/bot-types'
 import {
   BotToolAdd,
   BotToolUpdate,
@@ -32,9 +31,7 @@ import {
   botToolProblems,
   hasBotToolsCli,
   listBotTools,
-  updateBotTool,
-  type BotToolsFolder,
-  type BotToolsHome
+  updateBotTool
 } from '../../../bots/bot-tools-host'
 import { forgetBotTools, removeBotTool } from '../../../bots/bot-tools-removal'
 import {
@@ -49,14 +46,14 @@ import {
 } from '../../../mcp-servers/mcp-host-list-health-checks'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
-import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
-import { structuredAgentHostLaunchSources } from '../../agent-session/launch/structured-agent-launch-support'
-import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
-import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
+import { defineMethod, sharedByBot } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
 import { problemsClient } from './problems-client'
+import { toolsHomeFor } from './bots-tools-home'
+
+export { toolsHomeFor }
 
 const botToolSignInFolder = (botId: string): string =>
   join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
@@ -76,39 +73,6 @@ export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot
       .filter((other) => other.id !== bot.id && other.agent === agent)
       .map((other) => botHomeFolder(other))
   })
-}
-
-/** A tools folder with the agent CLI and account a new chat runs for Claude Code and Codex. */
-export async function toolsHomeFor(
-  runtime: OrcaRuntimeService,
-  agent: BotAgent,
-  folder: BotToolsFolder
-): Promise<BotToolsHome> {
-  if (agent !== 'claude' && agent !== 'codex') {
-    return { ...folder, agent }
-  }
-  const release = new AbortController()
-  try {
-    const sources = await structuredAgentHostLaunchSources(agent, runtime, release.signal)
-    const program = structuredAgentRuntimeMetadata(agent)?.chatProgram
-    if (!program) {
-      throw new InvalidArgumentError(`${agent} isn't available on this computer.`)
-    }
-    const { command, prefixArgs, env } = await program.resolve(sources.env, sources.commandSettings)
-    const home = requireLegacyAgentSessionAccountHome(sources.accountHome).path
-    // As a chat's launch pins it: only a non-default home; the CLI then reads the config dir its env names.
-    const cliEnv = agent === 'claude' ? { ...env, ...claudeConfigDirEnvPatch(home, { env }) } : env
-    return {
-      ...folder,
-      agent,
-      command,
-      prefixArgs: [...prefixArgs],
-      env: cliEnv,
-      accountHome: agent === 'claude' ? cliEnv.CLAUDE_CONFIG_DIR?.trim() || null : home
-    }
-  } finally {
-    release.abort()
-  }
 }
 
 const scrubs = new WeakMap<OrcaRuntimeService, ClaudeMirrorScrubs>()

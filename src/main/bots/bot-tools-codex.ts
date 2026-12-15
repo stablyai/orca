@@ -9,6 +9,8 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
+import { agentMcpConfigEntryDisabled } from '../../shared/mcp/agent-mcp-config-entry'
+import { parseAgentMcpConfigText } from '../mcp-servers/agent-configs/agent-mcp-config-read'
 import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
 import { openWithoutRefusedCodexServers } from './bot-tools-codex-conflicts'
 
@@ -76,24 +78,43 @@ export async function codexThread(
   return { threadId: id, leftOut }
 }
 
-async function readCodexOwnerServers(
-  codexHome: string
-): Promise<ReturnType<typeof readMcpServerTomlOwnership>> {
+type CodexOwnerServers = ReturnType<typeof readMcpServerTomlOwnership> & {
+  disabledNames: ReadonlySet<string>
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+async function readCodexOwnerServers(codexHome: string): Promise<CodexOwnerServers> {
+  let config = ''
   try {
-    return readMcpServerTomlOwnership(await readFile(join(codexHome, 'config.toml'), 'utf8'))
+    config = await readFile(join(codexHome, 'config.toml'), 'utf8')
   } catch {
-    return readMcpServerTomlOwnership('')
+    // An absent or unreadable file has no inherited servers.
   }
+  const ownership = readMcpServerTomlOwnership(config)
+  const disabledNames = new Set<string>()
+  const servers = parseAgentMcpConfigText(config, 'toml')?.mcp_servers
+  if (isRecord(servers)) {
+    for (const [name, raw] of Object.entries(servers)) {
+      if (isRecord(raw) && agentMcpConfigEntryDisabled(raw, 'codex-toml')) {
+        disabledNames.add(name)
+      }
+    }
+  }
+  return { ...ownership, disabledNames }
 }
 
-/** The owner's own servers in their account's config.toml, which every Codex thread loads. */
+/** The owner's enabled servers in their account's config.toml, which every Codex thread loads. */
 export async function readCodexInheritedToolNames(codexHome: string): Promise<string[]> {
-  return [...(await readCodexOwnerServers(codexHome)).names]
+  const servers = await readCodexOwnerServers(codexHome)
+  return [...servers.names].filter((name) => !servers.disabledNames.has(name))
 }
 
-/** The owner's stdio servers in that config.toml, which a bot's url server of the same name breaks. */
+/** The owner's enabled stdio servers in that config.toml, which a bot's url server of the same name breaks. */
 export async function readCodexStdioToolNames(codexHome: string): Promise<ReadonlySet<string>> {
-  return (await readCodexOwnerServers(codexHome)).commandNames
+  const servers = await readCodexOwnerServers(codexHome)
+  return new Set([...servers.commandNames].filter((name) => !servers.disabledNames.has(name)))
 }
 
 /** Each bot url server named like an owner's stdio server: its threads run the owner's server instead. */
