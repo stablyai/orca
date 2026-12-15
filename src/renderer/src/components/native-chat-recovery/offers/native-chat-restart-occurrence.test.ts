@@ -45,8 +45,12 @@ vi.mock('./native-chat-remote-restart-offer', () => ({
   }),
   readDesktopCreatedChatIds: async () => new Set<string>()
 }))
+let activity: () => void
 vi.mock('./native-chat-resume-offered-chat-watch', () => ({
-  createOfferedChatWatch: () => ({ sync: () => {}, release: () => {} })
+  createOfferedChatWatch: ({ refresh }: { refresh: () => void }) => {
+    activity = refresh
+    return { sync: () => {}, release: () => {} }
+  }
 }))
 vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', () => ({
   getStructuredAgentSessionStatusFeed: () => undefined
@@ -278,4 +282,19 @@ it('has nothing to send for an empty selection and refuses a disposed occurrence
   store.dispose()
   expect(startRestartContinue(store, ['a'])).toBe('busy')
   expect(sent).toEqual([])
+})
+
+it('reconciles a background recovery that finishes during a manual action', async () => {
+  const store = await occurrence()
+  const run = store.continueNativeChatRestartOffer(['a'])
+  offered = [chat('b')]
+  activity()
+  reply({
+    attempted: ['a'],
+    continued: [{ sessionId: 'a', outcome: 'continued' }],
+    skipped: new Set()
+  })
+  await run
+  expect(store.getNativeChatRestartOffer().candidates.map((row) => row.sessionId)).toEqual(['b'])
+  store.dispose()
 })

@@ -1,3 +1,5 @@
+import { refusedBy } from './structured-agent-session-continuation-verdict'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -156,4 +158,20 @@ it('moves durable dispatchState pending -> unknown only when handedOverAt is set
     expect(heldSubmission?.handedOverAt).toBeUndefined()
     expect(heldSubmission?.dispatchState).toBe('pending')
   }
+})
+
+it('leaves an outdated CLI for the person to update', () => {
+  const rejection = agentSessionFailureFact('startFailed', {
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: {
+        reason: 'attachFailed',
+        agentInstallation: { agent: 'claude', installedVersion: '1.0.0', minimumVersion: '2.0.0' }
+      }
+    }
+  })
+  expect(
+    refusedBy('chat', { dispatchState: 'rejected', handoverRecorded: true, rejection })
+      .transientStart
+  ).toBeUndefined()
 })

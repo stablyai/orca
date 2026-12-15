@@ -1,3 +1,4 @@
+import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   classifyDispatchRejection,
   dispatchRejectedByTransientStartFailure
@@ -11,7 +12,17 @@ const actionRequired = new Set([
   'queueFull'
 ])
 
-export function retryableStart(submission: ContinuationSubmission): boolean {
+export function retryableStart(
+  submission: ContinuationSubmission,
+  refusal?: AgentSessionRefusalReference
+): boolean {
+  if (
+    refusal?.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'attachFailed' &&
+    refusal.details.agentInstallation
+  ) {
+    return false
+  }
   const rejected = {
     ...submission,
     dispatchState: 'rejected' as const,

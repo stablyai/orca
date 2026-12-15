@@ -1,3 +1,4 @@
+import { createRetryWaves } from './structured-agent-session-restart-retry-wave'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionRestartAudience as Audience } from './structured-agent-session-restart-resume-set'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
@@ -32,7 +33,8 @@ export type RestartStartRetry = {
   admitted?: boolean
   cancelled?: boolean
   fence?: number
-  withdraw?: () => void
+  withdraw?: () => Promise<void> | undefined
+  note?: () => Promise<void>
 }
 
 function identityOf(record: AgentSessionRecord): string {
@@ -95,24 +97,17 @@ export function createRestartStartRetries(
     return ticket.account === (await account(id)) && current(id, ticket)
   }
 
+  const waves = createRetryWaves(pending, retry, cancel, logger)
   const retries = {
-    cancel,
-    started(id: string) {
+    ...waves,
+    stop(id: string) {
       const ticket = pending.get(id)
-      if (ticket?.withdraw) {
-        ticket.result.resolve(true)
-        cancel(id)
+      cancel(id)
+      if (ticket && !ticket.admitted) {
+        void ticket.note?.()
       }
     },
     result: (id: string) => pending.get(id)?.result.promise,
-    cancelFor(ids?: readonly string[], audience?: Audience) {
-      for (const id of ids ?? pending.keys()) {
-        const record = recordOf(id)
-        if (!audience || (record && audience(record.provider))) {
-          cancel(id)
-        }
-      }
-    },
     dispose() {
       disposed = true
       for (const ticket of pending.values()) {
@@ -146,26 +141,6 @@ export function createRestartStartRetries(
       ticket.fence = record.lease.runtimeFence
       ticket.deferred = ticket.account !== undefined && current(id, ticket)
       return ticket.deferred
-    },
-    schedule(wave: Map<string, RestartStartRetry>, delay: number) {
-      const timer = setTimeout(() => {
-        for (const ticket of wave.values()) {
-          ticket.withdraw = undefined
-        }
-        void retry(wave).catch(() => {
-          logger.warn('retrying a restart batch failed', { scope: 'restart-start-retry' })
-        })
-      }, delay)
-      timer.unref?.()
-      for (const [id, ticket] of wave) {
-        ticket.withdraw = () => {
-          wave.delete(id)
-          if (!wave.size) {
-            clearTimeout(timer)
-          }
-        }
-        pending.set(id, ticket)
-      }
     }
   }
   return {
@@ -180,6 +155,7 @@ export function createRestartStartRetries(
     ) {
       const tickets = new Map(options?.startRetry)
       const cancelled = new Set<string>()
+      const releases = new Set<Promise<void> | undefined>()
       // A manual start inherits the reporting obligation, never the automatic retry budget.
       if (!options?.automatic && !options?.startRetry) {
         for (const id of sessionIds ?? pending.keys()) {
@@ -188,10 +164,10 @@ export function createRestartStartRetries(
           if (!ticket?.withdraw || !record || (audience && !audience(record.provider))) {
             continue
           }
-          ticket.withdraw()
-          ticket.withdraw = undefined
-          ticket.attempt = delays.length
-          tickets.set(id, ticket)
+          releases.add(ticket.withdraw())
+          const manual = { ...ticket, withdraw: undefined, attempt: delays.length }
+          pending.set(id, manual)
+          tickets.set(id, manual)
         }
       }
       const note = (id: string) =>
@@ -221,6 +197,7 @@ export function createRestartStartRetries(
       return {
         continued,
         cancelled,
+        released: releases.size ? Promise.all(releases) : undefined,
         takenOver: !options?.startRetry && tickets.size ? [...tickets.keys()] : undefined,
         settleWithinDeadline: verdictTracker.settleWithinDeadline,
         start: async (marker: AgentSessionResumeMarker, continuationId: string) => {
@@ -248,6 +225,15 @@ export function createRestartStartRetries(
                   return false
                 }
                 if (ticket) {
+                  while (waves.dismissal()) {
+                    await waves.dismissal()
+                  }
+                  if (pending.get(marker.sessionId) !== ticket) {
+                    cancelled.add(marker.sessionId)
+                    return false
+                  }
+                  ticket.withdraw = undefined
+                  ticket.note = undefined
                   ticket.admitted = true
                 }
                 return true
@@ -277,12 +263,22 @@ export function createRestartStartRetries(
           verdictTracker.track(marker.sessionId, started)
         },
 
-        schedule() {
+        schedule(filed: ReadonlySet<string>) {
           const wave = new Map<string, RestartStartRetry>()
           for (const { sessionId, transientStart } of continued) {
             const ticket = tickets.get(sessionId)
-            if (ticket?.deferred && transientStart && current(sessionId, ticket)) {
-              wave.set(sessionId, { ...ticket, deferred: false, attempt: ticket.attempt + 1 })
+            if (
+              ticket?.deferred &&
+              transientStart &&
+              filed.has(sessionId) &&
+              current(sessionId, ticket)
+            ) {
+              wave.set(sessionId, {
+                ...ticket,
+                deferred: false,
+                attempt: ticket.attempt + 1,
+                note: () => note(sessionId)
+              })
             }
           }
           const first = wave.values().next().value

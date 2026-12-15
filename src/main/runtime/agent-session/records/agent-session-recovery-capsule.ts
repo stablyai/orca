@@ -197,7 +197,7 @@ export class AgentSessionRecoveryCapsule {
     operationId: string,
     failures: readonly AgentSessionResumeFailureInput[],
     now: number
-  ): Promise<void> {
+  ): Promise<Set<string>> {
     return withFileTransactionLock(this.filePath, async () => {
       const bySession = new Map(failures.map((failure) => [failure.sessionId, failure]))
       const state = await this.readState()
@@ -231,6 +231,7 @@ export class AgentSessionRecoveryCapsule {
         now,
         state.dismissedAt
       )
+      return new Set(filed.keys())
     })
   }
 

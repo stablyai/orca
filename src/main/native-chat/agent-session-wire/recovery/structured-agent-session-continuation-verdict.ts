@@ -45,7 +45,7 @@ export function refusedBy(
   const refusal = readAgentSessionFailureFact(submission.rejection)?.refusal
   return {
     sessionId,
-    ...(retryableStart(submission) ? { transientStart: true as const } : {}),
+    ...(retryableStart(submission, refusal) ? { transientStart: true as const } : {}),
     outcome: 'refused',
     reason: refusal?.code ?? submission.reason ?? 'agent_session_dispatch_rejected',
     ...(refusal ? { refusal } : {})

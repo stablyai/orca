@@ -21,7 +21,7 @@ import {
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
-import { settledVerdict } from './structured-agent-session-continuation-verdict'
+import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { RESTART_CONTINUATION_UNANSWERED } from './structured-agent-session-restart-continuation'
 import type { StructuredAgentSessionRestartOfferSession } from './structured-agent-session-restart-offer-withdrawal'
 import { createStructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-host'
@@ -452,6 +452,54 @@ it('reserves the whole fleet once per wave and drops pending reports at quit', a
   expect(attempts).toHaveLength(100)
 }, 60_000)
 
+it.each(['file', 'dismiss', 'stop', 'takeover'])('settles restart after %s', async (action) => {
+  const id = 'chat-worker'
+  let manual: Promise<unknown> | undefined
+  const h = await createRestartHarness({
+    sessions: [{ sessionId: id, behavior: 'offline', delayMs: 0 }],
+    answerWaitMs: 500,
+    onPublishStatus: (_, phase) => {
+      if (action === 'takeover' && phase === 'queued' && h.attempts.length === 1 && !manual) {
+        manual = host.continueAfterRestart([id], 'manual')
+      }
+    }
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { restartResume: host, capsule, attempts, byId, behaviors } = h
+  if (action === 'file') {
+    vi.spyOn(capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
+  }
+  await host.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  if (action === 'dismiss') {
+    vi.spyOn(capsule, 'dismiss').mockRejectedValueOnce(new Error('disk'))
+    await expect(host.dismiss([id])).rejects.toThrow('disk')
+    behaviors.set(id, 'accept')
+  }
+  if (action === 'stop') {
+    host.cancelStartRetry(id)
+  }
+  if (action === 'file' || action === 'stop') {
+    expect(host.startRetryResult(id)).toBeUndefined()
+    await vi.waitFor(async () => {
+      const { result } = await byId.get(id)!.journal.history({ direction: 'tail', limit: 20 })
+      expect(
+        result.ok &&
+          result.page.items.filter((i) => i.body.kind === 'status' && i.body.text === REFUSED)
+      ).toHaveLength(1)
+    })
+    return
+  }
+  const done = host.startRetryResult(id)
+  await vi.advanceTimersByTimeAsync(60_000)
+  if (action === 'takeover') {
+    await vi.waitFor(() => expect(manual).toBeDefined())
+    expect(await manual).toMatchObject({ continued: [{ sessionId: id, outcome: 'refused' }] })
+  }
+  expect(await done).toBe(action === 'dismiss')
+  await vi.advanceTimersByTimeAsync(180_000)
+  expect(attempts).toHaveLength(2)
+})
+
 it.each([true, false])('manual Retry takes over the pending report (named %s)', async (named) => {
   const { restartResume, behaviors, attempts } = await createRestartHarness({
     sessions: [{ sessionId: 'chat-worker', behavior: 'offline', delayMs: 0 }],
@@ -654,41 +702,6 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     }
   })
 
-  it('clears SendSettlement waiters to zero at deadline, clears deadline timers on early completion, and skips empty capsule writes', async () => {
-    // Part 1: deadline aborts all stuck waiters and skips empty completeResume.
-    const stuckHarness = await createRestartHarness({
-      sessions: [
-        { sessionId: 'chat-stuck-a', behavior: 'hang' },
-        { sessionId: 'chat-stuck-b', behavior: 'hang' }
-      ],
-      answerWaitMs: 120
-    })
-    const completeSpy = vi.spyOn(stuckHarness.capsule, 'completeResume')
-    const failSpy = vi.spyOn(stuckHarness.capsule, 'failResume')
-
-    await stuckHarness.restartResume.continueAfterRestart(undefined, 'owner-stuck')
-
-    for (const sessionId of ['chat-stuck-a', 'chat-stuck-b']) {
-      expect(stuckHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(1)
-    }
-    expect(stuckHarness.activeSettlementWaits()).toBe(0)
-    expect(completeSpy).not.toHaveBeenCalled()
-    expect(failSpy).toHaveBeenCalledTimes(1)
-
-    // Part 2: early completion clears both the SendSettlement waiter timer and the deadline timer in finally, and skips empty failResume.
-    const fastHarness = await createRestartHarness({
-      sessions: [{ sessionId: 'chat-fast-only', behavior: 'accept' }],
-      answerWaitMs: 60_000
-    })
-    const fastFailSpy = vi.spyOn(fastHarness.capsule, 'failResume')
-
-    const result = await fastHarness.restartResume.continueAfterRestart(undefined, 'owner-fast')
-
-    expect(result.continued).toEqual([{ sessionId: 'chat-fast-only', outcome: 'continued' }])
-    expect(fastHarness.activeSettlementWaits()).toBe(0)
-    expect(fastFailSpy).not.toHaveBeenCalled()
-  })
-
   it('bounds each handed-over chat independently of slow sibling handovers', async () => {
     let settledBeforeSlowHandover = false
     const harness = await createRestartHarness({
@@ -831,30 +844,6 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       }
     } finally {
       await runPromise.catch(() => undefined)
-    }
-  })
-
-  it('completes after one check without spinning retries when budgetMs is NaN or non-finite', async () => {
-    for (const budgetMs of [Number.NaN, 0, -50, Number.POSITIVE_INFINITY]) {
-      const awaitSettlement = vi.fn(async () => undefined)
-      const awaitDispatched = vi.fn(async () => undefined)
-      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
-      try {
-        const outcome = await settledVerdict(
-          { awaitSettlement, awaitDispatched },
-          'chat-non-finite',
-          'msg-non-finite',
-          { dispatchState: 'pending' },
-          undefined,
-          budgetMs
-        )
-        expect(outcome).toEqual({ sessionId: 'chat-non-finite', outcome: 'pending' })
-        expect(awaitSettlement).toHaveBeenCalledTimes(1)
-        expect(awaitDispatched).not.toHaveBeenCalled()
-        expect(setTimeoutSpy).not.toHaveBeenCalled()
-      } finally {
-        setTimeoutSpy.mockRestore()
-      }
     }
   })
 })

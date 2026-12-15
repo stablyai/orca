@@ -103,17 +103,18 @@ export function createNativeChatRestartOccurrence(
     emit()
   }
 
-  // Re-reads once an offered or failed chat shows new activity. Skipped while an action is in
-  // flight: that action ends by publishing the host's answer, which a racing re-read must not undo.
+  // A background retry can finish after an in-flight action took its snapshot.
+  let refreshDue = false
   const offeredChatWatch = createOfferedChatWatch({
     feed: () => getStructuredAgentSessionStatusFeed(target),
     offeredIds: () =>
       new Set([...offer.candidates, ...offer.failed].map((entry) => entry.sessionId)),
     listedAt: () => offer.listedAt,
     refresh: () => {
-      if (current() && turn.idle()) {
-        const issued = turn.begun()
-        void readNativeChatRestartOffer(() => turn.begun() === issued)
+      if (current() && !turn.idle()) {
+        refreshDue = true
+      } else if (current()) {
+        void readNativeChatRestartOffer()
       }
     }
   })
@@ -164,6 +165,7 @@ export function createNativeChatRestartOccurrence(
       createdHere = ids
       publishAnswer({ candidates: read.candidates, failed: read.failed, listedAt: Date.now() })
       if (turn.idle()) {
+        refreshDue = false
         turn.reconciled()
       }
     }
@@ -256,7 +258,7 @@ export function createNativeChatRestartOccurrence(
         if (last) {
           releaseRunStatus?.()
           releaseRunStatus = undefined
-          reconcile = turn.overlapped() ? readNativeChatRestartOffer() : undefined
+          reconcile = refreshDue || turn.overlapped() ? readNativeChatRestartOffer() : undefined
         }
       }
     }
@@ -310,6 +312,9 @@ export function createNativeChatRestartOccurrence(
       }
     } finally {
       turn.end(current())
+      if (refreshDue && current()) {
+        await readNativeChatRestartOffer()
+      }
     }
   }
 

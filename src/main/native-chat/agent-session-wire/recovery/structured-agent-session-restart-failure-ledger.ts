@@ -53,7 +53,7 @@ export type StructuredAgentSessionRestartFailureLedger = {
       failureAfterResume: (sessionId: string) => AgentSessionResumeFailureOutcome | null
       failureReason: (sessionId: string) => string
     }
-  ) => Promise<void>
+  ) => Promise<Set<string>>
   /** Dismiss only visible agents/records; unnamed dismissal preserves newer chats and adds no fence. */
   dismiss: (
     sessionIds: readonly string[] | undefined,
@@ -141,8 +141,9 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     action
   ) => {
     const capsule = deps.capsule
+    let filed = new Set<string>()
     if (!capsule) {
-      return
+      return filed
     }
     const completed: string[] = []
     const failures: AgentSessionResumeFailureInput[] = []
@@ -198,13 +199,14 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     }
     // File failure before rollback so it cannot reopen as an automatically rerunnable offer.
     if (failures.length > 0) {
-      await deps
+      filed = await deps
         .enqueue(() => capsule.failResume(operationId, failures, deps.now()))
         .catch(() => {
           deps.logger.warn('recording a restart failure failed', {
             scope: 'restart-failure-record',
             operationId
           })
+          return filed
         })
     }
     // Rollback reopens only still-owned rows, preserving already completed removals.
@@ -216,6 +218,7 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
           operationId
         })
       })
+    return filed
   }
 
   return {

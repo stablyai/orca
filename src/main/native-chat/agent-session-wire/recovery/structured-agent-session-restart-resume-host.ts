@@ -239,6 +239,7 @@ export function createStructuredAgentSessionRestartResume(
     const { continued } = batch
     try {
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
+      await batch.released
       const action = await run(
         sessionIds,
         owner,
@@ -253,7 +254,7 @@ export function createStructuredAgentSessionRestartResume(
       const resumed = action?.outcomes ?? []
       if (action) {
         // A withdrawn retry releases its reservation without spending the original failure.
-        await failures.settle(
+        const filed = await failures.settle(
           action.operationId,
           resumed.filter(({ sessionId }) => !batch.cancelled.has(sessionId)),
           {
@@ -262,7 +263,7 @@ export function createStructuredAgentSessionRestartResume(
             ...continuationFailuresBySession(continued)
           }
         )
-        batch.schedule()
+        batch.schedule(filed)
       }
       continued.push(...unstartedRestartRefusals(resumed, continued))
       return {
@@ -286,7 +287,7 @@ export function createStructuredAgentSessionRestartResume(
 
   return {
     startRetryResult: retries.result,
-    cancelStartRetry: retries.cancel,
+    cancelStartRetry: retries.stop,
     dispose: retries.dispose,
     adoptCrashCuts: witnesses.recordCrashCuts,
     passOverAutomatic: witnesses.passOverAutomatic,
@@ -300,10 +301,7 @@ export function createStructuredAgentSessionRestartResume(
     // Block old witnesses after dismissal; later captures are fresh interruptions.
     // Reveal before dismiss-all so newer/unlisted chats remain preserved.
     dismiss: dismissals.dismissing(
-      (ids, clear, audience) => {
-        retries.cancelFor(ids, audience)
-        return failures.dismiss(ids, clear, audience)
-      },
+      (ids, clear, audience) => retries.dismissing(failures.dismiss(ids, clear, audience)),
       async (clearAudience) => {
         witnesses.clear(clearAudience)
         await revealEvery()
