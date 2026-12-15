@@ -217,7 +217,8 @@ export function installPluginSkillSync(
             log(`[plugins] could not sync a skill: ${error}`)
           }
           failed = result.errors.length > 0 || plan.readFailed
-          changedDisk = result.placed.length + result.removed.length > 0
+          // Why keep it on errors: a skill that failed midway may already have changed disk.
+          changedDisk = result.errors.length > 0 || result.placed.length + result.removed.length > 0
         } catch (error) {
           if (!run.signal.aborted) {
             log(`[plugins] could not sync plugin skills: ${String(error)}`)

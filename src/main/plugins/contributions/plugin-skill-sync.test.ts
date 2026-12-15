@@ -140,4 +140,30 @@ describe('installPluginSkillSync', () => {
     await vi.waitFor(() => expect(clearCaches).toHaveBeenCalledTimes(1))
     dispose()
   })
+  it('clears the discovery caches when a pass returns errors and nothing placed or removed', async () => {
+    clearCaches.mockClear()
+    let changed: (event: PluginChangeEvent) => void = () => {}
+    const syncing = {
+      ...service,
+      getDiscovered: () => [],
+      onChanged: (listener: (event: PluginChangeEvent) => void) => {
+        changed = listener
+        return () => {}
+      }
+    }
+    place.mockImplementationOnce(async () => ({
+      placed: [],
+      removed: [],
+      conflicts: [],
+      errors: ['could not remove a skill folder']
+    }))
+    const dispose = installPluginSkillSync(
+      syncing,
+      () => 'host',
+      () => {}
+    )
+    changed({ contentPacksChanged: true })
+    await vi.waitFor(() => expect(clearCaches).toHaveBeenCalled())
+    dispose()
+  })
 })
