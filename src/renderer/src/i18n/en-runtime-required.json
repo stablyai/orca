@@ -534,18 +534,12 @@
               "content": {
                 "commitsBehind_one": "{{count}} commit behind",
                 "commitsBehind_other": "{{count}} commits behind",
-                "failingChecks_one": "{{count}} failing check",
-                "failingChecks_other": "{{count}} failing checks",
                 "failingCount_one": "{{count}} failing",
                 "failingCount_other": "{{count}} failing",
                 "passingCount_one": "{{count}} passing",
                 "passingCount_other": "{{count}} passing",
-                "pendingChecks_one": "{{count}} check pending",
-                "pendingChecks_other": "{{count}} checks pending",
                 "pendingCount_one": "{{count}} pending",
                 "pendingCount_other": "{{count}} pending",
-                "unresolvedChecks_one": "{{count}} check unresolved",
-                "unresolvedChecks_other": "{{count}} checks unresolved",
                 "unresolvedCount_one": "{{count}} unresolved",
                 "unresolvedCount_other": "{{count}} unresolved"
               },
@@ -3476,6 +3470,10 @@
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
+  },
+  "pullRequestSidebar": {
+    "conflictsInFiles_one": "Conflicts in {{count}} file",
+    "conflictsInFiles_other": "Conflicts in {{count}} files"
   },
   "resourceManager": {
     "cleanup": {

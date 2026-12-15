@@ -16,13 +16,14 @@ import {
   groupPRComments,
   isResolvedPRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
-import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
+import { PullRequestProperties } from './pull-request-properties'
+import { PullRequestDescriptionSection } from './pull-request-description-section'
+import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
 import {
   PullRequestPrimaryActionRow,
   useHostedReviewActionModel,
@@ -32,6 +33,8 @@ import {
 function PullRequestHeaderWithActions(props: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
+  author?: string | null
+  authorAvatarUrl?: string | null
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   onBack?: () => void
@@ -59,6 +62,8 @@ function PullRequestHeaderWithActions(props: {
   return (
     <PullRequestSidebarHeader
       {...{ review, model, titleInputRef, onBack, hideLinkActions }}
+      author={props.author}
+      authorAvatarUrl={props.authorAvatarUrl}
       isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
     >
@@ -102,9 +107,7 @@ export function ChecksPanelActiveContent({
     fixChecksDisabledReason,
     canTargetPRComments,
     checks,
-    checksError,
     checksLoaded,
-    checksLoading,
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     comments,
@@ -112,15 +115,12 @@ export function ChecksPanelActiveContent({
     commentsDisabledReason,
     commentsLoading,
     commentsSelectionClearRequest,
-    conflictDetailsRefreshing,
     detachedHeadDisplay,
-    getGitLabProjectRef,
     gitLabPipelineCheck,
     handleAddPRComment,
     handleDeleteComment,
     handleEditComment,
     handleFixChecksWithAI,
-    handleLoadCheckDetails,
     handleOpenStackPR,
     handleReplyToComment,
     handleResolve,
@@ -128,7 +128,7 @@ export function ChecksPanelActiveContent({
     handleResolveConflictsWithAI,
     handleSetReaction,
     isFixingChecksWithAI,
-    isRefreshing,
+    isPanelVisible,
     isResolvingConflictsWithAI,
     manualRefreshError,
     pendingCommentResolutionRef,
@@ -142,6 +142,12 @@ export function ChecksPanelActiveContent({
     stateRequestKey
   } = model
 
+  const {
+    details,
+    loading: detailsLoading,
+    reloadDetails,
+    setBody
+  } = usePullRequestSidebarDetails(repo, pr, isPanelVisible)
   const unresolvedCommentGroups = useMemo(
     () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
     [comments]
@@ -208,12 +214,16 @@ export function ChecksPanelActiveContent({
         <PullRequestHeaderWithActions
           {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       ) : (
         <PullRequestSidebarHeader
           {...{ model, onBack, hideLinkActions }}
           review={activeReview}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
@@ -229,34 +239,23 @@ export function ChecksPanelActiveContent({
         </div>
       )}
       <div className="h-px bg-border" />
-      {activeConflictReview && (
-        <>
-          <ConflictingFilesSection pr={activeConflictReview} />
-          <MergeConflictNotice
-            pr={activeConflictReview}
-            isRefreshingConflictDetails={isRefreshing || conflictDetailsRefreshing}
-          />
-        </>
-      )}
-      {/* Conflicts can prevent checks running; do not claim no checks are configured before resolving them. */}
-      {(!activeConflictReview ||
-        checks.length > 0 ||
-        gitLabPipelineCheck ||
-        coldChecks ||
-        (checksError && !manualRefreshError)) && (
-        <ChecksList
-          checks={checks}
-          pipelineCheck={gitLabPipelineCheck}
-          checksError={manualRefreshError ? null : checksError}
-          checksLoading={checksLoading}
-          loadingSkeleton={coldChecks}
-          checksRead={checksLoaded}
-          checkDetailsContextKey={stateRequestKey}
-          onLoadCheckDetails={handleLoadCheckDetails}
-          githubRepository={pr?.prRepo ?? null}
-          getGitLabProjectRef={getGitLabProjectRef}
-        />
-      )}
+      <PullRequestProperties
+        key={`props:${stateRequestKey}`}
+        model={model}
+        details={details}
+        coldChecks={coldChecks}
+        unresolvedCommentCount={unresolvedCommentGroups.length}
+        onReviewersChanged={reloadDetails}
+      />
+      <PullRequestDescriptionSection
+        key={`desc:${stateRequestKey}`}
+        repo={repo}
+        pr={pr}
+        body={details ? details.body : null}
+        bodyImageUrls={details?.bodyImageUrls}
+        loading={detailsLoading}
+        onBodySaved={setBody}
+      />
       <PRCommentsList
         imageUploadAddress={
           pr && model.repo

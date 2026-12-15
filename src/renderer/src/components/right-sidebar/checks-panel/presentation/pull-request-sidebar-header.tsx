@@ -55,6 +55,8 @@ export function PullRequestSidebarHeader({
   review: ChecksPanelReview
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
+  author?: string | null
+  authorAvatarUrl?: string | null
   isClosingReview?: boolean
   onCloseReview?: () => void
   onBack?: () => void
@@ -66,7 +68,7 @@ export function PullRequestSidebarHeader({
   const intlLocale = useIntlLocale()
   const [repoId, prNum] = [model.repo?.id, model.pr?.number]
   const cachedPair = useAppStoreKeyWhen(
-    Boolean(repoId && prNum),
+    Boolean(!props.author && repoId && prNum),
     'workItemsCache',
     (cache) => {
       for (const e of Object.values(cache)) {
@@ -86,7 +88,9 @@ export function PullRequestSidebarHeader({
     },
     null
   )
-  const [author, authorAvatarUrl] = cachedPair ? cachedPair.split('\0') : [null, null]
+  const [cachedAuthor, cachedAvatar] = cachedPair ? cachedPair.split('\0') : [null, null]
+  const author = props.author ?? cachedAuthor
+  const authorAvatarUrl = props.authorAvatarUrl ?? cachedAvatar
   const isGitLab = review.provider === 'gitlab'
   const [numberLabel, hostLabel, shortLabel] = isGitLab
     ? [`!${review.number}`, 'GitLab', 'MR']
