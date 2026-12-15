@@ -23428,13 +23428,7 @@
         "partialCoverageTitle": "Algumas equipes podem ser deixadas de fora deste filtro. Abra Filtros para detalhes."
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Mostrar Pacote",
-        "55c86654b7": "Copiar Comando de Instalação",
-        "53e1559f99": "Instalação Manual Necessária",
-        "a7ac6ec78b": "O Orca baixou o pacote do sistema. Encerre o Orca antes de terminar a atualização a partir de um terminal.",
-        "82c6dbea00": "Copie o comando, encerre o Orca, e execute-o em um terminal do sistema no computador onde o Orca está instalado. Reabra o Orca depois que terminar.",
         "53c4b8e148": "Nenhum agente de autenticação usável respondeu à solicitação de instalação privilegiada.",
-        "c732bcbf8f": "Verificando pacote...",
         "aa57fa4f80": "Comando copiado. Encerre o Orca, execute-o em um terminal do sistema para instalar {{value0}}, e depois reabra o Orca.",
         "b7e7c5bc95": "O Orca verifica o arquivo baixado em relação aos metadados do release no momento em que constrói este comando. O pacote do sistema em si não tem a assinatura verificada, e o Orca não pode garantir o arquivo depois desse ponto."
       },
