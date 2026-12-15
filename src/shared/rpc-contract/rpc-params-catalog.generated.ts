@@ -556,6 +556,7 @@ import {
   SlugPullRequestUpdate
 } from './github/github-project-params'
 import {
+  BranchTipChecksParams,
   PRCommentReaction,
   PrForBranch,
   PullRequest,
@@ -1965,6 +1966,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,
+  'github.branchTipChecks': BranchTipChecksParams,
   'github.countWorkItems': WorkItemsCount,
   'github.createIssue': CreateIssue,
   'github.issue': Issue,

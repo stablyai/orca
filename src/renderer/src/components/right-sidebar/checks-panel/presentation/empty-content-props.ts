@@ -32,6 +32,7 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'gitStatusProbeErrorContextKey'
     | 'hardRefreshError'
     | 'isCreatingPr'
+    | 'isPanelVisible'
     | 'isPublishingBranch'
     | 'isRemoteOperationActive'
     | 'isSyncingBranch'

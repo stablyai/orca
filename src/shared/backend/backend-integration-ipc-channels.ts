@@ -18,6 +18,7 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   'gh:repoSlug',
   'gh:repoUpstream',
   'gh:prChecks',
+  'gh:branchTipChecks',
   'gh:prCheckDetails',
   'gh:prComments',
   'gh:setPRCommentReaction',

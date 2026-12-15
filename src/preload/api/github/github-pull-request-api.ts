@@ -2,7 +2,11 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
 import type { GhAuthDiagnostic } from '../../../shared/github/accounts/auth-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/checks/check-types'
+import type {
+  BranchTipChecks,
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../shared/github/checks/check-types'
 import type {
   GitHubCommentResult,
   GitHubPRReviewCommentInput,
@@ -87,6 +91,13 @@ export type GithubPullRequestApi = {
       userRefresh?: boolean
     }
   ) => Promise<PRCheckDetail[]>
+  branchTipChecks: (
+    args: GitHubRepoSelectorArgs & {
+      branch: string
+      noCache?: boolean
+      wakeWslDistro?: boolean
+    }
+  ) => Promise<BranchTipChecks>
   prCheckDetails: (args: {
     repoPath: string
     repoId?: string

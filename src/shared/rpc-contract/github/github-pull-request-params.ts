@@ -60,6 +60,13 @@ export const PullRequestChecks = lazyZodSchema(() =>
   })
 )
 
+export const BranchTipChecksParams = lazyZodSchema(() =>
+  RepoSelector.extend({
+    branch: requiredString('Missing branch'),
+    noCache: z.boolean().optional()
+  })
+)
+
 export const PullRequestCheckDetails = lazyZodSchema(() =>
   RepoSelector.extend({
     checkRunId: z.number().int().positive().optional(),

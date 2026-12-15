@@ -18,6 +18,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { ChecksPanelEmptyContentModel } from './empty-content-props'
+import { DefaultBranchChecks } from './default-branch-checks'
 import { useNow } from '@/lib/window-activity/use-now'
 
 export function ChecksPanelEmptyContent({
@@ -281,6 +282,7 @@ export function ChecksPanelEmptyContent({
         {!refreshFailure && reviewStateAutoRetryText ? (
           <div className="mt-1 text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
         ) : null}
+        {!refreshFailure ? <DefaultBranchChecks model={model} /> : null}
         {!operationInProgress && createComposerOpen ? (
           <div className="mt-4 border-t border-border pt-3">
             <CreateHostedReviewComposer

@@ -12,6 +12,7 @@ export type WebGitHubRouteKey =
   | 'countWorkItems'
   | 'listWorkItems'
   | 'prChecks'
+  | 'branchTipChecks'
   | 'prCheckDetails'
   | 'rerunPRChecks'
   | 'prComments'
@@ -65,6 +66,7 @@ export type WebGitHubRuntimeMethod =
   | 'github.countWorkItems'
   | 'github.listWorkItems'
   | 'github.prChecks'
+  | 'github.branchTipChecks'
   | 'github.prCheckDetails'
   | 'github.rerunPRChecks'
   | 'github.prComments'
@@ -118,6 +120,7 @@ export const GITHUB_WEB_RPC_METHODS = {
   countWorkItems: 'github.countWorkItems',
   listWorkItems: 'github.listWorkItems',
   prChecks: 'github.prChecks',
+  branchTipChecks: 'github.branchTipChecks',
   prCheckDetails: 'github.prCheckDetails',
   rerunPRChecks: 'github.rerunPRChecks',
   prComments: 'github.prComments',

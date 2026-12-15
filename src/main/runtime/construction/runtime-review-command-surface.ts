@@ -11,6 +11,7 @@ type GitHubProjectName = Exclude<keyof RuntimeGitHubProjectCommands, 'constructo
 type GitHubReviewQueryName =
   | 'getRepoIssue'
   | 'getRepoPRChecks'
+  | 'getRepoBranchTipChecks'
   | 'getRepoPRCheckDetails'
   | 'getRepoPRComments'
   | 'getRepoPRFileContents'
@@ -87,6 +88,7 @@ export function installRuntimeReviewCommandSurface(
     updateGitLabRepoMRReviewers: glm.updateGitLabRepoMRReviewers.bind(glm),
     getRepoIssue: ghq.getRepoIssue.bind(ghq),
     getRepoPRChecks: ghq.getRepoPRChecks.bind(ghq),
+    getRepoBranchTipChecks: ghq.getRepoBranchTipChecks.bind(ghq),
     getRepoPRCheckDetails: ghq.getRepoPRCheckDetails.bind(ghq),
     getRepoPRComments: ghq.getRepoPRComments.bind(ghq),
     getRepoPRFileContents: ghq.getRepoPRFileContents.bind(ghq),

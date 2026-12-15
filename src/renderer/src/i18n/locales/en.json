@@ -27070,6 +27070,9 @@
     },
     "pull": {
       "pending": "Pulling…"
+    },
+    "defaultBranch": {
+      "error": "Could not read branch checks: {{message}}"
     }
   },
   "newWorkspace": {
