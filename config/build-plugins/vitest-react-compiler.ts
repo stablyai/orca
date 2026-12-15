@@ -39,8 +39,7 @@ export function vitestReactCompiler(): Plugin[] {
       transform: {
         filter: {
           id: {
-            include: rendererSourceFilter,
-            exclude: testSupport
+            include: rendererSourceFilter
           }
         },
         handler(source, id) {

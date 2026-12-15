@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, useMemo } from 'react'
 import type React from 'react'
 import {
   elementScroll,
@@ -6,6 +6,7 @@ import {
   type Range,
   type Virtualizer
 } from '@tanstack/react-virtual'
+import { recomputeOn } from '@/lib/recompute-on'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { measureVirtualRowRetainingHiddenSize } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
@@ -52,9 +53,14 @@ export function useCombinedDiffVirtualizer({
     [estimateSize, scrollContainerRef]
   )
   // Prebuild keys per section change because TanStack requests every key on each measurement pass.
-  const getItemKey = useCallback(
-    (index: number) => rowKeys[index] ?? `${index}:${generation}`,
-    [generation, rowKeys]
+  // Change callback identity with estimateSize so unmeasured rows re-estimate without dropping cached measurements.
+  const getItemKey = useMemo(
+    () =>
+      recomputeOn(
+        [estimateSize],
+        () => (index: number) => rowKeys[index] ?? `${index}:${generation}`
+      ),
+    [estimateSize, generation, rowKeys]
   )
   const virtualizer = useVirtualizer({
     count: sections.length,

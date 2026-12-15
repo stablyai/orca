@@ -53,7 +53,8 @@ const MAX_PENDING_LANGUAGES = 256
 const MAX_TOKENIZED_LINE_LENGTH = 20_000
 // Cap concurrent LiveTokenizer WASM instances (each owns linear memory until disposed).
 const MAX_ACTIVE_LIVE_TOKENIZERS = 16
-const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
+// Why: ansi tokens drop escape bytes in codeToTokens, so spans cannot be sliced 1:1 from source.
+const PLAIN_LANGUAGES = new Set(['', 'ansi', 'plain', 'plaintext', 'text', 'txt'])
 
 type HighlightsRuntime = {
   LiveTokenizer: typeof LiveTokenizer
