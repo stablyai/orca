@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
-import { X, Volume2, VolumeX } from 'lucide-react'
+import { Volume2, VolumeX } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -41,6 +41,7 @@ const LazyBrowserTabContextMenu = lazyWithRetry(
 import { formatBrowserTabUrlLabel, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { appStoreActions } from '@/store/actions'
+import { TabCloseGlyph } from '../strip/TabCloseGlyph'
 
 export default function BrowserTab({
   tab,
@@ -193,25 +194,24 @@ export default function BrowserTab({
           {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
         </button>
       )}
-      {!isPinned && (
-        <button
-          type="button"
-          aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
-          className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-            isActive
-              ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
-          }`}
-          {...keepFocusPressProps}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onClose()
-          }}
-        >
-          <X className="w-3 h-3" />
-        </button>
-      )}
+      <button
+        type="button"
+        aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
+        className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
+          isActive || isPinned
+            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
+            : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+        }`}
+        data-tab-close-button="true"
+        {...keepFocusPressProps}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose()
+        }}
+      >
+        <TabCloseGlyph isPinned={isPinned} />
+      </button>
     </div>
   )
 

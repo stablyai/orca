@@ -12,7 +12,8 @@ import {
   resolveAgentMessageSenderName
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { pairedLabelParts } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 import {
   structuredChatTabBySessionId,
   structuredChatWorkspacesBySessionId
@@ -33,6 +34,22 @@ import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
+
+export function systemSenderDisplayLabel(address: string, t: Translate = translate): string | null {
+  const { own, suffix } = pairedLabelParts(address)
+  switch (own) {
+    case 'orca:automations':
+      return `${t('components.native-chat.agentMessage.automationsSender', 'Automations')}${suffix}`
+    case 'orca:items':
+      return `${t('components.native-chat.agentMessage.itemsSender', 'Items')}${suffix}`
+    case 'orca:background-tasks':
+      return `${t('components.native-chat.agentMessage.backgroundTasksSender', 'Background tasks')}${suffix}`
+    case 'orca:side-chat':
+      return `${t('components.native-chat.agentMessage.sideChatSender', 'Side chat')}${suffix}`
+    default:
+      return null
+  }
+}
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -216,11 +233,16 @@ export function useAgentMessageSenderName(
   target?: RuntimeClientTarget,
   dispatchId?: string
 ): string | null {
+  const t = useTranslate()
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
   const bot = useSenderChatBot(chat)
   const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
   if (!sender) {
     return null
+  }
+  const systemLabel = systemSenderDisplayLabel(sender.party.address, t)
+  if (systemLabel !== null) {
+    return systemLabel
   }
   return resolveAgentMessageSenderName({
     localChat: Boolean(chat.sessionId),

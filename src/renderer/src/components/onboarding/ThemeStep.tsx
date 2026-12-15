@@ -15,6 +15,7 @@ import { terminalConfigImportSettingsUpdate } from '../../../../shared/terminal/
 import type { TerminalConfigImportPreview } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { appStoreActions } from '@/store/actions'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DiscoveryStatusEmitted } from '../../../../shared/onboarding/onboarding-state-types'
@@ -153,7 +154,8 @@ export function ThemeStep({
         resolved,
         getSystemPrefersDark()
       )
-      await updateSettings(imported)
+      // Why: a failed settings save must reach the catch instead of marking the import applied.
+      await appStoreActions.updateSettingsOrThrow(imported)
       // Why: later look picks start from the imported terminal, not the one it replaced.
       if (mountedRef.current) {
         onLookBaselineChange({ ...(lookBaseline ?? settings), ...imported })

@@ -287,6 +287,7 @@
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
       "updateStepsServer": "Update Orca on the server, then restart it.",
+      "updateStepsServerOld": "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here.",
       "orcaVersion": "Orca version",
       "computerNotFound": "This computer isn’t on this phone.",
       "computerRemoved": "This computer was removed.",
@@ -1954,6 +1955,12 @@
         "showMoreFiles": "Show {{count}} more"
       },
       "composer": {
+        "commands": "Commands",
+        "skills": "Skills",
+        "agents": "Agents",
+        "recent": "Recent",
+        "bots": "Bots",
+        "files": "Files",
         "planMode": "Plan",
         "exitPlanMode": "Exit plan mode",
         "pastedTextLabel": "Pasted text",
@@ -2056,7 +2063,7 @@
       "steer": {
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
-        "unread": "Steer · waiting to be read"
+        "unread": "Waiting to be read"
       },
       "memoryUpdated": {
         "title": "Memory updated",
@@ -3450,6 +3457,7 @@
       "usageLimitSendAfterReset": "Send a message once it resets to continue.",
       "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
       "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
+      "sessionReplacedForMcpServers": "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
       "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
       "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
       "agentSwitchUnavailable": "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
@@ -3522,6 +3530,7 @@
       "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
       "antigravityNotSignedIn": "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
       "antigravitySystemNotSignedIn": "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+      "antigravityAuthUnreachable": "Antigravity couldn't reach Google to verify your sign-in.",
       "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
       "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
       "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
@@ -7988,11 +7997,9 @@
     },
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
-      "description": "{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
-      "kept": "Kept: soul, memory, automations, connectors",
-      "notKept": "Not kept: the current conversation",
-      "threads": "Slack threads already running stay on {{agent}} until they finish",
-      "action": "Switch to {{agent}}"
+      "action": "Switch to {{agent}}",
+      "continueDescription": "{{name}}’s Home Chat continues on {{agent}}. {{agent}} also becomes the default for automations, new Slack threads, Look around, Memory upkeep and new side chats.",
+      "staysSame": "Stays the same: this conversation, memory, skills, tools and items. Other chats and Slack threads keep their agent."
     },
     "tools": {
       "add": "Add a tool",
@@ -9564,7 +9571,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} idle",
       "offlineTitle": "{{desktop}} is offline",
       "offlineMessage": "Reconnect it to open this agent.",
       "actions": "Actions for {{title}}",
@@ -9579,7 +9585,17 @@
       "pairComputer": "Pair a computer to see its agents here.",
       "noComputerTitle": "No computer connected",
       "noComputerBody": "Agents show up here once a computer connects.",
-      "loading": "Loading agents…"
+      "loading": "Loading agents…",
+      "showMore": "Show {{shown}} more",
+      "remaining": "{{left}} remaining",
+      "showMoreWorkspaces_one": "Show {{count}} more workspace",
+      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
+      "showMoreProjects_one": "Show {{count}} more project",
+      "showMoreProjects_other": "Show {{count}} more projects",
+      "showMoreAgents_one": "Show {{count}} more agent",
+      "showMoreAgents_other": "Show {{count}} more agents",
+      "showMoreComputers_one": "Show {{count}} more computer",
+      "showMoreComputers_other": "Show {{count}} more computers"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",
@@ -9620,7 +9636,11 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear"
+      "clear": "Clear",
+      "idle": "Idle",
+      "results": "Results",
+      "needYouCount_one": "{{count}} needs you",
+      "needYouCount_other": "{{count}} need you"
     },
     "swipe": {
       "read": "Read",

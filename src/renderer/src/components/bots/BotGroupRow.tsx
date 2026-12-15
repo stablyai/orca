@@ -46,6 +46,8 @@ export function BotGroupRow({
   onManageMembers,
   onDelete,
   dragHandle = false,
+  beginRename = false,
+  onBeginRenameConsumed,
   selection
 }: {
   group: BotGroup
@@ -57,6 +59,8 @@ export function BotGroupRow({
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -97,6 +101,8 @@ export function BotGroupRow({
       isUnread={home.isUnread}
       isActive={isActive && !windowMarkerKey}
       dragHandle={dragHandle}
+      beginRename={beginRename}
+      onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
         if (windowMarkerKey) {
           void focusWindowByKey(windowMarkerKey).catch(() => {})

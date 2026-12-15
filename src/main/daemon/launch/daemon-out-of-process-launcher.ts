@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { resolveAotDaemonRustPtyHostBin } from './daemon-launched-child-spawn'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -81,6 +82,11 @@ export function createOutOfProcessLauncher(
       adoptionClient?.disconnect()
       adoptionClient = null
     }
+    const takeAdoptionClient = (): DaemonClient | null => {
+      const taken = adoptionClient
+      adoptionClient = null
+      return taken
+    }
     const leaseHandle = (
       handle: DaemonProcessHandle,
       extra?: { connectedClient?: DaemonClient; expectedIdentity?: DaemonEndpointIdentity }
@@ -150,13 +156,20 @@ export function createOutOfProcessLauncher(
         if (overrides.pruneStaging) {
           void pruneDaemonHostStaging()
         }
+        const [fdClosingExec, rustPtyHostBin] = await Promise.all([
+          resolveDaemonFdClosingExec(),
+          policy.entryFileName === 'daemon-relay-entry.js'
+            ? Promise.resolve(undefined)
+            : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
+        ])
         const launched = await launchDaemonChild({
           ...targetParams,
           forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
           relocatedExecPath: relocatedHost?.execPath,
           appImage: relocatedHost ? undefined : (appImage ?? undefined),
           extractedGeneration: overrides.gen ?? undefined,
-          fdClosingExec: await resolveDaemonFdClosingExec()
+          fdClosingExec,
+          rustPtyHostBin
         })
         return { kind: 'child' as const, launched }
       }
@@ -208,6 +221,7 @@ export function createOutOfProcessLauncher(
         recoveryDeadlineMs,
         attributedReason,
         releaseAdoptionClient,
+        takeAdoptionClient,
         preserveDaemon,
         tryLiveHandover,
         launchNonce

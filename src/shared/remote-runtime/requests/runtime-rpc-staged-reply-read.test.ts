@@ -79,7 +79,8 @@ it('refuses a staged reply that exceeds the staged reply token budget', async ()
           code: 'reply_staged',
           message: '',
           data: { replyId: 'too-big', length: overBudget.length }
-        }
+        },
+        _meta: { runtimeId: 'rt' }
       },
       async ({ offset }) => ({
         id: 'p',
@@ -88,5 +89,13 @@ it('refuses a staged reply that exceeds the staged reply token budget', async ()
         _meta: { runtimeId: 'rt' }
       })
     )
-  ).rejects.toThrow('Remote Orca runtime returned an invalid staged reply.')
+  ).resolves.toMatchObject({
+    id: 'r10',
+    ok: false,
+    error: {
+      code: 'reply_too_large',
+      message: 'The result is larger than this client reads.'
+    },
+    _meta: { runtimeId: 'rt' }
+  })
 })
