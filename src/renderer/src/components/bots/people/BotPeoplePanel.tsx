@@ -9,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { botTarget } from '@/lib/bot-hosts'
+import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
@@ -52,15 +52,16 @@ type Teammate = {
 
 export default function BotPeoplePanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
   const canView = useCanViewTeammates(bot)
   if (!bot || !canView) {
     return null
   }
   return bot.shareViewer ? (
-    <TeammatesPeople key={bot.id} bot={bot} viewer={bot.shareViewer} />
+    <TeammatesPeople key={botRefKey(bot)} bot={bot} viewer={bot.shareViewer} />
   ) : (
-    <OwnersPeople key={bot.id} bot={bot} />
+    <OwnersPeople key={botRefKey(bot)} bot={bot} />
   )
 }
 

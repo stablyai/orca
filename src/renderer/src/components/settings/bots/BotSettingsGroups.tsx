@@ -226,7 +226,7 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
               ? t('bots.settingsPage.paused', 'Paused')
               : t('bots.settingsPage.active', 'Active')
           ].join(' · ')}
-          onOpen={() => openBotSettingsPage(bot.id)}
+          onOpen={() => openBotSettingsPage(bot)}
         />
       ))}
     </SettingsInsetGroup>

@@ -304,8 +304,8 @@ export function resetComposioClientForTest(): void {
 let browseRequested: string | null = null
 
 /** True once for the bot "Browse Composio's apps" asked to open. */
-export function takeComposioBrowseRequest(botId: string): boolean {
-  if (browseRequested !== botId) {
+export function takeComposioBrowseRequest(bot: BotRef): boolean {
+  if (browseRequested !== botRefKey(bot)) {
     return false
   }
   browseRequested = null
@@ -313,7 +313,7 @@ export function takeComposioBrowseRequest(botId: string): boolean {
 }
 
 /** The bot's settings at Tools, where its Composio apps are; `browse` opens the catalog's search. */
-export function openBotToolsSettings(botId: string, options: { browse?: boolean } = {}): void {
-  browseRequested = options.browse ? botId : null
-  openBotSettings(botId, 'tools')
+export function openBotToolsSettings(bot: BotRef, options: { browse?: boolean } = {}): void {
+  browseRequested = options.browse ? botRefKey(bot) : null
+  openBotSettings(bot, 'tools')
 }

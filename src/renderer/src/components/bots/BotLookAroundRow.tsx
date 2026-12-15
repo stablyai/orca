@@ -93,7 +93,7 @@ export function LookAroundRow({
   const settings: BotRowMenuItem = {
     icon: <Settings />,
     label: t('bots.upcoming.lookAroundSettings', 'Look around settings'),
-    onSelect: () => openBotSettings(bot.id, 'look-around')
+    onSelect: () => openBotSettings(bot, 'look-around')
   }
   return (
     <BotPanelRow
@@ -122,7 +122,7 @@ export function LookAroundRow({
           ...(state?.lastLookedAt ? [{ text: ranText(state.lastLookedAt, now) }] : [])
         ]
       }}
-      onOpen={() => openBotSettings(bot.id, 'look-around')}
+      onOpen={() => openBotSettings(bot, 'look-around')}
       actionsShown={looking}
       actions={
         <>

@@ -13,7 +13,7 @@ import {
 } from '@/components/native-chat/NativeChatCardFrame'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots } from '@/lib/bot-catalog'
+import { useCardBot } from '@/lib/bot-catalog'
 import { botToolErrorMessage } from '../bot-tools-client'
 import type { ComposioAppSignIn } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
@@ -293,7 +293,7 @@ function ReadyCard({
         <Button
           size="xs"
           variant="ghost"
-          onClick={() => openBotToolsSettings(card.botId, { browse: true })}
+          onClick={() => openBotToolsSettings(bot, { browse: true })}
         >
           {t('bots.composio.card.browse', 'Browse more apps')}
         </Button>
@@ -311,7 +311,7 @@ export function ComposioSetupChatCard({
   fallback: string
 }): React.JSX.Element {
   useUiLanguageRevision()
-  const bot = useBots().find((entry) => entry.id === card.botId)
+  const { bot } = useCardBot(card.botId)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }

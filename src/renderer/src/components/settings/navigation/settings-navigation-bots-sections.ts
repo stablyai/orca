@@ -3,14 +3,14 @@ import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
   BOTS_SETTINGS_SECTION_ID,
-  botSettingsSectionId
+  botSettingsSectionId,
+  botSettingsTargetId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
-
-// Bots live on this computer; a web client has none of its own.
 
 /** The Bots page, under Set Up. */
 export function buildBotsPageSettingsSections({
@@ -52,38 +52,54 @@ export function buildBotsPageSettingsSections({
 export function buildBotSettingsSections({
   isWebClient,
   botsEnabled,
-  bots
+  bots,
+  botHostLabels
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
   if (isWebClient || !botsEnabled) {
     return []
   }
-  return bots.map((bot) => ({
-    id: botSettingsSectionId(bot.id),
-    title: bot.name,
-    description: botAgentLabel(bot.agent),
-    icon: BotIcon,
-    searchEntries: [
-      {
-        title: bot.name,
-        keywords: [
-          translate('settings.bots.soul', 'Soul'),
-          translate('settings.bots.memory', 'Memory'),
-          translate('settings.bots.permissions', 'Permissions'),
-          translate('settings.bots.notifications', 'Notifications'),
-          translate('settings.bots.connectors', 'Connectors'),
-          // Not Webhooks or gated connectors: only the host/cloud knows whether they're offered.
-          ...ACCOUNT_CONNECTORS.filter(
-            (connector) =>
-              connector.available &&
-              connector.id !== 'discord' &&
-              connector.id !== 'telegram' &&
-              connector.id !== 'lark'
-          ).map((connector) => connector.label),
-          translate('settings.bots.whoCanAsk', 'Who can ask {{bot}}', { bot: bot.name })
-        ]
-      }
-    ],
-    group: 'bots',
-    bot
-  }))
+  const names = new Map<string, number>()
+  for (const bot of bots) {
+    const name = bot.name.trim().toLowerCase()
+    names.set(name, (names.get(name) ?? 0) + 1)
+  }
+  return bots.map((bot) => {
+    const sameName = (names.get(bot.name.trim().toLowerCase()) ?? 0) > 1
+    const botHostLabel = !sameName
+      ? undefined
+      : bot.hostId === LOCAL_EXECUTION_HOST_ID
+        ? translate('components.settings.hostScope.thisComputer', 'This computer')
+        : botHostLabels?.get(bot.hostId)
+    const title = botHostLabel ? `${bot.name} · ${botHostLabel}` : bot.name
+    return {
+      id: botSettingsSectionId(botSettingsTargetId(bot)),
+      title,
+      botHostLabel,
+      description: botAgentLabel(bot.agent),
+      icon: BotIcon,
+      searchEntries: [
+        {
+          title,
+          keywords: [
+            translate('settings.bots.soul', 'Soul'),
+            translate('settings.bots.memory', 'Memory'),
+            translate('settings.bots.permissions', 'Permissions'),
+            translate('settings.bots.notifications', 'Notifications'),
+            translate('settings.bots.connectors', 'Connectors'),
+            // Not Webhooks or gated connectors: only the host/cloud knows whether they're offered.
+            ...ACCOUNT_CONNECTORS.filter(
+              (connector) =>
+                connector.available &&
+                connector.id !== 'discord' &&
+                connector.id !== 'telegram' &&
+                connector.id !== 'lark'
+            ).map((connector) => connector.label),
+            translate('settings.bots.whoCanAsk', 'Who can ask {{bot}}', { bot: bot.name })
+          ]
+        }
+      ],
+      group: 'bots',
+      bot
+    }
+  })
 }

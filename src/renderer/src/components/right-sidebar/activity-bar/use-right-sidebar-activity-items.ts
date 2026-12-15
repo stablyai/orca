@@ -79,9 +79,10 @@ export function useRightSidebarActivityItems({
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
-  const bot = useBotForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(isFolderWorkspace ? activeWorktreeId : null, hostId)
   const isBot = bot !== null
-  const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
+  const group = useBotGroupForWorkspace(isFolderWorkspace ? activeWorktreeId : null, hostId)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   const now = useBotNow(bot)

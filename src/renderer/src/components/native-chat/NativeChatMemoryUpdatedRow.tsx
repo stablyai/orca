@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Brain } from 'lucide-react'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { useOpenChatBotSettings } from './use-open-chat-bot-settings'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
   botMemoryUpdatedRows,
@@ -50,6 +50,7 @@ export function NativeChatMemoryUpdatedRow({
   note: BotMemoryUpdatedNote
 }): React.JSX.Element {
   const t = useTranslate()
+  const openBotSettings = useOpenChatBotSettings()
   const summary = botMemoryUpdatedSummary(note, t)
   return (
     <NativeChatEventRow

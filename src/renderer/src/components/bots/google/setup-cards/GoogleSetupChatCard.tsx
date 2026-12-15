@@ -2,7 +2,7 @@
 // every client shows it the same and it follows the run as the bot moves it.
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots } from '@/lib/bot-catalog'
+import { useCardBot } from '@/lib/bot-catalog'
 import {
   isNewestGoogleSetupCard,
   type GoogleSetupCardRef
@@ -25,8 +25,8 @@ export function GoogleSetupChatCard({
   fallback: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const bot = useBots().find((entry) => entry.id === card.botId)
-  const run = useGoogleSetupRun(bot ?? null, card.runId)
+  const { bot } = useCardBot(card.botId)
+  const run = useGoogleSetupRun(bot, card.runId)
   if (!bot || !run) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }

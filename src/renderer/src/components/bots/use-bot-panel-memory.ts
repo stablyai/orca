@@ -4,9 +4,11 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { botRefKey } from '@/lib/bot-hosts'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useBotForWorkspace } from './bot-workspace'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
 import { useResetOtherBotConnectorPage } from './bot-connector-page'
@@ -109,10 +111,12 @@ export function botTabStep(
 
 export function useBotPanelMemory(): void {
   // Creation is no bot's page: the panel from before bots shows there, and a cancel re-enters the bot's page.
-  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId), hostId)
   useResetOtherBotConnectorPage(bot)
-  // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
-  const botId = isTabWindow() ? null : (bot?.id ?? null)
+  // Keep local preferences saved under bare ids. Paired computers get separate entries.
+  const botId =
+    !bot || isTabWindow() ? null : bot.hostId === LOCAL_EXECUTION_HOST_ID ? bot.id : botRefKey(bot)
   const open = useAppStoreKey('rightSidebarOpen')
   const tab = useAppStoreKey('rightSidebarTab')
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')

@@ -33,7 +33,7 @@ import { appStoreActions } from '@/store/actions'
 
 type NavSection = Pick<
   SettingsNavSection,
-  'id' | 'title' | 'icon' | 'badge' | 'installStatus' | 'bot'
+  'id' | 'title' | 'icon' | 'badge' | 'installStatus' | 'bot' | 'botHostLabel'
 >
 
 type NavGroup = {
@@ -334,7 +334,18 @@ export function SettingsSidebar({
                               )}
                             />
                           )}
-                          <span className="min-w-0 wrap-anywhere">{section.title}</span>
+                          <span className="min-w-0 wrap-anywhere">
+                            {section.bot && section.botHostLabel ? (
+                              <>
+                                {section.bot.name}
+                                <span className="block text-xs leading-4 font-normal text-worktree-sidebar-foreground/65">
+                                  {section.botHostLabel}
+                                </span>
+                              </>
+                            ) : (
+                              section.title
+                            )}
+                          </span>
                           {section.id === 'workspace-cleanup' ? (
                             <WorkspaceCleanupNavProgress />
                           ) : null}

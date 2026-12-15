@@ -1,6 +1,9 @@
 import { useAppStore } from '@/store'
-import { openBotHome, readBots } from '@/lib/bot-catalog'
+import { appStoreActions } from '@/store/actions'
+import { openBotHome, readBots, readHostBots } from '@/lib/bot-catalog'
+import type { BotRef } from '@/lib/bot-hosts'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { botSettingsTargetId } from '../settings/bots/bot-settings-section-ids'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -13,19 +16,31 @@ import {
 /** A subpage of the bot's settings, or Memory on its History; absent opens the root. */
 export type BotSettingsPlace = BotSettingsPage | 'memory-history'
 
-function viewPlace(botId: string, place: BotSettingsPlace | undefined): BotSettingsViewPlace {
+function listedBot(target: BotRef | string): Bot | undefined {
+  return typeof target === 'string'
+    ? readBots().find((entry) => entry.id === target)
+    : readHostBots(target.hostId).find((entry) => entry.id === target.id)
+}
+
+function viewPlace(
+  target: BotRef | string,
+  place: BotSettingsPlace | undefined
+): BotSettingsViewPlace {
+  const identity =
+    typeof target === 'string' ? { botId: target } : { botId: target.id, hostId: target.hostId }
   if (place === 'memory-history') {
-    return { botId, page: 'memory', memoryTab: 'history' }
+    return { ...identity, page: 'memory', memoryTab: 'history' }
   }
-  return { botId, page: place ?? null }
+  return { ...identity, page: place ?? null }
 }
 
 /** The bot in Settings › Bots, its view at `place`. */
-export function openBotSettingsPage(botId: string, place?: BotSettingsPlace): void {
-  const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-  setBotSettingsPlace('page', viewPlace(botId, place))
-  openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botId })
-  openSettingsPage()
+export function openBotSettingsPage(target: BotRef | string, place?: BotSettingsPlace): void {
+  const ref = typeof target === 'string' ? (listedBot(target) ?? target) : target
+  const sectionId = typeof ref === 'string' ? ref : botSettingsTargetId(ref)
+  setBotSettingsPlace('page', viewPlace(ref, place))
+  appStoreActions.openSettingsTarget({ pane: 'bots', repoId: null, sectionId })
+  appStoreActions.openSettingsPage()
 }
 
 /** The bot's page with its panel's Activity tab showing its settings; false when its page can't open. */
@@ -33,10 +48,9 @@ function openBotSettingsPanel(bot: Bot, place: BotSettingsPlace | undefined): bo
   if (!openBotHome(bot)) {
     return false
   }
-  setBotSettingsPlace('panel', viewPlace(bot.id, place))
-  const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
-  setRightSidebarTab('bot-activity')
-  setRightSidebarOpen(true)
+  setBotSettingsPlace('panel', viewPlace(bot, place))
+  appStoreActions.setRightSidebarTab('bot-activity')
+  appStoreActions.setRightSidebarOpen(true)
   return true
 }
 
@@ -49,8 +63,8 @@ function linkHost(): BotSettingsHost {
  * The bot's settings at `place`, in the host the link was clicked in: Settings › Bots from Settings,
  * else the bot's panel, which switches to the bot's page first. Settings when its page can't open.
  */
-export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
-  const bot = readBots().find((entry) => entry.id === botId)
+export function openBotSettings(target: BotRef | string, place?: BotSettingsPlace): void {
+  const bot = listedBot(target)
   if (
     linkHost() !== 'page' &&
     bot &&
@@ -59,7 +73,7 @@ export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
     return
   }
   if (linkHost() === 'page' || !bot || !openBotSettingsPanel(bot, place)) {
-    openBotSettingsPage(botId, place)
+    openBotSettingsPage(bot ?? target, place)
   }
 }
 
@@ -77,8 +91,7 @@ export function openBotConnectorsTab(bot: Bot, entryKey?: string): boolean {
     return false
   }
   openBotConnectorPage(entryKey === undefined ? null : botConnectorRowKey(bot, entryKey))
-  const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
-  setRightSidebarTab('bot-connectors')
-  setRightSidebarOpen(true)
+  appStoreActions.setRightSidebarTab('bot-connectors')
+  appStoreActions.setRightSidebarOpen(true)
   return true
 }
