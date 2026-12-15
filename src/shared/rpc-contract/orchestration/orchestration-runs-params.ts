@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
+import { MailboxWakePolicySchema } from '../../orchestration/mailbox/mailbox-wake-policy'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../orchestration/orchestration-run-pagination'
 
 export const RunCreateParams = lazyZodSchema(() =>
   z.object({
     objective: requiredString('Missing --objective'),
+    wakePolicy: MailboxWakePolicySchema.optional(),
     from: requiredString('Missing coordinator terminal')
   })
 )

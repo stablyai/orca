@@ -1,3 +1,4 @@
+import type { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -92,6 +93,7 @@ export type StructuredMailReportItem = (
 export type StructuredMailItemOwner = (message: MessageRow) => BotItemOwner | null
 
 export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
+  wakeScheduler?: MailboxWakeScheduler
   getDb: () => OrchestrationDb | null
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */

@@ -1,3 +1,4 @@
+import type { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -68,11 +69,16 @@ export class StructuredMailBurstWait {
 
   constructor(
     private readonly deps: {
-      /** A send would start a turn now; false when unreadable. */
-      idle: (sessionId: string) => Promise<boolean>
-      redrive: (mailboxHandle: string) => void
-    }
+      wakeScheduler?: MailboxWakeScheduler
+      host: { idle?: (sessionId: string) => Promise<boolean> }
+    },
+    private readonly redrive: (mailboxHandle: string) => void
   ) {}
+
+  /** A send would start a turn now; false when unreadable. */
+  private idle(sessionId: string): Promise<boolean> {
+    return this.deps.host.idle?.(sessionId).catch(() => false) ?? Promise.resolve(false)
+  }
 
   /** A wait still holds: checked before a pass reads the mailbox's mail, so an arrival inside the
    *  window costs a read of that arrival alone. Mail that needs action, or the chat working, ends it. */
@@ -81,15 +87,16 @@ export class StructuredMailBurstWait {
     if (!waiting || waiting.fired) {
       return false
     }
+    if (this.deps.wakeScheduler?.policyFor(mailboxHandle)) {
+      this.end(mailboxHandle)
+      return false
+    }
     const scan = scanUnread(db, mailboxHandle, waiting.through)
     if (scan.action) {
       return false
     }
     waiting.through = scan.through
-    return (
-      (await this.deps.idle(sessionId).catch(() => false)) === true &&
-      this.waiting.get(mailboxHandle) === waiting
-    )
+    return (await this.idle(sessionId)) === true && this.waiting.get(mailboxHandle) === waiting
   }
 
   /** FYI-only mail to an idle chat waits a moment for the rest of its burst. Mail that needs action
@@ -98,16 +105,24 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[],
+    batch: readonly MessageRow[],
     /** The chat's state as the pass just read it, if it did. */
     idle?: boolean
   ): Promise<boolean> {
+    const scheduler = this.deps.wakeScheduler
+    const policy = scheduler?.policyFor(mailboxHandle)
+    if (scheduler && policy) {
+      // Configured mail replaces the short FYI window, but only when a send starts a turn.
+      this.end(mailboxHandle)
+      const isIdle = idle ?? (await this.idle(sessionId))
+      return scheduler.holds(mailboxHandle, isIdle ? policy : undefined, batch)
+    }
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false
     }
     // The chat first: a working chat never waits, so it never pays for the scan.
-    if ((idle ?? (await this.deps.idle(sessionId).catch(() => false))) !== true) {
+    if ((idle ?? (await this.idle(sessionId))) !== true) {
       return false
     }
     const scan = scanUnread(db, mailboxHandle, 0)
@@ -119,7 +134,7 @@ export class StructuredMailBurstWait {
       through: scan.through,
       timer: setTimeout(() => {
         entry.fired = true
-        this.deps.redrive(mailboxHandle)
+        this.redrive(mailboxHandle)
       }, STRUCTURED_MAIL_COALESCE_MS)
     }
     entry.timer.unref?.()

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import Database from '../../../../sqlite/sync-database'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { readBotMailboxWakePolicy } from '../bot-requests/bot-mailbox-wake-policy'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 
 const runId = 'run_legacy_local'
@@ -147,6 +148,36 @@ describe('v47-v48 bot dispatch migrations', () => {
     raw.close()
 
     expectCurrentSchema(path, taskId)
+  })
+
+  it('binds a wake policy only when a Home is created, surviving restart until its record is deleted', () => {
+    const path = dbPath()
+    const policy = { wakeEvery: 4, wakeDeadlineMs: 60_000 }
+    const record = { actsFor: [{ kind: 'owner' as const }] }
+    const old = new OrchestrationDb(path)
+    old.recordBotConversationActsFor('old-home', record)
+    old.db.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN wake_policy')
+    old.close()
+
+    const db = new OrchestrationDb(path)
+    try {
+      expect(() => db.recordBotConversationActsFor('old-home', record, policy)).toThrow(/existing/)
+      expect(readBotMailboxWakePolicy(db, 'old-home')).toBeUndefined()
+      db.recordBotConversationActsFor('new-home', record, policy)
+      db.recordBotConversationActsFor('new-home', record)
+    } finally {
+      db.close()
+    }
+
+    const reopened = new OrchestrationDb(path)
+    try {
+      expect(readBotMailboxWakePolicy(reopened, 'new-home')).toEqual(policy)
+      expect(reopened.getBotConversationActsFor('new-home')).toEqual(record)
+      reopened.deleteBotConversationActsFor({ sessionIds: ['new-home'] })
+      expect(readBotMailboxWakePolicy(reopened, 'new-home')).toBeUndefined()
+    } finally {
+      reopened.close()
+    }
   })
 
   it('reads a chat’s acts-for record written before list holders as it was written', () => {

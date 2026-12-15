@@ -5,6 +5,7 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../shared/bots/bot-acts-for'
+import type { MailboxWakePolicy } from '../../../../../shared/orchestration/mailbox/mailbox-wake-policy'
 import type { OrchestrationDb } from '../orchestration-db'
 
 export const BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL = `
@@ -13,7 +14,8 @@ CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
   acts_for     TEXT NOT NULL,
   triggered_by TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
-  list_holder  TEXT
+  list_holder  TEXT,
+  wake_policy  TEXT
 );
 `
 
@@ -30,19 +32,25 @@ export type BotConversationActsFor = {
 export function recordBotConversationActsFor(
   this: OrchestrationDb,
   sessionId: string,
-  record: BotConversationActsFor
+  record: BotConversationActsFor,
+  wakePolicy?: MailboxWakePolicy
 ): void {
-  this.db
+  // Commit the policy with the new Home's identity before the session can receive any mail.
+  const result = this.db
     .prepare(
-      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder)
-       VALUES (?, ?, ?, ?)`
+      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder, wake_policy)
+       VALUES (?, ?, ?, ?, ?)`
     )
     .run(
       sessionId,
       JSON.stringify(record.actsFor),
       record.triggeredBy ? JSON.stringify(record.triggeredBy) : null,
-      record.listHolder ?? null
+      record.listHolder ?? null,
+      wakePolicy ? JSON.stringify(wakePolicy) : null
     )
+  if (wakePolicy && Number(result.changes) !== 1) {
+    throw new Error('Cannot attach a wake policy to an existing bot conversation.')
+  }
 }
 
 type ActsForRow = {

@@ -213,6 +213,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
     this.mailPointerRepointScheduler.clear()
+    this.mailboxWakeScheduler.clear()
     disposeStrandedWorkerMailMonitor(this)
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
@@ -276,6 +277,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.orchestrationDbServicesStarted = true
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
+    this.mailboxWakeScheduler.clear()
     this.restoredMailRedrive.stop()
     this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db

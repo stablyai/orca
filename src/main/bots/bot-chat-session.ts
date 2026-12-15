@@ -1,9 +1,9 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
+import type { MailboxWakePolicy } from '../../shared/orchestration/mailbox/mailbox-wake-policy'
 import { opensHostTab } from '../../shared/bots/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
-import type { BotSessionStart } from './bot-session-start'
-import { randomUUID } from 'node:crypto'
+import { recordBotSessionStart, type BotSessionStart } from './bot-session-start'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
@@ -13,7 +13,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle } from './bot-home-lifecycle'
+import { botHomeLifecycle, type CreateHomeChat } from './bot-home-lifecycle'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -62,7 +62,7 @@ export type BotChatDependencies = {
   host: () => Promise<BotChatHost>
   /** Creates `sessionId` at rest, with its tab, in the agent's home, acting for the Home's person; its
    *  first message starts it. */
-  createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
+  createChat: CreateHomeChat
   /** Shows the owner's Home tab again if it was closed. */
   showTab: (bot: Bot, sessionId: string) => Promise<void>
   /** Whether the chat's tab is the one the agent's home has active. */
@@ -149,11 +149,13 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
    *  in history. Holds the retired Home's session key too, so a send into it can't race the close. */
-  const reset = (botId: string, of: BotHomeOf): Promise<string> =>
+  const reset = (botId: string, of: BotHomeOf, wakePolicy?: MailboxWakePolicy): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
+      const sessionId = await runKeyedSerializedOperation(queues, key, () =>
+        replace(host, bot, of, wakePolicy)
+      )
       return shown(host, bot, of, sessionId)
     })
 
@@ -260,10 +262,7 @@ export async function startBotSession(
   bot: Bot,
   input: BotSessionStart
 ): Promise<string> {
-  const sessionId = input.sessionId ?? randomUUID()
-  if (input.actsFor) {
-    runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
-  }
+  const sessionId = recordBotSessionStart(runtime, input)
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
@@ -333,10 +332,11 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
     bots: runtime.bots,
     host: () => requireStructuredHost(runtime),
-    createChat: async (bot, sessionId, of) => {
+    createChat: async (bot, sessionId, of, wakePolicy) => {
       await startBotSession(runtime, bot, {
         sessionId,
-        actsFor: { actsFor: botHomeActsFor(bot, of) }
+        actsFor: { actsFor: botHomeActsFor(bot, of) },
+        ...(wakePolicy ? { wakePolicy } : {})
       })
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),

@@ -29,6 +29,9 @@ export function createTables(this: OrchestrationDb): void {
       this.db.exec(`ALTER TABLE remote_placements DROP COLUMN ${column}`)
     }
   }
+  if (!this.hasColumn('bot_conversation_acts_for', 'wake_policy')) {
+    this.db.exec('ALTER TABLE bot_conversation_acts_for ADD COLUMN wake_policy TEXT')
+  }
   if (!this.hasColumn('bot_conversation_acts_for', 'list_holder')) {
     this.db.exec('ALTER TABLE bot_conversation_acts_for ADD COLUMN list_holder TEXT')
   }

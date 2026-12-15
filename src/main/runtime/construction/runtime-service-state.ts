@@ -30,7 +30,6 @@ import { OpenCodeRunLifetimeStatus } from '../terminal/output/opencode-run-lifet
 import { readLocalPtyForegroundCommandLine } from '../terminal/lifecycle/local-pty-foreground-command-line'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { RuntimeTerminalAgentStatusQuery } from '../terminal/query/runtime-terminal-agent-status-query'
-import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { OrchestrationMailboxOwner } from '../orchestration/mailbox/routing/mailbox-owner'
 import { OrchestrationMailboxDeliveryTarget } from '../orchestration/mailbox/routing/mailbox-delivery-target'
 import { OrchestrationMailboxPointerDelivery } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery'
@@ -204,7 +203,6 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   readonly crewChanges = new CrewChanges()
   /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
   readonly crewStatusFreshness = new CrewChanges()
-  protected _orchestrationDb: OrchestrationDb | null = null
 
   protected readonly orchestrationMailboxOwner = new OrchestrationMailboxOwner({
     getDb: () => this._orchestrationDb,
@@ -230,6 +228,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   protected readonly orchestrationMailboxPointerDelivery = new OrchestrationMailboxPointerDelivery({
+    wakeScheduler: this.mailboxWakeScheduler,
     wakeSleepingRecipient: this.requestSleptMailboxWake.bind(this),
     mailboxOwner: this.orchestrationMailboxOwner,
     deliveryTarget: this.orchestrationMailboxDeliveryTarget,
@@ -248,6 +247,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly orchestrationStructuredMailboxPointerDelivery =
     new OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>({
+      wakeScheduler: this.mailboxWakeScheduler,
       getDb: () => this._orchestrationDb,
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),

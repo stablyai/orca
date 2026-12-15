@@ -1,3 +1,4 @@
+import type { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
 import { mailboxOwnerPane } from './mailbox-owner-pane'
 import { SleepingMailHeldWorkspaces } from './sleeping-mail-held-workspaces'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -9,6 +10,7 @@ import {
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 
 type WakeDeps = {
+  wakeScheduler?: MailboxWakeScheduler
   db: () => OrchestrationDb | null
   record: (paneKey: string) => SleptMailRecord | null
   waiters: (mailbox: string) => ReadonlySet<OrchestrationMessageWaiter> | undefined
@@ -295,6 +297,11 @@ export class SleptMailboxWake {
     ) {
       return
     }
+    // Keep the durable wake obligation visible, but don't start a sleeping agent
+    // for a partial batch. Preparation itself can start work, so gate before it.
+    if (this.deps.wakeScheduler?.holdsSleeper(mailbox, this.deps, reserved)) {
+      return
+    }
     this.failed.delete(before.record.paneKey)
     try {
       await this.deps.prepare(before.record)
@@ -307,7 +314,8 @@ export class SleptMailboxWake {
     if (
       !current ||
       current.record.paneKey !== before.record.paneKey ||
-      mailWakeObligation(current.record) !== 'automatic'
+      mailWakeObligation(current.record) !== 'automatic' ||
+      this.deps.wakeScheduler?.holdsSleeper(mailbox, this.deps, reserved)
     ) {
       return
     }

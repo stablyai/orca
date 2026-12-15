@@ -4932,6 +4932,15 @@ const ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN = [
   "commands without `--run` use the newest Run, so pass `--run <id>` for an earlier",
   "one. `run-use` keeps only the Run it names.",
   "",
+  "## Batch routine mailbox wakes",
+  "",
+  "Use `--wake-every 4 --wake-deadline 60s` with `run-create` when an idle",
+  "coordinator should wait for several routine updates. The first pending update",
+  "starts the deadline; later arrivals do not renew it. Questions, escalations,",
+  "replies, failed worker reports, and high-priority mail can wake the coordinator",
+  "early. Without the flag, existing behavior is unchanged. Worker Dispatch",
+  "mailboxes and manual mailbox reads do not wait for a batch.",
+  "",
 ].join('\n')
 
 // oxfmt-ignore

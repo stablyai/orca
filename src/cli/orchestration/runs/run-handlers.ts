@@ -3,6 +3,7 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
 import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { mailboxWakeCallOptions, mailboxWakePolicyFromFlags } from '../mailbox-wake-options'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
@@ -21,14 +22,23 @@ const RUN_LIST_DEFAULT_LIMIT = 10
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-create': async ({ flags, client, cwd, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const wakePolicy = mailboxWakePolicyFromFlags(flags)
+    const params = {
+      objective: getRequiredStringFlag(flags, 'objective'),
+      from,
+      ...(wakePolicy ? { wakePolicy } : {})
+    }
     const unboundRunId = await findRunOlderRuntimeWillUnbind(client, from).catch(() => null)
     const result = await callOrchestrationMutation<{
       run: { id: string; objective: string; consumer_generation: number }
       next?: string
-    }>(client, flags, 'orchestration.runCreate', {
-      objective: getRequiredStringFlag(flags, 'objective'),
-      from
-    })
+    }>(
+      client,
+      flags,
+      'orchestration.runCreate',
+      params,
+      wakePolicy ? mailboxWakeCallOptions(params) : undefined
+    )
     if (unboundRunId && unboundRunId !== result.result.run.id) {
       result.result.next = olderRuntimeUnboundRunNext(unboundRunId)
     }

@@ -101,9 +101,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary:
       'Start a new Home Chat: the bot forgets this conversation but keeps its soul and memory',
-    usage: 'orca bot new-chat [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    usage:
+      'orca bot new-chat [--bot <name>] [--wake-every <n> [--wake-deadline <seconds>s]] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'wake-every', 'wake-deadline'],
     notes: [
+      'Batch routine orchestration mail for this new Home Chat only: --wake-every 2–50, with --wake-deadline 60s by default from the first pending message. Urgent mail wakes immediately.',
       'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
     ]
   },

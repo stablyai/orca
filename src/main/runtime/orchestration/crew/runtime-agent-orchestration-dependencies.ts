@@ -1,3 +1,11 @@
+import { MailboxWakeScheduler } from '../mailbox/mailbox-wake-scheduler'
+import { readRunMailboxWakePolicy } from '../db/runs/run-mailbox-wake-policy'
+import { readBotMailboxWakePolicy } from '../db/bot-requests/bot-mailbox-wake-policy'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { restoredMailNeedsRunningAgent } from '../mailbox/structured-pointer/restored-mail-admission'
+import type { OrchestrationDb } from '../db/orchestration-db'
+import type { OrchestrationStructuredMailboxPointerDelivery } from '../mailbox/structured-pointer/structured-mailbox-pointer-delivery'
+import type { RuntimeMessageWaiter } from '../mailbox/runtime-message-waiters'
 import { captureMainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import { captureOrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import {
@@ -15,6 +23,31 @@ import type {
 } from '../../terminal/query/terminal-identity-read-context'
 
 export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends OrcaRuntimeWithPersonSessionTabWrites {
+  protected _orchestrationDb: OrchestrationDb | null = null
+  protected abstract readonly orchestrationStructuredMailboxPointerDelivery: OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>
+
+  protected readonly mailboxWakeScheduler = new MailboxWakeScheduler({
+    policyFor: (handle) => {
+      const db = this._orchestrationDb
+      if (!db) {
+        return undefined
+      }
+      if (handle.startsWith('run:')) {
+        return readRunMailboxWakePolicy(db, handle.slice('run:'.length))
+      }
+      const sessionId = parseOrcaSessionAddress(handle)
+      return sessionId ? readBotMailboxWakePolicy(db, sessionId) : undefined
+    },
+    redrive: (handle) => {
+      const structured = this.orchestrationStructuredMailboxPointerDelivery
+      // A timer isn't a new arrival. Preserve restart restrictions until one actually arrives.
+      if (restoredMailNeedsRunningAgent(handle)) {
+        return structured.deliverRestoredForHandle(handle)
+      }
+      return this.deliverPendingMessagesForHandle(handle)
+    }
+  })
+
   abstract retrySleptMailboxWakes(): void
   /** Whether a shell, not the pane's agent, is in front; see OrchestrationMailboxDeliveryTarget. */
   protected abstract mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null

@@ -1,5 +1,6 @@
 import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
 import * as z from 'zod'
+import { MailboxWakePolicySchema } from '../orchestration/mailbox/mailbox-wake-policy'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_AGENTS,
@@ -66,18 +67,18 @@ export const BotChatsSeen = lazyZodSchema(() =>
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
+const botCallerFields = { botId: OptionalString, callerSessionId: OptionalString }
+
 /** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead. */
 export const BotChatReset = lazyZodSchema(() =>
-  z.object({
-    botId: OptionalString,
-    callerSessionId: OptionalString
-  })
+  z.object({ ...botCallerFields, wakePolicy: MailboxWakePolicySchema.optional() })
 )
 
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>
-  BotChatReset.extend({
+  z.object({
+    ...botCallerFields,
     fact: requiredString('Missing fact')
   })
 )

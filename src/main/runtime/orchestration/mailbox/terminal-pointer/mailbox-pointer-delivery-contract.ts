@@ -1,3 +1,4 @@
+import type { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMailboxDeliveryTarget } from '../routing/mailbox-delivery-target'
 import type { OrchestrationMessageWaiter } from './mailbox-pointer-eligibility'
@@ -24,6 +25,7 @@ export type OrchestrationMailboxPointerMessage = {
 }
 
 export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
+  wakeScheduler?: MailboxWakeScheduler
   mailboxOwner: OrchestrationMailboxOwner
   deliveryTarget: OrchestrationMailboxDeliveryTarget
   wakeSleepingRecipient?: (mailbox: string, reservedTypes?: ReadonlySet<string>) => void
