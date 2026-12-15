@@ -185,3 +185,34 @@ export function parseTelegramCallbackDecision(
     ? { ...base, action: 'prompt', token, optionIndex }
     : { kind: 'ignore' }
 }
+
+export const telegramGreetingNotice = (
+  botRef: TelegramBotRef,
+  chatId: number,
+  name: string,
+  botName: string,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId,
+  ...(messageThreadId !== undefined ? { messageThreadId } : {}),
+  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+})
+
+export const telegramTurnAwayNotice = (
+  botRef: TelegramBotRef,
+  msg: TelegramMessage,
+  text: string,
+  unsent: () => void,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId: msg.chat.id,
+  chatType: msg.chat.type,
+  messageThreadId,
+  replyToMessageId: msg.message_id,
+  text,
+  unsent
+})

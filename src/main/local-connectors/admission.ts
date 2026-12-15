@@ -1,4 +1,4 @@
-// Shared desktop connector admission: authorization, paused/not-allowed cooldowns, teammate buffer, mention/thread rule, and bot relay cap.
+// Shared desktop connector admission: authorization, paused/not-allowed cooldowns, teammate buffer, and mention/thread rules.
 import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
@@ -14,13 +14,11 @@ import type {
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
 export const MAX_TEAMMATE_CONTEXT_LINES = 20
-export const MAX_BOT_RELAYS = 6
 
 export type LocalConnectorContextLine = { userId: string; name?: string; text: string }
-export type AdmissionIgnoreReason = 'ignored' | 'relay_cap' | 'teammate_buffered' | 'cooldown'
 
 export type AdmissionDecision =
-  | { kind: 'ignore'; reason: AdmissionIgnoreReason; noticeKind?: AdmissionNoticeKind }
+  | { kind: 'ignore'; noticeKind?: AdmissionNoticeKind }
   | { kind: 'no_content'; role: SenderRole }
   | { kind: 'notice'; noticeKind: AdmissionNoticeKind; text: string; releaseNotice: () => void }
   | {
@@ -30,7 +28,8 @@ export type AdmissionDecision =
       restoreTeammateContext: () => void
     }
 
-const IGNORED: AdmissionDecision = { kind: 'ignore', reason: 'ignored' }
+const IGNORED: AdmissionDecision = { kind: 'ignore' }
+const SENDER_PROBE_BOT: ChatBot = { name: '', paused: false, members: [] }
 
 export const localConnectorContextItem = (
   line: LocalConnectorContextLine,
@@ -76,56 +75,46 @@ export const localTurnAwayNotice = (
     ? role && botPausedSentence(bot.name, role === 'owner')
     : `Only the owner or invited people can ask ${bot.name}.`
 
+function deletePrefixed(map: Map<string, unknown>, prefix: string): void {
+  for (const key of map.keys()) {
+    if (key.startsWith(prefix)) {
+      map.delete(key)
+    }
+  }
+}
+
 export class LocalConnectorAdmission {
   private readonly noticeSentAt = new Map<string, number>()
   private readonly teammateLines = new Map<string, LocalConnectorContextLine[]>()
-  private readonly botRelays = new Map<string, number>()
 
   constructor(
     readonly adapter: ChatAdapter,
     private readonly now: () => number = Date.now
   ) {}
 
-  senderRole = (
-    bot: Pick<Bot, 'members'>,
-    accountId: string,
-    ownerId: string | null | undefined,
-    senderId: string
-  ): SenderRole | null => localSenderRole(bot, this.adapter.source, accountId, ownerId, senderId)
-
-  canAct = (
-    bot: Pick<Bot, 'members'>,
-    accountId: string,
-    ownerId: string | null | undefined,
-    senderId: string
-  ): boolean => this.senderRole(bot, accountId, ownerId, senderId) !== null
-
   isIgnoredSender(
     author: Pick<ChatAuthor, 'id' | 'fromBot'>,
     botSenderId?: string | null
   ): boolean {
-    if (!author.id || (botSenderId && author.id === botSenderId)) {
-      return true
-    }
     return (
-      Boolean(author.fromBot) && (!this.adapter.can.hearsBots || !this.adapter.acceptsBotSenders)
+      this.evaluate(SENDER_PROBE_BOT, author.id, {
+        accountId: '',
+        botSenderId,
+        place: { kind: 'dm', chatId: '' },
+        author,
+        text: null
+      }).kind === 'ignore'
     )
+  }
+
+  clearTeammateContext(accountId: string): void {
+    deletePrefixed(this.teammateLines, `${accountId}:`)
   }
 
   clearAccount(accountId: string): void {
     const prefix = `${accountId}:`
-    const maps: readonly Map<string, unknown>[] = [
-      this.noticeSentAt,
-      this.teammateLines,
-      this.botRelays
-    ]
-    for (const map of maps) {
-      for (const key of map.keys()) {
-        if (key.startsWith(prefix)) {
-          map.delete(key)
-        }
-      }
-    }
+    deletePrefixed(this.noticeSentAt, prefix)
+    deletePrefixed(this.teammateLines, prefix)
   }
 
   evaluate(
@@ -141,55 +130,34 @@ export class LocalConnectorAdmission {
     const inBoundThread = isGroup && Boolean(place.threadId)
     if (
       !author.id ||
+      author.fromBot ||
       (botSenderId && author.id === botSenderId) ||
       (isGroup && !inBoundThread && !mentioned)
     ) {
       return IGNORED
     }
-    const relayKey = `${accountId}:${place.threadId ?? place.chatId}`
-    if (author.fromBot) {
-      if (
-        !this.adapter.can.hearsBots ||
-        !this.adapter.acceptsBotSenders ||
-        bot.paused ||
-        !hasContent
-      ) {
-        return IGNORED
-      }
-      // Ordering invariant: check and increment relay count synchronously before any await.
-      const relays = this.botRelays.get(relayKey) ?? 0
-      if (relays >= MAX_BOT_RELAYS) {
-        return { kind: 'ignore', reason: 'relay_cap' }
-      }
-      this.botRelays.set(relayKey, relays + 1)
-      return this.admit(accountId, place.threadId, 'member')
-    }
-    const rawRole = this.senderRole(bot, accountId, ownerId, author.id)
+    const rawRole = localSenderRole(bot, this.adapter.source, accountId, ownerId, author.id)
     const role = this.adapter.ownerOnly && rawRole !== 'owner' ? null : rawRole
     if (!role) {
       if (bot.paused) {
         return IGNORED
       }
       if (inBoundThread && !mentioned) {
-        if (!msg.bufferTeammate || !text) {
-          return IGNORED
+        if (msg.bufferTeammate && text) {
+          const ctxKey = `${accountId}:${place.threadId}`
+          const list = this.teammateLines.get(ctxKey) ?? []
+          list.push({ userId: author.id, ...(author.name ? { name: author.name } : {}), text })
+          if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
+            list.shift()
+          }
+          this.teammateLines.set(ctxKey, list)
         }
-        const ctxKey = `${accountId}:${place.threadId}`
-        const list = this.teammateLines.get(ctxKey) ?? []
-        list.push({ userId: author.id, ...(author.name ? { name: author.name } : {}), text })
-        if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
-          list.shift()
-        }
-        this.teammateLines.set(ctxKey, list)
-        return { kind: 'ignore', reason: 'teammate_buffered' }
+        return IGNORED
       }
       return this.adapter.ownerOnly ? IGNORED : this.takeNotice(bot, msg, 'not_allowed', null, now)
     }
     if (inBoundThread && !mentioned && msg.addressedToOther) {
       return IGNORED
-    }
-    if (isGroup && !hasContent) {
-      return bot.paused ? IGNORED : { kind: 'no_content', role }
     }
     if (bot.paused) {
       return this.takeNotice(bot, msg, 'bot_paused', role, now)
@@ -197,7 +165,6 @@ export class LocalConnectorAdmission {
     if (!hasContent) {
       return { kind: 'no_content', role }
     }
-    this.botRelays.delete(relayKey)
     return this.admit(accountId, place.threadId, role)
   }
 
@@ -220,7 +187,7 @@ export class LocalConnectorAdmission {
       }
     }
     if ((this.noticeSentAt.get(key) ?? -Infinity) + NOTICE_COOLDOWN_MS > now) {
-      return { kind: 'ignore', reason: 'cooldown', noticeKind }
+      return { kind: 'ignore', noticeKind }
     }
     this.noticeSentAt.set(key, now)
     return {

@@ -1,5 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
-import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-connectors/admission'
 import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
@@ -157,7 +157,13 @@ export class LarkRouter {
       return toast('warning', 'This bot is no longer connected.')
     }
     const action = asLarkString(event.actionValue.action)
-    const allowed = this.admission.canAct(bot, app.appId, app.ownerOpenId, event.operatorOpenId)
+    const allowed = canActOnLocalConversation(
+      bot,
+      'lark',
+      app.appId,
+      app.ownerOpenId,
+      event.operatorOpenId
+    )
     if (action === 'stop') {
       if (!allowed) {
         return toast('warning', `Only authorized members can stop ${bot.name}.`)

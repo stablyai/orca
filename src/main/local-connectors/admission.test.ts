@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
+import { LarkRouter } from '../lark/lark-router'
+import { LarkStateStore } from '../lark/lark-state-store'
 import {
   LocalConnectorAdmission,
-  MAX_BOT_RELAYS,
   MAX_TEAMMATE_CONTEXT_LINES,
   NOTICE_COOLDOWN_MS
 } from './admission'
-import { LOCAL_CONNECTOR_CAPABILITIES } from './capabilities'
-import { LOCAL_CHAT_ADAPTERS, type ChatAdapter } from './chat-adapter'
-
-const BOT_BOT_ADAPTER: ChatAdapter = {
-  source: 'lark',
-  can: LOCAL_CONNECTOR_CAPABILITIES.lark,
-  acceptsBotSenders: true
-}
+import { LOCAL_CHAT_ADAPTERS } from './chat-adapter'
 
 function makeBot(
   overrides: { paused?: boolean; members?: { id: string; workspaceId: string }[] } = {}
@@ -32,7 +26,7 @@ function makeBot(
 }
 
 describe('LocalConnectorAdmission invariants', () => {
-  it('stamps notice cooldown synchronously before any await and refuses stale release', async () => {
+  it('stamps notice cooldown synchronously before any await and refuses stale release', () => {
     let clock = 1_700_000_000_000
     const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.lark, () => clock)
     const bot = makeBot()
@@ -47,7 +41,7 @@ describe('LocalConnectorAdmission invariants', () => {
     const first = admission.evaluate(bot, 'u-owner', msg)
     const second = admission.evaluate(bot, 'u-owner', msg)
     expect(first.kind).toBe('notice')
-    expect(second).toEqual({ kind: 'ignore', reason: 'cooldown', noticeKind: 'not_allowed' })
+    expect(second).toEqual({ kind: 'ignore', noticeKind: 'not_allowed' })
 
     // Advance past cooldown and stamp a fresh notice; releasing the older stamp must not wipe it.
     clock += NOTICE_COOLDOWN_MS
@@ -58,7 +52,6 @@ describe('LocalConnectorAdmission invariants', () => {
     }
     expect(admission.evaluate(bot, 'u-owner', msg)).toEqual({
       kind: 'ignore',
-      reason: 'cooldown',
       noticeKind: 'not_allowed'
     })
 
@@ -81,9 +74,9 @@ describe('LocalConnectorAdmission invariants', () => {
       text: 'node-b cpu spiked',
       bufferTeammate: true
     })
-    expect(buffered).toEqual({ kind: 'ignore', reason: 'teammate_buffered' })
+    expect(buffered).toEqual({ kind: 'ignore' })
 
-    // Non-dispatchable content and paused checks must not consume buffered teammate lines.
+    // Non-dispatchable content must not consume buffered teammate lines.
     const sticker = admission.evaluate(bot, 'u-owner', {
       accountId: 'acct-1',
       place: thread,
@@ -169,48 +162,6 @@ describe('LocalConnectorAdmission invariants', () => {
     }
   })
 
-  it('enforces the 6-turn bot relay cap synchronously and resets on an admitted human turn', () => {
-    const admission = new LocalConnectorAdmission(BOT_BOT_ADAPTER)
-    const bot = makeBot()
-    const thread = { kind: 'group' as const, chatId: 'grp-1', threadId: 'th-relay' }
-    const botMsg = (n: number) => ({
-      accountId: 'acct-1',
-      place: thread,
-      author: { id: 'u-other-bot', fromBot: true },
-      text: `relay ${n}`,
-      mentioned: true
-    })
-
-    for (let i = 1; i <= MAX_BOT_RELAYS; i += 1) {
-      expect(admission.evaluate(bot, 'u-owner', botMsg(i)).kind).toBe('admit')
-    }
-    expect(admission.evaluate(bot, 'u-owner', botMsg(MAX_BOT_RELAYS + 1))).toEqual({
-      kind: 'ignore',
-      reason: 'relay_cap'
-    })
-
-    // Human turn resets the relay counter for that conversation.
-    expect(
-      admission.evaluate(bot, 'u-owner', {
-        accountId: 'acct-1',
-        place: thread,
-        author: { id: 'u-owner' },
-        text: 'continue'
-      }).kind
-    ).toBe('admit')
-    expect(admission.evaluate(bot, 'u-owner', botMsg(1)).kind).toBe('admit')
-
-    // Clearing acct-1 does not disturb acct-2.
-    const otherThread = { kind: 'group' as const, chatId: 'grp-2', threadId: 'th-2' }
-    for (let i = 1; i <= MAX_BOT_RELAYS; i += 1) {
-      admission.evaluate(bot, 'u-owner', { ...botMsg(i), accountId: 'acct-2', place: otherThread })
-    }
-    admission.clearAccount('acct-1')
-    expect(
-      admission.evaluate(bot, 'u-owner', { ...botMsg(7), accountId: 'acct-2', place: otherThread })
-    ).toEqual({ kind: 'ignore', reason: 'relay_cap' })
-  })
-
   it('preserves ownerOnly silent rejection and bot_paused cooldown tag for iMessage', () => {
     let clock = 1_700_000_000_000
     const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.imessage, () => clock)
@@ -221,7 +172,7 @@ describe('LocalConnectorAdmission invariants', () => {
       members: [{ id: 'member@example.test', name: 'Dan', source: 'imessage', workspaceId: 'g1' }]
     })
 
-    // Invited member and stranger are silently ignored without a not-allowed notice.
+    // Invited member is silently ignored without a not-allowed notice.
     expect(
       admission.evaluate(bot, 'owner@example.test', {
         accountId: 'g1',
@@ -229,7 +180,7 @@ describe('LocalConnectorAdmission invariants', () => {
         author: { id: 'member@example.test' },
         text: 'hi'
       })
-    ).toEqual({ kind: 'ignore', reason: 'ignored' })
+    ).toEqual({ kind: 'ignore' })
 
     // Paused owner gets one notice, then a bot_paused-tagged cooldown ignore so the bridge still acks.
     const pausedBot = { ...bot, paused: true }
@@ -246,7 +197,7 @@ describe('LocalConnectorAdmission invariants', () => {
       author: { id: 'owner@example.test' },
       text: 'run again'
     })
-    expect(second).toEqual({ kind: 'ignore', reason: 'cooldown', noticeKind: 'bot_paused' })
+    expect(second).toEqual({ kind: 'ignore', noticeKind: 'bot_paused' })
     clock += NOTICE_COOLDOWN_MS
     expect(
       admission.evaluate(pausedBot, 'owner@example.test', {
@@ -256,5 +207,85 @@ describe('LocalConnectorAdmission invariants', () => {
         text: 'after cooldown'
       }).kind
     ).toBe('notice')
+  })
+
+  it('Feishu: a paused bot sends its paused notice for a no-content sticker in a followed thread or top-level mention', async () => {
+    const store = new LarkStateStore(':memory:')
+    try {
+      const appId = 'cli_paused_sticker_01'
+      store.upsertThread({
+        appId,
+        threadId: 'omt_paused_1',
+        rootMessageId: 'om_root_1',
+        chatId: 'oc_grp_1',
+        botId: 'bot-scout',
+        now: 1_700_000_000_000
+      })
+      const bot = makeTestBot({
+        id: 'bot-scout',
+        name: 'Scout',
+        paused: true,
+        members: [{ id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: appId }]
+      })
+      const notices: string[] = []
+      const notes: string[] = []
+      const router = new LarkRouter({
+        stateStore: store,
+        getApp: () => ({
+          appId,
+          appSecret: 'sec_test',
+          region: 'feishu',
+          botId: 'bot-scout',
+          ownerOpenId: 'ou_owner_ada',
+          botOpenId: 'ou_bot_scout',
+          botName: 'Scout',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        }),
+        getBot: () => bot,
+        onAuthorizedMessage: async () => undefined,
+        sendNotice: async (_app, ev, text) => {
+          notices.push(`${ev.senderOpenId}: ${text}`)
+          return true
+        },
+        sendNote: async (_app, _ev, text) => void notes.push(text),
+        now: () => 1_700_000_000_000
+      })
+
+      // Sticker in a followed group thread from an invited member triggers the paused notice.
+      await router.handleMessage({
+        appId,
+        messageId: 'om_sticker_paused',
+        chatId: 'oc_grp_1',
+        chatType: 'group',
+        threadId: 'omt_paused_1',
+        rootId: 'om_root_1',
+        msgType: 'sticker',
+        content: JSON.stringify({ file_key: 'file_v2_sticker' }),
+        senderOpenId: 'ou_member_sam',
+        senderType: 'user',
+        mentions: []
+      })
+
+      // Top-level group mention whose post body extracts to null triggers the paused notice for the owner.
+      await router.handleMessage({
+        appId,
+        messageId: 'om_empty_post_paused',
+        chatId: 'oc_grp_2',
+        chatType: 'group',
+        msgType: 'post',
+        content: JSON.stringify({}),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+      })
+
+      expect(notices).toEqual([
+        'ou_member_sam: Scout is paused. Ask the bot’s owner to turn it back on.',
+        'ou_owner_ada: Scout is paused. Turn it back on in Orca.'
+      ])
+      expect(notes).toEqual([])
+    } finally {
+      store.close()
+    }
   })
 })

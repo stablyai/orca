@@ -8,7 +8,7 @@ import {
 
 export type SenderRole = 'owner' | 'member'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
-export type ChatBot = Pick<Bot, 'id' | 'name' | 'paused' | 'members'>
+export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {
   readonly kind: 'dm' | 'group'
   readonly chatId: string
@@ -33,8 +33,6 @@ export type ChatAdapter = {
   readonly can: ChatCapabilities
   /** True when only the owner may ask and unauthorized senders are dropped silently (iMessage 1:1). */
   readonly ownerOnly?: boolean
-  /** True once the adapter's transport receives and opts into bot-to-bot relay turns. */
-  readonly acceptsBotSenders?: boolean
 }
 
 export const LOCAL_CHAT_ADAPTERS: Record<LocalConnectorSource, ChatAdapter> = {
