@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Check, ExternalLink, Plus } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -43,7 +42,7 @@ export function ConnectWaiting({
         role="status"
         className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground"
       >
-        <LoadingSpinner className="size-4" />
+        <Loader2 className="size-4 shrink-0 animate-spin" />
         {label}
       </p>
       {action === undefined ? (
@@ -209,7 +208,7 @@ export function ConnectorSetupHeader({
           bare ? 'flex items-center gap-1.5 text-left' : 'flex items-center gap-3 text-left'
         }
       >
-        <span aria-hidden className={cn('relative shrink-0', hasSubtitle && 'self-start')}>
+        <span aria-hidden className="relative shrink-0">
           {bare ? (
             <span className="flex size-8 items-center justify-center">
               <BotAppBrandMark id={connector.id} className="size-6" />
@@ -220,10 +219,10 @@ export function ConnectorSetupHeader({
           {done ? <BotAppLogoBadge kind="done" size={bare ? 'sm' : 'md'} /> : null}
         </span>
         <div className={cn('min-w-0 flex-1', hasSubtitle && 'space-y-0.5', !corner && 'pr-6')}>
-          <div className="flex min-w-0 items-start gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0 flex-1">
               <DialogTitle>
-                <span className="block text-pretty [overflow-wrap:anywhere]">{title}</span>
+                <span className="block [overflow-wrap:anywhere]">{title}</span>
               </DialogTitle>
             </div>
             {corner}
@@ -231,7 +230,7 @@ export function ConnectorSetupHeader({
           {hasSubtitle ? (
             <DialogDescription asChild size={bare ? 'compact' : 'default'}>
               {compactIntro !== null ? (
-                <div className="min-w-0 text-pretty [overflow-wrap:anywhere]">{compactIntro}</div>
+                <div className="min-w-0 [overflow-wrap:anywhere]">{compactIntro}</div>
               ) : (
                 <div className={bare ? 'min-w-0' : 'break-words'}>
                   {line ?? (intro ? <BotHowToAsk text={intro} /> : null)}

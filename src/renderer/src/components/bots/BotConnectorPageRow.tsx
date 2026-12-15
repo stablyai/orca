@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { AttentionDot } from './AttentionDot'
@@ -183,7 +182,9 @@ export function BotConnectorPageRow({
             ) : null}
           </div>
           {props.notice}
-          {props.checking ? <LoadingSpinner className="size-4" /> : null}
+          {props.checking ? (
+            <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
+          ) : null}
           {props.trailing}
           <ChevronRight
             aria-hidden

@@ -12,6 +12,7 @@ import {
   type BotLinear
 } from '../../../../../shared/bot-types'
 import { connectorAddAccessLabel } from '../bot-connectors'
+import { BotConnectorPageShown } from '../bot-connector-page'
 import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { BotConnectorRow } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
@@ -53,6 +54,17 @@ export function BotLinearCard({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const { view, face, people } = useLinearCard(bot, linear)
+  const onList = React.useContext(BotConnectorPageShown) === null
+  // A list status hides the address that distinguishes same-named workspaces.
+  const showAddressInTitle =
+    onList &&
+    face.status &&
+    linear.urlKey &&
+    botLinearWorkspaces(bot).some(
+      (entry) =>
+        entry.workspaceId !== linear.workspaceId &&
+        entry.workspaceName.toLocaleLowerCase() === linear.workspaceName.toLocaleLowerCase()
+    )
   const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
@@ -87,10 +99,12 @@ export function BotLinearCard({
   return (
     <BotConnectorRow
       connector={{ id: 'linear', Icon: LinearIcon }}
-      name={title ?? 'Linear'}
-      description={
-        !face.linked && face.status?.tone === 'attention' ? face.status.label : face.description
+      name={
+        showAddressInTitle
+          ? { service: 'Linear', name: linearWorkspaceLabel(linear.workspaceName, linear.urlKey) }
+          : (title ?? 'Linear')
       }
+      description={face.description}
       status={face.status}
       checking={view.status === 'loading'}
       fix={

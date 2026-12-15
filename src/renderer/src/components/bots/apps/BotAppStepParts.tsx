@@ -1,10 +1,9 @@
 // The pieces every Add to <bot> step is drawn from: its header, a form's heading, and the centred
 // outcome screens (finish in your browser, couldn't sign in, added).
 import React from 'react'
-import { Check, ChevronLeft, ExternalLink, X } from 'lucide-react'
+import { Check, ChevronLeft, ExternalLink, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useDialogLayout } from '@/components/ui/dialog-layout-context'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -87,7 +86,7 @@ export function BotAppLogoBadge({
       )}
     >
       {kind === 'waiting' ? (
-        <LoadingSpinner className={sm ? 'size-3' : 'size-3.5'} />
+        <LoaderCircle className={cn('animate-spin text-foreground', sm ? 'size-3' : 'size-3.5')} />
       ) : (
         <span
           className={cn(
@@ -129,9 +128,9 @@ export function BotAppOutcome({
         {logo}
         {badge ? <BotAppLogoBadge kind={badge} /> : null}
       </span>
-      <p className="mt-3.5 max-w-full text-settings-heading font-semibold text-balance">{title}</p>
+      <p className="mt-3.5 max-w-full text-settings-heading font-semibold">{title}</p>
       <div className="mt-1.5 max-w-85 text-sm break-words text-muted-foreground">{line}</div>
-      <div className="mt-4.5 flex max-w-full flex-wrap items-center justify-center gap-2 empty:hidden">
+      <div className="mt-4.5 flex max-w-full flex-wrap items-center justify-center gap-2">
         {actions}
       </div>
       {footer ? <div className="mt-3.5 text-xs text-muted-foreground">{footer}</div> : null}
@@ -163,7 +162,7 @@ export function BotAppBrowserWait({
       title={t('bots.connectors.finishInBrowser', 'Finish in your browser')}
       line={
         <span className="inline-flex items-center gap-1.5">
-          <LoadingSpinner className="size-3.5" />
+          <LoaderCircle className="size-3.5 animate-spin" />
           {line}
         </span>
       }

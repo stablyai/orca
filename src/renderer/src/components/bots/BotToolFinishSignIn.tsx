@@ -44,12 +44,7 @@ export function BotToolFinishSignIn({
         describeError={botToolErrorMessage}
       />
       {url ? (
-        <Button
-          className="mt-2 self-start"
-          variant="link"
-          size="inlineText"
-          onClick={() => openBotToolSignInPage(url)}
-        >
+        <Button variant="link" size="inlineText" onClick={() => openBotToolSignInPage(url)}>
           {t('bots.apps.openPageAgain', 'Open page again')}
           <ExternalLink />
         </Button>
