@@ -6615,6 +6615,7 @@
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {
       "action": "New Home Chat",
+      "sheetLabel": "Home chat",
       "hint": "starts fresh",
       "title": "Start a new Home Chat?",
       "description": "{{name}} keeps its soul and memory, but not this conversation."
