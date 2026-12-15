@@ -2,11 +2,12 @@ import React, { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
-  usageEvenPaceAt,
+  USAGE_TREND_RANGE_MINUTES,
   type UsageTrendSample,
   type UsageWindowTrend
 } from '../../../../../shared/agent-usage/display/usage-trend'
-import { UsageTrendAxisLabels } from './UsageTrendAxisLabels'
+import { UsageTrendAxisLabels, usageTrendDayTicks } from './UsageTrendAxisLabels'
+import { UsageTrendResetMarkers } from './UsageTrendResetMarkers'
 
 const VB_H = 120
 const PAD_L = 28
@@ -21,6 +22,7 @@ const SERIES_STROKE = [
   'stroke-chart-5'
 ] as const
 const SERIES_DOT = ['bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
+const SERIES_FILL = ['fill-chart-1', 'fill-chart-3', 'fill-chart-4', 'fill-chart-5'] as const
 
 export function fmtUsageAxisTime(tMs: number, windowMinutes: number, compact = false): string {
   const d = new Date(tMs)
@@ -94,6 +96,7 @@ export function UsageTrendChart({
   const t = useTranslate()
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverResetIdx, setHoverResetIdx] = useState<number | null>(null)
   const vbW = wide ? 540 : 280
   const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
@@ -102,11 +105,7 @@ export function UsageTrendChart({
   const yOf = (pct: number): number =>
     +(PAD_T + (1 - Math.max(0, Math.min(100, pct)) / 100) * PLOT_H).toFixed(1)
 
-  const allPoints: UsageTrendSample[] = [
-    ...(trend.dottedOrigin ? [trend.dottedOrigin] : []),
-    ...trend.samples,
-    ...trend.projection
-  ]
+  const allPoints = trend.samples
   const pathOf = (pts: readonly UsageTrendSample[]): string =>
     pts.map((s, i) => `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.pooled)}`).join(' ')
   const solidPath = pathOf(trend.samples)
@@ -116,25 +115,9 @@ export function UsageTrendChart({
     trend.samples.length > 1 && lastSolid
       ? `${solidPath} L${xOf(lastSolid.tMs)} ${yOf(0)} L${xOf(firstSolid.tMs)} ${yOf(0)} Z`
       : ''
-  const dottedPath =
-    trend.dottedOrigin && firstSolid ? pathOf([trend.dottedOrigin, firstSolid]) : ''
-  const projPath =
-    lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const nowX = xOf(trend.nowMs)
-  const windowMs = trend.windowMinutes * 60_000
-  const clampToWindow = (tMs: number): number => Math.max(trend.startMs, Math.min(trend.endMs, tMs))
-  const pacePath = [
-    trend.startMs,
-    clampToWindow(trend.evenPaceStartMs),
-    clampToWindow(trend.evenPaceStartMs + windowMs),
-    trend.endMs
-  ]
-    .map(
-      (tMs, i) =>
-        `${i === 0 ? 'M' : 'L'}${xOf(tMs)} ${yOf(usageEvenPaceAt(tMs, trend.evenPaceStartMs, windowMs, display))}`
-    )
-    .join(' ')
-  const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
+  const hoveredReset = hoverResetIdx !== null ? (trend.resets[hoverResetIdx] ?? null) : null
+  const hovered = hoverIdx !== null && !hoveredReset ? (allPoints[hoverIdx] ?? null) : null
   const hoveredX = hovered ? xOf(hovered.tMs) : null
   const unit =
     display === 'remaining'
@@ -180,13 +163,6 @@ export function UsageTrendChart({
           </linearGradient>
         </defs>
         <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
-        <path
-          d={pacePath}
-          fill="none"
-          strokeWidth={1}
-          strokeDasharray="3 3"
-          className="stroke-muted-foreground/50"
-        />
         <line
           x1={nowX}
           y1={PAD_T}
@@ -197,25 +173,17 @@ export function UsageTrendChart({
           className="stroke-border"
         />
         {areaPath ? <path d={areaPath} fill={`url(#${gradId})`} /> : null}
-        {dottedPath ? (
-          <path
-            d={dottedPath}
-            fill="none"
-            strokeWidth={1.75}
-            strokeDasharray="2 3"
-            className="stroke-chart-2/70"
-          />
-        ) : null}
         {trend.accountOrder.length > 1 && highlightedAccountId !== null && trend.samples.length > 1
           ? trend.accountOrder.map((acct, idx) => {
               if (acct.id !== highlightedAccountId) {
                 return null
               }
               const d = trend.samples
-                .map(
-                  (s, i) =>
-                    `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.perAccount.find((a) => a.id === acct.id)?.value ?? s.pooled)}`
-                )
+                .flatMap((s) => {
+                  const value = s.perAccount.find((a) => a.id === acct.id)?.value
+                  return value === undefined ? [] : [`${xOf(s.tMs)} ${yOf(value)}`]
+                })
+                .map((point, i) => `${i === 0 ? 'M' : 'L'}${point}`)
                 .join(' ')
               return (
                 <path
@@ -231,15 +199,6 @@ export function UsageTrendChart({
         {solidPath ? (
           <path d={solidPath} fill="none" strokeWidth={2} className="stroke-chart-2" />
         ) : null}
-        {projPath ? (
-          <path
-            d={projPath}
-            fill="none"
-            strokeWidth={1.5}
-            strokeDasharray="4 3"
-            className="stroke-chart-2/70"
-          />
-        ) : null}
         {lastSolid ? (
           <circle
             cx={xOf(lastSolid.tMs)}
@@ -249,15 +208,23 @@ export function UsageTrendChart({
             className="fill-chart-2 stroke-popover"
           />
         ) : null}
-        {trend.runOutAtMs !== null ? (
-          <circle
-            cx={xOf(trend.runOutAtMs)}
-            cy={yOf(display === 'remaining' ? 0 : 100)}
-            r={3}
-            strokeWidth={1.5}
-            className="fill-status-warning stroke-popover"
-          />
-        ) : null}
+        <UsageTrendResetMarkers
+          resets={trend.resets}
+          xOf={xOf}
+          yOf={yOf}
+          fillClassOf={(accountId) =>
+            trend.accountOrder.length > 1
+              ? SERIES_FILL[
+                  Math.max(
+                    0,
+                    trend.accountOrder.findIndex((a) => a.id === accountId)
+                  ) % SERIES_FILL.length
+                ]
+              : 'fill-chart-2'
+          }
+          hoveredIndex={hoverResetIdx}
+          onHover={setHoverResetIdx}
+        />
         {hovered && hoveredX !== null ? (
           <>
             <line
@@ -278,73 +245,68 @@ export function UsageTrendChart({
           </>
         ) : null}
         <UsageTrendAxisLabels
-          startLabel={fmtUsageAxisTime(trend.startMs, trend.windowMinutes)}
+          ticks={usageTrendDayTicks(trend.startMs, trend.endMs).map((tMs) => ({
+            x: xOf(tMs),
+            label: fmtUsageAxisTime(tMs, USAGE_TREND_RANGE_MINUTES)
+          }))}
           nowLabel={t('auto.components.status.bar.UsageDetails.axisNow', 'Now')}
-          endLabel={fmtUsageAxisTime(trend.endMs, trend.windowMinutes)}
           left={PAD_L}
-          nowX={nowX}
           right={vbW - PAD_R}
+          plotBottom={PAD_T + PLOT_H}
           y={VB_H - 4}
         />
       </svg>
 
+      {hoveredReset ? (
+        <div
+          className="pointer-events-none absolute top-1 z-20 rounded-md border border-border bg-popover px-2 py-1.5 text-[11px] text-popover-foreground shadow-md"
+          style={xOf(hoveredReset.tMs) > vbW * 0.55 ? { left: 6 } : { right: 6 }}
+        >
+          {t('auto.components.status.bar.UsageDetails.resetMarker', '{{account}} reset {{time}}', {
+            account: hoveredReset.label,
+            time: fmtUsageTipTime(hoveredReset.tMs, USAGE_TREND_RANGE_MINUTES)
+          })}
+        </div>
+      ) : null}
       {hovered ? (
         <div
           className="pointer-events-none absolute top-1 z-20 min-w-[150px] rounded-md border border-border bg-popover px-2 py-1.5 text-[11px] text-popover-foreground shadow-md"
           style={hoveredX !== null && hoveredX > vbW * 0.55 ? { left: 6 } : { right: 6 }}
         >
-          <div className="mb-1 flex items-center justify-between gap-2 font-medium">
-            <span>{fmtUsageTipTime(hovered.tMs, trend.windowMinutes)}</span>
-            {hovered.projected ? (
-              <span className="text-[10px] font-normal text-muted-foreground">
-                {t('auto.components.status.bar.UsageDetails.projected', 'Projected')}
-              </span>
-            ) : null}
+          <div className="mb-1 font-medium">
+            {fmtUsageTipTime(hovered.tMs, USAGE_TREND_RANGE_MINUTES)}
           </div>
-          {!hovered.recorded && !hovered.projected ? (
-            <div className="text-muted-foreground">
-              {trend.recordedSinceMs
-                ? t(
-                    'auto.components.status.bar.UsageDetails.notRecordedSince',
-                    'Not recorded · recording since {{time}}',
-                    { time: fmtUsageTipTime(trend.recordedSinceMs, trend.windowMinutes) }
-                  )
-                : t('auto.components.status.bar.UsageDetails.notRecorded', 'Not recorded')}
+          <div className="space-y-0.5 tabular-nums">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">
+                {trend.accountOrder.length > 1
+                  ? t('auto.components.status.bar.UsageDetails.pooledLabel', 'Pooled')
+                  : t('auto.components.status.bar.UsageDetails.usageLabel', 'Usage')}
+              </span>
+              <span className="font-medium">
+                {hovered.pooled}% {unit}
+              </span>
             </div>
-          ) : (
-            <div className="space-y-0.5 tabular-nums">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">
-                  {trend.accountOrder.length > 1
-                    ? t('auto.components.status.bar.UsageDetails.pooledLabel', 'Pooled')
-                    : t('auto.components.status.bar.UsageDetails.usageLabel', 'Usage')}
-                </span>
-                <span className="font-medium">
-                  {hovered.pooled}% {unit}
-                </span>
-              </div>
-              {trend.accountOrder.length > 1 &&
-                hovered.perAccount.map((item, idx) => (
-                  <div key={item.id} className="flex items-center justify-between gap-3">
-                    <span className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground">
-                      <span
-                        className={`inline-block size-1.5 shrink-0 rounded-full ${SERIES_DOT[idx % SERIES_DOT.length]}`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <span>{item.value}%</span>
-                  </div>
-                ))}
-              <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-0.5 text-muted-foreground">
-                <span>
-                  {t('auto.components.status.bar.UsageDetails.evenPaceLabel', 'Even pace')}
-                </span>
-                <span>
-                  {hovered.evenPace}% {unit}
-                </span>
-              </div>
-            </div>
-          )}
+            {trend.accountOrder.length > 1 &&
+              hovered.perAccount.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground">
+                    <span
+                      className={`inline-block size-1.5 shrink-0 rounded-full ${
+                        SERIES_DOT[
+                          Math.max(
+                            0,
+                            trend.accountOrder.findIndex((a) => a.id === item.id)
+                          ) % SERIES_DOT.length
+                        ]
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span>{item.value}%</span>
+                </div>
+              ))}
+          </div>
         </div>
       ) : null}
     </div>
