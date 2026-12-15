@@ -26,6 +26,15 @@ export function isThematicBreak(line: string): boolean {
   return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
 }
 
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
+export function isBlockStart(line: string): boolean {
+  return (
+    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    openingFence(line) !== null ||
+    isThematicBreak(line)
+  )
+}
+
 // A top-level bullet whose text would read as a rule (`- --`) saves with a CommonMark backslash escape (`- \--`).
 // Leading backslashes are ignored in the check so a typed `\--` gains one too and reads back unchanged.
 function bulletReadsAsRule(text: string): boolean {

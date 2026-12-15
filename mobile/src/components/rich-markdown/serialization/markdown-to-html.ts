@@ -1,21 +1,12 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { renderItemInline, renderListItems } from './markdown-list-render'
-import { isThematicBreak, parseListTree } from './markdown-list-parse'
+import { isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
-
-/** Whether this line starts its own block instead of continuing a paragraph or table. */
-export function isBlockStart(line: string): boolean {
-  return (
-    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
-    openingFence(line) !== null ||
-    isThematicBreak(line)
-  )
-}
 
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
 const withoutTrailingSpaces = (markdown: string) =>
