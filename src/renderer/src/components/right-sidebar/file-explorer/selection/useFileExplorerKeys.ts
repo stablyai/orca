@@ -20,6 +20,7 @@ import {
   applyFileExplorerNavigation,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
+import { useFileExplorerPreviewScheduler } from './file-explorer-preview-navigation'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
@@ -49,6 +50,7 @@ export function useFileExplorerKeys(opts: {
   selectedPaths: Set<string>
   selectedNode: TreeNode | null
   activateNode: (node: TreeNode) => void
+  previewNode?: (node: TreeNode) => void
   moveSelection: (targetPath: string, mode: SelectionMode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   startRename: (node: TreeNode) => void
@@ -82,6 +84,9 @@ export function useFileExplorerKeys(opts: {
     pathOwnerRef.current = opts.pathOwner
     onOpenSearchRef.current = opts.onOpenSearch
   }, [opts.pathOwner, opts.onOpenSearch])
+  const explorerFilesActive =
+    rightSidebarOpen && rightSidebarTab === 'explorer' && rightSidebarExplorerView === 'files'
+  const preview = useFileExplorerPreviewScheduler(opts, explorerFilesActive)
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -106,11 +111,7 @@ export function useFileExplorerKeys(opts: {
       if (!el || !opts.containerRef.current?.contains(el)) {
         return null
       }
-      const wrapper = el.closest<HTMLElement>('[data-index]')
-      if (!wrapper) {
-        return null
-      }
-      const raw = wrapper.dataset.index
+      const raw = el.closest<HTMLElement>('[data-index]')?.dataset.index
       if (raw === undefined) {
         return null
       }
@@ -137,11 +138,9 @@ export function useFileExplorerKeys(opts: {
     }
 
     const focusRowAtIndex = (index: number): void => {
-      const wrapper = opts.containerRef.current?.querySelector<HTMLElement>(
-        `[data-index="${index}"]`
-      )
-      const button = wrapper?.querySelector<HTMLButtonElement>('button')
-      button?.focus()
+      opts.containerRef.current
+        ?.querySelector<HTMLButtonElement>(`[data-index="${index}"] button`)
+        ?.focus()
     }
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
@@ -162,7 +161,7 @@ export function useFileExplorerKeys(opts: {
       ) {
         return
       }
-      if (rightSidebarExplorerView !== 'files' || shouldIgnoreFileExplorerKeyTarget(e.target)) {
+      if (!explorerFilesActive || shouldIgnoreFileExplorerKeyTarget(e.target)) {
         return
       }
 
@@ -215,7 +214,9 @@ export function useFileExplorerKeys(opts: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,
               scrollToIndex: scrollToIndexRef.current,
-              focusRowAtIndex
+              focusRowAtIndex,
+              onNavigateNode: preview.schedule,
+              cancelPendingPreview: preview.cancel
             }
           },
           e
@@ -237,6 +238,7 @@ export function useFileExplorerKeys(opts: {
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
         e.preventDefault()
+        preview.cancel()
         activateNodeRef.current(node)
         return
       }
@@ -305,5 +307,12 @@ export function useFileExplorerKeys(opts: {
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [
+    keybindings,
+    explorerFilesActive,
+    rightSidebarOpen,
+    rightSidebarTab,
+    opts.containerRef,
+    preview
+  ])
 }

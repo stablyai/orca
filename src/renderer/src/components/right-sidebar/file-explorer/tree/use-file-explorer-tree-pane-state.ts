@@ -292,6 +292,8 @@ export function useFileExplorerTreePaneState({
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
+    handleKeyboardActivate: handlers.handleKeyboardActivate,
+    previewNode: handlers.handlePreviewNavigate,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
     onOpenSearch,

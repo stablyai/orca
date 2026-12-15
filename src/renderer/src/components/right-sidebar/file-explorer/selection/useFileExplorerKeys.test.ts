@@ -5,6 +5,8 @@ import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { shouldPreviewFileExplorerNavigation } from './file-explorer-preview-navigation'
+import { resolveMonacoMountFocus } from '@/components/editor/monaco/use-monaco-pending-focus'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -354,5 +356,251 @@ describe('useFileExplorerKeys delete target', () => {
 
   it('does not fall back to the focused row when only outside rows are selected', () => {
     expect(pressDelete(['o'], 'x')).not.toHaveBeenCalled()
+  })
+})
+
+describe('useFileExplorerKeys arrow-key preview navigation', () => {
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true)
+    useAppStore.setState({
+      rightSidebarOpen: true,
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files',
+      activeWorktreeId: 'wt-1',
+      keybindings: {}
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    cleanup()
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
+
+  const buildRowsDom = (rows: TreeNode[]) => {
+    const shell = document.createElement('div')
+    shell.setAttribute('data-orca-explorer-shell', '')
+    const buttons: HTMLButtonElement[] = []
+    rows.forEach((_node, index) => {
+      const wrapper = document.createElement('div')
+      wrapper.dataset.index = String(index)
+      const button = document.createElement('button')
+      wrapper.appendChild(button)
+      shell.appendChild(wrapper)
+      buttons.push(button)
+    })
+    document.body.appendChild(shell)
+    return { shell, buttons }
+  }
+
+  it('previews regular files on single-press arrow navigation and skips dirs, symlinks, and shift-range selection', () => {
+    const rows: TreeNode[] = [
+      { name: 'a.ts', path: '/repo/a.ts', relativePath: 'a.ts', isDirectory: false, depth: 0 },
+      { name: 'b.ts', path: '/repo/b.ts', relativePath: 'b.ts', isDirectory: false, depth: 0 },
+      { name: 'dir', path: '/repo/dir', relativePath: 'dir', isDirectory: true, depth: 0 },
+      {
+        name: 'link.ts',
+        path: '/repo/link.ts',
+        relativePath: 'link.ts',
+        isDirectory: false,
+        isSymlink: true,
+        depth: 0
+      }
+    ]
+    const { shell, buttons } = buildRowsDom(rows)
+    const previewNode = vi.fn()
+    const moveSelection = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[0],
+      previewNode,
+      moveSelection
+    })
+
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown' })
+    expect(moveSelection).toHaveBeenCalledWith('/repo/b.ts', 'replace')
+    expect(previewNode).toHaveBeenCalledTimes(1)
+    expect(previewNode).toHaveBeenLastCalledWith(rows[1])
+
+    // Shift+Arrow extends selection without switching preview.
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown', shiftKey: true })
+    expect(moveSelection).toHaveBeenLastCalledWith('/repo/b.ts', 'range')
+    expect(previewNode).toHaveBeenCalledTimes(1)
+
+    // Landing on a directory or symlink does not trigger passive preview.
+    buttons[1].focus()
+    dispatchKey(buttons[1], { key: 'ArrowDown' })
+    expect(previewNode).toHaveBeenCalledTimes(1)
+
+    buttons[2].focus()
+    dispatchKey(buttons[2], { key: 'ArrowDown' })
+    expect(previewNode).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('debounces held arrow repeats so only the landing file previews', () => {
+    vi.useFakeTimers()
+    const rows: TreeNode[] = [
+      { name: 'a.ts', path: '/repo/a.ts', relativePath: 'a.ts', isDirectory: false, depth: 0 },
+      { name: 'b.ts', path: '/repo/b.ts', relativePath: 'b.ts', isDirectory: false, depth: 0 },
+      { name: 'c.ts', path: '/repo/c.ts', relativePath: 'c.ts', isDirectory: false, depth: 0 }
+    ]
+    const { shell, buttons } = buildRowsDom(rows)
+    const previewNode = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[0],
+      previewNode
+    })
+
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown', repeat: true })
+    buttons[1].focus()
+    dispatchKey(buttons[1], { key: 'ArrowDown', repeat: true })
+    expect(previewNode).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(80)
+    expect(previewNode).toHaveBeenCalledTimes(1)
+    expect(previewNode).toHaveBeenLastCalledWith(rows[2])
+    unmount()
+  })
+
+  it('cancels a pending repeated preview on pointer selection or workspace switch', () => {
+    vi.useFakeTimers()
+    const rows: TreeNode[] = [
+      { name: 'a.ts', path: '/repo/a.ts', relativePath: 'a.ts', isDirectory: false, depth: 0 },
+      { name: 'b.ts', path: '/repo/b.ts', relativePath: 'b.ts', isDirectory: false, depth: 0 },
+      { name: 'c.ts', path: '/repo/c.ts', relativePath: 'c.ts', isDirectory: false, depth: 0 }
+    ]
+    const { shell, buttons } = buildRowsDom(rows)
+    const previewW1 = vi.fn()
+    const previewW2 = vi.fn()
+    const { rerender, unmount } = renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[0],
+      activeWorktreeId: 'wt-1',
+      previewNode: previewW1
+    })
+
+    // Pointer click inside the explorer within 80ms cancels the pending repeated arrow preview.
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown', repeat: true })
+    buttons[2].dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    vi.advanceTimersByTime(80)
+    expect(previewW1).not.toHaveBeenCalled()
+
+    // Switching workspaces within 80ms cancels W1's pending preview before W2 installs its handler.
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown', repeat: true })
+    rerender({
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[0],
+      activeWorktreeId: 'wt-2',
+      previewNode: previewW2
+    })
+    vi.advanceTimersByTime(80)
+    expect(previewW1).not.toHaveBeenCalled()
+    expect(previewW2).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('does not let expired pending editor focus requests override the Explorer focus guard', () => {
+    const shell = document.createElement('div')
+    shell.setAttribute('data-orca-explorer-shell', '')
+    const rowButton = document.createElement('button')
+    shell.appendChild(rowButton)
+    document.body.appendChild(shell)
+    rowButton.focus()
+
+    useAppStore.setState({
+      pendingEditorFocusRequest: {
+        fileId: '/repo/a.ts',
+        worktreeId: 'wt-1',
+        viewStateId: 'pane-1',
+        focusedAtOpen: null,
+        expiresAt: Date.now() - 1000,
+        token: 42
+      }
+    })
+    const shouldFocus = resolveMonacoMountFocus({
+      fileId: '/repo/a.ts',
+      worktreeId: 'wt-1',
+      viewStateId: 'pane-1',
+      suppressForReveal: false
+    })
+    expect(useAppStore.getState().pendingEditorFocusRequest).toBeNull()
+    expect(shouldFocus()).toBe(false)
+  })
+
+  it('clears an earlier unconsumed pending editor focus request when opening a preview with focusEditor: false', () => {
+    useAppStore.setState({
+      pendingEditorFocusRequest: {
+        fileId: '/repo/a.ts',
+        worktreeId: 'wt-1',
+        viewStateId: 'pane-1',
+        focusedAtOpen: null,
+        expiresAt: Date.now() + 30_000,
+        token: 77
+      }
+    })
+    useAppStore.getState().openFile(
+      {
+        filePath: '/repo/b.ts',
+        relativePath: 'b.ts',
+        worktreeId: 'wt-1',
+        language: 'typescript',
+        mode: 'edit'
+      },
+      { preview: true, focusEditor: false }
+    )
+    expect(useAppStore.getState().pendingEditorFocusRequest).toBeNull()
+  })
+
+  it('guards preview navigation on active open editor file and preview-tabs setting', () => {
+    const baseState = {
+      settings: getDefaultSettings('/fixture-home'),
+      activeWorktreeId: 'wt-1',
+      activeTabType: 'editor' as const,
+      activeTabTypeByWorktree: { 'wt-1': 'editor' as const },
+      activeFileId: '/repo/a.ts',
+      activeFileIdByWorktree: { 'wt-1': '/repo/a.ts' },
+      openFiles: [
+        {
+          id: '/repo/a.ts',
+          filePath: '/repo/a.ts',
+          relativePath: 'a.ts',
+          worktreeId: 'wt-1',
+          language: 'typescript',
+          isDirty: false,
+          mode: 'edit' as const
+        }
+      ]
+    }
+    expect(shouldPreviewFileExplorerNavigation(baseState, 'wt-1', '/repo/b.ts')).toBe(true)
+    expect(shouldPreviewFileExplorerNavigation(baseState, 'wt-1', '/repo/a.ts')).toBe(false)
+    expect(
+      shouldPreviewFileExplorerNavigation(
+        {
+          ...baseState,
+          activeTabType: 'terminal',
+          activeTabTypeByWorktree: { 'wt-1': 'terminal' }
+        },
+        'wt-1',
+        '/repo/b.ts'
+      )
+    ).toBe(false)
+    expect(
+      shouldPreviewFileExplorerNavigation(
+        {
+          ...baseState,
+          settings: { ...baseState.settings, editorPreviewTabsEnabled: false }
+        },
+        'wt-1',
+        '/repo/b.ts'
+      )
+    ).toBe(false)
   })
 })

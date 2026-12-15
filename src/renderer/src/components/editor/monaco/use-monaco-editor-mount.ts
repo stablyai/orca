@@ -11,7 +11,7 @@ import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/mo
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
-import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
+import { resolveMonacoMountFocus, useMonacoPendingFocus } from './use-monaco-pending-focus'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
@@ -76,6 +76,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
   useLayoutEffect(() => {
     fileIdRef.current = fileId
   }, [fileId])
+  useMonacoPendingFocus({ editorRef, fileId, worktreeId, viewStateId, passiveMirror })
 
   return useCallback<OnMount>(
     (editorInstance, monaco) => {
@@ -231,6 +232,12 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const revealMatchesEditor = reveal?.fileId
         ? reveal.fileId === fileId
         : reveal?.filePath === filePath
+      const shouldFocusOnMount = resolveMonacoMountFocus({
+        fileId,
+        worktreeId,
+        viewStateId,
+        suppressForReveal: Boolean(reveal?.viewStateId && revealMatchesEditor)
+      })
       if (
         reveal &&
         revealMatchesEditor &&
@@ -259,20 +266,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
             : undefined
         )
       } else {
-        restoreMonacoViewState(
-          editorInstance,
-          viewStateKey,
-          reveal?.viewStateId && revealMatchesEditor ? () => false : undefined
-        )
-      }
-
-      // Retire satisfied open handoffs so later rich-mode remounts cannot steal focus back.
-      const focusRequest = useAppStore.getState().pendingEditorFocusRequest
-      if (
-        focusRequest &&
-        matchesPendingEditorFocusRequest(focusRequest, { fileId, worktreeId, viewStateId })
-      ) {
-        useAppStore.getState().consumeEditorFocusRequest(focusRequest.token)
+        restoreMonacoViewState(editorInstance, viewStateKey, shouldFocusOnMount)
       }
     },
     [

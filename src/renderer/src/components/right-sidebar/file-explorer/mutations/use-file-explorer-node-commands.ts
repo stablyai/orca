@@ -39,6 +39,8 @@ type UseFileExplorerNodeCommandsParams = {
   requestDeleteAll: (nodes: TreeNode[]) => void
   refreshDir: (dirPath: string) => Promise<void>
   handleClick: (node: TreeNode) => void
+  handleKeyboardActivate?: (node: TreeNode) => void
+  previewNode?: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
@@ -73,6 +75,8 @@ export function useFileExplorerNodeCommands({
   requestDeleteAll,
   refreshDir,
   handleClick,
+  handleKeyboardActivate,
+  previewNode,
   toggleDir,
   scrollToIndex,
   onOpenSearch,
@@ -87,12 +91,12 @@ export function useFileExplorerNodeCommands({
     [rowProjection, selectedPaths]
   )
 
-  // Share click activation with keyboard navigation, including symlink handling.
+  // Preserve explicit Space activation focus handoff while single-click keeps focus in the tree.
   const activateNode = useCallback(
     (node: TreeNode) => {
-      void handleClick(node)
+      void (handleKeyboardActivate ?? handleClick)(node)
     },
-    [handleClick]
+    [handleClick, handleKeyboardActivate]
   )
   useFileExplorerKeys({
     containerRef,
@@ -103,6 +107,7 @@ export function useFileExplorerNodeCommands({
     selectedPaths,
     selectedNode,
     activateNode,
+    previewNode,
     moveSelection,
     toggleDir,
     startRename,
