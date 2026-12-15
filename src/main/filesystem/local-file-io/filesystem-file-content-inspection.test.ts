@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
-import { MAX_TEXT_FILE_SIZE, readLocalFileContent } from './filesystem-file-content-inspection'
+import { BINARY_PROBE_BYTES } from '../../../shared/file-preview/binary-buffer'
+import {
+  MAX_PREVIEWABLE_BINARY_SIZE,
+  MAX_TEXT_FILE_SIZE,
+  readLocalFileContent
+} from './filesystem-file-content-inspection'
 
 describe('readLocalFileContent size limits', () => {
   let dir: string
@@ -29,9 +34,23 @@ describe('readLocalFileContent size limits', () => {
     )
   })
 
+  it('names a binary past the text limit as binary rather than refusing it as text', async () => {
+    // Why: a bytes custom editor reads up to 64 MiB itself, but only once this read calls the file binary.
+    const deck = path.join(dir, 'deck.pptx')
+    await writeFile(deck, '')
+    await truncate(deck, MAX_TEXT_FILE_SIZE + 1)
+    await expect(readLocalFileContent(deck)).resolves.toEqual({ content: '', isBinary: true })
+    // Images and PDFs are sent whole as base64, so they keep their limit.
+    const image = path.join(dir, 'big.png')
+    await writeFile(image, '')
+    await truncate(image, MAX_PREVIEWABLE_BINARY_SIZE + 1)
+    await expect(readLocalFileContent(image)).rejects.toThrow(/File too large.*50\.0 MB limit/)
+  })
+
   it('refuses a notebook past the notebook limit', async () => {
     const notebook = path.join(dir, 'huge.ipynb')
-    await writeFile(notebook, '')
+    // A text head: an all-NUL sparse file is binary, and a binary has no text limit.
+    await writeFile(notebook, ' '.repeat(BINARY_PROBE_BYTES))
     await truncate(notebook, MAX_NOTEBOOK_FILE_BYTES + 1)
     await expect(readLocalFileContent(notebook, { notebookLimit: true })).rejects.toThrow(
       /File too large.*128\.0 MB limit/

@@ -46,10 +46,10 @@ export async function readLocalFileContent(
       : options.notebookLimit && extension === '.ipynb'
         ? MAX_NOTEBOOK_FILE_BYTES
         : MAX_TEXT_FILE_SIZE
-    if (stats.size > sizeLimit) {
-      throw fileTooLargeError(stats.size, sizeLimit)
-    }
     if (mimeType) {
+      if (stats.size > sizeLimit) {
+        throw fileTooLargeError(stats.size, sizeLimit)
+      }
       const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
       return {
         content: buffer.toString('base64'),
@@ -59,12 +59,15 @@ export async function readLocalFileContent(
         mimeType
       }
     }
-    // Probe large unknown binaries before allocating their whole body.
+    // Why: name a binary before the text limit refuses it, as files.read does; a bytes editor caps its own read.
     if (
       stats.size > BINARY_PROBE_BYTES &&
       isBinaryBuffer(await readLocalFilePrefix(handle, BINARY_PROBE_BYTES))
     ) {
       return { content: '', isBinary: true }
+    }
+    if (stats.size > sizeLimit) {
+      throw fileTooLargeError(stats.size, sizeLimit)
     }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
     if (isBinaryBuffer(buffer)) {
