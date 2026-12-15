@@ -188,6 +188,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         }
 
         let sourceChangedBeforeCommit = false
+        let deterministicDecline = false
         const caughtUp = await catchUpClaudeTranscript({
           sessionId: record.sessionId,
           providerSessionId,
@@ -218,7 +219,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           allowFullRecovery: false,
           skipEmptyCommit: true,
           skipIfRunningTurn: true,
-          validateTail: isCompleteClaudeAtRestTail
+          validateTail: isCompleteClaudeAtRestTail,
+          onDeterministicDecline: () => {
+            deterministicDecline = true
+          }
         })
         if (caughtUp) {
           cache.commitClean(token, {
@@ -228,11 +232,15 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             signal: controller.signal,
             assertCurrent
           })
-        } else if (!sourceChangedBeforeCommit && !controller.signal.aborted) {
-          // Cache deterministic declines against the unchanged proof+boundary so reopens cost 1 stat.
+        } else if (
+          deterministicDecline &&
+          !sourceChangedBeforeCommit &&
+          !controller.signal.aborted
+        ) {
+          // Cache deterministic declines against the checked proof+boundary so reopens cost 1 stat.
           cache.recordDeclined(token, {
             proof,
-            boundary: cursorBoundaryKey(journal.cursor()),
+            boundary: cursorBoundaryKey(cursor),
             signal: controller.signal,
             assertCurrent
           })

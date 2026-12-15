@@ -249,3 +249,27 @@ it('never repairs a running turn during at-rest reconciliation', async () => {
   expect(running).not.toBeNull()
   expect(readAgentJournalTurn(running?.item.body)?.state).toBe('running')
 })
+
+it('does not cache transient write failures as declined so the next demand retries', async () => {
+  const { view, journal, logger } = await setupClaudeAtRestHarness({
+    rows: [
+      ...BASE_CLAUDE_ROWS,
+      claudePrompt('u1', 'd0', 10, 'Retry after transient'),
+      claudeReply('a1', 'u1', 11, 'Recovered reply'),
+      claudeTurnEnded('d1', 'a1', 12)
+    ]
+  })
+  const reconciler = createClaudeAtRestHistoryReconciler()
+  const appendSpy = vi
+    .spyOn(journal, 'appendSteps')
+    .mockRejectedValueOnce(new Error('transient-sqlite-busy'))
+
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(reconciler.cacheSize).toBe(0)
+  expect(messageTexts(await readJournalItems(journal))).toEqual(['Initial prompt', 'Initial reply'])
+
+  appendSpy.mockRestore()
+  await reconciler.reconcile({ record: view, journal, logger })
+  expect(reconciler.cacheSize).toBe(1)
+  expect(messageTexts(await readJournalItems(journal))).toContain('Recovered reply')
+})

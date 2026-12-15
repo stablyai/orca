@@ -89,6 +89,8 @@ export async function catchUpClaudeTranscript(input: {
   skipEmptyCommit?: boolean
   skipIfRunningTurn?: boolean
   validateTail?: (tail: ClaudeTranscriptTail) => boolean
+  /** Called only when catch-up declines deterministically (not on transient/stale/abort skips). */
+  onDeterministicDecline?: () => void
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
@@ -139,10 +141,14 @@ export async function catchUpClaudeTranscript(input: {
       prepare(context).catch((error: unknown) => {
         if (error instanceof Error && OVER_CAPS.has(error.message)) {
           settle?.()
+          input.onDeterministicDecline?.()
         }
         throw error
       })
   })
+  if (outcome === 'nothing') {
+    input.onDeterministicDecline?.()
+  }
   const caughtUp = complete && (outcome === 'committed' || outcome === 'checked')
   if (caughtUp) {
     settle?.()
