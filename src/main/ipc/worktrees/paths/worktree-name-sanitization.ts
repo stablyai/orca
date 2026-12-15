@@ -5,6 +5,7 @@ import {
   replaceKnownEmojiWithShortcodes,
   setEmojiShortcodeDatasetLoader
 } from '../../../../shared/text/emoji-shortcode-catalog'
+import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import { requireEmojiShortcodeDataset } from './deferred-emoji-shortcode-dataset'
 
 setEmojiShortcodeDatasetLoader(requireEmojiShortcodeDataset)
@@ -12,7 +13,7 @@ setEmojiShortcodeDatasetLoader(requireEmojiShortcodeDataset)
 // Why: NFC reorders a mark run in quadratic time; real text stays within Unicode's 30-mark stream-safe limit.
 const MAX_COMPOSED_MARK_RUN_LENGTH = 64
 
-function sanitizeNameSegment(input: string): string {
+export function sanitizeNameSegment(input: string): string {
   // Why: vowel signs, viramas and accents are combining marks that belong to their letter; NFC makes a
   // decomposed run match the bytes macOS Git (precomposeunicode) and Linux Git both store.
   return input
@@ -39,6 +40,15 @@ export function finishWorktreeNameSegment(segment: string, gitPlatform: NodeJS.P
 export function finishWorktreeBranchSegment(segment: string, gitPlatform: NodeJS.Platform): string {
   // Why: Git rejects a ref component ending in .lock.
   return finishWorktreeNameSegment(segment, gitPlatform).replace(/-?\.lock$/, '-lock')
+}
+
+// Why: ext4 caps a folder or ref file name at 255 UTF-8 bytes; this leaves room for a `-N` suffix and Git's `.lock`.
+const MAX_TASK_NAME_SEGMENT_BYTES = 240
+
+export function clampTaskNameSegment(segment: string): string {
+  const prefix = clampUtf8TextPrefix(segment, MAX_TASK_NAME_SEGMENT_BYTES)
+  // Why: a cut before a combining mark would keep its base letter without the mark.
+  return /^\p{M}/u.test(segment.slice(prefix.length)) ? prefix.replace(/\P{M}\p{M}*$/u, '') : prefix
 }
 
 /** WSL-backed repos keep device names: only Git for Windows rejects them, distro Git does not. */

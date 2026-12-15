@@ -11,27 +11,18 @@ import {
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
 import {
+  clampTaskNameSegment,
   finishWorktreeBranchSegment,
   finishWorktreeNameSegment,
   sanitizeWorktreeBranchSegments
 } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
-import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
 type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1] & {
   refreshLocalBaseRefOnWorktreeCreate?: boolean
-}
-
-// Why: ext4 caps a folder or ref file name at 255 UTF-8 bytes; this leaves room for a `-N` suffix and Git's `.lock`.
-const MAX_TASK_NAME_SEGMENT_BYTES = 240
-
-function clampTaskNameSegment(segment: string): string {
-  const prefix = clampUtf8TextPrefix(segment, MAX_TASK_NAME_SEGMENT_BYTES)
-  // Why: a cut before a combining mark would keep its base letter without the mark.
-  return /^\p{M}/u.test(segment.slice(prefix.length)) ? prefix.replace(/\P{M}\p{M}*$/u, '') : prefix
 }
 
 /** Computes a unique TaskFolder root path under the configured workspace root for a plain-folder project. */
