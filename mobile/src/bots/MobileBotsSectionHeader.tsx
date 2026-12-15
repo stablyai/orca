@@ -64,22 +64,14 @@ export function MobileBotsSectionHeader({
     ) : (
       <View style={styles.spinnerSlot}>
         <ActivityIndicator
-          size={Platform.OS === 'ios' ? 'small' : HEADER_ICON_SIZE}
+          size={Platform.OS === 'ios' ? 'small' : SPINNER_SIZE}
           color={colors.textMuted}
           style={Platform.OS === 'ios' ? styles.iosSpinner : undefined}
         />
       </View>
     )
   ) : null
-  const trailing =
-    indicator || mark ? (
-      <>
-        {indicator}
-        {mark}
-      </>
-    ) : undefined
-  // Outside the header's toggle, so VoiceOver reaches it as its own button. While loading with
-  // hidden controls, reserve their exact width so the spinner stays in one fixed horizontal slot.
+  // Outside the header's toggle, so VoiceOver reaches it as its own button.
   const action = onNew ? (
     <Pressable
       ref={addRef}
@@ -90,12 +82,6 @@ export function MobileBotsSectionHeader({
     >
       <Plus size={HEADER_ICON_SIZE} color={colors.textSecondary} />
     </Pressable>
-  ) : loading ? (
-    <View
-      style={canCollapse ? styles.reservedAdd : styles.reservedControls}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    />
   ) : undefined
   const summaryLabel = t(
     'bots.section.summary',
@@ -114,11 +100,13 @@ export function MobileBotsSectionHeader({
       ? `${summaryLabel}, ${loadingStatus}`
       : loadingStatus
     : summaryLabel
-  const header = (
+  return (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
       count={count > 0 ? count : undefined}
-      trailing={trailing}
+      disclosureBand
+      titleAccessory={indicator}
+      trailing={mark}
       action={action}
       accessibilityLabel={accessibilityLabel}
       // A list with no bot has nothing to fold.
@@ -126,7 +114,6 @@ export function MobileBotsSectionHeader({
       onToggle={canCollapse ? onToggle : undefined}
     />
   )
-  return loading && !canCollapse ? <View style={styles.loadingHeader}>{header}</View> : header
 }
 
 /** Quiet lines after the last bot: no bots yet, or a computer whose bots can't list. */
@@ -233,15 +220,13 @@ export function MobileBotsPausedHeader({
 
 const PAUSED_FACE = 18
 const HEADER_ICON_SIZE = 16
-const CHEVRON_SIZE = 15
+const SPINNER_SIZE = 14
 
 // Where a bot row's name starts: its padding, the 32 pt picture and its gap.
 const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
 const ADD_TARGET = 44
 const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
-const ADD_SLOT_WIDTH = ADD_TARGET - spacing.sm * 2
-const RESERVED_CONTROLS_WIDTH = ADD_SLOT_WIDTH + spacing.xsm + CHEVRON_SIZE
 
 const stylesSheet = themedStyleSheet((colors) => ({
   // Pulled in at the sides, so the drawn "+" sits 12 pt from the chevron.
@@ -253,20 +238,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  reservedAdd: { width: ADD_SLOT_WIDTH, height: HEADER_ICON_SIZE },
-  // Match the disclosure band’s 44 pt height and smaller bottom inset before controls appear.
-  loadingHeader: { marginBottom: spacing.xs - spacing.xsm },
-  reservedControls: {
-    width: RESERVED_CONTROLS_WIDTH,
-    height: ADD_TARGET - spacing.lg - spacing.xs
-  },
   spinnerSlot: {
-    width: HEADER_ICON_SIZE,
-    height: HEADER_ICON_SIZE,
+    alignSelf: 'center',
+    width: SPINNER_SIZE,
+    height: SPINNER_SIZE,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  iosSpinner: { transform: [{ scale: 0.8 }] },
+  iosSpinner: { transform: [{ scale: SPINNER_SIZE / 20 }] },
   end: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -274,7 +253,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
   endLine: { ...type.footnote, color: colors.textSecondary },
-  loadingLabel: { ...type.footnote, color: colors.textMuted },
+  loadingLabel: { ...type.footnote, color: colors.textMuted, alignSelf: 'center', flexShrink: 1 },
   // A quiet row under the bots: its words start where their names do, and it presses like a row.
   showMore: {
     minHeight: 44,
