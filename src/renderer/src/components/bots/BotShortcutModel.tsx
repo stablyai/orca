@@ -4,13 +4,13 @@ import type { BotWindowClaim } from '../../../../shared/window-ownership/window-
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotSidebarModel } from './use-bot-sidebar-model'
 import { setBotNumberShortcutTarget } from './bot-number-shortcuts'
-import { openBotFromSidebar } from './BotRow'
+import { openBotFromNumberShortcut } from './BotRow'
 import type { BotSearchEntry } from './BotSearchResultRow'
 
 export function useBotSearchShortcutTargets(
   hasQuery: boolean,
   matches: readonly { entry: BotSearchEntry }[],
-  onSelect: (entry: BotSearchEntry) => void
+  onSelect: (entry: BotSearchEntry, target: 'home') => void
 ): void {
   useLayoutEffect(() => {
     if (!hasQuery) {
@@ -20,7 +20,7 @@ export function useBotSearchShortcutTargets(
     return setBotNumberShortcutTarget('search', (index) => {
       const entry = bots[index]
       if (entry) {
-        onSelect(entry)
+        onSelect(entry, 'home')
       }
     })
   }, [hasQuery, matches, onSelect])
@@ -39,7 +39,7 @@ export function useBotShortcutTargets(
     return setBotNumberShortcutTarget('list', (index) => {
       const bot = bots[index]
       if (bot) {
-        openBotFromSidebar(bot, onOpenBot)
+        openBotFromNumberShortcut(bot, onOpenBot)
       }
     })
   }, [entries, collapsed, onOpenBot])

@@ -102,7 +102,8 @@ export function forwardGuestShortcutInput(
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
-      // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
+      action?.type === 'jumpToBotIndex' ||
+      // Why: Orca claims a held index or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
         process.platform,

@@ -55,18 +55,16 @@ export function installMainWindowShortcutRouting(args: {
       return false
     }
 
-    const isIndexJump =
-      action.type === 'jumpToWorktreeIndex' ||
-      action.type === 'jumpToTabIndex' ||
-      action.type === 'jumpToBotIndex'
-    if (isIndexJump && isAutoRepeat) {
+    const isPanelIndexJump =
+      action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex'
+    if ((isPanelIndexJump || action.type === 'jumpToBotIndex') && isAutoRepeat) {
       // Renderer index handlers skip repeats; contain them here or raw keys leak to xterm/DOM.
       event.preventDefault()
       return true
     }
 
-    // Floating-panel ownership routes index jumps to its renderer tabs instead of the main workspace.
-    if (focus.isFloatingPanelFocused() && isIndexJump) {
+    // Floating panels handle workspace and tab digits, but not global bot shortcuts.
+    if (focus.isFloatingPanelFocused() && isPanelIndexJump) {
       return false
     }
 
