@@ -203,7 +203,9 @@ function focusOriginalPaneTarget(
   state.setActiveTabType('terminal', target.worktreeId)
   activateTabAndFocusPane(target.tabId, target.leafId, {
     flashFocusedPane: true,
-    scrollToBottomIfOutputSinceLastView: true
+    scrollToBottomIfOutputSinceLastView: true,
+    // A zoomed sibling hides the target, so focusing must reveal it.
+    collapseExpandedPane: true
   })
   return true
 }

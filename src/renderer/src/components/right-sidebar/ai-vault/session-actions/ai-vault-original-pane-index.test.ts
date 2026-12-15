@@ -219,6 +219,11 @@ describe('findResumableAiVaultSessionPaneInIndex', () => {
     ).not.toBeNull()
   })
 
+  it('does not treat an unfinished live checkpoint as a wakeable pane', () => {
+    const state = stateWith({ sleeping: [sleepingRecord({ origin: 'live', state: 'working' })] })
+    expect(findResumable(state, sessionFor())).toBeNull()
+  })
+
   it('matches a remote pane by its tab stamp, not an ambiguous workspace owner', () => {
     const state = stateWith({ live: [liveEntry()], tabExecutionHostId: 'ssh:box' })
     const remoteSession = { ...sessionFor(), executionHostId: 'ssh:box' as const }

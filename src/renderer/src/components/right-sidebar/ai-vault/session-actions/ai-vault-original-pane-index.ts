@@ -228,8 +228,10 @@ export function listResumableAiVaultSessionPaneCandidatesInIndex(
   ).map(({ entry, target }) => ({ target, liveEntry: entry }))
   const sleeping = collectResolvedPanes(
     index.state,
-    // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
-    index.sleepingByProvider.get(key)?.filter((record) => !sweepTreatsAsFinished(record)),
+    // Finished notes and live checkpoints do not wake on focus; both would swallow a legitimate resume.
+    index.sleepingByProvider
+      .get(key)
+      ?.filter((record) => !sweepTreatsAsFinished(record) && record.origin !== 'live'),
     matchesSessionHost
   ).map(({ target }) => ({ target, liveEntry: null }))
   return [...live, ...sleeping]
