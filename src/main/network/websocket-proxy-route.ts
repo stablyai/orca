@@ -97,7 +97,8 @@ const resolveWebSocketProxy: WebSocketProxyResolver = defaultResolver.resolve
  */
 const chromiumHostLookup: LookupFunction = (hostname, options, callback) => {
   const session = safeDefaultProxySession()
-  if (!session?.resolveHost) {
+  const resolveHost = session?.resolveHost?.bind(session)
+  if (!resolveHost) {
     dnsLookup(hostname, options, callback)
     return
   }
@@ -107,8 +108,11 @@ const chromiumHostLookup: LookupFunction = (hostname, options, callback) => {
       : options.family === 6 || options.family === 'IPv6'
         ? 6
         : 0
-  session
-    .resolveHost(hostname, family ? { queryType: family === 4 ? 'A' : 'AAAA' } : undefined)
+  // Settles on a later tick, like dns.lookup; a sync throw (a session torn down at quit) fails the dial.
+  Promise.resolve()
+    .then(() =>
+      resolveHost(hostname, family ? { queryType: family === 4 ? 'A' : 'AAAA' } : undefined)
+    )
     .then(
       ({ endpoints }) => {
         const addresses: LookupAddress[] = []

@@ -122,13 +122,12 @@ export class RoutedWebSocketAgent extends Agent {
           direct()
           return
         }
-        const tunnel = new HttpConnectProxyAgent(route.proxy, target)
-        const tunnelOptions = { ...options, lookup: this.lookup }
+        const tunnel = new HttpConnectProxyAgent(route.proxy, target, this.lookup)
         if (!route.directFallback) {
-          tunnel.createConnection(tunnelOptions, callback)
+          tunnel.createConnection(options, callback)
           return
         }
-        this.raceTunnelAndDirect(tunnel, route.proxy, tunnelOptions, secure, callback, openDirect)
+        this.raceTunnelAndDirect(tunnel, route.proxy, options, secure, callback, openDirect)
       },
       (error: unknown) => invokeConnectError(callback, asError(error))
     )
