@@ -11,6 +11,9 @@ function joinsPressedWord(pressed: string, text: string, separators: string, bla
 
 type SelectionUnit = { text: string; start: number; end: number; blank?: boolean }
 
+// One segmenter for every row a wrapped word spans; building one per row doubles a long walk.
+let graphemeSegmenter: Intl.Segmenter | null = null
+
 function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit[] | null {
   const cells: SelectionUnit[] = []
   for (let col = 0; col < Math.min(cols, line.length);) {
@@ -34,7 +37,9 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
   const columns = cells.flatMap((cell) => Array.from({ length: cell.text.length }, () => cell))
   const text = cells.map((cell) => cell.text).join('')
   return Array.from(
-    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
+    (graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' })).segment(
+      text
+    ),
     (part) => ({
       text: part.segment,
       start: columns[part.index].start,
