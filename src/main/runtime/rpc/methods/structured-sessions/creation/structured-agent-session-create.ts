@@ -27,7 +27,7 @@ import type {
   StructuredAgentSessionFirstMessage
 } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import '../../../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
-import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
+import { structuredAgentSessionCreateOptionsRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
@@ -123,7 +123,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       (args.atRest === true && !legacyReplay))
   const hostFingerprint = atRest ? args.envelope.payloadFingerprint : attachFingerprint
   if (atRest && args.options) {
-    const refusal = structuredAgentSessionOptionOverridesRefusal(
+    const refusal = structuredAgentSessionCreateOptionsRefusal(
       host.deps.agents,
       args.agent,
       args.options

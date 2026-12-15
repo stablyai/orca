@@ -22,6 +22,11 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import {
+  CODEX_PROFILE_SESSION_OPTION_ID,
+  codexProfileInvalidMessage,
+  isCodexProfileName
+} from '../../../../shared/agent-launch/startup/codex-profile'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
 function acceptsOptionPick(
@@ -54,6 +59,26 @@ export function structuredAgentSessionOptionOverridesRefusal(
         'agent_session_operation_invalid',
         { reason: 'optionRejected' },
         `${provider} has no session option named ${key}`
+      )
+}
+
+/** A chat's create options: its turn options, and for Codex the profile it is created with, which
+ *  a later pick can never change and so is no turn option. */
+export function structuredAgentSessionCreateOptionsRefusal(
+  agents: Pick<StructuredAgentRegistry, 'definition'>,
+  provider: string,
+  options: Readonly<Record<string, string>>
+) {
+  const { [CODEX_PROFILE_SESSION_OPTION_ID]: profile, ...turnOptions } = options
+  if (profile === undefined || provider !== 'codex') {
+    return structuredAgentSessionOptionOverridesRefusal(agents, provider, options)
+  }
+  return isCodexProfileName(profile)
+    ? structuredAgentSessionOptionOverridesRefusal(agents, provider, turnOptions)
+    : refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        codexProfileInvalidMessage(profile)
       )
 }
 
