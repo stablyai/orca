@@ -21,7 +21,6 @@ import { useLegacyChatRenameMigration } from '../runtime/native-chat/naming/lega
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
-import { useBrowserIdentityMigrationNotice } from '../components/settings/browser/browser-user-agent-migration-notice'
 import { useBrowserClientHostedDownloadNotices } from '../components/browser-pane/navigate/browser-client-hosted-download-notices'
 import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice'
 import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer'
@@ -62,7 +61,6 @@ export function useAppShellServices(): void {
   useOsc52ClipboardDefaultOnNotice(persistedUIReady)
   useWindowsTerminalFontWeightNotice(persistedUIReady)
   useTerminalAttentionDeprecationNotice(persistedUIReady)
-  useBrowserIdentityMigrationNotice()
   useBrowserClientHostedDownloadNotices()
   useCodexTerminalServerIsolationNotice()
   useClaudeThemeSyncOffer()

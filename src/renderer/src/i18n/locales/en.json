@@ -544,12 +544,6 @@
       "findUnavailable": "Find in page is not available while this page streams from the remote host.",
       "selectionTooLargeToCopy": "The selection is too large to copy from a page streamed from the remote host."
     },
-    "userAgentMigration": {
-      "degradedDescription": "An old browser identity choice could not be inspected. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",
-      "description": "Per-profile user-agent settings were removed. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",
-      "title": "Browser identity is now app-wide",
-      "openSettings": "Open Settings"
-    },
     "request": {
       "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
       "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."

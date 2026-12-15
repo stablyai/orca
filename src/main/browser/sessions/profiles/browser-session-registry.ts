@@ -27,7 +27,6 @@ import {
 } from '../partition-policies/browser-session-partition-policies'
 import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
-import { recordRetiredBrowserSessionProfileUserAgentMigration } from '../../identity/mode/browser-retired-profile-identity-inspection'
 import {
   clearBrowserRoutePartitionPolicies,
   installBrowserRoutePartitionPolicies
@@ -109,7 +108,6 @@ class BrowserSessionRegistry {
   // Restore profiles and their policies before any webview loads; false when the saved profiles could not be read.
   initializeBrowserSessionsFromPersistedState(): boolean {
     const meta = this.loadPersistedMeta()
-    recordRetiredBrowserSessionProfileUserAgentMigration(meta.profiles, this.activeOrcaProfileId)
     if (meta.defaultSource) {
       const current = this.profiles.get('default')
       if (current && current.source === null) {
