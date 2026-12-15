@@ -8,8 +8,7 @@ import {
 import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
 import { AddAccountDropdown } from '../add-account-dropdown'
 
-/** The header `+`: Google sign-in first, then every other method this host's chats can use. It
- *  stays open while Google sign-in is blocked as long as another method is offered. */
+/** The header `+`: Google sign-in, then other chat methods; open while any method is offered. */
 export function AntigravityAddAccountMenu({
   provider,
   googleBlocked,

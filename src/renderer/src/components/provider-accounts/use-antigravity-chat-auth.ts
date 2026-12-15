@@ -27,8 +27,7 @@ export type AntigravityChatAuth = {
   /** Reads the saved method again, as after a failed read. */
   retry: () => void
   pending: boolean
-  /** Resolves false when the host or the open form changed before the host answered, so the
-   *  caller does nothing more for a form that is gone. */
+  /** False when the host or open form changed before the answer, so the caller stops there. */
   save: (value: unknown) => Promise<boolean>
   /** The method whose form is open; it closes when another host is shown. */
   editing: Exclude<AntigravityChatAuthMethod, 'oauth-personal'> | null

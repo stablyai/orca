@@ -17,10 +17,8 @@ import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems
 import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
 import type { AntigravityChatAuth } from './use-antigravity-chat-auth'
 
-/** The non-Google method the host's chats sign in with, as one row beside agy's Google accounts,
- *  or the open form that sets one up.
- *  It is not an account, so it has no Switch, no Active tag and no place in the account order;
- *  `indent` leaves the order handle's column empty so its name lines up with the accounts'. */
+/** The non-Google chat method as one row (no Switch, Active or order) or its open form. `indent`
+ *  leaves the order handle's column empty so its name lines up with the accounts'. */
 export function AntigravityChatAuthMethodRow({
   owner,
   auth,
@@ -123,7 +121,12 @@ export function AntigravityChatAuthMethodRow({
             )}
           </Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => auth.edit(method)}>
+            <DropdownMenuItem
+              onSelect={() => {
+                setError(null)
+                auth.edit(method)
+              }}
+            >
               {method === 'gemini-api-key'
                 ? t('accounts.antigravity.replaceKeyMenu', 'Replace key…')
                 : t('accounts.antigravity.editSettingsMenu', 'Edit settings…')}

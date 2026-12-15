@@ -36,6 +36,7 @@ export function AntigravityChatAuthMethodForm({
   const [keyStatus, setKeyStatus] = useState<AntigravityChatApiKeyStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [keySaving, setKeySaving] = useState(false)
+  const [keyPasted, setKeyPasted] = useState(false)
   const busy = auth.pending || keySaving
   // A form that account search unmounted mid-save leaves its successor alone.
   const mounted = useRef(true)
@@ -97,6 +98,7 @@ export function AntigravityChatAuthMethodForm({
           replacing={Boolean(saved)}
           onStatus={setKeyStatus}
           onPending={setKeySaving}
+          onDraft={setKeyPasted}
           onSaved={keySaved}
         />
       ) : (
@@ -124,7 +126,12 @@ export function AntigravityChatAuthMethodForm({
       ) : null}
       {showSave ? (
         <div className="flex justify-end">
-          <Button type="button" size="sm" disabled={busy || !complete} onClick={submit}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy || !complete || keyPasted}
+            onClick={submit}
+          >
             {t('accounts.antigravity.apiKeySave', 'Save')}
           </Button>
         </div>

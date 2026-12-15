@@ -302,7 +302,7 @@ export function AntigravityAgyAccountRows({
                 ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
                 : launchesUse && active
                   ? t('accounts.antigravity.loginNow', "agy's login right now")
-                  : active && terminalOnly
+                  : active && terminalOnly && !adc
                     ? t(
                         'accounts.antigravity.terminalUses',
                         'agy in the terminal uses this account'

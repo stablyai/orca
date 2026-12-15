@@ -18,6 +18,7 @@ type Props = {
   replacing: boolean
   onStatus: (status: AntigravityChatApiKeyStatus | null) => void
   onPending: (pending: boolean) => void
+  onDraft: (pasted: boolean) => void
   /** After a pasted key saves. */
   onSaved: () => void
 }
@@ -29,6 +30,7 @@ export function AntigravityChatApiKeyField({
   replacing: startReplacing,
   onStatus,
   onPending,
+  onDraft,
   onSaved
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -54,6 +56,7 @@ export function AntigravityChatApiKeyField({
   }, [environmentId])
   useEffect(() => onStatus(status), [status, onStatus])
   useEffect(() => onPending(pending), [pending, onPending])
+  useEffect(() => onDraft(Boolean(draft.trim())), [draft, onDraft])
   // A key that saves after this field closed belongs to no open form.
   const mounted = useRef(true)
   useEffect(() => {
