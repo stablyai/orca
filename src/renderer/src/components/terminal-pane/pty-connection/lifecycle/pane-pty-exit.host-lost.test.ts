@@ -24,6 +24,10 @@ vi.mock('@/store/index', () => ({
 vi.mock('@/runtime/sync-runtime-graph/graph-sync-scheduler', () => ({
   scheduleRuntimeGraphSync: vi.fn()
 }))
+const startDeferredSessionReattachMock = vi.fn()
+vi.mock('../reattach/deferred-session-reattach-connect', () => ({
+  startDeferredSessionReattach: (...args: unknown[]) => startDeferredSessionReattachMock(...args)
+}))
 vi.mock('@/lib/agent-session/resume/sleeping-agent-pane-ownership', () => ({}))
 
 const PTY_1 = 'wt@@106739b0'
@@ -148,5 +152,39 @@ describe('mounted hidden pane recovery after host_lost exit', () => {
       sidecars: []
     })
     expect(unverifiedCtx.session.restartReplacementPtyId).toBeNull()
+  })
+
+  it('reattaches to an already-persisted host replacement PTY on replacedByRestart instead of freezing', () => {
+    startDeferredSessionReattachMock.mockClear()
+    const ctx = createHiddenMountedSession()
+    const writeInputModeGround = vi.fn()
+    ctx.session.writeInputModeGround = writeInputModeGround
+
+    deliverPtyExitToHandlers({
+      ptyId: PTY_1,
+      code: 0,
+      replacedByRestart: true,
+      primary: (code) => {
+        ctx.setTransportPtyId(null)
+        ctx.session.onExit(PTY_1, code)
+      },
+      sidecars: []
+    })
+
+    expect(writeInputModeGround).toHaveBeenCalledTimes(1)
+    expect(ctx.session.restartReplacementPtyId).toBe(PTY_1)
+
+    // Host restartAgentPaneInPlace persisted PTY_2 to the leaf before reveal/consume ran.
+    storeState.terminalLayoutsByTabId['tab-1'] = { ptyIdsByLeafId: { 'leaf-1': PTY_2 } }
+    ctx.session.deps.isVisibleRef.current = true
+    consumeRestartReplacement(ctx.session)
+
+    expect(ctx.spawnColdRestoreAgentResume).not.toHaveBeenCalled()
+    expect(startDeferredSessionReattachMock).toHaveBeenCalledTimes(1)
+    expect(startDeferredSessionReattachMock.mock.calls[0]?.[0]).toBe(ctx.session)
+    expect(startDeferredSessionReattachMock.mock.calls[0]?.slice(1)).toEqual([
+      PTY_2,
+      { afterMainStart: true }
+    ])
   })
 })

@@ -185,6 +185,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       // is a wake hint or should be discarded; runtime cleanup above is enough.
       session.manager.setPaneGpuRendering(session.pane.id, true)
       if (replacedByRestart) {
+        // Disarm cursor-hiding or alt-screen TUI modes on the dead frame before attaching replacement.
+        session.writeInputModeGround(POST_REPLAY_MODE_RESET)
         // Nothing else will replace this process; the pane takes it back when shown.
         armRestartReplacement(session, ptyId)
         return
