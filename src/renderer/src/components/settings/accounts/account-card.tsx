@@ -177,12 +177,7 @@ export function AccountCard({
         </div>
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[460px]:contents">
           {usage ? (
-            <div
-              className={cn(
-                'flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start',
-                paused && 'opacity-60'
-              )}
-            >
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start">
               {usage}
             </div>
           ) : null}
