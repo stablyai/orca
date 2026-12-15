@@ -225,8 +225,17 @@ async function pushDestinationIsUpstream(
   branch: string,
   upstreamName: string
 ): Promise<boolean> {
-  const target = await resolveConfiguredGitPushTarget(runGit).catch(() => null)
-  if (target?.kind !== 'target') {
+  // A status read never goes to the network; an answer that needs ls-remote counts as unknown.
+  let neededNetwork = false
+  const localOnly: GitCommandRunner = (args) => {
+    if (args[0] === 'ls-remote') {
+      neededNetwork = true
+      return Promise.reject(new Error('ls-remote skipped during status read'))
+    }
+    return runGit(args)
+  }
+  const target = await resolveConfiguredGitPushTarget(localOnly).catch(() => null)
+  if (neededNetwork || target?.kind !== 'target') {
     return false
   }
   const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
