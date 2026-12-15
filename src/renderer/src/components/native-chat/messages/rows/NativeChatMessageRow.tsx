@@ -63,6 +63,7 @@ export type NativeChatDeliveryNotice =
       sending?: true
       targetAgent?: AgentType
       text: string
+      content?: React.ReactNode
       detail?: string
       failureKind?: string
       /** A not-signed-in rejection, for the line's Sign in. */

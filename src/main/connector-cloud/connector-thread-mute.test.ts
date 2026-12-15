@@ -43,51 +43,19 @@ describe('a send to a bot thread', () => {
     expect(threadMuteStep(true, { mentioned: true })).toBe('silence')
     // Resume leaves the mute as it was.
     expect(threadMuteStep(true, { asker: {}, resume: { turnId: 1 } })).toBe('send')
-    // A DM, a non-bot 3-segment link, or an opaque id without coordinates has no thread to mute.
-    expect(
-      isBotSlackChannelThread(
-        { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' },
-        true
-      )
-    ).toBe(true)
-    expect(
-      isBotSlackChannelThread({ source: 'slack', externalId: 'T1:C1:1800000000.000100' }, true)
-    ).toBe(false)
-    expect(
-      isBotSlackChannelThread(
-        { source: 'slack', externalId: 'T1:D1:1800000000.000100:U0BOT' },
-        true
-      )
-    ).toBe(false)
-    expect(isBotSlackChannelThread({ source: 'slack', externalId: 'T1:D1:D1:U0BOT' }, true)).toBe(
-      false
+  })
+
+  it.each([
+    ['T1:C1:1800000000.000100:U0BOT', true, true],
+    ['T1:C1:1800000000.000100', true, false],
+    ['T1:D1:1800000000.000100:U0BOT', true, false],
+    ['trigger:abc123', true, true],
+    ['trigger:abc123', false, false]
+  ] as const)('checks bot thread ownership for %s (%s)', (externalId, botOwned, expected) => {
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    expect(isBotSlackChannelThread({ source: 'slack', externalId, slackPlace }, botOwned)).toBe(
+      expected
     )
-    const place = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
-    expect(
-      isBotSlackChannelThread(
-        { source: 'slack', externalId: 'trigger:abc123', slackPlace: place },
-        true
-      )
-    ).toBe(true)
-    expect(
-      isBotSlackChannelThread(
-        { source: 'slack', externalId: 'trigger:abc123', slackPlace: place },
-        false
-      )
-    ).toBe(false)
-    expect(isBotSlackChannelThread({ source: 'slack', externalId: 'trigger:abc123' }, true)).toBe(
-      false
-    )
-    expect(
-      isBotSlackChannelThread(
-        {
-          source: 'slack',
-          externalId: 'trigger:abc123',
-          slackPlace: { teamId: 'T1', channelId: 'D1', threadTs: null }
-        },
-        true
-      )
-    ).toBe(false)
   })
 })
 

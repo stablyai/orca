@@ -166,18 +166,18 @@ export function dispatchDelivery(
   if (delivery.kind === 'start' && !startTarget) {
     return refuse(deliveryId, { outcome: 'unsupported' })
   }
+  const isRequest = delivery.kind === 'start' || delivery.kind === 'send'
+  const place =
+    isRequest && opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef, later)
+  if (place) {
+    seam.noteSlackPlace(delivery.conversation, place)
+  }
   if (delivery.kind === 'send') {
     const heldByMute = seam.receipts.heldByMute(delivery.conversation, deliveryId, [delivery.text])
     if (heldByMute) {
       const done = settle(async () => mutedDeliveryResult(delivery, await heldByMute))
       return { deliveryId, received: false, done }
     }
-  }
-  const isRequest = delivery.kind === 'start' || delivery.kind === 'send'
-  const noted =
-    isRequest && opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef)
-  if (noted) {
-    seam.noteSlackPlace(delivery.conversation, noted)
   }
   const knownRequest = isRequest && seam.receipts.known(delivery.conversation, deliveryId)
   if (isRequest && !knownRequest) {

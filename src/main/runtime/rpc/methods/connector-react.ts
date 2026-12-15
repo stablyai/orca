@@ -3,6 +3,8 @@ import { ConnectorReact } from '../../../../shared/rpc-contract/connectors/conne
 import { slackPlaceOfConversation } from '../../../../shared/connectors/slack-place'
 import { defineMethod } from '../core'
 import { ConnectorActError, actAsBot } from './connector-act'
+import { localConnectorTextOnly } from './connector-act-error'
+import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { readBotTurn } from './orchestration/messaging/bot-recipient'
 import type { BotRequestConversation, BotWakingPlace } from '../../../bots/bot-request-asker'
 
@@ -40,6 +42,10 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
   params: ConnectorReact,
   handler: async ({ sessionId, emoji }, context) => {
     const { runtime } = context
+    const textOnly = localConnectorTextOnly(runtime, chatPaneKey(sessionId))
+    if (textOnly) {
+      throw textOnly
+    }
     const { turn, conversation } = runtime.bots.enabled()
       ? await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
       : { turn: null, conversation: null }

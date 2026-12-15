@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
@@ -66,6 +66,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   const loadedRef = useRef({ value, markdown: value })
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
+  const mirroredMarkdownFocusRef = useRef(false)
   const richMarkdownSpellcheckEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
@@ -75,6 +76,38 @@ export function LinearIssueMarkdownDescriptionEditor({
     () => recomputeOn([language], () => createRichMarkdownEditorCodec()),
     [language]
   )
+  const [initialEncoded, setInitialEncoded] = useState(() => ({
+    codec,
+    content: encodeRawMarkdownHtmlForRichEditor(value, codec)
+  }))
+  if (initialEncoded.codec !== codec) {
+    setInitialEncoded({ codec, content: encodeRawMarkdownHtmlForRichEditor(value, codec) })
+  }
+  const editorProps = useMemo(
+    () => ({
+      attributes: {
+        class: 'rich-markdown-editor',
+        spellcheck: getRichMarkdownSpellcheckAttribute(richMarkdownSpellcheckEnabled),
+        'aria-label': t(
+          'auto.components.LinearIssueWorkspace.issueDescriptionLabel',
+          'Issue description'
+        )
+      },
+      handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
+        if (!isScreenSubmitShortcut(event)) {
+          return false
+        }
+        event.preventDefault()
+        editorRef.current?.commands.blur()
+        return true
+      }
+    }),
+    [richMarkdownSpellcheckEnabled, t]
+  )
+  const mirrorMarkdownEditorFocus = (focused: boolean): void => {
+    mirroredMarkdownFocusRef.current = focused
+    window.api.ui.setMarkdownEditorFocused(focused)
+  }
   // Language keys editor recreation because Tiptap freezes translated extension options.
   const linearIssueMarkdownExtensions = useMemo(
     () => recomputeOn([language], () => createLinearIssueMarkdownExtensions(codec)),
@@ -92,36 +125,24 @@ export function LinearIssueMarkdownDescriptionEditor({
     {
       immediatelyRender: false,
       extensions: linearIssueMarkdownExtensions,
-      content: encodeRawMarkdownHtmlForRichEditor(value, codec),
+      content: initialEncoded.content,
       contentType: 'markdown',
       editable: !disabled,
-      editorProps: {
-        attributes: {
-          class: 'rich-markdown-editor',
-          spellcheck: getRichMarkdownSpellcheckAttribute(richMarkdownSpellcheckEnabled),
-          'aria-label': t(
-            'auto.components.LinearIssueWorkspace.issueDescriptionLabel',
-            'Issue description'
-          )
-        },
-        handleKeyDown: (_view, event) => {
-          if (!isScreenSubmitShortcut(event)) {
-            return false
-          }
-          event.preventDefault()
-          editorRef.current?.commands.blur()
-          return true
-        }
-      },
+      editorProps,
       onFocus: () => {
-        window.api.ui.setMarkdownEditorFocused(true)
+        mirrorMarkdownEditorFocus(true)
       },
       onBlur: ({ editor: nextEditor }) => {
-        window.api.ui.setMarkdownEditorFocused(false)
+        mirrorMarkdownEditorFocus(false)
         const nextValue = toStoredMarkdown(nextEditor)
         lastEditorMarkdownRef.current = nextValue
         onChange(nextValue)
         onSave(nextValue)
+      },
+      onDestroy: () => {
+        if (mirroredMarkdownFocusRef.current) {
+          mirrorMarkdownEditorFocus(false)
+        }
       },
       onUpdate: ({ editor: nextEditor }) => {
         const nextValue = toStoredMarkdown(nextEditor)
@@ -147,7 +168,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   }, [editor])
 
   useEffect(() => {
-    editor?.setEditable(!disabled)
+    editor?.setEditable(!disabled, false)
   }, [disabled, editor])
 
   useEffect(() => {

@@ -40,6 +40,7 @@ export type ProviderSwitchHostContext = Pick<
   | 'serialize'
   | 'openConversation'
   | 'publish'
+  | 'clearPromptSuggestion'
   | 'publishWorkChanged'
   | 'readChildWork'
   | 'childWorkOpen'
@@ -201,6 +202,10 @@ export async function commitProviderSwitchOnRecord(
       now
     }
   })
+  const providerChanged = record.provider !== target.provider
+  if (providerChanged) {
+    context.clearPromptSuggestion?.(sessionId)
+  }
   const conversation = context.deps.store.getConversation(sessionId)
   if (conversation) {
     session.params = attachParamsForRecord(conversation, {
@@ -209,7 +214,7 @@ export async function commitProviderSwitchOnRecord(
     })
   }
   let journalChanged = await writeOwedProviderSwitchDivider(session.journal, updated)
-  if (record.provider !== target.provider) {
+  if (providerChanged) {
     const pauses = await session.journal.queuedMessages.pauses()
     if (
       pauses.length > 0 &&
@@ -246,7 +251,10 @@ export function createHostProviderSwitchHooks(
   > & {
     openConversation: ProviderSwitchHostContext['openConversation']
     clientDelivery: {
-      subscribers: { publish: ProviderSwitchHostContext['publish'] }
+      subscribers: {
+        publish: ProviderSwitchHostContext['publish']
+        promptSuggestions: { publish: (sessionId: string, suggestion: null) => void }
+      }
       publishGenerationEnded: ProviderSwitchHostContext['publishWorkChanged']
       readChildWork: ProviderSwitchHostContext['readChildWork']
       childWorkOpen: ProviderSwitchHostContext['childWorkOpen']

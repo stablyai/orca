@@ -7,7 +7,7 @@ import {
   SLACK_MIRROR_POST_STATES,
   type ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
-import { SLACK_ID, SLACK_TS } from '../../shared/connectors/slack-mirror-state'
+import { parseSlackPlace, SLACK_ID, SLACK_TS } from '../../shared/connectors/slack-mirror-state'
 
 // A terminal pane's link from an older Orca has no session and is skipped.
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
@@ -71,6 +71,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .catch(undefined),
     muted: z.literal(true).optional().catch(undefined),
     leaveLine: z.number().optional().catch(undefined),
+    slackThread: z.string().optional().catch(undefined),
     createdAt: z.number()
   })
 )
@@ -89,8 +90,22 @@ export function parseExternalConversationLink(entry: unknown): ExternalConversat
   if (!parsed.success) {
     return null
   }
-  parsedLinkObjects.set(parsed.data, parsed.data)
-  return parsed.data
+  const link = parsed.data
+  if (
+    link.source === 'slack' &&
+    !link.slackPlace &&
+    link.slackThread &&
+    !parseSlackPlace(link.externalId)
+  ) {
+    const place = parseSlackPlace(link.slackThread)
+    if (place?.threadTs && !place.channelId.startsWith('D')) {
+      link.slackPlace = place
+      delete link.slackPlaceChecked
+    }
+  }
+  delete link.slackThread
+  parsedLinkObjects.set(link, link)
+  return link
 }
 
 export function linksOf(value: unknown): ExternalConversationLink[] {

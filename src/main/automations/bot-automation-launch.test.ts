@@ -364,11 +364,9 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
       }
     }
     const target: AutomationBotTarget = { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
+    const place = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
 
-    await launch(target, {
-      run: { trigger: 'event', event: slackEvent() },
-      threads
-    })
+    await launch(target, { run: { trigger: 'event', event: slackEvent() }, threads })
     await launch(target, {
       run: {
         trigger: 'event',
@@ -376,17 +374,7 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
       },
       threads
     })
-    expect(adopted).toHaveLength(2)
-    expect(adopted[0]?.chat.slackPlace).toEqual({
-      teamId: 'T1',
-      channelId: 'C1',
-      threadTs: '1800000000.000100'
-    })
-    expect(adopted[1]?.chat.slackPlace).toEqual({
-      teamId: 'T1',
-      channelId: 'C1',
-      threadTs: '1800000000.000100'
-    })
+    expect(adopted.map((entry) => entry.chat.slackPlace)).toEqual([place, place])
 
     // Missing/invalid event.subject never falls back to event.key.
     adopted.length = 0
@@ -394,28 +382,20 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
       run: { trigger: 'event', event: slackEvent({ subject: undefined }) },
       threads
     })
-    expect(adopted).toHaveLength(1)
-    expect(adopted[0]?.chat.slackPlace).toBeUndefined()
+    expect(adopted.map((entry) => entry.chat.slackPlace)).toEqual([undefined])
 
     // Manual replay, post-only (runsIn: 'chat'), and existing thread owner never adopt.
     adopted.length = 0
-    await launch(target, {
-      run: { trigger: 'manual', event: slackEvent() },
-      threads
-    })
+    await launch(target, { run: { trigger: 'manual', event: slackEvent() }, threads })
     await launch(
       { botId: bot.id, runsIn: 'chat', resultsTo: 'thread' },
       { run: { trigger: 'event', event: slackEvent() }, threads }
     )
+    const ownerConv = { source: 'slack' as const, externalId: 'T1:C1:1800000000.000100:U0BOT' }
     await launch(target, {
       run: {
         trigger: 'event',
-        event: slackEvent({
-          threadOwner: {
-            conversation: { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' },
-            actsFor: null
-          }
-        })
+        event: slackEvent({ threadOwner: { conversation: ownerConv, actsFor: null } })
       },
       threads: {
         ...threads,
