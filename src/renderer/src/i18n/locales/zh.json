@@ -3776,9 +3776,6 @@
       },
       "CodexRestartChip": {
         "c72a5fb234": "重新启动",
-        "a4c8e1b2f7": "Codex 仍以 {{value0}} 身份登录",
-        "d3e8a1f4b2": "账户已切换",
-        "9375620cc3": "重启此会话以使用 {{value0}}，在重启之前，它将继续使用旧账户",
         "6133594b12": "保留旧账户"
       },
       "FirstLaunchBanner": {
@@ -9329,7 +9326,7 @@
           "94d351af4a": "AI 账户",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} 没有受管理的 Claude 账户，Orca 将使用该环境的系统默认 Claude 登录，直到你在此处添加一个",
-          "fcc4093fc1": "使用你当前 {{value0}} Codex 登录名",
+          "fcc4093fc1": "使用 {{value0}} 上的 Codex 登录信息。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 账户更新失败",
           "f921d32606": "Claude 账户已更新",
@@ -9342,10 +9339,10 @@
           "0b4591ff93": "选择要检查的本地环境以及添加新的托管 Claude 和 Codex 账户的位置",
           "0c67a2a1aa": "WSL 在此计算机上不可用",
           "2cd197025c": "选择是否在 {{value0}} 或 WSL 中检查并添加提供商账户",
-          "fd62f37c24": "Codex 报告此 {{value0}} 登录信息已过期",
-          "e4a28e8894": "Codex 报告 {{value0}} 登录需要重新登录，在开始新的 Codex 会话之前再次登录",
+          "fd62f37c24": "{{value0}} 上的 Codex 登录信息已过期。",
+          "e4a28e8894": "请先在 {{value0}} 上重新登录 Codex，再开始新会话。",
           "75ca9b718e": "Codex 报告活动账户需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
-          "e05d0ff737": "使用你当前 {{value0}} Claude 登录名",
+          "e05d0ff737": "使用 {{value0}} 上的 Claude 登录信息。",
           "2f24f244a4": "需要 MiniMax Cookie",
           "8e6f0cb1d8": "MiniMax Cookie 未保存",
           "8d61637a77": "MiniMax Cookie 已保存",
@@ -17904,6 +17901,10 @@
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} 已通过 Tailnet 连接。",
           "okay": "知道了"
+        },
+        "MobilePairingLocalPathSwitch": {
+          "label": "本地连接",
+          "relayOnly": "仅使用 Relay：配对时不会向你的 Wi‑Fi 或 Tailscale 网络开放此电脑。"
         }
       },
       "gitlab": {
@@ -24101,7 +24102,7 @@
       "steer": {
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
-        "unread": "立即发送 · 等待读取"
+        "unread": "等待读取"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
@@ -25954,12 +25955,6 @@
       "findUnavailable": "当页面从远程主机流式传输时，无法使用页内查找",
       "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制"
     },
-    "userAgentMigration": {
-      "degradedDescription": "无法检查旧的浏览器身份选项，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "description": "已移除各配置文件的用户代理设置，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "title": "浏览器身份现已改为应用级设置",
-      "openSettings": "打开设置"
-    },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
@@ -27771,7 +27766,7 @@
         "hostAskOther": "有 {{count}} 个 Antigravity 会话仍在使用 {{previous}}",
         "strandedOne": "有 1 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
         "strandedOther": "有 {{count}} 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
-        "settingTitle": "在终端中运行 agy 时切换账户",
+        "settingTitle": "运行中的 Antigravity 终端",
         "settingDescription": "可恢复的空闲会话会自动切换。忙碌中或没有保存对话记录的会话会保持运行并提供重启选项。",
         "unsavedLogin": "agy 之前的登录",
         "freshRestarts_other": "{{count}} 个会开始新的对话，因为 Orca 不知道原来对应的是哪个对话",
@@ -27833,7 +27828,7 @@
         "title": "已切换到 {{account}}",
         "dontAskAgainHint": "可在设置 → AI 服务商账户中关闭此选项",
         "listLabel": "待重启的 Claude 会话",
-        "settingTitle": "Claude 在终端中运行期间切换账户时",
+        "settingTitle": "运行中的 Claude 终端",
         "settingDescription": "空闲会话会自动在新账号上恢复。忙碌中的会话会继续运行并提供重启选项。",
         "settingRestart": "总是重启",
         "session": "Claude 会话",
@@ -27922,7 +27917,7 @@
       "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回系统默认",
       "claudeSwitchesHostOnly": "仅切换主机，WSL 保留当前 Claude 账户",
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
-      "codexSystemDefaultIncludingWsl": "使用你当前 {{value0}} 的 Codex 登录（包括 WSL）",
+      "codexSystemDefaultIncludingWsl": "使用 {{value0}} 上的 Codex 登录信息（包括 WSL）。",
       "systemDefaultIncludingWsl": "{{value0}} · 包括 WSL"
     },
     "automaticSwitch": {
@@ -28011,7 +28006,27 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。"
+      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。",
+      "title": "已切换 Codex 账户",
+      "keepOld": "保留旧账户",
+      "cancel": "取消",
+      "restarting": "正在重启…",
+      "restartAllCount": "全部重启 ({{count}})",
+      "confirmTitle_one": "重启 {{count}} 个 Codex 会话？",
+      "confirmTitle_other": "重启 {{count}} 个 Codex 会话？",
+      "confirmWorkspaces_one": "{{count}} 个工作区",
+      "confirmWorkspaces_other": "{{count}} 个工作区",
+      "confirmFreshSessions_one": "{{count}} 个将开始新聊天",
+      "confirmFreshSessions_other": "{{count}} 个将开始新聊天",
+      "confirmBusySessions": "{{count}} 个忙碌中",
+      "confirmActivityUnverified": "活动状态未确认",
+      "confirmRunningTasksMayStop": "正在运行的任务可能会停止",
+      "bulkRestarting_one": "正在使用 {{account}} 重启 {{count}} 个 Codex 会话。",
+      "bulkRestarting_other": "正在使用 {{account}} 重启 {{count}} 个 Codex 会话。",
+      "bulkDeferredRemoteNote_one": "{{count}} 个远程会话将在打开时重启。",
+      "bulkDeferredRemoteNote_other": "{{count}} 个远程会话将在打开时重启。",
+      "bulkQueuedRemote_one": "已将 {{count}} 个远程 Codex 会话加入队列，打开时将使用 {{account}} 重启。",
+      "bulkQueuedRemote_other": "已将 {{count}} 个远程 Codex 会话加入队列，打开时将使用 {{account}} 重启。"
     },
     "recentImages": {
       "pasted": "粘贴的图片",
@@ -29883,7 +29898,12 @@
       "copyCommand": "复制 {{command}}",
       "move": "移到 {{distro}} 主机…",
       "remove": "从 Orca 中移除…",
-      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。"
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "folderTurnOnWhy": "Orca 不再从 Windows 打开 WSL 文件夹。请开启 WSL 主机，然后将这些文件夹工作区移到 {{distro}} 主机以继续使用，或从 Orca 中移除。你的文件会保留在原处。",
+      "turnOnWhy": "Orca 不再从 Windows 打开 WSL 项目。请开启 WSL 主机，然后将此项目移到 {{distro}} 主机以继续使用，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
+      "folderPausedWhy": "Orca 不再从 Windows 打开 WSL 文件夹，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
+      "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。"
     },
     "undo": {
       "spawnFenced": "此项目正在移回本机，其终端将在此处启动。"
@@ -33923,7 +33943,8 @@
       "accessAsked": "{{person}} 请求使用 {{bot}}",
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "“{{automation}}”在过去 10 分钟内拒绝了 {{refused}} 次调用。如果这些调用不在预期内，请暂停它",
-      "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它"
+      "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它",
+      "notDelivered": "“{{automation}}”未能送达结果"
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",
@@ -34221,10 +34242,8 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} 已接入 {{service}}",
-        "pendingTitle": "等待管理员审批",
-        "pendingBody": "{{org}} 需要 {{service}} 管理员批准 {{name}} 的群消息权限，之后才能读取未 @ 提及的讨论串回复。",
-        "pendingDetail": "应用启用后，私信和 <code>@{{name}}</code> 提及即可使用。管理员批准后，无需 <code>@{{name}}</code> 的后续回复也会自动生效。",
-        "pendingStatus": "正在等待 {{org}} 中的审批…",
+        "pendingMentionOnly": "私信和 <code>@{{name}}</code> 提及现在即可使用（在群组中每次跟进需再次 @ 提及）。",
+        "pendingOptionalAdmin": "可选：组织管理员可在此批准讨论串跟进权限。",
         "copyAdminLink": "复制管理员审批链接",
         "checkAgain": "重新检查",
         "useQrInstead": "改用二维码",
@@ -34244,7 +34263,6 @@
         "disconnectTitle": "断开 {{service}} 连接？",
         "disconnectDescription": "这会从此主机移除 {{name}} 的 {{service}} 应用，以便你连接其他账户。",
         "disconnectConfirm": "断开连接",
-        "yourOrg": "你的组织",
         "tryItDmExample": "总结今天的部署情况",
         "tryItGroupExample": "@{{name}} 检查预发环境日志",
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
@@ -34254,7 +34272,12 @@
         "getNewCode": "获取新二维码",
         "linkExpired": "链接已过期。",
         "waitingCountdown": "正在等待扫码 · {{time}} 后过期",
-        "updateCredentialsTitle": "更新 {{service}} 凭据"
+        "updateCredentialsTitle": "更新 {{service}} 凭据",
+        "pendingTitle": "等待管理员审批",
+        "pendingDetail": "应用启用后，私信和 <code>@{{name}}</code> 提及即可使用。管理员批准后，无需 <code>@{{name}}</code> 的后续回复也会自动生效。",
+        "pendingStatus": "正在等待 {{org}} 中的审批…",
+        "yourOrg": "你的组织",
+        "pendingEnableBody": "{{org}} 需要 {{service}} 管理员先启用 {{name}}，之后大家才能给它发消息。"
       },
       "service": {
         "feishu": "飞书",
@@ -34322,8 +34345,9 @@
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
         "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
-        "pendingAdmin": "等待管理员审批",
-        "pendingAdminDetail": "{{org}} 的组织管理员必须先批准群消息权限，{{name}} 才能在没有 <code>@{{name}}</code> 的情况下跟进回复。",
+        "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
+        "adminLinkCopied": "管理员审批链接已复制到剪贴板",
+        "adminLinkCopyFailed": "无法复制管理员审批链接",
         "appSettings": "{{service}} 应用设置",
         "exportDiagnostics": "导出诊断信息",
         "listensLocal": "在 {{host}} 处于唤醒状态时监听。",
@@ -34339,7 +34363,9 @@
         "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
         "disconnectedRetrying": "已断开，正在重试",
         "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
-        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。"
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。",
+        "appNotEnabled": "应用未启用",
+        "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。"
       }
     },
     "toolOauth": {

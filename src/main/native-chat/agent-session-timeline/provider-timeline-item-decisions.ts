@@ -114,12 +114,16 @@ export function decideRequest(
           ...(event.outlivesTurn ? { outlivesTurn: true as const } : {})
         },
         onResolved: (outcome) => {
-          if (outcome.kind === 'dropped' && state.items.get(key) === opened) {
-            if (previous) {
-              state.items.set(key, previous)
-            } else {
-              state.items.delete(key)
+          // A kept agent replaying an already-pending request keeps its open card alive.
+          if (outcome.kind === 'dropped' && outcome.reason !== 'request-pending') {
+            if (state.items.get(key) === opened) {
+              if (previous) {
+                state.items.set(key, previous)
+              } else {
+                state.items.delete(key)
+              }
             }
+            event.onDropped?.()
           }
           // The producer answers by the saved row's id; bind it once the writer minted one.
           if (outcome.kind === 'committed' && outcome.itemId && event.bound) {

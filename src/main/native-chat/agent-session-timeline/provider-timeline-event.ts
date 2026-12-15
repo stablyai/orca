@@ -113,6 +113,8 @@ export type ProviderTimelineEvent =
       outlivesTurn?: true
       /** The journal item id the open row lands under, once the writer decides it. */
       bound?: (itemId: string) => void
+      /** Notified when admission or journal resolution drops the open (excluding `request-pending`). */
+      onDropped?: () => void
     } & Produced &
       Joined)
   /** Withdraw only unanswered requests. `cause` names a Stop or exit the provider knows ended them. */

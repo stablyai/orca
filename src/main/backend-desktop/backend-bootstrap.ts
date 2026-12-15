@@ -10,6 +10,7 @@ import {
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
 export let capturedBootstrap: BackendBootstrap | undefined
@@ -18,6 +19,7 @@ export let capturedBootstrap: BackendBootstrap | undefined
 export function captureBackendBootstrap(): void {
   const role: BackendSupervisorRole = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage'
   const { services, requiredCapabilities } = backendBootstrapRequirements(role)
+  const ns = mainProcessState.devAgentHookEndpointNamespace
   capturedBootstrap = {
     protocol: 1,
     requiredCapabilities,
@@ -25,7 +27,8 @@ export function captureBackendBootstrap(): void {
     build: app.getVersion(),
     paths: { userData: app.getPath('userData') },
     appPath: app.getAppPath(),
-    isPackaged: app.isPackaged
+    isPackaged: app.isPackaged,
+    ...(ns ? { agentHookEndpointNamespace: ns } : {})
   }
 }
 

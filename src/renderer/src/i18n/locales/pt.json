@@ -1619,12 +1619,6 @@
       "findUnavailable": "Localizar na página não está disponível enquanto esta página é transmitida do host remoto.",
       "selectionTooLargeToCopy": "A seleção é grande demais para ser copiada de uma página transmitida pelo host remoto."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Não foi possível inspecionar uma escolha antiga de identidade do navegador. Escolha Limpo ou Nativo nas configurações do Navegador; as alterações têm efeito após reiniciar.",
-      "description": "As configurações de user agent por perfil foram removidas. Escolha Limpo ou Nativo nas configurações do Navegador; as alterações têm efeito após reiniciar.",
-      "title": "A identidade do navegador agora é global no aplicativo",
-      "openSettings": "Abrir Configurações"
-    },
     "request": {
       "pairedServerWorkspace": "Este espaço de trabalho está em um servidor pareado. Use as abas do navegador desse servidor.",
       "floatingWorkspaceDisabled": "O espaço de trabalho flutuante está desativado neste computador."
@@ -7262,7 +7256,7 @@
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Nenhuma conta gerenciada do Claude para {{value0}}. O Orca usará o login padrão do sistema do Claude nesse ambiente até que você adicione uma aqui.",
-          "fcc4093fc1": "Use seu login atual do Codex em {{value0}}.",
+          "fcc4093fc1": "Usar o login do Codex em {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
           "f921d32606": "Conta do Claude atualizada.",
@@ -7275,10 +7269,10 @@
           "0b4591ff93": "Escolha qual ambiente local inspecionar e onde novas contas gerenciadas do Claude e do Codex são adicionadas.",
           "0c67a2a1aa": "O WSL não está disponível nesta máquina.",
           "2cd197025c": "Escolha se as contas de provedor são inspecionadas e adicionadas em {{value0}} ou no WSL.",
-          "fd62f37c24": "O Codex informou que este login em {{value0}} está desatualizado.",
-          "e4a28e8894": "O Codex informou que o login em {{value0}} precisa de um novo login. Entre novamente antes de iniciar novas sessões do Codex.",
+          "fd62f37c24": "O login do Codex em {{value0}} está desatualizado.",
+          "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
           "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
-          "e05d0ff737": "Use seu login atual do Claude em {{value0}}.",
+          "e05d0ff737": "Usar o login do Claude em {{value0}}.",
           "2f24f244a4": "O cookie do MiniMax é obrigatório.",
           "8e6f0cb1d8": "O cookie do MiniMax não foi salvo.",
           "8d61637a77": "Cookie do MiniMax salvo.",
@@ -20802,6 +20796,10 @@
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} conectou-se pela Tailnet.",
           "okay": "Ok"
+        },
+        "MobilePairingLocalPathSwitch": {
+          "label": "Conexão local",
+          "relayOnly": "Somente Relay: o pareamento não abrirá este computador para sua rede Wi‑Fi ou Tailscale."
         }
       },
       "PullRequestConfirmation": {
@@ -23288,10 +23286,7 @@
         }
       },
       "CodexRestartChip": {
-        "a4c8e1b2f7": "O Codex ainda está conectado como {{value0}}",
         "c72a5fb234": "Reiniciar",
-        "d3e8a1f4b2": "Conta alterada",
-        "9375620cc3": "Reinicie esta sessão para usar {{value0}}. Ela permanece na conta anterior até você fazer isso.",
         "6133594b12": "Manter conta antiga"
       },
       "notification": {
@@ -26548,7 +26543,7 @@
       "steer": {
         "notAnswered": "Não respondida",
         "notAnsweredStop": "Não respondida antes de Parar",
-        "unread": "Orientar · aguardando leitura"
+        "unread": "Aguardando leitura"
       },
       "mcpApp": {
         "closed": "O app {{server}} foi fechado",
@@ -28115,7 +28110,33 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança no Windows quando o histórico é compartilhado. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex com a conta selecionada."
+      "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança no Windows quando o histórico é compartilhado. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex com a conta selecionada.",
+      "title": "Conta do Codex alterada",
+      "keepOld": "Manter antiga",
+      "cancel": "Cancelar",
+      "restarting": "Reiniciando…",
+      "restartAllCount": "Reiniciar tudo ({{count}})",
+      "confirmTitle_one": "Reiniciar {{count}} sessão do Codex?",
+      "confirmTitle_many": "Reiniciar {{count}} sessões do Codex?",
+      "confirmTitle_other": "Reiniciar {{count}} sessões do Codex?",
+      "confirmWorkspaces_one": "{{count}} espaço de trabalho",
+      "confirmWorkspaces_many": "{{count}} espaços de trabalho",
+      "confirmWorkspaces_other": "{{count}} espaços de trabalho",
+      "confirmFreshSessions_one": "{{count}} inicia um novo chat",
+      "confirmFreshSessions_many": "{{count}} iniciam um novo chat",
+      "confirmFreshSessions_other": "{{count}} iniciam um novo chat",
+      "confirmBusySessions": "{{count}} em uso",
+      "confirmActivityUnverified": "Atividade não verificada",
+      "confirmRunningTasksMayStop": "Tarefas em execução podem parar",
+      "bulkRestarting_one": "Reiniciando {{count}} sessão do Codex em {{account}}.",
+      "bulkRestarting_many": "Reiniciando {{count}} sessões do Codex em {{account}}.",
+      "bulkRestarting_other": "Reiniciando {{count}} sessões do Codex em {{account}}.",
+      "bulkDeferredRemoteNote_one": "{{count}} sessão remota será reiniciada ao ser aberta.",
+      "bulkDeferredRemoteNote_many": "{{count}} sessões remotas serão reiniciadas ao serem abertas.",
+      "bulkDeferredRemoteNote_other": "{{count}} sessões remotas serão reiniciadas ao serem abertas.",
+      "bulkQueuedRemote_one": "{{count}} sessão remota do Codex na fila para reiniciar em {{account}} ao ser aberta.",
+      "bulkQueuedRemote_many": "{{count}} sessões remotas do Codex na fila para reiniciar em {{account}} ao serem abertas.",
+      "bulkQueuedRemote_other": "{{count}} sessões remotas do Codex na fila para reiniciar em {{account}} ao serem abertas."
     },
     "recentImages": {
       "pasted": "Imagem colada",
@@ -28476,7 +28497,7 @@
         "hostAskOther": "{{count}} sessões do Antigravity ainda estão em {{previous}}.",
         "strandedOne": "1 sessão do Antigravity pode ainda estar em {{previous}}. Reinicie-a manualmente para trocar.",
         "strandedOther": "{{count}} sessões do Antigravity podem ainda estar em {{previous}}. Reinicie-as manualmente para trocar.",
-        "settingTitle": "Ao trocar de conta com o agy em execução em terminais",
+        "settingTitle": "Terminais do Antigravity em execução",
         "settingDescription": "Sessões inativas retomáveis mudam automaticamente. Sessões ocupadas ou sem chat salvo continuam em execução com opção de reiniciar.",
         "unsavedLogin": "um login anterior do agy",
         "freshRestarts_one": "{{count}} sessão inicia uma nova conversa, porque o Orca não sabe em qual ela estava.",
@@ -28532,7 +28553,7 @@
         "session": "Sessão do Claude",
         "busy": "Trabalhando",
         "idle": "Ociosa",
-        "settingTitle": "Ao trocar de conta com o Claude em execução",
+        "settingTitle": "Terminais do Claude em execução",
         "settingDescription": "Sessões inativas continuam automaticamente na nova conta. Sessões ocupadas permanecem em execução com opção de reiniciar.",
         "keyword": {
           "restart": "reiniciar",
@@ -28635,7 +28656,7 @@
       "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",
       "claudeSwitchesHostOnly": "Alterna apenas o host. O WSL mantém sua conta Claude atual.",
       "claudeWslLanesNotReset": "As contas Claude do WSL ainda não podem ser redefinidas aqui.",
-      "codexSystemDefaultIncludingWsl": "Usar seu login atual do Codex em {{value0}}, incluindo o WSL.",
+      "codexSystemDefaultIncludingWsl": "Usar o login do Codex em {{value0}}, incluindo o WSL.",
       "systemDefaultIncludingWsl": "{{value0}} · incluindo o WSL"
     },
     "rename": {
@@ -30433,7 +30454,12 @@
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "remove": "Remover do Orca…",
-      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca."
+      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "folderTurnOnWhy": "O Orca não abre mais pastas do WSL pelo Windows. Ative os hosts do WSL e depois mova estes espaços de trabalho de pasta para o host {{distro}} para continuar usando-os, ou remova-os do Orca. Seus arquivos continuam onde estão.",
+      "turnOnWhy": "O Orca não abre mais projetos do WSL pelo Windows. Ative os hosts do WSL e depois mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "folderWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova estes espaços de trabalho de pasta para o host, ou remova-os do Orca.",
+      "folderPausedWhy": "O Orca não abre mais pastas do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão.",
+      "pausedWhy": "O Orca não abre mais projetos do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão."
     },
     "undo": {
       "spawnFenced": "Este projeto está sendo movido de volta para este computador; seus terminais iniciam aqui."
@@ -34097,7 +34123,8 @@
       "accessAsked": "{{person}} pediu para usar {{bot}}",
       "webhookNeedsLook": "O webhook de {{bot}} precisa de atenção",
       "webhookRefusals": "\"{{automation}}\" recusou {{refused}} chamadas nos últimos 10 minutos. Se você não as espera, pause-a.",
-      "webhookHourlyCap": "\"{{automation}}\" atingiu o limite de {{limit}} execuções por hora; as demais chamadas aguardam. Para interrompê-las, pause-a."
+      "webhookHourlyCap": "\"{{automation}}\" atingiu o limite de {{limit}} execuções por hora; as demais chamadas aguardam. Para interrompê-las, pause-a.",
+      "notDelivered": "\"{{automation}}\" não conseguiu entregar o resultado."
     },
     "tools": {
       "pasteInvalid": "O conteúdo colado é inválido.",
@@ -34814,10 +34841,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} está no {{service}}",
-        "pendingTitle": "Aguardando aprovação de administrador",
-        "pendingBody": "{{org}} exige que um administrador do {{service}} aprove a permissão de mensagens de grupo de {{name}} antes que ele possa ler respostas em threads sem menção.",
-        "pendingDetail": "Mensagens diretas e menções <code>@{{name}}</code> funcionam assim que o app for ativado. Continuações sem <code>@{{name}}</code> começam automaticamente após a aprovação de um administrador.",
-        "pendingStatus": "Aguardando aprovação em {{org}}…",
         "copyAdminLink": "Copiar link de aprovação de administrador",
         "checkAgain": "Verificar novamente",
         "useQrInstead": "Usar código QR em vez disso",
@@ -34837,7 +34860,6 @@
         "disconnectTitle": "Desconectar {{service}}?",
         "disconnectDescription": "Isso remove o app do {{service}} de {{name}} deste host para que você possa conectar outra conta.",
         "disconnectConfirm": "Desconectar",
-        "yourOrg": "Sua organização",
         "tryItDmExample": "Resuma o deploy de hoje",
         "tryItGroupExample": "@{{name}} verifique os logs de staging",
         "connectBotTitle": "Conectar {{name}} ao {{service}}",
@@ -34847,7 +34869,11 @@
         "getNewCode": "Obter novo código",
         "linkExpired": "Link expirado.",
         "waitingCountdown": "Aguardando escaneamento · expira em {{time}}",
-        "updateCredentialsTitle": "Atualizar credenciais do {{service}}"
+        "updateCredentialsTitle": "Atualizar credenciais do {{service}}",
+        "pendingTitle": "Aguardando aprovação de administrador",
+        "pendingDetail": "Mensagens diretas e menções <code>@{{name}}</code> funcionam assim que o app for ativado. Continuações sem <code>@{{name}}</code> começam automaticamente após a aprovação de um administrador.",
+        "pendingStatus": "Aguardando aprovação em {{org}}…",
+        "yourOrg": "Sua organização"
       },
       "service": {
         "feishu": "Feishu",
@@ -34915,8 +34941,6 @@
         "removeNote": "Remover interrompe novos trabalhos do {{service}} e limpa as credenciais dele de {{host}}. Isso não exclui o app no {{service}}.",
         "removeConfirm": "Remover",
         "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo para iniciar uma thread. Responda dentro da thread para continuar.",
-        "pendingAdmin": "Aguardando aprovação de administrador",
-        "pendingAdminDetail": "Um administrador da organização em {{org}} deve aprovar o acesso a mensagens de grupo antes que {{name}} possa acompanhar respostas sem <code>@{{name}}</code>.",
         "appSettings": "Configurações do app {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escuta enquanto {{host}} estiver ativo.",

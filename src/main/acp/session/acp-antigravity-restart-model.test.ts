@@ -542,6 +542,36 @@ describe('Antigravity keeps chat model across session restarts', () => {
     })
   })
 
+  it('keeps recorded model on an unpinned chat across unsaved supersedesKey takeover', async () => {
+    const chat = await createAntigravityRestartRig({
+      openBehavior: (openIndex) =>
+        openIndex === 0
+          ? { initialModel: { model: 'gemini-3-flash', effort: 'low' } }
+          : { failResume: true, initialModel: { model: 'gemini-3.1-pro', effort: 'high' } }
+    })
+
+    // Wait for the initial created session (with no turns exchanged yet), then evict before any prompt.
+    await eventually(() => {
+      expect(chat.headLink()?.origin).toBe('created')
+      expect(JSON.parse(chat.headLink()?.handle.resumeCursor ?? '{}')).toMatchObject({
+        model: 'gemini-3-flash-low'
+      })
+    })
+    const initialHead = chat.headLink()
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+
+    // Reopen fails with -32002 on the unsaved session -> supersedesKey takeover without replaces.
+    await chat.sendAndComplete('First turn after unsaved session takeover')
+    expect(chat.promptExecutions).toHaveLength(1)
+    expect(chat.promptExecutions[0]!.concreteModel).toBe('gemini-3-flash-low')
+    expect(chat.headLink()?.supersedesKey).toBeDefined()
+    expect(chat.headLink()?.replaces).toBeUndefined()
+    expect(chat.headLink()?.handle.nativeId).not.toBe(initialHead?.handle.nativeId)
+    expect(JSON.parse(chat.headLink()?.handle.resumeCursor ?? '{}')).toMatchObject({
+      model: 'gemini-3-flash-low'
+    })
+  })
+
   it('keeps recorded model on an unpinned chat across poisoned replacement', async () => {
     const chat = await createAntigravityRestartRig({
       openBehavior: (openIndex) =>

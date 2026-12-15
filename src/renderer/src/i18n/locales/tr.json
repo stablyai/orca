@@ -530,12 +530,6 @@
       "findUnavailable": "Bu sayfa uzak sunucudan akışla geldiğinde sayfada bulma kullanılamaz.",
       "selectionTooLargeToCopy": "Seçim, uzak sunucudan akışla gelen bir sayfadan kopyalanamayacak kadar büyük."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Eski bir tarayıcı kimliği seçimi incelenemedi. Tarayıcı ayarlarından Temizlenmiş veya Yerel seçin; değişiklikler yeniden başlatmadan sonra etkin olur.",
-      "description": "Profil bazlı user-agent ayarları kaldırıldı. Tarayıcı ayarlarından Temizlenmiş veya Yerel seçin; değişiklikler yeniden başlatmadan sonra etkin olur.",
-      "title": "Tarayıcı kimliği artık uygulama genelinde",
-      "openSettings": "Ayarları Aç"
-    },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
       "floatingWorkspaceDisabled": "Floating Workspace bu masaüstünde devre dışı."
@@ -4810,10 +4804,7 @@
         "moreHosts_other": "{{count}} sunucu daha var. Birini bulmak için adıyla arayın."
       },
       "CodexRestartChip": {
-        "a4c8e1b2f7": "Codex hâlâ {{value0}} olarak oturum açmış durumda",
         "c72a5fb234": "Yeniden Başlat",
-        "d3e8a1f4b2": "Hesap değiştirildi",
-        "9375620cc3": "{{value0}} hesabını kullanmak için bu oturumu yeniden başlatın. Siz yapana kadar önceki hesapta kalır.",
         "6133594b12": "Eski hesabı koru"
       },
       "FirstLaunchBanner": {
@@ -10401,7 +10392,7 @@
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} için yönetilen Claude hesabı yok. Siz burada bir hesap ekleyene kadar Orca, o ortamın sistem varsayılan Claude girişini kullanacak.",
-          "fcc4093fc1": "Mevcut {{value0}} Codex girişinizi kullanın.",
+          "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude hesabı güncellemesi başarısız oldu.",
           "f921d32606": "Claude hesabı güncellendi.",
@@ -10414,10 +10405,10 @@
           "0b4591ff93": "Hangi yerel ortamın inceleneceğini ve yeni yönetilen Claude ile Codex hesaplarının nereye ekleneceğini seçin.",
           "0c67a2a1aa": "WSL bu makinede kullanılamıyor.",
           "2cd197025c": "Sağlayıcı hesaplarının {{value0}} içinde mi yoksa WSL'de mi incelenip ekleneceğini seçin.",
-          "fd62f37c24": "Codex, bu {{value0}} girişinin güncel olmadığını bildirdi.",
-          "e4a28e8894": "Codex, {{value0}} girişinin yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce tekrar giriş yapın.",
+          "fd62f37c24": "{{value0}} üzerindeki Codex oturumu güncel değil.",
+          "e4a28e8894": "Yeni oturumlar başlatmadan önce {{value0}} üzerinde Codex’te yeniden oturum açın.",
           "75ca9b718e": "Codex, etkin hesabın yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce yeniden kimlik doğrulaması yapın.",
-          "e05d0ff737": "Mevcut {{value0}} Claude girişinizi kullanın.",
+          "e05d0ff737": "{{value0}} üzerindeki Claude oturumunu kullanın.",
           "2f24f244a4": "MiniMax çerezi gereklidir.",
           "8e6f0cb1d8": "MiniMax çerezi kaydedilmedi.",
           "8d61637a77": "MiniMax çerezi kaydedildi.",
@@ -18954,6 +18945,10 @@
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}}, Tailnet üzerinden bağlandı.",
           "okay": "Tamam"
+        },
+        "MobilePairingLocalPathSwitch": {
+          "label": "Yerel bağlantı",
+          "relayOnly": "Yalnızca Relay: eşleştirme bu bilgisayarı Wi‑Fi veya Tailscale ağınıza açmaz."
         }
       },
       "gitlab": {
@@ -25254,7 +25249,7 @@
       "steer": {
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
-        "unread": "Yönlendir · okunması bekleniyor"
+        "unread": "Okunması bekleniyor"
       },
       "mcpApp": {
         "loading": "{{server}} uygulaması yükleniyor",
@@ -27615,7 +27610,27 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın."
+      "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın.",
+      "title": "Codex hesabı değiştirildi",
+      "keepOld": "Koru",
+      "cancel": "İptal",
+      "restarting": "Yeniden başlatılıyor…",
+      "restartAllCount": "Tümünü yeniden başlat ({{count}})",
+      "confirmTitle_one": "{{count}} Codex oturumu yeniden başlatılsın mı?",
+      "confirmTitle_other": "{{count}} Codex oturumu yeniden başlatılsın mı?",
+      "confirmWorkspaces_one": "{{count}} çalışma alanı",
+      "confirmWorkspaces_other": "{{count}} çalışma alanı",
+      "confirmFreshSessions_one": "{{count}} oturum yeni sohbet başlatır",
+      "confirmFreshSessions_other": "{{count}} oturum yeni sohbet başlatır",
+      "confirmBusySessions": "{{count}} meşgul",
+      "confirmActivityUnverified": "Etkinlik doğrulanmadı",
+      "confirmRunningTasksMayStop": "Çalışan görevler durabilir",
+      "bulkRestarting_one": "{{account}} üzerinde {{count}} Codex oturumu yeniden başlatılıyor.",
+      "bulkRestarting_other": "{{account}} üzerinde {{count}} Codex oturumu yeniden başlatılıyor.",
+      "bulkDeferredRemoteNote_one": "{{count}} uzak oturum açıldığında yeniden başlatılacak.",
+      "bulkDeferredRemoteNote_other": "{{count}} uzak oturum açıldığında yeniden başlatılacak.",
+      "bulkQueuedRemote_one": "{{count}} uzak Codex oturumu açıldığında {{account}} üzerinde yeniden başlatılmak üzere sıraya alındı.",
+      "bulkQueuedRemote_other": "{{count}} uzak Codex oturumu açıldığında {{account}} üzerinde yeniden başlatılmak üzere sıraya alındı."
     },
     "sessionSaveFailure": {
       "title": "Terminal oturumu kaydedilemedi",
@@ -27964,7 +27979,7 @@
         "hostAskOther": "{{count}} Antigravity oturumu hâlâ {{previous}} ile çalışıyor.",
         "strandedOne": "1 Antigravity oturumu hâlâ {{previous}} ile çalışıyor olabilir. Geçirmek için kendiniz yeniden başlatın.",
         "strandedOther": "{{count}} Antigravity oturumu hâlâ {{previous}} ile çalışıyor olabilir. Geçirmek için kendiniz yeniden başlatın.",
-        "settingTitle": "Terminallerde agy çalışırken hesap değiştirdiğinizde",
+        "settingTitle": "Çalışan Antigravity terminalleri",
         "settingDescription": "Devam ettirilebilir boştaki oturumlar otomatik taşınır. Meşgul veya kayıtlı sohbeti olmayan oturumlar yeniden başlatma seçeneğiyle çalışmaya devam eder.",
         "unsavedLogin": "agy'nin önceki hesabı",
         "freshRestarts_one": "{{count}} oturum yeni bir konuşma başlatır çünkü Orca o oturumun hangi konuşmaya ait olduğunu bilmiyor.",
@@ -28019,7 +28034,7 @@
         "session": "Claude oturumu",
         "busy": "Çalışıyor",
         "idle": "Boşta",
-        "settingTitle": "Claude çalışırken hesap değiştirdiğinizde",
+        "settingTitle": "Çalışan Claude terminalleri",
         "settingDescription": "Boştaki oturumlar yeni hesapta otomatik olarak devam eder. Meşgul oturumlar yeniden başlatma seçeneğiyle çalışmaya devam eder.",
         "keyword": {
           "restart": "yeniden başlat",
@@ -28119,7 +28134,7 @@
       "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",
       "claudeSwitchesHostOnly": "Yalnızca ana makineyi değiştirir. WSL mevcut Claude hesabını korur.",
       "claudeWslLanesNotReset": "WSL Claude hesapları henüz buradan sıfırlanamıyor.",
-      "codexSystemDefaultIncludingWsl": "WSL dahil, mevcut {{value0}} Codex girişinizi kullanın.",
+      "codexSystemDefaultIncludingWsl": "WSL dahil, {{value0}} üzerindeki Codex oturumunu kullanın.",
       "systemDefaultIncludingWsl": "{{value0}} · WSL dahil"
     },
     "rename": {
@@ -29834,7 +29849,12 @@
       "copyCommand": "{{command}} komutunu kopyala",
       "move": "{{distro}} ana bilgisayarına taşı…",
       "remove": "Orca'dan kaldır…",
-      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın."
+      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "folderTurnOnWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor. WSL ana bilgisayarlarını açın, ardından kullanmaya devam etmek için bu klasör çalışma alanlarını {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "turnOnWhy": "Orca artık WSL projelerini Windows’tan açmıyor. WSL ana bilgisayarlarını açın, ardından kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
+      "folderPausedWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu klasör çalışma alanlarını Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "pausedWhy": "Orca artık WSL projelerini Windows’tan açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu projeyi Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
     },
     "undo": {
       "spawnFenced": "Bu proje bu bilgisayara geri taşınıyor; terminalleri burada başlar."
@@ -32882,7 +32902,8 @@
       "accessAsked": "{{person}}, {{bot}} kullanmak istedi",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
-      "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın."
+      "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
+      "notDelivered": "\"{{automation}}\" sonucunu iletemedi."
     },
     "tools": {
       "pasteInvalid": "Yapıştırılan içerik geçersiz.",
@@ -34081,10 +34102,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}}, {{service}} üzerinde",
-        "pendingTitle": "Yönetici onayı bekleniyor",
-        "pendingBody": "{{org}}, {{name}} adlı botun etiketlenmemiş ileti dizisi yanıtlarını okuyabilmesi için bir {{service}} yöneticisinin grup mesajı iznini onaylamasını gerektiriyor.",
-        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
-        "pendingStatus": "{{org}} içinde onay bekleniyor…",
         "copyAdminLink": "Yönetici onay bağlantısını kopyala",
         "checkAgain": "Yeniden kontrol et",
         "useQrInstead": "Bunun yerine QR kodu kullan",
@@ -34104,7 +34121,6 @@
         "disconnectTitle": "{{service}} bağlantısı kesilsin mi?",
         "disconnectDescription": "Bu işlem, başka bir hesap bağlayabilmeniz için {{name}} adlı botun {{service}} uygulamasını bu ana makineden kaldırır.",
         "disconnectConfirm": "Bağlantıyı kes",
-        "yourOrg": "Kuruluşunuz",
         "tryItDmExample": "Bugünkü dağıtımı özetle",
         "tryItGroupExample": "@{{name}} staging günlüklerini kontrol et",
         "connectBotTitle": "{{name}} adlı botu {{service}} ile bağla",
@@ -34114,7 +34130,11 @@
         "getNewCode": "Yeni kod al",
         "linkExpired": "Bağlantının süresi doldu.",
         "waitingCountdown": "Tarama bekleniyor · {{time}} içinde sona erecek",
-        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle"
+        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle",
+        "pendingTitle": "Yönetici onayı bekleniyor",
+        "pendingDetail": "Uygulama etkinleştirildiğinde doğrudan mesajlar ve <code>@{{name}}</code> etiketleri çalışır. Bir yönetici onayladıktan sonra <code>@{{name}}</code> olmadan devam yanıtları otomatik olarak başlar.",
+        "pendingStatus": "{{org}} içinde onay bekleniyor…",
+        "yourOrg": "Kuruluşunuz"
       },
       "service": {
         "feishu": "Feishu",
@@ -34182,8 +34202,6 @@
         "removeNote": "Kaldırmak {{service}} üzerinden gelen yeni işleri durdurur ve kimlik bilgilerini {{host}} üzerinden temizler. {{service}} içindeki uygulamayı silmez.",
         "removeConfirm": "Kaldır",
         "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir ileti dizisi başlatmak için bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için ileti dizisinde yanıt verin.",
-        "pendingAdmin": "Yönetici onayı bekleniyor",
-        "pendingAdminDetail": "{{name}} adlı botun <code>@{{name}}</code> olmadan yanıtları takip edebilmesi için {{org}} içindeki bir kuruluş yöneticisinin grup mesajı erişimini onaylaması gerekir.",
         "appSettings": "{{service}} uygulama ayarları",
         "exportDiagnostics": "Tanılama verilerini dışa aktar",
         "listensLocal": "{{host}} uyanıkken dinler.",

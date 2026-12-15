@@ -3776,9 +3776,6 @@
       },
       "CodexRestartChip": {
         "c72a5fb234": "再起動",
-        "a4c8e1b2f7": "Codex はまだ {{value0}} としてサインインしています",
-        "d3e8a1f4b2": "アカウントを切り替えました",
-        "9375620cc3": "このセッションを再起動して {{value0}} を使用してください。それまでは前のアカウントのままです。",
         "6133594b12": "以前のアカウントを保持"
       },
       "FirstLaunchBanner": {
@@ -9329,7 +9326,7 @@
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} の管理対象 Claude アカウントはありません。ここで追加するまで、Orca はその環境のシステムデフォルトの Claude ログインを使用します。",
-          "fcc4093fc1": "現在の {{value0}} Codex ログインを使用します。",
+          "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
           "f921d32606": "Claude アカウントが更新されました。",
@@ -9342,10 +9339,10 @@
           "0b4591ff93": "どのローカル環境を検査するか、および新規管理対象の Claude アカウントと Codex アカウントを追加する場所を選択します。",
           "0c67a2a1aa": "このマシンでは WSL を利用できません。",
           "2cd197025c": "プロバイダーアカウントを検査し、{{value0}} または WSL で追加するかどうかを選択します。",
-          "fd62f37c24": "Codex は、この {{value0}} ログインが古いと報告しました。",
-          "e4a28e8894": "Codex は、{{value0}} ログインには新たなサインインが必要であると報告しました。新規 Codex セッションを開始する前に、再度サインインします。",
+          "fd62f37c24": "{{value0}} の Codex ログインが古くなっています。",
+          "e4a28e8894": "新しいセッションを開始する前に、{{value0}} で Codex に再度サインインしてください。",
           "75ca9b718e": "Codex は、アクティブなアカウントには新たにサインインする必要があると報告しました。新規 Codex セッションを開始する前に、再認証してください。",
-          "e05d0ff737": "現在の {{value0}} Claude ログインを使用します。",
+          "e05d0ff737": "{{value0}} の Claude ログインを使用します。",
           "2f24f244a4": "MiniMax Cookie が必要です。",
           "8e6f0cb1d8": "MiniMax Cookie は保存されませんでした。",
           "8d61637a77": "MiniMax Cookie を保存しました。",
@@ -17904,6 +17901,10 @@
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} が Tailnet 経由で接続しました。",
           "okay": "OK"
+        },
+        "MobilePairingLocalPathSwitch": {
+          "label": "ローカル経路",
+          "relayOnly": "Relay のみ：ペアリングしても、このコンピューターを Wi‑Fi や Tailscale ネットワークに公開しません。"
         }
       },
       "gitlab": {
@@ -24208,7 +24209,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "割り込み送信 · 未読"
+        "unread": "未読"
       },
       "mcpApp": {
         "closed": "{{server}} アプリが閉じられました",
@@ -25913,12 +25914,6 @@
     "remote": {
       "findUnavailable": "このページがリモートホストからストリーミングされている間は、ページ内検索は利用できません。",
       "selectionTooLargeToCopy": "選択範囲が大きすぎるため、リモートホストからストリーミングされているページからコピーできません。"
-    },
-    "userAgentMigration": {
-      "degradedDescription": "古いブラウザ ID の選択を検査できませんでした。ブラウザ設定でクリーンまたはネイティブを選択します。変更は再起動後に有効になります。",
-      "description": "プロファイルごとのユーザー Agent 設定が削除されました。ブラウザ設定でクリーンまたはネイティブを選択します。変更は再起動後に有効になります。",
-      "title": "ブラウザ ID がアプリ全体に適用されるようになりました",
-      "openSettings": "設定を開く"
     },
     "request": {
       "pairedServerWorkspace": "このワークスペースはペアリングされたサーバーで実行されています。そのサーバーのブラウザタブを使用してください。",
@@ -27771,7 +27766,7 @@
         "hostAskOther": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中です。",
         "strandedOne": "1 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "strandedOther": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
-        "settingTitle": "ターミナルで agy を実行中にアカウントを切り替える場合",
+        "settingTitle": "実行中の Antigravity ターミナル",
         "settingDescription": "再開可能な待機中セッションは自動で切り替わります。作業中または会話履歴のないセッションは維持され、再起動オプションが表示されます。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。",
@@ -27835,7 +27830,7 @@
         "keep": "そのままにする",
         "session": "Claude セッション",
         "settingDescription": "待機中のセッションは新しいアカウントで自動的に再開します。実行中のセッションは維持され、再起動オプションが表示されます。",
-        "settingTitle": "ターミナルで Claude を実行中にアカウントを切り替える場合",
+        "settingTitle": "実行中の Claude ターミナル",
         "restartingOne": "{{account}} で Claude セッションを 1 件再起動中",
         "restartingOther": "{{account}} で Claude セッションを {{count}} 件再起動中",
         "settingRestart": "常に再起動する",
@@ -27917,7 +27912,7 @@
       "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
       "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。",
       "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
-      "codexSystemDefaultIncludingWsl": "現在の {{value0}} の Codex ログインを使用します（WSL を含む）。",
+      "codexSystemDefaultIncludingWsl": "{{value0}} の Codex ログインを使用します（WSL を含む）。",
       "systemDefaultIncludingWsl": "{{value0}} · WSL を含む"
     },
     "rename": {
@@ -28011,7 +28006,27 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。"
+      "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。",
+      "title": "Codex アカウントを切り替えました",
+      "keepOld": "以前のまま",
+      "cancel": "キャンセル",
+      "restarting": "再起動しています…",
+      "restartAllCount": "すべて再起動 ({{count}})",
+      "confirmTitle_one": "{{count}} 件の Codex セッションを再起動しますか？",
+      "confirmTitle_other": "{{count}} 件の Codex セッションを再起動しますか？",
+      "confirmWorkspaces_one": "{{count}} 個のワークスペース",
+      "confirmWorkspaces_other": "{{count}} 個のワークスペース",
+      "confirmFreshSessions_one": "{{count}} 件は新しいチャットを開始",
+      "confirmFreshSessions_other": "{{count}} 件は新しいチャットを開始",
+      "confirmBusySessions": "{{count}} 件が実行中",
+      "confirmActivityUnverified": "アクティビティ未確認",
+      "confirmRunningTasksMayStop": "実行中のタスクが停止する場合があります",
+      "bulkRestarting_one": "{{account}} で {{count}} 件の Codex セッションを再起動しています。",
+      "bulkRestarting_other": "{{account}} で {{count}} 件の Codex セッションを再起動しています。",
+      "bulkDeferredRemoteNote_one": "{{count}} 件のリモートセッションは開いたときに再起動します。",
+      "bulkDeferredRemoteNote_other": "{{count}} 件のリモートセッションは開いたときに再起動します。",
+      "bulkQueuedRemote_one": "{{count}} 件のリモート Codex セッションを、開いたときに {{account}} で再起動するようキューに入れました。",
+      "bulkQueuedRemote_other": "{{count}} 件のリモート Codex セッションを、開いたときに {{account}} で再起動するようキューに入れました。"
     },
     "sessionSaveFailure": {
       "title": "ターミナルセッションを保存できませんでした",
@@ -29962,7 +29977,12 @@
       "copyCommand": "{{command}} をコピー",
       "move": "{{distro}} ホストに移動…",
       "remove": "Orca から削除…",
-      "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。"
+      "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "folderTurnOnWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。引き続き使うには、WSL ホストをオンにしてからこれらのフォルダーワークスペースを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "turnOnWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。引き続き使うには、WSL ホストをオンにしてからこのプロジェクトを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "folderWsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこれらのフォルダーワークスペースをホストに移動するか、Orca から削除してください。",
+      "folderPausedWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。WSL ホストへの移動は現在一時停止しています。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
+      "pausedWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。WSL ホストへの移動は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。"
     },
     "undo": {
       "spawnFenced": "このプロジェクトはこのコンピュータへ戻している途中です。ターミナルはここで起動されます。"
@@ -34049,7 +34069,8 @@
       "accessAsked": "{{person}} が {{bot}} の利用をリクエストしました",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
-      "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。"
+      "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",
+      "notDelivered": "「{{automation}}」は結果を配信できませんでした。"
     },
     "tools": {
       "pasteInvalid": "貼り付けた内容が無効です。",
@@ -34358,10 +34379,6 @@
     "lark": {
       "setup": {
         "isIn": "{{name}} は {{service}} に追加済みです",
-        "pendingTitle": "管理者の承認待ち",
-        "pendingBody": "{{name}} がメンションなしのスレッド返信を読み取れるようにするには、{{org}} の {{service}} 管理者によるグループメッセージ権限の承認が必要です。",
-        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
-        "pendingStatus": "{{org}} で承認を待機中…",
         "copyAdminLink": "管理者承認リンクをコピー",
         "checkAgain": "再確認",
         "useQrInstead": "代わりに QR コードを使用",
@@ -34381,7 +34398,6 @@
         "disconnectTitle": "{{service}} との接続を解除しますか？",
         "disconnectDescription": "このホストから {{name}} の {{service}} アプリを削除し、別のアカウントを接続できるようにします。",
         "disconnectConfirm": "接続を解除",
-        "yourOrg": "所属組織",
         "tryItDmExample": "今日のデプロイを要約して",
         "tryItGroupExample": "@{{name}} ステージングのログを確認して",
         "connectBotTitle": "{{name}} を {{service}} に接続",
@@ -34391,7 +34407,11 @@
         "getNewCode": "新しいコードを取得",
         "linkExpired": "リンクの有効期限が切れました。",
         "waitingCountdown": "スキャンを待機中 · 残り {{time}}",
-        "updateCredentialsTitle": "{{service}} の認証情報を更新"
+        "updateCredentialsTitle": "{{service}} の認証情報を更新",
+        "pendingTitle": "管理者の承認待ち",
+        "pendingDetail": "アプリが有効になると、ダイレクトメッセージと <code>@{{name}}</code> メンションが機能します。管理者が承認すると、<code>@{{name}}</code> なしのフォローアップも自動で開始します。",
+        "pendingStatus": "{{org}} で承認を待機中…",
+        "yourOrg": "所属組織"
       },
       "service": {
         "feishu": "Feishu",
@@ -34459,8 +34479,6 @@
         "removeNote": "削除すると {{service}} からの新しい処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
         "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
-        "pendingAdmin": "管理者の承認待ち",
-        "pendingAdminDetail": "{{name}} が <code>@{{name}}</code> なしの返信をフォローできるようにするには、{{org}} の組織管理者によるグループメッセージアクセスの承認が必要です。",
         "appSettings": "{{service}} アプリ設定",
         "exportDiagnostics": "診断情報をエクスポート",
         "listensLocal": "{{host}} が起動している間、待機します。",
