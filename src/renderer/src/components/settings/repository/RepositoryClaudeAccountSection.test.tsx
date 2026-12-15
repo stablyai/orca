@@ -26,6 +26,10 @@ vi.mock('../../../store', () => {
   useAppStore.getState = () => storeState
   return { useAppStore }
 })
+vi.mock('../../../store/use-app-store-keys', () => ({
+  useAppStoreFields: (_fields: unknown, selector: (state: typeof storeState) => unknown) =>
+    selector(storeState)
+}))
 
 vi.mock('@/lib/workspace/ownership/repo-runtime-owner', () => ({
   runtimeTargetForRepoOwner: () => ({ kind: 'local' })

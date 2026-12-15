@@ -9,7 +9,8 @@ import { showsProjectRuntimeSetting } from './runtime/project-runtime-setting-vi
 import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
 
 const searchState = { settingsSearchQuery: 'project runtime' }
-vi.mock('@/store/retained-views/app-state-view', () => ({
+vi.mock('@/store/retained-views/app-state-view', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useAppStateValue: (selector: (state: typeof searchState) => unknown) => selector(searchState)
 }))
 vi.mock('../../wsl-move/wsl-move-entry', () => ({ useWslMoveTargetForRepo: () => null }))
