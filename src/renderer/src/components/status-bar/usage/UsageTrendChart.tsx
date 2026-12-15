@@ -19,6 +19,17 @@ const SERIES_STROKE = [
   'stroke-chart-5'
 ] as const
 const SERIES_DOT = ['bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
+const AXIS_FONT = 9
+const AXIS_LABEL_GAP = 4
+
+// Why: SVG text width is unknown before paint; ~0.6em per glyph (1em for wide CJK) is enough to detect collisions.
+function axisLabelWidth(label: string): number {
+  let ems = 0
+  for (const ch of label) {
+    ems += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : 0.6
+  }
+  return ems * AXIS_FONT
+}
 
 export function fmtUsageAxisTime(tMs: number, windowMinutes: number, compact = false): string {
   const d = new Date(tMs)
@@ -119,6 +130,13 @@ export function UsageTrendChart({
   const projPath =
     lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const nowX = xOf(trend.nowMs)
+  const startLabel = fmtUsageAxisTime(trend.startMs, trend.windowMinutes)
+  const endLabel = fmtUsageAxisTime(trend.endMs, trend.windowMinutes)
+  const nowLabel = t('auto.components.status.bar.UsageDetails.axisNow', 'Now')
+  const nowHalfW = axisLabelWidth(nowLabel) / 2
+  // Why: "Now" wins when it would collide with a window-edge label.
+  const showStartLabel = nowX - nowHalfW >= PAD_L + axisLabelWidth(startLabel) + AXIS_LABEL_GAP
+  const showEndLabel = nowX + nowHalfW <= vbW - PAD_R - axisLabelWidth(endLabel) - AXIS_LABEL_GAP
   const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
   const hoveredX = hovered ? xOf(hovered.tMs) : null
   const unit =
@@ -264,27 +282,37 @@ export function UsageTrendChart({
             />
           </>
         ) : null}
+        {showStartLabel ? (
+          <text
+            x={PAD_L}
+            y={VB_H - 4}
+            textAnchor="start"
+            fontSize={AXIS_FONT}
+            className="fill-muted-foreground"
+          >
+            {startLabel}
+          </text>
+        ) : null}
         <text
-          x={PAD_L}
+          x={nowX}
           y={VB_H - 4}
-          textAnchor="start"
-          fontSize={9}
-          className="fill-muted-foreground"
+          textAnchor="middle"
+          fontSize={AXIS_FONT}
+          className="fill-foreground"
         >
-          {fmtUsageAxisTime(trend.startMs, trend.windowMinutes)}
+          {nowLabel}
         </text>
-        <text x={nowX} y={VB_H - 4} textAnchor="middle" fontSize={9} className="fill-foreground">
-          {t('auto.components.status.bar.UsageDetails.axisNow', 'Now')}
-        </text>
-        <text
-          x={vbW - PAD_R}
-          y={VB_H - 4}
-          textAnchor="end"
-          fontSize={9}
-          className="fill-muted-foreground"
-        >
-          {fmtUsageAxisTime(trend.endMs, trend.windowMinutes)}
-        </text>
+        {showEndLabel ? (
+          <text
+            x={vbW - PAD_R}
+            y={VB_H - 4}
+            textAnchor="end"
+            fontSize={AXIS_FONT}
+            className="fill-muted-foreground"
+          >
+            {endLabel}
+          </text>
+        ) : null}
       </svg>
 
       {hovered ? (
