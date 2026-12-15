@@ -1,6 +1,7 @@
 import type { TitleBarOverlayColors } from '../../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import { browserColorProbe, type ColorProbe } from '../../../../shared/color/browser-color-probe'
 import { hexToRgb, over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { observeDialogOverlays, WINDOW_DIALOG_OVERLAY } from './observe-dialog-overlays'
 import { getUIZoomFactor } from './ui-zoom'
 
 const BLACK: Rgba = [0, 0, 0, 1]
@@ -278,25 +279,11 @@ function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): 
   return root
 }
 
-const DIALOG_OVERLAY = '[data-slot="dialog-overlay"]'
-
-// Radix mounts full-window scrims directly under body, outside the app root.
 export function observeTitleBarDialogs(): (() => void) | undefined {
   if (window.api?.ui?.hasNativeTitleBarOverlay !== true) {
     return
   }
-  const observer = new MutationObserver((records) => {
-    for (const record of records) {
-      for (const node of [...record.addedNodes, ...record.removedNodes]) {
-        if (node instanceof Element && node.matches(DIALOG_OVERLAY)) {
-          syncTitleBarOverlayColors()
-          return
-        }
-      }
-    }
-  })
-  observer.observe(document.body, { childList: true })
-  return () => observer.disconnect()
+  return observeDialogOverlays(syncTitleBarOverlayColors)
 }
 
 /** Reads the painted color of the active surface behind the native Window Controls Overlay and syncs main. */
@@ -317,11 +304,14 @@ export function syncTitleBarOverlayColors(target?: TitleBarOverlayTarget): void 
     hasBackdrop
   })
   // Native controls paint above the DOM. Composite the same scrims over their theme colors.
-  for (const overlay of document.querySelectorAll(`body > ${DIALOG_OVERLAY}`)) {
-    const scrim = parseCssColorToRgba(getComputedStyle(overlay).backgroundColor)
-    if (!scrim || scrim[3] === 0) {
+  for (const overlay of document.querySelectorAll(WINDOW_DIALOG_OVERLAY)) {
+    const style = getComputedStyle(overlay)
+    const background = parseCssColorToRgba(style.backgroundColor)
+    if (!background || background[3] === 0) {
       continue
     }
+    const [r, g, b, alpha] = background
+    const scrim: Rgba = [r, g, b, alpha * Number(style.opacity)]
     if (colors.color) {
       colors.color = rgbaToHex(over(scrim, hexToRgb(colors.color)))
     }
