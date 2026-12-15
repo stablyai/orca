@@ -90,10 +90,13 @@ export function buildUsageTrendAccountLines(
             { tMs: firstSolid.tMs, value: firstValue }
           ]
         : []
-    const solidPoints: UsageTrendPoint[] = trend.samples.flatMap((sample, i) => {
-      const value = valuesBySample[i].get(acct.id)
-      return value === undefined ? [] : [{ tMs: sample.tMs, value }]
-    })
+    // Without history the account's lone dot would just stack on Now; the pooled projection covers it.
+    const solidPoints: UsageTrendPoint[] = acct.hasHistory
+      ? trend.samples.flatMap((sample, i) => {
+          const value = valuesBySample[i].get(acct.id)
+          return value === undefined ? [] : [{ tMs: sample.tMs, value }]
+        })
+      : []
     return {
       id: acct.id,
       label: acct.label,

@@ -233,6 +233,37 @@ describe('buildUsageTrendAccountLines', () => {
     })
     expect(buildUsageTrendAccountLines(singleTrend, ['system'])).toEqual([])
   })
+
+  it('draws an account line only once its readings span the minimum history', () => {
+    const account = (id: string) => ({
+      id,
+      label: `${id}@example.test`,
+      usedPercent: 40,
+      resetsAt: NOW + 48 * HOUR,
+      updatedAt: NOW - 2 * MIN,
+      stale: false
+    })
+    const trend = buildUsageWindowTrend({
+      hostId: 'local',
+      provider: 'codex',
+      readingWindowKey: 'weekly',
+      windowMinutes: 10_080,
+      display: 'remaining',
+      nowMs: NOW,
+      accounts: [account('fresh'), account('seasoned')],
+      readings: makeReadings([
+        { accountId: 'fresh', points: [[2.9, 30]] },
+        { accountId: 'seasoned', points: [[3, 20]] }
+      ])
+    })
+    const lines = buildUsageTrendAccountLines(trend, ['fresh', 'seasoned'])
+    expect(lines.map((l) => [l.id, l.solidPoints.length > 1])).toEqual([
+      ['fresh', false],
+      ['seasoned', true]
+    ])
+    expect(lines[0].solidPoints).toEqual([])
+    expect(trend.projection.length).toBeGreaterThan(0)
+  })
 })
 
 describe('findRingSegmentAtPoint', () => {
