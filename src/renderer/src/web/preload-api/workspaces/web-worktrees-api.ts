@@ -184,7 +184,6 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
                 worktree: toRuntimeWorktreeSelector(worktreeId),
                 markChatsAsleep: markChatsAsleep === true
               },
-              // Why: the host stops the workspace's chats too, which can take up to two minutes.
               WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS
             )
             ended(true)
