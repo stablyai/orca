@@ -6,7 +6,17 @@ const status = (mode: string): string =>
 const request = (id: string): string =>
   `${JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool' } })}\n`
 
-const EVENTS = ['pick-ask', 'pick-full', 'report-ask', 'report-full', 'request'] as const
+const opened = (mode: string): string =>
+  `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: 'init', response: { current_permission_mode: mode } } })}\n`
+
+const EVENTS = [
+  'pick-ask',
+  'pick-full',
+  'report-ask',
+  'report-full',
+  'report-plan',
+  'request'
+] as const
 type Event = (typeof EVENTS)[number]
 
 function* interleavings(length: number): Generator<Event[]> {
@@ -22,14 +32,18 @@ function* interleavings(length: number): Generator<Event[]> {
 }
 
 describe('live Full access policy', () => {
-  it('auto-approves only where the latest pick is Full access and Claude confirmed it, in any interleaving', () => {
+  it('auto-approves only where the latest pick is Full access and Claude runs it, or Plan entered from it, in any interleaving', () => {
     for (const live of [false, true]) {
       for (const events of interleavings(6)) {
         const policy = createClaudeFullAccessPolicy('s1', live)
         // A Full access launch is that pick, and its process runs Full access until it reports;
         // a live policy starts at a kept agent's pick, before which Claude's mode is unknown.
         let pickedFull = !live
-        let claudeFull = !live
+        let reported: 'full' | 'ask' | 'plan' | undefined
+        let beforePlan: 'full' | 'ask' | undefined
+        // Plan keeps the mode it was entered from; before any report only a launch runs Full access.
+        const claudeFull = (): boolean =>
+          reported === undefined ? !live : (reported === 'plan' ? beforePlan : reported) === 'full'
         const stamped = new Map<string, boolean>()
         events.forEach((event, index) => {
           if (event === 'pick-ask' || event === 'pick-full') {
@@ -39,15 +53,17 @@ describe('live Full access policy', () => {
               stamped.forEach((_, id) => stamped.set(id, false))
             }
           } else if (event === 'request') {
-            stamped.set(`r${index}`, pickedFull && claudeFull)
+            stamped.set(`r${index}`, pickedFull && claudeFull())
             policy.observe(request(`r${index}`))
           } else {
-            claudeFull = event === 'report-full'
-            policy.observe(status(claudeFull ? 'bypassPermissions' : 'default'))
+            reported = event === 'report-full' ? 'full' : event === 'report-ask' ? 'ask' : 'plan'
+            beforePlan = reported === 'plan' ? beforePlan : reported
+            const wire = { full: 'bypassPermissions', ask: 'default', plan: 'plan' } as const
+            policy.observe(status(wire[reported]))
           }
         })
         policy.observe(request('after'))
-        stamped.set('after', pickedFull && claudeFull)
+        stamped.set('after', pickedFull && claudeFull())
         for (const [id, allowed] of stamped) {
           expect(policy.allows(id), `${live ? 'live' : 'launch'} ${events.join(',')} ${id}`).toBe(
             pickedFull && allowed
@@ -55,6 +71,28 @@ describe('live Full access policy', () => {
         }
       }
     }
+  })
+
+  it('keeps Full access in a Plan set before the first turn only when Claude opened in it', () => {
+    for (const [launch, keeps] of [
+      ['bypassPermissions', true],
+      ['default', false]
+    ] as const) {
+      const policy = createClaudeFullAccessPolicy('s1')
+      policy.observe(opened(launch) + status('plan') + request('in-plan'))
+      expect(policy.allows('in-plan'), launch).toBe(keeps)
+    }
+  })
+
+  it('stops carrying Full access into Plan once Orca learns Claude refuses bypass', () => {
+    let refused = false
+    const policy = createClaudeFullAccessPolicy('s1', false, () => refused)
+    policy.observe(status('bypassPermissions') + status('plan') + request('waiting'))
+    refused = true
+    policy.observe(request('later') + status('bypassPermissions') + request('outside-plan'))
+    expect(policy.allows('waiting')).toBe(false)
+    expect(policy.allows('later')).toBe(false)
+    expect(policy.allows('outside-plan')).toBe(true)
   })
 
   it("reads a reattached agent's waiting request under the mode Claude last confirmed", () => {

@@ -1,6 +1,11 @@
 const EXTENSIONLESS_FILENAMES = new Set([
   'Makefile',
+  'makefile',
+  'GNUmakefile',
   'Dockerfile',
+  'Containerfile',
+  'justfile',
+  'Justfile',
   'Rakefile',
   'Gemfile',
   'Procfile',

@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useRuntimeHostStatusSelector } from '../../store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeSessionMirrorEnvironmentKeys } from './subscriptions/use-runtime-session-mirror-environment-key'
 import { sessionTabsFreshnessKey } from './state'
 import { clearWebSessionTabsTrackingForEnvironment } from './tracking/tracking-lifecycle'
@@ -14,6 +15,8 @@ import {
 } from './subscriptions/global-session-subscription'
 import { installActiveSessionTabsSubscription } from './subscriptions/active-session-subscription'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from './workspace-selection/mirrored-workspace-owner'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { listedRuntimeEnvironmentRevision } from '../rpc/environment-revisions/runtime-environment-revision'
 import {
   createWarmWorktreeSessionSubscriptions,
   type WarmWorktreeSessionSubscriptions
@@ -48,8 +51,8 @@ export function useWebSessionTabsSync(): void {
   > | null>(null)
   const worktreeSubscriptionsRef = useRef<WarmWorktreeSessionSubscriptions | null>(null)
 
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const workspaceSessionReady = useAppStore((state) => state.workspaceSessionReady)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
   const { environmentKey: runtimeSessionMirrorEnvironmentKey, resubscribeSignal } =
     useRuntimeSessionMirrorEnvironmentKeys()
   const activeWorktreeRuntimeEnvironmentId = useAppStore((state) =>
@@ -69,12 +72,14 @@ export function useWebSessionTabsSync(): void {
     activeWorktreeRuntimeEnvironmentId || null,
     selectHostContactEpoch
   )
+  // A shared host's revision comes from its share, so a share arriving or ending re-reads it.
+  useSharedBotHosts()
   const activeWorktreeRuntimePairingRevision = useAppStore((state) => {
     const environmentId = mirroredRuntimeEnvironmentIdForWorkspace(state, state.activeWorktreeId)
     const environment = state.runtimeEnvironments.find(
       (candidate) => candidate.id === environmentId
     )
-    return environment ? (environment.pairingRevision ?? environment.createdAt) : undefined
+    return environmentId ? listedRuntimeEnvironmentRevision(environment, environmentId) : undefined
   })
 
   useLayoutEffect(() => {

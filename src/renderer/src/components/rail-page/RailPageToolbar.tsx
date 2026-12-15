@@ -240,7 +240,9 @@ export function RailPageNav({
           className={cn(
             toggleVariants({ variant: 'default', size: 'sm' }),
             'w-auto min-w-0 shrink-0',
-            RAIL_UNDERLINE_ITEM_CLASS
+            RAIL_UNDERLINE_ITEM_CLASS,
+            // Sits inside the band: with no rule beneath to overlap, the views scroller would clip a hanging pixel.
+            'after:bottom-0'
           )}
           {...item.itemProps}
         >

@@ -9,7 +9,6 @@
 import { parseRelayHostCapabilities } from '../../../packages/relay-contract/src/control-messages'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
-import { CONTROL_CONTINUITY_LIMITS } from '../../../packages/relay-contract/src/control-continuity'
 import { metric } from './metrics'
 import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
 import type { AssignBody, DeviceRow, VerifyBody, VerifyResult } from './admin'
@@ -17,8 +16,8 @@ import { verifiesHere, verifyCredential } from './verify'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
-import { KEEPALIVE_PROBE_MS, SWEEP_AT_KEY, type Session } from './host-relay-base'
-import { HostRelayDirector } from './host-relay-director'
+import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS, KEYS_UNAVAILABLE_AUTH_JITTER_MS, socketOpen } from './host-relay-base'
+import { ERASED_KEY, HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
 export type DirectorOwned = { outcome: 'director_owned' }
@@ -45,6 +44,8 @@ export class HostRelay extends HostRelayDirector {
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     const result = await this.store.applyAssignment(body)
+    this.pushedCache = null
+    if (result.outcome === 'applied' || result.outcome === 'unchanged') { await this.releaseFrontDoor() }
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
       for (const ws of this.ctx.getWebSockets('control')) { this.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
@@ -66,12 +67,15 @@ export class HostRelay extends HostRelayDirector {
     await this.closeSilentControls()
     if (this.liveControls().length > 0) { return { outcome: 'busy' } }
     const devices = this.store.freezeForExport()
+    await this.holdFrontDoor()
     await this.closeSplices(() => true, RELAY_CLOSE_CODE.WRONG_CELL, 'host moving')
     await this.reschedule()
     return { outcome: 'exported', assignment: this.store.assignment(), devices }
   }
 
-  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes.
+  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes
+  // but the bare erased marker (no user data; see ERASED_KEY): set when the host was held here and
+  // not mid-move, kept by a repeat erase of the emptied object.
   // An erasure wipes the recorded jti with everything else: a copy of the token then finds an
   // empty object, and erasing it again changes nothing.
   async adminErase(userId: string, replay?: AdminReplayGuard | null): Promise<{ outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }> {
@@ -82,10 +86,11 @@ export class HostRelay extends HostRelayDirector {
     if (assignment && assignment.userId !== userId) { return { outcome: 'mismatch' } }
     await this.closeSilentControls()
     if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
+    const erased = assignment ? assignment.cellId === this.config.cellId && !this.store.frozen() : await this.erasedMarker()
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
-    this.storeCache = null
-    this.backendCache = null
+    this.resetMemoryCaches()
+    if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
     return { outcome: 'erased' }
   }
 
@@ -101,6 +106,7 @@ export class HostRelay extends HostRelayDirector {
     // since, which sends the desktop back to the director once.
     const refused = controls.length > 0 || this.pushed() ? await this.claimAdminJti(replay) : null
     if (refused) { return refused }
+    await this.holdFrontDoor()
     if (controls.length === 0) { return { outcome: 'idle' } }
     for (const ws of controls) {
       this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
@@ -149,7 +155,7 @@ export class HostRelay extends HostRelayDirector {
       this.ctx.abort('spike reset')
     }
     if (kind === 'info' && this.env.SPIKE_DEBUG === '1') {
-      const session = await this.ctx.storage.get<Session>('session')
+      const session = await this.readSession()
       return Response.json({
         version: this.env.EDGE_VERSION ?? 'dev',
         generation: session?.generation ?? null,
@@ -214,7 +220,7 @@ export class HostRelay extends HostRelayDirector {
           continue
         }
         // Same order as the cells' heartbeat: expired auth past its grace, then the 6 h lease.
-        if (now > a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs) {
+        if (now > this.authCloseAt(a)) {
           // A host already silent past the limit is gone (asleep, offline): it closes as one, so
           // drop counts stay comparable with the cells, whose pings would have closed it earlier.
           // Its probe is cut short: the expired authorization ends the socket either way.
@@ -224,12 +230,26 @@ export class HostRelay extends HostRelayDirector {
             await this.onSocketGone(ws, RELAY_CLOSE_CODE.PEER_DROPPED, '', Math.min(now, seen + this.config.silenceTimeoutMs + this.config.pingIntervalMs))
             continue
           }
-          const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
-          const seenAgoS = Math.round((now - seen) / 1000)
-          metric(this.env, 'auth_expired_close', sinceRefreshS, a.lastRefreshAt === undefined ? 'never' : 'refreshed', [seenAgoS, a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
-          this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
-          await this.onSocketGone(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, '')
-          continue
+          // Its latest refresh went unjudged (no relay keys): an outage, not a bad credential, so
+          // an open socket is held at most once per token (authHeld.exp, kept when a verified
+          // refresh ends the hold), up to KEYS_UNAVAILABLE_AUTH_GRACE_MS (less jitter) past
+          // exp + grace, and runs on as before (lease, pings, silence). A verified refresh ends
+          // the hold; an invalid one closes the socket.
+          const hold = this.authHold(a)
+          if (a.authHeld?.exp !== a.claims.exp && this.keysUnjudged(a) && socketOpen(ws)) {
+            const until = this.authCloseAt(a) + KEYS_UNAVAILABLE_AUTH_GRACE_MS - Math.round(Math.random() * KEYS_UNAVAILABLE_AUTH_JITTER_MS)
+            a.authHeld = { exp: a.claims.exp, until }
+            this.attach(ws, a)
+            metric(this.env, 'auth_expired_held', Math.round((now - a.keysUnavailableAt!) / 1000), 'held', [Math.round((now - a.claims.exp) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+          } else {
+            const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
+            const seenAgoS = Math.round((now - seen) / 1000)
+            const label = hold ? 'keys_unavailable' : a.lastRefreshAt === undefined ? 'never' : 'refreshed'
+            metric(this.env, 'auth_expired_close', sinceRefreshS, label, [seenAgoS, a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+            this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
+            await this.onSocketGone(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, '')
+            continue
+          }
         }
         if (a.leaseExpiresAt !== undefined && now > a.leaseExpiresAt) {
           this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
@@ -247,17 +267,17 @@ export class HostRelay extends HostRelayDirector {
       }
       if (now >= a.deadline) {
         if (a.phase === 'checking') { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable') }
-        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'invalid host proof' : 'first frame timeout') }
+        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'host proof timeout' : 'first frame timeout') }
         await this.onSocketGone(ws, 1006, '')
       }
     }
-    const session = await this.ctx.storage.get<Session>('session')
+    const session = await this.readSession()
     if (session?.orphanedAt != null && !this.activeControl() && now - session.orphanedAt >= this.config.orphanGraceMs) {
       await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
-      await this.ctx.storage.put<Session>('session', { ...session, orphanedAt: null })
+      await this.saveSession({ ...session, orphanedAt: null })
     }
     if (this.config.backend === 'object') {
-      const sweepAt = await this.ctx.storage.get<number>(SWEEP_AT_KEY)
+      const sweepAt = await this.readSweepAt()
       if (sweepAt !== undefined && sweepAt <= now && (await this.sweep(now)) === 'wiped') { return }
     }
     await this.flushUserIndex(now)
@@ -272,15 +292,16 @@ export class HostRelay extends HostRelayDirector {
       assignment === null ||
       (assignment.cellId !== this.config.cellId && now - (this.store.assignmentUpdatedAt() ?? now) >= this.config.leftRetentionMs)
     if (left && this.ctx.getWebSockets().length === 0) {
+      const erased = assignment === null && (await this.erasedMarker())
       await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
-      this.storeCache = null
-      this.backendCache = null
+      this.resetMemoryCaches()
+      if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
       metric(this.env, 'sweep', 1, 'wiped')
       return 'wiped'
     }
     await new RelayCredentialStore(this.store.database, () => now).cleanup()
-    await this.ctx.storage.put(SWEEP_AT_KEY, now + this.config.sweepIntervalMs)
+    await this.saveSweepAt(now + this.config.sweepIntervalMs)
     metric(this.env, 'sweep', 1, 'swept')
     return 'swept'
   }

@@ -17,7 +17,6 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
-import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveOrcaSessionParty,
@@ -68,7 +67,7 @@ export function structuredSessionMailReach(
   store: AgentSessionRecordReader,
   record: AgentSessionConversationView,
   db: SessionPartyReader | null | undefined,
-  canonicalStore?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  canonicalStore?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): StructuredSessionMailReach {
   return deriveStructuredSessionMailReach(
     resolveLineageRunningSession(store, record.sessionId),
@@ -120,7 +119,7 @@ export type StructuredSessionReachContext = {
 
 export function createStructuredSessionReachContext(
   store: AgentSessionRecordReader | null,
-  db: OrchestrationDb | null | undefined
+  db: SessionPartyReader | null | undefined
 ): StructuredSessionReachContext {
   const parties = new Map<string, boolean>()
   return {
@@ -180,7 +179,7 @@ export function deriveStructuredSessionMailReach(
 export function addressableSessionParty(
   sessionId: OrcaSessionId,
   db: SessionPartyReader | null | undefined,
-  store?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  store?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): OrchestrationSessionParty | null {
   try {
     return resolveOrcaSessionParty(sessionId, db, store)

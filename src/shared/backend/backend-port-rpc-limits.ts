@@ -120,6 +120,7 @@ export class BackendRpcStallWatch {
   private readonly sendProbe: (() => void) | undefined
   private readonly onStall: (() => void) | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
+  private probing = false
 
   constructor(
     timeoutMs?: number,
@@ -151,30 +152,39 @@ export class BackendRpcStallWatch {
       if (!isInFlight()) {
         return
       }
-      if (!this.sendProbe) {
-        this.onStall?.()
-        return
-      }
-      try {
-        this.sendProbe()
-      } catch {
-        this.onStall?.()
-        return
-      }
-      const probeTimer = setTimeout(() => {
-        if (this.timer !== probeTimer) {
-          return
-        }
-        this.timer = undefined
-        if (isInFlight()) {
-          this.onStall?.()
-        }
-      }, this.probeTimeoutMs)
-      unrefTimer(probeTimer)
-      this.timer = probeTimer
+      this.probeNow(isInFlight)
     }, this.timeoutMs)
     unrefTimer(timer)
     this.timer = timer
+  }
+
+  probeNow(isActive: () => boolean): void {
+    if (this.probing || !isActive()) {
+      return
+    }
+    this.clear()
+    if (!this.sendProbe) {
+      this.onStall?.()
+      return
+    }
+    try {
+      this.sendProbe()
+    } catch {
+      this.onStall?.()
+      return
+    }
+    this.probing = true
+    const probeTimer = setTimeout(() => {
+      if (this.timer === probeTimer) {
+        this.timer = undefined
+        this.probing = false
+        if (isActive()) {
+          this.onStall?.()
+        }
+      }
+    }, this.probeTimeoutMs)
+    unrefTimer(probeTimer)
+    this.timer = probeTimer
   }
 
   reset(isInFlight: () => boolean): void {
@@ -183,12 +193,13 @@ export class BackendRpcStallWatch {
   }
 
   sync(isInFlight: () => boolean): void {
-    if (!isInFlight()) {
+    if (!this.probing && !isInFlight()) {
       this.clear()
     }
   }
 
   clear(): void {
+    this.probing = false
     if (this.timer !== undefined) {
       clearTimeout(this.timer)
       this.timer = undefined

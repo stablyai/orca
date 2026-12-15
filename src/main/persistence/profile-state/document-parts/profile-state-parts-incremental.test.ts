@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
+import { prepareProfileStateDomainPatches } from '../documents/profile-state-domain-patches'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import {
   forgetCommittedProfileStateDomains,
@@ -19,6 +20,7 @@ import {
   readProfileStateSplitDocument,
   readSplitDomainWriteState
 } from './profile-state-document-parts-storage'
+import { applyPatchToPartsTree } from './profile-state-parts-tree'
 import { hashPartsTree, readCommittedPartsTree } from './profile-state-parts-tree-storage'
 
 const tempDirs: string[] = []
@@ -317,6 +319,146 @@ describe('incremental parts tree patching and hashing parity', () => {
       expect(readProfileStateSplitDocument(db, 'workspaceSession', 1)?.payload).toBe(
         JSON.stringify(session)
       )
+    } finally {
+      db.close()
+    }
+  })
+
+  it('preserves exact order, hash parity, and rollback across multi-key and tail nested appends', () => {
+    const db = openDb()
+    try {
+      const session: {
+        tabsByWorktree: Record<string, { id: string }[]>
+        terminalLayoutsByTabId: Record<string, { activeLeafId: string }>
+        activeTabId: string
+      } = {
+        tabsByWorktree: {
+          'wt-0': [{ id: 't-0' }],
+          'wt-1': [{ id: 't-1' }]
+        },
+        terminalLayoutsByTabId: {
+          't-0': { activeLeafId: 'leaf-0' },
+          't-1': { activeLeafId: 'leaf-1' }
+        },
+        activeTabId: 't-0'
+      }
+      let rev = writeProfileStateDomains(db, {
+        expectedRevision: 0,
+        replacements: [{ domain: 'workspaceSession', payload: JSON.stringify(session) }],
+        patching: profileStateWriterPatching
+      }).revision
+
+      const assertParity = () => {
+        const expectedJson = JSON.stringify(session)
+        const expectedHash = hashProfileStatePayload(expectedJson)
+        const doc = readProfileStateSplitDocument(db, 'workspaceSession', 1)
+        expect(doc?.payload).toBe(expectedJson)
+        expect(doc?.contentHash).toBe(expectedHash)
+        const reread = readCommittedPartsTree(db, 'workspaceSession', {
+          contentHash: expectedHash,
+          revision: rev,
+          legacyRevision: 1
+        })
+        expect(hashPartsTree(reread.root)).toBe(expectedHash)
+      }
+
+      // Multiple nested appends across two sub-maps plus an update and a subsequent edit to a new key.
+      session.tabsByWorktree['wt-2'] = [{ id: 't-2' }]
+      session.tabsByWorktree['wt-3'] = [{ id: 't-3-final' }]
+      session.terminalLayoutsByTabId['t-2'] = { activeLeafId: 'leaf-2' }
+      session.activeTabId = 't-2'
+      rev = writeProfileStateDomains(db, {
+        expectedRevision: rev,
+        replacements: [],
+        patches: [
+          {
+            domain: 'workspaceSession',
+            operations: [
+              { kind: 'set', path: ['tabsByWorktree', 'wt-2'], payload: '[{"id":"t-2"}]' },
+              { kind: 'set', path: ['tabsByWorktree', 'wt-3'], payload: '[{"id":"t-3-draft"}]' },
+              { kind: 'set', path: ['tabsByWorktree', 'wt-3'], payload: '[{"id":"t-3-final"}]' },
+              {
+                kind: 'set',
+                path: ['terminalLayoutsByTabId', 't-2'],
+                payload: '{"activeLeafId":"leaf-2"}'
+              },
+              { kind: 'set', path: ['activeTabId'], payload: '"t-2"' }
+            ]
+          }
+        ],
+        patching: profileStateWriterPatching
+      }).revision
+      assertParity()
+
+      // Removing a key after a nested append in the same patch and rolling back on a failing op.
+      expect(() =>
+        writeProfileStateDomains(db, {
+          expectedRevision: rev,
+          replacements: [],
+          patches: [
+            {
+              domain: 'workspaceSession',
+              operations: [
+                { kind: 'set', path: ['tabsByWorktree', 'wt-rollback'], payload: '[{"id":"rb"}]' },
+                { kind: 'remove', path: ['tabsByWorktree', 'does-not-exist'] }
+              ]
+            }
+          ],
+          patching: profileStateWriterPatching
+        })
+      ).toThrow('Profile state patch removal is missing')
+      assertParity()
+
+      // Seed a tail map, then combine a true tail nested append (beforeKey === undefined) + root scalar append.
+      const tailSession: Record<string, unknown> = {
+        ...session,
+        extraMap: { a: 1 }
+      }
+      rev = writeProfileStateDomains(db, {
+        expectedRevision: rev,
+        replacements: [],
+        patches: [
+          {
+            domain: 'workspaceSession',
+            operations: [{ kind: 'set', path: ['extraMap'], payload: '{"a":1}' }]
+          }
+        ],
+        patching: profileStateWriterPatching
+      }).revision
+
+      const tailPatch = {
+        domain: 'workspaceSession',
+        operations: [
+          { kind: 'set' as const, path: ['extraMap', 'b'], payload: '2' },
+          { kind: 'set' as const, path: ['tailFlag'], payload: 'true' }
+        ]
+      }
+      const beforeTailDoc = readProfileStateSplitDocument(db, 'workspaceSession', 1)!
+      const probeTree = readCommittedPartsTree(db, 'workspaceSession', {
+        contentHash: beforeTailDoc.contentHash,
+        revision: rev,
+        legacyRevision: 1
+      })
+      const [preparedTailPatch] = prepareProfileStateDomainPatches([tailPatch])
+      const probeResult = applyPatchToPartsTree(probeTree.root, preparedTailPatch!, 2)
+      expect(probeResult.leafDelta).toBeDefined()
+      expect(probeResult.leafDelta?.nestedAppends).toHaveLength(1)
+      expect(probeResult.leafDelta?.nestedAppends[0]?.key).toBe('["extraMap","b"]')
+      expect(probeResult.leafDelta?.nestedAppends[0]?.beforeKey).toBeUndefined()
+      expect(probeResult.leafDelta?.appended.has('["tailFlag"]')).toBe(true)
+
+      tailSession.extraMap = { a: 1, b: 2 }
+      tailSession.tailFlag = true
+      rev = writeProfileStateDomains(db, {
+        expectedRevision: rev,
+        replacements: [],
+        patches: [tailPatch],
+        patching: profileStateWriterPatching
+      }).revision
+      const expectedAfterTail = JSON.stringify(tailSession)
+      const afterTailDoc = readProfileStateSplitDocument(db, 'workspaceSession', 1)
+      expect(afterTailDoc?.payload).toBe(expectedAfterTail)
+      expect(afterTailDoc?.contentHash).toBe(hashProfileStatePayload(expectedAfterTail))
     } finally {
       db.close()
     }

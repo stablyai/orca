@@ -39,6 +39,9 @@ export class DegradedDaemonOwnerRecovery {
   getVerifiedRoute = (id: string): IPtyProvider | undefined =>
     this.attachResolver.getVerifiedRoute(id)
 
+  hasProvenWslPty = (id: string, expectedIncarnationId?: string): boolean =>
+    this.attachResolver.hasProvenWslPty(id, expectedIncarnationId)
+
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)
 

@@ -26,7 +26,7 @@ export function webRequestFilterMatches(
   const tabId = fields.get('tabId')
   const windowId = fields.get('windowId')
   return (
-    (typeof tabId !== 'number' || tabId === details.tabId) &&
-    (typeof windowId !== 'number' || windowId === details.windowId)
+    (typeof tabId !== 'number' || tabId === -1 || tabId === details.tabId) &&
+    (typeof windowId !== 'number' || windowId === -1 || windowId === details.windowId)
   )
 }

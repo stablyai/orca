@@ -8,12 +8,13 @@ import type {
 import type { RequestDelivery } from './connector-deliveries'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
+import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 
 /** What a request to a bot's thread does: a muted thread silences a known-unmentioned request; a
  *  current explicit mention unmutes and goes on. */
 export type ThreadMuteStep = 'silence' | 'unmute_and_send' | 'send'
 
-type MuteFacts = Pick<RequestDelivery, 'bareMention' | 'mentioned'> & {
+type MuteFacts = Pick<RequestDelivery, 'bareMention' | 'mentioned' | 'choice'> & {
   kind?: RequestDelivery['kind']
   resume?: unknown
   asker?: { app?: true; via?: unknown }
@@ -21,14 +22,13 @@ type MuteFacts = Pick<RequestDelivery, 'bareMention' | 'mentioned'> & {
 
 /** Whether a person wrote it: another Slack app's message, or an Orca bot's on someone's behalf,
  *  never unmutes a bot, so no agent relaying a mention moves it. */
-function byPerson(delivery: MuteFacts): boolean {
+export function byPerson(delivery: Pick<MuteFacts, 'asker'>): boolean {
   return delivery.asker !== undefined && !delivery.asker.app && !delivery.asker.via
 }
 
 export function threadMuteStep(muted: boolean, delivery: MuteFacts): ThreadMuteStep {
-  // Resume is pressed on the bot's own failed turn: it goes on, and may still be refused, so it
-  // leaves the mute as it was.
-  if ('resume' in delivery && delivery.resume) {
+  // Resume or item-ask choice press goes on without changing the thread's mute state.
+  if (('resume' in delivery && delivery.resume) || parseBotItemAskChoice(delivery.choice)) {
     return 'send'
   }
   if (!muted) {

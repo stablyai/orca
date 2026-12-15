@@ -28,6 +28,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.listMRs',
     permission: 'workspace',
+    share: 'not-shared',
     params: MergeRequestsList,
     handler: async (params, { runtime }) =>
       runtime.listGitLabRepoMRs(
@@ -42,6 +43,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.listWorkItems',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkItemsList,
     handler: async (params, { runtime }) =>
       runtime.listGitLabRepoWorkItems(
@@ -55,6 +57,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.listIssues',
     permission: 'workspace',
+    share: 'not-shared',
     params: IssuesList,
     handler: async (params, { runtime }) => {
       const normalized = normalizeGitLabIssueListArgs(params)
@@ -63,43 +66,51 @@ export const GITLAB_METHODS = [
         normalized.state,
         normalized.assignee,
         normalized.limit,
-        normalized.page
+        normalized.page,
+        // Raw, so the runtime command can reject an oversized query.
+        params.query
       )
     }
   }),
   defineMethod({
     name: 'gitlab.todos',
     permission: 'workspace',
+    share: 'not-shared',
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.listGitLabRepoTodos(params.repo)
   }),
   defineMethod({
     name: 'gitlab.diagnoseAuth',
     permission: 'workspace',
+    share: 'not-shared',
     params: EmptyParams,
     handler: async (_params, { runtime }) => runtime.diagnoseGitLabAuth()
   }),
   defineMethod({
     name: 'gitlab.rateLimit',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLabRateLimit,
     handler: async (params, { runtime }) => runtime.getGitLabRateLimit(params)
   }),
   defineMethod({
     name: 'gitlab.listLabels',
     permission: 'workspace',
+    share: 'not-shared',
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.listGitLabRepoLabels(params.repo)
   }),
   defineMethod({
     name: 'gitlab.listAssignableUsers',
     permission: 'workspace',
+    share: 'not-shared',
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.listGitLabRepoAssignableUsers(params.repo)
   }),
   defineMethod({
     name: 'gitlab.createIssue',
     permission: 'workspace',
+    share: 'not-shared',
     params: CreateIssue,
     handler: async (params, { runtime }) =>
       runtime.createGitLabRepoIssue(params.repo, params.title, params.body)
@@ -107,6 +118,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.updateIssue',
     permission: 'workspace',
+    share: 'not-shared',
     params: UpdateIssue,
     handler: async (params, { runtime }) =>
       runtime.updateGitLabRepoIssue(params.repo, params.number, params.updates, params.projectRef)
@@ -114,6 +126,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.addIssueComment',
     permission: 'workspace',
+    share: 'not-shared',
     params: AddIssueComment,
     handler: async (params, { runtime }) =>
       runtime.addGitLabRepoIssueComment(params.repo, params.number, params.body, params.projectRef)
@@ -121,6 +134,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.addMRComment',
     permission: 'workspace',
+    share: 'not-shared',
     params: AddMRComment,
     handler: async (params, { runtime }) =>
       runtime.addGitLabRepoMRComment(params.repo, params.iid, params.body, params.projectRef)
@@ -128,6 +142,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.addMRInlineComment',
     permission: 'workspace',
+    share: 'not-shared',
     params: AddMRInlineComment,
     handler: async (params, { runtime }) =>
       runtime.addGitLabRepoMRInlineComment(params.repo, params.iid, params.input, params.projectRef)
@@ -135,6 +150,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.resolveMRDiscussion',
     permission: 'workspace',
+    share: 'not-shared',
     params: ResolveMRDiscussion,
     handler: async (params, { runtime }) =>
       runtime.resolveGitLabRepoMRDiscussion(
@@ -148,6 +164,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.jobTrace',
     permission: 'workspace',
+    share: 'not-shared',
     params: JobTrace,
     handler: async (params, { runtime }) => {
       const result = await runtime.getGitLabRepoJobTrace(
@@ -161,6 +178,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.retryJob',
     permission: 'workspace',
+    share: 'not-shared',
     params: RetryJob,
     handler: async (params, { runtime }) =>
       runtime.retryGitLabRepoJob(params.repo, params.jobId, params.projectRef)
@@ -168,6 +186,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.mergeMR',
     permission: 'workspace',
+    share: 'not-shared',
     params: MergeMr,
     handler: async (params, { runtime }) =>
       runtime.mergeGitLabRepoMR(params.repo, params.iid, params.method, params.projectRef)
@@ -175,6 +194,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.updateMRState',
     permission: 'workspace',
+    share: 'not-shared',
     params: UpdateMrState,
     handler: async (params, { runtime }) =>
       runtime.updateGitLabRepoMRState(params.repo, params.iid, params.state, params.projectRef)
@@ -182,6 +202,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.updateMR',
     permission: 'workspace',
+    share: 'not-shared',
     params: UpdateMr,
     handler: async (params, { runtime }) =>
       runtime.updateGitLabRepoMR(params.repo, params.iid, params.updates, params.projectRef)
@@ -189,6 +210,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.updateMRReviewers',
     permission: 'workspace',
+    share: 'not-shared',
     params: UpdateMrReviewers,
     handler: async (params, { runtime }) =>
       runtime.updateGitLabRepoMRReviewers(
@@ -201,6 +223,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.workItemDetails',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkItemDetails,
     handler: async (params, { runtime }) =>
       runtime.getGitLabRepoWorkItemDetails(
@@ -215,6 +238,7 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.workItemByPath',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkItemByPath,
     handler: async (params, { runtime }) =>
       runtime.getGitLabRepoWorkItemByPath(

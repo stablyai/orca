@@ -29,6 +29,7 @@ import {
 const ListSchema = lazyZodSchema(() =>
   z.object({
     files: z.array(DriveFileSchema).default([]),
+    incompleteSearch: z.boolean().optional(),
     nextPageToken: z.string().optional()
   })
 )
@@ -48,7 +49,7 @@ export async function searchDrive(
   ]
   const url = allDrives(new URL(`${DRIVE}/files`))
   url.searchParams.set('q', terms.join(' and '))
-  url.searchParams.set('fields', `nextPageToken,files(${FILE_FIELDS})`)
+  url.searchParams.set('fields', `nextPageToken,incompleteSearch,files(${FILE_FIELDS})`)
   url.searchParams.set('pageSize', String(args.limit ?? TOOL_LIST_PAGE_SIZE))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
   url.searchParams.set('corpora', 'allDrives')
@@ -64,6 +65,7 @@ export async function searchDrive(
     account: api.email,
     ...(folder ? { folder } : {}),
     files: list.files.map(summarize),
+    ...(list.incompleteSearch ? { incompleteSearch: true } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {})
   }
 }
@@ -210,7 +212,7 @@ export async function shareDrive(
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       throw new GoogleToolError(
-        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}not with ${email}: ${reason}`
+        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}stopped at ${email}: ${reason}`
       )
     }
     shared.push(email)

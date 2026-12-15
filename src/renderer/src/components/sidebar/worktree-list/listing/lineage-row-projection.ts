@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
@@ -65,7 +65,7 @@ export function buildLineageRowProjection(
   newCardStyle: boolean,
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
-  // `v2`: Experimental v2 cards, which have no leading status lane and wider inner padding.
+  // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
   const rowGap = compactLine ? 0 : 6
@@ -310,8 +310,8 @@ export function useLineageRowProjection({
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
-  const statusLane = useAppStore((s) =>
-    newCardStyle && !newCardStyleV2 ? s.worktreeCardProperties.includes('status') : false
+  const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
+    newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
   )
   const projection = useMemo(
     () =>

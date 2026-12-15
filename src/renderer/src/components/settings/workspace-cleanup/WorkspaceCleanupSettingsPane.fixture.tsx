@@ -5,6 +5,8 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { getDefaultWorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+
 import { WorkspaceCleanupSettingsPane } from './WorkspaceCleanupSettingsPane'
 
 const settings = {
@@ -71,7 +73,7 @@ function setup(): void {
 }
 
 function Pane(): React.JSX.Element {
-  const current = useAppStore((state) => state.settings)
+  const current = useAppStoreKey('settings')
   return (
     <WorkspaceCleanupSettingsPane
       hostScope={{ target: { kind: 'local' }, available: true }}

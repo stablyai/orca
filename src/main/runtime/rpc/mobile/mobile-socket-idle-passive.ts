@@ -1,10 +1,15 @@
 import type { AuthenticatedMobileSocket } from './mobile-socket-wiring'
 import {
+  IDLE_HOLDING_BROWSER_STREAMS,
   IDLE_PASSIVE_CLIENT_CAPABILITY,
   IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY
 } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { ORCAD_DECLARE_CLIENT_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
 import { DECLARE_ORCA_ACCOUNT_METHOD } from '../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
+import {
+  BinaryChannelOpcode,
+  decodeBinaryChannelFrame
+} from '../../../../shared/remote-runtime/protocol/runtime-binary-channel'
 
 type CapabilityHolder = Pick<AuthenticatedMobileSocket, 'clientCapabilities'>
 
@@ -46,8 +51,8 @@ const EXEMPT_MESSAGE_MAX_CHARS = 16 * 1024
 
 /**
  * Whether a passive socket's message is not use: the bookkeeping above, requests the desktop
- * tagged background, and every streaming method (a subscription would otherwise hold the host for
- * as long as it stays open).
+ * tagged background, and every streaming method but a person's browser view (a subscription would
+ * otherwise hold the host for as long as it stays open; a screencast or tunnel should).
  */
 export function isIdleExemptControlMessage(
   plaintext: string,
@@ -73,6 +78,19 @@ export function isIdleExemptControlMessage(
   return (
     ('idlePassive' in request && request.idlePassive === true) ||
     DESKTOP_BOOKKEEPING_METHODS.has(method) ||
-    isStreamingMethod(method)
+    (isStreamingMethod(method) && !IDLE_HOLDING_BROWSER_STREAMS.has(method))
+  )
+}
+
+/** Whether a binary frame on this socket is not use: on a passive socket, a channel's Close is the
+ *  client ending a stream it opened, and as that stream's opening wasn't use, neither is its end.
+ *  Channel data (terminal input, uploads) always is. */
+export function isIdleExemptBinaryFrame(
+  socket: CapabilityHolder | undefined,
+  bytes: Uint8Array<ArrayBufferLike>
+): boolean {
+  return (
+    (isIdlePassiveSocket(socket) || isIdlePassiveControlSocket(socket)) &&
+    decodeBinaryChannelFrame(bytes)?.opcode === BinaryChannelOpcode.Close
   )
 }

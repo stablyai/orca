@@ -10,11 +10,10 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
 }))
 
 const { useAppStore } = await import('@/store/index')
+const { makeWorktree } = await import('@/store/slices/worktrees/worktree.test-fixture')
 const { markHydratedBrowserPageHandles } =
   await import('@/store/slices/browser/hosts/browser-initialization-presentation-ownership')
 const staging = await import('@/runtime/browser/creation/web-runtime-browser-tab-staging')
-const { noteFramesTakingOverStagedBrowserTabs } =
-  await import('@/store/workspace-layout/frames/workspace-layout-frame-browser-handover')
 const { openWorkspacePortInStreamedBrowser } =
   await import('@/lib/workspace-ports/workspace-port-remote-browser-open')
 const { applyWebSessionTabsSnapshot } =
@@ -110,6 +109,28 @@ function mirrorRow(pageId: string, url = 'about:blank'): string {
 describe('remote browser pending initial open', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    useAppStore.setState({
+      repos: [
+        {
+          id: 'repo-remote',
+          path: '/remote/repo',
+          displayName: 'remote',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: `runtime:${ENV}`
+        }
+      ],
+      worktreesByRepo: {
+        'repo-remote': [
+          makeWorktree({
+            id: WT,
+            repoId: 'repo-remote',
+            path: '/remote/repo',
+            hostId: `runtime:${ENV}`
+          })
+        ]
+      }
+    })
   })
   afterEach(() => {
     for (const pageId of touched) {
@@ -208,30 +229,6 @@ describe('remote browser pending initial open', () => {
     expect(isPending('host-page')).toBe(false)
   })
 
-  it('follows a frame handover to the server page id', () => {
-    const staged = stage('https://example.com/', 'provisional')!
-    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
-      environmentId: ENV,
-      worktreeId: WT,
-      remotePageId: 'server-page'
-    })
-    noteFramesTakingOverStagedBrowserTabs(
-      useAppStore.getState(),
-      { browserPagesByWorkspace: { 'frame-tab': [{ id: 'server-page' }] } },
-      [staged.workspaceId],
-      new Set(['frame-tab'])
-    )
-    touched.add('server-page')
-    expect(isPending(staged.pageId)).toBe(false)
-    expect(isPending('server-page')).toBe(true)
-    mirrorRow('server-page')
-    settle(staged.pageId)
-    vi.advanceTimersByTime(19_999)
-    expect(isPending('server-page')).toBe(true)
-    setPageUrl('server-page', 'https://example.com/')
-    expect(isPending('server-page')).toBe(false)
-  })
-
   it('ends on an authoritative commit without a blank report, and never on the staged address', () => {
     const staged = stage('https://example.com/docs', 'remote-b')!
     useAppStore.getState().updateBrowserPageState(staged.pageId, { loading: true })
@@ -269,32 +266,6 @@ describe('remote browser pending initial open', () => {
       'about:blank'
     )
     expect(shouldShowRemoteBrowserNewTabPage(true, isPending(staged.pageId))).toBe(true)
-  })
-
-  it.each([
-    { url: 'https://example.com/other', loadError: null },
-    {
-      url: 'about:blank',
-      loadError: { code: -105, description: 'ERR_NAME_NOT_RESOLVED', validatedUrl: 'about:blank' }
-    }
-  ])('ends at handover when the destination already reported $url', ({ url, loadError }) => {
-    const staged = stage('https://example.com/docs', 'provisional')!
-    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
-      environmentId: ENV,
-      worktreeId: WT,
-      remotePageId: 'host-page'
-    })
-    mirrorRow('host-page', url)
-    useAppStore.getState().updateBrowserPageState('host-page', { loadError })
-    expect(isPending(staged.pageId)).toBe(true)
-    noteFramesTakingOverStagedBrowserTabs(
-      useAppStore.getState(),
-      { browserPagesByWorkspace: { 'frame-tab': [{ id: 'host-page' }] } },
-      [staged.workspaceId],
-      new Set(['frame-tab'])
-    )
-    expect(isPending(staged.pageId)).toBe(false)
-    expect(isPending('host-page')).toBe(false)
   })
 
   it('ends when placement restages a server open onto this client', () => {
@@ -343,7 +314,9 @@ describe('remote browser pending initial open', () => {
         setPaneNotice: () => {},
         setPaneBusy: () => {},
         navigationSequence: { current: 0 },
-        applyRemoteTabMetadata: () => {}
+        applyRemoteTabMetadata: () => {},
+        readFiledRemoteHistoryUrl: () => undefined,
+        countRemoteRevisit: () => {}
       },
       'browser.reload'
     )

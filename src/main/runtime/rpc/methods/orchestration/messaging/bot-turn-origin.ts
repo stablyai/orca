@@ -11,7 +11,7 @@ import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { botRequestActsFor } from './bot-request-record'
-import { workspaceOf } from './bot-recipient'
+import { workspaceOf } from '../../../../../bots/bot-stamped-askers'
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when
  *  only reading the whole chat could tell (thrown as `JournalWindowNotIndexed`). */

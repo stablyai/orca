@@ -3,6 +3,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 
@@ -35,7 +36,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   useUiLanguageRevision()
   const { hasAnyFilter, activeFilterCount, showClearProjectFilter } =
     useWorkspaceOptionsFilterBadge()
-  const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
+  const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
 
   return (
     <SidebarOptionsPopover
@@ -63,7 +64,6 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
             )
           : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
       }
-      activeFilterCount={activeFilterCount}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{

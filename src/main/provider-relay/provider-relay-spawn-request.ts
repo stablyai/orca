@@ -12,17 +12,49 @@ import {
 import { processEnvWithoutAgentSession } from '../../shared/agent-launch/startup/parent-agent-session-env'
 import { resolveProviderExecPath } from '../provider-process/provider-exec-path'
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
+import type { ProviderRelayLaunch } from './provider-relay-launch'
 import {
   missingProviderRelayCapability,
-  traceProviderRelayCapabilityFallback
+  traceProviderRelayCapabilityFallback,
+  traceProviderRelayLaunchFallback
 } from './provider-relay-capability-fallback'
+
+export async function prepareProviderRelaySpawn(
+  launch: ProviderProcessLaunch,
+  client: DaemonClient | null,
+  appVersion: ProviderRelaySpawnSpec['appVersion'],
+  relay: ProviderRelayLaunch
+) {
+  const spec = client && providerRelaySpawnSpec(launch, client, appVersion, relay)
+  if (!client || !spec) {
+    return traceProviderRelayLaunchFallback(client ? 'no relay spec' : 'no daemon client')
+  }
+  if (!(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))) {
+    return traceProviderRelayLaunchFallback('daemon may not relay in this folder')
+  }
+  const identity = client.getDaemonIdentity()
+  if (!relay.beforeSpawn) {
+    return { spec, identity, client }
+  }
+  if (!identity?.launchNonce) {
+    return traceProviderRelayLaunchFallback('daemon start unavailable')
+  }
+  const preparedSpec = await relay.beforeSpawn(spec, identity, client)
+  return preparedSpec
+    ? { spec: preparedSpec, identity, client }
+    : traceProviderRelayLaunchFallback('daemon cannot fence a pending spawn')
+}
 
 /** What the daemon is asked to spawn for a chat's agent; null where it can't relay. */
 export function providerRelaySpawnSpec(
   launch: ProviderProcessLaunch,
   client: DaemonClient,
   appVersion: ProviderRelaySpawnSpec['appVersion'],
-  { inheritedEnv, keep }: { inheritedEnv?: Record<string, string>; keep?: unknown } = {}
+  {
+    inheritedEnv,
+    keep,
+    exclusive
+  }: { inheritedEnv?: Record<string, string>; keep?: unknown; exclusive?: true } = {}
 ): ProviderRelaySpawnSpec | null {
   const identity = client.getDaemonIdentity()
   // A daemon kept from another bundle relays too, when it speaks the relay protocol. Without kept
@@ -52,7 +84,8 @@ export function providerRelaySpawnSpec(
     env,
     ownerExecutable: resolveProviderExecPath(),
     appVersion,
-    ...(identity.entryPath ? { entryPath: identity.entryPath } : {})
+    ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
+    ...(exclusive ? { exclusive } : {})
   }
 }
 

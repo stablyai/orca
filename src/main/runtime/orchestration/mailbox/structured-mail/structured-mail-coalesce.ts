@@ -29,6 +29,12 @@ export function coalescesBeforeIdleStart(
   return !mailboxHandle.startsWith('dispatch:') && batch.every(isFyi)
 }
 
+/** A working chat holds this mailbox's later mail behind its one waiting card and folds it: a
+ *  coordinator's or bot's inbox, never a coordinator's steering of its worker. */
+export function foldsWhileWorking(mailboxHandle: string): boolean {
+  return !mailboxHandle.startsWith('dispatch:')
+}
+
 /** Unread mail of this mailbox after `after` (a sequence): whether any of it needs action, and the
  *  newest sequence seen. The inbox index seeks to `after`, so a wait reads each arrival once. */
 function scanUnread(
@@ -57,19 +63,14 @@ export class StructuredMailBurstWait {
    *  unread sequence already known to need no action. */
   private readonly waiting = new Map<
     string,
-    {
-      fired: boolean
-      through: number
-      timer: ReturnType<typeof setTimeout>
-      runningAgentOnly: boolean
-    }
+    { fired: boolean; through: number; timer: ReturnType<typeof setTimeout> }
   >()
 
   constructor(
     private readonly deps: {
       /** A send would start a turn now; false when unreadable. */
       idle: (sessionId: string) => Promise<boolean>
-      redrive: (mailboxHandle: string, runningAgentOnly: boolean) => void
+      redrive: (mailboxHandle: string) => void
     }
   ) {}
 
@@ -98,14 +99,15 @@ export class StructuredMailBurstWait {
     mailboxHandle: string,
     sessionId: string,
     batch: readonly CoalesceFields[],
-    runningAgentOnly = false
+    /** The chat's state as the pass just read it, if it did. */
+    idle?: boolean
   ): Promise<boolean> {
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false
     }
     // The chat first: a working chat never waits, so it never pays for the scan.
-    if ((await this.deps.idle(sessionId).catch(() => false)) !== true) {
+    if ((idle ?? (await this.deps.idle(sessionId).catch(() => false))) !== true) {
       return false
     }
     const scan = scanUnread(db, mailboxHandle, 0)
@@ -117,9 +119,8 @@ export class StructuredMailBurstWait {
       through: scan.through,
       timer: setTimeout(() => {
         entry.fired = true
-        this.deps.redrive(mailboxHandle, runningAgentOnly)
-      }, STRUCTURED_MAIL_COALESCE_MS),
-      runningAgentOnly
+        this.deps.redrive(mailboxHandle)
+      }, STRUCTURED_MAIL_COALESCE_MS)
     }
     entry.timer.unref?.()
     this.waiting.set(mailboxHandle, entry)

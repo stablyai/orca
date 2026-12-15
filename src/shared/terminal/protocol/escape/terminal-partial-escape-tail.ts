@@ -290,15 +290,10 @@ export function openEscapeContinuationLength(statePrefix: string, chunk: string)
   return state === 'ground' ? chunk.length : -1
 }
 
-/** Drop the part of chunk that continues the escape open in statePrefix; stillOpen carries it when the chunk ends first. */
-export function skipOpenEscapeContinuation(
-  statePrefix: string,
-  chunk: string
-): { rest: string; stillOpen: string } {
+/** Drop the part of chunk that continues the escape open in statePrefix; empty when the chunk ends first. */
+export function skipOpenEscapeContinuation(statePrefix: string, chunk: string): string {
   const length = openEscapeContinuationLength(statePrefix, chunk)
-  return length === -1
-    ? { rest: '', stillOpen: advanceTerminalEscapeBoundary(statePrefix, chunk) }
-    : { rest: chunk.slice(length), stillOpen: '' }
+  return length === -1 ? '' : chunk.slice(length)
 }
 
 /** Advance the incremental tail and boundary state prefix in one pass, capped by capPartialEscapeTail. */

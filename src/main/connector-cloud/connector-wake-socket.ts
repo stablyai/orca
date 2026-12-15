@@ -1,8 +1,8 @@
 // One wake socket: it only says "poll now". Keepalives go out every interval; the cloud answers them.
 import WebSocket, { type RawData } from 'ws'
-import { createEnvProxiedWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import {
   CONNECTOR_WAKE_CLOSE_CODE,
+  CONNECTOR_SHARES_CHANGED_FRAME,
   CONNECTOR_WAKE_FRAME,
   CONNECTOR_WAKE_GAP_HEADER,
   CONNECTOR_WAKE_KEEPALIVE_FRAME,
@@ -11,6 +11,7 @@ import {
   connectorWakeCloseAction,
   type ConnectorWakeCloseAction
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
+import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 
 const HANDSHAKE_TIMEOUT_MS = 15_000
 // A keepalive tick later than this ran after the process was held back (App Nap, sleep).
@@ -47,8 +48,11 @@ export type ConnectorWakeSocketFactory = (
   headers: Record<string, string>
 ) => ConnectorWakeSocketLike
 
+const wakeSocketAgentFor = createRoutedWebSocketAgentSelector()
+
 export const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, headers) =>
-  createEnvProxiedWebSocket(url, {
+  new WebSocket(url, {
+    agent: wakeSocketAgentFor(url),
     headers,
     perMessageDeflate: false,
     handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
@@ -58,6 +62,8 @@ export const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, heade
 export type ConnectorWakeSocketHandlers = {
   opened(): void
   wake(): void
+  /** The account's shares changed: read the share list. */
+  sharesChanged(): void
   /** Called once. */
   ended(end: ConnectorWakeSocketEnd): void
 }
@@ -141,6 +147,8 @@ export function openConnectorWakeSocket(
     const frame = data.toString()
     if (frame === CONNECTOR_WAKE_FRAME && !done) {
       handlers.wake()
+    } else if (frame === CONNECTOR_SHARES_CHANGED_FRAME && !done) {
+      handlers.sharesChanged()
     }
     // Anything else (the keepalive ack, a newer cloud's frame) only proves the link.
   })

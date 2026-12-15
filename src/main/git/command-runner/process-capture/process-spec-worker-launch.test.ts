@@ -43,48 +43,46 @@ vi.mock(
   }
 )
 
-it.skipIf(process.platform !== 'win32').each([
-  { kind: 'an unreported Windows root', guest: false },
-  { kind: 'an unverified WSL guest', guest: true }
-])('reports loss without releasing a Git writer with $kind', async ({ guest }) => {
-  const transport = Object.assign(new EventEmitter(), {
-    postMessage: (request: WorkerThreadChildRequest) => {
-      if (request.type === 'spawn') {
-        queueMicrotask(() => {
-          if (guest) {
+it.skipIf(process.platform !== 'win32')(
+  'keeps a WSL Git writer fenced when the worker is lost and only the Windows root exited',
+  async () => {
+    const transport = Object.assign(new EventEmitter(), {
+      postMessage: (request: WorkerThreadChildRequest) => {
+        if (request.type === 'spawn') {
+          queueMicrotask(() => {
             const { id } = request
-            transport.emit('message', { type: 'spawn', id, pid: 200 })
+            transport.emit('message', { type: 'spawn', id, pid: 0x7fffffff })
             transport.emit('message', { type: 'exit', id, code: 0, signal: null })
-          }
-          transport.emit('exit', 1)
-        })
-      }
-    },
-    terminate: async () => 0,
-    unref: () => {}
-  })
-  const host = new WorkerThreadChildProcessHost(() => transport, true)
-  workerMock.host = host
-  try {
-    const ready = host.whenReady()
-    transport.emit('message', { type: 'ready' })
-    expect(await ready).toBe(true)
-    const lifecycle: string[] = []
-    const reportTerminated = () => lifecycle.push('terminated')
-    const result = runProcess({
-      program: process.execPath,
-      terminationBarrier: guest ? { signal: async () => false, force: async () => false } : true,
-      onChildTerminated: reportTerminated,
-      launch: (spec) =>
-        launchProcessSpecOnWindowsWorker(spec, () => lifecycle.push('lost'), reportTerminated)
+            transport.emit('exit', 1)
+          })
+        }
+      },
+      terminate: async () => 0,
+      unref: () => {}
     })
-    await expect(result).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(lifecycle).toEqual(['lost'])
-  } finally {
-    workerMock.host = null
+    const host = new WorkerThreadChildProcessHost(() => transport)
+    workerMock.host = host
+    try {
+      const ready = host.whenReady()
+      transport.emit('message', { type: 'ready' })
+      expect(await ready).toBe(true)
+      const lifecycle: string[] = []
+      const reportTerminated = () => lifecycle.push('terminated')
+      const result = runProcess({
+        program: process.execPath,
+        terminationBarrier: { signal: async () => false, force: async () => false },
+        onChildTerminated: reportTerminated,
+        launch: (spec) =>
+          launchProcessSpecOnWindowsWorker(spec, () => lifecycle.push('lost'), reportTerminated)
+      })
+      await expect(result).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(lifecycle).toEqual(['lost'])
+    } finally {
+      workerMock.host = null
+    }
   }
-})
+)
 
 function createInProcessWorkerHost(): {
   host: WorkerThreadChildProcessHost

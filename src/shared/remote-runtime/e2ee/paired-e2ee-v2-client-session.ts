@@ -30,6 +30,7 @@ export class PairedE2EEV2ClientSession {
   private inboundCounter = 0n
   private outboundCounter = 0n
   private schedule: PairedE2EEV2KeySchedule | null = null
+  private precomputedSharedSecret: Uint8Array | null = null
   private cipher: MobileE2EEV2Cipher = 'xsalsa20-poly1305'
   private transcriptHashB64Value: string | null = null
 
@@ -82,6 +83,14 @@ export class PairedE2EEV2ClientSession {
     )
   }
 
+  // Precompute Curve25519 DH during the idle TCP/TLS/relay wait so acceptReady() only runs HKDF.
+  precomputeSharedSecret(): void {
+    this.precomputedSharedSecret ??= this.primitives.deriveSharedKey(
+      this.clientSecretKey,
+      this.pinnedDesktopPublicKey
+    )
+  }
+
   acceptReady(ready: unknown): boolean {
     const handshake = validateMobileE2EEV2Handshake(this.hello, ready)
     if (!handshake || !equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)) {
@@ -95,11 +104,12 @@ export class PairedE2EEV2ClientSession {
       return false
     }
     this.cipher = selectedCipher
+    const sharedSecret =
+      this.precomputedSharedSecret ??
+      this.primitives.deriveSharedKey(this.clientSecretKey, this.pinnedDesktopPublicKey)
+    this.precomputedSharedSecret = null
     this.schedule = this.primitives.deriveV2KeySchedule({
-      sharedSecret: this.primitives.deriveSharedKey(
-        this.clientSecretKey,
-        this.pinnedDesktopPublicKey
-      ),
+      sharedSecret,
       transcript: encodeMobileE2EEV2Transcript(handshake),
       clientNonce: handshake.clientNonce,
       desktopNonce: handshake.desktopNonce

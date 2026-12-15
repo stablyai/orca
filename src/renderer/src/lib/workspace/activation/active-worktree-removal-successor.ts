@@ -24,6 +24,7 @@ import {
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type RemovedActiveRow = {
@@ -104,25 +105,64 @@ export function pickActiveWorktreeSuccessor(
   return siblings.find((worktree) => worktree.isMainWorktree) ?? null
 }
 
-function listedActiveRow(state: AppState): RemovedActiveRow | null {
+function showsWorkspaceTerminal(state: AppState): boolean {
+  return state.activeView === 'terminal' && state.activePendingCreationId === null
+}
+
+function listedActiveWorktree(state: AppState): Worktree | null {
   const id = state.activeWorktreeId
-  const row = id ? findListedRow(state, id, state.activeWorkspaceExecutionHostId) : undefined
-  return row && id
-    ? {
-        id,
-        hostId: state.activeWorkspaceExecutionHostId,
-        repoId: row.repoId,
-        ownerHostIds: worktreeOwnerHostIds(row)
-      }
-    : null
+  return (id && findListedRow(state, id, state.activeWorkspaceExecutionHostId)) || null
+}
+
+function toRemovedActiveRow(state: AppState, row: Worktree): RemovedActiveRow {
+  return {
+    id: row.id,
+    hostId: state.activeWorkspaceExecutionHostId,
+    repoId: row.repoId,
+    ownerHostIds: worktreeOwnerHostIds(row)
+  }
+}
+
+/** False when there is no successor or its activation is refused. */
+function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): boolean {
+  const successor = pickActiveWorktreeSuccessor(
+    state,
+    removed,
+    getSidebarSleepingSweepRetainedIds()
+  )
+  // Keep successor focus from replacing the removed row's spatial context.
+  return Boolean(
+    successor &&
+    activateAndRevealWorktree(successor.id, {
+      revealInSidebar: false,
+      executionHostId: successor.hostId
+    })
+  )
+}
+
+/** Leave the active workspace once its confirmed deletion has marked it deleting. */
+export function leaveActiveWorktreeBeingDeleted(
+  targets: readonly Pick<Worktree, 'id' | 'hostId'>[]
+): void {
+  const state = useAppStore.getState()
+  const active = showsWorkspaceTerminal(state) ? listedActiveWorktree(state) : null
+  if (
+    !active ||
+    !getDeleteStateForWorktreeHost(active, state.deleteStateByWorktreeId)?.isDeleting
+  ) {
+    return
+  }
+  const activeIdentity = getWorktreeHostIdentity(active)
+  if (
+    targets.some((target) => getWorktreeHostIdentity(target) === activeIdentity) &&
+    !activateRemovalSuccessor(state, toRemovedActiveRow(state, active))
+  ) {
+    state.setActiveWorktree(null)
+  }
 }
 
 function isSelectionEmptyTerminalView(state: AppState): boolean {
-  return (
-    state.activeView === 'terminal' &&
-    state.activePendingCreationId === null &&
-    state.activeWorktreeId === null
-  )
+  return showsWorkspaceTerminal(state) && state.activeWorktreeId === null
 }
 
 /** Focus a successor once the active row is gone and selection is empty. Remember the last listed active row because removal and selection clearing can arrive in either order. */
@@ -136,17 +176,15 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
     [...scopes].some((scope) => matchesScope(row, scope))
   const observe = (): RemovedActiveRow | null => {
     const state = store.getState()
-    const row =
-      state.activeView === 'terminal' && state.activePendingCreationId === null
-        ? listedActiveRow(state)
-        : null
-    return row && !isScoped(row) ? row : null
+    const row = showsWorkspaceTerminal(state) ? listedActiveWorktree(state) : null
+    const listed = row ? toRemovedActiveRow(state, row) : null
+    return listed && !isScoped(listed) ? listed : null
   }
   witness = observe()
   const retireAcceptedSelection = (state: AppState): boolean => {
-    const removed = listedActiveRow(state)
-    const row = removed ? findListedRow(state, removed.id, removed.hostId) : undefined
-    if (!removed || !row || !isWorktreeRetiredByRemoval(row) || isScoped(removed)) {
+    const row = listedActiveWorktree(state)
+    const removed = row && isWorktreeRetiredByRemoval(row) ? toRemovedActiveRow(state, row) : null
+    if (!removed || isScoped(removed)) {
       return false
     }
     const scheduled = ++generation
@@ -155,8 +193,7 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
       const active = findListedRow(current, removed.id, removed.hostId)
       if (
         generation !== scheduled ||
-        current.activeView !== 'terminal' ||
-        current.activePendingCreationId !== null ||
+        !showsWorkspaceTerminal(current) ||
         current.activeWorktreeId !== removed.id ||
         current.activeWorkspaceExecutionHostId !== removed.hostId ||
         !active ||
@@ -165,17 +202,7 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
         return
       }
       witness = null
-      const successor = pickActiveWorktreeSuccessor(
-        current,
-        removed,
-        getSidebarSleepingSweepRetainedIds()
-      )
-      if (successor) {
-        activateAndRevealWorktree(successor.id, {
-          revealInSidebar: false,
-          executionHostId: successor.hostId
-        })
-      } else {
+      if (!activateRemovalSuccessor(current, removed)) {
         current.setActiveWorktree(null)
       }
     })
@@ -220,7 +247,7 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
       witness = null
       generation += 1
     }
-    if (next.activeView !== 'terminal' || next.activePendingCreationId !== null) {
+    if (!showsWorkspaceTerminal(next)) {
       return
     }
     if (next.activeWorktreeId !== null) {
@@ -261,18 +288,7 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
         return
       }
       witness = null
-      const successor = pickActiveWorktreeSuccessor(
-        state,
-        removed,
-        getSidebarSleepingSweepRetainedIds()
-      )
-      if (successor) {
-        // Keep successor focus from replacing the removed row's spatial context.
-        activateAndRevealWorktree(successor.id, {
-          revealInSidebar: false,
-          executionHostId: successor.hostId
-        })
-      }
+      activateRemovalSuccessor(state, removed)
     })
   })
   if (store.getState().activeView === 'terminal') {

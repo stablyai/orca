@@ -152,6 +152,25 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
       void this.send({ op: 'remove', path })
     }
   }
+  async updateSessionCwds(
+    updates: readonly (readonly [path: string, cwd: string])[]
+  ): Promise<boolean> {
+    if (updates.length === 0) {
+      return true
+    }
+    if (!this.acceptingReads) {
+      return false
+    }
+    try {
+      const response = await this.send({
+        op: 'updateCwds',
+        updates: updates.map(([path, cwd]) => [path, cwd])
+      })
+      return response.accepted === true && response.failure === undefined
+    } catch {
+      return false
+    }
+  }
   async purgeOlderThan(cutoff: number | null, signal?: AbortSignal): Promise<void> {
     await this.prepare()
     await abandonRemoteSessionScanOnCancel(this.send({ op: 'purge', cutoff }), signal)

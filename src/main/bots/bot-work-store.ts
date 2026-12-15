@@ -34,6 +34,9 @@ export type BotWorkHost = string
 
 export { BOT_WORK_CLOSE_REASONS, type BotWorkCloseReason } from './bot-work-rows'
 
+export const BOT_WORK_CLOSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const BOT_WORK_PRUNE_BATCH_LIMIT = 256
+
 export type BotWorkRow = BotWorkRef & {
   botId: string
   address: BotWorkAddress
@@ -59,6 +62,9 @@ export type BotWorkBind = {
   askedInApp?: boolean
 }
 
+const BOT_WORK_COLUMNS =
+  'id, bot_id, source, external_id, generation, task_id, dispatch_id, host, asked_in_app, current, created_at, closed_at, close_reason'
+
 export class BotWorkStore {
   private constructor(private readonly db: SyncDatabase) {}
 
@@ -71,9 +77,14 @@ export class BotWorkStore {
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true })
     }
-    const db = new SyncDatabase(path)
-    db.pragma('journal_mode = WAL')
-    db.pragma('busy_timeout = 5000')
+    const db = new SyncDatabase(path, { timeout: 5000 })
+    db.exec(`
+      PRAGMA auto_vacuum = INCREMENTAL;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA journal_size_limit = 8388608;
+      PRAGMA temp_store = MEMORY;
+    `)
     // A file an earlier build wrote: add its missing columns ahead of the indexes that read them.
     const columns = db.prepare("SELECT name FROM pragma_table_info('bot_work')").all()
     if (columns.length > 0) {
@@ -90,7 +101,9 @@ export class BotWorkStore {
 
   private rows(where: string, ...params: (string | number)[]): BotWorkRow[] {
     return this.db
-      .prepare(`SELECT * FROM bot_work WHERE ${where} ORDER BY created_at DESC, generation DESC`)
+      .prepare(
+        `SELECT ${BOT_WORK_COLUMNS} FROM bot_work WHERE ${where} ORDER BY created_at DESC, generation DESC`
+      )
       .all(...params)
       .flatMap((row) => rowOf(row) ?? [])
   }
@@ -154,15 +167,16 @@ export class BotWorkStore {
   bind(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
     const { botId, address } = input
     const id = randomUUID()
-    const inserted = this.db
+    const [row] = this.db
       .prepare(
         `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id, host,
            asked_in_app, current, created_at)
          SELECT ?, ?, ?, ?, COALESCE(MAX(generation), 0) + 1, ?, ?, ?, ?, 1, ?
            FROM bot_work WHERE bot_id = ? AND source = ? AND external_id = ?
-         ON CONFLICT DO NOTHING`
+         ON CONFLICT DO NOTHING
+         RETURNING ${BOT_WORK_COLUMNS}`
       )
-      .run(
+      .all(
         id,
         botId,
         address.source,
@@ -176,7 +190,7 @@ export class BotWorkStore {
         address.source,
         address.externalId
       )
-    return inserted.changes > 0 ? this.rows('id = ?', id)[0] : null
+    return row ? rowOf(row) : null
   }
 
   /** Compare-and-swap: false when the row was already closed or is another generation. */
@@ -212,7 +226,9 @@ export class BotWorkStore {
       this.db.exec('COMMIT')
       return closed
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     }
   }
@@ -236,7 +252,9 @@ export class BotWorkStore {
       this.db.exec(row ? 'COMMIT' : 'ROLLBACK')
       return row
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     }
   }
@@ -257,9 +275,37 @@ export class BotWorkStore {
       this.db.exec(row ? 'COMMIT' : 'ROLLBACK')
       return row
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     }
+  }
+
+  /** Deletes up to `limit` closed rows older than `olderThanMs` before `now`. */
+  pruneClosed(
+    now = Date.now(),
+    olderThanMs = BOT_WORK_CLOSED_RETENTION_MS,
+    limit = BOT_WORK_PRUNE_BATCH_LIMIT
+  ): number {
+    const cappedLimit = Math.max(0, Math.floor(limit))
+    if (cappedLimit === 0) {
+      return 0
+    }
+    const cutoff = now - Math.max(0, olderThanMs)
+    return Number(
+      this.db
+        .prepare(
+          `DELETE FROM bot_work
+            WHERE rowid IN (
+              SELECT rowid FROM bot_work
+               WHERE closed_at IS NOT NULL AND closed_at < ?
+               ORDER BY closed_at ASC
+               LIMIT ?
+            )`
+        )
+        .run(cutoff, cappedLimit).changes
+    )
   }
 
   shrinkMemory(): void {
