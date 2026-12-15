@@ -29,6 +29,7 @@ import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/nativ
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 import { NativeChatAutomationReceipt } from '../../automation-run/NativeChatAutomationReceipt'
+import { nativeChatReceiptCaptionFor } from '../../automation-run/native-chat-automation-saved-clusters'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -205,6 +206,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           items={itemNotes.flatMap((member) =>
             member.automationSaved ? [{ messageId: member.id, saved: member.automationSaved }] : []
           )}
+          captionFor={nativeChatReceiptCaptionFor(slot)}
         />
       ) : itemNotes ? (
         <div className="flex flex-col gap-1.5">

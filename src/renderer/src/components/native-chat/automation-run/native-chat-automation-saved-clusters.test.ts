@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { buildNativeChatTranscriptSlots } from '../conversation/slots/native-chat-transcript-slots'
+import { nativeChatReceiptCaptionFor } from './native-chat-automation-saved-clusters'
 
 type Saved = NonNullable<NativeChatMessage['automationSaved']>
 
@@ -98,5 +99,26 @@ describe('nativeChatSavedAutomationClusters', () => {
     const a = saved('a')
     const approval = { key: 'approval', at: (a.timestamp ?? 0) + 0.5 }
     expect(drawn([a, saved('b'), saved('c')], true, [approval])).toEqual(['a', 'b+c'])
+  })
+
+  it('counts a long run of saves in one caption on its first receipt', () => {
+    const messages = Array.from({ length: 10 }, (_, index) => saved(`s${index}`))
+    const slots = buildNativeChatTranscriptSlots({
+      messages,
+      turnKeys: messages.map(() => 'turn-1'),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: { active: null, completedByTurn: {} },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(),
+      isWorking: false,
+      lifecycleWorking: false
+    })
+    // One caption, "Created 10 automations", over both windowed slots; the second draws none.
+    expect(
+      slots.map((slot) =>
+        slot.kind === 'message' ? (nativeChatReceiptCaptionFor(slot)?.length ?? null) : 'other'
+      )
+    ).toEqual([10, null])
   })
 })

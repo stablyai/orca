@@ -111,6 +111,9 @@ export type NativeChatMessageSlot = {
   /** Rows joined into one slot, with message as the first: consecutive quiet item notes drawn close
    *  together, or saved automations drawn as one receipt. */
   itemNotes?: readonly NativeChatMessage[]
+  /** When a long run of saves splits into several receipt slots: on the first, every save in the run,
+   *  which its one caption counts; on the rest, false, as they continue it with no caption. */
+  receiptRun?: readonly NativeChatMessage[] | false
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
 } & BotChatSlotFields
