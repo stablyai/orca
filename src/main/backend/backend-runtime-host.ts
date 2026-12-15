@@ -51,6 +51,7 @@ import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -137,6 +138,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
+      prepareFirstRunEducation: (store) => prepareBackendFirstRunEducation(store, config),
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {

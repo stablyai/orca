@@ -90,13 +90,18 @@ export async function recordInactiveAntigravityUsageReadings(
         const existing = storedAntigravityReading(saved, target)
         if (!existing || existing.updatedAt < input.limits.updatedAt) {
           delete saved.signedOutAt
-          saved.usage = withStoredAntigravityReading(saved, target, {
-            ...input.limits,
-            usageMetadata: {
-              ...input.limits.usageMetadata,
-              account: { id: saved.id, email: saved.email }
-            }
-          })
+          saved.usage = withStoredAntigravityReading(
+            saved,
+            target,
+            {
+              ...input.limits,
+              usageMetadata: {
+                ...input.limits.usageMetadata,
+                account: { id: saved.id, email: saved.email }
+              }
+            },
+            'inactive'
+          )
           mutated = true
         }
       }

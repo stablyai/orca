@@ -17,7 +17,12 @@ export type GitConflictOperation = 'merge' | 'rebase' | 'cherry-pick' | 'revert'
  * integratedUpstreamOid: the upstream tip, present only when it was already in the rebased branch
  * (so the remote now holds just old copies); older hosts omit it.
  */
-export type RebaseFromBaseResult = { autostashConflict?: boolean; integratedUpstreamOid?: string }
+export type RebaseFromBaseResult = {
+  autostashConflict?: boolean
+  integratedUpstreamOid?: string
+  // Resulting HEAD after a proven Orca rebase, so collision recovery can check whether local moved.
+  headOid?: string
+}
 /** inspect: read the current stop only; continue: run git rebase --continue at that stop. */
 export type ContinueRebaseAction = 'continue' | 'inspect'
 /** One stop of one rebase run (incarnation = onto + orig-head). Continue refuses any other. */
@@ -59,6 +64,8 @@ export type ContinueRebaseResult = {
   branch?: string | null
   // Set when this Continue finished a rebase Orca started over an integrated upstream tip.
   integratedUpstreamOid?: string
+  // Resulting HEAD when this Continue finished a proven Orca rebase.
+  headOid?: string
 }
 export type GitSubmoduleStatus = {
   commitChanged: boolean
@@ -142,6 +149,8 @@ export type GitUpstreamStatus = {
   behindCommitsArePatchEquivalent?: boolean
   // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
   hasPatchIdCollision?: boolean
+  // Set only with a collision: plain `git push` lands on this upstream (pushRemote/pushDefault resolved).
+  pushesToUpstream?: boolean
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string

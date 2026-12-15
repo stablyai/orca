@@ -49,17 +49,21 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 function DialogOverlay({
   className,
   scrim = 'default',
+  skipOpenAnimation = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
   /** `dark` dims the app behind media; `media-frosted` blurs the app behind the floating-dock viewer. */
   scrim?: 'default' | 'dark' | 'media-frosted'
+  /** Omit open fade-in when handing off directly from a Suspense fallback overlay. */
+  skipOpenAnimation?: boolean
 }) {
   const insidePopover = useInsidePopover()
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+        !skipOpenAnimation && 'data-[state=open]:animate-in data-[state=open]:fade-in-0',
         // Opened from popover content (z-[60]): stack above the popover, below menus (z-[70]).
         insidePopover && 'z-[65]',
         scrim === 'media-frosted'
