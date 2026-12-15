@@ -10,6 +10,8 @@ import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { useWindowActive } from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
+import { tolerantPluginThemeComposerRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-composer'
+import { applyThemeComposer, themeComposerPaint } from './theme-composer'
 import {
   findCodeEditorTheme,
   paintCodeEditorColors,
@@ -145,6 +147,22 @@ export function useDocumentAppearance(): void {
       syncThemeBackgroundVideo(video, windowActive)
     }
   }, [pluginThemesLoaded, video, windowActive])
+
+  // Why re-parse: as with the background, a newer host may send fields this build cannot paint.
+  const registeredComposer = pluginTheme?.composer
+  const themeComposer = useMemo(
+    () =>
+      registeredComposer === undefined
+        ? undefined
+        : tolerantPluginThemeComposerRegistration.parse(registeredComposer),
+    [registeredComposer]
+  )
+  const composerWindowActive = useWindowActive(themeComposer?.focusEdge?.whileRunning === 'pulse')
+  useEffect(() => {
+    applyThemeComposer(
+      themeComposerPaint(themeComposer, { reduceMotion, windowActive: composerWindowActive })
+    )
+  }, [themeComposer, reduceMotion, composerWindowActive])
 
   // Why after useAppThemePaint: a followed editor reads the colors it just painted. Built-in
   // choices resolve before the plugin list loads; a plugin choice follows the app until then.
