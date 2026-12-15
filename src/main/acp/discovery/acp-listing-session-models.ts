@@ -31,6 +31,7 @@ import type {
 import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { AcpAgentError } from '../transport/acp-errors'
+import { rethrowClassifiedAcpAuthError } from '../launch/acp-auth-error-classifier'
 
 /** Session-free capability boundary: no session methods are exposed. */
 export type AcpModelCatalogConnection = {
@@ -43,6 +44,7 @@ export type AcpModelCatalogSessionConnection = Omit<
   AcpModelCatalogConnection,
   'requestSessionFreeExtension'
 > & {
+  readonly pid?: number
   start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
   setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
   deleteSession(sessionId: string): Promise<unknown>
@@ -97,6 +99,9 @@ export async function readSessionModels(
   authContext?: {
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
+    launchArgs?: readonly string[]
+    launchCwd?: string
+    launchedAtMs?: number
   },
   configEfforts?: ReadonlyMap<string, readonly AgentSessionOptionChoice[]>
 ): Promise<AcpReadSessionModelsResult> {
@@ -110,7 +115,19 @@ export async function readSessionModels(
   const auth = authContext
     ? acpSessionAuthOptions(spec, initialized, authContext.env, authContext.antigravityChatAuth)
     : undefined
-  const started = await startListingSession(connection, workspace, operation, auth)
+  const started = await startListingSession(connection, workspace, operation, auth).catch(
+    (error: unknown) =>
+      authContext?.launchArgs && authContext.launchCwd
+        ? rethrowClassifiedAcpAuthError(spec.classifyAuthError, error, {
+            args: authContext.launchArgs,
+            cwd: authContext.launchCwd,
+            env: authContext.env,
+            pid: connection.pid,
+            launchedAtMs: authContext.launchedAtMs,
+            antigravityChatAuth: authContext.antigravityChatAuth
+          })
+        : Promise.reject(error)
+  )
   onSessionStarted?.(started.sessionId)
   let stopped = false
   const cleanup = async (): Promise<void> => {

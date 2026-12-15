@@ -7,11 +7,16 @@ import {
   raceWithAbortSignal,
   spawnNodePtyFallback
 } from './node-pty-fallback'
-import { isRustPtyHostEnabled, resolveRustPtyHostBinaryCandidates } from './rust-pty-binary-path'
+import {
+  isRustPtyHostEnabled,
+  resolveRustPtyHostBinaryCandidates,
+  rustPtyHostCandidates
+} from './rust-pty-binary-path'
 import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty-host-endpoint'
 import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
 import {
   classifyRustPtyHostLaunchError,
+  getLastRustPtyHostLaunchStatus,
   isRustPtyHostStartupTimeoutError,
   recordRustPtyHostLaunchStatus,
   resetRustPtyHostLaunchStatus
@@ -298,7 +303,14 @@ export async function spawnUnifiedPty(
     return rustHost.spawnPty(file, args, options)
   }
   if (isBunStandaloneRuntime()) {
-    throw new Error('orca-terminal-host binary is missing or failed to start under standalone Bun')
+    const status = getLastRustPtyHostLaunchStatus()
+    const detail = status
+      ? `reason=${status.reason}${status.detail ? `, detail=${status.detail}` : ''}`
+      : 'reason=unknown'
+    const candidates = rustPtyHostCandidates().slice(0, 6).join(', ')
+    const message = `orca-terminal-host binary is missing or failed to start under standalone Bun (${detail}; candidates=[${candidates}])`
+    console.error(`[pty-backend] ${message}`)
+    throw new Error(message)
   }
   return spawnNodePtyFallback(file, args, options)
 }
