@@ -120,7 +120,7 @@ export function resolveRemoteBrowserStreamFailure(
       logRawError: true
     }
   }
-  if (isPermanentRemoteBrowserStreamFailure(error) || code?.startsWith('browser_')) {
+  if (isPermanentRemoteBrowserStreamFailure(error)) {
     return {
       message: readErrorMessage(error) ?? remoteBrowserStreamRestartFailedNotice(),
       shouldRetry: false,
@@ -132,7 +132,7 @@ export function resolveRemoteBrowserStreamFailure(
       phase === 'opening'
         ? remoteBrowserStreamUnreachableNotice()
         : remoteBrowserStreamLostNotice(),
-    shouldRetry: true,
+    shouldRetry: !code?.startsWith('browser_'),
     transport: isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)),
     logRawError: true
   }

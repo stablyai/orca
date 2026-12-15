@@ -1,3 +1,4 @@
+import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
 import { frameDrawnServerTabOfPage } from './frame-drawn-server-browser-tab'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
@@ -269,10 +270,10 @@ export class RemoteBrowserStreamLifecycle {
           ...deps.viewerEvents,
           hostContextMenus: this.hostContextMenus,
           onClosed: () =>
-            this.handleStreamClosed(token, {
-              code: 'remote_runtime_unavailable',
-              message: 'Connection closed'
-            }),
+            this.handleStreamClosed(
+              token,
+              new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed')
+            ),
           pagePrompts: new RemoteBrowserPagePrompts(deps)
         }
       )

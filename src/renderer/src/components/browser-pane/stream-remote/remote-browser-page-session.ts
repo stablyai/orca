@@ -157,7 +157,7 @@ export class RemoteBrowserPageSession {
     return tab && admission.apply(tab, callbacks.onApplied) ? { loadError: tab.loadError } : null
   }
 
-  async resolveNavigationPage(token: RemoteBrowserOperationToken): Promise<string | null> {
+  resolveNavigationPage(token: RemoteBrowserOperationToken): Promise<string | null> {
     // The command that asked has its own target, so this page is not opening the row's old address.
     return this.ensureRemotePage(token, true)
   }
