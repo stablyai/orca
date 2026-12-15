@@ -1,6 +1,7 @@
 // Refreshes an already-open idle conversation from external provider history without starting
 // a provider child or holding the conversation serialization lane across filesystem I/O.
 
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentSessionConversationView,
@@ -97,7 +98,7 @@ export async function withAtRestProofSignal<T>(
     onAbort()
   }
   try {
-    return await run(ctrl.signal)
+    return await waitForPromiseWithSignal(run(ctrl.signal), ctrl.signal)
   } finally {
     clearTimeout(timer)
     outer?.removeEventListener('abort', onAbort)

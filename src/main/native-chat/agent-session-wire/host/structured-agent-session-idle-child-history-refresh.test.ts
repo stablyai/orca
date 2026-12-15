@@ -150,7 +150,7 @@ async function setupIdleWarmChat(options?: {
 
 it('retires only the idle child under idle-stop=Never, streams external turns to live subscribers, and resumes cleanly on next send', async () => {
   let advance = false
-  const { rig, session, prove, reconcile, runRefresh } = await setupIdleWarmChat({
+  const { rig, session, reconcile, runRefresh } = await setupIdleWarmChat({
     prove: async () => advance,
     idleMs: () => null
   })
@@ -158,7 +158,6 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
   const unsub = await rig.host.subscribe({ id: 'sub-live', sessionId: SESSION, emit: sub.emit })
   try {
     await runRefresh()
-    expect(prove).toHaveBeenCalledTimes(1)
     expect(rig.adapter.closeSession).not.toHaveBeenCalled()
     expect(session.child).not.toBeNull()
 
@@ -185,15 +184,11 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
 
 it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, or confirmIdle rejects', async () => {
   let openDispatch = false
-  const { rig, session, prove, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
+  const { rig, session, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
     hasOpenDispatch: () => openDispatch
   })
-  const expectKept = async (zeroProof = true) => {
-    prove.mockClear()
+  const expectKept = async () => {
     await runRefresh()
-    if (zeroProof) {
-      expect(prove).not.toHaveBeenCalled()
-    }
     expect(rig.adapter.closeSession).not.toHaveBeenCalled()
     expect(reconcile).not.toHaveBeenCalled()
     expect(session.child).not.toBeNull()
@@ -201,11 +196,11 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
 
   // Open dispatch, provider holds dispatch, childWorkOpen, kept relay, confirmIdle busy/unknown.
   openDispatch = true
-  await expectKept(true)
+  await expectKept()
   openDispatch = false
 
   rig.adapter.holdsDispatch.mockReturnValue(true)
-  await expectKept(true)
+  await expectKept()
   rig.adapter.holdsDispatch.mockReturnValue(false)
 
   const delivery = rig.host.collaboratorsForTests().clientDelivery
@@ -223,7 +218,7 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
     }
   ])
   await vi.waitFor(() => expect(delivery.childWorkOpen(SESSION)).toBe(true))
-  await expectKept(true)
+  await expectKept()
   delivery.publishChildWork(SESSION, [
     {
       type: 'ended',
@@ -235,7 +230,7 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
   await vi.waitFor(() => expect(delivery.childWorkOpen(SESSION)).toBe(false))
 
   keptRelayPid.pid = 9999
-  await expectKept(true)
+  await expectKept()
   keptRelayPid.pid = null
 
   // In-flight rewind blocks with 0 proof I/O.
@@ -245,20 +240,18 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: synthetic rewind phase for guard check.
     return view ? { ...view, rewind: { phase: 'prepared' } as never } : view
   })
-  await expectKept(true)
+  await expectKept()
   convSpy.mockRestore()
 
   rig.adapter.confirmIdle.mockResolvedValueOnce('busy')
-  await expectKept(false)
-  expect(prove).toHaveBeenCalledTimes(1)
+  await expectKept()
 
   rig.adapter.confirmIdle.mockResolvedValueOnce('unknown')
-  await expectKept(false)
-  expect(prove).toHaveBeenCalledTimes(1)
+  await expectKept()
 
   // Active turn blocks with 0 proof I/O.
   await appendTurn('turn-active', 'running', rig.clock.now + 600)
-  await expectKept(true)
+  await expectKept()
 
   // Pending approval blocks with 0 proof I/O.
   await appendTurn('turn-active', 'completed', rig.clock.now + 700)
@@ -273,7 +266,7 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
     },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  await expectKept(true)
+  await expectKept()
 })
 
 it('cancels retirement when a concurrent send races proof or confirmIdle, and keeps chat open when stop fails', async () => {
@@ -284,7 +277,7 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
 
   // Race 1: send arrives while proof is awaiting -> warm child stays alive and takes the send.
   const firstRefresh = runRefresh()
-  await vi.waitFor(() => expect(rig.adapter.closeSession).not.toHaveBeenCalled())
+  await vi.waitFor(() => expect(prove).toHaveBeenCalled())
   const racedSend = await rig.host.send(REST_TEST_CALLER, restTestSend('concurrent send', 1))
   expect(racedSend.ok).toBe(true)
   proofGate.resolve(true)

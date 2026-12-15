@@ -47,9 +47,9 @@ export async function proveClaudeExternalHistoryAdvance(
   const launched = record.launchedAccount?.accountHome
   const home =
     launched && isLegacyAgentSessionAccountHome(launched) ? launched.path : record.accountHome.path
-  const cwd =
-    record.launchDirectory?.trim() ||
-    splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
+  const cwd = record.launchDirectory?.trim()
+    ? record.launchDirectory
+    : splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
   const cur = journal.cursor()
   const boundary = `${cur.epoch}:${cur.sequence}`
   const identityKey = src.buildAtRestHistoryIdentityKey({

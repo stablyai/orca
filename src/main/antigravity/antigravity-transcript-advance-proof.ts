@@ -144,6 +144,7 @@ export async function proveAntigravityExternalHistoryAdvance(
     const at = last?.assistants.at(-1)?.observedAt
     if (
       !read.tailSettled ||
+      matched === 0 ||
       matched !== jTurns.length ||
       read.turns.length <= matched ||
       !last?.hasAssistText ||

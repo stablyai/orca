@@ -37,8 +37,12 @@ const resetCounts = () => {
   fsCalls.stat = fsCalls.lstat = fsCalls.readdir = fsCalls.open = fsCalls.readFile = 0
 }
 
-beforeEach(resetCounts)
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: claudeFx.TEST_NOW })
+  resetCounts()
+})
 afterEach(async () => {
+  vi.useRealTimers()
   await claudeFx.cleanupClaudeAtRestHarnesses()
   await agyFx.cleanupAntigravityReconcileHarnesses()
 })
@@ -47,6 +51,7 @@ it('Claude proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects dela
   const committedAt = claudeFx.TEST_NOW + 5_000
   const { view, journal, logger, transcriptPath } = await claudeFx.setupClaudeAtRestHarness({
     sessionId: 'claude-warm-proof',
+    launchDirectory: join(process.cwd(), 'pinned repo '),
     rows: claudeFx.BASE_CLAUDE_ROWS
   })
   const oldMtime = new Date(committedAt - 1_000)
@@ -124,6 +129,8 @@ it('Claude proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects dela
     ...claudeFx.claudeTurn('4', 'd0', 20, 'Continue outside', 'Fresh terminal reply')
   ])
   await utimes(transcriptPath, new Date(committedAt + 35_000), new Date(committedAt + 35_000))
+  expect(await reconciler.proveAdvance({ record: view, journal, logger, committedAt })).toBe(true)
+  reconciler.forget(view.sessionId)
   expect(await reconciler.proveAdvance({ record: view, journal, logger, committedAt })).toBe(true)
   expect(appendSpy).not.toHaveBeenCalled()
   await reconciler.reconcile({ record: view, journal, logger })
@@ -258,6 +265,8 @@ it('Antigravity proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects
       25_000
     )
     expect(await prove(0)).toBe(false)
+    expect(await prove()).toBe(true)
+    forgetAntigravityAdvanceProof(sessionId)
     expect(await prove()).toBe(true)
     expect(appendSpy).not.toHaveBeenCalled()
     await reconcileAntigravityTranscriptHistory({
