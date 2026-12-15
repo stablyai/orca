@@ -2,17 +2,15 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
+import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
   parsePersistedTelegramState,
   pruneSeenMessages,
   recordSentAnswerProgress,
-  TELEGRAM_SEEN_MESSAGE_TTL_MS,
-  writeAtomicStateFile,
   type PersistedTelegramState,
   type TelegramBotRuntimeState,
   type TelegramSeenPerson,
-  type TelegramSentAnswerProgress,
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
@@ -21,7 +19,7 @@ export {
   type TelegramSeenPerson,
   type TelegramSentAnswerProgress,
   type TelegramTrackedThread
-}
+} from './telegram-state-codec'
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200

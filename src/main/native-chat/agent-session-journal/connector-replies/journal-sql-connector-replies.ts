@@ -22,6 +22,10 @@ export class JournalSqlConnectorReplies {
     private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
+  get readOnly(): boolean {
+    return this.db.readOnly
+  }
+
   /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
   async read(
     sessionId?: string,

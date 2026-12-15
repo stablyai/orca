@@ -1,7 +1,4 @@
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
-import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, open, rename, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
 export const MAX_SENT_ANSWERS_PER_BOT = 500
@@ -128,27 +125,6 @@ export function pruneSentAnswers(
   }
   for (const [key, entry] of kept) {
     map[key] = entry
-  }
-}
-
-export async function writeAtomicStateFile(filePath: string, snapshot: string): Promise<void> {
-  const dir = dirname(filePath)
-  await mkdir(dir, { recursive: true, mode: 0o700 })
-  try {
-    await chmod(dir, 0o700)
-  } catch {}
-  const temp = `${filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
-  try {
-    const handle = await open(temp, 'wx', 0o600)
-    try {
-      await handle.writeFile(snapshot, 'utf8')
-      await handle.chmod(0o600)
-    } finally {
-      await handle.close()
-    }
-    await rename(temp, filePath)
-  } finally {
-    await rm(temp, { force: true }).catch(() => undefined)
   }
 }
 

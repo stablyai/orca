@@ -245,9 +245,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     const page = await journal.readOwed(account, after, 50)
     after = page.length === 50 ? page[49].deliveryId : null
-    let halted = false
     await drainLocalReplies(journal, account, key.source, page, async (row) => {
-      if (halted || !current() || !same(row.conversation)) {
+      if (!current() || !same(row.conversation)) {
         return false
       }
       const text = localReplyText(row.fill, current()?.name)
@@ -257,12 +256,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const id = row.fill.answerDeliveryId
       const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
       const result = await post(request, `answer:${id}`, text)
-      if (result === 'submitted' || result === 'already-attempted') {
-        return true
-      }
-      // Preserve single-chat FIFO order: never post a later row ahead of a deferred/blocked earlier row.
-      halted = true
-      return false
+      return result === 'submitted' || result === 'already-attempted'
     })
   }
   function stop() {

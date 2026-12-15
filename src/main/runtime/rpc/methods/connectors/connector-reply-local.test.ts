@@ -89,19 +89,7 @@ afterEach(() => {
 
 function watchingSeam(linked: boolean, onSaved?: () => void) {
   const listeners = new Set<ConversationWatchListener>()
-  const queue = new LocalTurnReplyQueue({
-    journal: () => journal,
-    onSaved,
-    onReadOnly: (event) => {
-      if (listeners.size === 0) {
-        return false
-      }
-      for (const listener of listeners) {
-        listener(event)
-      }
-      return true
-    }
-  })
+  const queue = new LocalTurnReplyQueue({ journal: () => journal, onSaved })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridges here call only watch and linkedChat
   const seam = {
     signal: new AbortController().signal,
@@ -238,16 +226,19 @@ async function imessageRig(): Promise<Rig> {
       pause: null
     },
     {
-      bot: () => ({ id: BOT.id, name: 'Wren', agent: 'claude', members: [], paused: false }),
+      bot: () => ({
+        id: BOT.id,
+        name: 'Wren',
+        agent: 'claude',
+        members: [],
+        paused: !online.value
+      }),
       host: () => ({}),
       seam,
       journal: () => journal,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only rows of a scan and outcome of a reply
       call: (async (command: { kind: string; reply?: { text: string } }) => {
         if (command.kind === 'reply' && command.reply) {
-          if (!online.value) {
-            return { outcome: 'deferred' }
-          }
           sent.push(command.reply.text)
           return { outcome: 'submitted' }
         }

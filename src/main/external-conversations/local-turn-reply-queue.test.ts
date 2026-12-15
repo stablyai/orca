@@ -14,7 +14,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { ExternalConversationSeam } from './external-conversation-seam'
-import { LocalTurnReplyQueue } from './local-turn-reply-queue'
+import { emitEndedTurn, LocalTurnReplyQueue } from './local-turn-reply-queue'
 
 const SESSION_ID = 'sess-local-report-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)
@@ -51,7 +51,7 @@ function reportEvent(
 }
 
 describe('LocalTurnReplyQueue', () => {
-  it('deduplicates concurrent enqueues synchronously, preserves FIFO order, and retries throw and read-only false', async () => {
+  it('deduplicates concurrent enqueues synchronously, preserves FIFO order, and retries throws and transient false', async () => {
     vi.useFakeTimers()
     try {
       const firstGate = Promise.withResolvers<boolean>()
@@ -76,7 +76,7 @@ describe('LocalTurnReplyQueue', () => {
             throw new Error('transient_sqlite_busy')
           }
           if (attempts === 3) {
-            return false // Read-only journal returns false instead of throwing.
+            return false // Transient false return retries with backoff.
           }
           saved.push(entry)
           return true
@@ -97,7 +97,7 @@ describe('LocalTurnReplyQueue', () => {
       expect(queue.enqueue(ev2)).toBe(true)
       expect(queue.pendingCount).toBe(2)
 
-      // Let first write return false (read-only), then retry #2 throws, retry #3 returns false, retry #4 & #5 succeed.
+      // Let first write return false, then retry #2 throws, retry #3 returns false, retry #4 & #5 succeed.
       firstGate.resolve(false)
       await vi.advanceTimersByTimeAsync(0)
       expect(saved).toEqual([])
@@ -121,6 +121,110 @@ describe('LocalTurnReplyQueue', () => {
       vi.useRealTimers()
     }
   })
+
+  it('saves a report queued with no open journal once the journal opens, followed by a second report', async () => {
+    vi.useFakeTimers()
+    try {
+      const saved: JournalConnectorFilledReply[] = []
+      let journal: ConnectorReplyJournal | null = null
+      const queue = new LocalTurnReplyQueue({ journal: () => journal, retryBaseMs: 50 })
+
+      expect(queue.enqueue(reportEvent('report', 1_000))).toBe(true)
+      expect(queue.pendingCount).toBe(1)
+
+      journal = {
+        readOnly: false,
+        read: async () => [],
+        readOwed: async () => [],
+        fillOutcomes: async () => true,
+        sent: async () => undefined,
+        enqueueFilled: async (entry) => {
+          saved.push(entry)
+          return true
+        }
+      }
+      await queue.flush()
+      expect(queue.enqueue(reportEvent('second', 2_000))).toBe(true)
+      await queue.flush()
+
+      expect(saved.map((entry) => entry.prose)).toEqual(['report', 'second'])
+      expect(queue.pendingCount).toBe(0)
+      queue.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['lark', 'cli_app1:dm:oc_chat1'],
+    ['telegram', 'tg_bot1:1001']
+  ] as const)(
+    'returns false up front on a read-only journal so %s hears a turn end once',
+    async (source, externalId) => {
+      const enqueueFilled = vi.fn(async () => true)
+      const readOnlyJournal: ConnectorReplyJournal = {
+        readOnly: true,
+        read: async () => [],
+        readOwed: async () => [],
+        fillOutcomes: async () => false,
+        sent: async () => undefined,
+        enqueueFilled
+      }
+      const queue = new LocalTurnReplyQueue({ journal: () => readOnlyJournal, retryBaseMs: 50 })
+      const emitted: ConversationEvent[] = []
+
+      emitEndedTurn({
+        end: {
+          agent: 'claude',
+          news: {
+            kind: 'turn-ended',
+            sessionId: SESSION_ID,
+            outcome: 'success',
+            at: 5_000,
+            readTurn: async () => ({
+              turnStartedAt: 4_000,
+              lastAssistantMessage: 'Worker finished'
+            })
+          },
+          ended: {
+            kind: 'turn-ended',
+            conversation: { source, externalId },
+            worktreeId: WORKTREE_ID,
+            paneKey: PANE_KEY,
+            turnId: 4_000,
+            stopReason: 'success',
+            at: 5_000
+          },
+          turnFor: () => ({}),
+          emit: (event) => emitted.push(event),
+          workersChecked: async () => undefined,
+          current: () => true,
+          leave: { settle: () => {} }
+        },
+        turn: {
+          turnStartedAt: 4_000,
+          lastAssistantMessage: 'Worker finished'
+        },
+        endFields: { turnId: 4_000, origin: 'delivery' },
+        words: 'Worker finished',
+        workLinks: [],
+        mirrored: null,
+        enqueueLocalTurnReply: (event) => queue.enqueue(event)
+      })
+      await queue.flush()
+
+      expect(enqueueFilled).not.toHaveBeenCalled()
+      expect(queue.pendingCount).toBe(0)
+      expect(emitted).toHaveLength(1)
+      expect(emitted[0]).toMatchObject({
+        kind: 'turn-ended',
+        conversation: { source, externalId },
+        lastAssistantMessage: 'Worker finished'
+      })
+      expect(emitted[0]?.kind === 'turn-ended' ? emitted[0].stateOnly : undefined).toBeUndefined()
+      queue.dispose()
+    }
+  )
 
   it('writes desktop worker reports while unwatched (before first watch and after release), skips stamped turns, and keeps mid-turn steering immediate', async () => {
     const db = new OrchestrationDb(':memory:')

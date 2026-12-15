@@ -47,7 +47,6 @@ import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
-import type { ConversationEvent } from './external-conversation-events'
 import { LocalTurnReplyQueue } from './local-turn-reply-queue'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
@@ -192,9 +191,7 @@ export function installExternalConversations(
           ?.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE) === true
     })
     mirror = made(seam.signal)
-    replyOutbox = connectorReplyOutbox(store, runtime, seam.signal, (ev) =>
-      Boolean(seam?.tellTurnEnd(ev))
-    )
+    replyOutbox = connectorReplyOutbox(store, runtime, seam.signal)
     endRestartCutTurns(
       store,
       runtime.structuredAgentSessionLaunchContinuation,
@@ -223,12 +220,11 @@ function connectorReplyOutbox(
     larkHost?: { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
-  signal: AbortSignal,
-  onReadOnly: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
+  signal: AbortSignal
 ) {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
   const filled = () => wakeReplyDrainers(runtime)
-  const localTurnReplies = new LocalTurnReplyQueue({ journal, onSaved: filled, onReadOnly })
+  const localTurnReplies = new LocalTurnReplyQueue({ journal, onSaved: filled })
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)

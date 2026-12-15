@@ -54,7 +54,8 @@ import {
 
 import { fetchAskerImages } from './connector-asker-images'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
-import { createSeamEvents, unwatchedLocalTurnEndHandler } from './local-turn-reply-queue'
+import { createSeamEvents } from './external-conversation-seam-events'
+import { unwatchedLocalTurnEndHandler } from './local-turn-reply-queue'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */

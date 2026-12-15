@@ -209,3 +209,96 @@ it.each([
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )
+
+it('skips an unknown-request row and still posts a later worker report row', async () => {
+  const account = 'imessage:gen-skip-1'
+  const conversation = { source: 'imessage' as const, externalId: account }
+  const rows = [
+    {
+      account,
+      deliveryId: 'aaa-old-request',
+      conversation,
+      sessionId: 'chat-1',
+      epoch: 'ep-1',
+      messageId: 'm-1',
+      queued: false,
+      fill: {
+        outcome: 'answered' as const,
+        prose: 'stale answer',
+        answerDeliveryId: 'aaa-old-request',
+        filledAt: start
+      }
+    },
+    {
+      account,
+      deliveryId: 'report:0001',
+      conversation,
+      sessionId: 'chat-1',
+      epoch: 'ep-1',
+      messageId: 'm-2',
+      queued: false,
+      fill: {
+        outcome: 'answered' as const,
+        prose: 'worker report',
+        answerDeliveryId: 'report:0001',
+        filledAt: start
+      }
+    }
+  ]
+  const posted: string[] = []
+  const sentIds: string[] = []
+  const deps: BridgeDeps = {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
+    call: async (command) => {
+      if (command.kind !== 'reply') {
+        return { rows: [] }
+      }
+      if (command.reply.request === 'aaa-old-request') {
+        return { outcome: 'unknown-request' }
+      }
+      posted.push(command.reply.id)
+      return { outcome: 'submitted' }
+    },
+    host: () => ({}),
+    journal: () => ({
+      read: async () => [],
+      readOwed: async () => rows.filter((row) => !sentIds.includes(row.deliveryId)),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const key of keys) {
+          sentIds.push(key.deliveryId)
+        }
+      }
+    }),
+    now: () => start,
+    seam: {
+      signal: new AbortController().signal,
+      watch: () => () => {},
+      linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
+      start: async () => ({ conversation, initial: { outcome: 'accepted' } }),
+      send: async () => ({ outcome: 'accepted' }),
+      answer: async () => ({ outcome: 'accepted' }),
+      cancel: async () => ({ outcome: 'accepted' })
+    }
+  }
+  const bridge = createIMessageBridge(
+    {
+      generation: 'gen-skip-1',
+      botId: 'scout',
+      owner: 'self@example.test',
+      dedicated: false,
+      address: 'self@example.test',
+      accountId: 'acc-1',
+      deliveryUnknown: false,
+      pause: null
+    },
+    deps
+  )
+  try {
+    await bridge.poll()
+    expect(posted).toEqual(['answer:report:0001'])
+    expect(sentIds).toEqual(['report:0001'])
+  } finally {
+    bridge.stop()
+  }
+})
