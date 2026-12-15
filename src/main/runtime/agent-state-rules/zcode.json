@@ -1,0 +1,19 @@
+{
+  "id": "zcode",
+  "engineVersion": 1,
+  "profile": { "screenSource": "live", "hooks": "turn-end" },
+  "anchors": [],
+  "rules": [
+    {
+      "id": "composer_ready",
+      "why": "ZCode runs its first SessionStart hook inside its first turn, so nothing reports rest at launch, and zcode-app-cli retitles the pane `ZC | <session>` over Orca's `ZCode ready`. Its `◈ <model> ─ ◉ <mode>` status row is the TUI's last row once the composer mounts (a fullscreen dialog covers it); `Esc` dialog help above it means a picker owns the keyboard. Quiet because the row stays painted mid-turn while the turn timer repaints every second.",
+      "priority": 500,
+      "when": {
+        "region": "screen",
+        "rows": [{ "regex": "^◈ .*─ ◉ \\S" }],
+        "noneAbove": { "regex": " · Esc [a-z]" }
+      },
+      "answer": { "state": "idle", "strength": "weak", "requiresQuiet": true }
+    }
+  ]
+}

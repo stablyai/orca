@@ -1,0 +1,134 @@
+import { readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  createRuntime,
+  LAUNCH_TOKEN,
+  PANE_KEY,
+  PTY_ID,
+  TERMINAL_HANDLE
+} from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import {
+  recordTerminalLaunchMetadata,
+  resolveTerminalLaunchResult
+} from '../launch/terminal-launch-result'
+import { TUI_IDLE_POLL_INTERVAL_MS, TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
+
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
+  BrowserWindow: { fromId: vi.fn(() => null) },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
+  webContents: { fromId: vi.fn(() => null) }
+}))
+
+// zcode-app-cli 3.18.2-47 at launch, captured at 200x50: header card, composer, status row.
+const LAUNCH_SCREEN = readFileSync(
+  join(__dirname, '../../__fixtures__/zcode-app-cli-composer-ready.txt'),
+  'utf8'
+)
+const STATUS_ROW = ' ◈ account:zai/GLM-5.3-Flash ─ ◉ yolo ─ ⚡ max ─ ctx 99% left'
+const WAIT_MS = 20_000
+
+function turnFrame(turnStatus: string): string {
+  const rule = '─'.repeat(200)
+  return `\x1b[?2026h\x1b[2J\x1b[H> Reply with exactly: PING\r\n${turnStatus}\r\n${rule}\r\n\r\n${rule}\r\n${STATUS_ROW}\x1b[?2026l`
+}
+
+describe('tui-idle on a launched ZCode (#70200)', () => {
+  let db: OrchestrationDb
+  const hookRows: AgentStatusIpcPayload[] = []
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    db = new OrchestrationDb(':memory:')
+    hookRows.length = 0
+  })
+  afterEach(() => {
+    db.close()
+    vi.useRealTimers()
+  })
+
+  async function launchZCode() {
+    const { runtime } = await createRuntime(db, {
+      launchAgent: 'zcode',
+      foregroundProcess: 'node',
+      size: { cols: 200, rows: 50 },
+      getAgentStatusSnapshotForPane: (paneKey) => hookRows.filter((r) => r.paneKey === paneKey)
+    })
+    await runtime.listTerminals()
+    const pty = runtime['ptysById'].get(PTY_ID)
+    if (!pty) {
+      throw new Error('the harness pane has no runtime record')
+    }
+    const spawned = { id: PTY_ID }
+    recordTerminalLaunchMetadata(
+      pty,
+      spawned,
+      resolveTerminalLaunchResult(spawned, {}),
+      'zcode --mode yolo'
+    )
+    runtime.onPtyData(PTY_ID, `\x1b]133;C\x07${LAUNCH_SCREEN}`, Date.now())
+    return runtime
+  }
+
+  async function waitOutcome(
+    runtime: Awaited<ReturnType<typeof launchZCode>>,
+    timeoutMs: number,
+    eachSecond?: (second: number) => void
+  ): Promise<unknown> {
+    const waiting = runtime
+      .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs })
+      .then((result) => result.satisfied)
+      .catch((error: Error) => error.message)
+    await vi.dynamicImportSettled()
+    for (let second = 0; second * 1000 <= timeoutMs + TUI_IDLE_POLL_INTERVAL_MS; second++) {
+      eachSecond?.(second)
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    return waiting
+  }
+
+  it('settles once the launch composer has painted and gone quiet, with no hook or title yet', async () => {
+    const runtime = await launchZCode()
+    await vi.advanceTimersByTimeAsync(TUI_IDLE_QUIESCENCE_MS)
+    await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe(true)
+  })
+
+  it('settles on the Stop hook even when ZCode retitles the pane after Orca writes `ZCode ready`', async () => {
+    const runtime = await launchZCode()
+    runtime.onPtyData(PTY_ID, `\x1b]0;ZC | ⠋ thinking…\x07${turnFrame('[ 🕑 1s ]')}`, Date.now())
+    hookRows.push({
+      paneKey: PANE_KEY,
+      connectionId: null,
+      receivedAt: Date.now(),
+      stateStartedAt: Date.now(),
+      state: 'done',
+      prompt: 'Reply with exactly: PING',
+      agentType: 'zcode',
+      launchToken: LAUNCH_TOKEN
+    })
+    runtime.ingestSyntheticTitleFrame(PTY_ID, '\x1b]0;ZCode ready\x07')
+    runtime.onPtyData(
+      PTY_ID,
+      `\x1b]0;ZC | Reply with exactly: PING\x07${turnFrame('[ ✓ 9s ]')}`,
+      Date.now()
+    )
+    // Shorter than the quiet window, so only the hook can settle it.
+    await expect(waitOutcome(runtime, TUI_IDLE_QUIESCENCE_MS - 1000)).resolves.toBe(true)
+  })
+
+  it('never settles mid-turn while the turn timer repaints the status rows', async () => {
+    const runtime = await launchZCode()
+    const outcome = waitOutcome(runtime, WAIT_MS, (second) =>
+      runtime.onPtyData(
+        PTY_ID,
+        `\x1b]0;ZC | Reply\x07${turnFrame(`[ 🕛 ${second}s ]`)}`,
+        Date.now()
+      )
+    )
+    await expect(outcome).resolves.toBe('timeout')
+  })
+})
