@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { win32 } from 'node:path'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type {
@@ -109,7 +109,9 @@ export function registerFilesystemStatHandler(
       return staleWorkspaceProofStatResult()
     }
     // Parent segments can move a WSL drvfs spelling outside /mnt before Windows path translation.
-    const normalizedFilePath = isWslUncPath(args.filePath) ? resolve(args.filePath) : args.filePath
+    const normalizedFilePath = isWslUncPath(args.filePath)
+      ? win32.resolve(args.filePath)
+      : args.filePath
     try {
       return await guardWslUncPathAccess(
         windowsFsPath(normalizedFilePath),

@@ -11,6 +11,7 @@ import { isWorktreeUsingLocalWslRuntime } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { captureTerminalMarkdownDrop } from './terminal-markdown-drop'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import type { EditorFileDropIneligibleFallback } from '@/components/editor/file-drop/editor-file-drop-routing'
 
 export type NativeTerminalFileDropArgs = {
@@ -88,6 +89,7 @@ function captureNativeTerminalFileDropDestination(
     Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget))
   const prepareMarkdown =
     altKey &&
+    isWindowsDesktopClient() &&
     originalSelectionCount === 1 &&
     originalClientPath &&
     /\.md$/i.test(originalClientPath)

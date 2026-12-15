@@ -12,6 +12,7 @@ import {
   readWorkspaceFileDragPaths,
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { captureTerminalDropTarget, getCurrentTerminalDropTransport } from './terminal-drop-target'
 import { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { captureTerminalMarkdownDrop, isTerminalMarkdownDropPath } from './terminal-markdown-drop'
@@ -55,7 +56,19 @@ export async function handleInternalTerminalFileDrop({
   dropTarget,
   paneLeafId
 }: InternalArgs): Promise<InternalTerminalFileDropResult> {
-  const dragPaths = readWorkspaceFileDragPaths(dataTransfer)
+  const shouldPreviewMarkdown = altKey && isWindowsDesktopClient()
+  let dragPaths = readWorkspaceFileDragPaths(dataTransfer)
+  if (shouldPreviewMarkdown) {
+    const uncollapsedPaths = readWorkspaceFileDragPaths(dataTransfer, {
+      collapseDescendantsForMove: false
+    })
+    if (
+      uncollapsedPaths.status === 'accepted' &&
+      uncollapsedPaths.paths.some(isTerminalMarkdownDropPath)
+    ) {
+      dragPaths = uncollapsedPaths
+    }
+  }
   if (dragPaths.status === 'rejected') {
     toast.error(getTerminalInternalFileDropRejectionMessage(dragPaths.reason))
     return { status: 'rejected', reason: dragPaths.reason }
@@ -126,7 +139,7 @@ export async function handleInternalTerminalFileDrop({
 
   let markdown: Awaited<ReturnType<ReturnType<typeof captureTerminalMarkdownDrop>>> | undefined
   if (
-    altKey &&
+    shouldPreviewMarkdown &&
     dragPaths.originalPathCount === 1 &&
     paths.length === 1 &&
     isTerminalMarkdownDropPath(paths[0]!)

@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { join, win32 } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
@@ -201,6 +201,43 @@ async function createStatHandler(
 }
 
 describe('local fs:stat workspace proof freshness', () => {
+  it('keeps the stored alias root bound when authorization resolves it canonically', async () => {
+    tempRoot = await mkdtemp(join(tmpdir(), 'orca-local-alias-root-proof-'))
+    const canonicalRoot = join(tempRoot, 'canonical-workspace')
+    const aliasRoot = join(tempRoot, 'workspace-link')
+    const filePath = join(aliasRoot, 'note.md')
+    await mkdir(canonicalRoot)
+    await writeFile(join(canonicalRoot, 'note.md'), '# note')
+    await symlink(canonicalRoot, aliasRoot, process.platform === 'win32' ? 'junction' : 'dir')
+    resolveDesktopAuthorizedPath.mockImplementation(async (path: string) => {
+      accessEvents.push(`resolve:${path}`)
+      return path === aliasRoot ? canonicalRoot : path
+    })
+    const { handler: stat } = await createStatHandler(aliasRoot)
+    const workspaceId = 'folder:workspace'
+
+    await expect(
+      stat(
+        {},
+        {
+          filePath,
+          workspaceId,
+          workspaceProof: {
+            workspaceId,
+            executionHostId: 'local',
+            expectedRootPath: aliasRoot,
+            expectedFilePath: filePath
+          },
+          access: { kind: 'user-file' }
+        }
+      )
+    ).resolves.toMatchObject({
+      isFile: true,
+      isInsideWorkspace: true,
+      workspaceProofStatus: 'verified'
+    })
+  })
+
   it('returns stale before looking up a captured file that disappeared after its workspace moved', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'orca-local-stale-stat-'))
     const capturedRoot = join(tempRoot, 'captured-workspace')
@@ -642,11 +679,11 @@ describe('local fs:stat workspace proof freshness', () => {
     const cases = [
       {
         requested: String.raw`\\wsl.localhost\Distro\mnt\c\..\..\home\file.md`,
-        normalized: String.raw`\\wsl.localhost\Distro\home\file.md`
+        normalized: win32.resolve(String.raw`\\wsl.localhost\Distro\mnt\c\..\..\home\file.md`)
       },
       {
         requested: String.raw`\\wsl$\Distro\mnt\c\..\..\home\file.md`,
-        normalized: String.raw`\\wsl$\Distro\home\file.md`
+        normalized: win32.resolve(String.raw`\\wsl$\Distro\mnt\c\..\..\home\file.md`)
       }
     ]
 

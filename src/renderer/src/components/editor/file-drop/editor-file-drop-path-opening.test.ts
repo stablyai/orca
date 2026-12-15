@@ -130,11 +130,11 @@ describe('openEditorFileDropPaths', () => {
   it.each([
     {
       name: 'a FIFO-shaped special file',
-      stat: { isDirectory: false, isFile: false, escapesWorktree: false }
+      stat: { isDirectory: false, isFile: false, isInsideWorkspace: true, escapesWorktree: false }
     },
     {
       name: 'a file from an older paired host without isFile',
-      stat: { isDirectory: false, escapesWorktree: false }
+      stat: { isDirectory: false, isInsideWorkspace: true, escapesWorktree: false }
     }
   ])('routes the complete mixed batch to the terminal for $name', async ({ stat }) => {
     const paths = ['C:/source/regular.md', 'C:/source/special.md']
@@ -143,7 +143,7 @@ describe('openEditorFileDropPaths', () => {
     mocks.statUserOpenedPath.mockImplementation(async (_context: unknown, path: string) =>
       path.endsWith('/special.md')
         ? stat
-        : { isDirectory: false, isFile: true, escapesWorktree: false }
+        : { isDirectory: false, isFile: true, isInsideWorkspace: true, escapesWorktree: false }
     )
 
     await openEditorFileDropPaths(

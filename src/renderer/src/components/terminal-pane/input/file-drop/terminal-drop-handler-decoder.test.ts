@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as WindowsPathAccessModule from '@/lib/files/os-open/windows-path-access'
 import {
   readWorkspaceFileDragPaths,
   WORKSPACE_FILE_DRAG_SOURCE_MIME,
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   captureEditorFileDropContext: vi.fn(),
   captureTerminalDropTarget: vi.fn(),
   captureTerminalDropTransportOwner: vi.fn(),
+  isWindowsDesktopClient: vi.fn(),
   getConnectionId: vi.fn(),
   getCurrentTerminalDropTransport: vi.fn(),
   resolveAgentStagingWorktreePath: vi.fn(),
@@ -24,6 +26,11 @@ const mocks = vi.hoisted(() => ({
   assertDestinationCurrent: vi.fn(),
   focus: vi.fn(),
   sendInputAccepted: vi.fn()
+}))
+
+vi.mock('@/lib/files/os-open/windows-path-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof WindowsPathAccessModule>()),
+  isWindowsDesktopClient: mocks.isWindowsDesktopClient
 }))
 
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
@@ -136,6 +143,7 @@ async function drop(paths: readonly string[], altKey: boolean) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.isWindowsDesktopClient.mockReturnValue(true)
   mocks.captureEditorFileDropContext.mockReturnValue(sourceContext)
   mocks.openMarkdownPreview.mockReturnValue(true)
   mocks.statUserOpenedPath.mockResolvedValue({
@@ -209,16 +217,42 @@ describe('handleInternalTerminalFileDrop with the workspace path decoder', () =>
     expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
   })
 
-  it('preserves descendant collapsing on Alt drop when the original selection is ineligible', async () => {
+  it('preserves every path in an Alt selection that contains a Markdown candidate', async () => {
     const paths = ['C:/source/folder', 'C:/source/folder/readme.md', 'C:/source/other.md']
+
+    const result = await drop(paths, true)
+
+    expect(result).toEqual({ status: 'pasted', pathCount: 3 })
+    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual(paths)
+    expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
+  })
+
+  it('keeps descendant collapsing on Alt drops with no Markdown candidate', async () => {
+    const paths = ['C:/source/folder', 'C:/source/folder/readme.txt', 'C:/source/other.txt']
 
     const result = await drop(paths, true)
 
     expect(result).toEqual({ status: 'pasted', pathCount: 2 })
     expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual([
       'C:/source/folder',
-      'C:/source/other.md'
+      'C:/source/other.txt'
     ])
+    expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
+  })
+
+  it('cancels an Alt drop when workspace proof reports a stale destination', async () => {
+    const path = 'C:/source/readme.md'
+    mocks.statUserOpenedPath.mockResolvedValue({
+      isDirectory: false,
+      isFile: true,
+      isInsideWorkspace: false,
+      workspaceProofStatus: 'stale'
+    })
+
+    const result = await drop([path], true)
+
+    expect(result).toEqual({ status: 'cancelled', reason: 'target-stale', pathCount: 0 })
+    expect(mocks.writeTerminalDropPathsToCapturedTarget).not.toHaveBeenCalled()
     expect(mocks.openMarkdownPreview).not.toHaveBeenCalled()
   })
 

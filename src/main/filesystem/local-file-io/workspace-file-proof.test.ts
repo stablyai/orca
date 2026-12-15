@@ -33,6 +33,7 @@ vi.mock('../../wsl/filesystem/wsl-unc-drive-fs-path', async (importOriginal) => 
 })
 
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!
+const originalHostPlatform = process.platform
 
 let tempRoot: string | undefined
 
@@ -213,38 +214,41 @@ describe('workspace file proof', () => {
     expect(foreignDistroPathResolved).toBe(false)
   })
 
-  it('preserves drvfs ownership aliases across WSL distro roots', async () => {
-    Object.defineProperty(process, 'platform', { ...originalPlatformDescriptor, value: 'win32' })
-    let foreignDistroPathResolved = false
-    resolveWslGuestRealDirAsync.mockImplementation(async (distro: string, linuxPath: string) => {
-      if (distro === 'Debian') {
-        foreignDistroPathResolved = true
+  it.skipIf(originalHostPlatform !== 'win32')(
+    'preserves drvfs ownership aliases across WSL distro roots',
+    async () => {
+      Object.defineProperty(process, 'platform', { ...originalPlatformDescriptor, value: 'win32' })
+      let foreignDistroPathResolved = false
+      resolveWslGuestRealDirAsync.mockImplementation(async (distro: string, linuxPath: string) => {
+        if (distro === 'Debian') {
+          foreignDistroPathResolved = true
+        }
+        return linuxPath
+      })
+      const { root, file } = await createFixture()
+      const { toLinuxPath, toWindowsWslDrivePath, toWindowsWslUncPath } =
+        await import('../../../shared/file-access/wsl-paths')
+      const drvfsLinuxPath = toLinuxPath(root)
+      const drvfsAlias = toWindowsWslUncPath(drvfsLinuxPath, 'Debian')
+      expect(toWindowsWslDrivePath(drvfsLinuxPath)).toBe(root)
+      const selected = {
+        workspaceId: 'selected',
+        executionHostId: 'local' as const,
+        rootPath: root
       }
-      return linuxPath
-    })
-    const { root, file } = await createFixture()
-    const { toLinuxPath, toWindowsWslDrivePath, toWindowsWslUncPath } =
-      await import('../../../shared/file-access/wsl-paths')
-    const drvfsLinuxPath = toLinuxPath(root)
-    const drvfsAlias = toWindowsWslUncPath(drvfsLinuxPath, 'Debian')
-    expect(toWindowsWslDrivePath(drvfsLinuxPath)).toBe(root)
-    const selected = {
-      workspaceId: 'selected',
-      executionHostId: 'local' as const,
-      rootPath: root
-    }
-    const drvfsWorkspace = {
-      workspaceId: 'drvfs-alias',
-      executionHostId: 'local' as const,
-      rootPath: drvfsAlias
-    }
+      const drvfsWorkspace = {
+        workspaceId: 'drvfs-alias',
+        executionHostId: 'local' as const,
+        rootPath: drvfsAlias
+      }
 
-    await expect(isCanonicalFileOwnedByWorkspace(file, selected, [drvfsWorkspace])).resolves.toBe(
-      false
-    )
+      await expect(isCanonicalFileOwnedByWorkspace(file, selected, [drvfsWorkspace])).resolves.toBe(
+        false
+      )
 
-    expect(foreignDistroPathResolved).toBe(false)
-  })
+      expect(foreignDistroPathResolved).toBe(false)
+    }
+  )
 
   it('accepts a WSL UNC file from the selected distro', async () => {
     Object.defineProperty(process, 'platform', { ...originalPlatformDescriptor, value: 'win32' })

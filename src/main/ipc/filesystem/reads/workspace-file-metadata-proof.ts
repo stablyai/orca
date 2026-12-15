@@ -195,7 +195,7 @@ export async function isPathInsideExactWorkspace(
       workspaceProof.expectedFilePath === undefined ||
       !areRuntimePathsIdenticalForWorkspaceProof(
         workspaceProof.expectedRootPath,
-        workspace.rootPath
+        snapshot.rootPath
       ) ||
       !areRuntimePathsIdenticalForWorkspaceProof(workspaceProof.expectedFilePath, capturedFilePath))
   ) {

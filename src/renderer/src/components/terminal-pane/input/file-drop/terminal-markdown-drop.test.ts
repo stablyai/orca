@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { writeTerminalDropPathsToCapturedTarget as writeTerminalDropPathsToCapturedTargetFn } from './terminal-drop-path-writer'
 import type * as WorkspaceFileDragModule from '@/lib/files/drop/workspace-file-drag'
+import type * as WindowsPathAccessModule from '@/lib/files/os-open/windows-path-access'
 import type * as TerminalDropShellModule from './terminal-drop-shell'
 type TerminalDropPathWriterArgs = Parameters<typeof writeTerminalDropPathsToCapturedTargetFn>[0]
 type TerminalDropPathWriterModule = {
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   captureEditorFileDropOpen: vi.fn(),
   captureTerminalDropTarget: vi.fn(),
   captureTerminalDropTransportOwner: vi.fn(),
+  isWindowsDesktopClient: vi.fn(),
   getConnectionId: vi.fn(),
   getCurrentTerminalDropTransport: vi.fn(),
   readWorkspaceFileDragPaths: vi.fn(),
@@ -40,6 +42,10 @@ vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionId: mocks.getConnectionId
+}))
+vi.mock('@/lib/files/os-open/windows-path-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof WindowsPathAccessModule>()),
+  isWindowsDesktopClient: mocks.isWindowsDesktopClient
 }))
 vi.mock('@/lib/files/drop/workspace-file-drag', async (importOriginal) => ({
   ...(await importOriginal<typeof WorkspaceFileDragModule>()),
@@ -141,6 +147,7 @@ const dropTargetSnapshot = { paneId: 1 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.isWindowsDesktopClient.mockReturnValue(true)
   sourceContext.assertCurrent.mockReset()
   destinationOwner.assertCurrent.mockReset()
   mocks.captureEditorFileDropContext.mockImplementation((worktreeId: string) => {
@@ -352,6 +359,28 @@ describe('captureTerminalMarkdownDrop', () => {
 
     expect(result.terminalPaths).toEqual([])
     expect(result.fallbackPaths).toEqual([])
+    expect(result.isCurrent()).toBe(false)
+    await result.openPreview()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+
+  it('inserts a path dropped on a floating terminal without attempting a workspace preview', async () => {
+    const floatingTerminalId = 'global-floating-terminal'
+    const paths = ['C:/source/first.md']
+    mocks.captureEditorFileDropContext.mockReturnValue({
+      ...sourceContext,
+      fileContext: { ...sourceContext.fileContext, worktreeId: floatingTerminalId }
+    })
+
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: floatingTerminalId,
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(result.terminalPaths).toEqual(paths)
+    expect(result.fallbackPaths).toEqual(paths)
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
     await result.openPreview()
     expect(mocks.openPreview).not.toHaveBeenCalled()
   })

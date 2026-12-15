@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { writeTerminalDropPathsToCapturedTarget as writeTerminalDropPathsToCapturedTargetFn } from './terminal-drop-path-writer'
 import type { EditorFileDropOpenOptions } from '@/components/editor/file-drop/editor-file-drop-routing'
 import type * as WorkspaceFileDragModule from '@/lib/files/drop/workspace-file-drag'
+import type * as WindowsPathAccessModule from '@/lib/files/os-open/windows-path-access'
 import type * as TerminalDropShellModule from './terminal-drop-shell'
 import type * as NativeTerminalFileDropModule from './terminal-native-file-drop'
 type TerminalDropPathWriterArgs = Parameters<typeof writeTerminalDropPathsToCapturedTargetFn>[0]
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   captureEditorFileDropOpen: vi.fn(),
   captureTerminalDropTarget: vi.fn(),
   captureTerminalDropTransportOwner: vi.fn(),
+  isWindowsDesktopClient: vi.fn(),
   getConnectionId: vi.fn(),
   getCurrentTerminalDropTransport: vi.fn(),
   readWorkspaceFileDragPaths: vi.fn(),
@@ -45,6 +47,10 @@ vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionId: mocks.getConnectionId
+}))
+vi.mock('@/lib/files/os-open/windows-path-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof WindowsPathAccessModule>()),
+  isWindowsDesktopClient: mocks.isWindowsDesktopClient
 }))
 vi.mock('@/lib/files/drop/workspace-file-drag', async (importOriginal) => ({
   ...(await importOriginal<typeof WorkspaceFileDragModule>()),
@@ -182,6 +188,7 @@ function routeEditorOpenThroughPathOpener(
           clientLocalPaths: source === undefined,
           isCurrent: destination.markdownPreview?.isCurrent ?? (() => true),
           preclassifiedMarkdownFiles: options?.preclassifiedMarkdownFiles,
+          onAccepted: options?.onAccepted,
           onIneligible: options?.onIneligible,
           sourceContext: capturedSource
         })
@@ -191,7 +198,7 @@ function routeEditorOpenThroughPathOpener(
 function nativeDropArgs(paths: string[], altKey = true) {
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: destination lookup is mocked and never reads the manager.
-    manager: {} as never,
+    manager: { getPanes: () => [pane] } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: destination lookup is mocked and only reads pane 1.
     paneTransports: new Map([[1, terminalTransport as never]]),
     worktreeId: 'workspace-b',
@@ -221,6 +228,7 @@ function useActualNativeDelivery(ptyWrites: string[]): void {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.isWindowsDesktopClient.mockReturnValue(true)
   sourceContext.assertCurrent.mockReset()
   destinationOwner.assertCurrent.mockReset()
   mocks.captureEditorFileDropContext.mockImplementation((worktreeId: string) => ({
@@ -293,6 +301,45 @@ describe('terminal Markdown drop routing', () => {
     expect(mocks.captureEditorFileDropOpen).not.toHaveBeenCalled()
   })
 
+  it('inserts a native Alt-dropped Markdown path when running outside Windows desktop', async () => {
+    const paths = ['C:/source/readme.md']
+    mocks.isWindowsDesktopClient.mockReturnValue(false)
+
+    await handleNativeTerminalFileDrop(nativeDropArgs(paths))
+
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
+    expect(mocks.captureEditorFileDropOpen).not.toHaveBeenCalled()
+    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].dataPaths).toEqual(paths)
+  })
+
+  it('inserts an internal Alt-dropped Markdown path when running outside Windows desktop', async () => {
+    const path = 'C:/source/readme.md'
+    mocks.isWindowsDesktopClient.mockReturnValue(false)
+    mocks.readWorkspaceFileDragPaths.mockReturnValue({
+      status: 'accepted',
+      byteLength: 1,
+      pathCount: 1,
+      originalPathCount: 1,
+      paths: [path]
+    })
+
+    const result = await handleInternalTerminalFileDrop({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pane lookup is mocked and does not inspect the manager.
+      manager: {} as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pane lookup is mocked and only reads pane 1.
+      paneTransports: new Map([[1, terminalTransport as never]]),
+      worktreeId: 'workspace-a',
+      tabId: 'tab-a',
+      cwd: 'C:/target',
+      dataTransfer: { getData: () => '' },
+      altKey: true
+    })
+
+    expect(result).toEqual({ status: 'pasted', pathCount: 1 })
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
+    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual([path])
+  })
+
   it('previews one native uppercase Markdown file after positive workspace proof', async () => {
     const paths = ['C:/source/readme.MD']
 
@@ -340,6 +387,7 @@ describe('terminal Markdown drop routing', () => {
     expect(ptyWrites).toHaveLength(1)
     expect(ptyWrites[0]).toContain('prepared')
     expect(ptyWrites[0]).not.toContain('probe')
+    expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
   it('uses the prepared fallback path when editor preflight rejects the original probe path', async () => {
@@ -362,6 +410,27 @@ describe('terminal Markdown drop routing', () => {
     expect(ptyWrites).toHaveLength(1)
     expect(ptyWrites[0]).toContain('prepared')
     expect(ptyWrites[0]).not.toContain('probe')
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('does not refuse an accepted preview through the editor test adapter', async () => {
+    const path = 'C:/source/readme.md'
+    const context = {
+      ...sourceContext,
+      fileContext: {
+        ...sourceContext.fileContext,
+        worktreeId: 'workspace-b',
+        worktreePath: 'C:/target'
+      },
+      worktreePath: 'C:/target'
+    }
+    routeEditorOpenThroughPathOpener(context)
+    mocks.openMarkdownPreview.mockReturnValue(true)
+
+    await handleNativeTerminalFileDrop(nativeDropArgs([path]))
+
+    expect(mocks.openMarkdownPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
   it('pastes only already-imported paths from partial preview staging', async () => {

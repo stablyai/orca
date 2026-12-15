@@ -15,6 +15,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { EditorFileDropContext } from '@/components/editor/file-drop/editor-file-drop-ownership'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 
 type TerminalDropOwner = NonNullable<ReturnType<typeof captureTerminalDropTransportOwner>>
 const hostsWithUnsupportedWorkspacePreviewProbe = new Set<string>()
@@ -97,8 +98,11 @@ export function captureTerminalMarkdownDrop({
   readonly owner: ReturnType<typeof captureTerminalDropTransportOwner>
   readonly isPaneCurrent: () => boolean
 }) {
-  const sourceContext = source ? captureEditorFileDropContext(source.workspaceId, true) : null
-  const destinationContext = source ? null : captureEditorFileDropContext(worktreeId, true)
+  const isFloatingTerminal = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const sourceContext =
+    source && !isFloatingTerminal ? captureEditorFileDropContext(source.workspaceId, true) : null
+  const destinationContext =
+    source || isFloatingTerminal ? null : captureEditorFileDropContext(worktreeId, true)
   const sourceWorkspaceMatchesDestination = Boolean(
     source &&
     source.workspaceId === worktreeId &&
@@ -172,7 +176,7 @@ export function captureTerminalMarkdownDrop({
 
   return async (paths: string[], fallbackPaths: string[] = paths) => {
     const cancelled = () => ({
-      isCurrent,
+      isCurrent: () => false,
       fallbackPaths: [],
       terminalPaths: [],
       openPreview: async () => undefined
@@ -186,6 +190,9 @@ export function captureTerminalMarkdownDrop({
 
     if (!isCurrent()) {
       return cancelled()
+    }
+    if (isFloatingTerminal) {
+      return terminalFallback()
     }
     if (
       (source && !sourceWorkspaceMatchesDestination) ||
