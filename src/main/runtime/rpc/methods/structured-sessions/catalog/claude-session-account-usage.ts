@@ -9,8 +9,15 @@ import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
 } from '../../../../../claude-accounts/sign-in/claude-account-folder'
-import { withClaudeConfigDirEnv } from '../../../../../claude/structured/launch/claude-config-dir-pin'
-import { readEnvironmentVariable } from '../../../../../../shared/shell/launch/environment-overlay'
+import { buildClaudeChildProcessEnv } from '../../../../../claude/child-process/claude-child-process-environment'
+import {
+  withoutInheritedClaudeConfigDir,
+  withClaudeConfigDirEnv
+} from '../../../../../claude/structured/launch/claude-config-dir-pin'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../../../../shared/shell/launch/environment-overlay'
 import { claudeLaunchDestinationHome } from '../../../../../claude/structured/launch/claude-launch-destination-home'
 import { fetchActiveClaudeRateLimits } from '../../../../../rate-limits/providers/claude/claude-active-usage-fetch'
 import { claudeUsesNonSubscriptionAuth } from '../../../../../rate-limits/providers/claude/claude-non-subscription-auth'
@@ -23,8 +30,8 @@ import { structuredAgentSettingsEnv } from '../../../../agent-session/environmen
 import { createStructuredAgentEnvironmentResolvers } from '../../../../agent-session/environment/structured-agent-shell-environment'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
-async function folderEmail(dir: string | undefined) {
-  return (await readClaudeFolderLoginAsync(await claudeStateFileAsync(dir)))?.email
+async function folderLogin(dir: string | undefined) {
+  return readClaudeFolderLoginAsync(await claudeStateFileAsync(dir))
 }
 
 export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
@@ -33,18 +40,22 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   signal
 }) => {
   const settings = runtime.requireStore().getSettings()
-  const env = await createStructuredAgentEnvironmentResolvers({
+  const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
-    resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
-    resolveAgentLaunchEnv: (agent) => structuredAgentSettingsEnv(agent, settings)
-  }).resolveAgentEnvironment('claude', true)
+    resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
+  }).resolveBaseEnvironment(true)
+  const env = overlayEnvironmentVariables(
+    withoutInheritedClaudeConfigDir(inherited),
+    structuredAgentSettingsEnv('claude', settings),
+    process.platform
+  )
   const router = getClaudeProfileRouter()
   if (!router) {
     const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
     const guestEnv = withClaudeConfigDirEnv(env, home)
-    const email = await folderEmail(
-      readEnvironmentVariable(guestEnv, 'CLAUDE_CONFIG_DIR', process.platform)
-    )
+    const email = (
+      await folderLogin(readEnvironmentVariable(guestEnv, 'CLAUDE_CONFIG_DIR', process.platform))
+    )?.email
     return {
       status: 'ok',
       account: email ? { kind: 'shared', email } : { kind: 'unknown', reason: 'unreadable' },
@@ -65,13 +76,12 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
         readingAccount: undefined
       }
     : preparation
-  const accountDir = authPreparation.envPatch.CLAUDE_CONFIG_DIR
-  if (
-    await claudeUsesNonSubscriptionAuth(
-      configDir,
-      accountDir ? withClaudeConfigDirEnv(env, accountDir) : env
-    )
-  ) {
+  const accountDir = authPreparation.envPatch.CLAUDE_CONFIG_DIR ?? router.userConfigDir()
+  const childEnv = buildClaudeChildProcessEnv(
+    accountDir ? withClaudeConfigDirEnv(env, accountDir) : env,
+    { inheritedEnv: withoutInheritedClaudeConfigDir(process.env) }
+  )
+  if (await claudeUsesNonSubscriptionAuth(configDir, childEnv)) {
     return {
       status: 'ok',
       account: { kind: 'billing', method: 'apiKey' },
@@ -82,24 +92,21 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       })
     }
   }
+  const readLogin = () => (custom ? folderLogin(configDir) : router.systemDefaultLoginAsync())
+  const login = authPreparation.provenance === 'system' || custom ? await readLogin() : null
   let account: AgentSessionUsageAccount
   if (id && !custom) {
     const email =
       settings.claudeManagedAccounts?.find((a) => a.id === id)?.email ||
       router.accountLogin(id)?.email ||
-      (preparation.provenance === 'system'
-        ? (await router.systemDefaultLoginAsync())?.email
-        : undefined)
+      login?.email
     account = {
       kind: 'managed',
       email: email ?? '',
       displayName: getManagedAccountDisplayName(settings.managedAccountDisplayNames, 'claude', id)
     }
   } else {
-    const email = custom
-      ? await folderEmail(configDir)
-      : (await router.systemDefaultLoginAsync())?.email
-    account = { kind: custom ? 'shared' : 'system', email }
+    account = { kind: custom ? 'shared' : 'system', email: login?.email }
   }
   const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
   const live =
@@ -116,6 +123,12 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     networkProxySettings: settings,
     signal
   })
+  if (authPreparation.provenance === 'system' || custom) {
+    const current = await readLogin()
+    if (current?.email !== login?.email || current?.organizationUuid !== login?.organizationUuid) {
+      return { status: 'failed' }
+    }
+  }
   const failure = limits.usageMetadata?.failureKind
   if (
     (account.kind === 'system' || account.kind === 'shared') &&

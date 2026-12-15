@@ -31,7 +31,7 @@ export async function claudeUsesNonSubscriptionAuth(
     readClaudeSettingsFile(
       join(configDir || userDir || join(homedir(), '.claude'), 'settings.json')
     ),
-    readClaudeSettingsFile(claudeManagedSettingsFile()),
+    readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv)),
     readClaudeGlobalConfig(configEnv)
   ])
   if (

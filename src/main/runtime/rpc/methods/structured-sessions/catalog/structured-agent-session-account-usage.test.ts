@@ -5,7 +5,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
 import { readSessionAccountUsage } from './structured-agent-session-account-usage'
 
-const route = vi.hoisted(() => ({ guest: false, home: '/old', system: false }))
+const route = vi.hoisted(() => ({
+  guest: false,
+  home: '/old',
+  system: false,
+  change: false,
+  email: 'system@example.test',
+  inherited: ''
+}))
 const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.test' }))
 vi.mock('../../../../../antigravity/antigravity-host-acp', () => ({
   agySignsInWithPersonalGoogle: async () => true
@@ -25,9 +32,10 @@ vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installe
     route.guest
       ? undefined
       : {
+          userConfigDir: () => undefined,
           selectedProfile: () => (route.system ? null : { accountId: 'next' }),
           preparation: () => ({ configDir: route.home, provenance: 'system', envPatch: {} }),
-          systemDefaultLoginAsync: async () => ({ email: 'system@example.test' }),
+          systemDefaultLoginAsync: async () => ({ email: route.email }),
           accountUsagePreparation: () => ({
             configDir: '/next',
             provenance: 'profile:next',
@@ -37,12 +45,19 @@ vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installe
         }
 }))
 vi.mock('../../../../../rate-limits/providers/claude/claude-non-subscription-auth', () => ({
-  claudeUsesNonSubscriptionAuth: async () => false
+  claudeUsesNonSubscriptionAuth: async (_dir: string, env: Record<string, string>) =>
+    env?.CLAUDE_CODE_USE_VERTEX === '1'
+}))
+vi.mock('../../../../../rate-limits/providers/claude/claude-active-usage-fetch', () => ({
+  fetchActiveClaudeRateLimits: async () => {
+    route.email = 'changed@example.test'
+    return { provider: 'claude', status: 'ok' }
+  }
 }))
 vi.mock('../../../../agent-session/environment/structured-agent-shell-environment', () => ({
   createStructuredAgentEnvironmentResolvers: () => ({
-    resolveAgentEnvironment: async () =>
-      route.system ? { CLAUDE_CONFIG_DIR: `${route.home}/` } : {}
+    resolveBaseEnvironment: async () =>
+      route.inherited ? { CLAUDE_CONFIG_DIR: route.inherited } : {}
   })
 }))
 
@@ -50,6 +65,10 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   route.guest = false
+  route.change = false
+  route.email = 'system@example.test'
+  route.inherited = ''
+
   route.system = false
   route.home = '/old'
   login.email = 'old@example.test'
@@ -86,7 +105,11 @@ function read(
     runtime: {
       requireStore: () => ({
         getSettings: () => ({
-          claudeOAuthUsageEnabled: false,
+          claudeOAuthUsageEnabled: route.change,
+          agentDefaultEnv:
+            route.system && !route.inherited
+              ? { claude: { CLAUDE_CONFIG_DIR: `${route.home}/` } }
+              : {},
           claudeManagedAccounts: [{ id: 'next', email: 'next@example.test' }]
         })
       }),
@@ -168,4 +191,20 @@ it('reads a guest default login from the home directory without a profile router
   } finally {
     await rm(home, { recursive: true, force: true })
   }
+})
+
+it('discards quota when the system login changes during the read', async () => {
+  route.system = true
+  route.change = true
+  expect(await read('claude')).toEqual({ status: 'failed' })
+})
+it('uses inherited billing flags but ignores inherited folder pins', async () => {
+  route.system = true
+  route.inherited = '/other'
+  vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '1')
+  expect(await read('claude')).toMatchObject({ account: { kind: 'billing', method: 'apiKey' } })
+  vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '0')
+  expect(await read('claude')).toMatchObject({
+    account: { kind: 'system', email: 'system@example.test' }
+  })
 })

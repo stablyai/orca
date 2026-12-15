@@ -17,7 +17,8 @@ vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-rout
   getClaudeProfileRouter: () => ({ userConfigDir: () => host.routerConfigDir })
 }))
 vi.mock('../../../claude/configuration/claude-managed-settings-file', () => ({
-  claudeManagedSettingsFile: () => host.managedFile
+  claudeManagedSettingsFile: (env?: NodeJS.ProcessEnv) =>
+    env?.CLAUDE_CODE_MANAGED_SETTINGS_PATH ?? host.managedFile
 }))
 vi.mock('../../../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
   hostShellEnvironment: async () => host.shellEnv
@@ -137,4 +138,12 @@ it('uses the system login file when the launch has no CLAUDE_CONFIG_DIR', async 
       { launch: { ANTHROPIC_API_KEY: 'fixture' } }
     )
   ).toBe(false)
+})
+
+it('reads the managed settings selected by the launch', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'orca-usage-policy-'))
+  homes.push(home)
+  const file = join(home, 'policy.json')
+  writeFileSync(file, JSON.stringify({ apiKeyHelper: 'fixture' }))
+  expect(await detects({}, { launch: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: file } })).toBe(true)
 })
