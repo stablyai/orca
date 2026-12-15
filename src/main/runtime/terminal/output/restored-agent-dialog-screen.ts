@@ -196,7 +196,8 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     return providerVisibleScreenHasComposerDraft(
       this.readCurrentProviderVisibleState(ptyId),
       isAntigravity,
-      isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
+      isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null,
+      this.getPaneTerminalAgent(ptyId)
     )
   }
 

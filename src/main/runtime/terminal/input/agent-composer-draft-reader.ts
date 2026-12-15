@@ -13,6 +13,7 @@ import {
   isAntigravityScreenInputVeto
 } from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import { miniMaxCodeProjectedDraftHolds } from '../../../../shared/terminal/input/minimax-code-composer'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -237,7 +238,8 @@ export function verifyDeferredPointerOnProviderScreen(
 export function providerVisibleScreenHasComposerDraft(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'> | null,
   isAntigravity: boolean,
-  allowProjectedDraft: boolean
+  allowProjectedDraft: boolean,
+  agent?: TerminalAgent | null
 ): boolean {
   if (!screen) {
     return false
@@ -250,7 +252,10 @@ export function providerVisibleScreenHasComposerDraft(
   }
   // Why gate projected draft on driving input: screen.draft is non-typed-only and can include a
   // Claude dim suggestion on an untouched reattached pane (#38015).
-  return allowProjectedDraft && Boolean(screen.draft)
+  if (!allowProjectedDraft || !screen.draft) {
+    return false
+  }
+  return agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : true
 }
 
 function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {

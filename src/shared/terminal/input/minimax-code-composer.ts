@@ -1,4 +1,4 @@
-import { terminalDisplayWidth } from '../display-width/terminal-display-width'
+import { ruledEditorSpan } from './pi-composer'
 import type { TerminalCursorContext } from './terminal-composer-draft'
 
 // Why: MiniMax Code's editor is Pi's, framed by two indented full-width `─` rules, its first row led
@@ -18,46 +18,44 @@ function isEditorRule(row: string | undefined): boolean {
 export function readMiniMaxCodeComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): string | null {
-  if (!context) {
+  const span = context ? ruledEditorSpan(context, isEditorRule) : null
+  if (!context || !span) {
     return null
-  }
-  const bottom = context.rowsBelow.findIndex(isEditorRule)
-  if (bottom === -1) {
-    return null
-  }
-  // A typed row of dashes stays narrower than the rules, which span the editor's padding too.
-  const width = terminalDisplayWidth((context.rowsBelow[bottom] ?? '').trimEnd())
-  const cursorIndex = context.rows.length - 1
-  let top = cursorIndex
-  while (
-    top >= 0 &&
-    !(
-      isEditorRule(context.rows[top]) &&
-      terminalDisplayWidth((context.rows[top] ?? '').trimEnd()) >= width
-    )
-  ) {
-    top -= 1
   }
   const stripPrompt = (row: string): string | null => {
     const trimmed = row.trimStart()
     return trimmed.startsWith(PROMPT_GLYPH) ? trimmed.slice(PROMPT_GLYPH.length) : null
   }
-  const firstRow =
-    top === -1 || top === cursorIndex ? null : stripPrompt(context.typedRows[top + 1] ?? '')
+  const firstRow = stripPrompt(context.typedRows[span.top + 1] ?? '')
   if (firstRow === null) {
     return null
   }
   const placeholder =
     (context.afterCursorPlaceholderStyle === true ||
       context.afterCursor.trim() === STOCK_PLACEHOLDER) &&
-    top === cursorIndex - 1 &&
-    bottom === 0 &&
+    span.top === context.rows.length - 2 &&
+    span.bottom === 0 &&
     stripPrompt(context.beforeCursor)?.trim() === ''
   if (placeholder) {
     return ''
   }
-  return [firstRow, ...context.typedRows.slice(top + 2), ...context.typedRowsBelow.slice(0, bottom)]
+  return [
+    firstRow,
+    ...context.typedRows.slice(span.top + 2),
+    ...context.typedRowsBelow.slice(0, span.bottom)
+  ]
     .map((row) => row.trim())
     .join('\n')
     .trim()
+}
+
+/** Whether a style-less projected draft (a provider snapshot's) is MiniMax Code text the user typed. The
+ *  generic reader keeps the editor's closing rule; only the stock placeholder is known without styles. */
+export function miniMaxCodeProjectedDraftHolds(draft: string | undefined): boolean {
+  const rows = (draft ?? '').split('\n')
+  while (rows.length > 0 && isEditorRule(rows.at(-1))) {
+    rows.pop()
+  }
+  const text = rows.join('\n').trim()
+  return text !== '' && text !== STOCK_PLACEHOLDER
 }
