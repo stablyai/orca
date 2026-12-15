@@ -24102,7 +24102,7 @@
       "steer": {
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
-        "unread": "立即发送 · 等待读取"
+        "unread": "等待读取"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
@@ -25954,12 +25954,6 @@
     "remote": {
       "findUnavailable": "当页面从远程主机流式传输时，无法使用页内查找",
       "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制"
-    },
-    "userAgentMigration": {
-      "degradedDescription": "无法检查旧的浏览器身份选项，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "description": "已移除各配置文件的用户代理设置，请在浏览器设置中选择“清理模式”或“原生模式”，更改将在重启后生效",
-      "title": "浏览器身份现已改为应用级设置",
-      "openSettings": "打开设置"
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",

@@ -2057,7 +2057,7 @@
       "steer": {
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
-        "unread": "Steer · waiting to be read"
+        "unread": "Waiting to be read"
       },
       "memoryUpdated": {
         "title": "Memory updated",

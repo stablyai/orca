@@ -24496,7 +24496,7 @@
       "steer": {
         "notAnswered": "Sin respuesta",
         "notAnsweredStop": "Sin respuesta antes de Detener",
-        "unread": "Enviar ahora · pendiente de lectura"
+        "unread": "Pendiente de lectura"
       },
       "mcpApp": {
         "closed": "Se cerró la aplicación {{server}}",
@@ -26384,12 +26384,6 @@
     "remote": {
       "findUnavailable": "Buscar en la página no está disponible mientras esta página se transmite desde el host remoto.",
       "selectionTooLargeToCopy": "La selección es demasiado grande para copiarla desde una página transmitida desde el host remoto."
-    },
-    "userAgentMigration": {
-      "degradedDescription": "No se pudo inspeccionar una elección antigua de identidad del navegador. Elige Limpiada o Nativa en los ajustes del navegador; los cambios surten efecto tras reiniciar.",
-      "description": "Se eliminaron los ajustes de user-agent por perfil. Elige Limpiada o Nativa en los ajustes del navegador; los cambios surten efecto tras reiniciar.",
-      "title": "La identidad del navegador ahora es para toda la app",
-      "openSettings": "Abrir ajustes"
     },
     "request": {
       "pairedServerWorkspace": "Este espacio de trabajo se ejecuta en un servidor emparejado. Usa las pestañas del navegador de ese servidor.",

@@ -530,12 +530,6 @@
       "findUnavailable": "Bu sayfa uzak sunucudan akışla geldiğinde sayfada bulma kullanılamaz.",
       "selectionTooLargeToCopy": "Seçim, uzak sunucudan akışla gelen bir sayfadan kopyalanamayacak kadar büyük."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Eski bir tarayıcı kimliği seçimi incelenemedi. Tarayıcı ayarlarından Temizlenmiş veya Yerel seçin; değişiklikler yeniden başlatmadan sonra etkin olur.",
-      "description": "Profil bazlı user-agent ayarları kaldırıldı. Tarayıcı ayarlarından Temizlenmiş veya Yerel seçin; değişiklikler yeniden başlatmadan sonra etkin olur.",
-      "title": "Tarayıcı kimliği artık uygulama genelinde",
-      "openSettings": "Ayarları Aç"
-    },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
       "floatingWorkspaceDisabled": "Floating Workspace bu masaüstünde devre dışı."
@@ -25255,7 +25249,7 @@
       "steer": {
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
-        "unread": "Yönlendir · okunması bekleniyor"
+        "unread": "Okunması bekleniyor"
       },
       "mcpApp": {
         "loading": "{{server}} uygulaması yükleniyor",

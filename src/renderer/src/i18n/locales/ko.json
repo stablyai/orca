@@ -24209,7 +24209,7 @@
       "steer": {
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
-        "unread": "지금 보내기 · 읽기 대기 중"
+        "unread": "읽기 대기 중"
       },
       "mcpApp": {
         "closed": "{{server}} 앱이 닫혔습니다",
@@ -25914,12 +25914,6 @@
     "remote": {
       "findUnavailable": "이 페이지가 원격 호스트에서 스트리밍되는 동안에는 페이지에서 찾기를 사용할 수 없습니다.",
       "selectionTooLargeToCopy": "선택 영역이 너무 커서 원격 호스트에서 스트리밍되는 페이지에서 복사할 수 없습니다."
-    },
-    "userAgentMigration": {
-      "degradedDescription": "이전 브라우저 ID 선택을 검사할 수 없습니다. 브라우저 설정에서 정리됨 또는 네이티브를 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
-      "description": "프로필별 사용자 에이전트 설정이 제거되었습니다. 브라우저 설정에서 정리됨 또는 네이티브를 선택하세요. 변경 사항은 다시 시작한 후에 적용됩니다.",
-      "title": "브라우저 ID는 이제 앱 전체에 적용됩니다.",
-      "openSettings": "설정 열기"
     },
     "request": {
       "pairedServerWorkspace": "이 워크스페이스는 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하세요.",

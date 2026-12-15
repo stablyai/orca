@@ -530,12 +530,6 @@
       "findUnavailable": "頁面從遠端主機串流時，無法使用「在頁面中尋找」。",
       "selectionTooLargeToCopy": "所選內容過大，無法從遠端主機串流的頁面複製。"
     },
-    "userAgentMigration": {
-      "degradedDescription": "無法檢查舊版瀏覽器識別設定。請在瀏覽器設定中選擇「精簡」或「原生」；重新啟動後才會生效。",
-      "description": "已移除各設定檔的使用者代理程式設定。請在瀏覽器設定中選擇「精簡」或「原生」；重新啟動後才會生效。",
-      "title": "瀏覽器識別設定現在適用於整個應用程式",
-      "openSettings": "開啟設定"
-    },
     "request": {
       "pairedServerWorkspace": "此工作區在配對伺服器上執行。請使用該伺服器的瀏覽器分頁。",
       "floatingWorkspaceDisabled": "這台電腦已停用浮動工作區。"
@@ -25255,7 +25249,7 @@
       "steer": {
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
-        "unread": "引導 · 等待讀取"
+        "unread": "等待讀取"
       },
       "mcpApp": {
         "closed": "{{server}} 應用程式已關閉",

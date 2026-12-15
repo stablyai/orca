@@ -1619,12 +1619,6 @@
       "findUnavailable": "Localizar na página não está disponível enquanto esta página é transmitida do host remoto.",
       "selectionTooLargeToCopy": "A seleção é grande demais para ser copiada de uma página transmitida pelo host remoto."
     },
-    "userAgentMigration": {
-      "degradedDescription": "Não foi possível inspecionar uma escolha antiga de identidade do navegador. Escolha Limpo ou Nativo nas configurações do Navegador; as alterações têm efeito após reiniciar.",
-      "description": "As configurações de user agent por perfil foram removidas. Escolha Limpo ou Nativo nas configurações do Navegador; as alterações têm efeito após reiniciar.",
-      "title": "A identidade do navegador agora é global no aplicativo",
-      "openSettings": "Abrir Configurações"
-    },
     "request": {
       "pairedServerWorkspace": "Este espaço de trabalho está em um servidor pareado. Use as abas do navegador desse servidor.",
       "floatingWorkspaceDisabled": "O espaço de trabalho flutuante está desativado neste computador."
@@ -26549,7 +26543,7 @@
       "steer": {
         "notAnswered": "Não respondida",
         "notAnsweredStop": "Não respondida antes de Parar",
-        "unread": "Orientar · aguardando leitura"
+        "unread": "Aguardando leitura"
       },
       "mcpApp": {
         "closed": "O app {{server}} foi fechado",
