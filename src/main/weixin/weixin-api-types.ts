@@ -88,11 +88,26 @@ export function loopbackWeixinBaseUrl(value: string): string | null {
   return `${url.protocol}//${url.host}`
 }
 
+/** The CDN reference a media item carries: where to download it and how to decrypt it. */
+export type WeixinCdnMediaRef = {
+  encrypt_query_param?: string
+  /** base64 of either the 16 raw key bytes or its 32 hex characters. */
+  aes_key?: string
+  encrypt_type?: number
+  /** A complete CDN URL, preferred over one built from the base and query param. */
+  full_url?: string
+}
+
 export type WeixinMessageItem = {
   type?: number
   text_item?: { text?: string }
-  voice_item?: { text?: string }
-  file_item?: { file_name?: string }
+  image_item?: { aeskey?: string; mid_size?: number; media?: WeixinCdnMediaRef }
+  /** `text` is WeChat's own transcript, when it made one. */
+  voice_item?: { text?: string; playtime?: number; media?: WeixinCdnMediaRef }
+  /** `len` is the plaintext size, sent as a decimal string. */
+  file_item?: { file_name?: string; len?: string | number; media?: WeixinCdnMediaRef }
+  /** `video_size` is the ciphertext size set by the sender. */
+  video_item?: { video_size?: number; media?: WeixinCdnMediaRef }
   ref_msg?: unknown
 }
 
@@ -116,6 +131,10 @@ export type WeixinMessage = {
 export const WEIXIN_MESSAGE_TYPE_USER = 1
 export const WEIXIN_MESSAGE_TYPE_BOT = 2
 export const WEIXIN_ITEM_TEXT = 1
+export const WEIXIN_ITEM_IMAGE = 2
+export const WEIXIN_ITEM_VOICE = 3
+export const WEIXIN_ITEM_FILE = 4
+export const WEIXIN_ITEM_VIDEO = 5
 
 /** getUpdates body: the previous response's cursor, empty for the first poll. */
 export type WeixinGetUpdatesResult = {

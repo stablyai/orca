@@ -119,7 +119,7 @@ describe('WeixinRouter', () => {
     expect(store.getPendingOwner('ilink-1')).toBeNull()
   })
 
-  it('refuses group messages, bot echoes and non-text messages', async () => {
+  it('refuses group messages and bot echoes, and counts an empty message as no_text', async () => {
     const { router } = await harness(credential({ ownerUserId: 'wxid_owner' }))
     const group = await router.route(
       credential({ ownerUserId: 'wxid_owner' }),
@@ -131,11 +131,11 @@ describe('WeixinRouter', () => {
       dm({ message_id: 2, message_type: 2 })
     )
     expect(echo).toEqual({ kind: 'ignore', reason: 'from_bot' })
-    const image = await router.route(
+    const empty = await router.route(
       credential({ ownerUserId: 'wxid_owner' }),
-      dm({ message_id: 3, item_list: [{ type: 2 }] })
+      dm({ message_id: 3, item_list: [{ type: 11 }] })
     )
-    expect(image).toEqual({ kind: 'ignore', reason: 'no_text' })
+    expect(empty).toEqual({ kind: 'ignore', reason: 'no_text' })
   })
 
   it("handles a replayed message once and keeps each message's own context", async () => {

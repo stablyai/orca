@@ -1,4 +1,5 @@
-// Decides which Weixin messages may wake a bot: confirmed owner, direct message, plain text.
+// Decides which Weixin messages may wake a bot: confirmed owner, direct message, and anything the
+// turn can read — text, a voice transcript, or attachments saved into the chat's store.
 import type { Bot } from '../../shared/bot-types'
 import {
   weixinConversationExternalId,
@@ -13,12 +14,20 @@ import {
   type WeixinMessage
 } from './weixin-api-types'
 import type { WeixinAccountCredential } from './weixin-credential-store'
+import {
+  prepareWeixinMedia,
+  weixinMediaItems,
+  weixinPrompt,
+  type WeixinMediaDeps
+} from './weixin-media'
 import type { WeixinStateStore } from './weixin-state-store'
 
 export type WeixinRouterDeps = {
   stateStore: WeixinStateStore
   getAccount: (ilinkBotId: string) => WeixinAccountCredential | null
   getBot: (botId: string) => Bot | null
+  /** Where attachments come from; the official CDN unless a deployment names its own. */
+  media?: WeixinMediaDeps
   now?: () => number
 }
 
@@ -80,7 +89,8 @@ export class WeixinRouter {
       return this.ignore(ilinkBotId, 'not_owner')
     }
     const text = weixinMessageText(message)
-    if (!text) {
+    const media = weixinMediaItems(message)
+    if (!text && !media.length) {
       return this.ignore(ilinkBotId, 'no_text')
     }
     const ownerUserId = account.ownerUserId?.trim()
@@ -106,6 +116,12 @@ export class WeixinRouter {
       // Without a context token this message can never be answered in place.
       return this.ignore(ilinkBotId, 'no_context')
     }
+    // Only after the sender is known to be the owner, so a stranger's file is never fetched.
+    const prepared = await prepareWeixinMedia(message, this.deps.media ?? {})
+    const prompt = weixinPrompt(text, prepared)
+    if (!prompt) {
+      return this.ignore(ilinkBotId, 'no_text')
+    }
     const externalId = weixinConversationExternalId({ ilinkBotId, userId: senderId })
     await this.deps.stateStore.bindReply(ilinkBotId, {
       externalId,
@@ -122,7 +138,7 @@ export class WeixinRouter {
       message,
       externalId,
       messageKey: dedupKey,
-      text,
+      text: prompt,
       senderId,
       role: 'owner',
       contextToken

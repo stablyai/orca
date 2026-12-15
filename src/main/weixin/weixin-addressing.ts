@@ -76,7 +76,7 @@ export const WEIXIN_IGNORE_REASONS = [
 ] as const
 export type WeixinIgnoreReason = (typeof WEIXIN_IGNORE_REASONS)[number]
 
-/** Plain text of a user message: text items only, voice transcripts excluded (unsupported). */
+/** Plain text of a user message: text items only. A voice transcript travels with the media lines. */
 export function weixinMessageText(message: WeixinMessage): string {
   const parts: string[] = []
   for (const item of message.item_list ?? []) {

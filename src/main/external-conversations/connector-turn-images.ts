@@ -4,6 +4,7 @@ import { cloudConversation } from '../../shared/connectors/connector-cloud-contr
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { weixinAskerImages } from '../weixin/weixin-asker-images'
 import { connectorAskerImages, type AskerImages } from './connector-asker-images'
 
 async function storeAskerImage(name: string, bytes: Buffer): Promise<string> {
@@ -15,11 +16,12 @@ async function storeAskerImage(name: string, bytes: Buffer): Promise<string> {
 }
 
 /** Cloud connectors fetch turn images through Orca Cloud's `read --download`; local connectors pass
- *  their already-saved `images` directly on `ConnectorMessage`. */
+ *  their already-saved `images` directly on `ConnectorMessage`. WeChat arrives as a local connector
+ *  whose own saved files are the images. */
 export function connectorTurnImages(sources: {
   cloud: () => (ConnectorTransport & { cloudFeatures(): ReadonlySet<string> | null }) | null
 }): AskerImages {
-  return connectorAskerImages({
+  const byCloud = connectorAskerImages({
     read: async ({ botId, ref, fileId, conversation }, imageSignal) => {
       const cloud = sources.cloud()
       const about = cloudConversation(conversation)
@@ -41,4 +43,6 @@ export function connectorTurnImages(sources: {
     },
     store: storeAskerImage
   })
+  const weixin = weixinAskerImages({ store: storeAskerImage })
+  return (request) => (request.conversation.source === 'weixin' ? weixin : byCloud)(request)
 }

@@ -1,0 +1,294 @@
+// Inbound Weixin media: which items carry a file, how to fetch and decrypt one, and the readable
+// lines a turn reads: a saved path per attachment, a plain sentence for anything that failed.
+import { basename } from 'node:path'
+import { MAX_ASKER_IMAGES, imageExtension } from '../external-conversations/connector-asker-images'
+import {
+  MAX_INBOUND_FILE_BYTES,
+  MAX_INBOUND_TOTAL_BYTES
+} from '../external-conversations/connector-file-limits'
+import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import {
+  WEIXIN_ITEM_FILE,
+  WEIXIN_ITEM_IMAGE,
+  WEIXIN_ITEM_VIDEO,
+  WEIXIN_ITEM_VOICE,
+  type WeixinCdnMediaRef,
+  type WeixinMessage,
+  type WeixinMessageItem
+} from './weixin-api-types'
+import { rememberWeixinImage } from './weixin-asker-images'
+import {
+  WeixinCdnError,
+  decodeWeixinAesKey,
+  decryptWeixinMedia,
+  fetchWeixinCdnBytes,
+  weixinCdnDownloadUrl
+} from './weixin-cdn'
+
+const MIB = 1024 * 1024
+/** One message's attachments are read in order, and the whole message has one deadline. */
+const MESSAGE_DEADLINE_MS = 30_000
+
+export const WEIXIN_MEDIA_NOTICES = {
+  oversize: 'Skipped an attachment over 20 MiB. Send a smaller file.',
+  total: `Attachments over ${MAX_INBOUND_TOTAL_BYTES / MIB} MiB in total are skipped. Send fewer or smaller files.`,
+  count: `Only the first ${MAX_ASKER_IMAGES} attachments can be read. Send the rest separately.`,
+  empty: 'Skipped an empty attachment. Send a non-empty file.',
+  noRef: 'WeChat sent this attachment without a download reference. Please resend it.',
+  noKey: 'WeChat sent this attachment without its decryption key. Please resend it.',
+  undownloadable: 'Could not download this attachment from WeChat. Please resend it.',
+  undecryptable: 'Could not decrypt this attachment from WeChat. Please resend it.',
+  storage: 'Could not save an attachment on the connector host. Check chat storage and retry.',
+  timeout: 'Timed out waiting for this attachment. Please resend it.',
+  voiceNoTranscript:
+    'Received a voice message, but WeChat sent no transcript, so it cannot be read here.'
+} as const
+
+export type WeixinMediaKind = 'image' | 'voice' | 'file' | 'video'
+export type WeixinInboundMedia = { kind: WeixinMediaKind; index: number; item: WeixinMessageItem }
+
+/** Every item of a message that carries a file, in the order WeChat listed it. */
+export function weixinMediaItems(message: WeixinMessage): WeixinInboundMedia[] {
+  const items: WeixinInboundMedia[] = []
+  for (const [index, item] of (message.item_list ?? []).entries()) {
+    const kind = mediaKind(item.type)
+    if (kind) {
+      items.push({ kind, index, item })
+    }
+  }
+  return items
+}
+
+function mediaKind(type: number | undefined): WeixinMediaKind | null {
+  if (type === WEIXIN_ITEM_IMAGE) {
+    return 'image'
+  }
+  if (type === WEIXIN_ITEM_VOICE) {
+    return 'voice'
+  }
+  if (type === WEIXIN_ITEM_FILE) {
+    return 'file'
+  }
+  return type === WEIXIN_ITEM_VIDEO ? 'video' : null
+}
+
+export type WeixinAttachmentSink = {
+  storeFile(name: string, bytes: Buffer): Promise<string>
+}
+
+export type WeixinMediaDeps = {
+  /** A deployment's own official CDN base; the protocol default otherwise. */
+  cdnBaseUrl?: string
+  /** Test seam: accept the offline fake CDN's loopback base. */
+  allowLoopbackCdn?: boolean
+  fetchFn?: typeof fetch
+  /** Where a chat's files live; the host's attachment store when not given. */
+  store?: () => WeixinAttachmentSink | null
+  signal?: AbortSignal
+}
+
+export type WeixinMediaPrepared = {
+  /** Content lines first, the `saved at` path lines last, so a turn reads its list from the end. */
+  lines: string[]
+  notices: string[]
+}
+
+type Plan = {
+  ref: WeixinCdnMediaRef
+  key: Buffer | null
+  name: string
+  declared?: number
+  /** A file's `len` is plaintext; an image's or video's size is the ciphertext's. */
+  declaredIsCiphertext: boolean
+  image: boolean
+}
+
+function declaredBytes(value: unknown): number | undefined {
+  const size = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(size) && size > 0 ? Math.floor(size) : undefined
+}
+
+/** A name safe in one line of a turn body, and never one that escapes its own folder. */
+function safeFileName(name: string | undefined, fallback: string): string {
+  const cleaned = (name ?? '')
+    // oxlint-disable-next-line no-control-regex -- stripping control bytes is the point.
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029[\]\\/]/g, '_')
+    .replace(/^[.\s]+/, '')
+    .trim()
+  return cleaned.slice(0, 100) || fallback
+}
+
+function planFor(media: WeixinInboundMedia, id: string): Plan | string {
+  const { item, kind } = media
+  if (kind === 'image') {
+    const ref = item.image_item?.media
+    if (!ref) {
+      return WEIXIN_MEDIA_NOTICES.noRef
+    }
+    // A hex `aeskey` on the image takes precedence; without any key the bytes are already plain.
+    const key = decodeWeixinAesKey(item.image_item?.aeskey ?? ref.aes_key)
+    return {
+      ref,
+      key,
+      name: `weixin-image-${id}`,
+      declared: declaredBytes(item.image_item?.mid_size),
+      declaredIsCiphertext: true,
+      image: true
+    }
+  }
+  const ref = kind === 'file' ? item.file_item?.media : item.video_item?.media
+  const key = decodeWeixinAesKey(ref?.aes_key)
+  if (!ref) {
+    return WEIXIN_MEDIA_NOTICES.noRef
+  }
+  if (!key) {
+    return WEIXIN_MEDIA_NOTICES.noKey
+  }
+  if (kind === 'file') {
+    return {
+      ref,
+      key,
+      name: safeFileName(item.file_item?.file_name, `weixin-file-${id}.bin`),
+      declared: declaredBytes(item.file_item?.len),
+      declaredIsCiphertext: false,
+      image: false
+    }
+  }
+  return {
+    ref,
+    key,
+    name: `weixin-video-${id}.mp4`,
+    declared: declaredBytes(item.video_item?.video_size),
+    declaredIsCiphertext: true,
+    image: false
+  }
+}
+
+/** The plaintext of one item, or the sentence that says why it was not read. */
+async function download(
+  plan: Plan,
+  limit: { bytes: number; signal: AbortSignal },
+  cdn: WeixinMediaDeps
+): Promise<Buffer | string> {
+  const url = weixinCdnDownloadUrl(plan.ref, {
+    ...(cdn.cdnBaseUrl ? { cdnBaseUrl: cdn.cdnBaseUrl } : {}),
+    ...(cdn.allowLoopbackCdn ? { allowLoopback: true } : {})
+  })
+  if (!url) {
+    return WEIXIN_MEDIA_NOTICES.noRef
+  }
+  let body: Buffer
+  try {
+    body = await fetchWeixinCdnBytes(url, {
+      signal: limit.signal,
+      // Padding can only make the ciphertext longer than the plaintext it carries.
+      maxBytes: plan.key ? limit.bytes + 16 : limit.bytes,
+      ...(cdn.fetchFn ? { fetchFn: cdn.fetchFn } : {})
+    })
+  } catch (error) {
+    return error instanceof WeixinCdnError && error.kind === 'too_large'
+      ? WEIXIN_MEDIA_NOTICES.oversize
+      : WEIXIN_MEDIA_NOTICES.undownloadable
+  }
+  let bytes = body
+  if (plan.key) {
+    try {
+      bytes = decryptWeixinMedia(body, plan.key)
+    } catch {
+      return WEIXIN_MEDIA_NOTICES.undecryptable
+    }
+  }
+  if (!bytes.length) {
+    return WEIXIN_MEDIA_NOTICES.empty
+  }
+  return bytes.length > limit.bytes ? WEIXIN_MEDIA_NOTICES.oversize : bytes
+}
+
+/** Reads every attachment of one message within the per-file, per-message and per-turn caps. */
+export async function prepareWeixinMedia(
+  message: WeixinMessage,
+  deps: WeixinMediaDeps = {}
+): Promise<WeixinMediaPrepared> {
+  const items = weixinMediaItems(message)
+  const lines: string[] = []
+  const notices = new Set<string>()
+  if (!items.length) {
+    return { lines, notices: [] }
+  }
+  const deadline = deps.signal
+    ? AbortSignal.any([deps.signal, AbortSignal.timeout(MESSAGE_DEADLINE_MS)])
+    : AbortSignal.timeout(MESSAGE_DEADLINE_MS)
+  const store = deps.store?.() ?? getAgentSessionAttachmentStore()
+  const messageId = message.message_id ?? message.client_id ?? 'msg'
+  if (items.length > MAX_ASKER_IMAGES) {
+    notices.add(WEIXIN_MEDIA_NOTICES.count)
+  }
+  let used = 0
+  for (const media of items.slice(0, MAX_ASKER_IMAGES)) {
+    if (media.kind === 'voice') {
+      const transcript = media.item.voice_item?.text?.trim()
+      if (transcript) {
+        lines.push('[voice message, transcript from WeChat]', transcript)
+      } else {
+        // WeChat made no transcript, and Orca cannot decode the SILK audio itself.
+        notices.add(WEIXIN_MEDIA_NOTICES.voiceNoTranscript)
+      }
+      continue
+    }
+    const remaining = MAX_INBOUND_TOTAL_BYTES - used
+    if (remaining <= 0) {
+      notices.add(WEIXIN_MEDIA_NOTICES.total)
+      break
+    }
+    const plan = planFor(media, `${messageId}-${media.index}`)
+    if (typeof plan === 'string') {
+      notices.add(plan)
+      continue
+    }
+    const room = Math.min(MAX_INBOUND_FILE_BYTES, remaining)
+    // Padding can only make a ciphertext longer than the plaintext it carries.
+    const slack = plan.key && plan.declaredIsCiphertext ? 16 : 0
+    if (plan.declared !== undefined && plan.declared > room + slack) {
+      notices.add(
+        plan.declared > MAX_INBOUND_FILE_BYTES + slack
+          ? WEIXIN_MEDIA_NOTICES.oversize
+          : WEIXIN_MEDIA_NOTICES.total
+      )
+      continue
+    }
+    const outcome = await download(plan, { bytes: room, signal: deadline }, deps).catch(() =>
+      deadline.aborted ? WEIXIN_MEDIA_NOTICES.timeout : WEIXIN_MEDIA_NOTICES.undownloadable
+    )
+    if (deadline.aborted) {
+      notices.add(WEIXIN_MEDIA_NOTICES.timeout)
+      break
+    }
+    if (typeof outcome === 'string') {
+      notices.add(outcome)
+      continue
+    }
+    used += outcome.length
+    if (!store) {
+      notices.add(WEIXIN_MEDIA_NOTICES.storage)
+      continue
+    }
+    const extension = plan.image ? imageExtension(outcome) : null
+    const name = plan.image ? `${plan.name}${extension ?? '.bin'}` : plan.name
+    const path = await store.storeFile(name, outcome).catch(() => null)
+    if (!path) {
+      notices.add(WEIXIN_MEDIA_NOTICES.storage)
+      continue
+    }
+    if (extension) {
+      rememberWeixinImage(path)
+    }
+    const kind = extension ? 'image' : 'file'
+    lines.push(`[${kind}: ${basename(path)} (${outcome.length} bytes), saved at ${path}]`)
+  }
+  return { lines, notices: [...notices] }
+}
+
+/** The prompt a turn reads: the person's words, then what failed, then the files that arrived. */
+export function weixinPrompt(text: string, prepared: WeixinMediaPrepared): string {
+  return [text, prepared.notices.join('\n'), prepared.lines.join('\n')].filter(Boolean).join('\n\n')
+}

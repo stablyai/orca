@@ -14,6 +14,10 @@ export type FakeWeixinCall = {
 
 export type FakeWeixinQrStep = Record<string, unknown>
 
+export type FakeWeixinCdnRead = { path: string; param: string }
+
+type CdnObject = { status: number; bytes: Buffer }
+
 type UpdateBatch = { messages: WeixinMessage[]; cursor: string }
 
 type Fault = { kind: 'http'; status: number } | { kind: 'json'; ret: number; errmsg?: string }
@@ -29,6 +33,8 @@ export class FakeWeixinServer {
   private lastServed: UpdateBatch | null = null
   private readonly faults = new Map<string, Fault[]>()
   private updateWaiters: (() => void)[] = []
+  private readonly cdnObjects = new Map<string, CdnObject>()
+  private readonly cdnReadsValue: FakeWeixinCdnRead[] = []
   private qrGeneration = 0
   private lastCursor = ''
   private baseUrlValue = ''
@@ -94,6 +100,16 @@ export class FakeWeixinServer {
     return this.calls
       .filter((call) => call.path === '/ilink/bot/getupdates')
       .map((call) => String(call.body.get_updates_buf ?? ''))
+  }
+
+  /** Serves bytes for one download parameter; `status` stands in for a refused CDN response. */
+  queueCdnDownload(param: string, bytes: Buffer, options: { status?: number } = {}): void {
+    this.cdnObjects.set(param, { status: options.status ?? 200, bytes })
+  }
+
+  /** Every CDN download in order, so a test can prove which URL a media item used. */
+  cdnReads(): readonly FakeWeixinCdnRead[] {
+    return [...this.cdnReadsValue]
   }
 
   /** Scripted bind-status answers, consumed one poll at a time. */
@@ -195,6 +211,20 @@ export class FakeWeixinServer {
       case '/ilink/bot/msg/notifystart':
       case '/ilink/bot/msg/notifystop': {
         sendJson(res, { ret: 0, errmsg: '' })
+        return
+      }
+      case '/c2c/download':
+      case '/c2c/full-download': {
+        const param = call.query.encrypted_query_param ?? ''
+        this.cdnReadsValue.push({ path: call.path, param })
+        const object = this.cdnObjects.get(param)
+        if (!object) {
+          res.writeHead(404, { 'content-type': 'text/plain' })
+          res.end('missing')
+          return
+        }
+        res.writeHead(object.status, { 'content-type': 'application/octet-stream' })
+        res.end(object.bytes)
         return
       }
       default:

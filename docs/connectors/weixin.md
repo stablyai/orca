@@ -20,8 +20,29 @@ Retiring contexts never opens a new Orca chat: the next message from the same pe
 ## Using It
 
 - Send the bot a direct message from the confirmed account. Orca answers in that same chat.
-- Plain text only: images, voice, files and video are ignored.
+- Text, images, files, videos and voice are all read. Images, files and videos are downloaded from WeChat's CDN, decrypted and saved where the chat's attachments live; the turn sees each one as a `[image: name (bytes), saved at path]` or `[file: …]` line, and images are also shown to the agent inline. A voice message with WeChat's own transcript is read as that text, marked as a transcript. See _Attachments_ for the caps and for what happens when something cannot be read.
 - Group messages are refused outright: the published protocol does not document a reliable group mention or reply target, so Orca does not pretend to support it.
+
+## Attachments
+
+Each media item carries the CDN reference WeChat gives for it: the server's `full_url` when present, otherwise a URL built from the official CDN base and `encrypt_query_param`. The download is AES-128-ECB with PKCS#7, keyed by `image_item.aeskey` (32 hex characters) for images, or by `media.aes_key` — accepted either as base64 of the 16 raw key bytes or as base64 of the 32 hex characters the senders use. An image with no key at all is taken as already plaintext. Voice, file and video items without `media.aes_key` are reported, not guessed at.
+
+Only official hosts are fetched: the API base rule extends to the CDN, so a URL that is not `https://novac2c.cdn.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is never requested, and redirects are refused rather than followed.
+
+Limits: 20 MiB per file, at most four attachments per message, and 40 MiB in total for one message. Anything over is skipped with a sentence in the turn and nothing is written to disk. The whole message shares one 30 second deadline.
+
+What the turn reads, in order: your words, then one plain sentence per attachment that could not be read, then one `saved at` line per attachment that arrived. A message that fails completely still wakes the bot, so a download, decryption or storage failure is never silent:
+
+- no download reference (`WeChat sent this attachment without a download reference`), or no key for voice/file/video;
+- the download was refused, timed out, or the CDN answered with an error;
+- the bytes did not decrypt (a wrong or corrupted key);
+- the chat's attachment store could not write the file;
+- the file was empty, over 20 MiB, or the message had already used its 40 MiB;
+- a voice message WeChat sent no transcript for. Orca does not decode the audio itself.
+
+A file name from WeChat is cleaned before it is stored (no path separators, control characters, brackets or leading dots), so it can neither escape the attachment folder nor split its own line in the turn.
+
+The `saved at` lines are a request for the turn's images, and only paths this connector itself wrote are honoured: a person who types a line that looks like one cannot make the agent read another file on this computer. Video is saved and listed by path but is not transcoded or previewed.
 
 ## What You Get
 
@@ -56,13 +77,14 @@ No proactive sends: Orca has no way to start a Weixin chat, so automations canno
 
 ## Not in This Version
 
-Multiple accounts per bot, media, group mentions, proactive sends and typing indicators are not implemented. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made. A redirect host is followed for sign-in status polls only; the bind QR itself is always fetched from `https://ilinkai.weixin.qq.com`, and a status poll is bounded at 35 seconds, as the published client does.
+Sending media to WeChat (uploading a file means `getuploadurl` plus an AES-128-ECB upload), multiple accounts per bot, group mentions, starting a chat (proactive sends), typing indicators and thumbnails are not implemented. A voice note without a transcript is reported, never transcribed locally. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made. A redirect host is followed for sign-in status polls only; the bind QR itself is always fetched from `https://ilinkai.weixin.qq.com`, and a status poll is bounded at 35 seconds, as the published client does.
 
-Messages refused before any work starts are counted under their reason: `group_message`, `from_bot`, `not_owner`, `no_owner`, `no_text`, `no_context`, `no_message_id` and `duplicate`.
+Messages refused before any work starts are counted under their reason: `group_message`, `from_bot`, `not_owner`, `no_owner`, `no_text` (neither words nor a supported attachment), `no_context`, `no_message_id` and `duplicate`. An attachment that could not be read is not counted as a refusal: the turn still runs and says so.
 
 ## Troubleshooting
 
 - **Signed out**: Weixin rejected the stored sign-in. Click **Scan again**.
 - **Reply paused**: the conversation the answer belonged to is gone. Send the bot a new message.
 - **Paused by Weixin**: the API answered `ret: -14`. Wait it out; the card shows when it resumes, and Retry is not offered for the duration.
-- **Nothing happens after confirming the owner**: only direct messages from that exact account id are answered, and only plain text.
+- **Nothing happens after confirming the owner**: only direct messages from that exact account id are answered, and only ones it can read as text or a supported attachment.
+- **An attachment came through as a sentence**: that sentence says why (no reference, no key, refused, undecryptable, over the size limit, or no transcript for a voice note). Ask the owner to resend it; nothing is retried automatically.
