@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
 import { TabWindowStripChips } from './TabWindowStripChips'
@@ -101,14 +102,7 @@ export function TabGroupHeaderStrip({
     >
       {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag
           buttons only survive when this strip's drag surface starts after the spacer. */}
-      {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
-        <div
-          className="shrink-0"
-          style={{
-            width: 'var(--collapsed-sidebar-header-width)'
-          }}
-        />
-      ) : null}
+      {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? <CollapsedSidebarHeaderSpacer /> : null}
       {leading}
       <div
         className="flex min-w-0 flex-1 items-stretch overflow-hidden pr-1"

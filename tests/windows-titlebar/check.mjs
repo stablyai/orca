@@ -24,7 +24,9 @@ const bundle = await build({
           if (
             id.startsWith('react') ||
             id.endsWith('/tooltip') ||
-            /chrome\/(WindowControls|app-window-chrome|use-window-controls-overlay)$/.test(id)
+            /chrome\/(CollapsedSidebarHeaderSpacer|WindowControls|app-window-chrome|use-window-controls-overlay)$/.test(
+              id
+            )
           ) {
             return
           }

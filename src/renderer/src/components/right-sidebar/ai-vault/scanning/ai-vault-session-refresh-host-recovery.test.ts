@@ -261,6 +261,16 @@ describe('useAiVaultSessionRefresh wake intent', () => {
     expect(sent()).toEqual([asPoll(true), asPoll(false)])
   })
 
+  it('lists for the Refresh button as the person’s, never a poll', async () => {
+    const { result } = renderRefresh(WSL_SCOPE)
+    await answerScan(hostIssueResult())
+    await act(async () => {
+      void result.current.refresh({ force: true })
+    })
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(true), { ...asPoll(false), force: true }])
+  })
+
   it('sends the contact-regained rescan as a poll', async () => {
     harness.gestureFor.add(WSL_X)
     renderRefresh(WSL_SCOPE)
