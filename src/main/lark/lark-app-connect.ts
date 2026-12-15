@@ -34,7 +34,7 @@ export function toLarkAppStatus(
     ...(state.ownerName ? { ownerName: state.ownerName } : {}),
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     ...(state.groupMode ? { groupMode: state.groupMode } : {}),
-    ...(state.activationPending ? { activationPending: true } : {}),
+    ...(state.appEnabled !== undefined ? { appEnabled: state.appEnabled } : {}),
     wsState: state.wsState,
     ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
     ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
@@ -100,7 +100,7 @@ export async function saveAndConnectLarkApp(
   /** The record changed under us; nothing was stored, linked or reconnected. */
   | { status: 'stale'; reason: 'removed' | 'replaced' }
   | {
-      status: 'connected' | 'pending_admin' | 'pairing_needed'
+      status: 'connected' | 'pending_admin' | 'pending_enable' | 'pairing_needed'
       app: ConnectorLarkAppStatus
       pairingCode?: string
     }
@@ -151,7 +151,7 @@ export async function saveAndConnectLarkApp(
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus,
     groupMode,
-    ...(probe.activationPending ? { activationPending: true } : {})
+    ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {})
   }
   if (!initialHost && !recovery) {
     throw new Error('lark_off')
@@ -188,7 +188,7 @@ export async function saveAndConnectLarkApp(
       stored.botName === credInput.botName &&
       stored.groupMsgStatus === credInput.groupMsgStatus &&
       stored.groupMode === credInput.groupMode &&
-      stored.activationPending === credInput.activationPending
+      stored.appEnabled === credInput.appEnabled
     if (!storedMatches) {
       // A concurrent recovery can return its ready host without writing these credentials.
       signal?.throwIfAborted()

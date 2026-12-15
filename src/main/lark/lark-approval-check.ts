@@ -24,10 +24,13 @@ type LarkApprovalCheckDeps = {
 function statusOf(cred: LarkAppCredential | null): ConnectorLarkCheckApprovalResult {
   return {
     status:
-      cred?.groupMsgStatus === 'pending_admin' || cred?.activationPending
-        ? 'pending_admin'
-        : 'connected',
-    groupMsgStatus: cred?.groupMsgStatus ?? 'unknown'
+      cred?.appEnabled === false
+        ? 'pending_enable'
+        : cred?.groupMsgStatus === 'pending_admin'
+          ? 'pending_admin'
+          : 'connected',
+    groupMsgStatus: cred?.groupMsgStatus ?? 'unknown',
+    ...(cred?.appEnabled !== undefined ? { appEnabled: cred.appEnabled } : {})
   }
 }
 
@@ -50,7 +53,8 @@ export async function checkLarkApprovalNow(
   const probe = await client.probeAccess({ groupMode: cred.groupMode })
   const result: ConnectorLarkCheckApprovalResult = {
     status: probe.status,
-    groupMsgStatus: probe.groupMsgStatus
+    groupMsgStatus: probe.groupMsgStatus,
+    ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {})
   }
   if (probe.status === 'auth_error') {
     return { ok: true, value: result }

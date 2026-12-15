@@ -75,16 +75,13 @@ export class LarkHostService {
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       onAuthorizedMessage: (routed) => {
-        void recheckLarkApproval(this, routed.app, {
-          lastCheckedAt: this.approvalRecheckAt,
-          now: this.deps.now?.()
-        })
+        void recheckLarkApproval(this, routed.app, this.approvalRecheckOptions)
         return this.bridge.dispatchInbound(routed)
       },
-      sendNotice: (app, event, text, kind) =>
-        kind === 'unsupported'
-          ? replyLarkNote(this.clients.get(app.appId), event.messageId, text)
-          : replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text) =>
+        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNote: (app, event, text) =>
+        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -109,10 +106,7 @@ export class LarkHostService {
           // it here first (rate-limited) instead of guessing who an @ belonged to.
           const app = this.appsCache.get(event.appId)
           if (app && !app.botOpenId) {
-            await recheckLarkApproval(this, app, {
-              lastCheckedAt: this.approvalRecheckAt,
-              now: this.deps.now?.()
-            })
+            await recheckLarkApproval(this, app, this.approvalRecheckOptions)
             // The probe can outlive a remove and re-add for another agent; answering with the
             // replacement's bot would attribute this message to the wrong conversation.
             if (this.appsCache.get(event.appId)?.botId !== app.botId) {
@@ -124,6 +118,10 @@ export class LarkHostService {
         onCardAction: (event) => this.router.handleCardAction(event)
       }
     })
+  }
+
+  private get approvalRecheckOptions(): { lastCheckedAt: Map<string, number>; now?: number } {
+    return { lastCheckedAt: this.approvalRecheckAt, now: this.deps.now?.() }
   }
 
   async start(): Promise<void> {
@@ -163,8 +161,8 @@ export class LarkHostService {
     const apps = await this.credentialStore.listApps()
     const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
     for (const app of apps) {
-      if (validBotIds.has(app.botId)) {
-        await this.connectAppWithRetry(app)
+      if (validBotIds.has(app.botId) && (await this.connectAppWithRetry(app))) {
+        void recheckLarkApproval(this, app, this.approvalRecheckOptions)
       }
     }
   }

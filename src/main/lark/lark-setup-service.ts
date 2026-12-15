@@ -142,19 +142,11 @@ async function pollQrOnce(
     pending.completed = completed
   }
   try {
+    const { clientId: appId, clientSecret: appSecret, ...meta } = completed
     const res = await saveAndConnectLarkApp(
       host,
       updateBotRecord,
-      {
-        botId: pending.botId,
-        appId: completed.clientId,
-        appSecret: completed.clientSecret,
-        region: completed.region,
-        groupMode: completed.groupMode,
-        ownerOpenId: completed.ownerOpenId,
-        ownerName: completed.ownerName,
-        tenantName: completed.tenantName
-      },
+      { botId: pending.botId, appId, appSecret, ...meta },
       recovery,
       signal
     )
@@ -176,7 +168,7 @@ async function pollQrOnce(
     return {
       ok: true,
       value: {
-        status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
+        status: res.status === 'pairing_needed' ? 'connected' : res.status,
         app: res.app
       }
     }

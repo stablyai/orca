@@ -7,12 +7,12 @@ import {
 import { classifyProbeError } from './lark-probe-error'
 
 export type LarkAccessProbeResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   botOpenId?: string
   botName?: string
   groupMsgStatus: LarkGroupMsgStatus
   /** The app version itself is not published/enabled yet, in any mode. */
-  activationPending?: boolean
+  appEnabled?: boolean
   errorCode?: number | null
 }
 
@@ -42,46 +42,48 @@ export async function probeLarkAccess(
     }
     // In mention-only a refused probe is never the group scope: the app itself is not enabled.
     return mentionOnly && failed.status === 'pending_admin'
-      ? { ...failed, groupMsgStatus: 'not_requested', activationPending: true }
+      ? { ...failed, status: 'pending_enable', groupMsgStatus: 'not_requested', appEnabled: false }
       : failed
   }
   const id = { botOpenId: info.openId || undefined, botName: info.appName || undefined }
   if (info.activateStatus !== 2) {
     return {
-      status: 'pending_admin',
+      status: 'pending_enable',
       ...id,
       groupMsgStatus: mentionOnly ? 'not_requested' : 'pending_admin',
-      activationPending: true
+      appEnabled: false
     }
   }
   if (mentionOnly) {
-    return { status: 'connected', ...id, groupMsgStatus: 'not_requested' }
+    return { status: 'connected', ...id, groupMsgStatus: 'not_requested', appEnabled: true }
   }
   try {
     const chat = (await target.listChats({ pageSize: 1 })).items[0]
     if (!chat) {
       // No chat to read from: group messages are untested, not working.
-      return { status: 'connected', ...id, groupMsgStatus: 'unknown' }
+      return { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
     }
     await target.listMessages({ containerId: chat.chatId, pageSize: 1 })
-    return { status: 'connected', ...id, groupMsgStatus: 'active' }
+    return { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
   } catch (error) {
-    return (
-      classifyProbeError(error, id) ?? { status: 'connected', ...id, groupMsgStatus: 'unknown' }
-    )
+    const classified = classifyProbeError(error, id)
+    if (classified?.status === 'pending_admin') {
+      return { ...classified, appEnabled: true }
+    }
+    return classified ?? { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
   }
 }
 
-/** The credential patch a probe implies; `activationPending: false` clears a stale flag. */
+/** The credential patch a probe implies; `appEnabled: false` marks an unreleased app version. */
 export function larkProbeMetadata(probe: LarkAccessProbeResult): {
   groupMsgStatus: LarkGroupMsgStatus
-  activationPending: boolean
+  appEnabled?: boolean
   botOpenId?: string
   botName?: string
 } {
   return {
     groupMsgStatus: probe.groupMsgStatus,
-    activationPending: probe.activationPending ?? false,
+    ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
     ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
     ...(probe.botName ? { botName: probe.botName } : {})
   }

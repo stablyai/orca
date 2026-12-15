@@ -35,7 +35,7 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     botName: z.string().optional(),
     groupMsgStatus: LarkGroupMsgStatusSchema.optional(),
     groupMode: LarkGroupModeSchema.optional(),
-    activationPending: z.boolean().optional(),
+    appEnabled: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -60,7 +60,7 @@ export type LarkAppCredential = {
   botName?: string
   groupMsgStatus?: LarkGroupMsgStatus
   groupMode?: LarkGroupMode
-  activationPending?: boolean
+  appEnabled?: boolean
   installationId?: string
   updatedAt: string
 }
@@ -83,8 +83,8 @@ function isEnoentError(error: unknown): boolean {
 /**
  * On-disk form. Builds before mention-only reject `not_requested` outright (a whole file fails to
  * parse), so a mention-only entry is stored with no status and `larkAppFromStorage` derives it
- * back from `groupMode`. Downgrading and writing again loses `groupMode`/`activationPending` (the
- * older schema strips unknown keys), which reads back as the legacy all-group-messages mode.
+ * back from `groupMode`. Downgrading and writing again loses `groupMode`/`appEnabled` (the older
+ * schema strips unknown keys), which reads back as the legacy all-group-messages mode.
  */
 function larkAppForStorage(app: LarkAppCredential): LarkAppCredential {
   return app.groupMsgStatus === 'not_requested' ? { ...app, groupMsgStatus: undefined } : app

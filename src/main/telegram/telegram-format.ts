@@ -148,7 +148,7 @@ export function markdownToTelegramHtml(markdown: string): string {
       i += 1
       continue
     }
-    const bullet = /^(\s*)[-*]\s+(.+)$/.exec(line)
+    const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
       blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)

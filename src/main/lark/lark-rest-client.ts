@@ -229,9 +229,12 @@ export class LarkRestClient {
     messageId: string
     fileKey: string
     type: 'image' | 'file'
+    maxBytes: number
+    signal?: AbortSignal
   }): Promise<{ bytes: Buffer; contentType?: string }> {
     return this.transport.authedBinary(
-      `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`
+      `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`,
+      { maxBytes: input.maxBytes, signal: input.signal }
     )
   }
 

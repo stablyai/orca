@@ -144,13 +144,13 @@ export const pendingMentionOnly = defineFixture({
     <Stage
       height={420}
       step={{
-        kind: 'pending-admin',
+        kind: 'pending-enable',
         region: 'feishu',
         app: {
           ...APP,
           groupMode: 'mention_only',
           groupMsgStatus: 'not_requested',
-          activationPending: true
+          appEnabled: false
         },
         error: null
       }}

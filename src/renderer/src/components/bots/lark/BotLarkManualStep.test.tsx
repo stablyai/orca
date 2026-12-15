@@ -23,7 +23,7 @@ const APP: ConnectorLarkAppStatus = {
   tenantName: 'Northstar Labs',
   groupMode: 'mention_only',
   groupMsgStatus: 'not_requested',
-  activationPending: true,
+  appEnabled: false,
   wsState: 'connected'
 }
 

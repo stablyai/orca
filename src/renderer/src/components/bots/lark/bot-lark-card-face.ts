@@ -14,6 +14,7 @@ export type LarkCardKind =
   | 'connected'
   | 'reconnecting'
   | 'pending-admin'
+  | 'pending-enable'
   | 'auth-error'
   | 'credentials-unreadable'
   | 'host-start-failed'
@@ -30,10 +31,11 @@ export type LarkCardFace = {
 }
 
 /** The status of a Lark app that cannot take messages yet: a version release, or admin approval. */
-export const larkPendingLabel = (activationPending: boolean): string =>
-  activationPending
-    ? translate('bots.lark.connection.pendingVersion', 'Pending version release')
-    : translate('bots.lark.connection.pendingAdmin', 'Pending admin approval')
+export const larkPendingLabel = (): string =>
+  translate('bots.lark.connection.appNotEnabled', 'App not enabled')
+
+export const larkPendingAdminLabel = (): string =>
+  translate('bots.lark.connection.pendingAdmin', 'Pending admin approval')
 
 export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
   const fallbackDesc = app.botName || app.tenantName || app.appId
@@ -134,15 +136,14 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
   }
   // An unpublished version blocks every message, so publishing guidance comes before pairing: asking
   // someone to DM an app that cannot receive messages is a dead end.
-  if (live.activationPending) {
+  if (
+    live.appEnabled === false ||
+    (live.groupMsgStatus === 'pending_admin' && live.appEnabled !== true)
+  ) {
     return {
-      kind: 'pending-admin',
+      kind: 'pending-enable',
       description: desc,
-      status: {
-        label: larkPendingLabel(true),
-        tone: 'warning',
-        listOnly: true
-      },
+      status: { label: larkPendingLabel(), tone: 'attention' },
       live
     }
   }
@@ -157,17 +158,9 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
+  // The app takes messages; only unmentioned group follow-ups wait for an approval it may not even need.
   if (live.groupMsgStatus === 'pending_admin') {
-    return {
-      kind: 'pending-admin',
-      description: desc,
-      status: {
-        label: larkPendingLabel(Boolean(live.activationPending)),
-        tone: 'warning',
-        listOnly: true
-      },
-      live
-    }
+    return { kind: 'pending-admin', description: desc, status: null, live }
   }
   return { kind: 'connected', description: desc, status: null, live }
 }

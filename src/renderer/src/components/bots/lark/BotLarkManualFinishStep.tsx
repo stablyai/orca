@@ -167,10 +167,10 @@ export function LarkManualFinishStep(
   const appName = larkAppDisplayName(p.step.app.botName, p.botName)
   const sv = { name: appName, service: p.service, ...HOW_TO_ASK_ESCAPED }
   const consoleUrl = larkAppSettingsUrl(p.step.region, p.step.app.appId)
-  const activationPending = Boolean(p.step.app.activationPending)
+  const versionPending = p.step.app.appEnabled === false
   return (
     <div className="space-y-4">
-      {activationPending ? (
+      {versionPending ? (
         <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3">
           <p className="text-[13px] font-medium text-foreground">
             {t(

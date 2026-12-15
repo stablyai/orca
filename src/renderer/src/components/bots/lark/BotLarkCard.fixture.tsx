@@ -102,6 +102,7 @@ export const pendingAdmin = defineFixture({
       ...APP_RECORD,
       botId: INVENTED_BOT.id,
       groupMsgStatus: 'pending_admin',
+      appEnabled: true,
       wsState: 'connected'
     }),
   render: () => (
@@ -119,7 +120,7 @@ export const pendingVersionMentionOnly = defineFixture({
       botId: INVENTED_BOT.id,
       groupMode: 'mention_only',
       groupMsgStatus: 'not_requested',
-      activationPending: true,
+      appEnabled: false,
       wsState: 'connected'
     }),
   render: () => (

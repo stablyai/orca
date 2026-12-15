@@ -252,13 +252,15 @@ describe('LarkRestClient', () => {
       status: 'connected',
       botOpenId: 'ou_bot_probe',
       botName: 'Scout',
-      groupMsgStatus: 'active'
+      groupMsgStatus: 'active',
+      appEnabled: true
     })
 
     mode = 'pending_scope'
     expect(await makeClient().probeAccess()).toMatchObject({
       status: 'pending_admin',
       groupMsgStatus: 'pending_admin',
+      appEnabled: true,
       errorCode: 99991672
     })
 
@@ -268,21 +270,24 @@ describe('LarkRestClient', () => {
       status: 'connected',
       botOpenId: 'ou_bot_probe',
       botName: 'Scout',
-      groupMsgStatus: 'not_requested'
+      groupMsgStatus: 'not_requested',
+      appEnabled: true
     })
     expect(messageReadCalls).toBe(0)
 
     mode = 'inactive_bot'
     expect(await makeClient().probeAccess()).toMatchObject({
-      status: 'pending_admin',
-      groupMsgStatus: 'pending_admin'
+      status: 'pending_enable',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
     })
+    // In mention-only the same unreleased version is the only pending state; the group scope stays unasked.
     expect(await makeClient().probeAccess({ groupMode: 'mention_only' })).toEqual({
-      status: 'pending_admin',
+      status: 'pending_enable',
       botOpenId: 'ou_bot_probe',
       botName: 'Scout',
       groupMsgStatus: 'not_requested',
-      activationPending: true
+      appEnabled: false
     })
 
     mode = 'list_auth_error'

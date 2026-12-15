@@ -218,42 +218,78 @@ export function LarkPendingAdminStep(
   const t = useTranslate()
   const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
   const appName = larkAppDisplayName(p.step.app.botName, p.botName)
-  const activation = Boolean(p.step.app.activationPending)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed">
+        {t(
+          'bots.lark.setup.pendingBody',
+          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
+          { org, service: p.service, name: appName }
+        )}
+      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <BotHowToAsk
+          text={t(
+            'bots.lark.setup.pendingDetail',
+            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+            { name: appName, ...HOW_TO_ASK_ESCAPED }
+          )}
+        />
+      </p>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
+        <AttentionDot />
+        {t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
+      </div>
+      <CopyFieldRow
+        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
+        label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
+      />
+      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <DialogFooter>
+        <Button variant="ghost" disabled={p.busy} onClick={p.onCheckAgain}>
+          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t('bots.lark.setup.checkAgain', 'Check again')}
+        </Button>
+        <Button autoFocus onClick={p.onClose}>
+          {t('bots.discord.setup.done', 'Done')}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
+export function LarkPendingEnableStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'pending-enable' }>
+    onCheckAgain: () => void
+  }
+): React.JSX.Element {
+  const t = useTranslate()
+  const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
   // Mention-only never asks for group read, so no admin approval is pending for it in any state.
   const mentionOnly = larkGroupMode(p.step.app.groupMode) === 'mention_only'
   return (
     <div className="space-y-4">
       <p className="text-sm leading-relaxed">
-        {activation
-          ? t(
-              'bots.lark.setup.pendingActivationBody',
-              '{{org}} has not released {{name}}’s {{service}} app version yet, so {{service}} does not push messages to it.',
-              { org, service: p.service, name: p.botName }
-            )
-          : t(
-              'bots.lark.setup.pendingBody',
-              '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
-              { org, service: p.service, name: p.botName }
-            )}
+        {t(
+          'bots.lark.setup.pendingActivationBody',
+          '{{org}} has not released {{name}}’s {{service}} app version yet, so {{service}} does not push messages to it.',
+          { org, service: p.service, name: appName }
+        )}
       </p>
       <p className="text-xs leading-relaxed text-muted-foreground">
         <BotHowToAsk
           text={
-            activation
-              ? mentionOnly
-                ? t(
-                    'bots.lark.setup.pendingActivationDetailMentionOnly',
-                    'Direct messages and <code>@{{name}}</code> mentions work once the version is published; a group thread it is already part of continues on the next <code>@{{name}}</code>. This screen updates by itself.',
-                    { name: appName, ...HOW_TO_ASK_ESCAPED }
-                  )
-                : t(
-                    'bots.lark.setup.pendingActivationDetail',
-                    'Direct messages and <code>@{{name}}</code> mentions work once the version is published; this screen updates by itself.',
-                    { name: appName, ...HOW_TO_ASK_ESCAPED }
-                  )
+            mentionOnly
+              ? t(
+                  'bots.lark.setup.pendingActivationDetailMentionOnly',
+                  'Direct messages and <code>@{{name}}</code> mentions work once the version is published; a group thread it is already part of continues on the next <code>@{{name}}</code>. This screen updates by itself.',
+                  { name: appName, ...HOW_TO_ASK_ESCAPED }
+                )
               : t(
-                  'bots.lark.setup.pendingDetail',
-                  'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+                  'bots.lark.setup.pendingActivationDetail',
+                  'Direct messages and <code>@{{name}}</code> mentions work once the version is published; this screen updates by itself.',
                   { name: appName, ...HOW_TO_ASK_ESCAPED }
                 )
           }
@@ -261,25 +297,17 @@ export function LarkPendingAdminStep(
       </p>
       <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
         <AttentionDot />
-        {activation
-          ? t(
-              'bots.lark.setup.pendingActivationStatus',
-              'Waiting for {{org}} to publish the app version…',
-              { org }
-            )
-          : t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
+        {t(
+          'bots.lark.setup.pendingActivationStatus',
+          'Waiting for {{org}} to publish the app version…',
+          {
+            org
+          }
+        )}
       </div>
       <CopyFieldRow
-        text={
-          activation
-            ? larkAppSettingsUrl(p.step.region, p.step.app.appId)
-            : larkAdminApprovalUrl(p.step.region, p.step.app.appId)
-        }
-        label={
-          activation
-            ? t('bots.lark.setup.copyAppSettingsLink', 'Copy app settings link')
-            : t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
-        }
+        text={larkAppSettingsUrl(p.step.region, p.step.app.appId)}
+        label={t('bots.lark.setup.copyAppSettingsLink', 'Copy app settings link')}
       />
       <LarkErrorAlert error={p.step.error} service={p.service} />
       <DialogFooter>

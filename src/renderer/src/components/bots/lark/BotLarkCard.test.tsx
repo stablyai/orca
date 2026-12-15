@@ -229,4 +229,43 @@ describe('BotLarkCard status states and credential update', () => {
       expect(screen.queryByText(/Couldn’t read the saved Feishu credentials/i)).toBeNull()
     )
   })
+
+  it('shows App not enabled warning in list and card for appEnabled: false, and stays quiet for pending_admin', async () => {
+    const rowKey = botConnectorRowKey(BOT, `lark:${APP.appId}`)
+    liveApp = {
+      ...liveApp,
+      wsState: 'connected',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    }
+    await refreshBotLark(BOT.hostId)
+
+    const view = renderCard(null)
+    expect((await screen.findAllByText('App not enabled')).length).toBeGreaterThanOrEqual(1)
+
+    view.rerender(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotConnectorPageShown.Provider value={rowKey}>
+            <BotConnectorRowKey.Provider value={rowKey}>
+              <BotLarkCard bot={BOT} app={APP} />
+            </BotConnectorRowKey.Provider>
+          </BotConnectorPageShown.Provider>
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    const headerStatus = screen.getAllByText('App not enabled')[0]
+    expect(headerStatus?.querySelector('.bg-status-warning')).toBeTruthy()
+    // An unreleased app version is fixed in the developer console, not by an admin approval link.
+    expect(screen.getByText(/publish it in the developer console/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy app settings link' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Copy admin approval link' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+
+    liveApp = { ...liveApp, groupMsgStatus: 'pending_admin', appEnabled: true }
+    await refreshBotLark(BOT.hostId)
+    await waitFor(() => expect(screen.queryByText('App not enabled')).toBeNull())
+    expect(screen.queryByText(/publish it in the developer console/i)).toBeNull()
+    expect(screen.getByText(/Reply inside the thread to continue/i)).toBeTruthy()
+  })
 })
