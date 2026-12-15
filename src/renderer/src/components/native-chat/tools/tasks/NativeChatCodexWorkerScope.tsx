@@ -1,5 +1,6 @@
 import { useMemo, useRef, type ReactNode } from 'react'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -12,15 +13,6 @@ import {
   createNativeChatFileLinkContextSelector
 } from '../../links/actions/native-chat-file-link-context'
 import { createNativeChatImageRuntimeContextSelector } from '../../media/images/native-chat-image-runtime-context'
-
-const WORKER_LINK_CONTEXT_KEYS = [
-  ...FILE_LINK_CONTEXT_INPUT_KEYS,
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'structuredSessionLaunchDirectoryByTabId',
-  'sshConnectionStates',
-  'sshStateByEnvironment'
-] as const
 
 /** A worker may have no tab, or belong to a different workspace or paired server. */
 export function NativeChatCodexWorkerScope({
@@ -45,8 +37,17 @@ export function NativeChatCodexWorkerScope({
     () => createNativeChatImageRuntimeContextSelector('', worktreeId),
     [worktreeId]
   )
-  const files = useAppStoreFields(WORKER_LINK_CONTEXT_KEYS, selectFiles)
-  const images = useAppStoreFields(WORKER_LINK_CONTEXT_KEYS, selectImages)
+  const { files, images } = useAppStoreFields(
+    [
+      ...FILE_LINK_CONTEXT_INPUT_KEYS,
+      'tabsByWorktree',
+      'unifiedTabsByWorktree',
+      'structuredSessionLaunchDirectoryByTabId',
+      'sshConnectionStates',
+      'sshStateByEnvironment'
+    ],
+    useShallow((state) => ({ files: selectFiles(state), images: selectImages(state) }))
+  )
   const resolved =
     target &&
     files &&
