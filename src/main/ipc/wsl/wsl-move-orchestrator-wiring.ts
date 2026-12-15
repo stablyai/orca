@@ -44,7 +44,8 @@ import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-regis
 import {
   wslHostsAcceptNewWork,
   wslHostsGateOpen,
-  wslHostsOptedIn
+  wslHostsOptedIn,
+  wslMoveAutoStartsEnabled
 } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
 import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -67,8 +68,6 @@ import {
   noteWslMoveProjectOpened,
   startWslMoveOrchestratorWithHostService
 } from './wsl-move-orchestrator-start'
-
-export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
 
 export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
   'wslMoveOrchestrator:list',
@@ -151,8 +150,7 @@ function createOrchestrator(
     now: () => Date.now(),
     appVersion: app.getVersion(),
     // A block learned this run, or the setting turned off, stops automatic moves at once.
-    autoMoveEnabled: () =>
-      process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(store.getSettings()),
+    autoMoveEnabled: () => wslMoveAutoStartsEnabled(store.getSettings()),
     // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),

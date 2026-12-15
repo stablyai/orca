@@ -45,7 +45,8 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
       'sameSite',
       'expires',
       'worktree'
-    ]
+    ],
+    booleanFlags: ['secure', 'httpOnly']
   },
   {
     path: ['cookie', 'delete'],

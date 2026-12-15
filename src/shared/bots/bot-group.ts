@@ -14,6 +14,7 @@ export {
   botGroupTurnItems,
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
+  type BotGroupLiveReader,
   indexBotGroupJournal,
   type BotGroupJournalLookup
 } from './bot-group-journal'
@@ -32,6 +33,7 @@ export {
 } from './bot-group-command-schemas'
 
 export {
+  readBotGroupDisplayTurn,
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnEndFields,

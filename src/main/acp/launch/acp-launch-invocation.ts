@@ -8,6 +8,10 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV
+} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
 
@@ -95,7 +99,22 @@ export function acpProcessEnvironment(launch: {
   env: Record<string, string>
   envToDelete: string[]
 }): { env: Record<string, string>; envToDelete: string[] } {
-  return launch.spec.sharedToolProcess
-    ? withoutCallerIdentity(launch.env, launch.envToDelete)
-    : { env: launch.env, envToDelete: launch.envToDelete }
+  if (!launch.spec.sharedToolProcess) {
+    return { env: launch.env, envToDelete: launch.envToDelete }
+  }
+  const stripped = withoutCallerIdentity(launch.env, launch.envToDelete)
+  // A shared tool process serves multiple chats, so per-chat scratch dirs travel per session, never in process env.
+  const caseInsensitive = process.platform === 'win32'
+  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const isScratchKey = (key: string) => scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
+  return {
+    env: Object.fromEntries(Object.entries(stripped.env).filter(([key]) => !isScratchKey(key))),
+    envToDelete: [
+      ...new Set([
+        ...stripped.envToDelete,
+        NATIVE_CHAT_SCRATCH_DIR_ENV,
+        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+      ])
+    ]
+  }
 }
