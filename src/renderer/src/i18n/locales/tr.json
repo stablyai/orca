@@ -27028,6 +27028,14 @@
       "title": "Pull request bağlantısı kaldırıldı",
       "description": "PR #{{number}} bu çalışma alanı için gizlendi. Kontrolleri ve inceleme ayrıntılarını geri getirmek için tekrar bağlayın.",
       "relink": "PR #{{number}} bağlantısını kur"
+    },
+    "diverged": {
+      "title": "Dal ayrıştı",
+      "body": "{{upstream}} commit'inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendinizinkini korumak için Force Push yapın.",
+      "afterRebase": "Rebase sonrasında {{upstream}} dalını güncellemek için Force Push yapın."
+    },
+    "pull": {
+      "pending": "Pull yapılıyor…"
     }
   },
   "sourceControl": {

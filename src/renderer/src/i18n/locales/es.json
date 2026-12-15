@@ -28275,7 +28275,15 @@
     },
     "commentsUnavailable": "No se pudieron cargar los comentarios.",
     "linkedReviewUnavailable": "No se pudo cargar el pull request vinculado.",
-    "loadingReviewDetails": "Cargando detalles de la revisión…"
+    "loadingReviewDetails": "Cargando detalles de la revisión…",
+    "diverged": {
+      "title": "La rama ha divergido",
+      "body": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
+      "afterRebase": "Haz Force Push para actualizar {{upstream}} después del rebase."
+    },
+    "pull": {
+      "pending": "Haciendo pull…"
+    }
   },
   "sourceControl": {
     "multiRepo": {

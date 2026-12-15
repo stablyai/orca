@@ -27012,7 +27012,15 @@
     },
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的拉取请求",
-    "loadingReviewDetails": "正在加载评审详情…"
+    "loadingReviewDetails": "正在加载评审详情…",
+    "diverged": {
+      "title": "分支已分叉",
+      "body": "{{upstream}} 上有你的提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "afterRebase": "变基后请强制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
