@@ -1,3 +1,9 @@
+import { BACKEND_DOCUMENT_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import {
+  demuxBackendPort,
+  isDirectMethod,
+  type BackendStreamFrame
+} from '../../shared/backend/backend-terminal-port-contract'
 import { ipcRenderer } from 'electron'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
@@ -11,6 +17,10 @@ import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop
 import { acquireBackendPort } from '../backend/acquire-backend-port'
 
 let connection: BackendPortRpc | undefined
+let transport: ReturnType<typeof demuxBackendPort> | undefined
+let lastIncarnation: string | undefined
+const reconnectListeners = new Set<() => void>()
+const streamListeners = new Map<string, Set<(payload: unknown) => void>>()
 let connecting:
   | {
       purpose: BackendConnectionPurpose
@@ -52,6 +62,7 @@ function publishConnection(next: boolean): void {
   if (!next) {
     const previous = connection
     connection = undefined
+    transport = undefined
     const pending = connecting
     connecting = undefined
     previous?.close()
@@ -84,8 +95,21 @@ function runAttempt(
       const previous = connection
       connection = undefined
       previous?.close()
-      const client = new BackendPortRpc(
+      const next = demuxBackendPort(
         adaptRendererPort(port),
+        'toRenderer',
+        (frame) => {
+          if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || connection !== client) {
+            return false
+          }
+          client.notePeerActivity()
+          streamListeners.get(frame.c)?.forEach((listener) => listener(frame.p))
+          return true
+        },
+        () => client.close()
+      )
+      const client = new BackendPortRpc(
+        next,
         'renderer',
         async () => {
           throw new Error('Renderer capabilities are not available on this port.')
@@ -98,16 +122,23 @@ function runAttempt(
         incarnation,
         ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
           ? {
+              limits: BACKEND_DOCUMENT_RPC_LIMITS,
               stallTimeoutMs: 30_000,
               probeTimeoutMs: 5_000,
               onStall: () => ipcRenderer.send(BACKEND_STALL_REPORT)
             }
           : undefined
       )
+      const restarted = lastIncarnation !== undefined && lastIncarnation !== incarnation
+      lastIncarnation = incarnation
+      transport = next
       connection = client
       connecting = undefined
       entry.resolve(client)
       publishConnection(true)
+      if (restarted) {
+        reconnectListeners.forEach((listener) => listener())
+      }
     },
     (error: unknown) => {
       if (connecting !== entry || entry.abort !== abort) {
@@ -158,6 +189,45 @@ ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStat
     }
   }
 })
+
+export function invokeDirect(method: string, params?: unknown): Promise<unknown> {
+  if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
+    return Promise.reject(new Error('This operation is not available to Orca windows.'))
+  }
+  return connection
+    ? connection.call(method, params)
+    : connect().then((client) => client.call(method, params))
+}
+
+export function sendStream(frame: BackendStreamFrame): boolean {
+  if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !transport) {
+    return false
+  }
+  return transport.sendStream(frame)
+}
+
+export function onStream(channel: string, listener: (payload: unknown) => void): () => void {
+  const listeners = streamListeners.get(channel) ?? new Set()
+  streamListeners.set(channel, listeners)
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size && streamListeners.get(channel) === listeners) {
+      streamListeners.delete(channel)
+    }
+  }
+}
+
+export function onReconnected(listener: () => void): () => void {
+  reconnectListeners.add(listener)
+  return () => {
+    reconnectListeners.delete(listener)
+  }
+}
+
+export function beginStream(): () => void {
+  return connection?.beginStream() ?? (() => {})
+}
 
 export const backendUsageTransport = {
   onConnectionChanged(listener: BackendConnectionListener): () => void {

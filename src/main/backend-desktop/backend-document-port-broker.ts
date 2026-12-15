@@ -12,20 +12,22 @@ import {
   BACKEND_PORT_DELIVERY,
   type BackendConnectionPurpose,
   type BackendDocumentAdmission,
-  type BackendDocumentRole,
+  type BackendDocumentRetirement,
   type BackendPortDelivery
 } from '../../shared/backend/backend-service-contract'
 import { admitBackendPortRequest } from './backend-desktop-capabilities'
 
+type RetirementReason = BackendDocumentRetirement['reason']
+type Identity = Omit<BackendDocumentAdmission['document'], 'id'>
 export type BackendDocument = {
   contents: WebContents
   frame: WebFrameMain
   frameToken: string | null
   token: string
   id: string
-  role: BackendDocumentRole
+  identity: Identity
   isCurrent(): boolean
-  retire(): void
+  retire(reason?: RetirementReason): void
 }
 
 export type BackendPortChannelFactory = () => {
@@ -46,7 +48,7 @@ function readFrameToken(frame: { readonly frameToken?: string } | null | undefin
 export type BackendDocumentPortBrokerDeps = {
   isDesiredRunning: () => boolean
   onActivity: () => void
-  onDocumentRetired: (documentId: string) => void
+  onDocumentRetired: (documentId: string, reason: RetirementReason) => void
   acquireReady: (purpose: BackendConnectionPurpose) => {
     ready: Promise<void> | null
     child: UtilityProcess | null
@@ -86,7 +88,7 @@ export class BackendDocumentPortBroker {
 
   retireAll(): void {
     for (const document of Array.from(this.documents.values())) {
-      document.retire()
+      document.retire('closed')
     }
   }
 
@@ -126,11 +128,12 @@ export class BackendDocumentPortBroker {
     purpose: unknown
   ): Promise<string> {
     const admitted = this.admitRequest(event, token, purpose)
-    const { sender, senderFrame, role } = admitted
+    const { sender, senderFrame, role, webContentsId, windowKey, trust } = admitted
     this.deps.onActivity()
     const document = this.trackDocument(sender, senderFrame, {
       token: admitted.token,
-      role
+      identity: { role, webContentsId, windowKey, trust },
+      isRegistered: admitted.isRegistered
     })
     if (!this.deps.isDesiredRunning()) {
       document.retire()
@@ -162,12 +165,12 @@ export class BackendDocumentPortBroker {
   private trackDocument(
     contents: WebContents,
     frame: WebFrameMain,
-    admission: { token: string; role: BackendDocumentRole }
+    admission: { token: string; identity: Identity; isRegistered(): boolean }
   ): BackendDocument {
     this.documents.get(contents.id)?.retire()
     const frameToken = readFrameToken(frame)
     const isCurrent = (): boolean => {
-      if (contents.isDestroyed() || contents.mainFrame !== frame) {
+      if (contents.isDestroyed() || contents.mainFrame !== frame || !admission.isRegistered()) {
         return false
       }
       if (frameToken !== null) {
@@ -184,18 +187,22 @@ export class BackendDocumentPortBroker {
       isCurrent,
       retire: () => {}
     }
-    const retire = (): void => {
+    const replaced = (): void => retire('replaced')
+    const closed = (): void => retire('closed')
+    const retire = (
+      reason: RetirementReason = contents.isDestroyed() ? 'closed' : 'replaced'
+    ): void => {
       if (this.documents.get(contents.id) !== document) {
         return
       }
       this.documents.delete(contents.id)
       contents.off('did-frame-navigate', onFrameNavigate)
-      contents.off('did-navigate', retire)
+      contents.off('did-navigate', replaced)
       contents.off('did-fail-load', onReplacementCheck)
       contents.off('dom-ready', onReplacementCheck)
-      contents.off('render-process-gone', retire)
-      contents.off('destroyed', retire)
-      this.deps.onDocumentRetired(document.id)
+      contents.off('render-process-gone', replaced)
+      contents.off('destroyed', closed)
+      this.deps.onDocumentRetired(document.id, reason)
     }
     const onFrameNavigate = (
       _event: unknown,
@@ -216,11 +223,11 @@ export class BackendDocumentPortBroker {
     document.retire = retire
     this.documents.set(contents.id, document)
     contents.on('did-frame-navigate', onFrameNavigate)
-    contents.on('did-navigate', retire)
+    contents.on('did-navigate', replaced)
     contents.on('did-fail-load', onReplacementCheck)
     contents.on('dom-ready', onReplacementCheck)
-    contents.on('render-process-gone', retire)
-    contents.once('destroyed', retire)
+    contents.on('render-process-gone', replaced)
+    contents.once('destroyed', closed)
     return document
   }
 
@@ -233,7 +240,7 @@ export class BackendDocumentPortBroker {
     const admission: BackendDocumentAdmission = {
       type: 'client',
       incarnation,
-      document: { id: document.id, role: document.role }
+      document: { id: document.id, ...document.identity }
     }
     try {
       child.postMessage(admission, [port1])

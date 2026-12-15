@@ -641,7 +641,7 @@ describe('TelegramBridge', () => {
     // A prompt longer than one Telegram message is cut to fit instead of being rejected.
     watchListener!({
       kind: 'prompt',
-      conversation: { source: 'telegram', externalId: 'telegram:100001001:500001:dm' },
+      conversation: { source: 'telegram', externalId: 'telegram:100001001:500009:dm' },
       worktreeId: 'ws-scout',
       paneKey: 'pane-1',
       prompt: {

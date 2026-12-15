@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { disposeParkedEditorModels } from '../editor/model-lifetime/retention/parked-editor-model-disposal'
 import {
@@ -34,7 +35,7 @@ function canSafelyParkHiddenEditor(fileId: string, viewStateId: string): boolean
   ) {
     return false
   }
-  const openFile = state.openFiles.find((file) => file.id === fileId)
+  const openFile = firstOpenFileById(state.openFiles, fileId)
   return !openFile?.isDirty
 }
 
@@ -74,7 +75,7 @@ export function TabGroupEditorSlot({
     shouldTrackParking,
     ['openFiles', 'editorViewMode', 'markdownViewMode', 'settings'],
     (state) => {
-      const openFile = state.openFiles.find((file) => file.id === activeFileId)
+      const openFile = firstOpenFileById(state.openFiles, activeFileId)
       if (!openFile) {
         return 'clean-fast' as const
       }
