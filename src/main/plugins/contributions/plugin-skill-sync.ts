@@ -20,14 +20,32 @@ type PluginSource = {
   options: { getPluginConsents(): Record<string, string> }
 }
 
-type PluginSkillPlan = { skills: PluginSkillPlacement[]; kept: Set<string> }
+type PluginSkillPlan = {
+  skills: PluginSkillPlacement[]
+  kept: Set<string>
+  /** A plugin's folder could not be read this time; its skills were kept, and the sync retries. */
+  readFailed: boolean
+}
+
+// Why these codes: they say the folder could not be read now, not that its content changed.
+// The message is checked too, since the content hash and skill errors carry only the text.
+const TRANSIENT_READ_ERROR = /\b(EACCES|EPERM|EBUSY|EMFILE|ENFILE|EAGAIN|EIO|ETIMEDOUT)\b/
+
+export function isTransientReadError(error: unknown): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return (
+    (typeof code === 'string' && TRANSIENT_READ_ERROR.test(code)) ||
+    TRANSIENT_READ_ERROR.test(String(error))
+  )
+}
 
 /**
  * Every skill an enabled, approved plugin adds, read from the bytes the user reviewed. A plugin
- * whose recorded approval names an earlier version is kept as placed, not removed; a disabled,
- * blocked, uninstalled or unreadable one adds nothing.
+ * whose recorded approval names an earlier version is kept as placed, not removed, and so is one
+ * whose folder could not be read this time. A disabled, blocked, uninstalled or changed one, or
+ * one whose skills fail their checks, adds nothing.
  */
-async function pluginSkillPlan(
+export async function pluginSkillPlan(
   service: PluginSource,
   log: (message: string) => void
 ): Promise<PluginSkillPlan> {
@@ -37,6 +55,7 @@ async function pluginSkillPlan(
   const { reviewedSkillFiles } = await import('./plugin-skill-placement')
   const kept = new Set<string>()
   const skills: PluginSkillPlacement[] = []
+  let readFailed = false
   const consents = service.options.getPluginConsents()
   for (const plugin of service.getDiscovered()) {
     if (isInvalidDiscoveredPlugin(plugin)) {
@@ -68,12 +87,19 @@ async function pluginSkillPlan(
         })
       }
     } catch (error) {
+      // Why keep: removing on a passing read error would leave the skills gone once it clears.
+      if (isTransientReadError(error)) {
+        kept.add(plugin.pluginKey)
+        readFailed = true
+        log(`[plugins] kept the skills of ${plugin.pluginKey}, will retry: ${String(error)}`)
+        continue
+      }
       log(`[plugins] skipped the skills of ${plugin.pluginKey}: ${String(error)}`)
     }
   }
   // Why sorted: when two plugins add one name, the same plugin places it on every sync.
   skills.sort((a, b) => a.pluginKey.localeCompare(b.pluginKey))
-  return { skills, kept }
+  return { skills, kept, readFailed }
 }
 
 /** This user's home and agents, resolved as `orca skills install` resolves them. */
@@ -172,7 +198,7 @@ export function installPluginSkillSync(
           for (const error of result.errors) {
             log(`[plugins] could not sync a skill: ${error}`)
           }
-          failed = result.errors.length > 0
+          failed = result.errors.length > 0 || plan.readFailed
           if (result.placed.length + result.removed.length > 0) {
             const { clearSkillDiscoveryCaches } =
               await import('../../skills/discovery/skill-discovery-target')
