@@ -40,6 +40,7 @@ import {
   HostedReviewActionError,
   MergedReviewActions,
   MergeQueueReviewActions,
+  shouldUseAutoMergePrimary,
   type PullRequestPrimaryAiAction
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
@@ -212,10 +213,11 @@ export function PullRequestPrimaryActionRow(props: {
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
   const menuDisabled = actions.merging || actions.stateUpdating !== null
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
+  const { isGitLab, readying, stateUpdating, actionError } = actions
   if (review.state !== 'open') {
     const content =
       review.state === 'merged' ? (
-        hideDeleteWorkspace && !actions.actionError ? null : (
+        hideDeleteWorkspace && !actionError ? null : (
           <div className="flex flex-col items-start gap-1.5">
             {!hideDeleteWorkspace && (
               <MergedReviewActions
@@ -224,23 +226,20 @@ export function PullRequestPrimaryActionRow(props: {
                 onDeleteWorktree={actions.handleDeleteWorktree}
               />
             )}
-            <HostedReviewActionError message={actions.actionError} />
+            <HostedReviewActionError message={actionError} />
           </div>
         )
       ) : review.state === 'closed' ? (
         <ClosedReviewActions
           shortLabel={actions.shortLabel}
-          stateUpdating={actions.stateUpdating}
-          actionError={actions.actionError}
+          stateUpdating={stateUpdating}
+          actionError={actionError}
           onReopenReview={() => void actions.handleReopenReview()}
         />
       ) : review.state === 'draft' &&
         (review.provider === 'github' || review.provider === 'gitlab') ? (
         <DraftReviewActions
-          isGitLab={actions.isGitLab}
-          readying={actions.readying}
-          stateUpdating={actions.stateUpdating}
-          actionError={actions.actionError}
+          {...{ isGitLab, readying, stateUpdating, actionError }}
           leadingAction={aiButton}
           onMarkReadyForReview={() => void actions.handleMarkReadyForReview()}
         />
@@ -253,7 +252,8 @@ export function PullRequestPrimaryActionRow(props: {
     ['DIRTY', 'BEHIND', 'BLOCKED'].includes(review.mergeStateStatus ?? '')
   const queueEligible = !actions.isGitLab && Boolean(review.mergeQueueRequired) && !queueBlocked
   const autoAction = mergePresentation.autoMergeAction
-  if (queueEligible && review.autoMergeEnabled && !aiBlocker) {
+  const directOk = mergePresentation.directMergeAvailable
+  if (queueEligible && review.autoMergeEnabled && !aiBlocker && !directOk) {
     return (
       <MergeQueueReviewActions
         canLeave={Boolean(autoAction)}
@@ -263,14 +263,17 @@ export function PullRequestPrimaryActionRow(props: {
       />
     )
   }
-  const directOk = mergePresentation.directMergeAvailable
   const isQueueReady =
     queueEligible && !review.autoMergeEnabled && !hasPendingChecks && Boolean(autoAction)
   const useGreenMerge = !aiBlocker && (isQueueReady || (directOk && !hasPendingChecks))
   const splitVariant = useGreenMerge ? 'merge' : 'outline'
-  const useAutoMerge =
-    isQueueReady ||
-    Boolean(autoAction && (aiBlocker ? review.mergeQueueRequired : hasPendingChecks || !directOk))
+  const useAutoMerge = shouldUseAutoMergePrimary(autoAction?.kind ?? null, {
+    isQueueReady,
+    hasAi: Boolean(aiBlocker),
+    queueReq: Boolean(review.mergeQueueRequired),
+    pending: hasPendingChecks,
+    directOk
+  })
   const mergeDisabled = menuDisabled || (!directOk && !useAutoMerge)
   const mergeLabel = actions.merging
     ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
@@ -287,11 +290,15 @@ export function PullRequestPrimaryActionRow(props: {
   const onPrimaryMerge = () =>
     useAutoMerge ? void actions.handleAutoMerge() : void actions.handleMerge(selectedMergeMethod)
   const spin = actions.merging && 'animate-spin motion-reduce:animate-none'
+  const dividerClass = cn(
+    'w-px shrink-0 self-stretch bg-workspace-status-review',
+    mergeDisabled && 'opacity-50'
+  )
 
   return (
     <div className="mt-3 space-y-1.5">
       <TooltipProvider>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {aiButton}
           <ButtonGroup className="min-w-0 max-w-full">
             <ActionTooltip
@@ -315,13 +322,7 @@ export function PullRequestPrimaryActionRow(props: {
               </Button>
             </ActionTooltip>
             {hasMenuItems && useGreenMerge && (
-              <span
-                aria-hidden
-                className={cn(
-                  'w-px shrink-0 self-stretch bg-workspace-status-review',
-                  mergeDisabled && 'opacity-50'
-                )}
-              >
+              <span aria-hidden className={dividerClass}>
                 <span className="block size-full bg-white/25" />
               </span>
             )}
@@ -341,35 +342,32 @@ export function PullRequestPrimaryActionRow(props: {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
                   {showMethodItems && (
-                    <>
-                      <DropdownMenuLabel>
-                        {t('pullRequestSidebar.mergeMethod', 'Merge method')}
-                      </DropdownMenuLabel>
-                      {mergeMethods.methods.map((method) => (
-                        <DropdownMenuItem
-                          key={method}
-                          disabled={menuDisabled}
-                          onSelect={() => setSelectedMergeMethod(method)}
-                        >
-                          <Check
-                            className={cn('size-3', selectedMergeMethod !== method && 'invisible')}
-                          />
-                          {getPullRequestMergeMethodLabel(method, t)}
-                        </DropdownMenuItem>
-                      ))}
-                    </>
+                    <DropdownMenuLabel>
+                      {t('pullRequestSidebar.mergeMethod', 'Merge method')}
+                    </DropdownMenuLabel>
                   )}
-                  {autoAction && (
-                    <>
-                      {showMethodItems && <DropdownMenuSeparator />}
+                  {showMethodItems &&
+                    mergeMethods.methods.map((method) => (
                       <DropdownMenuItem
+                        key={method}
                         disabled={menuDisabled}
-                        onSelect={() => void actions.handleAutoMerge()}
+                        onSelect={() => setSelectedMergeMethod(method)}
                       >
-                        <Check className={cn('size-3', !review.autoMergeEnabled && 'invisible')} />
-                        {autoAction.label}
+                        <Check
+                          className={cn('size-3', selectedMergeMethod !== method && 'invisible')}
+                        />
+                        {getPullRequestMergeMethodLabel(method, t)}
                       </DropdownMenuItem>
-                    </>
+                    ))}
+                  {autoAction && showMethodItems && <DropdownMenuSeparator />}
+                  {autoAction && (
+                    <DropdownMenuItem
+                      disabled={menuDisabled}
+                      onSelect={() => void actions.handleAutoMerge()}
+                    >
+                      <Check className={cn('size-3', !review.autoMergeEnabled && 'invisible')} />
+                      {autoAction.label}
+                    </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>

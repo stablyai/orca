@@ -40,6 +40,11 @@ import {
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
+export const formatPullRequestHeaderAge = (
+  rel: string | null,
+  t: (key: string, fallback: string, vars?: Record<string, string>) => string
+) => (rel ? t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: rel }) : null)
+
 const STATE_INFO = {
   merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
   closed: [GitPullRequestClosed, 'text-destructive'],
@@ -48,10 +53,7 @@ const STATE_INFO = {
 } as const
 const SPIN = 'animate-spin motion-reduce:animate-none'
 
-export function PullRequestSidebarHeader({
-  titleInputRef,
-  ...props
-}: {
+export function PullRequestSidebarHeader(props: {
   review: ChecksPanelReview
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
@@ -63,7 +65,7 @@ export function PullRequestSidebarHeader({
   hideLinkActions?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
-  const { review, model, onCloseReview } = props
+  const { review, model, titleInputRef, onCloseReview } = props
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [repoId, prNum] = [model.repo?.id, model.pr?.number]
@@ -71,24 +73,24 @@ export function PullRequestSidebarHeader({
     Boolean(!props.author && repoId && prNum),
     'workItemsCache',
     (cache) => {
-      for (const e of Object.values(cache)) {
-        for (const i of e.data ?? []) {
-          if (
+      for (const { data } of Object.values(cache)) {
+        const hit = data?.find(
+          (i) =>
             i.type === 'pr' &&
             i.repoId === repoId &&
             i.number === prNum &&
-            (!review.url || i.url === review.url) &&
-            i.author
-          ) {
-            return `${i.author}\0${i.authorAvatarUrl ?? ''}`
-          }
+            i.author &&
+            (!review.url || i.url === review.url)
+        )
+        if (hit?.author) {
+          return `${hit.author}\0${hit.authorAvatarUrl ?? ''}`
         }
       }
       return null
     },
     null
   )
-  const [cachedAuthor, cachedAvatar] = cachedPair ? cachedPair.split('\0') : [null, null]
+  const [cachedAuthor, cachedAvatar] = cachedPair?.split('\0') ?? [null, null]
   const author = props.author ?? cachedAuthor
   const authorAvatarUrl = props.authorAvatarUrl ?? cachedAvatar
   const isGitLab = review.provider === 'gitlab'
@@ -100,7 +102,7 @@ export function PullRequestSidebarHeader({
     review.gitlabProject?.path ??
     (review.url ? parseGitHubItemRepository(review.url) : null)
   const repoSlug =
-    typeof slugRef === 'string' ? slugRef : slugRef ? `${slugRef.owner}/${slugRef.repo}` : null
+    typeof slugRef === 'string' ? slugRef : slugRef && `${slugRef.owner}/${slugRef.repo}`
   const [BaseIcon, tone] = STATE_INFO[review.state]
   const StateIcon = review.state === 'open' && isGitLab ? GitMerge : BaseIcon
   const moreLabel = isGitLab
@@ -116,20 +118,20 @@ export function PullRequestSidebarHeader({
     Boolean(model.activeWorktreeId)
   )
   const hint =
-    modDest === 'system-browser'
-      ? getTerminalUrlSystemBrowserHint()
-      : modDest === 'orca'
-        ? getTerminalUrlOrcaBrowserHint()
-        : null
-  const relTime = review.updatedAt ? formatRelativeTime(review.updatedAt, intlLocale) : null
-  const ageText = !relTime
-    ? null
-    : author
-      ? relTime
-      : t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: relTime })
+    modDest &&
+    (modDest === 'orca' ? getTerminalUrlOrcaBrowserHint() : getTerminalUrlSystemBrowserHint())
+  const ageText = formatPullRequestHeaderAge(
+    review.updatedAt ? formatRelativeTime(review.updatedAt, intlLocale) : null,
+    t
+  )
   const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
   const iconBtn = { type: 'button', size: 'icon-xs' } as const
   const SaveIcon = model.titleSaving ? LoaderCircle : Check
+  const copyLink = () =>
+    void window.api.ui.writeClipboardText(review.url!).then(
+      () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
+      () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
+    )
 
   return (
     <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
@@ -162,31 +164,21 @@ export function PullRequestSidebarHeader({
               <Ellipsis className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
             <DropdownMenuItem
               disabled={model.isRefreshing}
               onSelect={() => void model.handleRefresh()}
             >
-              <RefreshCw className={cn('size-3.5', model.isRefreshing && SPIN)} />
+              <RefreshCw className={cn(model.isRefreshing && SPIN)} />
               {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
             </DropdownMenuItem>
             {review.url && (
               <>
                 <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
-                  <ExternalLink className="size-3.5" />
-                  {openLabel}
+                  <ExternalLink /> {openLabel}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() =>
-                    void window.api.ui.writeClipboardText(review.url!).then(
-                      () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
-                      () =>
-                        toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
-                    )
-                  }
-                >
-                  <Copy className="size-3.5" />
-                  {t('pullRequestSidebar.copyLink', 'Copy link')}
+                <DropdownMenuItem onSelect={copyLink}>
+                  <Copy /> {t('pullRequestSidebar.copyLink', 'Copy link')}
                 </DropdownMenuItem>
               </>
             )}
@@ -194,7 +186,7 @@ export function PullRequestSidebarHeader({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
-                  <Link className="size-3.5" />
+                  <Link />
                   {isGitLab
                     ? t(
                         'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
@@ -219,7 +211,7 @@ export function PullRequestSidebarHeader({
                   disabled={Boolean(props.isClosingReview)}
                   onSelect={onCloseReview}
                 >
-                  <GitPullRequestClosed className="size-3.5" />
+                  <GitPullRequestClosed />
                   {t(
                     'auto.components.right.sidebar.HostedReviewActions.closeReview',
                     'Close {{review}}',
