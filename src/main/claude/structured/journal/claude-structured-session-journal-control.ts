@@ -9,6 +9,7 @@ import type {
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
+import { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import type { ClaudeInitProof } from '../startup/claude-structured-init-proof'
 import { claimClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
@@ -56,7 +57,12 @@ export function createClaudeSessionJournalTranslator(
           return session ? claimClaudeFullAccessRefusalNotice(session) : null
         },
         steerAwaitingEcho: () =>
-          currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false
+          currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false,
+        mcpApps: new ClaudeMcpAppCapture(() => {
+          const session = currentSession()
+          const mcp = session?.connection.closed ? undefined : session?.connection.mcp
+          return session && mcp ? { mcp, capabilities: session.capabilities } : null
+        })
       })
     : null
 }

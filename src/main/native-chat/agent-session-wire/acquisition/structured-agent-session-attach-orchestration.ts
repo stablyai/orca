@@ -260,24 +260,24 @@ async function runAttachUnderAbort(
             failureTextContext: structuredAgentSessionFailureWordsContext(priorRecord)
           })
         }
+        const { journal } = attached
         eventSink.bind({
-          journal: attached.journal,
+          journal,
           fence,
-          publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
+          publish: (a, r) => context.subscribers.publish(sessionId, journal, a, r),
           publishPromptSuggestion: (suggestion) =>
             context.subscribers.promptSuggestions.publish(sessionId, suggestion),
           publishContextUsage: (usage) =>
             context.subscribers.contextUsage.publish(sessionId, usage),
           liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
           publishLiveText: (read) => {
-            if (context.sessions.get(sessionId)?.journal === attached.journal) {
-              context.subscribers.publishLiveText(sessionId, attached.journal, fence, read)
+            if (context.sessions.get(sessionId)?.journal === journal) {
+              context.subscribers.publishLiveText(sessionId, journal, fence, read)
             }
           },
           observeSettledTurns: (listener) =>
-            context.sessions.observeSettledTurns(sessionId, attached.journal, listener)
+            context.sessions.observeSettledTurns(sessionId, journal, listener)
         })
-        const { journal } = attached
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
         attempt.bound = { ...bound, ...launched }
       },

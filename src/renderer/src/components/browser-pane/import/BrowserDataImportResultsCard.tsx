@@ -99,7 +99,8 @@ export function BrowserDataImportResultsCard({
             r.status === 'error'
               ? null
               : t('browser.import.result.passwordsCount', '{{count}} passwords added', {
-                  count: r.imported
+                  count: r.imported,
+                  defaultValue_one: '{{count}} password added'
                 })
           return (
             <div key={category} className="space-y-1.5 px-3.5 py-3">
@@ -110,7 +111,7 @@ export function BrowserDataImportResultsCard({
                 </div>
                 <StatusIcon status={r.status} t={t} />
               </div>
-              {r.error ? <p className="text-xs text-destructive">{r.error}</p> : null}
+              {r.error ? <p className="text-xs text-destructive wrap-anywhere">{r.error}</p> : null}
               {r.warning ? <p className="text-xs text-status-warning-text">{r.warning}</p> : null}
               {summary && !r.error ? (
                 <p className="text-xs text-muted-foreground">{summary}</p>
@@ -125,7 +126,8 @@ export function BrowserDataImportResultsCard({
             r.status === 'error'
               ? null
               : t('browser.import.result.cookiesCount', '{{count}} cookies imported', {
-                  count: r.importedCookies
+                  count: r.importedCookies,
+                  defaultValue_one: '{{count}} cookie imported'
                 })
           return (
             <div key={category} className="space-y-1.5 px-3.5 py-3">
@@ -136,7 +138,7 @@ export function BrowserDataImportResultsCard({
                 </div>
                 <StatusIcon status={r.status} t={t} />
               </div>
-              {r.error ? <p className="text-xs text-destructive">{r.error}</p> : null}
+              {r.error ? <p className="text-xs text-destructive wrap-anywhere">{r.error}</p> : null}
               {r.warning ? <p className="text-xs text-status-warning-text">{r.warning}</p> : null}
               {summary && !r.error ? (
                 <p className="text-xs text-muted-foreground">{summary}</p>
@@ -157,10 +159,13 @@ export function BrowserDataImportResultsCard({
                 </div>
                 <StatusIcon status={r.status} t={t} />
               </div>
-              {r.error ? <p className="text-xs text-destructive">{r.error}</p> : null}
+              {r.error ? <p className="text-xs text-destructive wrap-anywhere">{r.error}</p> : null}
               {!r.error ? (
                 <p className="text-xs text-muted-foreground">
-                  {t('browser.import.result.historyCount', '{{count}} pages imported', { count })}
+                  {t('browser.import.result.historyCount', '{{count}} pages imported', {
+                    count,
+                    defaultValue_one: '{{count}} page imported'
+                  })}
                 </p>
               ) : null}
             </div>
@@ -179,7 +184,7 @@ export function BrowserDataImportResultsCard({
                 </div>
                 <StatusIcon status={r.status} t={t} />
               </div>
-              {r.error ? <p className="text-xs text-destructive">{r.error}</p> : null}
+              {r.error ? <p className="text-xs text-destructive wrap-anywhere">{r.error}</p> : null}
               {addedCount > 0 || r.alreadyInstalledCount > 0 ? (
                 <p className="text-xs text-muted-foreground">
                   {t('browser.import.result.extensionsCount', '{{count}} installed', {
@@ -195,7 +200,9 @@ export function BrowserDataImportResultsCard({
                   {r.skippedItems.map((item) => (
                     <div key={item.id} className="space-y-0.5">
                       <p className="truncate text-xs font-medium text-foreground">{item.name}</p>
-                      <p className="text-xs text-status-warning-text">{item.reason}</p>
+                      <p className="text-xs text-status-warning-text wrap-anywhere">
+                        {item.reason}
+                      </p>
                     </div>
                   ))}
                 </div>

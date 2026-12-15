@@ -48,8 +48,10 @@ describe('Feishu / Lark contracts and bot schema', () => {
     })
   })
 
-  it('includes im:message.group_msg in setup scopes and manual import JSON', () => {
+  it('includes im:message.group_msg in setup scopes and manual import JSON without extra tenant or contact scopes', () => {
     expect(LARK_SETUP_TENANT_SCOPES).toContain(LARK_GROUP_MSG_SCOPE)
+    expect(LARK_SETUP_TENANT_SCOPES).not.toContain('tenant:tenant:readonly')
+    expect(LARK_SETUP_TENANT_SCOPES).not.toContain('contact:user.base:readonly')
     const parsed: unknown = JSON.parse(larkPermissionsImportJson())
     expect(parsed).toEqual({
       scopes: {

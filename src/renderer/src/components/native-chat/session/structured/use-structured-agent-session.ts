@@ -80,7 +80,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readable: held.readable,
     agentName: structuredAgentLabel(agent)
   })
-  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible)
+  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible, agent)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
   // Kept with the chat tab for this conversation and deleted when it settles, so replacements never pile up.
   const commandPending = useNativeChatViewGuardRef('command-pending', false)

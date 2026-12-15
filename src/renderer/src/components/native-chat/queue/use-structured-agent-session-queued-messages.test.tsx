@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { headSteerableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { headSendableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests
@@ -184,12 +184,12 @@ it('arms Send now on an unacknowledged queued row, fires once on recorded, and s
   }
   const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
 
-  // Recorded: headSteerableQueuedMessageCard includes sending, steerHead arms, duplicate press is ignored, recorded fires once.
+  // Recorded: headSendableQueuedMessageCard includes sending, steerHead arms, duplicate press is ignored, recorded fires once.
   const recordedEntry = startPendingQueuedSend(sessionId, 'first')
   const view = renderHook(useStructuredAgentSessionQueuedMessages, {
     initialProps: pendingQueueArgs(sessionId, mutateSpy)
   })
-  expect(headSteerableQueuedMessageCard(view.result.current.cards)?.messageId).toBe(
+  expect(headSendableQueuedMessageCard(view.result.current.cards, true)?.messageId).toBe(
     recordedEntry.clientMessageId
   )
   expect(view.result.current.steerHead).toBeDefined()

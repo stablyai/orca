@@ -17,6 +17,7 @@ import {
   type StoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
+import { registerActiveWebEnvironmentReader } from './web-active-environment-ref'
 
 import { translate } from '@/i18n/i18n'
 
@@ -197,7 +198,9 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
   webRuntimeState.activeEnvironment =
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   if (!webRuntimeState.activeEnvironment) {
-    throw new Error('Pair this web client with an Orca server first.')
+    throw new Error(
+      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
+    )
   }
   return webRuntimeState.activeEnvironment
 }
@@ -207,6 +210,10 @@ export function requireActiveEnvironmentOrNull(): StoredWebRuntimeEnvironment | 
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   return webRuntimeState.activeEnvironment
 }
+
+registerActiveWebEnvironmentReader((mode) =>
+  mode === 'loaded' ? webRuntimeState.activeEnvironment : requireActiveEnvironmentOrNull()
+)
 
 const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
 

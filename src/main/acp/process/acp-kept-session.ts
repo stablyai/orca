@@ -221,7 +221,7 @@ export class AcpKeptSession {
     return `${this.child.relayId}:${this.child.attachResult?.truncatedThrough ?? this.child.attachedFrom}`
   }
 
-  /** The replay holds that prompt's every line, so its messages are numbered as the live run did. */
+  /** The replay holds every kept prompt's every line, so messages can keep live numbering. */
   get promptReplayedWhole(): boolean {
     return this.kept.earlierPromptWhole
   }

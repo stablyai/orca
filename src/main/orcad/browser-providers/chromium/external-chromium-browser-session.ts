@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -315,8 +316,8 @@ export class ExternalChromiumBrowserSession {
     try {
       return { envelope: read(result.stdout), stderr: result.stderr }
     } catch {
-      const detail = result.stderr.trim() || `exit ${String(result.code)}`
-      throw new BrowserError('browser_error', `Browser command failed: ${detail.slice(0, 1000)}`)
+      const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)
+      throw new BrowserError('browser_error', `Browser command failed: ${detail}`)
     }
   }
 }

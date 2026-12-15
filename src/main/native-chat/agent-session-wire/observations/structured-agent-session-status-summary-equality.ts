@@ -5,6 +5,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-statu
 import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import { structuredStatusChildrenEqual } from './structured-agent-session-status-child-work'
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
+import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
@@ -34,6 +35,7 @@ export function structuredStatusSummariesEqual(
     a.latestPrompt === b.latestPrompt &&
     a.model === b.model &&
     a.fallbackModel === b.fallbackModel &&
+    a.steering === b.steering &&
     a.permissionMode === b.permissionMode &&
     a.launchPermissionMode === b.launchPermissionMode &&
     a.runningPermissionMode === b.runningPermissionMode &&
@@ -44,6 +46,7 @@ export function structuredStatusSummariesEqual(
     a.fastMode === b.fastMode &&
     a.serviceTier === b.serviceTier &&
     a.interactionMode === b.interactionMode &&
+    structuredTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     a.toolName === b.toolName &&
     a.toolInput === b.toolInput &&
     a.lastAssistantMessage === b.lastAssistantMessage &&
@@ -96,7 +99,8 @@ export function permissionReportOnly(
       {
         ...previous,
         runtimePermission: summary.runtimePermission,
-        usageLimitSwitch: summary.usageLimitSwitch
+        usageLimitSwitch: summary.usageLimitSwitch,
+        steering: summary.steering
       },
       summary
     )

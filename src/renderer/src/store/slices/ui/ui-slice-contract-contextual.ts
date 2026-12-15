@@ -51,6 +51,7 @@ export type UISliceContextual = {
     | 'worktree-palette'
     | 'workspace-cleanup'
     | 'workspace-cleanup-setup'
+    | 'delete-old-orca-chats'
     | 'project-added'
     | 'worktree-visibility'
     | 'setup-guide'
@@ -135,12 +136,18 @@ export type UISliceContextual = {
   dismissUsagePercentageDisplayChangeNotice: () => void
   statusBarCompactChangeNoticeDismissed: boolean
   dismissStatusBarCompactChangeNotice: () => void
+  /** Onboarding closed 2+ launches and 24h ago; later nudges wait for it. Read-only, decided by main at launch. */
+  onboardingSettled: boolean
   usageEmptyStateDismissed: boolean
   dismissUsageEmptyState: () => void
   codexTerminalServerIsolationNoticeSeen: boolean
   markCodexTerminalServerIsolationNoticeSeen: () => void
+  botFollowUpsChangeNoticeSeen: boolean
+  markBotFollowUpsChangeNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
+  localBaseRefSuggestionFirstSkipped: boolean
+  markLocalBaseRefSuggestionFirstSkipped: () => void
   worktreeCardsIntroNoticeSeen: boolean
   markWorktreeCardsIntroNoticeSeen: () => void
   worktreeCardsV2IntroNoticeSeen: boolean

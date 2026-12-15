@@ -14,7 +14,11 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  hasSwitchDestination,
+  switchDestinationBlock,
+  type SwitchDestinationAccount
+} from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 const MAX_HANDLED_SWITCH_CUTS = 64
@@ -127,9 +131,14 @@ export async function persistRejectedSwitchAccounts(
   }
 }
 
-const translate = (key: string, fallback: string, values: Record<string, string>) =>
+export const translateAutomaticSwitchText = (
+  key: string,
+  fallback: string,
+  values: Record<string, string>
+) =>
   getRuntimeDesktopSurface().translateNotification?.(key, fallback, values) ??
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? '')
+const translate = translateAutomaticSwitchText
 
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'
@@ -138,6 +147,7 @@ export type AutomaticAccountSwitchSkipReason =
   | 'not-signed-in'
   | 'could-not-check'
   | 'history-cannot-move'
+  | 'stays-on-profile'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
@@ -159,28 +169,29 @@ export const pickAutomaticSwitchSkipReason = (flags: {
             : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
-  accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[],
+  accounts: readonly SwitchDestinationAccount[],
   activeId: string | null,
   paused: ReadonlySet<string>
 ): 'no-other-account' | 'all-paused' | undefined {
-  const other = accounts.filter(
-    (a) =>
-      a.id !== activeId &&
-      ('managedAuthPath' in a ? a.managedAuthRuntime : a.managedHomeRuntime) !== 'wsl' &&
-      !('managedHomePath' in a && parseWslUncPath(a.managedHomePath))
-  )
-  return other.some((a) => !paused.has(a.id))
+  return hasSwitchDestination(accounts, activeId, paused)
     ? undefined
-    : other.length
+    : accounts.some((a) => a.id !== activeId && switchDestinationBlock(a, paused) === 'paused')
       ? 'all-paused'
       : 'no-other-account'
 }
 
 export function automaticAccountSwitchReasonText(
   reason: AutomaticAccountSwitchSkipReason,
-  agent: string
+  agent: string,
+  profiles?: { from: string; to: string }
 ): string {
   switch (reason) {
+    case 'stays-on-profile':
+      return translate(
+        'accounts.automaticSwitchReason.staysOnProfile',
+        'This chat stays on {{from}}. New chats use {{to}}.',
+        { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
+      )
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',

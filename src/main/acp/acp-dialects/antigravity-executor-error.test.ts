@@ -3,7 +3,7 @@ import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
 import {
-  ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+  ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
   isAntigravityUnknownModelIdError
 } from './antigravity-executor-error'
@@ -236,18 +236,18 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   it.each([
     '⚠ agent executor error: generating and executing: unknown model key MODEL_PLACEHOLDER_M532: model not found',
     '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found'
-  ])('fails and retires the session on poisoned placeholder model notice: %s', (notice) => {
+  ])('fails the turn and keeps the saved session on an unknown model key notice: %s', (notice) => {
     const {
       rows: [row],
       lost
     } = translateNotice(notice)
     expect(row).toMatchObject({
       tone: 'error',
-      text: ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+      text: ANTIGRAVITY_LOST_MODELS_MESSAGE,
       providerFrame: { payload: { head: notice } }
     })
     expect(lost?.message).toBe(notice)
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
   })
 
   it('retires the connection when the planning model is missing', () => {
@@ -662,13 +662,14 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     new AcpAgentError(-32603, 'unknown model key MODEL_PLACEHOLDER_M532: model not found', {
       details: 'Internal error'
     })
-  ])('recognizes poisoned placeholder model RPC errors in data or message', (err) => {
-    expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(err, 'root')).toBe(true)
-    expect(ANTIGRAVITY_ACP_DIALECT.promptErrorDetail?.(err)).toBe(
-      ANTIGRAVITY_POISONED_MODEL_MESSAGE
-    )
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err)).toBe(true)
-  })
+  ])(
+    'recognizes unknown model key RPC errors in data or message and keeps the saved session',
+    (err) => {
+      expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(err, 'root')).toBe(true)
+      expect(ANTIGRAVITY_ACP_DIALECT.promptErrorDetail?.(err)).toBe(ANTIGRAVITY_LOST_MODELS_MESSAGE)
+      expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err)).toBe(false)
+    }
+  )
 
   it('matches refused exact, hyphen, and colon variants without false-matching unrelated prefixes', () => {
     expect(

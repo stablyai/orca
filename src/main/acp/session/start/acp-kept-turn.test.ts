@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import { AcpKeptSession } from '../../process/acp-kept-session'
+import { AcpRelayTurns } from '../../process/acp-relay-turns'
 import type {
   AcpStructuredConnection,
   KeptAcpAdoptedPrompt
 } from '../../process/acp-structured-connection'
+import { AcpPendingCalls } from '../../transport/acp-pending-calls'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionTransitionStep } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
@@ -21,9 +25,40 @@ function keptPrompt(whole: boolean): KeptAcpAdoptedPrompt {
   }
 }
 
+function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal relayed child stub for AcpKeptSession kept-state parsing.
+  const child = {
+    relayId: 'relay-1',
+    attachedFrom: 42,
+    exited: { code: 0, signal: null },
+    initializeLine: null,
+    kept: { at: () => [], drop: () => {} },
+    releaseOutput: () => {},
+    replayAcked: () => false,
+    attachResult: {
+      maxClientRequestId: wholeFlags.length + 1,
+      kept: [{ seq: 1, name: `a:session/new:${PROVIDER_SESSION_ID}` }],
+      outstanding: wholeFlags.map((whole, index) => ({
+        id: index + 1,
+        method: 'session/prompt',
+        sessionId: PROVIDER_SESSION_ID,
+        ...(index < wholeFlags.length - 1 ? { answered: true } : {}),
+        ...(whole ? { replayedWhole: true } : {})
+      }))
+    }
+  } as unknown as RelayedProviderChild
+  return new AcpKeptSession(
+    { child, turns: new AcpRelayTurns() },
+    new AcpPendingCalls(() => undefined),
+    () => {},
+    { sessionId: PROVIDER_SESSION_ID }
+  )
+}
+
 async function carryReplayMessageId(options: {
-  promptReplayedWhole: boolean
+  promptReplayedWhole?: boolean
   earlierPrompts?: KeptAcpAdoptedPrompt[]
+  kept?: AcpStructuredConnection['kept']
   steerIds?: string[]
 }): Promise<string> {
   const steps: StructuredAgentSessionTransitionStep[] = []
@@ -55,11 +90,11 @@ async function carryReplayMessageId(options: {
   const connection = {
     initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }),
     cancel: async () => {},
-    kept: {
+    kept: options.kept ?? {
       agentExited: true,
       owesPrompt: true,
       replayKey: REPLAY_KEY,
-      promptReplayedWhole: options.promptReplayedWhole,
+      promptReplayedWhole: options.promptReplayedWhole ?? false,
       ...(options.earlierPrompts ? { earlierPrompts: () => options.earlierPrompts! } : {}),
       earlierPrompt: () => new Promise(() => undefined),
       openWork: () => [],
@@ -163,5 +198,36 @@ describe('carryOnKeptAcpAgent replay renumbering', () => {
 
     const whole = await carryReplayMessageId({ promptReplayedWhole: true })
     expect(whole).not.toContain('carried:')
+  })
+
+  it('requires every kept prompt to be replayed whole for an unbound active send', async () => {
+    const threeWithCut = keptSessionWithPrompts([false, true, true])
+    expect(threeWithCut.promptReplayedWhole).toBe(false)
+    const threeId = await carryReplayMessageId({
+      kept: threeWithCut,
+      steerIds: ['m2', 'm3', 'm4']
+    })
+    expect(threeId).toContain(`carried:${REPLAY_KEY}`)
+
+    const fourWithCut = keptSessionWithPrompts([true, false, true, true])
+    expect(fourWithCut.promptReplayedWhole).toBe(false)
+    const fourId = await carryReplayMessageId({
+      kept: fourWithCut,
+      steerIds: ['m2', 'm3', 'm4', 'm5']
+    })
+    expect(fourId).toContain(`carried:${REPLAY_KEY}`)
+
+    const none = keptSessionWithPrompts([])
+    expect(none.promptReplayedWhole).toBe(false)
+  })
+
+  it('keeps live numbering when a single whole prompt is listed while a steer is off-wire', async () => {
+    const wholeOnly = keptSessionWithPrompts([true])
+    expect(wholeOnly.promptReplayedWhole).toBe(true)
+    const messageId = await carryReplayMessageId({
+      kept: wholeOnly,
+      steerIds: ['m2']
+    })
+    expect(messageId).not.toContain('carried:')
   })
 })

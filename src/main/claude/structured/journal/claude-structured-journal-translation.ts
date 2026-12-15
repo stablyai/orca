@@ -118,11 +118,9 @@ export function createClaudeJournalTranslator(
     producer: subagents.linkage,
     turnScope
   })
-  const flush = (): void => {
-    streamedText.flush()
-    streamedThinking.flush()
-  }
-  const unbind = checkpoints.bindClaudeUnsavedText(deps.sink, [streamedText, streamedThinking])
+  const streams = [streamedText, streamedThinking]
+  const flush = (): void => streams.forEach((stream) => stream.flush())
+  const unbind = checkpoints.bindClaudeUnsavedText(deps.sink, streams)
 
   const messageContext: ClaudeMessageJournalContext = {
     sink: deps.sink,
@@ -139,7 +137,8 @@ export function createClaudeJournalTranslator(
     turn,
     assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model, deps.externalAuth),
     usageLimits: new ClaudeUsageLimits(),
-    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal)
+    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
+    ...(deps.mcpApps ? { mcpApps: deps.mcpApps } : {})
   }
   const resultContext: ClaudeResultJournalContext = {
     ...messageContext,
@@ -208,6 +207,7 @@ export function createClaudeJournalTranslator(
       messageContext.assistantFailures.observe(event.message)
       messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
       if (
+        !prompts.completeElicitation(event.message, at) &&
         !journalClaudeMessage(
           messageContext,
           event.message,

@@ -13,6 +13,7 @@ import {
 } from '../../shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
+import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import type { UpdateBotFn } from './telegram-setup-service'
 
 /** The links the bot keeps once `telegramBotId` joins and `replace` leaves; null past the cap. */
@@ -157,4 +158,24 @@ export async function commitTelegramLink(
     await host.detachBot(replace)
   }
   return status
+}
+
+export function toTelegramBotStatus(
+  c: TelegramBotCredential,
+  d: TelegramPollerDiagnosticsSnapshot | null
+): ConnectorTelegramBotStatus {
+  return {
+    telegramBotId: c.telegramBotId,
+    botId: c.botId,
+    botUsername: c.botUsername,
+    botName: c.botName,
+    ownerTelegramUserId: c.ownerUserId,
+    ownerName: c.ownerName,
+    ownerUsername: c.ownerUsername,
+    canReadAllGroupMessages: c.canReadAllGroupMessages,
+    canJoinGroups: c.canJoinGroups,
+    hasTopicsEnabled: c.hasTopicsEnabled,
+    pollState: d?.pollState ?? 'disconnected',
+    lastError: d?.lastError
+  }
 }

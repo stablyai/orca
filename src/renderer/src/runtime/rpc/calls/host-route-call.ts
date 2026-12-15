@@ -5,12 +5,19 @@ import {
   captureHostIdentityFence,
   isHostIdentityFenceCurrent
 } from '@/runtime/rpc/environment-revisions/host-identity-fence'
+import { translate } from '@/i18n/i18n'
 
 /** The host behind the route changed while the call was in flight; it may or may not have run. */
 export class HostRouteUnverifiableError extends Error {
   readonly verdict = 'unverifiable'
   constructor(readonly method: string) {
-    super(`The host changed while ${method} was in flight; refresh to see whether it ran.`)
+    super(
+      translate(
+        'auto.runtime.errors.hostChangedInFlight',
+        'The host changed while {{method}} was in flight; refresh to see whether it ran.',
+        { method }
+      )
+    )
     this.name = 'HostRouteUnverifiableError'
   }
 }

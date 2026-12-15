@@ -6,7 +6,7 @@ import {
 } from '../../shared/network/network-proxy'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 
-/** Desktop uses Chromium session/proxy state and user agent; headless hosts use Node/environment defaults.
+/** Desktop uses Chromium proxy/TLS state without ambient session cookies (use fetchFromPartition for isolated cookie jars); headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
 
 export type MainHttpClient = {

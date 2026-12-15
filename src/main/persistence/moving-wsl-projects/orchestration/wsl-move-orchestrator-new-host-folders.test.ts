@@ -160,7 +160,7 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
 
   it('never names a held project, and names rowless and stranded present ones', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2', 'repo-3']))
-    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
+    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
     const { orchestrator } = start({
       host: held,
       rows: [rowOf('repo-1'), rowOf('repo-3')],

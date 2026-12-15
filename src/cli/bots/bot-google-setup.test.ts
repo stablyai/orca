@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { BOT_GOOGLE_SETUP_HANDLERS } from './bot-google-setup'
+import { BOT_GOOGLE_SETUP_HANDLERS, formatGoogleSetupRun } from './bot-google-setup'
 
 describe('orca bot google-setup set --account', () => {
   it('refuses an empty --account instead of dropping it and saving the other fields', () => {
@@ -20,5 +21,54 @@ describe('orca bot google-setup set --account', () => {
       'Missing value for --account'
     )
     expect(call).not.toHaveBeenCalled()
+  })
+})
+
+describe('orca bot google-setup show', () => {
+  it('says where the path card is while no path is picked', () => {
+    const run: GoogleSetupRun = {
+      id: 'run-1',
+      botId: 'bot-1',
+      state: 'running',
+      mode: 'unchosen',
+      steps: {},
+      answers: {},
+      startedAt: 1,
+      updatedAt: 1,
+      revision: 1
+    }
+    expect(formatGoogleSetupRun({ run })).toContain(
+      "Waiting on your owner: pick a path on the Google setup card in the Home Chat where the setup's cards are."
+    )
+    expect(formatGoogleSetupRun({ run: { ...run, mode: 'guide-here' } })).toContain('pick a path')
+    expect(formatGoogleSetupRun({ run: { ...run, mode: 'do-it-for-me' } })).not.toContain(
+      'Waiting on your owner'
+    )
+    const onAccount: GoogleSetupRun['steps'] = { account: { status: 'active', at: 2 } }
+    expect(formatGoogleSetupRun({ run: { ...run, steps: onAccount } })).not.toContain('pick a path')
+  })
+
+  it('asks for no path once the owner imported a setup file', () => {
+    const imported: GoogleSetupRun = {
+      id: 'run-1',
+      botId: 'bot-1',
+      state: 'running',
+      mode: 'unchosen',
+      steps: {
+        account: { status: 'skipped', at: 1 },
+        project: { status: 'skipped', at: 1 },
+        apis: { status: 'skipped', at: 1 },
+        branding: { status: 'skipped', at: 1 },
+        links: { status: 'skipped', at: 1 },
+        publish: { status: 'skipped', at: 1 },
+        client: { status: 'skipped', at: 1 },
+        connect: { status: 'done', by: 'user', at: 2 }
+      },
+      answers: { path: { values: ['import'], at: 1 } },
+      startedAt: 1,
+      updatedAt: 2,
+      revision: 2
+    }
+    expect(formatGoogleSetupRun({ run: imported })).not.toContain('pick a path')
   })
 })

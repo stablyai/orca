@@ -16,7 +16,8 @@ const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  otherDraftsScope: (askId) => `bot-item-other:fixture:${item.uid}:${askId}`
 }
 
 const MERGE: BotItemAsk = {

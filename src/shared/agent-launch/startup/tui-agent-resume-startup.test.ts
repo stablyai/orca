@@ -78,3 +78,91 @@ it.each([
     ])
   }
 )
+
+it.each([
+  ['darwin', 'posix'],
+  ['win32', 'powershell'],
+  ['win32', 'cmd']
+] as const)(
+  'applies inherited Codex model and effort over a recorded command on follow-up resume (%s, %s)',
+  (platform, shell) => {
+    const launched = buildAgentStartupPlan({
+      agent: 'codex',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform,
+      shell,
+      agentArgs: '--search',
+      sessionOptions: { model: 'gpt-5.2-codex', effort: 'high' },
+      sessionOptionsOverrideAgentArgs: true
+    })
+    const recorded = buildSleepingAgentLaunchConfig(
+      JSON.parse(JSON.stringify(launched!.launchConfig))
+    )
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'saved-thread' },
+      cmdOverrides: {},
+      platform,
+      shell,
+      ...recorded,
+      sessionOptions: { model: 'gpt-5.2-codex', effort: 'high' },
+      sessionOptionsOverrideAgentArgs: true,
+      sessionOptionsOverrideRecordedCommand: true
+    })
+    const parsed = tokenizeStartupCommand(resumed!.launchCommand, shell)
+    expect(parsed.ok && parsed.tokens).toEqual([
+      'codex',
+      ...(platform === 'darwin' ? ['-c', 'disable_paste_burst=true'] : []),
+      '--search',
+      '-m',
+      'gpt-5.2-codex',
+      '-c',
+      'model_reasoning_effort=high',
+      '-c',
+      'check_for_update_on_startup=false',
+      'resume',
+      'saved-thread'
+    ])
+  }
+)
+
+it('applies inherited Claude model and effort over a recorded command without duplicating --model or --effort', () => {
+  const launched = buildAgentStartupPlan({
+    agent: 'claude',
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    agentArgs: '--dangerously-skip-permissions',
+    sessionOptions: { model: 'opus', effort: 'high' },
+    sessionOptionsOverrideAgentArgs: true
+  })
+  const recorded = buildSleepingAgentLaunchConfig(
+    JSON.parse(JSON.stringify(launched!.launchConfig))
+  )
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'saved-session', effort: 'medium' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    ...recorded,
+    sessionOptions: { model: 'opus', effort: 'high' },
+    sessionOptionsOverrideAgentArgs: true,
+    sessionOptionsOverrideRecordedCommand: true
+  })
+  const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'claude',
+    '--dangerously-skip-permissions',
+    '--model',
+    'opus',
+    '--effort',
+    'high',
+    '--resume',
+    'saved-session'
+  ])
+})

@@ -17,11 +17,14 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsServing: () => true
 }))
 
+// Loaded at collection, not inside the test: the handlers' import graph is large, and compiling it
+// cold under the test's timeout made it time out on loaded runs.
+const { registerWslMoveHandlers, WSL_MOVE_USE_HERE_RETIRED_MESSAGE } =
+  await import('./wsl-move-handlers')
+
 describe('wslMove:useProjectHereAgain', () => {
   // "Use on this computer again" is retired: a valid request from the main window still refuses.
   it('refuses every bring-back with the retired reason', async () => {
-    const { registerWslMoveHandlers, WSL_MOVE_USE_HERE_RETIRED_MESSAGE } =
-      await import('./wsl-move-handlers')
     registerWslMoveHandlers(
       () => '/tmp/orca-test-user-data',
       () => true

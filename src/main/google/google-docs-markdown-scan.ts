@@ -15,7 +15,6 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
   const bodyStart = LINK_SCHEME.lastIndex
   let i = bodyStart
   let depth = 0
-  let balanced = true
   let firstClose = -1
   let trailingBackslash = false
 
@@ -30,14 +29,14 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
       break
     }
     if (ch === '(') {
-      if (balanced && depth === 0) {
-        depth = 1
-      } else {
-        balanced = false
-        if (firstClose !== -1) {
-          return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
+      // Stop before the next link so adjacent malformed destinations don't rescan the suffix.
+      if (firstClose !== -1 && line[i - 1] === ']') {
+        LINK_SCHEME.lastIndex = i + 1
+        if (LINK_SCHEME.test(line)) {
+          break
         }
       }
+      depth += 1
       i += 1
       continue
     }
@@ -45,10 +44,10 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
       if (i === bodyStart) {
         return undefined
       }
-      if (!balanced || depth === 0) {
+      if (depth === 0) {
         return { url: line.slice(destStart, i), end: i + 1 }
       }
-      depth = 0
+      depth -= 1
       if (firstClose === -1) {
         firstClose = i
       }
@@ -61,7 +60,7 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
   if (i === bodyStart) {
     return undefined
   }
-  if (!trailingBackslash && i < line.length && ((balanced && depth === 0) || firstClose === -1)) {
+  if (!trailingBackslash && i < line.length && (depth === 0 || firstClose === -1)) {
     LINK_TITLE.lastIndex = i
     if (LINK_TITLE.test(line)) {
       return { url: line.slice(destStart, i), end: LINK_TITLE.lastIndex }

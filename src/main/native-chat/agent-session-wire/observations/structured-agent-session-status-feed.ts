@@ -166,11 +166,10 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Seed unopened lists and the phone sink without reactions or saved-status writes. */
   publishSavedGroup = createSavedStructuredStatusGroup(
-    (id) => this.deps.sessions.has(id),
+    () => this.deps,
     this.published,
     this.sink.bind(this),
-    this.broadcast.bind(this),
-    () => this.deps.statusSink?.()
+    this.broadcast.bind(this)
   )
 
   publish(
@@ -309,7 +308,8 @@ export class StructuredAgentSessionStatusFeed {
     }
   }
 
-  childWorkOpen = (sessionId: string): boolean => this.ownership.childWorkOpen(sessionId)
+  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+    this.ownership.childWorkOpen(sessionId, filter)
 
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

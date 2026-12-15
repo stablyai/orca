@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import type { AgentSessionCancelResult } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -61,7 +62,7 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
     current.fence === null ||
     (!turnId && !unnamed && !prompt)
   ) {
-    onSendError('Stop not sent')
+    onSendError(translate('session.useNativeChatStop.stopNotSent', 'Stop not sent'))
     return false
   }
   const fields = unnamed ? {} : { ...(turnId ? { turnId } : {}), ...(prompt ? { prompt } : {}) }
@@ -104,7 +105,12 @@ async function sendStop(input: {
     return true
   }
   if (result.status === 'unknown') {
-    input.onSendError('Stop unconfirmed — check chat before retrying')
+    input.onSendError(
+      translate(
+        'session.useNativeChatStop.stopUnconfirmed',
+        'Stop unconfirmed — check chat before retrying'
+      )
+    )
   } else if (result.status === 'refused') {
     input.onSendError(result.message)
   } else if (result.status === 'failed') {

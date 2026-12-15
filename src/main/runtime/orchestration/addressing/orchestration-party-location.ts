@@ -1,5 +1,9 @@
 import type { OrchestrationPartyLocationResult } from '../../../../shared/orchestration/orchestration-caller-status'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  parseOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { resolveOrchestrationParty } from './orchestration-party'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
@@ -71,6 +75,25 @@ function locateDispatchAssignee(
   deps: PartyLocationDeps
 ): OrchestrationPartyLocationResult {
   const dispatch = deps.db?.getDispatchContextById(dispatchId)
+  // A worker started on a paired server runs there; only an ordinary remote terminal opens directly.
+  const federated = dispatch ? deps.db?.getFederatedDispatch(dispatchId) : undefined
+  if (federated) {
+    const remoteHandle = federated.remote_terminal_handle
+    if (
+      !remoteHandle ||
+      isStructuredWorkerHandle(remoteHandle) ||
+      parseOrcaSessionAddress(remoteHandle)
+    ) {
+      return { location: null, pairedServer: federated.environment_id }
+    }
+    return {
+      location: {
+        kind: 'terminal',
+        handle: remoteHandle,
+        environmentId: federated.environment_id
+      }
+    }
+  }
   if (dispatch?.assignee_orca_session_id) {
     return locateSession(dispatch.assignee_orca_session_id, deps.records)
   }
@@ -83,17 +106,6 @@ function locateDispatchAssignee(
     (dispatch ? startingWorkerHandle(dispatchId, deps.db) : null)
   if (handle && !handle.startsWith('dispatch:')) {
     return locateOrchestrationParty(handle, deps)
-  }
-  // A worker started on a paired server has no assignee here; its terminal is that server's.
-  const federated = dispatch ? deps.db?.getFederatedDispatch(dispatchId) : undefined
-  if (federated?.remote_terminal_handle) {
-    return {
-      location: {
-        kind: 'terminal',
-        handle: federated.remote_terminal_handle,
-        environmentId: federated.environment_id
-      }
-    }
   }
   // One a paired server owns is recorded here without its location: only that server knows it.
   const owned = !dispatch && !remote && deps.db ? getRemoteDispatch(deps.db, dispatchId) : undefined
