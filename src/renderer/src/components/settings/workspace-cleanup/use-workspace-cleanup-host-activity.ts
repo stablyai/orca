@@ -81,6 +81,7 @@ export function useWorkspaceCleanupHostActivity(
     revision: number
     preview: WorkspaceCleanupPreview
   } | null>(null)
+  const [accepted, setAccepted] = useState<{ ownerKey: string; id: string } | null>(null)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [revision, setRevision] = useState(0)
   const [reportRevision, setReportRevision] = useState(0)
@@ -107,6 +108,12 @@ export function useWorkspaceCleanupHostActivity(
     }).then(
       (report) => {
         if (current) {
+          setAccepted((prev) =>
+            prev?.ownerKey === ownerKey &&
+            (!report.running || report.runs.some((run) => run.id === prev.id))
+              ? null
+              : prev
+          )
           setReportState({ ownerKey, hostReport: { state: 'ready', report, readAt: Date.now() } })
         }
       },
@@ -168,6 +175,8 @@ export function useWorkspaceCleanupHostActivity(
           { trigger: 'run-now' },
           { timeoutMs: REPORT_TIMEOUT_MS }
         )
+        setAccepted({ ownerKey, id: started.id })
+        setReportRevision((value) => value + 1)
         setReportState((previous) => {
           if (previous?.ownerKey !== ownerKey || previous.hostReport.state !== 'ready') {
             return previous
@@ -226,7 +235,7 @@ export function useWorkspaceCleanupHostActivity(
       anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
         ? previewState.preview
         : null,
-    cleaningUp,
+    cleaningUp: cleaningUp || accepted?.ownerKey === ownerKey,
     cleanUpNow,
     refreshReport: () => setReportRevision((value) => value + 1),
     previewRules,

@@ -174,7 +174,7 @@ export function WorkspaceCleanupScheduleSection({
               label={t('components.settings.workspaceCleanup.schedule.time', 'Local time')}
               control={
                 <Input
-                  key={status.schedule.dailyTime}
+                  key={JSON.stringify([ownerKey, status.schedule.dailyTime, failure])}
                   type="time"
                   className="w-32"
                   defaultValue={status.schedule.dailyTime}

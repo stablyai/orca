@@ -95,7 +95,7 @@ export class WorkspaceCleanupRunner {
   }
 
   isRunning(): boolean {
-    return this.runGate.current !== null
+    return this.manual !== null || this.runGate.current !== null
   }
 
   applyRules(input: gate.WorkspaceCleanupRuleApplyInput): Promise<WorkspaceCleanupApplyResult> {
@@ -106,46 +106,47 @@ export class WorkspaceCleanupRunner {
     })
   }
 
-  async runNow(
-    trigger: Extract<cleanup.WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>
-  ): Promise<cleanup.WorkspaceCleanupRun> {
-    while (
-      this.runGate.pending ||
-      (this.runGate.current &&
-        this.runGate.currentTrigger &&
-        reusesEvidence(this.runGate.currentTrigger))
-    ) {
-      await (this.runGate.pending ?? this.runGate.current)?.catch(() => undefined)
-    }
-    if (this.runGate.current) {
-      return this.runGate.current
-    }
-    const id = randomUUID()
-    this.currentRunId = id
-    return this.runGate.track(this.execute(trigger, id), trigger)
+  private manual: { id: string; result: Promise<cleanup.WorkspaceCleanupRun> } | null = null
+
+  runNow(trigger: Extract<cleanup.WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>) {
+    return this.requestManual(trigger).result
   }
 
-  async startNow(trigger: Extract<cleanup.WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>): Promise<{
-    id: string
-    running: true
-  }> {
-    while (
-      this.runGate.pending ||
-      (this.runGate.current &&
-        this.runGate.currentTrigger &&
-        reusesEvidence(this.runGate.currentTrigger))
-    ) {
-      await (this.runGate.pending ?? this.runGate.current)?.catch(() => undefined)
+  async startNow(trigger: Extract<cleanup.WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>) {
+    const { id, result } = this.requestManual(trigger)
+    void result.catch((error) => console.error('[workspace-cleanup] Background run failed', error))
+    return { id, running: true as const }
+  }
+
+  private requestManual(trigger: Extract<cleanup.WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>) {
+    if (this.manual) {
+      return this.manual
     }
-    if (this.runGate.current && this.currentRunId) {
-      return { id: this.currentRunId, running: true }
+    const gate = this.runGate
+    if (
+      !gate.pending &&
+      gate.current &&
+      this.currentRunId &&
+      gate.activeTrigger &&
+      !reusesEvidence(gate.activeTrigger)
+    ) {
+      return { id: this.currentRunId, result: gate.current }
     }
     const id = randomUUID()
-    this.currentRunId = id
-    void this.runGate.track(this.execute(trigger, id), trigger).catch((error) => {
-      console.error('[workspace-cleanup] Background run failed', error)
+    const result = (async () => {
+      while (gate.pending || gate.current) {
+        await (gate.pending ?? gate.current)?.catch(() => undefined)
+      }
+      this.abort.signal.throwIfAborted()
+      this.currentRunId = id
+      return gate.track(this.execute(trigger, id), trigger)
+    })().finally(() => {
+      if (this.manual?.id === id) {
+        this.manual = null
+      }
     })
-    return { id, running: true }
+    this.manual = { id, result }
+    return this.manual
   }
 
   scheduleStatus(): scheduleTypes.WorkspaceCleanupScheduleStatus {
@@ -181,7 +182,7 @@ export class WorkspaceCleanupRunner {
     return {
       runs,
       running,
-      ...(this.currentRunId ? { currentRunId: this.currentRunId } : {}),
+      currentRunId: this.manual?.id ?? this.currentRunId ?? undefined,
       automaticSchedule: this.scheduleStatus(),
       nextRunAt: this.scheduleClock.status().nextRunAt
     }
