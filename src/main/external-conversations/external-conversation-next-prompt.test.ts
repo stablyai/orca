@@ -222,4 +222,20 @@ describe('two prompts raised at once', () => {
     r.setRow('blocked')
     await expect.poll(() => r.shown()).toEqual(['approval-1', 'approval-1 answered', 'approval-2'])
   })
+
+  it('shows a second approval raised after the first was already shown', async () => {
+    const r = (active = rig())
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    r.setRow('working')
+    r.setPrompts([approval('approval-1')])
+    r.setRow('blocked')
+    r.raise('approval-1')
+    r.setPrompts([approval('approval-1'), approval('approval-2')])
+    r.raise('approval-2')
+    expect(r.shown()).toEqual(['approval-1'])
+
+    expect((await r.seam.answer(r.host, THREAD, 'approval-1', 'allow')).outcome).toBe('accepted')
+    r.setRow('blocked')
+    expect(r.shown()).toEqual(['approval-1', 'approval-2'])
+  })
 })

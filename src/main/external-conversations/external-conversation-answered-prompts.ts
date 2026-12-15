@@ -98,10 +98,15 @@ export class AnsweredPrompts {
       return false
     }
     const shown = this.shown.get(event.paneKey)
-    return (
-      shown?.prompt.promptId === event.prompt.promptId &&
-      conversationId(shown.conversation) === conversationId(event.conversation)
-    )
+    if (
+      shown?.prompt.promptId !== event.prompt.promptId ||
+      conversationId(shown.conversation) !== conversationId(event.conversation)
+    ) {
+      return false
+    }
+    // The news is for a prompt raised since the shown one: it waits beside it.
+    this.show(shown)
+    return true
   }
 
   private show(shown: ShownPrompt): void {
