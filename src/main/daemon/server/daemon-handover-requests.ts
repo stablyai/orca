@@ -45,7 +45,12 @@ export class DaemonHandoverController {
 
   constructor(private readonly stopHostTerminals: () => void) {}
 
-  get isExporting(): boolean {
+  // Rust has closed the claim window before cleanup. Only another handover must wait for removal.
+  get blocksWork(): boolean {
+    return this.preparingExport || (this.lease !== null && !this.lease.cleanup)
+  }
+
+  private get isExporting(): boolean {
     return this.lease !== null || this.preparingExport
   }
 
@@ -57,11 +62,7 @@ export class DaemonHandoverController {
     return this.isExporting || this.inFlightImports > 0
   }
 
-  answer(
-    request: DaemonRequest,
-    clientId: string,
-    ctx: DaemonHandoverContext
-  ): Promise<unknown> | null {
+  answer(request: DaemonRequest, clientId: string, ctx: DaemonHandoverContext) {
     if (request.type === 'canImportHandover') {
       const reason =
         this.isExporting || this.retired

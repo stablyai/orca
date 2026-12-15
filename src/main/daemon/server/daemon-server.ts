@@ -115,7 +115,7 @@ export class DaemonServer {
     const acceptsWork = () =>
       this.lifecycle.isAcceptingWork() &&
       !this.endpoint.hasLostOwnership() &&
-      !this.handover.isExporting
+      !this.handover.blocksWork
     this.providerWork = {
       providerSpawn: options.providerSpawn === true,
       acceptsProviderWork: acceptsWork
@@ -215,7 +215,7 @@ export class DaemonServer {
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       log: this.log,
-      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.isExporting,
+      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.blocksWork,
       requestEndpointRetirement: () => this.endpoint.requestRetirementForLoss(),
       reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown(),
       hostTerminalUsage: () => this.automaticWork.gate.hostTerminalUsage()

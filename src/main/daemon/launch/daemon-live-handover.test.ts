@@ -350,23 +350,39 @@ describe.skipIf(process.platform === 'win32')(
       const otherBundle = join(dir, '.ho-bundle-other.json')
       await writeFile(otherBundle, 'another export')
       await access(abandonedExport.bundlePath!)
+      const cleaning = Promise.withResolvers<void>()
+      const resumeCleanup = Promise.withResolvers<void>()
+      const cleanup = vi
+        .spyOn(terminal, 'removeExportedBundle')
+        .mockImplementationOnce(async (path) => {
+          cleaning.resolve()
+          await resumeCleanup.promise
+          await remove(path)
+        })
       abandonedUpdater.disconnect()
       const clientA2 = new DaemonClient({
         socketPath: sock69,
         tokenPath: tok69,
         protocolVersion: 69
       })
-      await clientA2.ensureConnectedWithin(3_000)
       let outputA2 = ''
-      clientA2.onEvent((evt: unknown) => {
-        outputA2 += extractDataPayload(evt)
-      })
-      await clientA2.request('createOrAttach', {
-        sessionId: 'sess-handover-1',
-        cols: 80,
-        rows: 24,
-        attachOnly: true
-      })
+      try {
+        await cleaning.promise
+        await clientA2.ensureConnectedWithin(3_000)
+        clientA2.onEvent((evt: unknown) => {
+          outputA2 += extractDataPayload(evt)
+        })
+        const attached = await clientA2.request<{ pid: number }>('createOrAttach', {
+          sessionId: 'sess-handover-1',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(attached.pid).toBe(originalPid)
+      } finally {
+        resumeCleanup.resolve()
+        cleanup.mockRestore()
+      }
       await vi.waitFor(
         async () => {
           await clientA2.request('write', {
