@@ -5,6 +5,7 @@ import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/o
 import type { RpcContext } from '../../core'
 import { isDismissedQuestion } from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import { questionAnswerMailId } from '../../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
+import { OrchestrationMailboxOwner } from '../../../orchestration/mailbox/routing/mailbox-owner'
 import { OWNER_INBOX_METHODS } from './owner-inbox-methods'
 
 const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
@@ -46,6 +47,8 @@ describe('owner inbox methods', () => {
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
       getAgentStatusRowsForPane: () => [],
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+      getLiveTerminalPaneKey: (handle: string) =>
+        Object.keys(liveHandles).find((paneKey) => liveHandles[paneKey] === handle) ?? null,
       // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
       confirmOrchestrationCompatibilityAgent: (
         paneKey: string,
@@ -193,6 +196,39 @@ describe('owner inbox methods', () => {
       ).rejects.toMatchObject({ code: 'question_not_open' })
       expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'answered' })
       expect(answerMails()).toHaveLength(1)
+    })
+
+    it('lands an answer to a Run coordinator in the mailbox its check reads, and takes it back from there', async () => {
+      const run = db.createRun({
+        objective: 'Ship it',
+        coordinatorHandle: 'term_live_a',
+        coordinatorPaneKey: PANE_A
+      })
+      const question = await ask(PANE_A, 'Merge now?')
+
+      await answer(question.id, 'Wait', context('owner'))
+
+      const reads = new OrchestrationMailboxOwner({
+        getDb: () => db,
+        getTerminal: () => null,
+        getTerminalProcessIncarnation: () => null,
+        onRoutedMessageTypes: vi.fn(),
+        onForeignMailboxRouted: vi.fn()
+      }).resolve({
+        ptyId: 'pty_a',
+        handle: 'term_live_a',
+        paneKeys: [PANE_A],
+        lastAgentStatus: null,
+        lastAgentStatusObservedLive: false
+      })
+      expect(reads).toBe(`run:${run.id}`)
+      expect(db.getUnreadMessages(reads!).map((mail) => mail.id)).toEqual([
+        questionAnswerMailId(question.id)
+      ])
+      expect(notifyMessageArrived).toHaveBeenCalledWith(`run:${run.id}`, 'status')
+
+      db.withdrawUnreadQuestionAnswers({ launchTokenHash: 'launch_a1' })
+      expect(db.getUnreadMessages(reads!)).toEqual([])
     })
 
     it('refuses an answer to a question its agent reworded, then takes the one that names the new wording once', async () => {

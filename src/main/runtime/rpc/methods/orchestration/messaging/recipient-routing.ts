@@ -241,6 +241,8 @@ export function resolveBareOrchestrationRecipient(params: {
   terminalRecipient?: TerminalAgentRecipient
   /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
   keepLegacyAttachedRouting?: true
+  /** For mail the agent must read now: a Run it no longer coordinates is not its mailbox. */
+  currentOwnersOnly?: true
 }): BareRecipientResolution {
   const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()
@@ -266,7 +268,10 @@ export function resolveBareOrchestrationRecipient(params: {
           : [],
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
-    ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    ownerRunIds: () =>
+      params.currentOwnersOnly
+        ? []
+        : db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
     chatRecipient: session !== null && party.terminalHandle === null,
     fallback: () => {
       if (session) {

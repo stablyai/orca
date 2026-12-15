@@ -15,6 +15,8 @@ import {
 } from '../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { questionAnswerMailId } from '../../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
 import { questionChanged } from '../../../orchestration/db/owner-inbox/owner-inbox-question-changed'
+import { resolveBareOrchestrationRecipient } from '../orchestration/messaging/recipient-routing'
+import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -59,6 +61,22 @@ function recipientOf(
   )
 }
 
+/** The mailbox the asker reads, as for any sender's mail to it; a Run coordinator's is its Run's. */
+function mailboxOf(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  handle: string
+): { to: string; runId: string | undefined } {
+  const found = resolveBareOrchestrationRecipient({
+    runtime,
+    db,
+    handle,
+    keepLegacyAttachedRouting: true,
+    currentOwnersOnly: true
+  })
+  return found.ok ? { to: found.to, runId: found.runId } : { to: handle, runId: undefined }
+}
+
 function answerBody(entry: QuestionEntry, text: string): string {
   return `${text}\n\nOnce you have recorded this answer, run \`orca question remove ${entry.id}\`.`
 }
@@ -77,17 +95,22 @@ export function answerQuestionAndMailAsker(
   }
   // Before the claim: an asker that cannot hear leaves the question open. A settled question needs no
   // recipient: the store says whether the same answer is a retry or a conflict.
-  const to =
+  const mailbox =
     existing.state === 'open'
-      ? recipientOf(runtime, existing, db.getOwnerInboxAskerIdentity(existing.id))
+      ? mailboxOf(
+          runtime,
+          db,
+          recipientOf(runtime, existing, db.getOwnerInboxAskerIdentity(existing.id))
+        )
       : null
   const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
     const result = db.answerOwnerInboxQuestion(existing.id, text, revision)
-    if (result.first && to) {
+    if (result.first && mailbox) {
       db.insertMessage({
         id: questionAnswerMailId(existing.id),
         from: QUESTION_MAIL_SENDER,
-        to,
+        to: mailbox.to,
+        runId: mailbox.runId,
         type: 'status',
         subject: `Answer: ${existing.title}`,
         body: answerBody(existing, text),
@@ -97,8 +120,8 @@ export function answerQuestionAndMailAsker(
     }
     return result
   })
-  if (answered.first && to) {
-    runtime.notifyMessageArrived(to, 'status')
+  if (answered.first && mailbox) {
+    runtime.notifyMessageArrived(mailbox.to, 'status')
   }
   return answered
 }
