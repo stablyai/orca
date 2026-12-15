@@ -242,10 +242,10 @@ export async function createBitbucketPullRequest(
       )
       if (existing) {
         if (
-          classified.code === 'unknown_completion' ||
-          (input.draft && existing.state !== 'draft')
+          input.draft &&
+          (classified.code === 'unknown_completion' || existing.state !== 'draft')
         ) {
-          return confirmedCreationResult(existing, input.draft === true)
+          return confirmedCreationResult(existing, true)
         }
         return {
           ok: false,
