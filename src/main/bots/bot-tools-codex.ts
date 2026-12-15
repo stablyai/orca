@@ -86,12 +86,7 @@ async function readCodexOwnerServers(
   }
 }
 
-/** The owner's own servers in their account's config.toml, which every Codex thread loads. */
-export async function readCodexInheritedToolNames(codexHome: string): Promise<string[]> {
-  return [...(await readCodexOwnerServers(codexHome)).names]
-}
-
-/** The owner's stdio servers in that config.toml, which a bot's url server of the same name breaks. */
+/** The owner's stdio servers in config.toml, which a bot's url server of the same name breaks. */
 export async function readCodexStdioToolNames(codexHome: string): Promise<ReadonlySet<string>> {
   return (await readCodexOwnerServers(codexHome)).commandNames
 }

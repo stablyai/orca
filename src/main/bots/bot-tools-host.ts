@@ -12,12 +12,13 @@ import type {
 } from '../../shared/bot-tools'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { readClaudeInheritedTools } from './bot-tools-claude'
+import { agentOwnMcpConfig } from '../mcp-servers/agent-own-mcp-server-names'
+import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import {
   codexTakenToolProblems,
   codexTakenToolProblem,
   codexThread,
   codexToolProblems,
-  readCodexInheritedToolNames,
   readCodexStdioToolNames
 } from './bot-tools-codex'
 import {
@@ -83,16 +84,26 @@ export function codexSession<T>(
   })
 }
 
-/** The tools the bot gets from its owner's own Claude Code or Codex config; none read for another agent. */
+/**
+ * The tools the bot gets from its owner's own agent config: the user servers it keeps on (Claude
+ * Code's plugins too). Codex reads the account its turns run on, another agent the owner's files.
+ */
 export async function inheritedTools(cli: BotToolsHome): Promise<BotInheritedTool[]> {
   if (cli.agent === 'claude') {
     return await readClaudeInheritedTools(cli.accountHome)
   }
-  if (cli.agent !== 'codex') {
-    return []
+  if (cli.agent === 'codex') {
+    return cli.accountHome ? await enabledUserServers('codex', { CODEX_HOME: cli.accountHome }) : []
   }
-  const names = cli.accountHome ? await readCodexInheritedToolNames(cli.accountHome) : []
-  return names.map((name) => ({ name }))
+  return await enabledUserServers(cli.agent, process.env)
+}
+
+async function enabledUserServers(agent: string, env: NodeJS.ProcessEnv) {
+  const { entries, orcaOwned } = await agentOwnMcpConfig(agent, env, null)
+  const names = entries.flatMap(({ name, disabled }) =>
+    disabled || orcaOwned.has(name) ? [] : [name]
+  )
+  return [...new Set(names)].map((name): BotInheritedTool => ({ name }))
 }
 
 /** The owner's Codex stdio servers, read from the same config.toml as its inherited tools. */
@@ -224,7 +235,7 @@ export async function botToolNameTaken(
   if (servers.some((server) => server.name === name && server.name !== editingName)) {
     return new BotFailureError('toolNameTaken', { name })
   }
-  const agent = cli.agent === 'claude' ? 'Claude Code' : 'Codex'
+  const agent = cli.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(cli.agent)
   return inherited.some((tool) => !tool.plugin && tool.name === name)
     ? new BotFailureError('toolNameTakenByAgent', { agent, name })
     : null
