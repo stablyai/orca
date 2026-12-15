@@ -34652,15 +34652,9 @@
       "sameOwner": "この Mac のアカウントとは別のアドレスを使用してください。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "このホームチャットは、このコンピューターの {{agent}} アカウントを使って {model} で続行します",
-      "changes": "変更点",
-      "default": "オートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットにおけるボットのデフォルトになります",
-      "staysSame": "変更されないもの",
-      "kept": "この会話、メモリー、スキル、ツール、項目",
-      "others": "他のチャットや Slack スレッドは現在の Agent を維持します",
-      "continuesOnRemote": "このホームチャットは、そのコンピューターの {{agent}} アカウントを使って {model} で続行します",
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "action": "{{agent}} に切り替える"
+      "action": "{{agent}} に切り替える",
+      "body": "このチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットがメッセージを早めに読みます",

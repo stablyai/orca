@@ -34459,15 +34459,9 @@
       "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "此 Home Chat 將使用本機的 {{agent}} 帳戶，在 {model} 上繼續",
-      "changes": "變更項目",
-      "default": "成為機器人在自動化、新 Slack 討論串、四處檢視、記憶維護和新旁支聊天中的預設代理程式",
-      "staysSame": "保持不變",
-      "kept": "目前的對話、記憶、技能、工具和項目",
-      "others": "其他聊天和 Slack 討論串會保留原本的代理程式",
-      "continuesOnRemote": "此 Home Chat 將使用其電腦的 {{agent}} 帳戶，在 {model} 上繼續",
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "action": "切換到 {{agent}}"
+      "action": "切換到 {{agent}}",
+      "body": "此聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：機器人會更早讀取訊息",

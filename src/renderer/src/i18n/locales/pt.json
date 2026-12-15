@@ -35127,15 +35127,9 @@
       "sameOwner": "Use um endereço diferente das contas neste Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Este Home Chat continua no {model}, usando a conta {{agent}} deste computador",
-      "changes": "Alterações",
-      "default": "Torna-se o padrão do bot para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos",
-      "staysSame": "Permanece igual",
-      "kept": "Esta conversa, memória, skills, ferramentas e itens",
-      "others": "Outros chats e threads do Slack mantêm seu agente",
-      "continuesOnRemote": "Este Home Chat continua no {model}, usando a conta {{agent}} do computador dele",
       "title": "Trocar {{name}} para {{agent}}?",
-      "action": "Trocar para {{agent}}"
+      "action": "Trocar para {{agent}}",
+      "body": "Este chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",

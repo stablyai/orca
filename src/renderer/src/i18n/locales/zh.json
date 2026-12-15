@@ -34515,15 +34515,9 @@
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "此主聊天将使用本机上的 {{agent}} 账户，在 {model} 上继续",
-      "changes": "变更内容",
-      "default": "成为该 bot 在自动化、新 Slack 话题、巡视、记忆维护和新支线聊天中的默认智能体",
-      "staysSame": "保持不变",
-      "kept": "当前对话、记忆、技能、工具和事项",
-      "others": "其他聊天和 Slack 话题仍保留各自的智能体",
-      "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "body": "此聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
     },
     "followUpsChangeNotice": {
       "title": "新变化：机器人会更早读取消息",
