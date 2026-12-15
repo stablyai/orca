@@ -10,6 +10,7 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
+  listedUpdatedAt: number
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -37,7 +38,10 @@ function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+let botsVersion = 0
+
 function notifyBots(): void {
+  botsVersion += 1
   notify()
   botsListeners.forEach((listener) => listener())
 }
@@ -53,6 +57,43 @@ export function subscribeHostBots(listener: () => void): () => void {
   return () => botsListeners.delete(listener)
 }
 
+const subscribeToNothing = () => () => {}
+const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
+let snapshotVersion = 0
+let snapshot = emptyCatalog
+
+function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
+  if (snapshotVersion !== botsVersion) {
+    const next = new Map<string, readonly PhoneBot[]>()
+    for (const [key, entry] of entries) {
+      next.set(key, entry.bots)
+    }
+    snapshot = next
+    snapshotVersion = botsVersion
+  }
+  return snapshot
+}
+
+export function useListedHostBots(key: string | null): readonly PhoneBot[] | undefined {
+  return useSyncExternalStore(
+    key === null ? subscribeToNothing : subscribeHostBots,
+    () => (key === null ? undefined : entries.get(key)?.bots),
+    () => undefined
+  )
+}
+
+export function useAllListedHostBots(enabled: boolean): ReadonlyMap<string, readonly PhoneBot[]> {
+  return useSyncExternalStore(
+    enabled ? subscribeHostBots : subscribeToNothing,
+    enabled ? allListedHostBots : () => emptyCatalog,
+    () => emptyCatalog
+  )
+}
+
+export function listedHostBotsUpdatedAt(key: string): number | null {
+  return entries.get(key)?.listedUpdatedAt ?? null
+}
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
@@ -63,6 +104,7 @@ export function publishHostBots(
     botHostKeys.set(bot, key)
   }
   entries.set(key, {
+    listedUpdatedAt: Date.now(),
     bots,
     hideBotCreated,
     needsYou,

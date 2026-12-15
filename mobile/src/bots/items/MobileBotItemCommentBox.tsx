@@ -82,6 +82,7 @@ const NO_FILES: readonly never[] = []
 export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
 
 export function MobileBotItemCommentBox({
+  hidden: boxHidden,
   client,
   hostKey,
   hostId,
@@ -97,6 +98,7 @@ export function MobileBotItemCommentBox({
   showToast,
   fieldRef: input
 }: {
+  hidden?: boolean
   client: RpcClient | null
   hostKey: string
   hostId: string
@@ -173,7 +175,7 @@ export function MobileBotItemCommentBox({
     bot.agent
   )
   // The chat composer's `@` bots/files and `/` skills; commands act on a chat, which a comment is not.
-  const mentionBots = useMobileNativeChatMentionBots(true, {
+  const mentionBots = useMobileNativeChatMentionBots(!boxHidden, {
     client,
     hostKey,
     pairedHostId: hostId,

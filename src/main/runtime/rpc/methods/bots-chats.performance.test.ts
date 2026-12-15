@@ -134,7 +134,7 @@ describe('bots.chats at fleet scale', () => {
         .spyOn(runtime, 'ensureStructuredAgentSessionHost')
         .mockResolvedValue(undefined)
       vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-      vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
+      const list = vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
       vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
         fullBots.map((bot) => ({
           id: bot.id,
@@ -162,6 +162,20 @@ describe('bots.chats at fleet scale', () => {
         }
         pumpTimer = setTimeout(pump, 0)
         const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
+        list.mockClear()
+        const purposes = await dispatcher.dispatch(
+          {
+            id: 'purposes',
+            authToken: 'local',
+            method: 'bots.roster',
+            params: { withoutChats: true }
+          },
+          { caller: { kind: 'desktop' } }
+        )
+        expect(purposes.ok ? purposes.result : null).toEqual({ bots: await runtime.bots.roster() })
+        expect(list).not.toHaveBeenCalled()
+        expect(ensureHost).not.toHaveBeenCalled()
+
         const rosterRes = await dispatcher.dispatch(
           {
             id: 'roster',
