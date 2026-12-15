@@ -54,13 +54,8 @@ export async function activateFrameDrawnCreatedTerminal(
   }
 }
 
-export function captureFrameDrawnTerminalSelection(
-  environmentId: string,
-  worktreeId: string
-): string | undefined {
-  return isServerFrameDrawnWorkspace(environmentId, worktreeId)
-    ? focusedTabSelectionKey(useAppStore.getState(), worktreeId)
-    : undefined
+export function captureTerminalCreateSelection(worktreeId: string): string {
+  return focusedTabSelectionKey(useAppStore.getState(), worktreeId)
 }
 
 /** Settle the placement once the mirrored tab exists (bounded poll), then consume the record. */
@@ -90,19 +85,21 @@ export async function settleWebRuntimeTerminalPlacement(
     if (!targetGroup) {
       return
     }
+    const frameDrawn = isServerFrameDrawnWorkspace(environmentId, worktreeId)
     // Caller navigation yields to a tab or group the user selected while the host was creating it.
     const activate =
       placement.activate &&
-      (placement.selection === undefined ||
+      (!frameDrawn ||
+        placement.selection === undefined ||
         (state.activeWorktreeId === worktreeId &&
-          placement.selection === captureFrameDrawnTerminalSelection(environmentId, worktreeId)))
+          placement.selection === focusedTabSelectionKey(state, worktreeId)))
     if (tab.groupId !== targetGroup.id) {
       // Snapshot may beat placement recording; repair through the same client-owned move as user drags.
       state.moveUnifiedTabToGroup(unifiedTabId, targetGroup.id, {
         activate,
         recordInteraction: false
       })
-    } else if (activate && placement.selection !== undefined) {
+    } else if (activate && frameDrawn) {
       const patch = buildFrameDrawnTabSelectionPatch(state, worktreeId, tab)
       if (Object.keys(patch).length > 0) {
         useAppStore.setState(patch)
