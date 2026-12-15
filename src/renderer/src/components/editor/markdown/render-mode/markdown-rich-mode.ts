@@ -9,7 +9,7 @@ import {
 } from './markdown-round-trip'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
-import { extractFrontMatter } from '../source-scanning/markdown-frontmatter'
+import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
 import {
   canRenderMarkdownAtSize,
   exceedsMarkdownRenderOverrideSizeLimit

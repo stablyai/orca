@@ -70,10 +70,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
       const { params, preMoveParams, press, captureClipboard, result } = build(state)
-      await this.waitForPagePaint(wc, target.webContentsId)
       const clip = params.button === 'left' ? captureClipboard : undefined
       const isPerson = this.browserManager.isPersonCommandRunning(wc.id)
-      await prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
+      prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
+      await this.waitForPagePaint(wc, target.webContentsId)
       if (preMoveParams) {
         await this.browserManager.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()

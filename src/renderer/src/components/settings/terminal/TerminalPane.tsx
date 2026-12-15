@@ -119,6 +119,7 @@ export function TerminalPane({
       >
         <div className="space-y-3 py-3">
           <SettingsSegmentedControl
+            wrap
             ariaLabel={t('auto.components.settings.TerminalPane.fd05fb109c', 'Terminal shell')}
             value={shellMode}
             onChange={(value) => {

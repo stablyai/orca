@@ -61,6 +61,13 @@ export function formatFinishedReportReplyRefusal(
   return `The task behind this report (Dispatch ${reportDispatchId}) finished, so a reply would never reach its worker; nothing was sent. ${formatReportFollowUpNext(action)} To just acknowledge the report, do nothing.`
 }
 
+export function formatFinishedSenderReplyRefusal(
+  senderDispatchId: string,
+  action: ReportFollowUpAction
+): string {
+  return `The worker that sent this message (Dispatch ${senderDispatchId}) has ended and its terminal is gone, so a reply would never reach it; nothing was sent. ${formatReportFollowUpNext(action)}`
+}
+
 export function formatNotYoursReplyRefusal(action: ReportFollowUpAction | undefined): string {
   return `That message wasn't sent to you, so a reply to it was refused and nothing was sent.${action ? ` ${formatReportFollowUpNext(action)}` : ''}`
 }

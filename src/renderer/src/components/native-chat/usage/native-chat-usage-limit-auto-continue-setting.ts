@@ -3,7 +3,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
-import { hasSwitchDestination } from '../../../../../shared/agent-accounts/switch-destination'
+import {
+  hasSwitchDestination,
+  switchDestinationBlock
+} from '../../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../../shared/settings/paused-accounts'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
@@ -66,7 +69,7 @@ function readLocalClaudeSwitchableEvidence(
   return promise
 }
 
-/** True once local account lists prove 2+ switchable saved accounts for `provider`, one of them an unpaused destination. */
+/** Whether another saved account can take over on this host. */
 export function useLocalSwitchableAccountEvidence({
   enabled,
   provider
@@ -146,10 +149,14 @@ export function useLocalSwitchableAccountEvidence({
     )
   }
   if (provider === 'codex') {
-    return (
-      hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl') &&
-      hasSwitchDestination(codex ?? [], activeId, pausedIds)
-    )
+    // System default is a source, but never a saved destination.
+    if (activeId !== null) {
+      const source = codex?.find((a) => a.id === activeId)
+      if (!source || switchDestinationBlock(source, pausedIds) === 'other-runtime') {
+        return false
+      }
+    }
+    return hasSwitchDestination(codex ?? [], activeId, pausedIds)
   }
   const ids = cached ?? (loaded !== null && loaded.roster === claude ? loaded.ids : NO_CLAUDE_IDS)
   return ids.length >= 2 && hasSwitchDestination(ids, activeId, pausedIds)

@@ -300,12 +300,12 @@ export function renderSettingsPage(
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
             view.isFocusedShortcutsPane
               ? 'overflow-hidden'
-              : 'overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
+              : 'settings-content-scroll overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
           )}
         >
           <div
             className={cn(
-              'mx-auto flex w-full flex-col gap-6 px-8 pt-6',
+              'mx-auto flex w-full flex-col gap-6 px-3 pt-6 sm:px-8',
               view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
               view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
             )}

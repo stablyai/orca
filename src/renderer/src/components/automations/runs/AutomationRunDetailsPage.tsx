@@ -1,3 +1,4 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
@@ -43,6 +44,7 @@ import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFr
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export function AutomationRunDetailsPage({
+  back,
   nav,
   automation,
   run: listedRun,
@@ -60,6 +62,7 @@ export function AutomationRunDetailsPage({
   onReviewSetup,
   onSelectRun
 }: {
+  back: AutomationPageBack
   nav: React.ReactNode
   automation: Automation | null
   run: AutomationRun
@@ -179,7 +182,7 @@ export function AutomationRunDetailsPage({
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
-            <AutomationsPageTitle>
+            <AutomationsPageTitle back={back}>
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />

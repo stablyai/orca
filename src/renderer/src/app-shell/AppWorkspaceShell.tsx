@@ -375,8 +375,10 @@ export function AppWorkspaceShell(props: {
             <RightSidebar />
           </RecoverableRenderErrorBoundary>
         ) : null}
-        {/* Why: outside the content column so the parked launcher stays above the right sidebar too. */}
-        {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
+        {/* Why: outside the content column so the parked launcher stays above the right sidebar too; hide while Settings is shown (unless open) so it never covers Settings switches. */}
+        {floatingWorkspace.showToggleButton &&
+        !capturingPluginShot &&
+        (layout.activeView !== 'settings' || floatingWorkspace.open) ? (
           <MemoFloatingTerminalToggleButton
             open={floatingWorkspace.open}
             onToggle={toggleFloatingWorkspace}

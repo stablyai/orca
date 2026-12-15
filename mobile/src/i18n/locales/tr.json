@@ -2229,7 +2229,7 @@
       "steer": {
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
-        "unread": "Yönlendir · okunması bekleniyor"
+        "unread": "Okunması bekleniyor"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
@@ -2970,7 +2970,8 @@
       "computerRemoved": "Bu sunucu bu telefondan kaldırıldı.",
       "couldNotLoad": "Sunucu yüklenemedi.",
       "couldNotSave": "Sunucu kaydedilemedi.",
-      "save": "Kaydet"
+      "save": "Kaydet",
+      "updateStepsServerOld": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
     },
     "updates": {
       "cliFailedTitle": "{{product}} güncellenemedi",
@@ -3944,6 +3945,7 @@
       "notSignedIn": "{{agent}} oturumu açık değil.",
       "previousExitUnverifiable": "Önceki {{agent}} durdurulamadı.",
       "sessionBackendChanged": "Antigravity'de artık farklı şekilde oturum açıldığı için bu sohbet, önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",
+      "sessionReplacedForMcpServers": "Kaydedilen konuşmadaki MCP sunucusu ayarları güncelliğini yitirmiş olabileceği için bu sohbet önceki mesajlarla birlikte yeni bir konuşmada devam ediyor.",
       "sessionRestoredWithHistory": "{{agent}} önceki oturumunu yeniden açamadı, bu nedenle bu sohbet önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",
       "providerExitedAnswer": "{{agent}} durduğu için yanıtınız gönderilmedi. Devam etmek için bir mesaj gönderin.",
       "providerExitedRejection": "Bu mesaj gönderilmeden önce {{agent}} durdu.",
@@ -4517,7 +4519,9 @@
       "waitMoment": "Biraz bekleyin.",
       "mailOwnerUnconfirmed": "Orca bu mesajın hâlâ bu sohbet için olduğunu doğrulayamadı.",
       "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
-      "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin."
+      "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
+      "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
+      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
     },
     "workerAutoClose": {
       "badge": "Çalışan",
@@ -6077,7 +6081,11 @@
       "backToFilter": "Filtreye dön",
       "which": "Hangisi",
       "show": "Göster",
-      "whichAfterSearch": "Hangisi (değiştirmek için aramayı temizleyin)"
+      "whichAfterSearch": "Hangisi (değiştirmek için aramayı temizleyin)",
+      "gitlabInbox": "Gelen kutusu kaynağı",
+      "gitlabInboxDefault": "Varsayılan çalışma kopyası",
+      "gitlabInboxScope": "Seçili hesap için tüm yapılacaklar",
+      "gitlabInboxUnavailable": "Kullanılamıyor"
     },
     "itemComments": {
       "noComments": "Henüz yorum yok",
@@ -6176,7 +6184,8 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
+      "gitlabInboxSourceUnavailable": "Seçili gelen kutusu kaynağı kullanılamıyor."
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
@@ -6573,6 +6582,7 @@
       "copyRunId": "Çalıştırma kimliğini kopyala",
       "copyFailed": "Kopyalanamadı",
       "searchRuns": "Çalıştırmalarda ara",
+      "searchAutomations": "Otomasyonlarda ara",
       "filter": "Filtre",
       "filterActive": "Filtre, {{count}} etkin",
       "reset": "Sıfırla",
@@ -8794,11 +8804,7 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
-      "threads": "Zaten çalışan Slack ileti dizileri bitene kadar {{agent}} üzerinde kalır",
-      "action": "{{agent}} ajanına geç",
-      "description": "{{name}} botunun Ana sohbeti {{agent}} ile yeniden başlar. Mevcut konuşma geçmişte kalır."
+      "action": "{{agent}} ajanına geç"
     },
     "tools": {
       "add": "Araç ekle",
@@ -9562,7 +9568,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} boşta",
       "offlineTitle": "{{desktop}} çevrimdışı",
       "offlineMessage": "Bu ajanı açmak için bilgisayarı yeniden bağlayın.",
       "actions": "{{title}} için işlemler",
@@ -9577,7 +9582,17 @@
       "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
       "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…"
+      "loading": "Ajanlar yükleniyor…",
+      "showMore": "{{shown}} tane daha göster",
+      "remaining": "{{left}} kaldı",
+      "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
+      "showMoreWorkspaces_other": "{{count}} çalışma alanı daha göster",
+      "showMoreProjects_one": "{{count}} proje daha göster",
+      "showMoreProjects_other": "{{count}} proje daha göster",
+      "showMoreAgents_one": "{{count}} ajan daha göster",
+      "showMoreAgents_other": "{{count}} ajan daha göster",
+      "showMoreComputers_one": "{{count}} bilgisayar daha göster",
+      "showMoreComputers_other": "{{count}} bilgisayar daha göster"
     },
     "actions": {
       "offlineHint": "Ajanın çalıştığı bilgisayar çevrimdışı.",
@@ -9618,7 +9633,11 @@
       "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle"
+      "clear": "Temizle",
+      "idle": "Boşta",
+      "results": "Sonuçlar",
+      "needYouCount_one": "{{count}} sizi bekliyor",
+      "needYouCount_other": "{{count}} sizi bekliyor"
     },
     "swipe": {
       "read": "Okundu",

@@ -18,8 +18,6 @@ export type WslLoginPath =
   | 'none'
   /** Use the cached login PATH when there is one; run anyway when there is not. */
   | 'preferred'
-  /** Atomically re-probe the login PATH without evicting the cached one for concurrent callers. */
-  | 'refresh'
 
 /** A script requires runner-selected shell handling; binary programs pass directly as argv. */
 export type WslCommand =
@@ -169,7 +167,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.cwd) {
     assertGuestPath(spec.cwd)
   }
-  const wantsEnvironment = spec.loginPath === 'preferred' || spec.loginPath === 'refresh'
+  const wantsEnvironment = spec.loginPath === 'preferred'
   if (spec.signal?.aborted) {
     return {
       environmentResolved: !wantsEnvironment,
@@ -186,14 +184,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await raceWithAbort(
-        getWslGuestEnvironment(
-          spec.distro,
-          probeBudgetMs,
-          spec.loginPath === 'refresh' ? 'refresh' : 'cached'
-        ),
-        spec.signal
-      )
+    ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
     : null
   if (spec.signal?.aborted) {
     return {

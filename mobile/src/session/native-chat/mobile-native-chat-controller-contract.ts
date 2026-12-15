@@ -1,4 +1,5 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -166,4 +167,5 @@ export type MobileNativeChatController = {
     shownId: string | null
     close: () => void
   }
+  nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
 }
