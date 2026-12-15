@@ -5,6 +5,8 @@ import {
 } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
+import { worktreeSummaryRead } from '../branches/mobile-worktree-metadata-operations'
+import { sendMobileGitRequest } from './mobile-git-remote-request'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
@@ -28,15 +30,26 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
       if (!client || connState !== 'connected') {
         throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
       }
-      const response = await client.sendRequest(
-        method,
+      const response = await sendMobileGitRequest(
         {
-          worktree: `id:${worktreeId}`,
-          ...params
+          send: (requestMethod, requestParams) =>
+            client.sendRequest(
+              requestMethod,
+              requestParams,
+              GIT_WRITE_RPC_METHODS.has(requestMethod)
+                ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+                : undefined
+            ),
+          readPushTarget: async () => {
+            const summary = worktreeSummaryRead.interpret(
+              await worktreeSummaryRead.request(client, { worktree: `id:${worktreeId}` })
+            )
+            return summary.accepted ? (summary.value?.pushTarget ?? null) : null
+          }
         },
-        GIT_WRITE_RPC_METHODS.has(method)
-          ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
-          : undefined
+        worktreeId,
+        method,
+        params
       )
       if (!response.ok) {
         const error: GitRequestError = new Error(
