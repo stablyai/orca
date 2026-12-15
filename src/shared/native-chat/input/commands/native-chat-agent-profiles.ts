@@ -138,8 +138,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'droid'
   },
-  // Qwen lists its skills as commands once a session runs; Orca knows none of its skill folders.
-  'qwen-code': null,
+  // Qwen Code reports skills once a session starts, so resting chats rely on the scan.
+  'qwen-code': {
+    skillPrefix: '/',
+    skillSourceOwner: 'qwen-code'
+  },
   // Cline's ACP reports no commands and sends a `/word` to the model as text.
   cline: null,
   // Devin reports skills only once a session starts, so resting chats rely on the scan.

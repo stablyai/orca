@@ -4359,6 +4359,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI uniquement",
+      "chatOnly": "Chat uniquement",
       "saveChangesTo": "Enregistrer les modifications de {{name}} ?",
       "saveChangesToNotes": "Enregistrer les modifications de {{count}} notes ?",
       "editsOnPhone": "Vos modifications ne sont que sur ce téléphone.",
@@ -7535,7 +7536,8 @@
       "stopValue": "Arrêter {{value0}}",
       "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente.",
       "stoppedBeforeReply": "Arrêté avant de répondre",
-      "noReply": "Terminé sans réponse"
+      "noReply": "Terminé sans réponse",
+      "continuedInNextMessage": "Poursuivi avec votre message suivant"
     },
     "templates": {
       "title": "Modèles de bots",
