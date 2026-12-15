@@ -137,7 +137,10 @@ export async function readCheckoutRows(
           entries: entries.map((entry) => ({ ...entry, path: `${path}/${entry.path}` }))
         }
       } catch (error) {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (
+          hasRuntimeRpcErrorCode(error, 'method_not_found') ||
+          hasRuntimeRpcErrorCode(error, 'forbidden')
+        ) {
           unavailable = true
         }
         return null
