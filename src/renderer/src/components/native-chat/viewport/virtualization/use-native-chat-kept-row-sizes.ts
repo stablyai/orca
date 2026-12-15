@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { measureElement, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
 import {
   nativeChatPinnedRowIndexes,
+  nativeChatRowsToMount,
   nativeChatTranscriptRange,
   type NativeChatWindowRange
 } from './native-chat-pinned-rows'
@@ -237,12 +238,12 @@ function createWindowRange(
         virtualizer.isScrolling ||
         hasNativeChatReadingPosition(tab, transcriptKey)
       ) {
-        return virtualizer.getVirtualItems()
+        return nativeChatRowsToMount(virtualizer, pinned)
       }
       const end = virtualizer.getTotalSize() + virtualizer.options.scrollMargin
       firstAtEnd = virtualizer.getVirtualItemForOffset(end - virtualizer.scrollRect.height)?.index
       try {
-        return virtualizer.getVirtualItems()
+        return nativeChatRowsToMount(virtualizer, pinned, firstAtEnd)
       } finally {
         firstAtEnd = undefined
       }
