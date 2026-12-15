@@ -41,11 +41,16 @@ export const chatsSkipGoogleLogin = (config: AntigravityChatAuthConfig | null): 
 const hostKey = (owner: RuntimeClientTarget): string =>
   owner.kind === 'local' ? '' : owner.environmentId
 
-/** The host-wide method Antigravity chats sign in with, read once per host and saved on request. */
+/** The host-wide chat sign-in method; `onApplied` follows every save the host took, form or not. */
 export function useAntigravityChatAuth(
   owner: RuntimeClientTarget,
-  enabled: boolean
+  enabled: boolean,
+  onApplied: () => void
 ): AntigravityChatAuth {
+  const applied = useRef(onApplied)
+  useEffect(() => {
+    applied.current = onApplied
+  })
   const supported =
     useStructuredAgentSessionHostCapabilityState(
       enabled ? owner : null,
@@ -154,6 +159,7 @@ export function useAntigravityChatAuth(
           if (session.current.key === started.key) {
             reads.current++
             setRead({ key, config: next, error: null })
+            applied.current()
           }
           return current()
         })

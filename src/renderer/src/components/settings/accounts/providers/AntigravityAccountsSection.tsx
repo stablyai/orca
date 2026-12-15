@@ -137,7 +137,7 @@ export function AntigravityAccountsSection({
     disabled: !chatsHere || agyInstalled !== true
   })
   const directory = useContext(ProviderDirectory)
-  const chatAuth = useAntigravityChatAuth(owner, chatsHere)
+  const chatAuth = useAntigravityChatAuth(owner, chatsHere, () => reread())
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
 
   useEffect(() => {
@@ -371,7 +371,6 @@ export function AntigravityAccountsSection({
           auth={chatAuth}
           // Saved accounts show order handles only when there are several to reorder.
           indent={Boolean(reorder) && (count ?? 0) > 1 && !query}
-          onSaved={reread}
         />
       ) : null}
       <AntigravityAgyAccountRows

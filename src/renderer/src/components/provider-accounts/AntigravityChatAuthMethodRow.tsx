@@ -22,13 +22,11 @@ import type { AntigravityChatAuth } from './use-antigravity-chat-auth'
 export function AntigravityChatAuthMethodRow({
   owner,
   auth,
-  indent,
-  onSaved
+  indent
 }: {
   owner: RuntimeClientTarget
   auth: AntigravityChatAuth
   indent: boolean
-  onSaved: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -43,7 +41,7 @@ export function AntigravityChatAuthMethodRow({
         owner={owner}
         auth={auth}
         method={auth.editing}
-        onSaved={(applied) => (applied ? onSaved() : setError(null))}
+        onSaved={(applied) => applied || setError(null)}
       />
     )
   }
@@ -79,11 +77,11 @@ export function AntigravityChatAuthMethodRow({
         ])
   const switchToGoogle = (): void => {
     setError(null)
-    auth.save({ method: 'oauth-personal' }).then(
-      (current) => current && onSaved(),
-      (cause: unknown) =>
+    auth
+      .save({ method: 'oauth-personal' })
+      .catch((cause: unknown) =>
         setError({ on: config, message: cause instanceof Error ? cause.message : String(cause) })
-    )
+      )
   }
   const moreLabel = t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
     label: name

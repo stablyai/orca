@@ -25,7 +25,7 @@ export function AntigravityChatAuthMethodForm({
   owner: RuntimeClientTarget
   auth: AntigravityChatAuth
   method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>
-  /** `applied`: the method was saved, not only its key. */
+  /** `applied`: the method was saved, not only its key; the hook re-reads accounts for that. */
   onSaved: (applied: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -39,7 +39,7 @@ export function AntigravityChatAuthMethodForm({
   const [keySaving, setKeySaving] = useState(false)
   const [keyPasted, setKeyPasted] = useState(false)
   const busy = auth.pending || keySaving
-  // A form account search unmounted mid-save still refreshes but leaves its successor open.
+  // A form account search unmounted mid-save leaves its successor open.
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true

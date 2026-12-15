@@ -42,12 +42,12 @@ function auth(
 
 const open = (label: string) => fireEvent.keyDown(screen.getByLabelText(label), { key: 'Enter' })
 
-function renderRow(chat: AntigravityChatAuth, onSaved = vi.fn()) {
-  const row = (auth: AntigravityChatAuth) => (
-    <AntigravityChatAuthMethodRow owner={{ kind: 'local' }} auth={auth} onSaved={onSaved} indent />
+function renderRow(chat: AntigravityChatAuth) {
+  const row = (a: AntigravityChatAuth) => (
+    <AntigravityChatAuthMethodRow owner={{ kind: 'local' }} auth={a} indent />
   )
   const { rerender } = render(row(chat), { wrapper: TooltipProvider })
-  return Object.assign(onSaved, { show: (next: AntigravityChatAuth) => rerender(row(next)) })
+  return { show: (next: AntigravityChatAuth) => rerender(row(next)) }
 }
 
 it('lists only the methods the host supports, Google first, and opens the picked one', async () => {
@@ -67,10 +67,9 @@ it('lists only the methods the host supports, Google first, and opens the picked
 
 it('shows a key method as a row with no Switch or Active tag, and switches back to Google', async () => {
   const chat = auth({ method: 'gemini-api-key' })
-  const onSaved = renderRow(chat)
+  const view = renderRow(chat)
   expect(screen.getByText('New chats use this key · pay per use')).toBeTruthy()
-  expect(screen.queryByText('Switch')).toBeNull()
-  expect(screen.queryByText('Active')).toBeNull()
+  expect(screen.queryByText(/^(Switch|Active)$/)).toBeNull()
   open('More actions for Gemini API key')
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
     'Replace key…',
@@ -78,16 +77,14 @@ it('shows a key method as a row with no Switch or Active tag, and switches back 
   ])
   await act(async () => fireEvent.click(screen.getByText('Use Google account instead')))
   expect(chat.save).toHaveBeenCalledWith({ method: 'oauth-personal' })
-  expect(onSaved).toHaveBeenCalled()
   vi.mocked(chat.save).mockRejectedValueOnce(new Error('Switch failed'))
   open('More actions for Gemini API key')
   await act(async () => fireEvent.click(screen.getByText('Use Google account instead')))
   expect(screen.getByText('Switch failed')).toBeTruthy()
-  // Replacing the active key clears it too, though the saved method doesn't change.
-  onSaved.show({ ...chat, editing: 'gemini-api-key' })
+  view.show({ ...chat, editing: 'gemini-api-key' })
   fireEvent.change(screen.getByLabelText('Gemini API key'), { target: { value: 'k' } })
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })))
-  onSaved.show(chat)
+  view.show(chat)
   expect(screen.queryByText('Switch failed')).toBeNull()
 })
 
@@ -108,14 +105,13 @@ it('offers Edit settings for a project method, a Retry after a failed read, noth
 
 it('replacing an active key stores only the key: no method apply and no account re-read', async () => {
   const chat = auth({ method: 'gemini-api-key' }, { editing: 'gemini-api-key' })
-  const onSaved = renderRow(chat)
+  renderRow(chat)
   fireEvent.change(screen.getByLabelText('Gemini API key'), { target: { value: 'new-key' } })
   const form = screen.getByLabelText('Gemini API key').closest('form')
   await act(async () => form && fireEvent.submit(form))
   const sent = { kind: 'save', apiKey: 'new-key' }
   expect(callAntigravityChatApiKey).toHaveBeenLastCalledWith({ kind: 'local' }, sent)
   expect(chat.save).not.toHaveBeenCalled()
-  expect(onSaved).not.toHaveBeenCalled()
   expect(chat.edit).toHaveBeenCalledWith(null)
   cleanup()
   renderRow(auth({ method: 'oauth-personal' }, { editing: 'gemini-api-key' }))
@@ -129,7 +125,7 @@ it('replacing an active key stores only the key: no method apply and no account 
 it('offers other methods once the saved one is read, retries, and keeps it through a failed re-read', async () => {
   const first = Promise.withResolvers<AntigravityChatAuthConfig | null>()
   configCall.mockReturnValueOnce(first.promise)
-  const { result } = renderHook(() => useAntigravityChatAuth({ kind: 'local' }, true))
+  const { result } = renderHook(() => useAntigravityChatAuth({ kind: 'local' }, true, vi.fn()))
   expect(result.current.otherMethods).toEqual([])
   await act(async () => first.reject(new Error('busy')))
   expect(result.current.otherMethods).toEqual([])
@@ -142,10 +138,11 @@ it('offers other methods once the saved one is read, retries, and keeps it throu
   expect(result.current.error).toBeTruthy()
 })
 
-it('ignores a save that finishes after its form closed or its host changed', async () => {
+it('a save the host took re-reads accounts even after another form opened, unless the host changed', async () => {
   configCall.mockResolvedValue({ method: 'oauth-personal' })
+  const onApplied = vi.fn()
   const { result, rerender } = renderHook(
-    ({ id }) => useAntigravityChatAuth({ kind: 'environment', environmentId: id }, true),
+    ({ id }) => useAntigravityChatAuth({ kind: 'environment', environmentId: id }, true, onApplied),
     { initialProps: { id: 'a' } }
   )
   await act(async () => {})
@@ -157,6 +154,7 @@ it('ignores a save that finishes after its form closed or its host changed', asy
     act(retire)
     await act(async () => write.resolve({ method: 'agent-platform' }))
     await expect(saved).resolves.toBe(false)
+    expect(onApplied).toHaveBeenCalledTimes(1)
   }
 })
 
@@ -164,42 +162,35 @@ it('tells a terminal-only active account and WSL how to add one', () => {
   const login = { email: null, subject: 'a', authMethod: 'consumer', identityKnown: true }
   const account = { ...login, id: 'a', displayName: 'Primary', createdAt: 1, updatedAt: 1 }
   const state = { accounts: [account], activeAccountId: 'a', selectedAccountId: 'a' }
-  const rows = { error: null, busy: false, windowsHost: false, run: () => {}, terminalOnly: true }
-  render(<AntigravityAgyAccountRows {...rows} state={{ ...state, currentAccount: login }} />, {
-    wrapper: TooltipProvider
-  })
+  const props = { error: null, busy: false, windowsHost: false, run: () => {}, terminalOnly: true }
+  const rows = (agyAdcAuth?: true) => (
+    <AntigravityAgyAccountRows {...props} state={{ ...state, currentAccount: login, agyAdcAuth }} />
+  )
+  const { rerender } = render(rows(), { wrapper: TooltipProvider })
   expect(screen.getByText('agy in the terminal uses this account')).toBeTruthy()
   expect(screen.getByText(/run \/logout in agy, sign in again, then Save/)).toBeTruthy()
-  cleanup()
-  render(
-    <AntigravityAgyAccountRows
-      {...rows}
-      state={{ ...state, currentAccount: login, agyAdcAuth: true }}
-    />
-  )
+  rerender(rows(true))
   expect(screen.queryByText('agy in the terminal uses this account')).toBeNull()
-  // Enterprise chats still use agy's Google login; a key or gcloud doesn't.
   const enterprise = { method: 'oauth-business', gcpProject: 'p', gcpLocation: 'l' } as const
   const others = [enterprise, { method: 'gemini-api-key' }, { method: 'agent-platform' }] as const
   expect(others.map(chatsSkipGoogleLogin)).toEqual([false, true, true])
 })
 
-it('a form search unmounted mid-save refreshes but leaves its successor open', async () => {
+it('a form search unmounted mid-save leaves its successor open', async () => {
   const write = Promise.withResolvers<boolean>()
   const chat = auth({ method: 'agent-platform' }, { editing: 'agent-platform' })
   vi.mocked(chat.save).mockReturnValue(write.promise)
-  const onSaved = renderRow(chat)
+  renderRow(chat)
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   cleanup()
-  renderRow(chat, onSaved)
+  renderRow(chat)
   await act(async () => write.resolve(true))
-  expect(onSaved).toHaveBeenCalledTimes(1)
   expect(chat.edit).not.toHaveBeenCalled()
 })
 
 it('saves an Enterprise form only on Save; Cancel keeps the saved method', async () => {
   const chat = auth({ method: 'oauth-personal' }, { editing: 'oauth-business' })
-  const onSaved = renderRow(chat)
+  renderRow(chat)
   const save = screen.getByRole('button', { name: 'Save' })
   expect(save.hasAttribute('disabled')).toBe(true)
   fireEvent.change(screen.getByLabelText('Google Cloud project'), { target: { value: 'proj' } })
@@ -210,5 +201,5 @@ it('saves an Enterprise form only on Save; Cancel keeps the saved method', async
   await act(async () => fireEvent.click(save))
   const sent = { method: 'oauth-business', gcpProject: 'proj', gcpLocation: 'us-central1' }
   expect(chat.save).toHaveBeenCalledWith(sent)
-  expect(onSaved).toHaveBeenCalled()
+  expect(chat.edit).toHaveBeenCalledTimes(2)
 })
