@@ -2,7 +2,6 @@ import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../../ui/button'
-import type { SettingsNavSection, SettingsNavInstallStatus } from './settings-navigation-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
@@ -11,17 +10,17 @@ import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-g
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { useAppStore } from '@/store/index'
-import { BotAvatar } from '../../bots/BotAvatar'
 import {
   rankSettingsSearchResults,
   SETTINGS_SEARCH_RESULT_LIMIT,
   type SettingsSearchResult
 } from './settings-search-results'
-import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 import { SettingsSidebarFooter } from './SettingsSidebarFooter'
+import { SettingsNavGroup, type SettingsNavGroupModel } from './SettingsNavGroup'
+import { SETTINGS_BOTS_GROUP_ID, useSettingsBotsGroupFold } from './use-settings-bots-group-fold'
 import {
   SettingsProjectGroupNav,
   useSettingsProjectGroupCollapse,
@@ -31,23 +30,12 @@ import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
 import { appStoreActions } from '@/store/actions'
 
-type NavSection = Pick<
-  SettingsNavSection,
-  'id' | 'title' | 'icon' | 'badge' | 'installStatus' | 'bot'
->
-
-type NavGroup = {
-  id: string
-  title: string
-  sections: NavSection[]
-}
-
 type SettingsSidebarProps = {
   activeSectionId: string
   activeCheckout?: ProjectHostSetup
   revealRequestTick?: number
   settings: GlobalSettings | null
-  generalGroups: NavGroup[]
+  generalGroups: SettingsNavGroupModel[]
   repoSections: SettingsProjectNavSection[]
   projectTree: readonly SettingsProjectTreeNode[]
   searchCandidates: readonly SettingsSearchResult[]
@@ -60,17 +48,6 @@ type SettingsSidebarProps = {
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
   onPreloadSection?: (sectionId: string) => void
   onOpenSearchResult: (result: SettingsSearchResult) => void
-}
-
-type VisibleInstallStatus = Extract<
-  SettingsNavInstallStatus,
-  'update-available' | 'needs-attention'
->
-
-function isVisibleInstallStatus(
-  status: SettingsNavInstallStatus | undefined
-): status is VisibleInstallStatus {
-  return status === 'update-available' || status === 'needs-attention'
 }
 
 export function SettingsSidebar({
@@ -134,6 +111,7 @@ export function SettingsSidebar({
     activeSectionId,
     revealRequestTick
   )
+  const botsFold = useSettingsBotsGroupFold(generalGroups, activeSectionId, revealRequestTick)
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
   const pickResult = (result: SettingsSearchResult): void => {
@@ -209,19 +187,6 @@ export function SettingsSidebar({
         ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground'
         : 'text-worktree-sidebar-foreground/80 hover:bg-worktree-sidebar-accent/70 hover:text-worktree-sidebar-foreground'
     )
-  const installStatusLabel = (status: VisibleInstallStatus): string => {
-    switch (status) {
-      case 'update-available':
-        return t(
-          'auto.components.skills.SkillFreshnessStatusPill.updateAvailable',
-          'Update available'
-        )
-      case 'needs-attention':
-        return t('auto.components.skills.SkillFreshnessStatusPill.needsAttention', 'Review skill')
-    }
-  }
-  const installStatusClassName =
-    'ml-auto shrink-0 rounded-full border border-status-warning-border bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-foreground'
 
   return (
     <aside
@@ -300,58 +265,15 @@ export function SettingsSidebar({
         >
           <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
             {generalGroups.map((group) => (
-              <div key={group.id} className="space-y-1">
-                <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
-                  {group.title}
-                </p>
-                <div>
-                  {group.sections
-                    .filter((section) => section.id !== 'setup-guide')
-                    .map((section) => {
-                      const Icon = section.icon
-                      const isActive = activeSectionId === section.id
-
-                      return (
-                        <button
-                          key={section.id}
-                          aria-current={isActive ? 'page' : undefined}
-                          data-current={isActive ? 'true' : undefined}
-                          onPointerEnter={() => onPreloadSection?.(section.id)}
-                          onFocus={() => onPreloadSection?.(section.id)}
-                          onClick={() => onSelectSection(section.id)}
-                          className={navItemClassName(isActive)}
-                        >
-                          {section.bot ? (
-                            <BotAvatar
-                              bot={section.bot}
-                              className="size-4 rounded-[4px] text-3xs"
-                            />
-                          ) : (
-                            <Icon
-                              className={cn(
-                                'size-4 shrink-0',
-                                !isActive && 'text-worktree-sidebar-foreground/65'
-                              )}
-                            />
-                          )}
-                          <span className="min-w-0 wrap-anywhere">{section.title}</span>
-                          {section.id === 'workspace-cleanup' ? (
-                            <WorkspaceCleanupNavProgress />
-                          ) : null}
-                          {isVisibleInstallStatus(section.installStatus) ? (
-                            <span className={installStatusClassName}>
-                              {installStatusLabel(section.installStatus)}
-                            </span>
-                          ) : section.badge ? (
-                            <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
-                              {section.badge}
-                            </span>
-                          ) : null}
-                        </button>
-                      )
-                    })}
-                </div>
-              </div>
+              <SettingsNavGroup
+                key={group.id}
+                group={group}
+                activeSectionId={activeSectionId}
+                fold={group.id === SETTINGS_BOTS_GROUP_ID ? botsFold : undefined}
+                navItemClassName={navItemClassName}
+                onSelectSection={onSelectSection}
+                onPreloadSection={onPreloadSection}
+              />
             ))}
 
             <div className="space-y-1">
