@@ -41,6 +41,10 @@ export async function resolveStructuredClaudeAccountHomePath(
   if (accountHome) {
     return accountHome
   }
+  if (router && deps.accountId) {
+    // Its login is the default folder's; the launch env may name another account's folder.
+    return router.systemDefaultHome()
+  }
   return (
     deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||
     deps

@@ -7,7 +7,12 @@ import {
   ClaudeProfileRouter,
   type ClaudeProfileRouterSettings
 } from '../claude-accounts/profiles/routing/claude-profile-router'
-import { prepareClaudeLaunchAccount } from '../claude/structured/launch/claude-launch-account'
+import { installClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  prepareClaudeLaunchAccount,
+  withClaudeLaunchAccountPin
+} from '../claude/structured/launch/claude-launch-account'
+import { resolveStructuredClaudeAccountHomePath } from '../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../shared/agent-accounts/claude/claude-profile-routing'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { resolveStructuredOpenCodeAccountHome } from '../opencode/accounts/opencode-structured-account-home'
@@ -35,6 +40,7 @@ const savedCodexAccount = (id: string) => ({
 const roots: string[] = []
 afterEach(() => {
   vi.restoreAllMocks()
+  installClaudeProfileRouter(undefined)
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -155,6 +161,68 @@ it("launches on the session's own Claude account whatever account is selected", 
   })
   expect(selected.CLAUDE_CONFIG_DIR).toBe(router.accountHome('personal'))
   expect(selected[CLAUDE_PROFILE_POINTER_ENV]).toBe(router.pointerPath)
+})
+
+it("keeps a bot's Claude account on the default folder holding its login, whatever folder the launch env names", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-bot-account-'))
+  roots.push(root)
+  const userHome = join(root, 'user')
+  mkdirSync(userHome, { recursive: true })
+  // `work` never signed in separately: the default folder holds its login.
+  writeFileSync(
+    join(userHome, '.claude.json'),
+    JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
+  )
+  const settings: ClaudeProfileRouterSettings = {
+    claudeManagedAccounts: [savedAccount('personal'), savedAccount('work')],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: undefined,
+    agentStatusHooksEnabled: false,
+    disabledTuiAgents: []
+  }
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: root,
+    userHome,
+    env: {}
+  })
+  installClaudeProfileRouter(router)
+  const anotherAccountHome = join(root, 'another-account')
+  const defaultHome = join(userHome, '.claude')
+
+  const own: Record<string, string> = { CLAUDE_CONFIG_DIR: anotherAccountHome }
+  expect(await prepareClaudeLaunchAccount(router, own, '/record', false, 'work')).toEqual({
+    route: 'system',
+    home: defaultHome,
+    configDir: null
+  })
+  expect(own).toEqual({})
+  expect(
+    await withClaudeLaunchAccountPin(
+      router,
+      { CLAUDE_CONFIG_DIR: anotherAccountHome },
+      '/record',
+      false,
+      'work'
+    )
+  ).toEqual({})
+  const recordHome = (accountId?: string) =>
+    resolveStructuredClaudeAccountHomePath({
+      launchEnv: { CLAUDE_CONFIG_DIR: anotherAccountHome },
+      wslDistro: null,
+      purpose: 'identity',
+      accountId,
+      getClaudeConfigDirectory: () => null
+    })
+  expect(await recordHome('work')).toBe(defaultHome)
+
+  // A chat with no account of its own still follows the folder its launch env names.
+  expect(await recordHome()).toBe(anotherAccountHome)
+  const selected: Record<string, string> = { CLAUDE_CONFIG_DIR: anotherAccountHome }
+  expect((await prepareClaudeLaunchAccount(router, selected, '/record')).home).toBe(
+    anotherAccountHome
+  )
+  expect(selected.CLAUDE_CONFIG_DIR).toBe(anotherAccountHome)
 })
 
 it('starts an OpenCode chat on its own saved account, or the selection once that account is gone', () => {
