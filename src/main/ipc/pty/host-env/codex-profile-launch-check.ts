@@ -37,16 +37,20 @@ export async function assertCodexProfileFileForLaunch(args: {
 }): Promise<Record<string, string> | undefined> {
   // A setup sequence wraps the agent line; the line it runs afterwards names the profile.
   const command = resolveSetupAgentSequenceLaunchCommand(args.env ?? {}, args.launchCommand)
-  const launchHome = args.selectedCodexHomePath ?? args.env?.CODEX_HOME ?? getSystemCodexHomePath()
+  const launchHome =
+    args.selectedCodexHomePath ?? args.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? ''
   const checks = new Map<string, string>()
   for (const codex of command ? codexCommandArgs(command, args.shell) : []) {
-    const profiles = codexProfilesInArgs(codex.args)
+    const profiles = codexProfilesInArgs(codex.args, codex.expanded)
     const invalid = profiles.find((profile) => !isCodexProfileName(profile))
     if (invalid !== undefined) {
       throw new Error(codexProfileInvalidMessage(invalid))
     }
-    const home =
-      codex.codexHome === undefined ? launchHome : inlineCodexHome(codex.codexHome, args.cwd)
+    const home = inlineCodexHome(
+      codex.codexHome === undefined ? launchHome : codex.codexHome,
+      codex.cwdChanged ? undefined : args.cwd,
+      codex.home === undefined ? args.env?.HOME : codex.home
+    )
     if (home === null) {
       continue
     }
@@ -68,14 +72,21 @@ export async function assertCodexProfileFileForLaunch(args: {
 }
 
 /** The home an inline `CODEX_HOME=` gives Codex, or null when this host cannot know it. */
-function inlineCodexHome(value: string | null, cwd: string | undefined): string | null {
+function inlineCodexHome(
+  value: string | null,
+  cwd: string | undefined,
+  userHome: string | null | undefined
+): string | null {
   // Codex ignores an empty CODEX_HOME and reads ~/.codex.
   if (value === '') {
-    return getSystemCodexHomePath()
+    if (userHome === undefined || process.platform === 'win32') {
+      return getSystemCodexHomePath()
+    }
+    value = userHome ? join(userHome, '.codex') : null
   }
   // shortcut: a home the shell expands, or a Git Bash `/c/...` one, is not checked; check it once
   // Orca resolves the spawn's shell paths.
-  if (value === null || (process.platform === 'win32' && /^[\\/]/.test(value))) {
+  if (value === null || (process.platform === 'win32' && /^[\\/](?![\\/])/.test(value))) {
     return null
   }
   if (isAbsolute(value)) {

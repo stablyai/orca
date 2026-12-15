@@ -119,3 +119,18 @@ it('ends the Codex arguments at an unquoted shell comment', () => {
 it('keeps a quoted empty argument', () => {
   expect(codexArgs("codex --profile '' work", 'posix')).toEqual([['--profile', '', 'work']])
 })
+
+it('accepts a PowerShell call operator only before a plain Codex executable', () => {
+  const plan = (command: string) =>
+    buildAgentStartupPlan({
+      agent: 'codex',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { codex: command },
+      platform: 'win32',
+      shell: 'powershell',
+      sessionOptions: { profile: 'work' }
+    })
+  expect(plan("& 'C:\\Program Files\\codex.exe'")?.launchCommand).toContain('--profile')
+  expect(plan('& codex; echo bad')).toBeNull()
+})
