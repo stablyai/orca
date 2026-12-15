@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 // Chromium's Window Controls Overlay API; not yet in TypeScript's DOM lib.
 type WindowControlsOverlayLike = Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & {
@@ -45,6 +46,14 @@ export function resolveInitialWindowControlsOverlayState(
   return resolveWindowControlsOverlayState(overlay, viewportWidth, seed)
 }
 
+/** Windows keeps the overlay visible in fullscreen but paints no caption buttons, so reserve no space for them. */
+export function withFullScreenInsets(
+  state: WindowControlsOverlayState,
+  isFullScreen: boolean
+): WindowControlsOverlayState {
+  return isFullScreen && state.active ? ACTIVE_HIDDEN : state
+}
+
 function isWindowControlsOverlay(value: unknown): value is WindowControlsOverlayLike {
   return typeof value === 'object' && value !== null && 'getTitlebarAreaRect' in value
 }
@@ -60,6 +69,7 @@ function sameState(a: WindowControlsOverlayState, b: WindowControlsOverlayState)
 
 /** Track where the native window buttons sit; the desktop's button layout decides the side on Linux. */
 export function useWindowControlsOverlay(): WindowControlsOverlayState {
+  const isFullScreen = useAppStoreKey('isFullScreen')
   const [state, setState] = useState(() =>
     resolveInitialWindowControlsOverlayState(
       readOverlay(),
@@ -87,5 +97,5 @@ export function useWindowControlsOverlay(): WindowControlsOverlayState {
       window.removeEventListener('resize', update)
     }
   }, [])
-  return state
+  return withFullScreenInsets(state, isFullScreen)
 }

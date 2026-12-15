@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   resolveInitialWindowControlsOverlayState,
-  resolveWindowControlsOverlayState
+  resolveWindowControlsOverlayState,
+  withFullScreenInsets
 } from './use-window-controls-overlay'
 
 const INACTIVE = { active: false, leading: 0, trailing: 0 }
@@ -73,5 +74,19 @@ describe('resolveInitialWindowControlsOverlayState', () => {
       INACTIVE
     )
     expect(resolveInitialWindowControlsOverlayState(undefined, 1000, true)).toEqual(INACTIVE)
+  })
+})
+
+describe('withFullScreenInsets', () => {
+  it('drops the caption-button inset that Windows keeps reporting in fullscreen', () => {
+    // Windows fullscreen leaves overlay.visible true with the caption width still excluded.
+    const windowed = resolveWindowControlsOverlayState(overlay(true, 0, 1782), 1920, INACTIVE)
+    expect(windowed.trailing).toBe(138)
+    expect(withFullScreenInsets(windowed, true)).toEqual({ active: true, leading: 0, trailing: 0 })
+    expect(withFullScreenInsets(windowed, false)).toBe(windowed)
+  })
+
+  it('leaves windows without a native overlay unchanged in fullscreen', () => {
+    expect(withFullScreenInsets(INACTIVE, true)).toBe(INACTIVE)
   })
 })
