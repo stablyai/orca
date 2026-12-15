@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { isBotTranscriptRevealing } from './bot-transcript-reveal'
 
 type Anchor = { node: Element; top: number; height: number }
 
@@ -49,7 +50,13 @@ export function useBotTranscriptReaderAnchor({
     const height = content.offsetHeight
     const held = anchor.current
     const rowTop = (row: Element) => row.getBoundingClientRect().top + scroller.scrollTop
-    if (held && held.height !== height && held.node.isConnected && !readerAtEnd()) {
+    if (
+      held &&
+      held.height !== height &&
+      held.node.isConnected &&
+      !readerAtEnd() &&
+      !isBotTranscriptRevealing(scroller)
+    ) {
       const moved = rowTop(held.node) - held.top
       if (moved !== 0) {
         scrollTo(scroller.scrollTop + moved)
