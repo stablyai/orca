@@ -291,6 +291,9 @@ export async function sendMobileResizeRestream(
   }
   // A screen the byte budget emptied covers no output or escape tail; batched output follows it whole.
   const emptiedByBudget = serialized.truncatedByByteBudget === true && serialized.data === ''
+  // Behind the output, the kept batch repeats what the screen has; a tail in front of it would join its first bytes.
+  const caughtUp =
+    serialized.seq !== undefined && serialized.seq >= runtime.getPtyOutputSequence(ptyId)
   if (shouldSend && !shouldSend(emptiedByBudget ? undefined : serialized.seq)) {
     return true
   }
@@ -307,7 +310,9 @@ export async function sendMobileResizeRestream(
     truncated: false,
     truncatedByByteBudget: serialized.truncatedByByteBudget,
     // The phone resets its parser on a snapshot; the escape cut at its seq is finished by the next chunk.
-    data: emptiedByBudget ? '' : serialized.data + (serialized.pendingEscapeTailAnsi ?? '')
+    data: emptiedByBudget
+      ? ''
+      : serialized.data + (caughtUp ? (serialized.pendingEscapeTailAnsi ?? '') : '')
   })
   return true
 }

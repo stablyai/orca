@@ -18,11 +18,13 @@ import type {
 
 type PhoneEvent = { kind: 'output' | 'snapshot'; data: string }
 
-/** Rotates the phone while `duringSerialize` arrives, then sends `after`; returns the phone's rows. */
+/** Rotates the phone while `duringSerialize` arrives, then sends `after`; returns the phone's rows.
+ *  `afterCapture` arrives once the screen is taken but before its answer gets back, so the screen is behind. */
 async function rotateWhileOutputArrives(
   duringSerialize: string,
   after = '',
-  snapshotByteBudget?: number
+  snapshotByteBudget?: number,
+  afterCapture = ''
 ): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 6 })
   const events: PhoneEvent[] = []
@@ -44,13 +46,17 @@ async function rotateWhileOutputArrives(
     serializeTerminalBuffer: async () => {
       await serializing
       const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
+      const seq = outputSeq
+      if (afterCapture) {
+        await ptyOutput(afterCapture)
+      }
       return {
         data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
         scrollbackAnsi: snapshot.scrollbackAnsi,
         pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
         cols: snapshot.cols,
         rows: snapshot.rows,
-        seq: outputSeq,
+        seq,
         source: 'headless'
       }
     }
@@ -129,6 +135,16 @@ describe('phone resize restream', () => {
       'one',
       'two',
       'red'
+    ])
+  })
+
+  // The batch kept after a screen that is behind already holds the cut escape; the restored tail plus the
+  // batch's own copy would read `\x1b[2` + `J…` as erase-display.
+  it('keeps the screen when output arrives after it was taken, mid-escape', async () => {
+    expect(await rotateWhileOutputArrives('Jupiter\r\n\x1b[2', '', undefined, 'mred')).toEqual([
+      'one',
+      'Jupiter',
+      'Jupiter'
     ])
   })
 
