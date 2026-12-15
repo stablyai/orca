@@ -5328,7 +5328,6 @@
         "setupFailedShort": "失敗",
         "setupExitCode": "結束代碼 {{code}}",
         "localOnly": "僅限本機",
-        "needsGitRepo": "需要 Git 存放庫",
         "editingPreset": "正在編輯稀疏檢出預設",
         "unsavedChanges": "未儲存的變更",
         "unsavedPresetCreateHint": "稀疏檢出預設有未儲存的變更。請在「進階」中儲存或取消變更，再建立工作區。"

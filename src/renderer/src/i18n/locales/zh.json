@@ -4296,7 +4296,6 @@
         "setupFailedShort": "失败",
         "setupExitCode": "退出码 {{code}}",
         "localOnly": "仅限本机",
-        "needsGitRepo": "需要 Git 仓库",
         "editingPreset": "正在编辑预设",
         "unsavedChanges": "更改尚未保存",
         "unsavedPresetCreateHint": "预设有未保存的更改。请先在高级选项中保存或取消更改，再创建工作区。"

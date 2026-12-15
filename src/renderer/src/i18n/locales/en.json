@@ -5342,7 +5342,6 @@
         "setupFailedShort": "Failed",
         "setupExitCode": "Exit code {{code}}",
         "localOnly": "Local only",
-        "needsGitRepo": "Needs a git repo",
         "editingPreset": "Editing preset",
         "unsavedChanges": "Unsaved changes",
         "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create."

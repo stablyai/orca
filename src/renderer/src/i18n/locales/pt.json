@@ -21736,7 +21736,6 @@
         "setupFailedShort": "Falhou",
         "setupExitCode": "Código de saída {{code}}",
         "localOnly": "Apenas local",
-        "needsGitRepo": "Requer um repositório Git",
         "editingPreset": "Editando predefinição",
         "unsavedChanges": "Alterações não salvas",
         "unsavedPresetCreateHint": "Alterações não salvas na predefinição. Salve ou cancele em Avançado para criar."

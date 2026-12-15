@@ -4296,7 +4296,6 @@
         "setupFailedShort": "失敗",
         "setupExitCode": "終了コード {{code}}",
         "localOnly": "ローカルのみ",
-        "needsGitRepo": "Git リポジトリが必要です",
         "editingPreset": "プリセットを編集中",
         "unsavedChanges": "未保存の変更",
         "unsavedPresetCreateHint": "未保存のプリセット変更があります。作成するには「詳細設定」で保存またはキャンセルしてください。"

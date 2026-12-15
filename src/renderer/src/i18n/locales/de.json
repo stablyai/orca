@@ -5328,7 +5328,6 @@
         "setupFailedShort": "Fehlgeschlagen",
         "setupExitCode": "Exit-Code {{code}}",
         "localOnly": "Nur lokal",
-        "needsGitRepo": "Erfordert ein Git-Repo",
         "editingPreset": "Vorlage wird bearbeitet",
         "unsavedChanges": "Ungespeicherte Änderungen",
         "unsavedPresetCreateHint": "Ungespeicherte Änderungen an der Vorlage. Zum Erstellen unter „Erweitert“ speichern oder abbrechen."

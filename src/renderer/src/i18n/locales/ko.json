@@ -4296,7 +4296,6 @@
         "setupFailedShort": "실패",
         "setupExitCode": "종료 코드 {{code}}",
         "localOnly": "로컬 전용",
-        "needsGitRepo": "Git 저장소 필요",
         "editingPreset": "사전 설정 편집 중",
         "unsavedChanges": "저장되지 않은 변경 사항",
         "unsavedPresetCreateHint": "저장되지 않은 사전 설정 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요."
