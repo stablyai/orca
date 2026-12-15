@@ -5,7 +5,8 @@ export type DiffViewerProps = {
   modelKey: string
   /** Open-file ID that owns the models, so closing the file releases every view scope. */
   modelOwnerKey?: string
-  /** Pane scope ID for pendingEditorFocusRequest matching; distinct from composite modelKey. */
+  /** Pane scope ID for pendingEditorFocusRequest matching; distinct from composite modelKey.
+   *  Also the tab showing this diff, so Vim quit commands close only it. */
   viewStateId?: string
   originalModelKey?: string
   modifiedModelKey?: string
@@ -29,7 +30,7 @@ export type DiffViewerProps = {
   addLineCommentLabel?: string
   addLineCommentPlaceholder?: string
   onContentChange?: (content: string) => void
-  onSave?: (content: string) => void
+  onSave?: (content: string) => void | Promise<boolean>
   largeDiffRenderLimit?: LargeDiffRenderLimit
   // Render-limited IPC bodies are blank placeholders, never saveable drafts.
   largeDiffSaveContentAvailable?: boolean

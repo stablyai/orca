@@ -59,7 +59,7 @@ type MonacoEditorProps = {
   content: string
   language: string
   onContentChange: (content: string) => void
-  onSave: (content: string) => void
+  onSave: (content: string) => void | Promise<boolean>
   revealLine?: number
   revealColumn?: number
   revealMatchLength?: number
@@ -405,7 +405,7 @@ export default function MonacoEditor({
         keepCurrentModel
       />
       {!readOnly && !autoHeight && mountedEditor && (
-        <VimStatusBar editor={mountedEditor} onSave={onSave} />
+        <VimStatusBar editor={mountedEditor} onSave={onSave} fileId={fileId} viewId={viewStateId} />
       )}
 
       {toastNode}
