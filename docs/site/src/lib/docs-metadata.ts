@@ -1,10 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { docsVersioning } from '../../versioning.config'
 
 const docsRoot = join(/*turbopackIgnore: true*/ process.cwd(), 'content', 'docs')
-const lastModifiedCache = new Map<string, Date>()
 
 function resolveDocFilePath(relativePath: string): string {
   return join(/*turbopackIgnore: true*/ docsRoot, relativePath)
@@ -16,43 +14,6 @@ export function getDocGithubEditUrl(relativePath: string): string {
 
 export function getDocRawMarkdownPath(slug?: string[]): string {
   return slug && slug.length > 0 ? `/docs/raw/${slug.join('/')}` : '/docs/raw'
-}
-
-export function getDocLastModified(relativePath: string): Date {
-  const cached = lastModifiedCache.get(relativePath)
-  if (cached) {
-    return cached
-  }
-
-  const filePath = resolveDocFilePath(relativePath)
-  let resolved: Date | undefined
-
-  try {
-    const iso = execFileSync('git', ['log', '-1', '--format=%cI', '--', filePath], {
-      cwd: process.cwd(),
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
-    }).trim()
-    if (iso) {
-      const parsed = new Date(iso)
-      if (!Number.isNaN(parsed.getTime())) {
-        resolved = parsed
-      }
-    }
-  } catch {
-    // Fall back to filesystem mtime in gitless build environments.
-  }
-
-  if (!resolved) {
-    try {
-      resolved = statSync(filePath).mtime
-    } catch {
-      resolved = new Date()
-    }
-  }
-
-  lastModifiedCache.set(relativePath, resolved)
-  return resolved
 }
 
 export function readCleanDocMarkdown(relativePath: string, title: string, url: string): string {
