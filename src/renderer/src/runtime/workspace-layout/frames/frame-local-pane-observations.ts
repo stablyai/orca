@@ -24,6 +24,7 @@ export type LocalWorkspace = {
   leaves: Map<string, Leaf>
   dirty: Map<string, Staged>
   deferred: Map<string, Staged>
+  releasePending: boolean
   rebuild: boolean
 }
 type Candidates = { rowIndex: number; ids: string[] }
@@ -52,10 +53,10 @@ function withDeferred(previous: Staged | undefined, pane: Staged): Staged {
   if (!history || !pane.ptyId) {
     return pane
   }
-  for (const [id, generation] of pane.superseded ?? []) {
-    history.set(id, generation)
+  pane.superseded?.forEach((generation, id) => history.set(id, generation))
+  if (history.has(pane.ptyId)) {
+    history.delete(pane.ptyId)
   }
-  history.delete(pane.ptyId)
   return { ...pane, superseded: history }
 }
 
@@ -101,8 +102,10 @@ export function noteLocalRecord(
       binding.ptyGeneration === undefined ||
       (generation !== undefined && binding.ptyGeneration <= generation)
     ) {
-      ws.deferred.delete(binding.leafId)
       ws.dirty.delete(binding.leafId)
+      if (ws.deferred.has(binding.leafId)) {
+        ws.dirty.set(binding.leafId, { leafId: binding.leafId })
+      }
     } else {
       const superseded = carryHistory(prev, binding) ?? prev?.superseded
       ws.dirty.set(binding.leafId, superseded ? { ...binding, superseded } : binding)
@@ -113,10 +116,8 @@ export function noteLocalRecord(
 export function createLocalPaneObservations(observed: Map<string, LocalWorkspace>) {
   function released(key: string): void {
     const ws = observed.get(key)
-    if (ws?.deferred.size) {
-      for (const [id, binding] of ws.deferred) {
-        ws.dirty.set(id, ws.dirty.get(id) ?? { ...binding, superseded: undefined })
-      }
+    if (ws?.deferred.size && !ws.releasePending) {
+      ws.releasePending = true
     }
   }
   function observe(
@@ -127,6 +128,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
   ): LocalRetirements | undefined {
     let retired: Map<string, Map<string, Candidates>> | undefined
     let rowCursor: { map: Map<string, TerminalTab>; next: number } | undefined
+    let attachments: Map<string, { set: Set<string>; next: number }> | undefined
     function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: Staged): void {
       const { id, entityId, rowIndex } = leaf.owner
       const { ptyId, ptyGeneration } = pane
@@ -154,34 +156,38 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
             row = cursor.map.get(entityId)
             while (!row && cursor.next < rows.length) {
               const candidate = rows[cursor.next++]!
-              const tabId = candidate.id
-              cursor.map.set(tabId, candidate)
-              if (tabId === entityId) {
-                row = candidate
-              }
+              cursor.map.set(candidate.id, candidate)
+              row = cursor.map.get(entityId)
             }
           }
-          const rowPtyId = row?.ptyId
           const eligible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
           const next = new Map<string, number>()
-          if (rowPtyId && rowPtyId !== last?.ptyId) {
-            const rowGen = history.get(rowPtyId)
-            if (rowGen !== undefined && rowGen < ptyGeneration) {
-              next.set(rowPtyId, rowGen)
+          const retain = (id: string) => {
+            const gen = history.get(id)
+            if (id !== last?.ptyId && gen !== undefined && gen < ptyGeneration) {
+              next.set(id, gen)
             }
           }
+          if (row?.ptyId) {
+            retain(row.ptyId)
+          }
           if (next.size < eligible && attached?.length) {
-            for (const id of attached) {
-              if (id === last?.ptyId || next.has(id)) {
-                continue
-              }
-              const gen = history.get(id)
-              if (gen !== undefined && gen < ptyGeneration) {
-                next.set(id, gen)
-                if (next.size === eligible) {
-                  break
+            attachments ??= new Map()
+            let cursor = attachments.get(entityId)
+            if (!cursor) {
+              cursor = { set: new Set(), next: 0 }
+              attachments.set(entityId, cursor)
+            } else {
+              for (const id of history.keys()) {
+                if (cursor.set.has(id)) {
+                  retain(id)
                 }
               }
+            }
+            while (next.size < eligible && cursor.next < attached.length) {
+              const id = attached[cursor.next++]!
+              cursor.set.add(id)
+              retain(id)
             }
           }
           pane.superseded =
@@ -217,6 +223,12 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
       rowCursor = undefined
       const prev = observed.get(key)
       if (prev && !prev.rebuild) {
+        if (prev.releasePending) {
+          prev.releasePending = false
+          for (const [id, binding] of prev.deferred) {
+            prev.dirty.set(id, prev.dirty.get(id) ?? { ...binding, superseded: undefined })
+          }
+        }
         for (const [id, binding] of prev.dirty) {
           const leaf = prev.leaves.get(id)
           if (leaf) {
@@ -239,6 +251,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         leaves: new Map(),
         dirty: new Map(),
         deferred: new Map(),
+        releasePending: false,
         rebuild: false
       }
       for (const { id, entityId, terminal } of layout.tabs) {
