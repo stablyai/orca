@@ -29,7 +29,9 @@ export async function structuredAgentCreateSupportAt(
   if (support.supported && input.requireInstalledChatProgram) {
     const { structuredAgentChatProgramNeedsInstall } =
       await import('./structured-agent-availability')
-    if (await structuredAgentChatProgramNeedsInstall(input.agent, input.runtime)) {
+    // A workspace's version-manager config can activate a shim that is inactive at home.
+    const cwd = await input.workspacePath().catch(() => undefined)
+    if (await structuredAgentChatProgramNeedsInstall(input.agent, input.runtime, cwd)) {
       return { supported: false, reason: 'chat-program' }
     }
   }

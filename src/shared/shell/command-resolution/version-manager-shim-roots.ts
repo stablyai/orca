@@ -21,7 +21,7 @@ export const NO_SHIM_AUTO_INSTALL_ENV: Readonly<Record<string, string>> = {
 }
 export const DEFINITIVE_INACTIVE_RE: Record<VersionManagerKind, RegExp> = {
   mise: /not currently active|is not installed|not found/i,
-  asdf: /command not found|no version is set|no preset version|not installed|no such command|unknown command/i,
+  asdf: /command not found|no versions? (?:is )?set|no preset version|not installed|no such command|unknown command|no \S+ executable found/i,
   volta: /could not locate executable|not found|not available|no version/i,
   nodenv: /command not found|not installed|is not installed/i,
   pyenv: /command not found|not installed|is not installed/i,
@@ -236,9 +236,11 @@ export async function collectRunnableNamesInDirs(
   const isWin = platform === 'win32'
   const api = isWin ? path.win32 : path.posix
   const names = new Set<string>()
+  let complete = true
   await Promise.all(
     dirs.map(async (dir) => {
-      for (const e of await readdir(dir).catch(() => [])) {
+      // An unreadable dir proves nothing about what it holds.
+      for (const e of await readdir(dir).catch(() => ((complete = false), []))) {
         if (await isRunnableCommandAsync(platform, api.join(dir, e))) {
           const s = stripExeSuffix(e, isWin, env)
           names.add(isWin ? s.toLowerCase() : s).add(isWin ? e.toLowerCase() : e)
@@ -246,5 +248,5 @@ export async function collectRunnableNamesInDirs(
       }
     })
   )
-  return names
+  return complete ? names : null
 }

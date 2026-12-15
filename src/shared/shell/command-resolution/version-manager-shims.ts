@@ -43,7 +43,8 @@ type Bucket = {
 const buckets = new Map<string, Bucket>()
 let active = 0
 const waiters: (() => void)[] = []
-export const clearVersionManagerShimCache = (): void => buckets.clear()
+// Expire rather than drop: passive (cached-only) reads keep the last verdict until a real probe replaces it.
+export const clearVersionManagerShimCache = (): void => buckets.forEach((b) => (b.expiresAt = 0))
 const isBad = (res: Awaited<ReturnType<ShimProbeRunner>> | null): res is null =>
   !res || res.timedOut || Boolean(res.outputTruncated)
 const defaultRunner: ShimProbeRunner = async (spec) =>
@@ -130,7 +131,8 @@ async function probeMiseBatch(
     return { kind: 'use-which' }
   }
   const dirs = sr.nonEmptyLines(plain.stdout)
-  return { kind: 'names', names: await sr.collectRunnableNamesInDirs(dirs, platform, env) }
+  const names = await sr.collectRunnableNamesInDirs(dirs, platform, env)
+  return names ? { kind: 'names', names } : { kind: 'indet' }
 }
 /** Returns false ONLY when candidatePath is a confirmed inactive version-manager shim. */
 export async function isActiveVersionManagerShimCandidate(
@@ -286,7 +288,8 @@ export async function resolveActiveAgentCommandCandidate(
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.useCachedOnly ? { useCachedCodexAppDirs: true } : {}),
     ...(options.installDirAllowed ? { installDirAllowed: options.installDirAllowed } : {}),
-    validateRunnable: (candidate) => isActiveVersionManagerShimCandidate(candidate, options)
+    validateRunnable: async (candidate) =>
+      api.isAbsolute(candidate) && (await isActiveVersionManagerShimCandidate(candidate, options))
   })
   return api.isAbsolute(resolved) ? resolved : null
 }

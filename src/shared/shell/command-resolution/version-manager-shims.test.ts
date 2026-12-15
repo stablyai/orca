@@ -4,6 +4,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearVersionManagerShimCache,
+  collectRunnableNamesInDirs,
+  DEFINITIVE_INACTIVE_RE,
   hasVersionManagerShimDirectory,
   isActiveVersionManagerShimCandidate,
   NO_SHIM_AUTO_INSTALL_ENV,
@@ -34,7 +36,29 @@ afterEach(async () => {
   }
 })
 
-describe('version-manager-shims', () => {
+describe('version-manager-shim parsing', () => {
+  it('reads Windows PATH spellings, asdf inactive diagnostics, and unreadable manager dirs', async () => {
+    // Windows quoted PATH entries and lowercase `path` env keys.
+    expect(
+      hasVersionManagerShimDirectory(['"C:\\Users\\Dev\\AppData\\Local\\mise\\SHIMS"'], {
+        platform: 'win32',
+        env: { USERPROFILE: 'C:\\Users\\Dev', LOCALAPPDATA: 'C:\\Users\\Dev\\AppData\\Local' }
+      })
+    ).toBe(true)
+    expect(readEnvValue({ path: 'C:\\Windows' }, 'PATH', true)).toBe('C:\\Windows')
+
+    for (const said of ['No version is set for command claude', 'no versions set for claude']) {
+      expect(DEFINITIVE_INACTIVE_RE.asdf.test(said)).toBe(true)
+    }
+    expect(DEFINITIVE_INACTIVE_RE.asdf.test('No claude executable found for nodejs 22')).toBe(true)
+    // An unreadable bin dir is indeterminate, never proof that a shim is inactive.
+    const missing = path.join(await makeTempDir(), 'missing')
+    expect(await collectRunnableNamesInDirs([missing], process.platform, {})).toBeNull()
+  })
+})
+
+// POSIX fixtures: Windows resolves managers as .exe/.cmd, so these cases run on macOS/Linux only.
+describe.skipIf(process.platform === 'win32')('version-manager-shims', () => {
   it('skips ordinary paths and manager-shaped ordinary executables with zero spawns', async () => {
     const home = await makeTempDir()
     const ordinary = path.join(home, 'bin', 'claude')
@@ -83,6 +107,17 @@ describe('version-manager-shims', () => {
     ).toEqual([true, true, false, false])
     expect(runner).toHaveBeenCalledTimes(2)
     // Warm cache + passive useCachedOnly reuse verdict with zero new spawns.
+    expect(
+      await isActiveVersionManagerShimCandidate(path.join(shimsDir, 'claude'), {
+        env,
+        cwd: home,
+        runner,
+        useCachedOnly: true
+      })
+    ).toBe(false)
+    expect(runner).toHaveBeenCalledTimes(2)
+    // A Refresh elsewhere expires the cache but passive reads keep the last verdict without spawning.
+    clearVersionManagerShimCache()
     expect(
       await isActiveVersionManagerShimCandidate(path.join(shimsDir, 'claude'), {
         env,
@@ -282,15 +317,6 @@ describe('version-manager-shims', () => {
     await expect(cancelled).rejects.toThrow('cancelled')
     pending.shift()!.resolve()
     expect(await live).toBe(false)
-
-    // Windows quoted PATH entries and lowercase `path` env keys.
-    expect(
-      hasVersionManagerShimDirectory(['"C:\\Users\\Dev\\AppData\\Local\\mise\\SHIMS"'], {
-        platform: 'win32',
-        env: { USERPROFILE: 'C:\\Users\\Dev', LOCALAPPDATA: 'C:\\Users\\Dev\\AppData\\Local' }
-      })
-    ).toBe(true)
-    expect(readEnvValue({ path: 'C:\\Windows' }, 'PATH', true)).toBe('C:\\Windows')
 
     // Collects all PATH directory hits so an inactive shim at dirIndex 0 does not hide a later real binary.
     const miseDir = path.join(home, '.local', 'share', 'mise', 'shims')

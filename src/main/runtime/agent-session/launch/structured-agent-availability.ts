@@ -188,12 +188,13 @@ async function observeChatProgram(
 /** True when a chat start would fail until Orca installs the agent's chat program on this host. */
 export async function structuredAgentChatProgramNeedsInstall(
   agent: string,
-  runtime: HealthRuntime
+  runtime: HealthRuntime,
+  cwd?: string
 ): Promise<boolean> {
   const metadata = structuredAgentRuntimeMetadata(agent)
   return Boolean(
     metadata?.chatProgram?.installable &&
-    (await observeChatProgram(metadata, runtime)) === 'installable'
+    (await observeChatProgram(metadata, runtime, false, cwd)) === 'installable'
   )
 }
 
