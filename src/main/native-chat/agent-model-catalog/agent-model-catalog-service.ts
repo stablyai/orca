@@ -243,11 +243,11 @@ export function createAgentModelCatalogService(
           }
           const replacementParams = { ...params, operation: undefined, relist: undefined }
           const replacementOp = captureRead(
-            { ...replacementParams, deadline: readDeadline },
+            { ...replacementParams, deadline: undefined },
             params.operation?.signal
           )
           lookup.request(replacementParams, replacementOp)
-          readParams = { ...replacementParams, operation: replacementOp }
+          readParams = replacementParams
           settled = false
           break
         }
