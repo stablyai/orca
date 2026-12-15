@@ -37,11 +37,15 @@ it('keeps found reviews but cannot confirm absence from a capped list', async ()
       }
       expect(input.pathname).toBe('/api/v1/repos/team/repo/pulls')
       const page = Number(input.searchParams.get('page'))
+      const headers = {
+        Link: `<https://gitea.example/api/v1/repos/team/repo/pulls?page=${page + 1}&limit=50>; rel="next"`
+      }
       return Response.json(
         Array.from({ length: 50 }, (_, index) => {
           const number = (page - 1) * 50 + index + 1
           return review(number, number === 1 ? 'found' : 'unrelated')
-        })
+        }),
+        { headers }
       )
     },
     proxySession: () => null
