@@ -19,7 +19,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 
 // Hast property sanitize must let through to the span renderer.
-const ITEM_PROPERTY = 'dataOrcaBotItem'
+export const NATIVE_CHAT_ITEM_LINK_PROPERTY = 'dataOrcaBotItem'
 
 type MarkdownNode = {
   type: string
@@ -35,7 +35,10 @@ function markItemLinks(node: MarkdownNode): void {
       markItemLinks(child)
       continue
     }
-    child.data = { hName: 'span', hProperties: { [ITEM_PROPERTY]: String(number) } }
+    child.data = {
+      hName: 'span',
+      hProperties: { [NATIVE_CHAT_ITEM_LINK_PROPERTY]: String(number) }
+    }
   }
 }
 
@@ -117,7 +120,7 @@ export function createNativeChatItemLinkExtension(
   }
   return {
     remarkPlugins: [() => markItemLinks],
-    sanitizeAttributes: { span: [ITEM_PROPERTY] },
+    sanitizeAttributes: { span: [NATIVE_CHAT_ITEM_LINK_PROPERTY] },
     components: { span: ItemLinkSpan }
   }
 }

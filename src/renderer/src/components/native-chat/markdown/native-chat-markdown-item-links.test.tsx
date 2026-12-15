@@ -27,3 +27,18 @@ it("keeps react-markdown's node off the spans it draws", () => {
   expect(container.querySelector('[data-math-source]')).not.toBeNull()
   expect(container.querySelector('[node]')).toBeNull()
 })
+
+it('does not wrap an inline-code URL inside an item link with a web anchor', () => {
+  const { container } = render(
+    <NativeChatMarkdown
+      content="Check [`https://example.com`](item:3) and `https://example.org`."
+      variant="document"
+    />
+  )
+  const anchors = Array.from(container.querySelectorAll('a'))
+  expect(anchors.map((anchor) => anchor.getAttribute('href'))).toEqual(['https://example.org'])
+  expect(Array.from(container.querySelectorAll('code')).map((code) => code.textContent)).toEqual([
+    'https://example.com',
+    'https://example.org'
+  ])
+})
