@@ -66,7 +66,8 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
-    ...(claudeVersion ? { claudeVersion } : {})
+    ...(claudeVersion ? { claudeVersion } : {}),
+    spoolClaudeToolEvents: true
   })
   const failed = results.filter((r) => r.state === 'error').length
   if (failed > 0) {

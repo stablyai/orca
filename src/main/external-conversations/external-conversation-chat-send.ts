@@ -7,6 +7,7 @@ import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/conne
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import type { BotThreadSwitch } from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
@@ -34,6 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
+    resolveSwitch?: BotThreadSwitch['resolve']
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -107,7 +109,7 @@ export async function deliverToChat(
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
-function sendConnectorTurn(
+async function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
@@ -126,6 +128,8 @@ function sendConnectorTurn(
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
+  const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
+  const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -176,6 +180,7 @@ function sendConnectorTurn(
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,
       delivery: 'now',
+      ...(targetSelection ? { targetSelection } : {}),
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {

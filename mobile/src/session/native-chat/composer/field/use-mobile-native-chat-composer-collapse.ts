@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
+import { cubicBezier } from 'react-native-reanimated'
 import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
@@ -15,7 +16,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const EASE_MS = 200
 const FADE_MS = 150
-const EASE = `cubic-bezier(${SHEET_CURVE.join(', ')})`
+const EASE = cubicBezier(...SHEET_CURVE)
 
 // rest: the box sizes itself. start: held at its height while the new layout measures. run: easing to it.
 type Phase = 'rest' | 'start' | 'run'

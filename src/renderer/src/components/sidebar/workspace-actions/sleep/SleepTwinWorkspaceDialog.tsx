@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -26,8 +27,8 @@ function readStrings(value: unknown): string[] {
 const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const isOpen = activeModal === 'confirm-sleep-twin'
   const worktreeIds = useMemo(() => readStrings(modalData.worktreeIds), [modalData.worktreeIds])

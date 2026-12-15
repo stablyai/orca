@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import type { Bot } from '../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
@@ -35,9 +35,9 @@ export function useBotNow(bot: Bot | null): BotNowView {
   const others = useBotOthersWorkScope(bot)
   const agentHostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const activity = useBotActivity(bot)
-  const storeChatState = useAppStore((s) =>
+  const storeChatState = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
     bot?.chatSessionId
-      ? (s.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
+      ? (agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
       : null
   )
   const ownershipSnapshot = useWindowOwnershipSnapshot()
