@@ -103,10 +103,10 @@ export async function runCodexBrowserSignIn(
           if (status !== 200 && status !== 302 && status !== 303) {
             throw new Error('Codex refused the callback.')
           }
-          // Codex has stored the login and may wait for /success. Never follow its redirect.
           accepted = true
           if (status !== 200) {
-            await getCodexPage('/success', rpc.signal)
+            // Never follow the redirect. Only the Codex notification confirms sign-in.
+            void getCodexPage('/success', rpc.signal).catch(() => {})
           }
         }
         if (!(await completed.promise)) {
