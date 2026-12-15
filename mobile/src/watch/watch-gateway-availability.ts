@@ -13,11 +13,23 @@ export function initialWatchPresence(nativeModule: WatchPresenceModule | null): 
   return nativeModule?.watchAvailable ? nativeModule.watchAvailable() : true
 }
 
-/** A linked module on Android is the Wear Data Layer bridge. Without a watch there is nothing to serve. */
+/**
+ * A linked module on Android is the Wear Data Layer bridge, but only one that reports presence. A binary
+ * built before the bridge links a no-op there, which has no `watchAvailable`: opening host RPC for it
+ * would poll every host into nothing. iOS has never reported presence and stays on.
+ */
 export function watchLinkEnabled(
   os: string,
   nativeModule: unknown,
   watchPresent: boolean
 ): boolean {
-  return (os === 'ios' || os === 'android') && nativeModule != null && watchPresent
+  if (nativeModule == null || !watchPresent) {
+    return false
+  }
+  if (os === 'ios') {
+    return true
+  }
+  return (
+    os === 'android' && typeof (nativeModule as WatchPresenceModule).watchAvailable === 'function'
+  )
 }
