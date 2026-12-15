@@ -12,7 +12,8 @@ export function readBotGroup(
   groups: BotGroupRuntime,
   groupId: string,
   beforeSequence?: number,
-  threadId?: string
+  threadId?: string,
+  includeReplies = false
 ) {
   const group = groups.store.room(groupId, threadId)
   const messages = collectRemoteAnswers(
@@ -38,6 +39,10 @@ export function readBotGroup(
     hasEarlier:
       start > 0 ||
       (messages.length > 0 &&
-        groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0)
+        groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0),
+    // A read that pages replies starts from the newest one.
+    ...(includeReplies
+      ? { replyCursor: groups.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
+      : {})
   }
 }

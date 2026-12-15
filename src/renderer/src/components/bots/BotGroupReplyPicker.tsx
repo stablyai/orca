@@ -34,9 +34,6 @@ export function BotGroupReplyPicker({
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const bots = useBots().filter(
-    (bot) => bot.hostId === group.hostId && group.members.some((member) => member.botId === bot.id)
-  )
   const mode = group.replyMode
   const capability = useStructuredAgentSessionHostCapabilityState(
     open && group.hostId !== 'local' ? botTarget(group) : null,

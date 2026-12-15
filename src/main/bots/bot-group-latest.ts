@@ -203,9 +203,7 @@ async function settleReply(
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
     // A responsibility-routed request's other members answer by mail; their turns stay out of the room.
-    finished &&
-    message.mailFollowUp &&
-    !turn.internal
+    finished && message.mailFollowUp && !turn.internal
       ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, () =>
           current(groups)
         )

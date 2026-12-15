@@ -28,14 +28,14 @@ describe('file references beside quoted prose', () => {
     ['Look at “@~/notes.md” and ask @Alice to check “status”'],
     ['Open @/a.ts` and ask @Alice to run `pnpm test`']
   ])('still addresses the member named between them: %s', (text) => {
-    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupAudience(text, group, bots).ids).toEqual(['bot-alice'])
   })
 
   it.each(['/a/@Alice', '/a b/@Alice', '/a "b"/@Alice', `/a "b" 'c'/@Alice`, 'C:\\a b\\@Alice'])(
     'keeps the file reference written for %s from addressing anyone',
     (path) => {
       const text = `${formatNativeChatFileReference(path)} \`x\` "y"`
-      expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+      expect(botGroupAudience(text, group, bots).ids).toEqual(['bot-bob'])
     }
   )
 
@@ -43,7 +43,7 @@ describe('file references beside quoted prose', () => {
     'keeps the file reference written for %s masked after a stray quote',
     (path) => {
       const text = `the 5" screen ${formatNativeChatFileReference(path)} more`
-      expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+      expect(botGroupAudience(text, group, bots).ids).toEqual(['bot-bob'])
       expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual([])
     }
   )
@@ -53,7 +53,7 @@ describe('file references beside quoted prose', () => {
     'Use 2" margins. @Alice compare @"/a b.pdf" and'
   ])('still addresses a member named after a stray quote and before a quoted path: %s', (lead) => {
     const text = `${lead} ${formatNativeChatFileReference('/Users/me/Desktop/Screen Shot 1.png')}`
-    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupAudience(text, group, bots).ids).toEqual(['bot-alice'])
     expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual([
       { id: 'bot-alice', start: text.indexOf('@Alice') }
     ])
@@ -94,7 +94,8 @@ describe('botGroupQuotedReplyDraft', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
       '@Alice are you there?'
     )
-
+  })
+})
 
 const roomBots = [
   { id: 'release', name: 'Release Bot', paused: false },

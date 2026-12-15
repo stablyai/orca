@@ -305,10 +305,7 @@ export class BotGroupRuntime {
     if (includeReplies && replyRange) {
       return readBotGroupReplies(this, groupId, threadId, replyRange)
     }
-    const page = readBotGroup(this, groupId, params.beforeSequence, threadId)
-    return includeReplies
-      ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
-      : page
+    return readBotGroup(this, groupId, params.beforeSequence, threadId, includeReplies)
   }
   turnRows = (params: z.infer<typeof BotGroupTurnRows>, signal?: AbortSignal) =>
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)

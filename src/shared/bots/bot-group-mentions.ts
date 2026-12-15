@@ -3,12 +3,13 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { BotFailureError } from './bot-failure-copy'
-import { responsibleMember } from './bot-group-responsibility'
+import { requireResponsibleMember, responsibleMember } from './bot-group-responsibility'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode' | 'responsibility'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
 }
 type Named = Pick<Bot, 'id' | 'name'> & Partial<Pick<Bot, 'paused'>>
+type Routed = { ids: string[]; responsibilityRouted?: true }
 
 export type BotGroupMention = {
   start: number
@@ -136,9 +137,8 @@ function roomMentions(
   )
 }
 
-function addressableProse(text: string, unaddressed = UNADDRESSED_TEXT): string {
-  return text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank)
-}
+const addressableProse = (text: string, unaddressed = UNADDRESSED_TEXT): string =>
+  text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank)
 
 /** The other members a member's reply hands off to, each with where it is first named: every
  *  `@Name` outside quoted strings and quoted history, in order. `prose` already has its Markdown
@@ -222,11 +222,7 @@ export function botGroupQuotedReplyDraft(
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
-export function botGroupAudience(
-  text: string,
-  group: Room,
-  bots: readonly Named[]
-): { ids: string[]; responsibilityRouted?: true } {
+export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): Routed {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -239,10 +235,7 @@ export function botGroupAudience(
     return { ids: targets }
   }
   if (group.responsibility) {
-    const id = responsibleMember(addressableProse(text), group, bots)
-    if (!id) {
-      throw new BotFailureError('groupResponsibilityUnresolved')
-    }
+    const id = requireResponsibleMember(addressableProse(text), group, bots)
     return { ids: [id], responsibilityRouted: true }
   }
   const fallback = replyModeAudience(group)
