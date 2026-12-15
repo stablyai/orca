@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,6 +8,10 @@ import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
 } from './companion-setup-script'
+import {
+  buildPosixRunnerScript,
+  buildWindowsRunnerScript
+} from '../../../workspace-hooks/setup-runner-script-text'
 
 const tempDirs: string[] = []
 
@@ -102,7 +107,7 @@ describe('companion-setup-script', () => {
     const combined = buildChainedTaskFolderSetupScript({
       anchorScript: 'echo "anchor"',
       companionSteps: result.steps,
-      platform: 'darwin'
+      resolveRunner: () => ({ family: 'posix', toShellPath: (hostPath) => hostPath })
     })
     expect(combined).toContain('echo "anchor"')
     expect(combined).toContain(`cd '${webCheckout}'`)
@@ -147,5 +152,35 @@ describe('companion-setup-script', () => {
 
     expect(result.steps).toEqual([])
     expect(result.untrustedMismatch).toBeUndefined()
+  })
+
+  it('isolates a successful early exit and runs the next setup in its own checkout', async () => {
+    const root = await makeTempDir('orca-chain-')
+    const web = path.join(root, 'web')
+    await fs.mkdir(web)
+    const batch = process.platform === 'win32'
+    const script = buildChainedTaskFolderSetupScript({
+      anchorScript: batch ? 'exit /b 0' : '#!/bin/bash -u\nexit 0',
+      companionSteps: [
+        {
+          memberId: 'web',
+          displayName: 'web',
+          sourcePath: root,
+          checkoutPath: web,
+          script: batch ? 'echo ok>installed' : 'echo "${ORCA_ANCHOR_ONLY}ok" > installed'
+        }
+      ],
+      resolveRunner: () => ({ family: batch ? 'cmd' : 'posix', toShellPath: (value) => value })
+    })
+    if (!script) {
+      throw new Error('Missing setup script')
+    }
+    if (batch) {
+      await fs.writeFile(path.join(root, 'setup.cmd'), buildWindowsRunnerScript(script))
+      execFileSync('cmd.exe', ['/d', '/c', 'setup.cmd'], { cwd: root, windowsHide: true })
+    } else {
+      execFileSync('bash', [], { cwd: root, input: buildPosixRunnerScript(script) })
+    }
+    expect((await fs.readFile(path.join(web, 'installed'), 'utf8')).trim()).toBe('ok')
   })
 })

@@ -86,6 +86,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
+  resolveSetupScriptRunner,
   resolveSetupRunnerShell
 } from '../../workspace-hooks/worktree-runner-script'
 import {
@@ -2136,14 +2137,8 @@ async function performLocalWorktreeCreate(
     if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
       setupTrustMismatch = companionSetup.untrustedMismatch
     }
-    const setupScript = setupTrustMismatch
-      ? undefined
-      : buildChainedTaskFolderSetupScript({
-          anchorScript: anchorSetupScript,
-          companionSteps: companionSetup.steps
-        })
     let shouldLaunchSetup = false
-    if (setupScript) {
+    if (!setupTrustMismatch && (anchorSetupScript || companionSetup.steps.length > 0)) {
       try {
         shouldLaunchSetup = shouldRunSetupForCreate(repo, setupDecision)
       } catch (error) {
@@ -2151,15 +2146,30 @@ async function performLocalWorktreeCreate(
         console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
       }
     }
-    if (setupScript && shouldLaunchSetup) {
+    if (shouldLaunchSetup) {
       try {
+        const setupShell = resolveSetupRunnerShell(settings)
+        const setupScript = buildChainedTaskFolderSetupScript({
+          anchorScript: anchorSetupScript,
+          companionSteps: companionSetup.steps,
+          resolveRunner: (script) =>
+            resolveSetupScriptRunner(
+              worktreePath,
+              script,
+              localWorktreeGitOptionArgs[0],
+              setupShell
+            )
+        })
+        if (!setupScript) {
+          return
+        }
         // Main generates setup scripts without executing them; generation failure leaves the created workspace usable.
         setup = await createSetupRunnerScript(
           repo,
           worktreePath,
           setupScript,
           localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
+          setupShell,
           createdYamlHooks?.setupAgentStartupPolicy
         )
       } catch (error) {
