@@ -11,6 +11,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import {
   deliverLocalMessage,
+  localTurnAwayNotice,
   localSenderRole
 } from '../external-conversations/local-connector-admission'
 import {
@@ -78,14 +79,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let active = true
   let pending: ReturnType<typeof choice> = null
   const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
-  const current = () => {
+  let pausedNoticeAt = -Infinity
+  const bound = () => {
     const bot = deps.bot()
-    if (!active || seam.signal.aborted || !bot || bot.id !== botId || bot.paused) {
-      return
-    }
-    return bot
+    return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined
   }
-  const signature = () => (dedicated ? '' : `[${current()?.name ?? 'Scout'}]`)
+  const current = () => {
+    const bot = bound()
+    return bot?.paused ? undefined : bot
+  }
+  const signature = () => (dedicated ? '' : `[${bound()?.name ?? 'Scout'}]`)
   const same = (c: { source: string; externalId: string }) =>
     c.source === key.source && c.externalId === key.externalId
   const watch: ConversationWatchListener = (event) => {
@@ -118,12 +121,15 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
+    return reply(request, id, body)
+  }
+  const reply = async (request: string | undefined, id: string, body: string) => {
     const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
     const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
   async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
-    const bot = current()
+    const bot = bound()
     if (!bot) {
       return
     }
@@ -138,7 +144,13 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const host = deps.host()
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
-    if (control) {
+    if (bot.paused) {
+      // Dropped, as Slack drops a paused bot's messages.
+      if (pausedNoticeAt + 3_600_000 <= now()) {
+        pausedNoticeAt = now()
+        await reply(row.key, `paused:${row.key}`, localTurnAwayNotice(bot, 'owner')!)
+      }
+    } else if (control) {
       const p = pending
       if (
         p &&
@@ -246,7 +258,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!current() || !same(row.conversation)) {
         return false
       }
-      const text = localReplyText(row.fill)
+      const text = localReplyText(row.fill, current()?.name)
       if (text === null) {
         return true
       }
@@ -269,7 +281,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       await call({ kind: 'disconnect', generation })
     },
     async poll() {
-      if (!current()) {
+      if (!bound()) {
         return
       }
       const { rows } = await call({ kind: 'scan', generation, signature: signature() })

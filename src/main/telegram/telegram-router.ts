@@ -1,5 +1,8 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import {
+  localTurnAwayNotice,
+  localSenderRole
+} from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
@@ -47,7 +50,7 @@ export class TelegramRouter {
   ): Promise<TelegramRouteDecision> {
     const now = this.deps.now?.() ?? Date.now()
     const bot = this.deps.getBot(cred.botId)
-    if (!bot || bot.paused) {
+    if (!bot || (bot.paused && (!update.message || !cred.ownerUserId))) {
       return { kind: 'ignore' }
     }
     const claimed = await this.deps.stateStore.claimMessage(
@@ -132,8 +135,8 @@ export class TelegramRouter {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
       }
-      if (!role) {
-        return this.maybeUnauth(botRef, bot, msg, senderId, now, threadId)
+      if (!role || bot.paused) {
+        return this.maybeNotice(botRef, bot, role, msg, senderId, now, threadId)
       }
       if (rawText === '/start') {
         return {
@@ -194,10 +197,10 @@ export class TelegramRouter {
     if (!addressed && !bound) {
       return { kind: 'ignore' }
     }
+    if (bot.paused || (!role && addressed)) {
+      return this.maybeNotice(botRef, bot, role, msg, senderId, now, topicId)
+    }
     if (!role) {
-      if (addressed) {
-        return this.maybeUnauth(botRef, bot, msg, senderId, now, topicId)
-      }
       if (isTopic && bound && rawText) {
         this.deps.recentContext.pushTeammate(bound.conversationId, {
           userId: senderId,
@@ -283,16 +286,18 @@ export class TelegramRouter {
     return localSenderRole(bot, 'telegram', botRef.telegramBotId, botRef.ownerUserId, senderId)
   }
 
-  private maybeUnauth(
+  private maybeNotice(
     botRef: TelegramBotRef,
     bot: Bot,
+    role: 'owner' | 'member' | null,
     msg: TelegramMessage,
     senderId: string,
     now: number,
     threadId?: number
   ): TelegramRouteDecision {
-    const key = `${botRef.telegramBotId}:${msg.chat.id}:${senderId}`
-    if ((this.noticeAt.get(key) ?? -Infinity) + UNAUTH_COOLDOWN_MS > now) {
+    const text = localTurnAwayNotice(bot, role)
+    const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${senderId}`
+    if (!text || (this.noticeAt.get(key) ?? -Infinity) + UNAUTH_COOLDOWN_MS > now) {
       return { kind: 'ignore' }
     }
     this.noticeAt.set(key, now)
@@ -303,7 +308,7 @@ export class TelegramRouter {
       chatType: msg.chat.type,
       messageThreadId: threadId,
       replyToMessageId: msg.message_id,
-      text: `Only the owner or invited people can ask ${bot.name}.`
+      text
     }
   }
 }

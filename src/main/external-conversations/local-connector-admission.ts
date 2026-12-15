@@ -4,6 +4,7 @@ import type { ConnectorStartInput, ConversationKey, Delivery } from './external-
 import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 
 export type LocalConnectorContextLine = {
   userId: string
@@ -79,4 +80,16 @@ export function canActOnLocalConversation(
   sender: string
 ): boolean {
   return localSenderRole(bot, source, workspaceId, owner, sender) !== null
+}
+
+/** What a sender the bot won't answer is told: a paused bot says so to whoever may ask it, as
+ *  Slack does; anyone else learns who can ask. Its connector drops the message either way. */
+export function localTurnAwayNotice(
+  bot: Pick<Bot, 'name' | 'paused'>,
+  role: 'owner' | 'member' | null
+): string | null {
+  if (bot.paused) {
+    return role && botPausedSentence(bot.name, role === 'owner')
+  }
+  return `Only the owner or invited people can ask ${bot.name}.`
 }
