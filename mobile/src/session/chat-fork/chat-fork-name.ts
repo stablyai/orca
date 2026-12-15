@@ -3,7 +3,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { defineRpcOperation, runRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { sessionWriteUnreadReplySchema } from '../../transport/rpc/rpc-uninterpreted-reply-schemas'
-import { translate } from '../../i18n/mobile-i18n'
+import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 const renameChat = defineRpcOperation({
   name: 'agentSession.rename-fork',
@@ -14,8 +14,11 @@ const renameChat = defineRpcOperation({
 })
 
 /** The Fork sheet's default name: this chat's name, marked as its fork. */
-export function defaultChatForkName(sourceName: string): string {
-  return translate('chat.fork.sheet.nameDefault', '{{name}} (Fork)', { name: sourceName })
+export function defaultChatForkName(
+  t: ReturnType<typeof useMobileTranslation>,
+  sourceName: string
+): string {
+  return t('chat.fork.sheet.nameDefault', '{{name}} (Fork)', { name: sourceName })
 }
 
 /** Saves the name picked for a new chat fork as its own name; a host too old to store names keeps

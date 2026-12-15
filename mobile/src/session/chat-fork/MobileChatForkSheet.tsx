@@ -64,6 +64,7 @@ export function MobileChatForkSheet(props: {
   const [picks, setPicks] = useState<ChatForkPicks>({})
   const [view, setView] = useState<ChatForkPickerView | null>(null)
   const defaultName = defaultChatForkName(
+    t,
     source.label?.trim() || TUI_AGENT_DISPLAY_NAMES[source.agent]
   )
   const [name, setName] = useState(defaultName)
