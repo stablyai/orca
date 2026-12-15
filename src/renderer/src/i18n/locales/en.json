@@ -2878,6 +2878,7 @@
         "allTitle_other": "Move {{count}} servers to Orca?"
       },
       "yours": "Yours",
+      "noMatches": "No matching servers",
       "fromPlugins": "From plugins",
       "unsupported": "MCP servers aren’t available on {{host}}.",
       "title": "MCP servers",

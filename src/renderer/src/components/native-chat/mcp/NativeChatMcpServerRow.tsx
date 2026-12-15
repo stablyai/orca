@@ -11,16 +11,25 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
-import { mcpServerStatusLine } from './native-chat-mcp-server-text'
 import {
+  McpServerSearch,
+  matchesMcpServer
+} from '@/components/settings/mcp-servers/McpServerSearch'
+import { isTrayAtRest, mcpSourceLabel, mcpServerStatusLine } from './native-chat-mcp-server-text'
+import {
+  groupAgentSessionMcpServers,
+  ORCA_MCP_SOURCE,
   agentSessionMcpRowFailure,
   agentSessionMcpServerDisplayName,
   agentSessionMcpShownStatus
 } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
-import type { AgentSessionMcpFailure } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+import type {
+  AgentSessionMcpFailure,
+  AgentSessionMcpPanelState
+} from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
 import { useDeferredPending } from './use-deferred-pending'
 
-export type McpServerAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
+type McpServerAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
 const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> = {
   connected: 'bg-status-success',
@@ -45,8 +54,9 @@ export function PendingLabel({ pending, children }: { pending: boolean; children
 /** Indents a row's detail under its name, past the status dot. */
 const DETAIL_INSET = 'mr-2 mb-1.5 ml-8'
 
-export function NativeChatMcpServerRow({
+function NativeChatMcpServerRow({
   server,
+  hidden,
   runtime,
   hostName,
   signInWithOrca,
@@ -60,6 +70,7 @@ export function NativeChatMcpServerRow({
   atRest = false
 }: {
   server: AgentSessionMcpServer
+  hidden: boolean
   /** Where the agent runs: only an agent on this computer receives the browser's sign-in callback. */
   runtime: 'local' | 'remote'
   hostName?: string
@@ -146,7 +157,7 @@ export function NativeChatMcpServerRow({
     </Button>
   ) : null
   return (
-    <li>
+    <li hidden={hidden}>
       <div className="flex h-8 min-w-0 items-center gap-2 pr-2 pl-3">
         <span aria-hidden="true" className="flex size-3 shrink-0 items-center justify-center">
           {signIn || agentSessionMcpShownStatus(server) === 'pending' ? (
@@ -269,5 +280,101 @@ function McpSignInAddressBox({
         </Button>
       </div>
     </form>
+  )
+}
+
+export type McpTrayListProps = {
+  state: AgentSessionMcpPanelState
+  agentLabel: string
+  runtime: 'local' | 'remote'
+  /** The chat's host, as a command that won't start names it. */
+  hostName?: string
+  /** Opens Orca's own sign-in to a server it signs in to itself. */
+  signInWithOrca?: (server: AgentSessionMcpServer) => void
+  run: (operation: McpServerAction) => void
+  dismissSignIn: () => void
+  openUrl: (url: string) => void
+}
+
+export function McpTrayList({
+  state,
+  agentLabel,
+  runtime,
+  hostName,
+  signInWithOrca,
+  run,
+  dismissSignIn,
+  openUrl
+}: McpTrayListProps): React.JSX.Element {
+  const t = useTranslate()
+  const pending = state.pending
+  const atRest = isTrayAtRest(state)
+  const [query, setQuery] = useState('')
+  // Hide rows in place so filtering preserves the remote sign-in form's draft and focus.
+  const groups = groupAgentSessionMcpServers(state.servers)
+  const matches = query
+    ? new Set(
+        state.servers.filter((server) => matchesMcpServer(query, server.name, server.orca?.url))
+      )
+    : null
+  // Orca's group sits above the agent's own, so the list grows to keep them in view.
+  const tall = state.servers.some((server) => server.source === ORCA_MCP_SOURCE)
+  return (
+    <>
+      <div className="px-3 pb-2">
+        <McpServerSearch compact query={query} onChange={setQuery} />
+      </div>
+      <div
+        className={cn(
+          'scrollbar-sleek overflow-y-auto border-t border-border py-1',
+          tall ? 'max-h-80' : 'max-h-52'
+        )}
+      >
+        {matches?.size === 0 ? (
+          <p role="status" className="px-3 py-1.5 text-muted-foreground">
+            {t('settings.mcpServers.noMatches', 'No matching servers')}
+          </p>
+        ) : null}
+        {groups.map((group) => {
+          // Servers the agent reports no source for are its own; under Orca's, say whose.
+          const label =
+            group.source !== null ? mcpSourceLabel(group.source, t) : tall ? agentLabel : undefined
+          return (
+            <div
+              key={group.source ?? ''}
+              hidden={matches !== null && !group.servers.some((server) => matches.has(server))}
+            >
+              {label ? (
+                <p className="px-3 pt-1.5 pb-0.5 font-mono text-3xs uppercase tracking-wider text-muted-foreground">
+                  {label}
+                </p>
+              ) : null}
+              <ul role="list" aria-label={label}>
+                {group.servers.map((server) => (
+                  <NativeChatMcpServerRow
+                    key={server.name}
+                    hidden={matches !== null && !matches.has(server)}
+                    server={server}
+                    runtime={runtime}
+                    hostName={hostName}
+                    {...(signInWithOrca && server.orca?.signsIn && server.orca.url !== null
+                      ? { signInWithOrca: () => signInWithOrca(server) }
+                      : {})}
+                    signIn={state.signIn?.server === server.name ? state.signIn : null}
+                    pending={pending?.server === server.name ? pending : null}
+                    busy={pending !== null}
+                    failure={state.failure}
+                    run={run}
+                    dismissSignIn={dismissSignIn}
+                    openUrl={openUrl}
+                    atRest={atRest}
+                  />
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+      </div>
+    </>
   )
 }
