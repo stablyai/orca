@@ -46,3 +46,22 @@ it('still sends a bare Enter when --text is omitted', async () => {
     vi.restoreAllMocks()
   }
 })
+
+it('refuses a blank --wait-submit instead of sending unguarded input', async () => {
+  const client = new RuntimeClient(process.cwd())
+  const call = vi.spyOn(client, 'call')
+  await expect(
+    terminalSendHandler({
+      client,
+      cwd: process.cwd(),
+      flags: new Map<string, string | boolean>([
+        ['terminal', 'term_1'],
+        ['text', 'hello'],
+        ['enter', true],
+        ['wait-submit', '']
+      ]),
+      json: true
+    })
+  ).rejects.toMatchObject({ code: 'invalid_argument', message: 'Missing value for --wait-submit' })
+  expect(call).not.toHaveBeenCalled()
+})

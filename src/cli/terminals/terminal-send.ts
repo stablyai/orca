@@ -20,6 +20,10 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
   const interrupt = flags.get('interrupt') === true
   const promptCandidate = !!text && enter && !interrupt
   const retryRequest = readRetryRequestFlag(flags)
+  // A present-but-blank --wait-submit must fail like a missing value, not silently skip the submit wait.
+  if (flags.get('wait-submit') === '') {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --wait-submit')
+  }
   const waitSubmitSeconds = getOptionalPositiveIntegerFlag(flags, 'wait-submit')
   if ((retryRequest || waitSubmitSeconds) && !promptCandidate) {
     throw new RuntimeClientError(
