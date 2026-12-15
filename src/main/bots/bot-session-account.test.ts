@@ -12,6 +12,9 @@ import {
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from '../claude/structured/launch/claude-launch-account'
+import { claudeNamingInvocation } from '../claude/conversation-naming/claude-naming-invocation'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentLaunchSources } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { resolveStructuredClaudeAccountHomePath } from '../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../shared/agent-accounts/claude/claude-profile-routing'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
@@ -188,4 +191,45 @@ it("keeps a bot's Claude account on the default folder holding its login, whatev
     anotherAccountHome
   )
   expect(selected.CLAUDE_CONFIG_DIR).toBe(anotherAccountHome)
+})
+
+it("names a resting chat in its bot's Claude account, not the selected one", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-bot-account-'))
+  roots.push(root)
+  const settings: ClaudeProfileRouterSettings = {
+    claudeManagedAccounts: [savedAccount('personal'), savedAccount('work')],
+    activeClaudeManagedAccountId: 'personal',
+    activeClaudeManagedAccountIdsByRuntime: undefined,
+    agentStatusHooksEnabled: false,
+    disabledTuiAgents: []
+  }
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: root,
+    userHome: join(root, 'user'),
+    env: {}
+  })
+  mkdirSync(router.accountHome('personal'), { recursive: true })
+  mkdirSync(router.accountHome('work'), { recursive: true })
+  installClaudeProfileRouter(router)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these sources
+  const sources = {
+    resolveWorkspacePath: async () => root,
+    resolveBaseEnvironment: async () => ({})
+  } as unknown as StructuredAgentLaunchSources
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these fields
+  const record = {
+    sessionId: 'chat',
+    location: { workspaceId: 'folder:work-home' },
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: router.accountHome('personal') }
+  } as unknown as AgentSessionRecord
+  const inputs = await claudeNamingInvocation(
+    sources,
+    () => [],
+    () => ({ command: 'claude', prefixArgs: [] }),
+    () => 'work'
+  )(record)
+
+  expect(inputs.home).toBe(router.accountHome('work'))
+  expect(inputs.env.CLAUDE_CONFIG_DIR).toBe(router.accountHome('work'))
 })

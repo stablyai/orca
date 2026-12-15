@@ -140,7 +140,8 @@ function createClaudeAdapter(
     namingInputs: claudeNamingInvocation(
       structuredAgentLaunchSources(context),
       () => deps.resolveLaunchArgs('claude'),
-      deps.resolveClaudeCommand
+      deps.resolveClaudeCommand,
+      (record) => deps.resolveSessionAccountId?.(record, 'claude') ?? null
     ),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     ...(resolveAccountHome ? { resolveAccountHome } : {}),
