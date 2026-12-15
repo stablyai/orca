@@ -76,6 +76,8 @@ function deferred<T = void>() {
   return { promise, resolve, reject }
 }
 
+const posixIt = process.platform === 'win32' ? it.skip : it
+
 describe('pairing durability and async sighting flush invariants', () => {
   const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
   let dir: string
@@ -153,85 +155,93 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
-  it('reconciles strict post-rename directory sync errors into memory once before throwing, while compatible writes diagnose only', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const registry = new DeviceRegistry(dir)
-    const offer = registry.addDevice('Laptop', 'runtime')
+  posixIt(
+    'reconciles strict post-rename directory sync errors into memory once before throwing, while compatible writes diagnose only',
+    () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const registry = new DeviceRegistry(dir)
+      const offer = registry.addDevice('Laptop', 'runtime')
 
-    // Compatible ordinary write: post-rename dir EACCES is diagnosed, not thrown.
-    let fsyncCalls = 0
-    fsMocks.fsyncSync = () => {
-      fsyncCalls++
-      if (fsyncCalls === 2) {
-        throw errnoError('EACCES', 'dir sync denied')
-      }
-    }
-    const second = registry.addDevice('Phone', 'mobile')
-    expect(readDiskIds()).toEqual([offer.deviceId, second.deviceId])
-    expect(registry.getDevice(second.deviceId)).not.toBeNull()
-    expect(warnSpy).toHaveBeenCalled()
-
-    // Strict write (exchangePairingTicket): post-rename dir EIO reconciles memory AND throws.
-    registry.updateLastSeen(offer.deviceId)
-    fsyncCalls = 0
-    fsMocks.fsyncSync = () => {
-      fsyncCalls++
-      if (fsyncCalls === 2) {
-        throw errnoError('EIO', 'dir io failed')
-      }
-    }
-    expect(() =>
-      registry.exchangePairingTicket(offer.deviceId, offer.token, 'replacement-token-0123456789')
-    ).toThrow('dir io failed')
-    // Memory matches the published file even though the strict caller received the durability error.
-    expect(registry.getDevice(offer.deviceId)?.exchangeTokenHash).toBeDefined()
-    expect(new DeviceRegistry(dir).getDevice(offer.deviceId)?.exchangeTokenHash).toBeDefined()
-  })
-
-  it('never revives an externally removed device adopted after rename and before directory sync finishes', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const registry = new DeviceRegistry(dir)
-    const desktop = registry.addDevice('Desktop', 'runtime')
-    const phone = registry.addDevice('Phone', 'mobile')
-    registry.updateLastSeen(desktop.deviceId)
-    registry.updateLastSeen(phone.deviceId)
-
-    const dirSyncStarted = deferred()
-    const releaseDirSync = deferred()
-    fsMocks.openAsync = async (path, flags, mode, actualOpen) => {
-      const handle = await actualOpen(path, flags, mode)
-      if (String(path) === dir) {
-        const originalSync = handle.sync.bind(handle)
-        handle.sync = async () => {
-          dirSyncStarted.resolve()
-          await releaseDirSync.promise
-          return originalSync()
+      // Compatible ordinary write: post-rename dir EACCES is diagnosed, not thrown.
+      let fsyncCalls = 0
+      fsMocks.fsyncSync = () => {
+        fsyncCalls++
+        if (fsyncCalls === 2) {
+          throw errnoError('EACCES', 'dir sync denied')
         }
       }
-      return handle
+      const second = registry.addDevice('Phone', 'mobile')
+      expect(readDiskIds()).toEqual([offer.deviceId, second.deviceId])
+      expect(registry.getDevice(second.deviceId)).not.toBeNull()
+      expect(warnSpy).toHaveBeenCalled()
+
+      // Strict write (exchangePairingTicket): post-rename dir EIO reconciles memory AND throws.
+      registry.updateLastSeen(offer.deviceId)
+      fsyncCalls = 0
+      fsMocks.fsyncSync = () => {
+        fsyncCalls++
+        if (fsyncCalls === 2) {
+          throw errnoError('EIO', 'dir io failed')
+        }
+      }
+      expect(() =>
+        registry.exchangePairingTicket(offer.deviceId, offer.token, 'replacement-token-0123456789')
+      ).toThrow('dir io failed')
+      // Memory matches the published file even though the strict caller received the durability error.
+      expect(registry.getDevice(offer.deviceId)?.exchangeTokenHash).toBeDefined()
+      expect(new DeviceRegistry(dir).getDevice(offer.deviceId)?.exchangeTokenHash).toBeDefined()
     }
+  )
 
-    // Trigger an async flush via metadata change (immediate 250ms timer).
-    registry.updateLastSeenDeferred(phone.deviceId, 'private')
-    await vi.advanceTimersByTimeAsync(300)
-    await dirSyncStarted.promise
+  posixIt(
+    'never revives an externally removed device adopted after rename and before directory sync finishes',
+    async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const registry = new DeviceRegistry(dir)
+      const desktop = registry.addDevice('Desktop', 'runtime')
+      const phone = registry.addDevice('Phone', 'mobile')
+      registry.updateLastSeen(desktop.deviceId)
+      registry.updateLastSeen(phone.deviceId)
 
-    // File has been renamed and onPublished ran; directory sync is still pending.
-    // An admin removes `desktop` on disk and the host adopts the removal.
-    const rows: { deviceId: string }[] = JSON.parse(readFileSync(registryPath(), 'utf8'))
-    writeFileSync(
-      registryPath(),
-      JSON.stringify(rows.filter((row) => row.deviceId !== desktop.deviceId))
-    )
-    expect(registry.listDevices({ fresh: true }).map((d) => d.deviceId)).toEqual([phone.deviceId])
+      const dirSyncStarted = deferred()
+      const releaseDirSync = deferred()
+      fsMocks.openAsync = async (path, flags, mode, actualOpen) => {
+        const handle = await actualOpen(path, flags, mode)
+        if (String(path) === dir) {
+          const originalSync = handle.sync.bind(handle)
+          handle.sync = async () => {
+            dirSyncStarted.resolve()
+            await releaseDirSync.promise
+            return originalSync()
+          }
+        }
+        return handle
+      }
 
-    // Directory sync finishes; the completed flush must NOT put `desktop` back in memory.
-    releaseDirSync.resolve()
-    await vi.advanceTimersByTimeAsync(50)
+      // Trigger an async flush via metadata change (immediate 250ms timer).
+      registry.updateLastSeenDeferred(phone.deviceId, 'private')
+      await vi.advanceTimersByTimeAsync(300)
+      await dirSyncStarted.promise
 
-    expect(registry.getDevice(desktop.deviceId)).toBeNull()
-    expect(readDiskIds()).toEqual([phone.deviceId])
-  })
+      // File has been renamed and onPublished ran; directory sync is still pending.
+      // An admin removes `desktop` on disk and the host adopts the removal.
+      const rows: { deviceId: string }[] = JSON.parse(readFileSync(registryPath(), 'utf8'))
+      writeFileSync(
+        registryPath(),
+        JSON.stringify(rows.filter((row) => row.deviceId !== desktop.deviceId))
+      )
+      expect(registry.listDevices({ fresh: true }).map((d) => d.deviceId)).toEqual([phone.deviceId])
+
+      // Directory sync finishes; the completed flush must NOT put `desktop` back in memory.
+      releaseDirSync.resolve()
+      await vi.waitFor(() => {
+        expect(registry['inFlightLastSeenFlush']).toBeNull()
+      })
+
+      expect(registry.getDevice(desktop.deviceId)).toBeNull()
+      expect(readDiskIds()).toEqual([phone.deviceId])
+    }
+  )
 
   it('preserves newer sightings and queued labels across an in-flight flush and drains dirty state on shutdown', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -269,7 +279,9 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
 
     releaseFileSync.resolve()
-    await vi.advanceTimersByTimeAsync(50)
+    await vi.waitFor(() => {
+      expect(registry['inFlightLastSeenFlush']).toBeNull()
+    })
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('tailnet')
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
   })

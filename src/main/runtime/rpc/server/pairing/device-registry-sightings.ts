@@ -171,13 +171,15 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
           this.dirtyGeneration > this.persistedGeneration &&
           (this.dirtyGeneration > batchDirtyGeneration || result === 'stale')
         ) {
-          this.scheduleLastSeenFlush(
-            Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
-          )
+          const delay =
+            result === 'stale'
+              ? Math.min(nextDelay, LAST_SEEN_FLUSH_DELAY_MS)
+              : Number.isFinite(nextDelay)
+                ? nextDelay
+                : LAST_SEEN_FLUSH_DELAY_MS
+          this.scheduleLastSeenFlush(delay)
         } else if (result === 'stale' && this.deferredRetryPending) {
-          this.scheduleLastSeenFlush(
-            Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
-          )
+          this.scheduleLastSeenFlush(Math.min(nextDelay, LAST_SEEN_FLUSH_DELAY_MS))
         }
       },
       (error) => {
