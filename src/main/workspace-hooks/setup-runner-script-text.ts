@@ -1,9 +1,13 @@
+import { iterateLfScriptLines, normalizeCrlfScriptLineEndings } from './setup-runner-script-lines'
 import {
   isShebangLine,
   parseSetupScriptShebang,
   stripLeadingShebangLine
 } from '../../shared/workspace-setup/setup-script-shebang'
 import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
+
+// Only generated multi-repo batches scope a plain exit to the current repo's subroutine.
+export const WINDOWS_SETUP_CHAIN_LABEL = ':orca_setup_chain'
 
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
@@ -32,7 +36,11 @@ export function buildWindowsRunnerScript(script: string, failFast = true): strin
     ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
     : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
   let isFirstLine = true
-  let state: CmdParseState = { blockDepth: 0, inForSet: false }
+  let state: CmdParseState = {
+    blockDepth: 0,
+    inForSet: false,
+    scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
+  }
   let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
@@ -72,7 +80,7 @@ export function buildWindowsRunnerScript(script: string, failFast = true): strin
     : runnerScript
 }
 
-type CmdParseState = { blockDepth: number; inForSet: boolean }
+type CmdParseState = { blockDepth: number; inForSet: boolean; scopedExit: boolean }
 
 // if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
 const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
@@ -189,15 +197,22 @@ function callEachCommand(
       continue
     }
     atCommandStart = false
-    if (char !== ')' && !NOT_CALLED_WORDS.has(word)) {
+    // CALL expands %variables% a second time, which can redirect a literal checkout path.
+    const nativePathCommand = state.scopedExit && (word === 'pushd' || word === 'set')
+    if (char !== ')' && !NOT_CALLED_WORDS.has(word) && !nativePathCommand) {
       text += `${line.slice(copied, index)}call `
       copied = index
+      // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
+      if (state.scopedExit && word === 'exit' && !/^\s*[/:]/.test(line.slice(wordEnd))) {
+        text += 'exit /b'
+        copied = wordEnd
+      }
     }
   }
 
   return {
     text: text + line.slice(copied),
-    state: { blockDepth, inForSet },
+    state: { blockDepth, inForSet, scopedExit: state.scopedExit },
     isComment,
     opensBlock
   }
@@ -314,23 +329,6 @@ function keywordEnd(line: string, from: number, keyword: string): number {
   return end === line.length || ' \t('.includes(line[end]) ? end : -1
 }
 
-export function* iterateLfScriptLines(script: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < script.length; index++) {
-    if (script.charCodeAt(index) !== 10) {
-      continue
-    }
-    const lineEnd = index > lineStart && script.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield script.slice(lineStart, lineEnd)
-    lineStart = index + 1
-  }
-
-  if (lineStart <= script.length) {
-    yield script.slice(lineStart)
-  }
-}
-
 export function buildPosixRunnerScript(script: string): string {
   // bash <path> ignores shebang flags; replay them explicitly.
   const shebang = parseSetupScriptShebang(script)
@@ -339,25 +337,4 @@ export function buildPosixRunnerScript(script: string): string {
     : ''
   const body = shebang ? stripLeadingShebangLine(script) : script
   return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
-}
-
-function normalizeCrlfScriptLineEndings(script: string): string {
-  let crlfStart = script.indexOf('\r\n')
-  if (crlfStart === -1) {
-    return script
-  }
-
-  let normalized = script.slice(0, crlfStart)
-  let chunkStart = crlfStart + 2
-  normalized += '\n'
-  crlfStart = script.indexOf('\r\n', chunkStart)
-
-  while (crlfStart !== -1) {
-    normalized += script.slice(chunkStart, crlfStart)
-    normalized += '\n'
-    chunkStart = crlfStart + 2
-    crlfStart = script.indexOf('\r\n', chunkStart)
-  }
-
-  return `${normalized}${script.slice(chunkStart)}`
 }

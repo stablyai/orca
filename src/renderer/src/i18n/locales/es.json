@@ -928,11 +928,11 @@
     },
     "groupHooks": {
       "invalidSetup": "El archivo existe, pero Orca no encontró un script de configuración válido.",
-      "supportedKeys": "Define solo las claves admitidas: `scripts` y `setup`.",
+      "supportedKeys": "Las claves de nivel superior admitidas incluyen {{keys}}. Coloca `setup` en `scripts`.",
       "example": "Ejemplo: crear un worktree en cada repositorio (solo en este equipo)",
       "useExample": "Usar este ejemplo",
       "description": "Scripts que se ejecutan en esta carpeta cuando se crea un espacio de trabajo. Todos los espacios de trabajo comparten la carpeta. Los scripts locales se guardan en este equipo; los scripts de `orca.yaml` se comparten con tu equipo.",
-      "supportedArchiveKeys": "Define solo las claves admitidas: `scripts`, `setup` y `archive`.",
+      "supportedArchiveKeys": "Las claves de nivel superior admitidas incluyen {{keys}}. Coloca `setup` y `archive` en `scripts`.",
       "invalidArchive": "El archivo existe, pero Orca no encontró un script de configuración o de archivado válido."
     },
     "uninstall": {
@@ -10623,7 +10623,7 @@
           "175daba180": "Ejemplo",
           "623e0c9f31": "No se pudo analizar `orca.yaml`",
           "07ba35bc68": "Revisa la indentación bajo `scripts:`. Las claves de hooks deben usar dos espacios y las líneas de comandos deben usar cuatro.",
-          "787ca433ef": "Define solo las claves admitidas: `scripts`, `setup`, `archive` e `issueCommand`.",
+          "787ca433ef": "Las claves de nivel superior admitidas incluyen {{keys}}. Coloca `setup` y `archive` en `scripts`.",
           "ecc73d9125": "Compara tu archivo con la plantilla funcional de abajo y copia esa estructura si hace falta.",
           "0cc712b823": "El archivo de configuración principal existe en la raíz del repositorio, pero Orca aún no pudo analizar las definiciones de hooks admitidas.",
           "aba825233f": "El archivo contiene claves de configuración que esta versión de Orca no reconoce. Es posible que necesites actualizar Orca o revisar el archivo en busca de errores tipográficos.",
