@@ -21,7 +21,7 @@ import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/Nativ
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import {
   getTaskPageGitHubPRIconTone,
@@ -136,8 +136,8 @@ function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, 
 
 /** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
 export function useLinearTitle(identifier: string | null): string | null {
-  return useAppStore((state) =>
-    identifier ? (linearTitles(state.linearIssueCache).get(identifier) ?? null) : null
+  return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
+    identifier ? (linearTitles(linearIssueCache).get(identifier) ?? null) : null
   )
 }
 

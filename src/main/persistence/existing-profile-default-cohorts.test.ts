@@ -719,6 +719,27 @@ describe('existing-profile default cohorts', () => {
     expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
   })
 
+  it('shows the chat Continue in terminal button only for existing profiles without a choice', async () => {
+    const shown = () => createStore().getSettings().nativeChatContinueInTerminalButton
+    const fresh = createStore()
+    expect(fresh.getSettings().nativeChatContinueInTerminalButton).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(shown()).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(existing.getSettings().nativeChatContinueInTerminalButton).toBe(true)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(shown()).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatContinueInTerminalButton: false }))
+    expect(shown()).toBe(false)
+  })
+
   it('keeps New messages on for an existing profile after an offline write that spreads defaults', async () => {
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
     updateAgentHookSettingsFromProfileState(

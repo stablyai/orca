@@ -18,6 +18,7 @@ export type RetiredMacDaemonJob = {
   socketPath: string
   pidPath: string
   canonicalSocketPath: string
+  canonicalTokenPath: string
   canonicalPidPath: string
 }
 
@@ -174,6 +175,7 @@ export async function readMacDaemonRecoveryJob(
     socketPath: argSocket,
     pidPath: argPid,
     canonicalSocketPath,
+    canonicalTokenPath,
     canonicalPidPath
   }
 }

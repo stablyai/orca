@@ -21,6 +21,9 @@ import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/da
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 const IDLE_SHUTDOWN_RETRY_DELAY_MS = 50
 const IDLE_ERROR_EXIT_WAIT_MS = 2_500
+const QUIT_DAEMON_CONNECT_TIMEOUT_MS = 1_000
+const QUIT_DAEMON_EXIT_GRACE_MS = 1_500
+const QUIT_DAEMON_FALLBACK_RESERVE_MS = 500
 
 function isIdleCleanupDisconnectError(error: unknown): boolean {
   if (error instanceof DaemonEndpointOwnershipError || error instanceof DaemonRequestTimeoutError) {
@@ -67,12 +70,17 @@ export async function cleanupDaemonForProtocol(
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
+    /** Complete quit skips the session census and shares the desktop's shutdown deadline. */ deadlineAt?: number
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const idleOnly = options?.idleOnly === true
+  const deadlineAt = options?.deadlineAt
+  if (deadlineAt !== undefined && (idleOnly || expectedOwnerPid !== undefined)) {
+    throw new Error('Complete quit requires profile-wide daemon cleanup')
+  }
   const matchingClient =
     options?.existingClient &&
     options.existingClient.socketPath === socketPath &&
@@ -86,7 +94,7 @@ export async function cleanupDaemonForProtocol(
   let observedPid =
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
 
-  if (!reusableClient) {
+  if (!reusableClient && deadlineAt === undefined) {
     if (idleOnly) {
       const probe = await probeSocketConnect(socketPath)
       if (endpointIsProvenDead(probe)) {
@@ -125,6 +133,12 @@ export async function cleanupDaemonForProtocol(
   let didKillStaleDaemon = false
   let idleTransportFailed = false
   try {
+    if (deadlineAt !== undefined) {
+      if (await requestCompleteQuitShutdown(client, pidPath, deadlineAt)) {
+        return { cleaned: true, killedCount: 0 }
+      }
+      throw new Error('Could not confirm the daemon exited after requesting shutdown')
+    }
     if (!reusableClient) {
       await client.ensureConnected()
     }
@@ -178,7 +192,14 @@ export async function cleanupDaemonForProtocol(
             )
       }
       // Wedged or older daemons may need PID cleanup when RPC fails; leave the endpoint to its publisher.
-      const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion)
+      const killOutcome = await killStaleDaemon(
+        runtimeDir,
+        socketPath,
+        tokenPath,
+        protocolVersion,
+        undefined,
+        deadlineAt
+      )
       didKillStaleDaemon = killOutcome.killed
       if (killOutcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
@@ -189,6 +210,10 @@ export async function cleanupDaemonForProtocol(
     }
   } finally {
     client.disconnect()
+  }
+
+  if (deadlineAt !== undefined) {
+    return { cleaned: didKillStaleDaemon, killedCount: 0 }
   }
 
   if (idleTransportFailed) {
@@ -231,6 +256,44 @@ export async function cleanupDaemonForProtocol(
   }
 
   return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
+}
+
+async function requestCompleteQuitShutdown(
+  client: DaemonClient,
+  pidPath: string,
+  deadlineAt: number
+): Promise<boolean> {
+  const connectTimeout = Math.min(QUIT_DAEMON_CONNECT_TIMEOUT_MS, deadlineAt - Date.now())
+  let requestedShutdown = false
+  let shutdownAcknowledged = false
+  let observedPid: number | undefined
+  if (connectTimeout > 0) {
+    try {
+      await client.ensureConnectedWithin(connectTimeout)
+      observedPid = client.getDaemonIdentity()?.pid
+      const requestTimeout = deadlineAt - Date.now() - QUIT_DAEMON_FALLBACK_RESERVE_MS
+      if (requestTimeout > 0) {
+        // Quit can send shutdown even when a daemon cannot list its sessions.
+        requestedShutdown = true
+        await client.request('shutdown', { killSessions: true }, requestTimeout)
+        shutdownAcknowledged = true
+      }
+    } catch {
+      // The daemon may close the socket before replying. Verify before falling back.
+    } finally {
+      client.disconnect()
+    }
+  }
+  return (
+    requestedShutdown &&
+    (await waitForDaemonEndpointAndProcessDead(
+      client.socketPath,
+      pidPath,
+      observedPid,
+      Math.min(deadlineAt - Date.now(), QUIT_DAEMON_EXIT_GRACE_MS),
+      { acceptUnlinkedAfterRetire: observedPid === process.pid && shutdownAcknowledged }
+    ))
+  )
 }
 
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {

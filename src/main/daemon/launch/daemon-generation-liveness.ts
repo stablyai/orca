@@ -177,21 +177,23 @@ export async function listLiveDaemonGenerations(
 /** Every daemon generation alive in this runtime dir, sorted; null when any one cannot be ruled in or out. */
 export async function listLiveDaemonProtocols(
   runtimeDir: string,
-  knownProtocols: readonly number[]
+  knownProtocols: readonly number[],
+  signal?: AbortSignal
 ): Promise<number[] | null> {
-  const protocols = await discoverDaemonProtocols(runtimeDir, knownProtocols)
+  const protocols = await discoverDaemonProtocols(runtimeDir, knownProtocols, signal)
   if (!protocols) {
     return null
   }
   const live: number[] = []
   for (const protocol of protocols) {
+    signal?.throwIfAborted()
     // Legacy discovery attaches any answering endpoint, whatever its pid record says.
-    const endpoint = await probeDaemonEndpoint(getDaemonSocketPath(runtimeDir, protocol))
+    const endpoint = await probeDaemonEndpoint(getDaemonSocketPath(runtimeDir, protocol), signal)
     if (endpoint === 'connected') {
       live.push(protocol)
     } else if (
       !endpointIsProvenDead(endpoint) ||
-      (await classifyDaemonGeneration(runtimeDir, protocol)) !== 'exited'
+      (await inspectDaemonGeneration(runtimeDir, protocol, signal)).status !== 'exited'
     ) {
       return null
     }

@@ -57,7 +57,8 @@ export async function killStaleDaemon(
   socketPath: string,
   tokenPath: string,
   protocolVersion = PROTOCOL_VERSION,
-  testHooks?: StaleDaemonKillTestHooks
+  testHooks?: StaleDaemonKillTestHooks,
+  deadlineAt = Infinity
 ): Promise<StaleDaemonKillOutcome> {
   const probeEndpoint = testHooks?.probeEndpoint ?? probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
@@ -93,6 +94,9 @@ export async function killStaleDaemon(
     }
     if (parsedPid && identity === 'match') {
       const { pid, startedAtMs } = parsedPid
+      if (Date.now() >= deadlineAt) {
+        return { killed: false, liveOwnerSurvived: true }
+      }
       try {
         process.kill(pid, 'SIGTERM')
       } catch (error) {
@@ -101,8 +105,11 @@ export async function killStaleDaemon(
           return { killed: false, liveOwnerSurvived: true }
         }
       }
-      let exited = await waitForProcessExit(pid, KILL_WAIT_MS)
+      let exited = await waitForProcessExit(pid, Math.min(KILL_WAIT_MS, deadlineAt - Date.now()))
       if (!exited) {
+        if (Date.now() >= deadlineAt) {
+          return { killed: false, liveOwnerSurvived: true }
+        }
         // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
         const recheck = await inspectDaemonProcessIdentity(
           pid,
@@ -127,13 +134,21 @@ export async function killStaleDaemon(
             liveOwnerSurvived = true
           }
         } else {
+          if (Date.now() >= deadlineAt) {
+            return { killed: false, liveOwnerSurvived: true }
+          }
           try {
             process.kill(pid, 'SIGKILL')
           } catch (error) {
             exited = isNoSuchProcessError(error)
           }
           // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
-          exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
+          exited =
+            exited ||
+            (await waitForProcessExit(
+              pid,
+              Math.min(SIGKILL_CONFIRM_WAIT_MS, deadlineAt - Date.now())
+            ))
           if (!exited) {
             console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
           }

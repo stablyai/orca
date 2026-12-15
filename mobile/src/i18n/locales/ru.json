@@ -4510,6 +4510,7 @@
       "renameChatFailed": "Не удалось переименовать чат. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Только CLI",
+      "chatOnly": "Только чат",
       "saveChangesTo": "Сохранить изменения в заметке «{{name}}»?",
       "saveChangesToNotes": "Сохранить изменения в заметках ({{count}})?",
       "editsOnPhone": "Ваши правки есть только на этом телефоне.",
@@ -7456,7 +7457,8 @@
       "action": "Новый главный чат",
       "hint": "начинает заново",
       "title": "Начать новый главный чат?",
-      "description": "{{name}} сохранит душу и память, но не этот разговор."
+      "description": "{{name}} сохранит душу и память, но не этот разговор.",
+      "sheetLabel": "Главный чат"
     },
     "sideChatsWith": "Побочные чаты с {{name}}",
     "newAgentChat": "Новый чат {{agent}}",
@@ -7598,7 +7600,8 @@
       "membersHere_other": "{{names}} здесь.",
       "peerNeedsNewerOrca": "Чтобы добавить его ботов в группу, нужна более новая версия.",
       "stoppedBeforeReply": "Остановлен до ответа",
-      "noReply": "Завершён без ответа"
+      "noReply": "Завершён без ответа",
+      "continuedInNextMessage": "Продолжено в вашем следующем сообщении"
     },
     "templates": {
       "title": "Шаблоны ботов",
@@ -8593,7 +8596,13 @@
     },
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
-      "action": "Переключить на {{agent}}"
+      "action": "Переключить на {{agent}}",
+      "changesHeading": "Изменится",
+      "homeChatContinuesOn": "Главный чат продолжится в {{agent}}",
+      "newChatsUse": "Новые чаты и автоматизации будут использовать {{agent}}",
+      "staysSameHeading": "Останется без изменений",
+      "keptItems": "История главного чата, память, навыки и инструменты",
+      "otherChatsKeep": "Другие чаты сохранят своего агента"
     },
     "tools": {
       "add": "Добавить инструмент",

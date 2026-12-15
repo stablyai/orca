@@ -29,6 +29,7 @@ let inFlightAdopt: Promise<DaemonClient[]> | null = null
 let inFlightAdoptRuntimeDir: string | null = null
 let lastAdoptIncomplete = false
 export const isLazyRelayAdoptionIncomplete = (): boolean => lastAdoptIncomplete
+export const pendingLazyRelayLaunch = () => inFlightEnsure
 let shutdownEpoch = 0
 let lastShutdownKillDaemon = false
 

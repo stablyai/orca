@@ -10,6 +10,8 @@ import { nativeChatFindSource } from '../../../../../../shared/native-chat/find/
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { queuedMessageEditableText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { NativeChatAgentMessageCard } from '../../messages/rows/NativeChatAgentMessageCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
+import { NativeChatComposerHostOfflineContext } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
 import { AttachmentTextSource } from '../../../../../../shared/attachment-text/attachment-text-source'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
@@ -157,5 +159,35 @@ describe('attachment text preview keyboard scrolling', () => {
     expect(scaled.top).toBeCloseTo(680)
     userAgent.mockReturnValue('Windows NT 10.0')
     expect(press({ key: 'ArrowDown', altKey: true })).toEqual({ prevented: false, top: 600 })
+  })
+
+  it('keeps an unreachable file card neutral when the host offline row is shown', () => {
+    const unreachableState = {
+      status: 'failed' as const,
+      reason: "Can't reach demo-server.",
+      scope: 's',
+      owner: {
+        kind: 'runtime-session' as const,
+        environmentId: 'env-1',
+        pairingRevision: 1,
+        sessionId: 's-1'
+      },
+      unreachable: true as const
+    }
+    const view = render(
+      <NativeChatComposerHostOfflineContext value={{ hostOffline: true, scope: 's' }}>
+        <NativeChatFileCard
+          variant="card"
+          path="/tmp/demo-recording.mov"
+          name="demo-recording.mov"
+          meta="MOV"
+          uploadState={unreachableState}
+          action={null}
+        />
+      </NativeChatComposerHostOfflineContext>
+    )
+    expect(view.container.querySelector('.border-destructive\\/70')).toBeNull()
+    expect(view.container.querySelector('.text-destructive')).toBeNull()
+    expect(view.container.textContent).toContain('MOV')
   })
 })

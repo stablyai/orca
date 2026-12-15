@@ -134,16 +134,18 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     (a, b) => sameStringArray(a ?? [], b ?? []),
     context.batchContext
   )
+  const nextActiveWorktreeTabId =
+    intentTerminalId ??
+    intentMirroredAgent?.unifiedTab.id ??
+    currentVisibleStructuredTabId ??
+    nextActiveTerminalId
   const nextActiveTabIdByWorktree =
-    (state.activeTabIdByWorktree[worktreeId] ?? null) !==
-    (intentMirroredAgent?.unifiedTab.id ?? currentVisibleStructuredTabId ?? nextActiveTerminalId)
+    (state.activeTabIdByWorktree[worktreeId] ?? null) !== nextActiveWorktreeTabId
       ? withWorktreeEntry(
           state,
           'activeTabIdByWorktree',
           worktreeId,
-          intentMirroredAgent?.unifiedTab.id ??
-            currentVisibleStructuredTabId ??
-            nextActiveTerminalId,
+          nextActiveWorktreeTabId,
           (current, next) => (current ?? null) === next,
           context.batchContext,
           false
@@ -246,7 +248,8 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
       ? state.activeFileId
       : null
   const nextActiveTabId = isActiveWorktree
-    ? (intentMirroredAgent?.unifiedTab.id ??
+    ? (intentTerminalId ??
+      intentMirroredAgent?.unifiedTab.id ??
       (snapshot.activeTabType === 'terminal'
         ? nextActiveTerminalId
         : (currentActiveTerminalStillValid ?? nextActiveTerminalId)))

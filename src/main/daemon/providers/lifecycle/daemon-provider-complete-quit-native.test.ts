@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { daemonRuntimeDirFor } from '../../endpoint/publication/daemon-runtime-dir'
 import {
   endpointIsProvenDead,
@@ -17,7 +18,7 @@ import { DaemonClient } from '../../transport/client/daemon-client'
 import { disconnectDaemon } from './daemon-provider-state'
 
 it.runIf(process.platform === 'win32')(
-  'complete quit stops a local daemon and its armed ACP agent',
+  'complete quit stops a local daemon and its armed ACP agent even when session listing stalls',
   async () => {
     const profile = await mkdtemp(join(tmpdir(), 'orca-complete-quit-'))
     const runtimeDir = daemonRuntimeDirFor(profile)
@@ -26,6 +27,16 @@ it.runIf(process.platform === 'win32')(
     const tokenPath = getDaemonTokenPath(runtimeDir)
     const server = new DaemonRelayServer({ socketPath, tokenPath })
     const client = new DaemonClient({ socketPath, tokenPath })
+    const request = DaemonClient.prototype.request
+    const listStall = vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
+      this: DaemonClient,
+      type,
+      ...args
+    ) {
+      return type === 'listSessions'
+        ? new Promise<never>(() => {})
+        : request.call(this, type, ...args)
+    })
     try {
       await server.start()
       await client.ensureConnected()
@@ -54,15 +65,21 @@ it.runIf(process.platform === 'win32')(
       })
       client.disconnect()
 
-      await disconnectDaemon({ stopLocalDaemonsForProfile: profile })
+      await disconnectDaemon({
+        stopLocalDaemonsForProfile: profile,
+        // ast-grep-ignore: test-no-wall-clock -- The real daemon and child use the desktop quit deadline.
+        deadlineAt: Date.now() + WILL_QUIT_TEARDOWN_DEADLINE_MS
+      })
 
       expect(endpointIsProvenDead(await probeSocketConnect(socketPath))).toBe(true)
       expect(() => process.kill(result.pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
     } finally {
+      listStall.mockRestore()
       client.disconnect()
       await server.shutdown()
       await rm(profile, { recursive: true, force: true })
     }
   },
-  20_000
+  // Native process setup is outside the desktop's daemon shutdown deadline.
+  30_000
 )

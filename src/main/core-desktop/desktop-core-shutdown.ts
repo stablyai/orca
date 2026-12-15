@@ -41,7 +41,7 @@ export type DesktopCoreShutdownNative = {
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
   /** Complete quit ends the daemons that belong to this desktop profile. */
-  stopLocalDaemons: boolean
+  daemonStopDeadlineAt?: number
 }
 
 function stopPluginsAndSessions(
@@ -64,15 +64,29 @@ function stopPluginsAndSessions(
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
-  core.pluginKillListService?.dispose()
-  core.pluginKillListService = null
-  core.pluginMarketplaceService = null
-  core.pluginMarketplaceInstaller = null
-  core.ensurePluginMarketplaceServices = null
-  core.pluginAutoUpdater?.dispose()
-  core.pluginAutoUpdater = null
-  core.pluginUpdateReviewNotices = null
-  const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
+  core.stopLazyPluginWatchers?.()
+  core.stopLazyPluginWatchers = null
+  core.ensurePluginsInitialized = null
+  core.onPluginsInitialized = null
+  const pendingPluginInit = core.pendingPluginInitialization
+  core.pendingPluginInitialization = null
+  let pluginHostShutdown: Promise<void>
+  if (pendingPluginInit) {
+    // Wait for in-flight lazy plugin init to finish its disposed-rollback before exiting.
+    pluginHostShutdown = pendingPluginInit
+  } else {
+    core.pluginKillListService?.dispose()
+    core.pluginKillListService = null
+    core.pluginMarketplaceService = null
+    core.pluginMarketplaceInstaller = null
+    core.ensurePluginMarketplaceServices = null
+    core.pluginAutoUpdater?.dispose()
+    core.pluginAutoUpdater = null
+    core.pluginUpdateReviewNotices = null
+    const existingPluginService = core.pluginService
+    core.pluginService = null
+    pluginHostShutdown = existingPluginService?.dispose() ?? Promise.resolve()
+  }
   const codexBackfillRecoveryShutdown = Promise.all([
     import('../codex/history/rollouts/codex-session-ledger-cache').then(
       ({ auditCoverageCache, healCache }) => {
@@ -91,7 +105,6 @@ function stopPluginsAndSessions(
   setStructuredAgentSessionTeardownTrigger(trigger)
   beginProviderRelayQuit()
   const structuredAgentSessionShutdown = stopStructuredAgentSessionRuntime()
-  core.pluginService = null
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 
@@ -184,21 +197,20 @@ export function beginDesktopCoreShutdown(
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
   const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
-  // Chat agents handed to the daemon need their detach to arrive before the client goes.
-  const daemonTeardown = Promise.all([
-    removalQuiescence,
-    providerRelayDetachesSettled(structuredAgentSessionShutdown)
-  ]).then(() => {
-    if (native.stopLocalDaemons) {
-      return daemon
-        .disconnectDaemon({ stopLocalDaemonsForProfile: getCanonicalUserDataPath() })
-        .catch((error: unknown) => {
-          console.error('[quit] Failed to stop local daemons:', error)
-          throw error
+  const daemonStopDeadlineAt = native.daemonStopDeadlineAt
+  // Warm detach must preserve relay state. Complete quit stops the relays themselves.
+  const daemonTeardown =
+    daemonStopDeadlineAt === undefined
+      ? Promise.all([
+          removalQuiescence,
+          providerRelayDetachesSettled(structuredAgentSessionShutdown)
+        ]).then(() =>
+          native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
+        )
+      : daemon.disconnectDaemon({
+          stopLocalDaemonsForProfile: getCanonicalUserDataPath(),
+          deadlineAt: daemonStopDeadlineAt
         })
-    }
-    return native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
-  })
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
@@ -215,7 +227,7 @@ export function beginDesktopCoreShutdown(
         // Another owner must not start this profile while complete quit is stopping its daemons.
         if (
           removalStopped &&
-          (!native.stopLocalDaemons ||
+          (daemonStopDeadlineAt === undefined ||
             (await daemonTeardown.then(
               () => true,
               () => false

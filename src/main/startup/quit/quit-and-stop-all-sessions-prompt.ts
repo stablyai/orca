@@ -26,10 +26,32 @@ export async function confirmQuitAndStopAllSessions(
     ),
     detail: translateMain(
       'quitAndStopAllSessions.detail',
-      "Orca closes every terminal tab and stops its session, including agents running in terminals, then quits. It also stops local bot agents and their background work. Plain Quit keeps them running so Orca reattaches on next launch. Terminal sessions on remote hosts may keep running there. Unsaved terminal work is lost, and the closed tabs don't come back on next launch. This can't be undone."
+      "Orca closes every terminal tab and stops its session, including agents running in terminals, then quits. Orca tries to stop local bot agents and their background work. Plain Quit leaves terminal sessions running and gives idle bots time to reconnect before they stop. Terminal sessions on remote hosts may keep running there. Unsaved terminal work is lost, and the closed tabs don't come back on next launch. This can't be undone."
     )
   })
   return response === CONFIRM_BUTTON_INDEX
+}
+
+export async function explainIncompleteDaemonStop(
+  updateQuitInProgress: boolean,
+  showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
+): Promise<void> {
+  console.warn('[quit] Local daemon shutdown could not be confirmed')
+  if (updateQuitInProgress || process.env.ORCA_BACKGROUND_LAUNCH === '1') {
+    return
+  }
+  await showMessageBox({
+    type: 'warning',
+    buttons: [translateMain('quitAndStopAllSessions.ok', 'OK')],
+    noLink: true,
+    title: translateMain('quitAndStopAllSessions.title', 'Quit Completely'),
+    message: translateMain(
+      'quitAndStopAllSessions.daemonStopUnconfirmed',
+      'Orca could not confirm that all local background processes stopped. Some may still be running after Orca quits.'
+    )
+  }).catch((error: unknown) =>
+    console.error('[quit] Could not show the daemon stop warning:', error)
+  )
 }
 
 /** Explains that nothing was stopped because not every session can be listed; never confirms. */

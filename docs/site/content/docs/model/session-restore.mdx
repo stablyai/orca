@@ -44,7 +44,7 @@ Session restore runs on every launch. What comes back depends on what happens to
 
 **Sessions stopped before quitting → agents and terminal tabs are gone:**
 
-- **Quit Completely** — after you confirm, Orca closes terminal tabs and stops their sessions, as **Settings → Terminal → Manage Sessions → Kill all sessions** does. Orca also stops the local daemon and the bot agents it runs. Projects and worktrees stay in the sidebar. Closed terminal tabs stay closed on the next launch.
+- **Quit Completely** — after you confirm, Orca closes terminal tabs and stops their sessions, as **Settings → Terminal → Manage Sessions → Kill all sessions** does. Orca also shuts down the local daemon and tries to stop its bot agents and their background work. A bot process can remain running if Orca cannot verify that it belongs to the agent. Projects and worktrees stay in the sidebar. Closed terminal tabs stay closed on the next launch.
 
 The item is in the Orca menu on macOS, and under **File** in the application menu (the **···** button in the title bar) on Windows and Linux. It is also in the menu bar icon menu on macOS and the tray icon menu on Windows. Terminal sessions on remote hosts may keep running there, and a tab from a paired Orca server can come back if the server never received the close. If a session on this computer can't be stopped, Orca shows an error and stays open.
 

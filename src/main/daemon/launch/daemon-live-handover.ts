@@ -24,7 +24,6 @@ import {
   rebindCanonicalEndpoint,
   reportHandoverSucceeded,
   requestHandoverImport,
-  retireLegacyHandoverSource,
   sameProtocolIncumbentDeclineReason,
   stagingEndpointsFor,
   trackHandover,
@@ -296,7 +295,8 @@ export async function tryCrossProtocolDaemonHandover(params: {
       throw importOutcome.error
     }
     exportedBundlePath = null
-    await retireLegacyHandoverSource(legacyClient, params.legacy)
+    // Only the source knows whether it still owns the canonical endpoint.
+    await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
     reportHandoverSucceeded(importOutcome, {
       fromVersion: params.legacy.protocolVersion,
       toVersion: params.current.protocolVersion

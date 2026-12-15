@@ -34,12 +34,15 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
 }
 
 // The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.
-async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
+async function bootOutMacDaemonJobs(userDataPath: string, deadlineAt = Infinity): Promise<void> {
   const uid = process.getuid?.()
   const versions = await listMacDaemonJobVersions(userDataPath).catch(() => [])
   for (const version of versions) {
     const service = `gui/${uid}/${macDaemonJobLabel(userDataPath, version)}`
-    await releaseMacDaemonJob(service, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(() => false)
+    await releaseMacDaemonJob(
+      service,
+      Math.min(deadlineAt, Date.now() + MAC_JOB_EXIT_WAIT_MS)
+    ).catch(() => false)
   }
   const [handoverLabels, rustLabels, relayLabels] = await Promise.all([
     listMacHandoverDaemonJobLabels(userDataPath).catch(() => []),
@@ -47,32 +50,55 @@ async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
     listMacRelayDaemonJobLabels(userDataPath).catch(() => [])
   ])
   for (const label of [...handoverLabels, ...rustLabels, ...relayLabels]) {
-    await releaseMacDaemonJob(`gui/${uid}/${label}`, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(
-      () => false
-    )
+    await releaseMacDaemonJob(
+      `gui/${uid}/${label}`,
+      Math.min(deadlineAt, Date.now() + MAC_JOB_EXIT_WAIT_MS)
+    ).catch(() => false)
   }
+}
+
+export async function stopDesktopProfileTerminalDaemons(deadlineAt: number): Promise<void> {
+  const { getCanonicalUserDataPath } =
+    await import('../../persistence/loading-store/user-data-path')
+  await stopLocalTerminalDaemons(getCanonicalUserDataPath(), deadlineAt)
 }
 
 /**
  * Ends every terminal daemon generation of this profile and the terminals it runs, through each
  * daemon's own shutdown request (verified pid kill when it cannot answer). Throws unless none is left.
  */
-export async function stopLocalTerminalDaemons(userDataPath: string): Promise<void> {
+export async function stopLocalTerminalDaemons(
+  userDataPath: string,
+  deadlineAt?: number
+): Promise<void> {
   const runtimeDirs = profileRuntimeDirs(userDataPath)
+  const signal =
+    deadlineAt === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadlineAt - Date.now()))
   let firstError: unknown = null
-  for (const runtimeDir of runtimeDirs) {
-    const live = (await listLiveDaemonProtocols(runtimeDir, KNOWN_PROTOCOLS)) ?? KNOWN_PROTOCOLS
-    for (const protocolVersion of live) {
-      await cleanupDaemonForProtocol(runtimeDir, protocolVersion).catch((error: unknown) => {
-        firstError ??= error
-      })
-    }
-  }
+  const listLive = (runtimeDir: string) =>
+    listLiveDaemonProtocols(runtimeDir, KNOWN_PROTOCOLS, signal)
+  await Promise.all(
+    runtimeDirs.map(async (runtimeDir) => {
+      const live = (await listLive(runtimeDir)) ?? KNOWN_PROTOCOLS
+      await Promise.all(
+        live.map(async (protocolVersion) => {
+          signal?.throwIfAborted()
+          const cleanup =
+            deadlineAt === undefined
+              ? cleanupDaemonForProtocol(runtimeDir, protocolVersion)
+              : cleanupDaemonForProtocol(runtimeDir, protocolVersion, undefined, { deadlineAt })
+          await cleanup.catch((error: unknown) => {
+            firstError ??= error
+          })
+        })
+      )
+    })
+  )
   if (process.platform === 'darwin') {
-    await bootOutMacDaemonJobs(userDataPath)
+    await bootOutMacDaemonJobs(userDataPath, deadlineAt)
   }
   for (const runtimeDir of runtimeDirs) {
-    const left = await listLiveDaemonProtocols(runtimeDir, KNOWN_PROTOCOLS)
+    const left = await listLive(runtimeDir)
     if (left === null || left.length > 0) {
       throw firstError instanceof Error
         ? firstError

@@ -14,7 +14,10 @@ import {
 } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
-import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
+import {
+  pendingLazyRelayLaunch,
+  shutdownLazyRelayClient
+} from '../../provider-relay/lazy-relay-daemon-host'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
@@ -125,6 +128,7 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 
 export async function disconnectDaemon(options?: {
   stopLocalDaemonsForProfile: string
+  deadlineAt?: number
 }): Promise<void> {
   if (options) {
     // Close respawn admission before stopping the daemons through their authenticated endpoints.
@@ -133,10 +137,20 @@ export async function disconnectDaemon(options?: {
     await adapter?.disconnectOnly()
   }
   adapter = null
+  const pendingRelayLaunch = options ? pendingLazyRelayLaunch() : null
   await shutdownLazyRelayClient()
   if (options) {
     const { stopLocalTerminalDaemons } = await import('../../launch/local-terminal-daemon-stop')
-    await stopLocalTerminalDaemons(options.stopLocalDaemonsForProfile)
+    const stop = () =>
+      stopLocalTerminalDaemons(options.stopLocalDaemonsForProfile, options.deadlineAt)
+    if (pendingRelayLaunch) {
+      const [, launch] = await Promise.allSettled([stop(), pendingRelayLaunch])
+      if (launch.status === 'rejected') {
+        throw launch.reason
+      }
+    }
+    // A launch may have published its endpoint after the first sweep started.
+    await stop()
   }
 }
 
