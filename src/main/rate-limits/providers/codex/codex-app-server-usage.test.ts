@@ -68,17 +68,44 @@ beforeEach(() => {
   httpFetch.mockReset()
 })
 
+function keyringHome(store: string) {
+  const root = homeWithAuth('{}')
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
+  const home = join(root, '.codex')
+  mkdirSync(home)
+  writeFileSync(join(home, 'config.toml'), `cli_auth_credentials_store = "${store}"`)
+  vi.stubEnv('CODEX_HOME', home)
+  vi.stubEnv('OPENAI_API_KEY', '')
+  return home
+}
+
+it('distinguishes a failed keyring probe from a confirmed sign-out', async () => {
+  keyringHome('keyring')
+  const identity = new CodexAccountIdentity((path) => path)
+  spawn.mockImplementationOnce(() => {
+    throw new Error('Codex unavailable')
+  })
+  expect(await identity.resolveSystemDefault(false)).toBeUndefined()
+  spawn.mockImplementationOnce(() =>
+    createFakeAppServerChild((request, emit) => {
+      if (request.method === 'initialize' || request.method === 'account/read') {
+        emit(
+          JSON.stringify({ id: request.id, result: { account: null, requiresOpenaiAuth: true } })
+        )
+      }
+    })
+  )
+  expect(await identity.resolveSystemDefault(false)).toMatchObject({
+    hasAuth: false,
+    authKind: 'none'
+  })
+})
+
 it.each(['auto', 'keyring'])(
   'reads a fileless %s login only for the host system default',
   async (store) => {
-    const root = homeWithAuth('{}')
-    vi.stubEnv('HOME', root)
-    vi.stubEnv('USERPROFILE', root)
-    const home = join(root, '.codex')
-    mkdirSync(home)
-    writeFileSync(join(home, 'config.toml'), `cli_auth_credentials_store = "${store}"`)
-    vi.stubEnv('CODEX_HOME', home)
-    vi.stubEnv('OPENAI_API_KEY', '')
+    const home = keyringHome(store)
     spawn
       .mockImplementationOnce(() =>
         createFakeAppServerChild((request, emit) => {

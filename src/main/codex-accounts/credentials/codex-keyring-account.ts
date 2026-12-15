@@ -9,7 +9,7 @@ import { runCodexAppServerProbe } from '../../rate-limits/providers/codex/codex-
 import { runCodexAppServerRequest } from '../../rate-limits/providers/codex/codex-rpc-rate-limit-probe'
 import { systemDefaultUsesKeyring } from '../../rate-limits/providers/codex/codex-usage-routing'
 
-type AuthKind = CodexSystemDefaultIdentity['authKind']
+type AuthKind = CodexSystemDefaultIdentity['authKind'] | undefined
 const ACCOUNT_TIMEOUT_MS = 5000
 const pending = new Map<string, Promise<AuthKind>>()
 
@@ -36,9 +36,20 @@ export async function readKeyringAuthKind(home: string): Promise<AuthKind> {
         })
     )
     const kind = reply.kind === 'ok' ? classifyCodexAccountRead(reply.result) : 'unknown'
-    return kind === 'chatgpt' ? 'oauth' : kind === 'apiKey' ? 'api-key' : 'none'
+    switch (kind) {
+      case 'chatgpt':
+        return 'oauth'
+      case 'custom':
+      case 'apiKey':
+        return 'api-key'
+      case 'notSignedIn':
+        return 'none'
+      case 'rpcError':
+      case 'unknown':
+        return undefined
+    }
   })
-  const result = waitForPromiseWithSignal(probe, signal).catch((): AuthKind => 'none')
+  const result = waitForPromiseWithSignal(probe, signal).catch(() => undefined)
   pending.set(key, result)
   try {
     return await result
