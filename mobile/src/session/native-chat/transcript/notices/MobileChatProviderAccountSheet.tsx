@@ -21,10 +21,9 @@ import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accou
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
   getAccountUsageReadings,
-  getUsageBarState,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
-import { resolveUsageWindowRows } from '../../../../accounts/usage/usage-window-rows'
+import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
@@ -146,7 +145,8 @@ function MobileChatProviderAccountSheet({
   const { snapshot, error } = accounts
   const saved = accounts.orderedAccounts[provider]
   const now = useNow(60_000, true)
-  const noChoice = error !== null || (snapshot !== null && saved.length === 0)
+  // A stored empty list may predate accounts the desktop has since added: wait for the live one.
+  const noChoice = error !== null || (accounts.live && saved.length === 0)
   useEffect(() => {
     if (noChoice) {
       onNoChoice()
@@ -173,7 +173,11 @@ function MobileChatProviderAccountSheet({
         provider === 'codex'
           ? getCodexAccountDisplayDetail(account, snapshot?.codex.accounts ?? [])
           : null
-      const detail = [workspace, signedOut ? t('accounts.screen.signedOut', 'Signed out') : null]
+      const detail = [
+        label === account.email ? null : account.email,
+        workspace,
+        signedOut ? t('accounts.screen.signedOut', 'Signed out') : null
+      ]
       return {
         id: account.id,
         label,
@@ -220,7 +224,8 @@ function MobileChatProviderAccountSheet({
   )
 }
 
-/** The account's tightest usage window: a small meter, then "Out until 3:40 PM" or "38% used". */
+/** The account's fullest account-wide window as a small meter, then "Out until 3:40 PM" while
+ *  it blocks every turn, else "38% used". Model-only windows and usable extra usage never read as out. */
 function AccountUsageLine({
   limits,
   now
@@ -233,23 +238,27 @@ function AccountUsageLine({
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const display = useUsagePercentageDisplay()
-  const tightest = resolveUsageWindowRows(limits, t, { showEmptyWindows: false })
-    .map((row) => ({ window: row.window, used: getUsageBarState(limits, row.window).usedPercent }))
-    .filter((row) => row.used !== null)
-    // The fullest window wins; between two spent ones, the one that frees the account last.
-    .sort(
-      (a, b) =>
-        (b.used ?? 0) - (a.used ?? 0) || (b.window?.resetsAt ?? 0) - (a.window?.resetsAt ?? 0)
-    )[0]
-  if (!tightest || tightest.used === null) {
+  const used = limits
+    ? Math.max(
+        ...[limits.session, limits.weekly, limits.monthly].map(
+          (window) => window?.usedPercent ?? -1
+        )
+      )
+    : -1
+  if (!limits || used < 0) {
     return null
   }
-  const { shown, color } = usageBarFill(tightest.used, false, display, colors)
-  const resetsAt = tightest.window?.resetsAt
+  const { shown, color } = usageBarFill(used, false, display, colors)
+  // The phone does not read extra usage's balance, so any enabled overage keeps "Out until" off.
+  const extra = limits.extraUsage
+  const overage = typeof extra === 'object' && extra !== null && 'enabled' in extra && extra.enabled
+  const spentUntil = overage
+    ? undefined
+    : spentLimitWindowsUntil([limits.session, limits.weekly, limits.monthly], Infinity)
   const words =
-    tightest.used >= 100 && resetsAt != null && resetsAt > now
+    typeof spentUntil === 'number' && spentUntil > now
       ? t('chat.usageLimit.accountOutUntil', 'Out until {{time}}', {
-          time: mobileUsageLimitClock(resetsAt, now, locale)
+          time: mobileUsageLimitClock(spentUntil, now, locale)
         })
       : display === 'remaining'
         ? t('accounts.usage.percentLeft', '{{value}}% left', { value: shown })
