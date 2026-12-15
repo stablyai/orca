@@ -23,7 +23,11 @@ import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-account
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
-import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import {
+  customEndpointCredentialSource,
+  fetchClaudeCustomEndpointQuota
+} from './claude-custom-endpoint-quota'
+import { resolveClaudeBillingAuth } from './claude-non-subscription-auth'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -50,12 +54,52 @@ async function readActiveClaudeRateLimits(
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
+  const authProvenance = options?.authPreparation?.provenance ?? 'system'
+  const isLocalSystemDefault =
+    authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl'
+  const systemBilling = isLocalSystemDefault
+    ? await resolveClaudeBillingAuth(options?.authPreparation?.configDir)
+    : null
+  if (options?.signal?.aborted) {
+    return abortedClaudeRateLimitResult()
+  }
+  // Prefer an explicit non-Anthropic relay + credential over any leftover saved OAuth login.
+  if (systemBilling?.customEndpoint) {
+    const endpointSource = customEndpointCredentialSource(systemBilling.customEndpoint)
+    const customQuota = await fetchClaudeCustomEndpointQuota({
+      endpoint: systemBilling.customEndpoint,
+      networkProxySettings: options?.networkProxySettings,
+      ignoreUnsupportedHold:
+        options?.ignoreUnsupportedCustomEndpointHold || options?.ignoreRejectedTokenHold,
+      signal: options?.signal
+    })
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
+    if (customQuota) {
+      return {
+        ...customQuota,
+        usageMetadata: {
+          authProvenance,
+          credentialSource: endpointSource,
+          ...customQuota.usageMetadata
+        }
+      }
+    }
+    return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+      authProvenance,
+      credentialSource: endpointSource,
+      failureKind: 'usage-unavailable',
+      attemptedSources: [],
+      apiKeyBilling: true
+    })
+  }
   const credentials = await readClaudeOAuthCredentials(
     resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
   )
   const metadata = {
     credentialSource: credentials.source,
-    authProvenance: options?.authPreparation?.provenance ?? 'system'
+    authProvenance
   }
   // System Default without login may be an API-key/non-Claude user, not a signed-out account.
   if (
@@ -77,7 +121,7 @@ async function readActiveClaudeRateLimits(
           attemptedSources: []
         })
       }
-      if (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir)) {
+      if (systemBilling?.isNonSubscription) {
         return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
           ...metadata,
           failureKind: 'usage-unavailable',
