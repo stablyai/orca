@@ -96,6 +96,7 @@ export async function startLocalWorker(args: {
     createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
+    launchingCaller: followUp ? undefined : callerSession,
     targetLabel,
     runtime,
     resolveTarget: async () =>

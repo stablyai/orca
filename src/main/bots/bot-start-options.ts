@@ -11,11 +11,9 @@ import { supportedStructuredSeedOptions } from '../runtime/agent-session/install
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
 
 /**
- * The bot's own launch comes first. A conversation the owner opens keeps the chat defaults otherwise.
- * Background work (Look around, tidy-up, an automation's new conversation) never reads the model
- * remembered from the owner's last chat pick: without the bot's own model it takes the owner's
- * explicit default for the agent (Settings > Agents), else the agent's own default. A launch that
- * sets only options keeps them over that default.
+ * With a bot launch configured, every conversation starts on it; an effort-only launch takes the
+ * model from Settings > Agents. Without a bot launch, owner-opened chats use the chat defaults
+ * and background runs use the agent default.
  */
 export function botStartOptions(
   settings: () => LaunchSettings,
@@ -23,7 +21,7 @@ export function botStartOptions(
   background: boolean
 ): Record<string, string> {
   const own = botLaunchSeedOptions(bot.launch)
-  if (!background || own?.model) {
+  if ((!background && !own) || own?.model) {
     return own ?? {}
   }
   return {

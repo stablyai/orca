@@ -263,7 +263,7 @@ export async function setStructuredAgentSessionOption(
           applyStructuredAgentSessionPermissionPick(context, ctx)
           context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
         } else if (picked.ok) {
-          const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
+          const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, picked.value)
           context.trackProviderOperation?.(confirming)
           void confirming.catch((error) => {
             ctx.logger.warn('confirming idle session metadata failed', {

@@ -1,6 +1,7 @@
 // Propagate updated bot launch settings to the bot's existing home-workspace chats.
 import type { Bot } from '../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { runtimeBotGroups } from './bot-group-runtime'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -93,6 +94,15 @@ export function syncBotLaunchOptions(
       const targetIds = candidates
         .filter((c) => homeRoots.has(c.root) || !excluded?.has(c.root))
         .map((c) => c.sessionId)
+      for (const group of runtimeBotGroups(runtime).store.list()) {
+        for (const members of botGroupRoomMembers(group)) {
+          for (const member of members) {
+            if (member.botId === bot.id) {
+              targetIds.push(member.sessionId)
+            }
+          }
+        }
+      }
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
         options,

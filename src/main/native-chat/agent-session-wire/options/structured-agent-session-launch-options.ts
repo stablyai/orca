@@ -6,12 +6,10 @@ import {
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
-import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   beginChildResetUpdate,
-  childResetKeys,
+  invalidateChildLaunchOptions,
   pruneResolvedKeys,
   readPreClearMessageIds,
   recordPreClearMessageIds,
@@ -48,22 +46,30 @@ const readEligibleRecord = (
     : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
 
 function computeNextLaunchOptions(
-  previous: Readonly<Record<string, string>>,
-  provider: string,
+  record: AgentSessionRecord,
   def: { restingOptions: { acceptsKey: (key: string) => boolean } },
   { options, previousOptions: prevLaunch }: LaunchOptionsInput
 ) {
+  const previous = record.options ?? {}
   const accepts = (key: string) => def.restingOptions.acceptsKey(key)
-  const nextModel = options.model !== undefined && accepts('model') ? options.model : undefined
+  const overridden = (key: string): boolean =>
+    (key === 'model' || key === 'effort') &&
+    record.launchOptionOverrides?.[key] === true &&
+    previous[key] !== undefined
+  const nextModel = overridden('model')
+    ? previous.model
+    : accepts('model')
+      ? options.model
+      : undefined
   const modelCleared = prevLaunch?.model !== undefined && nextModel === undefined
   const modelChanged = nextModel !== undefined && nextModel !== previous.model
   const nextOptions = Object.fromEntries(
     Object.entries(previous).filter(([key]) => !LAUNCH_SEED_KEY_SET.has(key))
   )
   const clearedKeys: string[] = []
-  const fastHandledInPlace = unpickedFastModeIsOff(provider) && accepts('fastMode')
+  const fastHandledInPlace = unpickedFastModeIsOff(record.provider) && accepts('fastMode')
   for (const key of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const next = options[key] !== undefined && accepts(key) ? options[key] : undefined
+    const next = overridden(key) ? previous[key] : accepts(key) ? options[key] : undefined
     const wasPinned = prevLaunch ? prevLaunch[key] !== undefined : previous[key] !== undefined
     if (next !== undefined) {
       nextOptions[key] = next
@@ -124,14 +130,13 @@ async function applySingleLaunchOptions(
         }
         return false
       }
-      const { store, adapter, agents, logger } = context.deps
+      const { store, adapter, agents } = context.deps
       const raw = readEligibleRecord(store, sessionId, input.provider)
       const atRest = raw?.lease.claimStatus === 'released' && raw.lease.ownerProcess === null
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
-      const computed =
-        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
+      const computed = record && def ? computeNextLaunchOptions(record, def, input) : null
       if (!record || !computed) {
         return false
       }
@@ -167,42 +172,8 @@ async function applySingleLaunchOptions(
         if (preClearIds) {
           recordPreClearMessageIds(session, clearedKeys, preClearIds)
         }
-        const nextModel = modelChanged ? nextOptions.model : undefined
-        const child = session.child
-        if (
-          nextModel &&
-          child?.phase === 'ready' &&
-          !child.close &&
-          child.fence === fence &&
-          !childResetKeys.get(child)?.size &&
-          adapter.canSetOptionWhileIdle?.({ sessionId, fence, key: 'model', value: nextModel }) ===
-            true
-        ) {
-          const wh = { store, sessions: context.sessions }
-          const confirming = confirmIdleStructuredAgentSessionOption(
-            context,
-            {
-              sessionId,
-              journal: session.journal,
-              fence,
-              currentWork: () => hostStructuredAgentSessionCurrentWork(wh, sessionId),
-              readWork: (op) => readHostStructuredAgentSessionWork(wh, sessionId, op),
-              adapter,
-              agents,
-              agent: record.provider,
-              logger,
-              persistedOptions: nextOptions,
-              persistOptions: (options) => persist(options).then(() => undefined),
-              resolvedBy: 'bot-launch-sync',
-              publish: () => context.publish(sessionId, session.journal),
-              now: context.now
-            },
-            { key: 'model', value: nextModel }
-          )
-          context.trackProviderOperation?.(confirming)
-          void confirming.catch((e) =>
-            warnSync(context, 'idle session metadata confirm failed', sessionId, e, 'idle-option')
-          )
+        if (nextOptions.model !== previous.model || nextOptions.effort !== previous.effort) {
+          invalidateChildLaunchOptions(session.child)
         }
       }
       context.publishRecordNotes(sessionId)
@@ -249,12 +220,13 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
+    const computed = computeNextLaunchOptions(record, def, input)
     if (computed) {
       atRestBatch.push({
         sessionId,
         fence: record.lease.runtimeFence,
         expectedUpdatedAt: record.updatedAt,
+        expectedLaunchOptionOverrides: record.launchOptionOverrides,
         expectedOptions: previous,
         options: computed.nextOptions,
         now

@@ -18,6 +18,7 @@ import type {
 } from '../operations/structured-agent-session-turns'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
+  canonicalStructuredSessionModel,
   type savedAgentSessionCatalogModels,
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
@@ -102,6 +103,10 @@ export async function recordStructuredAgentSessionOptionIntent(
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
     return { ok: true, value: { key: input.key, value: input.value, options: {} } }
   }
+  const value =
+    input.key === 'model'
+      ? await canonicalStructuredSessionModel(deps, record.provider, input.value, { sessionId })
+      : input.value
   let options: Readonly<Record<string, string>>
   if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
     if (
@@ -144,7 +149,7 @@ export async function recordStructuredAgentSessionOptionIntent(
     // Preserve the wire’s permission mode within options.
     options = { ...record.options, [input.key]: input.value }
   } else {
-    const picked = { sessionId, fence, ...input, models: undefined, now: ctx.now() }
+    const picked = { sessionId, fence, ...input, value, models: undefined, now: ctx.now() }
     options =
       (await deps.store.updateRecord(picked.sessionId, { kind: 'pick-option', args: picked }))
         .options ?? {}
@@ -154,6 +159,7 @@ export async function recordStructuredAgentSessionOptionIntent(
     ok: true,
     value: {
       ...input,
+      value,
       options:
         deps.adapter?.projectOptions?.(sessionId, options)?.options ??
         structuredAgentSessionPickReply(options, undefined)

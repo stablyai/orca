@@ -14,9 +14,7 @@ import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orca
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
-import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
-import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import {
@@ -200,14 +198,8 @@ export const CLIENT_UI_METHODS = [
     permission: 'settings-write',
     share: 'not-shared',
     params: NativeChatSessionOptionsMutation,
-    handler: async (params, { runtime }) => {
-      const mutation = withoutSendCheckedEffortPicks(params)
-      if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
-        return { ok: true as const }
-      }
-      await keepSessionPicksOnBot(runtime.bots, mutation)
-      return { ok: true as const }
-    }
+    // Older clients still send this after agentSession.setOption has saved the session choice.
+    handler: () => ({ ok: true as const })
   }),
   defineMethod({
     name: 'ui.get',

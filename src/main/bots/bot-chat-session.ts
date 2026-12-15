@@ -303,10 +303,8 @@ export async function startBotSession(
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
-    ...(launch.model || input.background
-      ? { optionsMode: 'replace-model-selection' as const }
-      : {}),
-    ...(Object.keys(options).length || input.background ? { options } : {}),
+    ...(bot.launch || input.background ? { optionsMode: 'replace-model-selection' as const } : {}),
+    ...(Object.keys(options).length || bot.launch || input.background ? { options } : {}),
     ...(input.message
       ? {
           firstMessage: {

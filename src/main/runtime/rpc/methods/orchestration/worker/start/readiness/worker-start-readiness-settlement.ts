@@ -1,4 +1,8 @@
-import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
+import { workerStartOptions } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import {
+  workerSelection,
+  workerSettings
+} from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
@@ -221,6 +225,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ? currentWorker
     : db.markWorkerDispatchReady(args.dispatchId, effects)
   const reportedOutcome = reportedWorkerOutcome(worker)
+  const runtimeSettings = workerSettings(workerStartOptions(worker.start_options))?.runtime
   return {
     runId: run.id,
     taskId: task.id,
@@ -229,6 +234,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     stage: worker.stage,
     ...(reportedOutcome ? { workerOutcome: reportedOutcome } : {}),
     turnStart: queuedOnOwnWorker ? 'queued' : turnStart.verdict,
+    ...(runtimeSettings ? { runtime: runtimeSettings } : {}),
     setup: args.setupReceipt,
     launch: args.launchReceipt,
     mode: args.mode,

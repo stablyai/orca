@@ -1,3 +1,5 @@
+import { coordinatorCodexWorkerTier, withBotWorkerDefaults } from '../worker-defaults'
+import type { OrchestrationEntryCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
@@ -34,14 +36,16 @@ export async function resolveLocalWorkerStartLaunch(args: {
   createsWorktree: boolean
   existingWorktree: string
   reopensTerminal?: true
+  launchingCaller?: OrchestrationEntryCaller
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
-  const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+  const resolvedParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
   )
+  const launchParams = withBotWorkerDefaults(runtime, resolvedParams, args.launchingCaller)
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
   if (
@@ -80,7 +84,19 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported
   })
   const warning = probeDropWarning ?? prepared.launch.warning
-  return { ...prepared, ...(warning ? { warning } : {}) }
+  const serviceTier = coordinatorCodexWorkerTier(launchParams, args.launchingCaller)
+  const { preferences, receipt } = prepared.launch
+  const launch = serviceTier
+    ? {
+        ...prepared.launch,
+        preferences: { ...preferences, serviceTier },
+        receipt: {
+          ...receipt,
+          effective: receipt.effective && { ...receipt.effective, serviceTier }
+        }
+      }
+    : prepared.launch
+  return { ...prepared, launch, ...(warning ? { warning } : {}) }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(

@@ -67,6 +67,10 @@ export function claudeAliasLabel(
   return `${qualified} ${suffix}`
 }
 
+export function claudeModelAlias(agent: string, model: string): boolean {
+  return agent === 'claude' && /^(?:sonnet|opus|haiku|fable)(?:\[1m\])?$/i.test(model)
+}
+
 export type ClaudeListedModel = {
   /** Value the CLI accepts for `--model` and `/model` (e.g. `opus[1m]`). */
   id: string

@@ -47,7 +47,8 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
           last?.db === db &&
           last.dispatchId === dispatchId &&
           last.runtime?.model === runtime?.model &&
-          last.runtime?.effort === runtime?.effort
+          last.runtime?.effort === runtime?.effort &&
+          last.runtime?.serviceTier === runtime?.serviceTier
         ) {
           return
         }

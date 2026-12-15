@@ -17,6 +17,9 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
+import { claudeModelAlias } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
+import { canonicalStructuredSessionModel } from '../../../native-chat/agent-session-wire/options/structured-agent-session-pick-reply'
+import { requireStructuredHost } from '../../../bots/bot-structured-host'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
@@ -74,11 +77,29 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  let resolvedModel: { agent: Bot['agent']; id: string } | undefined
+  if (u.launch?.model && claudeModelAlias('claude', u.launch.model)) {
+    const current = context.runtime.bots.list().find((bot) => bot.id === params.botId)
+    const agent = u.agent ?? current?.agent
+    if (current && agent === 'claude') {
+      const host = await requireStructuredHost(context.runtime).catch(() => null)
+      if (host) {
+        resolvedModel = {
+          agent,
+          id: await canonicalStructuredSessionModel(host.deps, agent, u.launch.model, {
+            workspacePath: botHomeFolder(current)
+          })
+        }
+      }
+    }
+  }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    const model = resolvedModel?.agent === (u.agent ?? current.agent) ? resolvedModel.id : undefined
+    const updates = model && u.launch ? { ...u, launch: { ...u.launch, model } } : u
+    const normalized = normalizeBotProjectUpdate(current.projectId, updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized

@@ -1,6 +1,7 @@
 import { structuredAgentSessionCapabilityView } from './structured-agent-session-option-models'
 import { savedEffectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import type { AgentModelCatalogService } from '../../agent-model-catalog/agent-model-catalog-service-contract'
+import { claudeModelAlias } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 /** Read saved folder-scoped models without discovery; use workspacePath before record creation. */
@@ -18,6 +19,25 @@ export async function savedAgentSessionCatalogModels(
   return listing && listing.origin !== 'unknown'
     ? structuredAgentSessionCapabilityView(provider, listing, undefined).models
     : undefined
+}
+
+export async function canonicalStructuredSessionModel(
+  deps: { modelCatalog?: Pick<AgentModelCatalogService, 'read'> },
+  provider: string,
+  model: string,
+  scope: { sessionId?: string; workspacePath?: string }
+): Promise<string> {
+  if (!claudeModelAlias(provider, model)) {
+    return model
+  }
+  const listing = await deps.modelCatalog
+    ?.read({ agent: provider, ...scope, savedOnly: true, verifiedOnly: true })
+    .catch(() => null)
+  const row =
+    listing?.origin !== 'unknown'
+      ? listing?.models.find((entry) => entry.id.toLowerCase() === model.toLowerCase())
+      : undefined
+  return row?.resolvedModel ?? model
 }
 
 /** Report effective model tier while retaining the stored pick itself. */
