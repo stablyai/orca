@@ -49,6 +49,7 @@ import {
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
+import { continueUnreadWorkerMail } from './settled-worker-follow-through'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -80,11 +81,16 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const answerWithHold = <T>(
       receipt: T,
       question: { message_id: string; dispatch_id: string },
-      duplicate: boolean
+      duplicate: boolean,
+      continuesWorker = false
     ) => {
-      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
-      )
+      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
+        const taken = deliverQuestionAnswer(runtime, question)
+        if (continuesWorker) {
+          continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+        }
+        return taken
+      })
       const taken = recorded.nudge()
       const target = `dispatch:${question.dispatch_id}`
       return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, taken || duplicate)
@@ -151,7 +157,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: run.id }
         )
       }
-      return answerWithHold(receipt, question, answered.duplicate)
+      return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
 
     const peerRoute = db.getPeerMailMessage(original.id)
