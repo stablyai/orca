@@ -35,8 +35,8 @@ object DebugFixture {
             WatchSession("h1|chat|s4", "h1", "Draft release notes", "codex", "docs", SessionStatus.IDLE, null, now - 7_200_000),
         ),
         prompts = listOf(
-            WatchPrompt("p1", "h1|chat|s1", "Allow Bash?", "npm test"),
-            WatchPrompt("p2", "h2|chat|s2", "Allow Edit?", "drop table legacy_settings"),
+            WatchPrompt("p1", "h1|chat|s1", "Allow Bash?"),
+            WatchPrompt("p2", "h2|chat|s2", "Allow Edit?"),
         ),
     )
 }

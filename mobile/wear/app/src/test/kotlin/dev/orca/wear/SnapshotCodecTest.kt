@@ -72,6 +72,13 @@ class SnapshotCodecTest {
     }
 
     @Test
+    fun promptDetailFromThePhoneIsNeverWrittenToTheCache() {
+        val withDetail = phoneSnapshot.replace(""""title":"Allow Bash?",""", """"title":"Allow Bash?","detail":"rm -rf build",""")
+        val cached = SnapshotCodec.encode(checkNotNull(SnapshotCodec.decode(withDetail)))
+        assertTrue(cached, !cached.contains("rm -rf") && !cached.contains("detail"))
+    }
+
+    @Test
     fun theCacheRoundTripKeepsEverythingTheWatchShows() {
         val snapshot = checkNotNull(SnapshotCodec.decode(phoneSnapshot))
         assertEquals(snapshot, SnapshotCodec.decode(SnapshotCodec.encode(snapshot)))

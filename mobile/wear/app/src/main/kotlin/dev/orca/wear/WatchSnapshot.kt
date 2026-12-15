@@ -8,7 +8,10 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Mirrors mobile/src/watch/watch-contract.ts, v1. Fields the watch does not show are left out. */
+/**
+ * Mirrors mobile/src/watch/watch-contract.ts, v1. Fields the watch does not show are left out, so they
+ * (prompt detail, tool names, option labels) are never written to its cache.
+ */
 @Serializable
 enum class SessionStatus {
     @SerialName("needs-input") NEEDS_INPUT,
@@ -49,7 +52,6 @@ data class WatchPrompt(
     val promptId: String,
     val sessionKey: String,
     val title: String,
-    val detail: String? = null,
 )
 
 @Serializable
