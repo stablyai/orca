@@ -24670,7 +24670,9 @@
         "claudeArtifactToolSearchArtifacts": "아티팩트",
         "claudeArtifactToolSearchPublish": "게시",
         "claudeArtifactToolSearchTokens": "토큰",
-        "claudeArtifactToolTitle": "Claude의 Artifact 도구"
+        "claudeArtifactToolTitle": "Claude의 Artifact 도구",
+        "continueInTerminalButtonTitle": "“터미널에서 계속” 버튼 표시",
+        "continueInTerminalButtonSearchCli": "CLI"
       },
       "voice": {
         "dictationLanguage": {
@@ -27969,7 +27971,8 @@
     "rename": {
       "action": "이름 바꾸기",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-      "inputLabel": "계정 이름"
+      "inputLabel": "계정 이름",
+      "unsupportedHostNoName": "이 설정을 변경하려면 원격 서버의 Orca를 업데이트하세요."
     },
     "lastSignedInTooltip": "마지막 로그인: {{value0}}",
     "search": {
