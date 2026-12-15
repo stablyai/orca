@@ -378,11 +378,6 @@ export function NativeChatEventRow({
           findActive={findActive}
           rows={detailsAreRows}
         >
-          {hasTime ? (
-            <span className="@sm/event-row:hidden">
-              <NativeChatMessageTimestamp timestamp={timestamp} />
-            </span>
-          ) : null}
           {details}
         </NativeChatEventDetails>
       ) : null}
