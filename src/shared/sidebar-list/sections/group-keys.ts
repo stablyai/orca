@@ -18,6 +18,9 @@ export const PINNED_GROUP_KEY = 'pinned'
 
 export const BOTS_GROUP_KEY = 'bots'
 
+/** The Bots list in the Settings navigation; kept apart from the app sidebar's Bots fold. */
+export const SETTINGS_BOTS_GROUP_KEY = 'settings-bots'
+
 /** The whole Projects section, foldable while the Bots section sits above it. */
 export const PROJECTS_SECTION_GROUP_KEY = 'projects-section'
 
