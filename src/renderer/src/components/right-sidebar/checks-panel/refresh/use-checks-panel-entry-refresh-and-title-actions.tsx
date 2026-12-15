@@ -109,7 +109,11 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         return
       }
       // Tab entry is automatic: preserve rate-limit guards and force only panes already known stale.
-      if (isGitLabReviewContext) {
+      if (
+        isGitLabReviewContext ||
+        activeReview?.provider === 'bitbucket' ||
+        linkedBitbucketPR !== null
+      ) {
         void fetchHostedReviewForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
@@ -137,6 +141,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       }
     },
     [
+      activeReview?.provider,
       activeGitLabReview,
       activeWorktree?.head,
       activeWorktreeId,

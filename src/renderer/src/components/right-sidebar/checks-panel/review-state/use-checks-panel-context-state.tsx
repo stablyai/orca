@@ -196,10 +196,12 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   const prCacheEntry = useAppStoreKey('prCache', (prCache) =>
     selectReviewCacheEntry(prCache, prCacheKey || null)
   )
-  const pr: PRInfo | null = isStaleMergedGitHubReviewForHead(prCacheEntry, activeWorktree?.head)
+  const cachedPR: PRInfo | null = isStaleMergedGitHubReviewForHead(
+    prCacheEntry,
+    activeWorktree?.head
+  )
     ? null
     : (prCacheEntry?.data ?? null)
-  const prCachedHasPR = prCacheEntry ? pr !== null : null
   const hostedReviewEntryData = useAppStoreKey('hostedReviewCache', (hostedReviewCache) =>
     hostedReviewCacheKey ? (hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
   )
@@ -210,6 +212,11 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   )
     ? null
     : hostedReviewEntryData
+  const pr =
+    hostedReview?.provider === 'bitbucket' || activeWorktree?.linkedBitbucketPR != null
+      ? null
+      : cachedPR
+  const prCachedHasPR = prCacheEntry ? pr !== null : null
   const linkedReviewNumber =
     activeWorktree?.linkedPR ??
     activeWorktree?.linkedGitLabMR ??

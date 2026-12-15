@@ -35515,5 +35515,20 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "bitbucketChecks": {
+    "review": "Bitbucket PR #{{number}}",
+    "refreshing": "Refreshing…",
+    "refresh": "Refresh",
+    "refreshFailed": "Could not refresh builds. Showing the last reported results.",
+    "incomplete": "Build results are incomplete. More builds may be pending or failing.",
+    "empty": "No builds reported for this commit.",
+    "success": "Passed",
+    "failure": "Failed",
+    "error": "Error",
+    "stopped": "Stopped",
+    "running": "Running",
+    "pending": "Pending",
+    "unknown": "Unknown"
   }
 }
