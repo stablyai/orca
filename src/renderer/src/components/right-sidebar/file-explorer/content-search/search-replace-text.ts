@@ -31,6 +31,31 @@ export type SearchReplaceTarget = {
   replacement?: string | null
 }
 
+/** Whether the replacement references capture groups (other than the whole match). */
+export function replacementUsesCaptures(compiled: CompiledSearchReplace): boolean {
+  return compiled.pieces.some((piece) => piece.kind === 'group' && piece.index > 0)
+}
+
+/** Search-time preview for a result match, or null when cropped context makes it unverifiable. */
+export function previewSearchMatchReplacement(
+  compiled: CompiledSearchReplace,
+  match: SearchMatch
+): string | null {
+  const displayLength = match.displayMatchLength
+  const clipped = displayLength !== undefined && displayLength < match.matchLength
+  const cropped = match.displayColumn !== undefined || displayLength !== undefined
+  // Why: a cropped snippet can change word-boundary/context-dependent capture selection.
+  if (clipped || (cropped && replacementUsesCaptures(compiled))) {
+    return null
+  }
+  return previewLineReplacement(
+    compiled,
+    match.lineContent,
+    match.displayColumn ?? match.column,
+    displayLength ?? match.matchLength
+  )
+}
+
 /** The target along with the text and replacement the search-time preview showed. */
 export function searchMatchTarget(
   match: SearchMatch,
@@ -45,9 +70,7 @@ export function searchMatchTarget(
     column: match.column,
     matchLength: match.matchLength,
     text: clipped ? null : match.lineContent.slice(column - 1, column - 1 + length),
-    replacement: clipped
-      ? null
-      : previewLineReplacement(compiled, match.lineContent, column, length)
+    replacement: previewSearchMatchReplacement(compiled, match)
   }
 }
 

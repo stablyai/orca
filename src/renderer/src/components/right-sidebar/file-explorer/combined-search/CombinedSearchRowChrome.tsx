@@ -10,7 +10,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
-import { previewLineReplacement } from '../content-search/search-replace-text'
+import { previewSearchMatchReplacement } from '../content-search/search-replace-text'
 import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
 import type { SearchResultsReplaceProps } from './useFileSearchReplace'
 import type { NameMatch } from './name-match-results'
@@ -22,18 +22,7 @@ export function matchReplacementPreview(
   if (!replace?.compiled) {
     return undefined
   }
-  // Why: a long match is clipped in the result line, so its casing can differ from the real match.
-  if (match.displayMatchLength !== undefined && match.displayMatchLength < match.matchLength) {
-    return undefined
-  }
-  return (
-    previewLineReplacement(
-      replace.compiled,
-      match.lineContent,
-      match.displayColumn ?? match.column,
-      match.displayMatchLength ?? match.matchLength
-    ) ?? undefined
-  )
+  return previewSearchMatchReplacement(replace.compiled, match) ?? undefined
 }
 
 export function RowActionButton({
