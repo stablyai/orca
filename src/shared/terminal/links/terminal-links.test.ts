@@ -170,8 +170,8 @@ describe('terminal path helpers', () => {
       expect(linksAt(11).links).toMatchObject([
         { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
       ])
-      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
-      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(12)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
     } finally {
       terminal.dispose()
     }
@@ -425,6 +425,8 @@ describe('terminal path helpers', () => {
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
+    ['Breakpoint 1 at 0x1155: file a.c, line 3.', 30, 'a.c', 3],
+    ['Assertion failed: (x > 0), function main, file a.c, line 12.', 48, 'a.c', 12],
     ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
     ['/home/u/app/script.groovy: 5: unexpected token: }', 3, '/home/u/app/script.groovy', 5],
     ['script.groovy: 12: Apparent variable', 2, 'script.groovy', 12],

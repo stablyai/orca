@@ -136,4 +136,54 @@ describe('renderMobileTasksWorkspaceCreateRepoPicker', () => {
     expect(state.workspaceBaseBranch).toBeNull()
     expect(state.workspaceBranchNameOverride).toBeUndefined()
   })
+
+  it('does not list uninstalled agents when detection is null and keeps a saved agent choice', () => {
+    const readOptions = (
+      detected: Set<string> | null,
+      workspaceAgent: ProjectionModel['workspaceAgent']
+    ) => {
+      let options: string[] = []
+      function Probe() {
+        const noop = () => {}
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of ProjectMetadataLoadingModel read by the projection.
+        const model = {
+          repos: [gitRepo],
+          runtimeTaskSettings: { disabledTuiAgents: [] },
+          setShowWorkspaceBaseBranchPicker: noop,
+          setShowWorkspaceCreateRepoPicker: noop,
+          setWorkspaceBaseBranch: noop,
+          setWorkspaceBranchAutoName: noop,
+          setWorkspaceBranchNameOverride: noop,
+          setWorkspaceCreateDraft: noop,
+          showWorkspaceCreateRepoPicker: false,
+          t: (_key: string, fallback: string) => fallback,
+          taskUiReady: true,
+          workspaceAgent,
+          workspaceBranchNameOverride: undefined,
+          workspaceCreateDraft: { item: linearItem },
+          workspaceDetectedAgentIds: detected,
+          workspaceRepoOptions: [],
+          workspaceRepos: [gitRepo],
+          workspaceSparseDraft: null,
+          workspaceSparsePresets: [],
+          workspaceSshConnecting: null,
+          workspaceSshState: {}
+        } as unknown as ProjectionModel
+        options = useMobileTasksWorkspaceCreateProjection(model).workspaceAgentOptions.map(
+          (option) => option.value
+        )
+        return null
+      }
+      act(() => {
+        root = create(<Probe />)
+      })
+      act(() => root?.unmount())
+      root = null
+      return options
+    }
+
+    expect(readOptions(null, null)).toEqual(['blank'])
+    expect(readOptions(null, 'codex')).toEqual(['codex', 'blank'])
+    expect(readOptions(new Set(['claude']), 'codex')).toEqual(['claude', 'codex', 'blank'])
+  })
 })

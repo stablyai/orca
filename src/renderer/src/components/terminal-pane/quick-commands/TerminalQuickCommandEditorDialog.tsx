@@ -34,6 +34,7 @@ export function TerminalQuickCommandEditorDialog({
       open
       mode="add"
       command={command}
+      hostId={hostId}
       repos={hostRepos}
       agentPromptMaxLength={agentPromptMaxLength}
       onOpenChange={onOpenChange}

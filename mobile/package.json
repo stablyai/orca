@@ -97,14 +97,14 @@
     "esbuild": "0.28.2",
     "expo-module-scripts": "^56.0.3",
     "happy-dom": "^21.0.4",
-    "oxfmt": "^0.79.0",
-    "oxlint": "1.94.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "1.97.0",
     "react-test-renderer": "19.3.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "typescript-api": "npm:typescript@6.0.3",
-    "vite": "^8.4.1",
-    "vitest": "5.1.0",
+    "vite": "^8.4.2",
+    "vitest": "5.1.2",
     "ws": "^8.23.1"
   },
   "packageManager": "pnpm@12.18.0+sha512.9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3"

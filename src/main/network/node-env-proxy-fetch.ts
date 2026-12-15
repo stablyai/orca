@@ -1,5 +1,6 @@
 import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
+import { directFetchWithOsTrust, getOsTrustCa } from './node-system-ca'
 
 const MAX_REDIRECTS = 20
 const PROXY_KEYS = [
@@ -139,12 +140,12 @@ export async function fetchWithNodeEnvProxy(
   env: Record<string, string | undefined> = process.env
 ): Promise<Response> {
   if (!hasEnvProxy(env)) {
-    return globalThis.fetch(input, init)
+    return directFetchWithOsTrust(input, init)
   }
   const initialResolved = resolveHttpProxy(input, env)
   const redirectMode = init?.redirect ?? 'follow'
   if (!initialResolved && redirectMode !== 'follow') {
-    return globalThis.fetch(input, init)
+    return directFetchWithOsTrust(input, init)
   }
   const signal = init?.signal ?? undefined
   if (signal?.aborted) {
@@ -171,7 +172,7 @@ export async function fetchWithNodeEnvProxy(
     const initialMethod = init?.method
     const initialHeaders = new Headers(init?.headers)
     const stableBody = snapshotMutableBody(init?.body)
-    const direct = await globalThis.fetch(input, {
+    const direct = await directFetchWithOsTrust(input, {
       ...init,
       method: initialMethod,
       headers: initialHeaders,
@@ -226,15 +227,21 @@ export async function fetchWithNodeEnvProxy(
   }
 
   for (; ; redirects += 1) {
+    const ca =
+      resolved &&
+      (resolved.targetUrl.protocol === 'https:' || resolved.proxyUrl.protocol === 'https:')
+        ? await getOsTrustCa()
+        : undefined
     const response = resolved
       ? await sendProxiedHttpRequest(resolved.proxyUrl, resolved.targetUrl, {
           method: currentMethod,
           headers,
           body,
           signal,
-          rejectRedirect: redirectMode === 'error'
+          rejectRedirect: redirectMode === 'error',
+          ca
         })
-      : await globalThis.fetch(currentUrl, {
+      : await directFetchWithOsTrust(currentUrl, {
           method: currentMethod,
           headers,
           body,
