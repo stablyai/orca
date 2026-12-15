@@ -68,6 +68,12 @@ export const AntigravitySwarmSubscribeParams = lazyZodSchema(() =>
   })
 )
 
+export const AntigravitySwarmUnsubscribeParams = lazyZodSchema(() =>
+  z.strictObject({
+    subscriptionId: z.string().min(1).max(256)
+  })
+)
+
 export type AntigravitySwarmReadInput = z.infer<typeof AntigravitySwarmReadParams>
 export type AntigravitySwarmMessagesInput = z.infer<typeof AntigravitySwarmMessagesParams>
 export type AntigravitySwarmMemberTranscriptInput = z.infer<
@@ -75,6 +81,7 @@ export type AntigravitySwarmMemberTranscriptInput = z.infer<
 >
 export type AntigravitySwarmReadFrameInput = z.infer<typeof AntigravitySwarmReadFrameParams>
 export type AntigravitySwarmSubscribeInput = z.infer<typeof AntigravitySwarmSubscribeParams>
+export type AntigravitySwarmUnsubscribeInput = z.infer<typeof AntigravitySwarmUnsubscribeParams>
 
 export type {
   AntigravitySwarmFrameMimeType,

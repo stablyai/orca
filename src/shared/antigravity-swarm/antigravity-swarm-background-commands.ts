@@ -15,14 +15,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function unquote(value: unknown): string {
+function scalarToString(value: unknown): string {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false'
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value)
+  }
+  return ''
+}
+
+export function unquoteScalar(value: unknown): string {
   if (typeof value !== 'string') {
-    return value == null ? '' : String(value)
+    return scalarToString(value)
   }
   const trimmed = value.trim()
   if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
     try {
-      return String(JSON.parse(trimmed))
+      return scalarToString(JSON.parse(trimmed))
     } catch {
       return trimmed.slice(1, -1)
     }
@@ -86,9 +99,9 @@ export function extractRunningBackgroundCommands(
         if (
           call.name === 'manage_task' &&
           parsed.status === 'DONE' &&
-          unquote(args.Action) === 'kill'
+          unquoteScalar(args.Action) === 'kill'
         ) {
-          const killed = unquote(args.TaskId)
+          const killed = unquoteScalar(args.TaskId)
           for (const id of running.keys()) {
             if (id === killed || id.endsWith(`/${killed}`)) {
               running.delete(id)
@@ -97,7 +110,7 @@ export function extractRunningBackgroundCommands(
         }
         const taskId =
           parsed.status === 'RUNNING' ? (BACKGROUND_TASK_RE.exec(content)?.[1] ?? '') : ''
-        if (taskId && call.name === 'run_command' && unquote(args.IsDaemon) !== 'true') {
+        if (taskId && call.name === 'run_command' && unquoteScalar(args.IsDaemon) !== 'true') {
           running.set(taskId, describeToolCall(call))
         }
       }

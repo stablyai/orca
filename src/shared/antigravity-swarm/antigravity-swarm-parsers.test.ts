@@ -462,6 +462,52 @@ describe('antigravity swarm transcript summary, background commands, and attenti
     expect(page2.hasMore).toBe(true)
     expect(page2.entries.map((e) => e.stepIndex)).toEqual([2, 3])
   })
+
+  it('ignores non-scalar tool and background-command arguments without throwing', () => {
+    const poisoned = { toString: 0 }
+    const lines = [
+      JSON.stringify({
+        step_index: 0,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [
+          { name: 'read_file', args: { Path: poisoned } },
+          { name: 'run_command', args: { toolSummary: poisoned, IsDaemon: poisoned } },
+          { name: 'run_command', args: { toolSummary: '"Daemon bool"', IsDaemon: true } },
+          { name: 'run_command', args: { toolSummary: '"Daemon quoted"', IsDaemon: '"true"' } },
+          { name: 'manage_task', args: { Action: poisoned, TaskId: poisoned } },
+          { name: 'swarm_wait', args: { since: '1' } }
+        ]
+      }),
+      JSON.stringify({ step_index: 1, type: 'GENERIC', status: 'DONE', content: 'ok' }),
+      JSON.stringify({
+        step_index: 2,
+        type: 'GENERIC',
+        status: 'RUNNING',
+        content: 'background task with task id: conv-1/task-bad'
+      }),
+      JSON.stringify({
+        step_index: 3,
+        type: 'GENERIC',
+        status: 'RUNNING',
+        content: 'background task with task id: conv-1/task-d1'
+      }),
+      JSON.stringify({
+        step_index: 4,
+        type: 'GENERIC',
+        status: 'RUNNING',
+        content: 'background task with task id: conv-1/task-d2'
+      }),
+      JSON.stringify({ step_index: 5, type: 'GENERIC', status: 'DONE', content: 'ok' }),
+      JSON.stringify({ step_index: 6, type: 'GENERIC', status: 'DONE', content: 'parked' })
+    ]
+
+    const summary = summarizeSwarmTranscriptLines(lines, lines.length, 3000)
+    expect(summary.bgCommands).toEqual([['conv-1/task-bad', 'run_command']])
+    expect(summary.activity).toBe('run_command')
+
+    const extracted = extractSwarmMemberTranscriptEntries(lines, { limit: 10 })
+    expect(extracted.entries[0]?.toolNames).toContain('read_file')
+  })
 })
 
 describe('antigravity swarm scratch worktree classification', () => {

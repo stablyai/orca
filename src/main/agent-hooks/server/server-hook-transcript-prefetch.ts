@@ -12,7 +12,8 @@ import { withPrefetchedRolloutReads } from '../../../shared/agent-hook-listener/
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   prefetchAntigravitySwarmForHook,
-  withPrefetchedAntigravitySwarmSnapshot
+  withPrefetchedAntigravitySwarmSnapshot,
+  type AntigravitySwarmHookPrefetchOptions
 } from './server-antigravity-swarm-enrichment'
 
 export type PrefetchedHookScope = {
@@ -24,6 +25,11 @@ export type PrefetchedHookScope = {
 export class ServerHookTranscriptPrefetch {
   private readonly codex = new CodexHookRolloutPrefetcher()
   private readonly antigravity = new AntigravityHookTranscriptPrefetcher()
+  private readonly swarmOptions?: AntigravitySwarmHookPrefetchOptions
+
+  constructor(options?: { swarm?: AntigravitySwarmHookPrefetchOptions }) {
+    this.swarmOptions = options?.swarm
+  }
 
   async prefetchLive(
     state: HookListenerState,
@@ -38,10 +44,14 @@ export class ServerHookTranscriptPrefetch {
       }
     }
     if (source === 'antigravity') {
-      const [prefetch, swarmSnapshot] = await Promise.all([
-        this.antigravity.prefetch(state, body),
-        prefetchAntigravitySwarmForHook(state, body)
-      ])
+      const swarmPromise = prefetchAntigravitySwarmForHook(state, body, this.swarmOptions)
+      const prefetch = await this.antigravity.prefetch(state, body)
+      let swarmSnapshot
+      try {
+        swarmSnapshot = await swarmPromise
+      } catch {
+        swarmSnapshot = null
+      }
       return {
         run: (fn) =>
           withPrefetchedAntigravitySwarmSnapshot(swarmSnapshot, () =>
@@ -67,7 +77,7 @@ export class ServerHookTranscriptPrefetch {
     if (source === 'antigravity') {
       return Promise.all([
         prefetchAntigravityHookTranscriptReadsWithin(state, body),
-        prefetchAntigravitySwarmForHook(state, body)
+        prefetchAntigravitySwarmForHook(state, body, this.swarmOptions)
       ]).then(([reads, swarmSnapshot]) => ({
         run: (fn) =>
           withPrefetchedAntigravitySwarmSnapshot(swarmSnapshot, () =>

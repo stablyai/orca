@@ -33,6 +33,7 @@ import {
 } from './antigravity-swarm-paths'
 
 const MAX_SUBAGENT_META_BYTES = 16 * 1024
+export const MAX_VIEW_CACHE_ENTRIES = 64
 
 export type CachedViewEntry = {
   statKey: string
@@ -129,7 +130,8 @@ export async function readViewWithCache(
   textCache: RacyStatTextCache,
   viewCache: Map<string, CachedViewEntry>,
   located: LocatedSwarm,
-  narratorConvId: string
+  narratorConvId: string,
+  maxEntries = MAX_VIEW_CACHE_ENTRIES
 ): Promise<{
   raw: Record<string, unknown> | null
   mtime: number
@@ -160,6 +162,8 @@ export async function readViewWithCache(
       : `${viewPath}|${read.kind}`
   const prev = viewCache.get(cacheKey)
   if (prev && prev.statKey === statKey) {
+    viewCache.delete(cacheKey)
+    viewCache.set(cacheKey, prev)
     return {
       raw: prev.good?.raw ?? null,
       mtime: prev.good?.mtime ?? 0,
@@ -182,7 +186,15 @@ export async function readViewWithCache(
   } else {
     error = 'invalid'
   }
+  viewCache.delete(cacheKey)
   viewCache.set(cacheKey, { statKey, error, good })
+  while (viewCache.size > maxEntries) {
+    const oldest = viewCache.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    viewCache.delete(oldest)
+  }
   return {
     raw: good?.raw ?? null,
     mtime: good?.mtime ?? 0,

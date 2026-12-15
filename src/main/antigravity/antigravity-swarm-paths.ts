@@ -173,6 +173,12 @@ function isEnoent(error: unknown): boolean {
   )
 }
 
+export function frameMimeTypeForPath(framePath: string): AntigravitySwarmFrameMimeType | undefined {
+  const extMatch = /\.[a-z]+$/i.exec(framePath)
+  const ext = extMatch ? extMatch[0].toLowerCase() : ''
+  return Object.hasOwn(FRAME_MIME_BY_EXT, ext) ? FRAME_MIME_BY_EXT[ext] : undefined
+}
+
 export type ValidatedSwarmFrame =
   | { ok: true; realPath: string; mimeType: AntigravitySwarmFrameMimeType; size: number }
   | { ok: false; error: 'not_found' | 'forbidden' | 'too_large' }
@@ -190,9 +196,7 @@ export async function validateSwarmFramePath(
   if (!isSafeSwarmTargetPathSyntax(framePath) || !listedPaths.has(framePath)) {
     return { ok: false, error: 'forbidden' }
   }
-  const extMatch = /\.[a-z]+$/i.exec(framePath)
-  const ext = extMatch ? extMatch[0].toLowerCase() : ''
-  const mimeType = Object.hasOwn(FRAME_MIME_BY_EXT, ext) ? FRAME_MIME_BY_EXT[ext] : undefined
+  const mimeType = frameMimeTypeForPath(framePath)
   if (!mimeType) {
     return { ok: false, error: 'forbidden' }
   }

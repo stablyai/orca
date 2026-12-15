@@ -4,6 +4,7 @@ import {
   applyUndeliveredStopsToBackgroundCommands,
   extractRunningBackgroundCommands,
   stopNoticeFromMessage,
+  unquoteScalar,
   type UndeliveredStopNotice
 } from './antigravity-swarm-background-commands'
 
@@ -55,21 +56,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function unquote(value: unknown): string {
-  if (typeof value !== 'string') {
-    return value == null ? '' : String(value)
-  }
-  const trimmed = value.trim()
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    try {
-      return String(JSON.parse(trimmed))
-    } catch {
-      return trimmed.slice(1, -1)
-    }
-  }
-  return trimmed
-}
-
 export function oneLineSummary(value: string, maxLen = 96): string {
   const out = value
     .replace(/`([^`]+)`/g, '$1')
@@ -97,19 +83,22 @@ export function describeToolCall(tc: unknown): string {
     return BOARD_ACTIVITY[name]
   }
   const args = isRecord(tc.args) ? tc.args : {}
-  const summary = unquote(args.toolSummary) || unquote(args.toolAction)
+  const summary = unquoteScalar(args.toolSummary) || unquoteScalar(args.toolAction)
   if (summary) {
     return oneLineSummary(summary)
   }
-  const filePath = unquote(args.Path || args.AbsolutePath || args.TargetFile)
+  const filePath =
+    unquoteScalar(args.Path) || unquoteScalar(args.AbsolutePath) || unquoteScalar(args.TargetFile)
   if (filePath && Object.hasOwn(FILE_VERBS, name)) {
     return `${FILE_VERBS[name]} ${pathBasename(filePath)}`
   }
-  if (name === 'code_search' && args.Query) {
-    return oneLineSummary(`Search ${unquote(args.Query)}`)
+  const query = unquoteScalar(args.Query)
+  if (name === 'code_search' && query) {
+    return oneLineSummary(`Search ${query}`)
   }
-  if (name === 'swarm' && args.action) {
-    return oneLineSummary(`swarm ${unquote(args.action)} ${unquote(args.name)}`)
+  const action = unquoteScalar(args.action)
+  if (name === 'swarm' && action) {
+    return oneLineSummary(`swarm ${action} ${unquoteScalar(args.name)}`)
   }
   return name
 }
@@ -175,7 +164,7 @@ function finalReplyText(lines: readonly string[]): string | null {
 
 /** Extracts the last user-directed question from a final reply, ignoring code/quotes/links/tables. */
 export function extractReplyQuestion(text: string): string {
-  const plain = String(text || '')
+  const plain = (typeof text === 'string' ? text : '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^[ \t]*<details\b[\s\S]*?<\/details>/gim, ' ')
     .replace(/^[ \t]*>.*$/gm, ' ')

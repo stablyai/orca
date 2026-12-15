@@ -34,15 +34,16 @@ import { resolveCanonicalFileInBrain, type LocatedSwarm } from './antigravity-sw
 import {
   buildRemoteAnchorState,
   computeNarratorState,
+  MAX_VIEW_CACHE_ENTRIES,
   parseRawBoardLines,
   pickNarratorName,
   readSubagentKilled,
   readViewWithCache,
   sha256Short,
-  summarizeMemberTranscriptOnDisk,
   type BuiltSwarmState,
   type CachedViewEntry
 } from './antigravity-swarm-snapshot-io'
+import type { TranscriptSummaryCache } from './antigravity-swarm-transcript-cache'
 
 export type { BuiltSwarmState, CachedViewEntry }
 
@@ -53,6 +54,8 @@ export async function buildSwarmSnapshotState(
     textCache: RacyStatTextCache
     boardReader: IncrementalJsonlReader
     viewCache: Map<string, CachedViewEntry>
+    transcriptCache: TranscriptSummaryCache
+    maxViewEntries?: number
   },
   located: LocatedSwarm,
   now: number
@@ -115,7 +118,13 @@ export async function buildSwarmSnapshotState(
 
   const narratorName = pickNarratorName(roster)
   const narratorConvId = narratorName ? (roster.members[narratorName]?.conversationId ?? '') : ''
-  const viewRaw = await readViewWithCache(deps.textCache, deps.viewCache, located, narratorConvId)
+  const viewRaw = await readViewWithCache(
+    deps.textCache,
+    deps.viewCache,
+    located,
+    narratorConvId,
+    deps.maxViewEntries ?? MAX_VIEW_CACHE_ENTRIES
+  )
 
   // Keep canonicalized file allowlist strictly internal to view sanitization (never sent over RPC).
   const allowedFiles = new Set<string>()
@@ -137,7 +146,7 @@ export async function buildSwarmSnapshotState(
   const memberDetails = await Promise.all(
     rosterMembers.map(async (m) => {
       const [{ summary, key: trKey }, branch] = await Promise.all([
-        summarizeMemberTranscriptOnDisk(located.brainDir, m.conversationId),
+        deps.transcriptCache.summarize(located.brainDir, m.conversationId),
         (m.workspaceMode === 'share' || m.workspaceMode === 'branch') && m.workspace
           ? readOptionalGitBranch(m.workspace)
           : Promise.resolve(undefined)

@@ -3,6 +3,11 @@
 import { watch, type FSWatcher } from 'node:fs'
 import type { AntigravitySwarmStreamEvent } from '../../shared/antigravity-swarm/antigravity-swarm-types'
 import type { LocatedSwarm } from './antigravity-swarm-paths'
+import {
+  deliverBoundedSwarmEvent,
+  SWARM_DEFAULT_REPLY_BUDGET_BYTES,
+  type BoundedSwarmSubscriber
+} from './antigravity-swarm-reply-budget'
 import { antigravitySwarmStore, type AntigravitySwarmStore } from './antigravity-swarm-store'
 
 const ACTIVE_POLL_MS = 1000
@@ -14,19 +19,10 @@ export type SwarmWatcherTargetResolver = () => Promise<
   { ok: true; located: LocatedSwarm | null } | { ok: false; reason: string }
 >
 
-type SubscriberEntry = {
-  tail?: number
-  etag?: string
-  rosterKey?: string
-  head?: number
-  totalMessages?: number
-  emit: (event: AntigravitySwarmStreamEvent) => void
-}
-
 type WatchChannel = {
   key: string
   resolver: SwarmWatcherTargetResolver
-  subscribers: Set<SubscriberEntry>
+  subscribers: Set<BoundedSwarmSubscriber>
   fsWatcher: FSWatcher | null
   watchedDir: string | null
   pollTimer: ReturnType<typeof setTimeout> | null
@@ -36,6 +32,19 @@ type WatchChannel = {
   tickInFlight: boolean
   pendingTick: boolean
   disposed: boolean
+}
+
+function closeChannelFsWatcher(channel: WatchChannel): void {
+  if (!channel.fsWatcher) {
+    return
+  }
+  try {
+    channel.fsWatcher.close()
+  } catch {
+    // ignore close errors
+  }
+  channel.fsWatcher = null
+  channel.watchedDir = null
 }
 
 export class AntigravitySwarmWatcher {
@@ -49,7 +58,12 @@ export class AntigravitySwarmWatcher {
   subscribe(
     key: string,
     resolver: SwarmWatcherTargetResolver,
-    options: { tail?: number; emit: (event: AntigravitySwarmStreamEvent) => void }
+    options: {
+      tail?: number
+      maxEventBytes?: number
+      emit: (event: AntigravitySwarmStreamEvent) => void
+      onOversize?: () => void
+    }
   ): () => void {
     let channel = this.channels.get(key)
     if (!channel) {
@@ -70,7 +84,12 @@ export class AntigravitySwarmWatcher {
       this.channels.set(key, channel)
     }
 
-    const sub: SubscriberEntry = { tail: options.tail, emit: options.emit }
+    const sub: BoundedSwarmSubscriber = {
+      tail: options.tail,
+      maxEventBytes: options.maxEventBytes ?? SWARM_DEFAULT_REPLY_BUDGET_BYTES,
+      emit: options.emit,
+      onOversize: options.onOversize
+    }
     channel.subscribers.add(sub)
     this.triggerTick(channel)
     this.scheduleNextPoll(channel)
@@ -96,15 +115,7 @@ export class AntigravitySwarmWatcher {
     if (channel.watchedDir === swarmDir) {
       return
     }
-    if (channel.fsWatcher) {
-      try {
-        channel.fsWatcher.close()
-      } catch {
-        // ignore close errors
-      }
-      channel.fsWatcher = null
-      channel.watchedDir = null
-    }
+    closeChannelFsWatcher(channel)
     if (!swarmDir || channel.disposed) {
       return
     }
@@ -122,13 +133,7 @@ export class AntigravitySwarmWatcher {
       })
       watcher.on('error', () => {
         if (channel.fsWatcher === watcher) {
-          try {
-            watcher.close()
-          } catch {
-            // ignore
-          }
-          channel.fsWatcher = null
-          channel.watchedDir = null
+          closeChannelFsWatcher(channel)
         }
       })
       channel.fsWatcher = watcher
@@ -203,7 +208,8 @@ export class AntigravitySwarmWatcher {
         tail: sub.tail,
         sinceSeq: sub.head,
         knownCount: sub.totalMessages,
-        rosterKey: sub.rosterKey
+        rosterKey: sub.rosterKey,
+        maxReplyBytes: sub.maxEventBytes
       })
       if (channel.disposed || !channel.subscribers.has(sub)) {
         continue
@@ -227,35 +233,31 @@ export class AntigravitySwarmWatcher {
         continue
       }
       if (res.status === 'snapshot' && res.snapshot && res.etag && res.rosterKey) {
-        sub.etag = res.etag
-        sub.rosterKey = res.rosterKey
-        sub.head = res.snapshot.head
-        sub.totalMessages = res.snapshot.totalMessages
-        anyChanged = true
-        if (res.snapshot.members.some((m) => !m.killed && m.status === 'working')) {
-          anyWorking = true
+        const delivered = deliverBoundedSwarmEvent(
+          sub,
+          { type: 'snapshot', etag: res.etag, rosterKey: res.rosterKey, snapshot: res.snapshot },
+          res.snapshot.head,
+          res.snapshot.totalMessages
+        )
+        if (delivered) {
+          anyChanged = true
+          if (res.snapshot.members.some((m) => !m.killed && m.status === 'working')) {
+            anyWorking = true
+          }
         }
-        sub.emit({
-          type: 'snapshot',
-          etag: res.etag,
-          rosterKey: res.rosterKey,
-          snapshot: res.snapshot
-        })
       } else if (res.status === 'delta' && res.delta && res.etag && res.rosterKey) {
-        sub.etag = res.etag
-        sub.rosterKey = res.rosterKey
-        sub.head = res.delta.head
-        sub.totalMessages = res.delta.totalMessages
-        anyChanged = true
-        if (res.delta.members.some((m) => !m.killed && m.status === 'working')) {
-          anyWorking = true
+        const delivered = deliverBoundedSwarmEvent(
+          sub,
+          { type: 'delta', etag: res.etag, rosterKey: res.rosterKey, delta: res.delta },
+          res.delta.head,
+          res.delta.totalMessages
+        )
+        if (delivered) {
+          anyChanged = true
+          if (res.delta.members.some((m) => !m.killed && m.status === 'working')) {
+            anyWorking = true
+          }
         }
-        sub.emit({
-          type: 'delta',
-          etag: res.etag,
-          rosterKey: res.rosterKey,
-          delta: res.delta
-        })
       }
     }
 
@@ -297,15 +299,7 @@ export class AntigravitySwarmWatcher {
       clearTimeout(channel.debounceTimer)
       channel.debounceTimer = null
     }
-    if (channel.fsWatcher) {
-      try {
-        channel.fsWatcher.close()
-      } catch {
-        // ignore
-      }
-      channel.fsWatcher = null
-      channel.watchedDir = null
-    }
+    closeChannelFsWatcher(channel)
     this.channels.delete(channel.key)
   }
 }

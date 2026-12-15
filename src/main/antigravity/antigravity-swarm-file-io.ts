@@ -1,6 +1,7 @@
 // Async bounded, racy-stat-safe file reads, bounded transcript tail reads, undelivered stop
 // notices, and process-free optional git HEAD branch resolution for Antigravity Swarm storage.
 
+import type { Stats } from 'node:fs'
 import { open, readdir, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import {
@@ -12,6 +13,12 @@ import {
   isStatCleanUnchanged,
   type CachedFileStat
 } from './antigravity-racy-stat'
+import {
+  NONBLOCK_READ_FLAGS,
+  openContainedFileInBrain,
+  readBoundedFromHandle,
+  readContainedBoundedFile
+} from './antigravity-swarm-contained-io'
 import { isPathWithinRealBrain } from './antigravity-swarm-paths'
 
 const MAX_TRANSCRIPT_TAIL_BYTES = 2 * 1024 * 1024
@@ -26,6 +33,7 @@ export type BoundedTextRead =
 type CachedTextEntry = {
   stat: CachedFileStat
   ino: number
+  dev: number
   text: string
 }
 
@@ -75,33 +83,9 @@ export async function readBoundedFile(
 > {
   let handle: FileHandle | null = null
   try {
-    handle = await open(filePath, 'r')
+    handle = await open(filePath, NONBLOCK_READ_FLAGS)
     const st = await handle.stat()
-    if (!st.isFile()) {
-      return { kind: 'missing' }
-    }
-    if (st.size > maxBytes) {
-      return { kind: 'too_large' }
-    }
-    const buf = Buffer.allocUnsafe(maxBytes + 1)
-    let offset = 0
-    while (offset < buf.length) {
-      const { bytesRead } = await handle.read(buf, offset, buf.length - offset, offset)
-      if (bytesRead <= 0) {
-        break
-      }
-      offset += bytesRead
-    }
-    if (offset > maxBytes) {
-      return { kind: 'too_large' }
-    }
-    return {
-      kind: 'ok',
-      buffer: buf.subarray(0, offset),
-      mtimeMs: st.mtimeMs,
-      size: offset,
-      ino: st.ino
-    }
+    return await readBoundedFromHandle(handle, st, maxBytes)
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : ''
     return { kind: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'error' }
@@ -121,68 +105,108 @@ export class RacyStatTextCache {
   }
 
   async read(brainDir: string, filePath: string, maxBytes: number): Promise<BoundedTextRead> {
-    if (!(await isPathWithinRealBrain(brainDir, filePath, true))) {
-      this.entries.delete(filePath)
-      return { kind: 'missing' }
-    }
     const statStartedAt = Date.now()
-    let st
-    try {
-      st = await stat(filePath)
-    } catch {
-      this.entries.delete(filePath)
-      return { kind: 'missing' }
-    }
-    if (!st.isFile()) {
-      this.entries.delete(filePath)
-      return { kind: 'missing' }
-    }
-    if (st.size > maxBytes) {
-      this.entries.delete(filePath)
-      return { kind: 'too_large' }
-    }
-    const hit = this.entries.get(filePath)
-    if (hit && hit.ino === st.ino && isStatCleanUnchanged(st, hit.stat)) {
-      return {
-        kind: 'ok',
-        text: hit.text,
-        mtimeMs: st.mtimeMs,
-        size: st.size,
-        ino: st.ino,
-        stat: hit.stat
-      }
-    }
-    const read = await readBoundedFile(filePath, maxBytes)
-    if (read.kind !== 'ok') {
-      if (read.kind === 'missing' || read.kind === 'too_large') {
+    const opened = await openContainedFileInBrain(brainDir, filePath)
+    if (!opened.ok) {
+      if (opened.error !== 'error') {
         this.entries.delete(filePath)
       }
-      return read
+      return { kind: opened.error === 'error' ? 'error' : 'missing' }
     }
-    const text = read.buffer.toString('utf8')
-    const check = classifyReadAgainstCache(
-      { mtimeMs: read.mtimeMs, size: read.size },
-      hit && hit.ino === read.ino ? hit.stat : undefined,
-      text,
-      statStartedAt
-    )
-    const nextStat = check.stat ?? hit?.stat ?? { mtimeMs: read.mtimeMs, size: read.size }
-    this.entries.delete(filePath)
-    this.entries.set(filePath, { stat: nextStat, ino: read.ino, text })
-    if (this.entries.size > this.maxEntries) {
-      const oldest = this.entries.keys().next().value
-      if (oldest !== undefined) {
-        this.entries.delete(oldest)
+    try {
+      const st = opened.stat
+      if (st.size > maxBytes) {
+        this.entries.delete(filePath)
+        return { kind: 'too_large' }
       }
+      const hit = this.entries.get(filePath)
+      if (hit && hit.ino === st.ino && hit.dev === st.dev && isStatCleanUnchanged(st, hit.stat)) {
+        this.entries.delete(filePath)
+        this.entries.set(filePath, hit)
+        return {
+          kind: 'ok',
+          text: hit.text,
+          mtimeMs: st.mtimeMs,
+          size: st.size,
+          ino: st.ino,
+          stat: hit.stat
+        }
+      }
+      const read = await readBoundedFromHandle(opened.handle, st, maxBytes)
+      if (read.kind !== 'ok') {
+        if (read.kind === 'missing' || read.kind === 'too_large') {
+          this.entries.delete(filePath)
+        }
+        return read
+      }
+      const text = read.buffer.toString('utf8')
+      const check = classifyReadAgainstCache(
+        { mtimeMs: read.mtimeMs, size: read.size },
+        hit && hit.ino === read.ino && hit.dev === read.dev ? hit.stat : undefined,
+        text,
+        statStartedAt
+      )
+      const nextStat = check.stat ?? hit?.stat ?? { mtimeMs: read.mtimeMs, size: read.size }
+      this.entries.delete(filePath)
+      this.entries.set(filePath, { stat: nextStat, ino: read.ino, dev: read.dev, text })
+      if (this.entries.size > this.maxEntries) {
+        const oldest = this.entries.keys().next().value
+        if (oldest !== undefined) {
+          this.entries.delete(oldest)
+        }
+      }
+      return {
+        kind: 'ok',
+        text,
+        mtimeMs: read.mtimeMs,
+        size: read.size,
+        ino: read.ino,
+        stat: nextStat
+      }
+    } finally {
+      await opened.handle.close().catch(() => {})
     }
-    return {
-      kind: 'ok',
-      text,
-      mtimeMs: read.mtimeMs,
-      size: read.size,
-      ino: read.ino,
-      stat: nextStat
+  }
+}
+
+export async function readBoundedTranscriptLinesFromHandle(
+  handle: FileHandle,
+  st: Stats
+): Promise<{ lines: string[]; mtimeMs: number; size: number; ino: number; dev: number } | null> {
+  if (!st.isFile()) {
+    return null
+  }
+  if (st.size <= TRANSCRIPT_INITIAL_TAIL_BYTES) {
+    const buf = await readExact(handle, st.size, 0)
+    return buf
+      ? {
+          lines: splitNonEmptyLines(buf),
+          mtimeMs: st.mtimeMs,
+          size: st.size,
+          ino: st.ino,
+          dev: st.dev
+        }
+      : null
+  }
+  const windowSize = Math.min(st.size, MAX_TRANSCRIPT_TAIL_BYTES)
+  const startPos = st.size - windowSize
+  const buf = await readExact(handle, windowSize, startPos)
+  if (!buf) {
+    return null
+  }
+  let slice = buf
+  if (startPos > 0) {
+    const firstNl = buf.indexOf(0x0a)
+    if (firstNl !== -1) {
+      slice = buf.subarray(firstNl + 1)
     }
+  }
+  return {
+    lines: splitNonEmptyLines(slice),
+    mtimeMs: st.mtimeMs,
+    size: st.size,
+    ino: st.ino,
+    dev: st.dev
   }
 }
 
@@ -191,42 +215,16 @@ export async function readBoundedTranscriptLines(
   brainDir: string,
   filePath: string
 ): Promise<{ lines: string[]; mtimeMs: number; size: number; ino: number } | null> {
-  if (!(await isPathWithinRealBrain(brainDir, filePath, true))) {
+  const opened = await openContainedFileInBrain(brainDir, filePath)
+  if (!opened.ok) {
     return null
   }
-  let handle: FileHandle | null = null
   try {
-    handle = await open(filePath, 'r')
-    const st = await handle.stat()
-    if (!st.isFile()) {
-      return null
-    }
-    if (st.size <= TRANSCRIPT_INITIAL_TAIL_BYTES) {
-      const buf = await readExact(handle, st.size, 0)
-      return buf
-        ? { lines: splitNonEmptyLines(buf), mtimeMs: st.mtimeMs, size: st.size, ino: st.ino }
-        : null
-    }
-    const windowSize = Math.min(st.size, MAX_TRANSCRIPT_TAIL_BYTES)
-    const startPos = st.size - windowSize
-    const buf = await readExact(handle, windowSize, startPos)
-    if (!buf) {
-      return null
-    }
-    let slice = buf
-    if (startPos > 0) {
-      const firstNl = buf.indexOf(0x0a)
-      if (firstNl !== -1) {
-        slice = buf.subarray(firstNl + 1)
-      }
-    }
-    return { lines: splitNonEmptyLines(slice), mtimeMs: st.mtimeMs, size: st.size, ino: st.ino }
+    return await readBoundedTranscriptLinesFromHandle(opened.handle, opened.stat)
   } catch {
     return null
   } finally {
-    if (handle) {
-      await handle.close().catch(() => {})
-    }
+    await opened.handle.close().catch(() => {})
   }
 }
 
@@ -251,10 +249,7 @@ export async function readUndeliveredStopNotices(
       continue
     }
     const msgPath = join(messagesDir, `${id}.json`)
-    if (!(await isPathWithinRealBrain(brainDir, msgPath, true))) {
-      continue
-    }
-    const read = await readBoundedFile(msgPath, MAX_UNDELIVERED_BYTES)
+    const read = await readContainedBoundedFile(brainDir, msgPath, MAX_UNDELIVERED_BYTES)
     if (read.kind !== 'ok') {
       continue
     }

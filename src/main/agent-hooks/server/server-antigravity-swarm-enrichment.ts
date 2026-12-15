@@ -32,7 +32,8 @@ export {
   extractAntigravityAppDataDir,
   prefetchAntigravitySwarmForHook,
   readSwarmSnapshotForConversation,
-  withPrefetchedAntigravitySwarmSnapshot
+  withPrefetchedAntigravitySwarmSnapshot,
+  type AntigravitySwarmHookPrefetchOptions
 } from './server-antigravity-swarm-prefetch'
 
 function isCoordinatorMember(member: SwarmMember, coordinatorConvId: string): boolean {

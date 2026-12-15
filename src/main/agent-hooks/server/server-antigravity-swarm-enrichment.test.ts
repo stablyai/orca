@@ -5,9 +5,12 @@ import { expect, it } from 'vitest'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import {
   enrichAntigravitySwarmHookEvent,
+  prefetchAntigravitySwarmForHook,
   readSwarmSnapshotForConversation,
   withPrefetchedAntigravitySwarmSnapshot
 } from './server-antigravity-swarm-enrichment'
+import { ServerHookTranscriptPrefetch } from './server-hook-transcript-prefetch'
+import { createHookListenerState } from '../../../shared/agent-hook-listener/listener-state'
 
 it('enriches Antigravity coordinator model and active Swarm workers while hiding sleeping, killed, stopped, and role workers', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-agy-swarm-enrich-'))
@@ -183,4 +186,50 @@ it('enriches Antigravity coordinator model and active Swarm workers while hiding
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('bounds stalled Swarm hook prefetch so live FIFO and spool replay continue without enrichment', async () => {
+  const state = createHookListenerState()
+  let aborted = false
+  const stalledRead = async (
+    _convId: string,
+    _trPath: string | undefined,
+    opts?: { signal?: AbortSignal }
+  ) =>
+    await new Promise<null>((resolve) => {
+      opts?.signal?.addEventListener(
+        'abort',
+        () => {
+          aborted = true
+          resolve(null)
+        },
+        { once: true }
+      )
+    })
+
+  const body = {
+    paneKey: 'pane-stall-1',
+    payload: {
+      conversationId: '11111111-1111-1111-1111-111111111111',
+      hookEventName: 'PreToolUse'
+    }
+  }
+
+  const direct = await prefetchAntigravitySwarmForHook(state, body, {
+    maxWaitMs: 30,
+    readSnapshot: stalledRead
+  })
+  expect(direct).toBeNull()
+  expect(aborted).toBe(true)
+
+  const prefetcher = new ServerHookTranscriptPrefetch({
+    swarm: { maxWaitMs: 30, readSnapshot: stalledRead }
+  })
+  const liveScope = await prefetcher.prefetchLive(state, 'antigravity', body)
+  expect(liveScope).toBeDefined()
+  liveScope?.release()
+
+  const spoolScope = await prefetcher.prefetchSpool(state, 'antigravity', body)
+  expect(spoolScope).toBeDefined()
+  spoolScope?.release()
 })

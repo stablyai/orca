@@ -7,12 +7,16 @@ import type {
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import {
-  applyMobileSwarmDelta,
-  prependMobileEarlierMessages,
-  type UseSwarmBoardStateOptions,
-  type UseSwarmBoardStateResult
+import type {
+  UseSwarmBoardStateOptions,
+  UseSwarmBoardStateResult
 } from './mobile-swarm-board-model'
+import {
+  applyMobileSwarmReadResult,
+  applyMobileSwarmStreamEvent,
+  loadMobileEarlierMessagesPages,
+  runMobilePendingFlag
+} from './mobile-swarm-board-transitions'
 import { fetchMobileSwarmFrameDataUrl } from './mobile-swarm-frame-loader'
 import {
   MOBILE_SWARM_UNAVAILABLE_ERROR,
@@ -30,20 +34,6 @@ export type UseMobileSwarmBoardOptions = UseSwarmBoardStateOptions & {
 }
 
 const FALLBACK_POLL_MS = 3_000
-
-async function withPendingFlag(
-  setPending: (value: boolean) => void,
-  task: () => Promise<void>
-): Promise<void> {
-  setPending(true)
-  try {
-    await task()
-  } catch {
-    // Callers handle and record domain errors inside task.
-  } finally {
-    setPending(false)
-  }
-}
 
 function targetKeyOf(target: SwarmTarget | null): string {
   if (!target) {
@@ -102,6 +92,10 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
   const frameCacheRef = useRef<Map<string, string>>(new Map())
   const targetRef = useRef<SwarmTarget | null>(target)
   const clientRef = useRef<RpcClient | null>(client)
+  const targetGenerationRef = useRef(0)
+  const observationSeqRef = useRef(0)
+  const readRequestIdRef = useRef(0)
+  const refreshRequestIdRef = useRef(0)
 
   useEffect(() => {
     targetRef.current = target
@@ -114,18 +108,34 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
   }, [])
 
   const readOnce = useCallback(
-    async (forceFull: boolean) => {
+    async (forceFull: boolean, expectedGeneration?: number) => {
+      const generation = expectedGeneration ?? targetGenerationRef.current
       const activeClient = clientRef.current
       const activeTarget = targetRef.current
-      if (!activeClient || !activeTarget || unsupportedRef.current) {
+      if (
+        !activeClient ||
+        !activeTarget ||
+        unsupportedRef.current ||
+        targetGenerationRef.current !== generation
+      ) {
         return
       }
+      const requestId = ++readRequestIdRef.current
+      const startObservation = observationSeqRef.current
       const outcome = await readMobileSwarmRpc(
         activeClient,
         activeTarget,
         snapshotRef.current,
         forceFull
       )
+      if (
+        targetGenerationRef.current !== generation ||
+        readRequestIdRef.current !== requestId ||
+        observationSeqRef.current !== startObservation
+      ) {
+        return
+      }
+      observationSeqRef.current += 1
       if (outcome.kind === 'unsupported') {
         unsupportedRef.current = true
         commitSnapshot(null)
@@ -136,52 +146,39 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
         setError(outcome.reason)
         return
       }
-      const { result } = outcome
-      if (!result.ok) {
-        if (result.error === 'session_not_found' || result.error === 'unsupported_location') {
-          commitSnapshot(null)
-          setError(null)
-        } else {
-          setError(result.error)
-        }
-        return
-      }
-      setError(null)
-      if (result.status === 'none') {
-        commitSnapshot(null)
-      } else if (result.status === 'snapshot' && result.snapshot) {
-        commitSnapshot(result.snapshot)
-      } else if (result.status === 'delta' && result.delta) {
-        const latest = snapshotRef.current
-        if (latest && latest.rosterKey === result.delta.rosterKey) {
-          commitSnapshot(applyMobileSwarmDelta(latest, result.delta))
-        }
-      }
+      applyMobileSwarmReadResult(outcome.result, snapshotRef.current, commitSnapshot, setError)
     },
     [commitSnapshot]
   )
 
   const key = targetKeyOf(target)
   useEffect(() => {
+    const generation = ++targetGenerationRef.current
+    observationSeqRef.current += 1
+    readRequestIdRef.current += 1
     unsupportedRef.current = false
     frameCacheRef.current.clear()
     commitSnapshot(null)
     setError(null)
+    setIsLoadingMoreMessages(false)
     if (!enabled || !target || !client) {
       setIsLoading(false)
-      return undefined
+      return () => {
+        targetGenerationRef.current += 1
+      }
     }
     let cancelled = false
     let pollTimer: ReturnType<typeof setInterval> | null = null
+    const isCurrent = (): boolean => !cancelled && targetGenerationRef.current === generation
     setIsLoading(true)
 
     const startPoll = (): void => {
-      if (cancelled || unsupportedRef.current || pollTimer !== null) {
+      if (!isCurrent() || unsupportedRef.current || pollTimer !== null) {
         return
       }
       pollTimer = setInterval(() => {
-        if (!cancelled && !unsupportedRef.current) {
-          void readOnce(false)
+        if (isCurrent() && !unsupportedRef.current) {
+          void readOnce(false, generation)
         }
       }, FALLBACK_POLL_MS)
     }
@@ -190,44 +187,27 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
       client,
       target,
       (raw) => {
-        if (cancelled) {
+        if (!isCurrent()) {
           return
         }
+        observationSeqRef.current += 1
         setIsLoading(false)
-        if (raw.type === 'none') {
-          commitSnapshot(null)
-          setError(null)
-        } else if (raw.type === 'snapshot') {
-          commitSnapshot(raw.snapshot)
-          setError(null)
-        } else if (raw.type === 'delta') {
-          const latest = snapshotRef.current
-          if (latest && latest.rosterKey === raw.rosterKey) {
-            commitSnapshot(applyMobileSwarmDelta(latest, raw.delta))
-          } else {
-            void readOnce(true)
-          }
-          setError(null)
-        } else if (raw.type === 'error') {
-          if (raw.reason === 'session_not_found' || raw.reason === 'unsupported_location') {
-            commitSnapshot(null)
-            setError(null)
-          } else {
-            setError(raw.reason)
-          }
-        }
+        applyMobileSwarmStreamEvent(raw, snapshotRef.current, commitSnapshot, setError, () => {
+          void readOnce(true, generation)
+        })
       },
       startPoll
     )
 
-    void readOnce(true).finally(() => {
-      if (!cancelled) {
+    void readOnce(true, generation).finally(() => {
+      if (isCurrent()) {
         setIsLoading(false)
       }
     })
 
     return () => {
       cancelled = true
+      targetGenerationRef.current += 1
       if (pollTimer !== null) {
         clearInterval(pollTimer)
       }
@@ -236,11 +216,21 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
   }, [client, commitSnapshot, enabled, key, readOnce, target])
 
   const refresh = useCallback(async () => {
-    await withPendingFlag(setIsLoading, () => readOnce(true))
+    const generation = targetGenerationRef.current
+    if (!clientRef.current || !targetRef.current || unsupportedRef.current) {
+      return
+    }
+    const refreshId = ++refreshRequestIdRef.current
+    await runMobilePendingFlag(
+      setIsLoading,
+      () => readOnce(true, generation),
+      () => targetGenerationRef.current === generation && refreshRequestIdRef.current === refreshId
+    )
   }, [readOnce])
 
   const loadOlderMessages = useCallback(
     async (fromSeq?: number) => {
+      const generation = targetGenerationRef.current
       const activeClient = clientRef.current
       const activeTarget = targetRef.current
       const current = snapshotRef.current
@@ -253,24 +243,20 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
       ) {
         return
       }
-      await withPendingFlag(setIsLoadingMoreMessages, async () => {
-        const result = await readMobileEarlierMessagesRpc(
-          activeClient,
-          activeTarget,
-          current,
-          fromSeq
-        )
-        if (result?.ok) {
-          if (result.stale) {
-            await readOnce(true)
-            return
-          }
-          const latest = snapshotRef.current
-          if (latest && latest.rosterKey === result.rosterKey) {
-            commitSnapshot(prependMobileEarlierMessages(latest, result))
-          }
-        }
-      })
+      await runMobilePendingFlag(
+        setIsLoadingMoreMessages,
+        () =>
+          loadMobileEarlierMessagesPages({
+            fromSeq,
+            isCurrent: () => targetGenerationRef.current === generation,
+            getSnapshot: () => snapshotRef.current,
+            readPage: (cursor) =>
+              readMobileEarlierMessagesRpc(activeClient, activeTarget, cursor, fromSeq),
+            commitSnapshot,
+            onStale: () => readOnce(true, generation)
+          }),
+        () => targetGenerationRef.current === generation
+      )
     },
     [commitSnapshot, readOnce]
   )

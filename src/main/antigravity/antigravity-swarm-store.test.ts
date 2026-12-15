@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { buildStreamUnsubscribe } from '../../shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import {
   isSafeSwarmTargetPathSyntax,
   isValidSwarmConversationId,
@@ -9,6 +10,7 @@ import {
   SWARM_MAX_FRAME_BYTES
 } from './antigravity-swarm-paths'
 import { AntigravitySwarmStore } from './antigravity-swarm-store'
+import { AntigravitySwarmWatcher } from './antigravity-swarm-watcher'
 
 const tempDirs: string[] = []
 
@@ -445,6 +447,124 @@ describe('antigravity swarm store invariants', () => {
       byteOffset: 6,
       totalBytes: 16,
       complete: true
+    })
+  })
+
+  it('matches worker membership against parsed roster entries rather than swarm titles', async () => {
+    const root = makeTempDir()
+    const decoyId = 'aaaaaaaa-1111-1111-1111-111111111111'
+    const realCoordId = 'bbbbbbbb-2222-2222-2222-222222222222'
+    const workerId = 'cccccccc-3333-3333-3333-333333333333'
+    const { brainDir, swarmDir: decoyDir } = setupLocalSwarm(root, decoyId)
+    const { swarmDir: realDir } = setupLocalSwarm(root, realCoordId)
+
+    writeFileSync(
+      join(decoyDir, 'members.json'),
+      JSON.stringify({
+        title: `Investigating ${workerId}`,
+        members: { coordinator: { conversation_id: decoyId, role: 'coordinator' } }
+      })
+    )
+    writeFileSync(
+      join(realDir, 'members.json'),
+      JSON.stringify({
+        title: 'Real Swarm',
+        members: {
+          coordinator: { conversation_id: realCoordId, role: 'coordinator' },
+          worker: { conversation_id: workerId, role: 'worker' }
+        }
+      })
+    )
+
+    const located = await locateSwarmInBrainDirs([brainDir], workerId)
+    expect(located?.swarmRootConvId).toBe(realCoordId)
+  })
+
+  it('bounds board/view caches, enforces fromSeq reply budgets, and protects watcher cursors', async () => {
+    const root = makeTempDir()
+    const coordA = 'dddddddd-1111-1111-1111-111111111111'
+    const coordB = 'eeeeeeee-2222-2222-2222-222222222222'
+    const { brainDir, swarmDir: dirA } = setupLocalSwarm(root, coordA)
+    const { swarmDir: dirB } = setupLocalSwarm(root, coordB)
+
+    const bigText = 'x'.repeat(2048)
+    writeFileSync(
+      join(dirA, 'members.json'),
+      JSON.stringify({ members: { coordinator: { conversation_id: coordA, role: 'coordinator' } } })
+    )
+    writeFileSync(
+      join(dirA, 'board.jsonl'),
+      `${Array.from({ length: 12 }, (_, i) =>
+        JSON.stringify({ seq: i + 1, agent: 'coordinator', text: `${i + 1}:${bigText}` })
+      ).join('\n')}\n`
+    )
+    writeFileSync(join(dirA, 'view.json'), JSON.stringify({ headline: 'A', version: 1 }))
+
+    writeFileSync(
+      join(dirB, 'members.json'),
+      JSON.stringify({ members: { coordinator: { conversation_id: coordB, role: 'coordinator' } } })
+    )
+    writeFileSync(
+      join(dirB, 'board.jsonl'),
+      `${JSON.stringify({ seq: 1, agent: 'coordinator', text: bigText })}\n`
+    )
+    writeFileSync(join(dirB, 'view.json'), JSON.stringify({ headline: 'B', version: 1 }))
+
+    const locA = (await locateSwarmInBrainDirs([brainDir], coordA))!
+    const locB = (await locateSwarmInBrainDirs([brainDir], coordB))!
+    const store = new AntigravitySwarmStore({ maxBoardBytes: 4096, maxViewEntries: 1 })
+
+    const snapA = await store.readSwarm(locA, { tail: 2 })
+    expect(snapA.ok && snapA.status === 'snapshot').toBe(true)
+    if (!snapA.ok || !snapA.snapshot) {
+      return
+    }
+    const page = await store.readEarlierMessages(locA, {
+      rosterKey: snapA.snapshot.rosterKey,
+      before: 10,
+      beforeSeq: 11,
+      limit: 8,
+      fromSeq: 1,
+      maxReplyBytes: 5000
+    })
+    expect(page.ok && !page.stale && !page.notFound).toBe(true)
+    if (page.ok && page.messages) {
+      expect(page.messages.length).toBeGreaterThanOrEqual(1)
+      expect(page.messages.length).toBeLessThan(8)
+    }
+
+    await store.readSwarm(locB)
+    expect(store.getCacheStats().views).toBe(1)
+    expect(store.getCacheStats().boards).toBe(1)
+
+    const watcher = new AntigravitySwarmWatcher(store)
+    const events: string[] = []
+    let resolveOversize!: () => void
+    const oversizeHit = new Promise<void>((resolve) => {
+      resolveOversize = resolve
+    })
+    const unsub = watcher.subscribe(
+      `session:${coordA}`,
+      async () => ({ ok: true, located: locA }),
+      {
+        maxEventBytes: 128,
+        emit: (ev) => events.push(ev.type),
+        onOversize: () => resolveOversize()
+      }
+    )
+    await oversizeHit
+    unsub()
+    expect(events).toContain('error')
+
+    expect(
+      buildStreamUnsubscribe(
+        'antigravitySwarm.subscribe',
+        { target: { kind: 'session', sessionId: 's1' } },
+        'req-9'
+      )
+    ).toEqual({
+      method: 'antigravitySwarm.unsubscribe',
+      params: { subscriptionId: 'req-9' }
     })
   })
 })

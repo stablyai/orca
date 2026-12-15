@@ -10,6 +10,7 @@ import type {
 } from '../../../../../shared/antigravity-swarm/antigravity-swarm-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { applySwarmDelta, prependEarlierMessages } from './swarm-board-model'
 
 export const SWARM_DEFAULT_TAIL = 200
 export const SWARM_UNAVAILABLE_ERROR: AntigravitySwarmReadError = 'unavailable'
@@ -18,7 +19,8 @@ const SWARM_RPC_TIMEOUT_MS = 15_000
 
 export async function runWithPendingFlag(
   setPending: (value: boolean) => void,
-  task: () => Promise<void>
+  task: () => Promise<void>,
+  shouldClear: () => boolean = () => true
 ): Promise<void> {
   setPending(true)
   try {
@@ -26,7 +28,9 @@ export async function runWithPendingFlag(
   } catch {
     // Domain errors are recorded by the caller inside task.
   } finally {
-    setPending(false)
+    if (shouldClear()) {
+      setPending(false)
+    }
   }
 }
 
@@ -116,6 +120,106 @@ export function readEarlierSwarmMessagesRpc(
     },
     { timeoutMs: SWARM_RPC_TIMEOUT_MS }
   )
+}
+
+export async function loadEarlierSwarmMessagesPages(args: {
+  runtimeTarget: RuntimeClientTarget
+  target: SwarmTarget
+  fromSeq?: number
+  isCurrent: () => boolean
+  getSnapshot: () => SwarmSnapshot | null
+  commitSnapshot: (next: SwarmSnapshot) => void
+  onStale: () => Promise<void>
+}): Promise<void> {
+  let cursor = args.getSnapshot()
+  while (args.isCurrent() && cursor && cursor.messagesOffset > 0 && cursor.messages.length > 0) {
+    const result = await readEarlierSwarmMessagesRpc(
+      args.runtimeTarget,
+      args.target,
+      cursor,
+      args.fromSeq
+    )
+    if (!args.isCurrent() || !result.ok) {
+      return
+    }
+    if (result.stale) {
+      await args.onStale()
+      return
+    }
+    if (result.notFound) {
+      return
+    }
+    const latest = args.getSnapshot()
+    if (!latest || latest.rosterKey !== result.rosterKey) {
+      return
+    }
+    const next = prependEarlierMessages(latest, result)
+    args.commitSnapshot(next)
+    if (
+      args.fromSeq === undefined ||
+      next.messagesOffset >= latest.messagesOffset ||
+      next.messagesOffset <= 0 ||
+      (next.messages[0]?.seq ?? 0) <= args.fromSeq
+    ) {
+      return
+    }
+    cursor = next
+  }
+}
+
+export function applySwarmReadOutcome(
+  result: AntigravitySwarmReadResult,
+  current: SwarmSnapshot | null,
+  commitSnapshot: (next: SwarmSnapshot | null) => void,
+  setError: (error: string | null) => void
+): void {
+  if (!result.ok) {
+    if (isSwarmDismissedError(result.error)) {
+      commitSnapshot(null)
+      setError(null)
+    } else {
+      setError(result.error)
+    }
+    return
+  }
+  setError(null)
+  if (result.status === 'none') {
+    commitSnapshot(null)
+  } else if (result.status === 'snapshot' && result.snapshot) {
+    commitSnapshot(result.snapshot)
+  } else if (result.status === 'delta' && result.delta) {
+    if (current && current.rosterKey === result.delta.rosterKey) {
+      commitSnapshot(applySwarmDelta(current, result.delta))
+    }
+  }
+}
+
+export function applySwarmStreamEvent(
+  event: AntigravitySwarmStreamEvent,
+  current: SwarmSnapshot | null,
+  commitSnapshot: (next: SwarmSnapshot | null) => void,
+  setError: (error: string | null) => void,
+  requestFullRead: () => void
+): void {
+  if (event.type === 'none') {
+    commitSnapshot(null)
+    setError(null)
+  } else if (event.type === 'snapshot') {
+    commitSnapshot(event.snapshot)
+    setError(null)
+  } else if (event.type === 'delta') {
+    if (current && current.rosterKey === event.rosterKey) {
+      commitSnapshot(applySwarmDelta(current, event.delta))
+    } else {
+      requestFullRead()
+    }
+    setError(null)
+  } else if (isSwarmDismissedError(event.reason)) {
+    commitSnapshot(null)
+    setError(null)
+  } else {
+    setError(event.reason)
+  }
 }
 
 export async function readSwarmMemberTranscriptRpc(

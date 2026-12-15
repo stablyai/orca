@@ -165,7 +165,8 @@ import {
   AntigravitySwarmMessagesParams,
   AntigravitySwarmReadFrameParams,
   AntigravitySwarmReadParams,
-  AntigravitySwarmSubscribeParams
+  AntigravitySwarmSubscribeParams,
+  AntigravitySwarmUnsubscribeParams
 } from './antigravity-swarm/antigravity-swarm-params'
 import {
   ArtifactsDeleteParams,
@@ -1474,6 +1475,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'antigravitySwarm.read': AntigravitySwarmReadParams,
   'antigravitySwarm.readFrame': AntigravitySwarmReadFrameParams,
   'antigravitySwarm.subscribe': AntigravitySwarmSubscribeParams,
+  'antigravitySwarm.unsubscribe': AntigravitySwarmUnsubscribeParams,
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,

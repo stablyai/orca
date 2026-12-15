@@ -1,18 +1,23 @@
 // Async brain-directory resolution for session & terminal targets and Swarm directory locator.
 
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  parseSwarmMembers,
+  SWARM_MEMBERS_MAX_BYTES
+} from '../../shared/antigravity-swarm/antigravity-swarm-view-sanitize'
 import { isAntigravityHostAccountHome } from './antigravity-host-acp'
 import {
   antigravityCanonicalAppDataDir,
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
+import { readContainedBoundedFile } from './antigravity-swarm-contained-io'
 import {
   FLAT_CONVERSATION_ID_RE,
   isPathWithinRealBrain,
@@ -127,16 +132,20 @@ async function probeSwarmRoot(brainDir: string, convId: string): Promise<Located
   return { brainDir, swarmRootConvId: convId, swarmDir, hasMembers, hasAnchor }
 }
 
-async function membersFileMentionsConv(membersPath: string, convId: string): Promise<boolean> {
-  try {
-    const st = await stat(membersPath)
-    if (!st.isFile() || st.size > 512 * 1024) {
-      return false
-    }
-    return (await readFile(membersPath, 'utf8')).includes(convId)
-  } catch {
+async function membersFileHasConv(
+  brainDir: string,
+  membersPath: string,
+  convId: string
+): Promise<boolean> {
+  const read = await readContainedBoundedFile(brainDir, membersPath, SWARM_MEMBERS_MAX_BYTES)
+  if (read.kind !== 'ok') {
     return false
   }
+  const roster = parseSwarmMembers(read.buffer.toString('utf8'))
+  if (!roster) {
+    return false
+  }
+  return Object.values(roster.members).some((member) => member.conversationId === convId)
 }
 
 /**
@@ -186,7 +195,7 @@ export async function locateSwarmInBrainDirs(
       const hit = await probeSwarmRoot(brainDir, rootId)
       if (
         hit?.hasMembers &&
-        (await membersFileMentionsConv(join(hit.swarmDir, 'members.json'), convId))
+        (await membersFileHasConv(brainDir, join(hit.swarmDir, 'members.json'), convId))
       ) {
         return hit
       }

@@ -1,29 +1,71 @@
 // Async bounded, racy-stat-safe Antigravity Swarm state store with incremental board tailing,
 // backward paging, member transcript drill-down, and safe chunked frame reads.
 
-import { open, type FileHandle } from 'node:fs/promises'
 import { extractSwarmMemberTranscriptEntries } from '../../shared/antigravity-swarm/antigravity-swarm-transcript-summary'
 import type {
   AntigravitySwarmMemberTranscriptResult,
   AntigravitySwarmMessagesResult,
   AntigravitySwarmReadFrameResult,
-  AntigravitySwarmReadResult,
-  SwarmSnapshot
+  AntigravitySwarmReadResult
 } from '../../shared/antigravity-swarm/antigravity-swarm-types'
+import { openValidatedSwarmFrame, readSwarmFrameChunk } from './antigravity-swarm-contained-io'
 import { RacyStatTextCache, readBoundedTranscriptLines } from './antigravity-swarm-file-io'
 import { IncrementalJsonlReader } from './antigravity-swarm-jsonl-tail'
 import {
   resolveBrainSubpath,
   SWARM_MAX_FRAME_BYTES,
-  validateSwarmFramePath,
   type LocatedSwarm
 } from './antigravity-swarm-paths'
+import {
+  fitEarlierMessagesToBudget,
+  payloadFitsByteBudget,
+  SWARM_DEFAULT_REPLY_BUDGET_BYTES,
+  trimSnapshotMessagesToBudget
+} from './antigravity-swarm-reply-budget'
 import { buildSwarmSnapshotState, type CachedViewEntry } from './antigravity-swarm-snapshot-builder'
+import { MAX_VIEW_CACHE_ENTRIES } from './antigravity-swarm-snapshot-io'
+import { TranscriptSummaryCache } from './antigravity-swarm-transcript-cache'
+
+export type AntigravitySwarmStoreLimits = {
+  maxTextEntries?: number
+  maxBoardBytes?: number
+  maxBoardEntries?: number
+  maxViewEntries?: number
+  maxTranscriptEntries?: number
+}
 
 export class AntigravitySwarmStore {
-  private readonly textCache = new RacyStatTextCache(512)
-  private readonly boardReader = new IncrementalJsonlReader()
+  private readonly textCache: RacyStatTextCache
+  private readonly boardReader: IncrementalJsonlReader
   private readonly viewCache = new Map<string, CachedViewEntry>()
+  private readonly transcriptCache: TranscriptSummaryCache
+  private readonly maxViewEntries: number
+
+  constructor(limits: AntigravitySwarmStoreLimits = {}) {
+    this.textCache = new RacyStatTextCache(limits.maxTextEntries ?? 512)
+    this.boardReader = new IncrementalJsonlReader(limits.maxBoardBytes, limits.maxBoardEntries)
+    this.transcriptCache = new TranscriptSummaryCache(limits.maxTranscriptEntries)
+    this.maxViewEntries = Math.max(1, limits.maxViewEntries ?? MAX_VIEW_CACHE_ENTRIES)
+  }
+
+  getCacheStats(): { boards: number; boardBytes: number; views: number; transcripts: number } {
+    return {
+      boards: this.boardReader.getCachedEntryCount(),
+      boardBytes: this.boardReader.getCachedBytes(),
+      views: this.viewCache.size,
+      transcripts: this.transcriptCache.getCachedEntryCount()
+    }
+  }
+
+  private snapshotDeps() {
+    return {
+      textCache: this.textCache,
+      boardReader: this.boardReader,
+      viewCache: this.viewCache,
+      transcriptCache: this.transcriptCache,
+      maxViewEntries: this.maxViewEntries
+    }
+  }
 
   async readSwarm(
     located: LocatedSwarm,
@@ -34,11 +76,12 @@ export class AntigravitySwarmStore {
       knownCount?: number
       rosterKey?: string
       includeRaw?: boolean
+      maxReplyBytes?: number
       now?: number
     } = {}
   ): Promise<AntigravitySwarmReadResult> {
     const state = await buildSwarmSnapshotState(
-      { textCache: this.textCache, boardReader: this.boardReader, viewCache: this.viewCache },
+      this.snapshotDeps(),
       located,
       options.now ?? Date.now()
     )
@@ -49,6 +92,7 @@ export class AntigravitySwarmStore {
     if (options.etag && options.etag === snapshot.etag) {
       return { ok: true, status: 'unchanged', etag: snapshot.etag, rosterKey: snapshot.rosterKey }
     }
+    const replyBudget = options.maxReplyBytes ?? SWARM_DEFAULT_REPLY_BUDGET_BYTES
 
     const canCheckDelta =
       options.rosterKey !== undefined &&
@@ -69,7 +113,7 @@ export class AntigravitySwarmStore {
       if (prefixMatches) {
         const appended = allMessages.slice(known)
         if (!appended.some((m) => m.control !== undefined)) {
-          return {
+          const deltaResult: AntigravitySwarmReadResult = {
             ok: true,
             status: 'delta',
             etag: snapshot.etag,
@@ -95,6 +139,9 @@ export class AntigravitySwarmStore {
             },
             ...(options.includeRaw ? { raw: rawFiles } : {})
           }
+          if (payloadFitsByteBudget(deltaResult, replyBudget)) {
+            return deltaResult
+          }
         }
       }
     }
@@ -104,18 +151,29 @@ export class AntigravitySwarmStore {
         ? Math.min(1000, options.tail)
         : 0
     const startOffset = tail > 0 && allMessages.length > tail ? allMessages.length - tail : 0
-    const tailedSnapshot: SwarmSnapshot =
-      startOffset > 0
-        ? { ...snapshot, messages: allMessages.slice(startOffset), messagesOffset: startOffset }
-        : snapshot
+    const rawPart = options.includeRaw ? { raw: rawFiles } : {}
+    const trimmed = trimSnapshotMessagesToBudget(
+      snapshot,
+      allMessages,
+      startOffset,
+      replyBudget,
+      (candidate) => ({
+        ok: true,
+        status: 'snapshot',
+        etag: snapshot.etag,
+        rosterKey: snapshot.rosterKey,
+        snapshot: candidate,
+        ...rawPart
+      })
+    )
 
     return {
       ok: true,
       status: 'snapshot',
       etag: snapshot.etag,
       rosterKey: snapshot.rosterKey,
-      snapshot: tailedSnapshot,
-      ...(options.includeRaw ? { raw: rawFiles } : {})
+      snapshot: trimmed.snapshot,
+      ...rawPart
     }
   }
 
@@ -127,13 +185,10 @@ export class AntigravitySwarmStore {
       beforeSeq: number
       limit?: number
       fromSeq?: number
+      maxReplyBytes?: number
     }
   ): Promise<AntigravitySwarmMessagesResult> {
-    const state = await buildSwarmSnapshotState(
-      { textCache: this.textCache, boardReader: this.boardReader, viewCache: this.viewCache },
-      located,
-      Date.now()
-    )
+    const state = await buildSwarmSnapshotState(this.snapshotDeps(), located, Date.now())
     if (!state) {
       return { ok: true, stale: true, rosterKey: '' }
     }
@@ -148,22 +203,22 @@ export class AntigravitySwarmStore {
     ) {
       return { ok: true, stale: true, rosterKey }
     }
-    const limit = Math.min(500, Math.max(1, Math.floor(query.limit ?? 200)))
-    let start = Math.max(0, query.before - limit)
     if (query.fromSeq !== undefined && query.fromSeq > 0) {
       const idx = all.findIndex((m) => m.seq === query.fromSeq)
       if (idx === -1 || idx >= query.before) {
         return { ok: true, notFound: true, rosterKey }
       }
-      start = Math.max(0, query.before - Math.ceil((query.before - idx) / limit) * limit)
     }
+    const limit = Math.min(500, Math.max(1, Math.floor(query.limit ?? 200)))
+    const maxReplyBytes = query.maxReplyBytes ?? SWARM_DEFAULT_REPLY_BUDGET_BYTES
+    const page = fitEarlierMessagesToBudget(all, query.before, limit, maxReplyBytes)
     return {
       ok: true,
       rosterKey,
-      offset: start,
+      offset: page.start,
       before: query.before,
       totalMessages: all.length,
-      messages: all.slice(start, query.before)
+      messages: page.messages
     }
   }
 
@@ -172,7 +227,7 @@ export class AntigravitySwarmStore {
     query: { memberName: string; limit?: number; beforeStep?: number; now?: number }
   ): Promise<AntigravitySwarmMemberTranscriptResult> {
     const state = await buildSwarmSnapshotState(
-      { textCache: this.textCache, boardReader: this.boardReader, viewCache: this.viewCache },
+      this.snapshotDeps(),
       located,
       query.now ?? Date.now()
     )
@@ -213,65 +268,21 @@ export class AntigravitySwarmStore {
     located: LocatedSwarm,
     query: { framePath: string; offset?: number; maxBytes?: number; windowBytes?: number }
   ): Promise<AntigravitySwarmReadFrameResult> {
-    const state = await buildSwarmSnapshotState(
-      { textCache: this.textCache, boardReader: this.boardReader, viewCache: this.viewCache },
-      located,
-      Date.now()
-    )
+    const state = await buildSwarmSnapshotState(this.snapshotDeps(), located, Date.now())
     if (!state) {
       return { ok: false, error: 'not_found' }
     }
-    const validated = await validateSwarmFramePath(
+    const maxAllowed = Math.min(query.maxBytes ?? SWARM_MAX_FRAME_BYTES, SWARM_MAX_FRAME_BYTES)
+    const opened = await openValidatedSwarmFrame(
       located.brainDir,
       query.framePath,
-      state.listedFramePaths
+      state.listedFramePaths,
+      maxAllowed
     )
-    if (!validated.ok) {
-      return validated
+    if (!opened.ok) {
+      return opened
     }
-    const maxAllowed = Math.min(query.maxBytes ?? SWARM_MAX_FRAME_BYTES, SWARM_MAX_FRAME_BYTES)
-    if (validated.size > maxAllowed) {
-      return { ok: false, error: 'too_large' }
-    }
-    const offset = Math.max(0, Math.floor(query.offset ?? 0))
-    if (offset > 0 && offset >= validated.size) {
-      return { ok: false, error: 'not_found' }
-    }
-    const windowCap =
-      query.windowBytes !== undefined && query.windowBytes > 0 ? query.windowBytes : validated.size
-    const chunkLen = Math.max(0, Math.min(validated.size - offset, windowCap))
-    let handle: FileHandle | null = null
-    try {
-      handle = await open(validated.realPath, 'r')
-      const buf = Buffer.allocUnsafe(chunkLen)
-      let readTotal = 0
-      while (readTotal < chunkLen) {
-        const { bytesRead } = await handle.read(
-          buf,
-          readTotal,
-          chunkLen - readTotal,
-          offset + readTotal
-        )
-        if (bytesRead <= 0) {
-          break
-        }
-        readTotal += bytesRead
-      }
-      return {
-        ok: true,
-        mimeType: validated.mimeType,
-        base64: buf.subarray(0, readTotal).toString('base64'),
-        byteOffset: offset,
-        totalBytes: validated.size,
-        complete: offset + readTotal >= validated.size
-      }
-    } catch {
-      return { ok: false, error: 'not_found' }
-    } finally {
-      if (handle) {
-        await handle.close().catch(() => {})
-      }
-    }
+    return readSwarmFrameChunk(opened, query)
   }
 }
 

@@ -4,5 +4,6 @@ export const MOBILE_ANTIGRAVITY_SWARM_RPC_METHODS = [
   'antigravitySwarm.messages',
   'antigravitySwarm.read',
   'antigravitySwarm.readFrame',
-  'antigravitySwarm.subscribe'
+  'antigravitySwarm.subscribe',
+  'antigravitySwarm.unsubscribe'
 ] as const

@@ -1,9 +1,7 @@
 // Execution-host async RPC handlers for Antigravity Swarm reads, paging, member transcripts,
 // safe chunked screenshot reads, and ref-counted streaming subscriptions.
 
-import { z } from 'zod'
-import type { BotShareMethodAccess } from '../../../../../shared/bots/bot-share-rpc-methods'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { SHARE_SELF } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import {
   AntigravitySwarmMemberTranscriptParams,
@@ -11,174 +9,68 @@ import {
   AntigravitySwarmReadFrameParams,
   AntigravitySwarmReadParams,
   AntigravitySwarmSubscribeParams,
+  AntigravitySwarmUnsubscribeParams,
   type AntigravitySwarmMemberTranscriptResult,
   type AntigravitySwarmMessagesResult,
-  type AntigravitySwarmReadError,
   type AntigravitySwarmReadFrameResult,
-  type AntigravitySwarmReadResult,
-  type SwarmTarget
+  type AntigravitySwarmReadResult
 } from '../../../../../shared/rpc-contract/antigravity-swarm/antigravity-swarm-params'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
-import {
-  isValidSwarmConversationId,
-  locateSwarmInBrainDirs,
-  resolveSessionSwarmBrainDirs,
-  resolveTerminalSwarmBrainDirs,
-  type LocatedSwarm
-} from '../../../../antigravity/antigravity-swarm-paths'
+import { SWARM_DEFAULT_REPLY_BUDGET_BYTES } from '../../../../antigravity/antigravity-swarm-reply-budget'
 import { antigravitySwarmStore } from '../../../../antigravity/antigravity-swarm-store'
-import {
-  antigravitySwarmWatcher,
-  type SwarmWatcherTargetResolver
-} from '../../../../antigravity/antigravity-swarm-watcher'
-import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
+import { antigravitySwarmWatcher } from '../../../../antigravity/antigravity-swarm-watcher'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import { requireInstalledStructuredHost } from '../structured-sessions/creation/structured-agent-session-gate'
-import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { supportsStructuredSessions } from '../structured-sessions/creation/structured-agent-session-gate'
+import {
+  buildSwarmWatcherResolver,
+  resolveSwarmTarget,
+  SHARE_BY_SWARM_TARGET
+} from './antigravity-swarm-target-resolution'
 
 const FRAME_REPLY_FIELDS_BYTES = 512
-const BRAIN_TRANSCRIPT_RE = /^(.*[^\\/])[\\/]+brain[\\/]+.+$/i
 
-const SwarmTargetShareEnvelope = lazyZodSchema(() =>
-  z.looseObject({
-    target: z.looseObject({
-      kind: z.string(),
-      sessionId: z.string().optional()
-    })
-  })
-)
-
-const SHARE_BY_SWARM_TARGET: BotShareMethodAccess = {
-  kind: 'chat',
-  sessionId: (params) => {
-    const parsed = SwarmTargetShareEnvelope.safeParse(params).data
-    return parsed?.target.kind === 'session' ? parsed.target.sessionId : undefined
-  }
+function replyBudgetFor(ctx: RpcContext): number {
+  return ctx.clientKind && ctx.requestId
+    ? remoteRpcContentBudget(ctx.requestId)
+    : SWARM_DEFAULT_REPLY_BUDGET_BYTES
 }
 
-type TargetResolution =
-  | { ok: true; located: LocatedSwarm | null }
-  | { ok: false; error: AntigravitySwarmReadError }
-
-function extractAppDataDirFromTranscript(transcriptPath: string | undefined): string | undefined {
-  if (!transcriptPath) {
-    return undefined
-  }
-  return BRAIN_TRANSCRIPT_RE.exec(transcriptPath)?.[1] || undefined
-}
-
-async function locateSessionSwarm(
-  record: NonNullable<
-    ReturnType<
-      Awaited<ReturnType<typeof requireInstalledStructuredHost>>['deps']['store']['getConversation']
-    >
-  >,
-  sessionId: string,
-  dataDirectory: string
-): Promise<TargetResolution> {
-  if (record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID || record.location.wslDistro) {
-    return { ok: false, error: 'unsupported_location' }
-  }
-  if (record.provider !== 'antigravity') {
-    return { ok: true, located: null }
-  }
-  const brainDirs = resolveSessionSwarmBrainDirs({
-    sessionId,
-    accountHome: record.accountHome,
-    dataDirectory
-  })
-  const seen = new Set<string>()
-  for (let i = record.providerHandleChain.length - 1; i >= 0; i -= 1) {
-    const nativeId = record.providerHandleChain[i]?.handle.nativeId
-    if (!nativeId || seen.has(nativeId) || !isValidSwarmConversationId(nativeId)) {
-      continue
-    }
-    seen.add(nativeId)
-    const located = await locateSwarmInBrainDirs(brainDirs, nativeId)
-    if (located) {
-      return { ok: true, located }
-    }
-  }
-  return { ok: true, located: null }
-}
-
-async function resolveSessionTarget(ctx: RpcContext, sessionId: string): Promise<TargetResolution> {
-  let host
-  try {
-    host = await requireInstalledStructuredHost(ctx, sessionId, true)
-  } catch {
-    return { ok: false, error: 'unavailable' }
-  }
-  const record = host.deps.store.getConversation(sessionId)
-  if (!record) {
-    return { ok: false, error: 'session_not_found' }
-  }
-  return locateSessionSwarm(record, sessionId, getProfileUserDataPath())
-}
-
-async function resolveTerminalTarget(
-  paneKey: string,
-  explicitConversationId?: string
-): Promise<TargetResolution> {
-  const rows = agentHookServer.getStatusSnapshotForPane(paneKey)
-  const agyRow = rows.find((row) => row.agentType === 'antigravity') ?? rows[0]
-  if (agyRow && agyRow.connectionId != null) {
-    return { ok: false, error: 'unsupported_location' }
-  }
-  const convId = explicitConversationId ?? agyRow?.providerSession?.id
-  if (!convId || !isValidSwarmConversationId(convId)) {
-    return { ok: true, located: null }
-  }
-  const extraAppDataDir = extractAppDataDirFromTranscript(agyRow?.providerSession?.transcriptPath)
-  const brainDirs = resolveTerminalSwarmBrainDirs(
-    extraAppDataDir ? { extraAppDataDirs: [extraAppDataDir] } : undefined
-  )
-  return { ok: true, located: await locateSwarmInBrainDirs(brainDirs, convId) }
-}
-
-async function resolveSwarmTarget(ctx: RpcContext, target: SwarmTarget): Promise<TargetResolution> {
-  return target.kind === 'session'
-    ? resolveSessionTarget(ctx, target.sessionId)
-    : resolveTerminalTarget(target.paneKey, target.conversationId)
-}
-
-async function buildWatcherResolver(
+/** Ties a swarm stream to transport abort and request-id unsubscribe (`antigravitySwarm.unsubscribe`). */
+function bindSwarmStream(
   ctx: RpcContext,
-  target: SwarmTarget
-): Promise<{ key: string; resolver: SwarmWatcherTargetResolver }> {
-  if (target.kind === 'terminal') {
-    const key = `terminal:${target.paneKey}:${target.conversationId ?? ''}`
-    return {
-      key,
-      resolver: async () => {
-        const res = await resolveTerminalTarget(target.paneKey, target.conversationId)
-        return res.ok ? { ok: true, located: res.located } : { ok: false, reason: res.error }
-      }
-    }
+  subscriptionId: string,
+  onClose: () => void
+): { isClosed: () => boolean; close: () => void } {
+  let closed = false
+  let releaseStream = (): void => {}
+  const onAbort = (): void => releaseStream()
+  const cleanup = (): void => {
+    closed = true
+    ctx.signal?.removeEventListener('abort', onAbort)
+    onClose()
   }
-  const key = `session:${target.sessionId}`
-  let host: Awaited<ReturnType<typeof requireInstalledStructuredHost>> | null = null
-  try {
-    host = await requireInstalledStructuredHost(ctx, target.sessionId, true)
-  } catch {
-    host = null
+  const registration =
+    typeof ctx.runtime.registerOwnedSubscriptionCleanup === 'function'
+      ? ctx.runtime.registerOwnedSubscriptionCleanup(
+          subscriptionId,
+          cleanup,
+          ctx.connectionId,
+          ctx.requestId
+        )
+      : (() => {
+          ctx.runtime.registerSubscriptionCleanup(
+            subscriptionId,
+            cleanup,
+            ctx.connectionId,
+            ctx.requestId
+          )
+          return { releaseIfCurrent: () => ctx.runtime.cleanupSubscription(subscriptionId) }
+        })()
+  releaseStream = registration.releaseIfCurrent
+  ctx.signal?.addEventListener('abort', onAbort, { once: true })
+  if (ctx.signal?.aborted) {
+    onAbort()
   }
-  const dataDirectory = getProfileUserDataPath()
-  return {
-    key,
-    resolver: async () => {
-      if (!host) {
-        return { ok: false, reason: 'unavailable' }
-      }
-      const record = host.deps.store.getConversation(target.sessionId)
-      if (!record) {
-        return { ok: false, reason: 'session_not_found' }
-      }
-      const res = await locateSessionSwarm(record, target.sessionId, dataDirectory)
-      return res.ok ? { ok: true, located: res.located } : { ok: false, reason: res.error }
-    }
-  }
+  return { isClosed: () => closed, close: () => releaseStream() }
 }
 
 let swarmSubSeq = 0
@@ -203,7 +95,8 @@ export const ANTIGRAVITY_SWARM_METHODS = [
         sinceSeq: params.sinceSeq,
         knownCount: params.knownCount,
         rosterKey: params.rosterKey,
-        includeRaw: params.includeRaw
+        includeRaw: params.includeRaw,
+        maxReplyBytes: replyBudgetFor(ctx)
       })
     }
   }),
@@ -225,7 +118,8 @@ export const ANTIGRAVITY_SWARM_METHODS = [
         before: params.before,
         beforeSeq: params.beforeSeq,
         limit: params.limit,
-        fromSeq: params.fromSeq
+        fromSeq: params.fromSeq,
+        maxReplyBytes: replyBudgetFor(ctx)
       })
     }
   }),
@@ -282,24 +176,37 @@ export const ANTIGRAVITY_SWARM_METHODS = [
     share: SHARE_BY_SWARM_TARGET,
     params: AntigravitySwarmSubscribeParams,
     handler: async (params, ctx, emit) => {
+      if (params.target.kind === 'session' && !supportsStructuredSessions(ctx)) {
+        emit({ type: 'error', reason: 'unavailable' })
+        return
+      }
       const seq = ++swarmSubSeq
       const subscriptionId = `antigravity-swarm:${ctx.connectionId ?? 'local'}:${seq}`
       let dispose = (): void => {}
-      const stream = bindStructuredAgentSessionStream(ctx, subscriptionId, () => dispose())
+      const stream = bindSwarmStream(ctx, subscriptionId, () => dispose())
       if (stream.isClosed()) {
         return
       }
-      const { key, resolver } = await buildWatcherResolver(ctx, params.target)
-      if (stream.isClosed()) {
-        return
-      }
+      const { key, resolver } = buildSwarmWatcherResolver(ctx, params.target)
       dispose = antigravitySwarmWatcher.subscribe(key, resolver, {
         tail: params.tail,
-        emit
+        maxEventBytes: replyBudgetFor(ctx),
+        emit,
+        onOversize: () => stream.close()
       })
       if (stream.isClosed()) {
         dispose()
       }
+    }
+  }),
+  defineMethod({
+    name: 'antigravitySwarm.unsubscribe',
+    permission: 'workspace',
+    share: SHARE_SELF,
+    params: AntigravitySwarmUnsubscribeParams,
+    handler: async ({ subscriptionId }, ctx) => {
+      ctx.runtime.releaseSubscriptionByRequest(ctx.connectionId, subscriptionId)
+      return { unsubscribed: true }
     }
   })
 ] as const

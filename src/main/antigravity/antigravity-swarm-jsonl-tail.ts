@@ -1,21 +1,25 @@
 // Async incremental byte-offset JSONL reader with head/tail anchor verification and racy-stat safety.
 
-import { open, stat, type FileHandle } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import {
   classifyReadAgainstCache,
   isStatCleanUnchanged,
   type CachedFileStat
 } from './antigravity-racy-stat'
-import { readBoundedFile, readExact, splitNonEmptyLines } from './antigravity-swarm-file-io'
-import { isPathWithinRealBrain } from './antigravity-swarm-paths'
+import { openContainedFileInBrain, readBoundedFromHandle } from './antigravity-swarm-contained-io'
+import { readExact, splitNonEmptyLines } from './antigravity-swarm-file-io'
 
 const ANCHOR_BYTES = 64
 const MAX_BOARD_FILE_BYTES = 32 * 1024 * 1024
+const DEFAULT_MAX_CACHED_BOARD_BYTES = 32 * 1024 * 1024
+const DEFAULT_MAX_CACHED_BOARDS = 64
 
 type JsonlTailState = {
   size: number
   mtimeMs: number
   ino: number
+  dev: number
   stat: CachedFileStat
   readOffset: number
   headAnchor: Buffer
@@ -52,58 +56,114 @@ function nextHeadAnchor(prev: Buffer, slice: Buffer, completeLen: number): Buffe
 
 export class IncrementalJsonlReader {
   private readonly cache = new Map<string, JsonlTailState>()
+  private readonly maxTotalBytes: number
+  private readonly maxEntries: number
+  private totalCachedBytes = 0
   private nextEpoch = 1
+
+  constructor(
+    maxTotalBytes = DEFAULT_MAX_CACHED_BOARD_BYTES,
+    maxEntries = DEFAULT_MAX_CACHED_BOARDS
+  ) {
+    this.maxTotalBytes = Math.max(1, maxTotalBytes)
+    this.maxEntries = Math.max(1, maxEntries)
+  }
+
+  getCachedEntryCount(): number {
+    return this.cache.size
+  }
+
+  getCachedBytes(): number {
+    return this.totalCachedBytes
+  }
+
+  private deleteEntry(filePath: string): void {
+    const existing = this.cache.get(filePath)
+    if (existing) {
+      this.totalCachedBytes = Math.max(0, this.totalCachedBytes - existing.size)
+      this.cache.delete(filePath)
+    }
+  }
+
+  private setEntry(filePath: string, next: JsonlTailState): void {
+    this.deleteEntry(filePath)
+    this.cache.set(filePath, next)
+    this.totalCachedBytes += next.size
+    while (
+      this.cache.size > 1 &&
+      (this.cache.size > this.maxEntries || this.totalCachedBytes > this.maxTotalBytes)
+    ) {
+      const oldest = this.cache.keys().next().value
+      if (oldest === undefined || oldest === filePath) {
+        break
+      }
+      this.deleteEntry(oldest)
+    }
+  }
 
   async read(
     brainDir: string,
     filePath: string,
     maxBytes = MAX_BOARD_FILE_BYTES
   ): Promise<JsonlTailResult> {
-    if (!(await isPathWithinRealBrain(brainDir, filePath, true))) {
-      this.cache.delete(filePath)
-      return { lines: [], epoch: 0, mtimeMs: 0, size: -1, ino: 0 }
-    }
     const statStartedAt = Date.now()
-    let st
-    try {
-      st = await stat(filePath)
-    } catch {
-      this.cache.delete(filePath)
+    const opened = await openContainedFileInBrain(brainDir, filePath)
+    if (!opened.ok) {
+      if (opened.error !== 'error') {
+        this.deleteEntry(filePath)
+      }
       return { lines: [], epoch: 0, mtimeMs: 0, size: -1, ino: 0 }
     }
-    if (!st.isFile() || st.size > maxBytes) {
-      this.cache.delete(filePath)
-      return { lines: [], epoch: 0, mtimeMs: st.mtimeMs, size: -1, ino: st.ino }
-    }
-    const hit = this.cache.get(filePath)
-    if (hit && hit.ino === st.ino && isStatCleanUnchanged(st, hit.stat)) {
-      return {
-        lines: hit.allLines,
-        epoch: hit.epoch,
-        mtimeMs: hit.mtimeMs,
-        size: hit.size,
-        ino: hit.ino
+    try {
+      const st = opened.stat
+      if (!st.isFile() || st.size > maxBytes) {
+        this.deleteEntry(filePath)
+        return { lines: [], epoch: 0, mtimeMs: st.mtimeMs, size: -1, ino: st.ino }
       }
-    }
-    if (hit && hit.readOffset > 0 && st.ino === hit.ino && st.size >= hit.size) {
-      const appended = await this.tryReadAppended(filePath, hit, statStartedAt)
-      if (appended) {
-        return appended
+      const hit = this.cache.get(filePath)
+      if (hit && hit.ino === st.ino && hit.dev === st.dev && isStatCleanUnchanged(st, hit.stat)) {
+        this.cache.delete(filePath)
+        this.cache.set(filePath, hit)
+        return {
+          lines: hit.allLines,
+          epoch: hit.epoch,
+          mtimeMs: hit.mtimeMs,
+          size: hit.size,
+          ino: hit.ino
+        }
       }
+      if (
+        hit &&
+        hit.readOffset > 0 &&
+        st.ino === hit.ino &&
+        st.dev === hit.dev &&
+        st.size >= hit.size
+      ) {
+        const appended = await this.tryReadAppended(filePath, opened.handle, st, hit, statStartedAt)
+        if (appended) {
+          return appended
+        }
+      }
+      return await this.readFull(filePath, opened.handle, st, maxBytes, statStartedAt)
+    } finally {
+      await opened.handle.close().catch(() => {})
     }
-    return this.readFull(filePath, maxBytes, statStartedAt)
   }
 
   private async tryReadAppended(
     filePath: string,
+    handle: FileHandle,
+    st: Stats,
     hit: JsonlTailState,
     statStartedAt: number
   ): Promise<JsonlTailResult | null> {
-    let handle: FileHandle | null = null
     try {
-      handle = await open(filePath, 'r')
-      const st = await handle.stat()
-      if (st.ino !== hit.ino || st.size < hit.size || hit.readOffset > st.size) {
+      if (
+        st.ino !== hit.ino ||
+        st.dev !== hit.dev ||
+        st.size < hit.size ||
+        hit.readOffset > st.size
+      ) {
         return null
       }
       if (hit.headAnchor.length > 0) {
@@ -163,6 +223,7 @@ export class IncrementalJsonlReader {
         size: st.size,
         mtimeMs: st.mtimeMs,
         ino: st.ino,
+        dev: st.dev,
         stat: check.stat ?? { mtimeMs: st.mtimeMs, size: st.size },
         readOffset,
         headAnchor,
@@ -172,7 +233,7 @@ export class IncrementalJsonlReader {
         allLines,
         epoch
       }
-      this.cache.set(filePath, next)
+      this.setEntry(filePath, next)
       return {
         lines: next.allLines,
         epoch: next.epoch,
@@ -182,21 +243,19 @@ export class IncrementalJsonlReader {
       }
     } catch {
       return null
-    } finally {
-      if (handle) {
-        await handle.close().catch(() => {})
-      }
     }
   }
 
   private async readFull(
     filePath: string,
+    handle: FileHandle,
+    st: Stats,
     maxBytes: number,
     statStartedAt: number
   ): Promise<JsonlTailResult> {
-    const read = await readBoundedFile(filePath, maxBytes)
+    const read = await readBoundedFromHandle(handle, st, maxBytes)
     if (read.kind !== 'ok') {
-      this.cache.delete(filePath)
+      this.deleteEntry(filePath)
       return { lines: [], epoch: 0, mtimeMs: 0, size: -1, ino: 0 }
     }
     const buf = read.buffer
@@ -216,6 +275,7 @@ export class IncrementalJsonlReader {
       size: read.size,
       mtimeMs: read.mtimeMs,
       ino: read.ino,
+      dev: read.dev,
       stat: check.stat ?? { mtimeMs: read.mtimeMs, size: read.size },
       readOffset,
       headAnchor: Buffer.from(buf.subarray(0, Math.min(ANCHOR_BYTES, readOffset))),
@@ -225,7 +285,7 @@ export class IncrementalJsonlReader {
       allLines,
       epoch: this.nextEpoch++
     }
-    this.cache.set(filePath, next)
+    this.setEntry(filePath, next)
     return {
       lines: next.allLines,
       epoch: next.epoch,
