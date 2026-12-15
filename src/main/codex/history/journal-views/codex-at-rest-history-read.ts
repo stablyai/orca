@@ -3,7 +3,10 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  isWslUncPath,
+  normalizeWindowsTranscriptPath
+} from '../../../../shared/file-access/wsl-paths'
 import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/session-path-absence'
 import { codexHistoryRootStart } from '../../../native-chat/agent-session-journal/history-import/journal-codex-history-placement'
 import * as local from '../../../native-chat/transcript-history/codex/codex-local-history'
@@ -241,33 +244,35 @@ export const toCodexAtRestTurnRecord = (threadId: string, t: CodexAtRestRolloutT
   items: [...t.items.values()]
 })
 
+const isHostLocalPath = (p: string) =>
+  isAbsolute(p) &&
+  !(process.platform === 'win32' && p.startsWith('/') && !p.startsWith('//')) &&
+  !isWslUncPath(normalizeWindowsTranscriptPath(p))
+
 export async function admitCodexRolloutPath(
   root: string,
   candidate: string,
   ctx: { signal: AbortSignal; assertCurrent?: () => void }
 ) {
-  if (
-    !isAbsolute(root) ||
-    !isAbsolute(candidate) ||
-    isWslUncPath(root) ||
-    isWslUncPath(candidate)
-  ) {
+  if (!isHostLocalPath(root) || !isHostLocalPath(candidate)) {
     return { kind: 'rejected' as const }
   }
   ctx.signal.throwIfAborted()
   ctx.assertCurrent?.()
+  let realRoot: string, path: string
   try {
-    const [realRoot, path] = await waitForPromiseWithSignal(
+    ;[realRoot, path] = await waitForPromiseWithSignal(
       Promise.all([realpath(resolve(root)), realpath(resolve(candidate))]),
       ctx.signal
     )
-    ctx.assertCurrent?.()
-    const rel = relative(realRoot, path)
-    const ok = rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
-    return ok ? { kind: 'found' as const, path } : { kind: 'rejected' as const }
   } catch (error) {
     ctx.signal.throwIfAborted()
+    ctx.assertCurrent?.()
     const kind = isMissingTranscriptPathError(error) ? ('missing' as const) : ('rejected' as const)
     return { kind }
   }
+  ctx.assertCurrent?.()
+  const rel = relative(realRoot, path)
+  const ok = rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  return ok ? { kind: 'found' as const, path } : { kind: 'rejected' as const }
 }

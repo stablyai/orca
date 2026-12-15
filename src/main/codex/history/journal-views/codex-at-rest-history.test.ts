@@ -25,33 +25,21 @@ afterEach(async () => {
 })
 
 it('imports external paginated turns with mirror records and deduplicates against app-server resume', async () => {
-  const mirror = f.ev(
-    12,
-    { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'In terminal' }] },
-    'response_item'
-  )
-  const chat = await f.setup({
-    rows: [
-      ...f.BASE,
-      ...f.turn('turn-1', 10, 'In terminal', 'Done in terminal', {
-        extra: [mirror, f.ev(14, { type: 'token_count', total_tokens: 123 })]
-      })
-    ]
+  const mirror = f.ev(12, { type: 'message', role: 'user', content: [] }, 'response_item')
+  const t1 = f.turn('turn-1', 10, 'In terminal', 'Done in terminal', {
+    extra: [mirror, f.ev(14, { type: 'token_count', total_tokens: 123 })]
   })
+  const chat = await f.setup({ rows: [...f.BASE, ...t1] })
   await f.sync(chat)
   expect(await f.texts(chat.journal)).toEqual([...INIT, 'In terminal', 'Done in terminal'])
   expect(await f.statuses(chat.journal)).toBe(1)
 
   const cur = chat.journal.cursor()
-  const ok = await resume(chat, [
-    f.resumeTurn('turn-1', 10, f.msgItems('turn-1', 'In terminal', 'Done in terminal')),
-    f.resumeTurn(
-      'turn-0',
-      0,
-      f.msgItems('turn-0', 'Initial prompt', 'Initial reply', 'orca-turn-0')
-    )
-  ])
-  expect(ok).toBe(true)
+  const t0Items = f.msgItems('turn-0', 'Initial prompt', 'Initial reply', 'orca-turn-0')
+  const t1Items = f.msgItems('turn-1', 'In terminal', 'Done in terminal')
+  expect(
+    await resume(chat, [f.resumeTurn('turn-1', 10, t1Items), f.resumeTurn('turn-0', 0, t0Items)])
+  ).toBe(true)
   expect(chat.journal.cursor()).toEqual(cur)
   expect(await f.statuses(chat.journal)).toBe(1)
 })
@@ -99,13 +87,12 @@ it('imports standalone generated images (item_completed and running->completed r
     { type: 'image-ref', url: `data:image/png;base64,${PNG}`, alt: 'Generated image' }
   ])
   const cur = chat.journal.cursor()
-  await resume(chat, [
-    f.resumeTurn('turn-img', 10, [
-      ...f.msgItems('turn-img', 'Draw cat'),
-      { type: 'imageGeneration', id: 'ig_1', status: 'completed', savedPath: '/tmp/cat.png' },
-      { type: 'imageGeneration', id: 'ig_2', status: 'completed', result: PNG }
-    ])
-  ])
+  const resItems = [
+    ...f.msgItems('turn-img', 'Draw cat'),
+    { type: 'imageGeneration', id: 'ig_1', status: 'completed', savedPath: '/tmp/cat.png' },
+    { type: 'imageGeneration', id: 'ig_2', status: 'completed', result: PNG }
+  ]
+  expect(await resume(chat, [f.resumeTurn('turn-img', 10, resItems)])).toBe(true)
   expect(chat.journal.cursor()).toEqual(cur)
 })
 

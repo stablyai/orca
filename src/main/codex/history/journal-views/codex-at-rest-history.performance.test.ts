@@ -6,6 +6,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { mkdir, unlink } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { configureHostReadableTranscriptPathSources } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
+import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
 import { createCodexAtRestHistoryReconciler } from './codex-at-rest-history'
 import * as f from './codex-at-rest-history.test-fixture'
 
@@ -101,24 +102,31 @@ it('aborts mid-open and mid-stat on close without writing a stale cache entry', 
   await f.sync(chat, rec)
   await abort('stat', true)
   expect(fsCalls).toEqual(ONE_STAT)
+  const rCtrl = new AbortController()
+  fsHang.open = true
+  const pending = readCodexRolloutBytes(chat.file, 0, { signal: rCtrl.signal })
+    [Symbol.asyncIterator]()
+    .next()
+  rCtrl.abort(new Error('open-aborted'))
+  await expect(pending).rejects.toThrow('open-aborted')
+  fsHang.open = false
 })
 
 it('caches deterministic declines and keeps cold .zst lookup single-home without cross-home sync fs', async () => {
   let clock = f.NOW
-  const chat = await f.setup({
-    sid: 'codex-perf-declined',
-    rows: [...f.BASE, ...f.turn('turn-1', 10, 'In progress', 'Partial', { complete: false })]
-  })
+  const incRows = [
+    ...f.BASE,
+    ...f.turn('turn-1', 10, 'In progress', 'Partial', { complete: false })
+  ]
+  const chat = await f.setup({ sid: 'codex-perf-declined', rows: incRows })
   const rec = createCodexAtRestHistoryReconciler({ now: () => clock })
   await f.sync(chat, rec)
   reset()
   await f.sync(chat, rec)
   expect(fsCalls).toEqual(ONE_STAT)
-
   await f.writeRows(chat.file, f.EXT)
   await f.sync(chat, rec)
   expect(await f.texts(chat.journal)).toContain('Ext reply')
-
   await unlink(chat.file)
   await f.sync(chat, rec)
   clock += 30_000
@@ -128,11 +136,8 @@ it('caches deterministic declines and keeps cold .zst lookup single-home without
   await f.sync(chat, rec)
   expect(fsCalls).toEqual(ONE_STAT)
 
-  const zstCap = await f.setup({
-    sid: 'codex-perf-zst-cap',
-    zst: true,
-    rows: [...f.BASE, ...f.turn('turn-1', 10, 'Big', 'A'.repeat(2048))]
-  })
+  const bigRows = [...f.BASE, ...f.turn('turn-1', 10, 'Big', 'A'.repeat(2048))]
+  const zstCap = await f.setup({ sid: 'codex-perf-zst-cap', zst: true, rows: bigRows })
   const extraHomes = vi.fn(() => [])
   configureHostReadableTranscriptPathSources({ getAdditionalCodexHomePaths: extraHomes })
   try {

@@ -2,6 +2,7 @@
 // without spawning codex app-server, using the shared bounded file-proof cache.
 
 import { join } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import * as handles from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -55,11 +56,14 @@ export function createCodexAtRestHistoryReconciler(
     token: source.AtRestHistorySourceToken,
     ctx: RunCtx
   ) => {
-    const found = await findCodexStoreRollout(sessionsDir, threadId, {
-      strictErrors: true,
-      singleHome: true,
-      ...ctx
-    }).catch((err: unknown) => {
+    const found = await waitForPromiseWithSignal(
+      findCodexStoreRollout(sessionsDir, threadId, {
+        strictErrors: true,
+        singleHome: true,
+        ...ctx
+      }),
+      ctx.signal
+    ).catch((err: unknown) => {
       ctx.signal.throwIfAborted()
       ctx.assertCurrent?.()
       if (err instanceof Error && err.message.startsWith('session-')) {
