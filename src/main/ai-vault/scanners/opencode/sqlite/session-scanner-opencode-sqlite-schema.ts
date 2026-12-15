@@ -24,3 +24,8 @@ export function canReadOpenCodeMessageParts(db: SyncDatabase): boolean {
     columnExists(db, 'part', 'data')
   )
 }
+
+/** Skip text OpenCode adds to a message for the model, such as a mentioned file's contents; its TUI hides it. */
+export function openCodeVisiblePartFilter(alias: 'p' | 'fp' = 'p'): string {
+  return `AND json_extract(${alias}.data, '$.synthetic') IS NOT 1`
+}
