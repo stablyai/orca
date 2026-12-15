@@ -40,7 +40,8 @@ import {
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import type { BotItemFileContext } from './bot-item-file-open'
+import type { RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
+import { createBotItemOwnerRoute, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
@@ -407,7 +408,19 @@ export function BotItemLinkRowList({
   )
 }
 
-/** Files open only inside the bot's own folder; editor opens place beside sourceTabId when given. */
-export function useBotItemFileContext(bot: Bot, sourceTabId = '') {
-  return useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
+export function useBotItemFileContext(bot: RoutableBotHome, sourceTabId = '') {
+  const context = useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
+  const { id, hostId, folderWorkspaceId } = bot
+  return useMemo(() => {
+    if (!context) {
+      return undefined
+    }
+    const ownerBot = { id, hostId, folderWorkspaceId }
+    const openInOwnerWindow = createBotItemOwnerRoute(ownerBot, false)
+    return {
+      ...context,
+      ownerBot,
+      fileLinkContext: { ...context.fileLinkContext, openInOwnerWindow }
+    }
+  }, [context, id, hostId, folderWorkspaceId])
 }
