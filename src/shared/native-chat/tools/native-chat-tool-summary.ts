@@ -1,6 +1,6 @@
 import {
   collapsedToolInputPrefix,
-  unwrapLoginShellCommand,
+  shellCommandPreview,
   MAX_TOOL_PREVIEW_LENGTH
 } from './native-chat-tool-preview-prefix'
 import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
@@ -36,7 +36,7 @@ export type ToolInputDisplay = {
 
 export function summarizeToolInput(input: unknown): string {
   // Strip shell wrappers before clipping because their closing quote proves the match.
-  const collapsed = collapsedToolInputPrefix(unwrapLoginShellCommand(formatToolInputPreview(input)))
+  const collapsed = collapsedToolInputPrefix(shellCommandPreview(formatToolInputPreview(input)))
   return collapsed.length <= MAX_TOOL_PREVIEW_LENGTH
     ? collapsed
     : `${textSlice.sliceAtCodeUnitLimit(collapsed, MAX_TOOL_PREVIEW_LENGTH - 1)}…`
