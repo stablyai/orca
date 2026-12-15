@@ -116,9 +116,20 @@ export function createHostManualAccountSwitchHandler(
         host?.agentRunning(id) && host.deps.store.getRecord(id)?.lease.runtimeFence === fence
       )
     },
-    // Rewired to #68245's usage-limited chat wake entry point once it lands.
-    recoverAlreadyLimitedChat: async (id) =>
-      (await getStructuredAgentSessionHost()?.releaseOffAccount(id, () => true)) === 'released'
+    recoverAlreadyLimitedChat: async (id) => {
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        return false
+      }
+      const ulc: {
+        dispose: () => void
+        wakeMovedSessions?: (ids: readonly string[]) => Promise<readonly string[]>
+      } = host.usageLimitContinue
+      if (typeof ulc.wakeMovedSessions === 'function') {
+        return (await ulc.wakeMovedSessions([id])).includes(id)
+      }
+      return (await host.releaseOffAccount(id, () => true)) === 'released'
+    }
   })
   rt.agentTransitions.subscribe((c) => {
     if (isAgentPaneIdlePhase(c.kind === 'moved' ? c.to : c.phase)) {
