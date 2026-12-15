@@ -15,12 +15,13 @@ type Owner = {
   count: number
   allHaveBindings: boolean
 }
+type Staged = PublishedPaneBinding & { superseded?: { ptyId: string; generation: number }[] }
 type Leaf = { owner: Owner; last?: { ptyId: string; generation: number } }
 export type LocalWorkspace = {
   tabs: Map<string, Owner>
   leaves: Map<string, Leaf>
-  dirty: Map<string, PublishedPaneBinding>
-  deferred: Map<string, PublishedPaneBinding>
+  dirty: Map<string, Staged>
+  deferred: Map<string, Staged>
   rebuild: boolean
 }
 type Candidates = { rowIndex: number; ids: string[] }
@@ -63,6 +64,7 @@ export function noteLocalRecord(
     ws.dirty.delete(id)
   }
   for (const binding of change.bindings?.set ?? []) {
+    const prev = ws.dirty.get(binding.leafId) ?? ws.deferred.get(binding.leafId)
     ws.deferred.delete(binding.leafId)
     const generation = ws.leaves.get(binding.leafId)?.last?.generation
     if (
@@ -73,7 +75,17 @@ export function noteLocalRecord(
     ) {
       ws.dirty.delete(binding.leafId)
     } else {
-      ws.dirty.set(binding.leafId, binding)
+      let superseded = prev?.superseded
+      if (
+        prev?.ptyId &&
+        prev.ptyId !== binding.ptyId &&
+        prev.ptyGeneration !== undefined &&
+        prev.ptyGeneration < binding.ptyGeneration
+      ) {
+        superseded ??= []
+        superseded.push({ ptyId: prev.ptyId, generation: prev.ptyGeneration })
+      }
+      ws.dirty.set(binding.leafId, superseded ? { ...binding, superseded } : binding)
     }
   }
 }
@@ -94,7 +106,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
     holds: Pick<LayoutFrameBuildHolds, 'keepsTerminalLayout' | 'held'>
   ): LocalRetirements | undefined {
     let retired: Map<string, Map<string, Candidates>> | undefined
-    function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: PublishedPaneBinding): void {
+    function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: Staged): void {
       const { id, entityId, rowIndex } = leaf.owner
       const { ptyId, ptyGeneration } = pane
       const last = leaf.last
@@ -114,13 +126,26 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         ws.deferred.set(pane.leafId, pane)
         return
       }
-      if (last && last.ptyId !== ptyId) {
+      function nominate(oldId: string): void {
+        if (oldId === ptyId) {
+          return
+        }
         retired ??= new Map()
         const tabs = retired.get(key) ?? new Map<string, Candidates>()
         const candidate: Candidates = tabs.get(entityId) ?? { rowIndex, ids: [] }
-        candidate.ids.push(last.ptyId)
+        candidate.ids.push(oldId)
         tabs.set(entityId, candidate)
         retired.set(key, tabs)
+      }
+      if (last) {
+        nominate(last.ptyId)
+      }
+      if (pane.superseded) {
+        for (const old of pane.superseded) {
+          if (old.generation < ptyGeneration) {
+            nominate(old.ptyId)
+          }
+        }
       }
       leaf.last = { ptyId, generation: ptyGeneration }
     }

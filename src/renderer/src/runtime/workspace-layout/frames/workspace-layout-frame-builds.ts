@@ -244,9 +244,27 @@ export function createLocalPaneRetirementTracker() {
     observed.clear()
     streamEpoch = epoch
   }
+  function clearPending(): void {
+    for (const ws of observed.values()) {
+      ws.dirty.clear()
+      ws.deferred.clear()
+      ws.rebuild = true
+    }
+  }
   function noteFrame(frame: WorkspaceLayoutChangeFrame): void {
-    if (frame.type === 'snapshot' || (frame.type === 'records' && streamEpoch !== frame.epoch)) {
+    if (
+      (frame.type === 'snapshot' || frame.type === 'records') &&
+      (!frame.epoch || streamEpoch !== frame.epoch)
+    ) {
       reset(frame.epoch)
+    } else if (frame.type === 'snapshot') {
+      clearPending()
+      const present = new Set(frame.workspaces.map(({ key }) => key))
+      for (const key of observed.keys()) {
+        if (!present.has(key)) {
+          observed.delete(key)
+        }
+      }
     } else if (frame.type === 'workspace') {
       const ws = observed.get(frame.key)
       if (ws) {
@@ -268,7 +286,7 @@ export function createLocalPaneRetirementTracker() {
   return {
     ...createLocalPaneObservations(observed),
     reset,
-    clear: () => observed.clear(),
+    clearPending,
     leafCount: (key: string) => observed.get(key)?.leaves.size ?? 0,
     noteFrame
   }

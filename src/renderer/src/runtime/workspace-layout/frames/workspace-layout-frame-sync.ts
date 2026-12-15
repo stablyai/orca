@@ -115,7 +115,7 @@ export function openWorkspaceLayoutFrameSync(
   const resetDrawn = (): void => {
     shown.clear()
     removed.clear()
-    localRetirements?.clear()
+    localRetirements?.reset()
     syncUnshownKeys(cacheStore.current, shown, unshown)
   }
 
@@ -253,7 +253,7 @@ export function openWorkspaceLayoutFrameSync(
   const stream = openLayoutFrameStream(source, receive, (open) => {
     streamOpen = open
     if (!open) {
-      localRetirements?.reset()
+      localRetirements?.clearPending()
     }
   })
   const stopHeldTabsListener = onDrawnTabsRedraw((workspaces) => {

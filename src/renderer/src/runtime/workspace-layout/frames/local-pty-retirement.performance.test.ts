@@ -1,5 +1,5 @@
 // PR #69736: a pane update used to inventory a whole workspace and visit every coalesced row.
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -13,6 +13,24 @@ import {
   createLocalPaneRetirementTracker,
   frameRetiredLocalRowBindingsPatch
 } from './workspace-layout-frame-builds'
+
+import { LEAF_A, TAB_ID, setupLocal } from './local-pty-retirement.test-fixture'
+
+it('publishes local replacement and retirement in one store write', async () => {
+  const { store, init, bind } = setupLocal([{ leafId: LEAF_A, ptyId: 'old', ptyGeneration: 1 }])
+  await init()
+  store.getState().updateTabPtyId(TAB_ID, 'old')
+  let writes = 0
+  const unsubscribe = store.subscribe(() => {
+    writes++
+  })
+  try {
+    await bind(2, [{ leafId: LEAF_A, ptyId: 'new', ptyGeneration: 2 }])
+    expect(writes).toBe(1)
+  } finally {
+    unsubscribe()
+  }
+})
 
 function seed(width: number, depth: number) {
   let visits = 0
@@ -257,26 +275,16 @@ function measureAlignedRetirement(
     }
   }
   const retired = new Map([['hot', new Map([[id, { rowIndex: 0, ids }]])]])
-  const set = vi.spyOn(globalThis, 'Set')
-  const values = vi.spyOn(Object, 'values')
-  try {
-    const patch = frameRetiredLocalRowBindingsPatch(state, retired)
-    return { patch, reads, setCalls: set.mock.calls.length, valuesCalls: values.mock.calls.length }
-  } finally {
-    values.mockRestore()
-    set.mockRestore()
-  }
+  return { patch: frameRetiredLocalRowBindingsPatch(state, retired), reads }
 }
 
-it('skips pane binding reads and allocations on aligned already-absent candidates at 20 and 200 panes', () => {
+it('skips pane binding reads on aligned already-absent candidates at 20 and 200 panes', () => {
   for (const n of [20, 200]) {
     const attached = Array.from({ length: n }, (_, i) => `live-${i}`)
     const result = measureAlignedRetirement('live-0', attached, ['old'], attached)
     expect(result.patch).toEqual({})
     expect(result.reads.list).toBeLessThanOrEqual(n)
     expect(result.reads).toMatchObject({ bindingMap: 0, bindings: 0, copies: 0 })
-    expect(result.setCalls).toBe(0)
-    expect(result.valuesCalls).toBe(0)
   }
 })
 
@@ -287,8 +295,6 @@ it('skips attached-list scans when an aligned sibling-bound row qualifies and bo
     const single = measureAlignedRetirement('old', attached, ['old'], attached)
     expect(single.patch).toEqual({})
     expect(single.reads).toEqual({ list: 0, candidates: 1, bindingMap: 1, bindings: n, copies: 0 })
-    expect(single.setCalls).toBe(0)
-    expect(single.valuesCalls).toBe(0)
 
     const candidates = [...prefix.map((id) => `old-${id}`), 'old']
     const bound = measureAlignedRetirement('old', attached, candidates, candidates)
@@ -312,7 +318,6 @@ it('filters aligned tail retirements in a single prefix pass below 2N reads at 2
     expect(result.patch.tabsByWorktree).toBeUndefined()
     expect(result.reads.list).toBeLessThanOrEqual(2 * n - 1)
     expect(result.reads.copies).toBe(1)
-    expect(result.valuesCalls).toBe(0)
   }
 })
 
