@@ -22800,6 +22800,10 @@
         "unreported": "此会话无法提供上下文用量"
       },
       "agentMessage": {
+        "automationsSender": "自动化",
+        "itemsSender": "事项",
+        "backgroundTasksSender": "后台任务",
+        "sideChatSender": "支线聊天",
         "unnamedSender": "一个智能体",
         "senderReplaced": "{{name}} 已不在其终端中运行；现在有另一个智能体在该终端中运行。如有需要，请从侧边栏打开该终端",
         "senderAmbiguous": "Orca 无法确定 {{name}} 在哪个终端中运行。请从侧边栏打开终端",

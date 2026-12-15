@@ -23984,6 +23984,10 @@
         "unreported": "此工作階段無法提供上下文用量。"
       },
       "agentMessage": {
+        "automationsSender": "自動化",
+        "itemsSender": "項目",
+        "backgroundTasksSender": "背景任務",
+        "sideChatSender": "旁支聊天",
         "unnamedSender": "一個代理程式",
         "goToAgent": "前往代理程式",
         "senderReplaced": "{{name}} 已不在其終端機中執行；目前有另一個代理程式在該終端機中執行。如有需要，請從側邊欄開啟該終端機。",

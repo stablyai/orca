@@ -22914,6 +22914,10 @@
         "unreported": "이 세션에서는 컨텍스트 사용량을 확인할 수 없습니다."
       },
       "agentMessage": {
+        "automationsSender": "자동화",
+        "itemsSender": "항목",
+        "backgroundTasksSender": "백그라운드 작업",
+        "sideChatSender": "사이드 채팅",
         "unnamedSender": "에이전트",
         "goToAgent": "에이전트로 이동",
         "senderReplaced": "{{name}}이(가) 더 이상 해당 터미널에서 실행되지 않습니다. 현재 다른 에이전트가 실행 중입니다. 필요하면 사이드바에서 해당 터미널을 여세요.",

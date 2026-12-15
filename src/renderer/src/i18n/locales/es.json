@@ -23263,6 +23263,10 @@
         "unreported": "El uso del contexto no está disponible para esta sesión."
       },
       "agentMessage": {
+        "automationsSender": "Automatizaciones",
+        "itemsSender": "Elementos",
+        "backgroundTasksSender": "Tareas en segundo plano",
+        "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",
         "goToAgent": "Ir al agente",
         "senderReplaced": "{{name}} ya no se está ejecutando en su terminal; ahora se ejecuta otro agente allí. Si necesitas esa terminal, ábrela desde la barra lateral.",
