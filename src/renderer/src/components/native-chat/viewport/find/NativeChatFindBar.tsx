@@ -85,11 +85,11 @@ export function NativeChatFindBar({
         onChange={(event) => setQuery(event.target.value)}
         placeholder={t('components.native-chat.find.label', 'Find in chat')}
         aria-label={t('components.native-chat.find.label', 'Find in chat')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground @max-[13em]/chat-find:flex-[1_0_100%]"
+        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground @max-[17em]/chat-find:flex-[1_0_100%]"
       />
       <span
         aria-live="polite"
-        className="max-w-[40%] shrink-0 truncate px-1 text-xs tabular-nums text-muted-foreground @max-[15rem]/chat-find:px-0 @max-[13em]/chat-find:max-w-none @max-[13em]/chat-find:flex-1"
+        className="max-w-[40%] shrink-0 truncate px-1 text-xs tabular-nums text-muted-foreground @max-[15rem]/chat-find:px-0 @max-[17em]/chat-find:max-w-none @max-[17em]/chat-find:flex-1"
         title={status}
       >
         {status}
@@ -101,7 +101,7 @@ export function NativeChatFindBar({
         size="icon-xs"
         onClick={() => step(-1)}
         disabled={matchCount === 0}
-        className="shrink-0 @max-[15rem]/chat-find:disabled:hidden"
+        className="shrink-0 @max-[18em]/chat-find:disabled:hidden"
         title={previousLabel}
         aria-label={previousLabel}
       >
@@ -113,7 +113,7 @@ export function NativeChatFindBar({
         size="icon-xs"
         onClick={() => step(1)}
         disabled={matchCount === 0}
-        className="shrink-0 @max-[15rem]/chat-find:disabled:hidden"
+        className="shrink-0 @max-[18em]/chat-find:disabled:hidden"
         title={nextLabel}
         aria-label={nextLabel}
       >
