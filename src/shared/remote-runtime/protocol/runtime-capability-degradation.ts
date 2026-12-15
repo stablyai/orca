@@ -18,6 +18,7 @@ export type RuntimeBrowserUnavailableReason =
   | 'executable_not_executable'
   | 'electron_start_failed'
   | 'chromium_start_failed'
+  | 'tilion_start_failed'
   | 'provider_unhealthy'
   | 'desktop_window_unavailable'
   | 'unknown'

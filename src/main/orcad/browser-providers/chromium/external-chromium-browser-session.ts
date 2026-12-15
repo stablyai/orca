@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -20,16 +20,17 @@ import {
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
 import { runProcess } from '@orca/process-host'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
-import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
+import {
+  writeAgentBrowserConfig,
+  agentBrowserLaunchArgs,
+  externalChromiumAgentBrowserEnvironment,
+  type ExternalChromiumLaunch
+} from './external-chromium-agent-browser-environment'
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
 
-export type ExternalChromiumLaunch = {
-  executablePath: string
-  browserArgs?: readonly string[]
-  provider: 'electron' | 'chromium'
-}
+export type { ExternalChromiumLaunch }
 
 const AgentBrowserTab = lazyZodSchema(() =>
   z.object({
@@ -110,7 +111,8 @@ export class ExternalChromiumBrowserSession {
       .update(`${statePath}:${launch.provider}`)
       .digest('hex')
       .slice(0, 16)
-    this.sessionName = `orca-orcad-${this.identity}`
+    // Never resume a cloud daemon with another profile or account's credentials.
+    this.sessionName = `orca-orcad-${launch.provider === 'tilion' ? randomUUID() : this.identity}`
   }
 
   private profilePath(): Promise<string> {
@@ -122,15 +124,10 @@ export class ExternalChromiumBrowserSession {
     return this.profilePathResolution
   }
 
-  // Empty, so agent-browser's defaults (headless, no extensions) apply instead of a user's config.
+  // Only load Orca's chosen plugin, never project or user settings.
   private configPath(): Promise<string> {
     if (!this.configPathWrite) {
-      const write = (async () => {
-        const path = join(this.statePath, 'agent-browser-config.json')
-        await mkdir(this.statePath, { recursive: true, mode: 0o700 })
-        await writeFile(path, '{}\n', { mode: 0o600 })
-        return path
-      })()
+      const write = writeAgentBrowserConfig(this.launch, this.statePath)
       // A failed write retries on the next command instead of failing every later one.
       write.catch(() => {
         if (this.configPathWrite === write) {
@@ -150,15 +147,16 @@ export class ExternalChromiumBrowserSession {
     await mkdir(profilePath, { recursive: true, mode: 0o700 })
     await chmod(profilePath, 0o700)
     signal?.throwIfAborted()
-    // Stable sessions survive orcad restarts without --cdp binding; reuse them to preserve live tabs.
-    const reusable = await this.readActiveTabId(signal)
-    signal?.throwIfAborted()
-    if (reusable) {
-      return reusable
+    if (this.launch.provider !== 'tilion') {
+      // Stable local sessions survive orcad restarts; reuse them to preserve live tabs.
+      const reusable = await this.readActiveTabId(signal)
+      signal?.throwIfAborted()
+      if (reusable) {
+        return reusable
+      }
+      await this.stop()
+      signal?.throwIfAborted()
     }
-    // Reclaim the stable name only when no active tab answers.
-    await this.stop()
-    signal?.throwIfAborted()
     try {
       await this.run(['open', 'about:blank'], { signal })
     } catch (error) {
@@ -196,6 +194,10 @@ export class ExternalChromiumBrowserSession {
   }
 
   async stop(): Promise<void> {
+    if (this.launch.provider === 'tilion') {
+      await this.run(['close'], { cliArgv: true, timeoutMs: 20_000 })
+      return
+    }
     try {
       await this.run(['close'], { timeoutMs: CLOSE_TIMEOUT_MS })
     } catch {
@@ -287,18 +289,13 @@ export class ExternalChromiumBrowserSession {
     const configPath = await this.configPath()
     signal?.throwIfAborted()
     // Pinned per command so a daemon started headed by an older environment relaunches headless.
-    const args = ['--session', this.sessionName, '--profile', profilePath, '--headed', 'false']
-    if (this.launch.browserArgs?.length) {
-      args.push('--args', this.launch.browserArgs.join('\n'))
-    }
+    const args = agentBrowserLaunchArgs(this.launch, this.sessionName, profilePath)
     args.push(...command)
     const env = externalChromiumAgentBrowserEnvironment({
-      inheritedEnv: process.env,
-      executablePath: this.launch.executablePath,
+      launch: this.launch,
       profilePath,
       sessionName: this.sessionName,
-      configPath,
-      browserArgs: this.launch.browserArgs
+      configPath
     })
     const result = await runProcess({
       program: this.agentBrowserPath,
