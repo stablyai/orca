@@ -5,7 +5,7 @@ export type CombinedDiffSectionRowKeys = {
   allSectionsCollapsed: boolean
   /** Virtualizer item key per section index, pre-built so `getItemKey` is an array read. */
   rowKeys: readonly string[]
-  /** Constant-size restore token that changes only with row keys, avoiding full key joins per load. */
+  /** Constant-size restore token that changes with row keys or refreshed content, avoiding full key joins per load. */
   structureRevision: number
 }
 
@@ -17,8 +17,8 @@ type CombinedDiffSectionRowKeyCache = {
 }
 
 export function buildCombinedDiffSectionRowKey(section: DiffSection, generation: number): string {
-  // Per-section content generations remount only the row whose content changed.
-  return `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${generation}:${section.contentGeneration ?? 0}`
+  // Content refreshes remount the Monaco body, leaving the row’s draft owner alive.
+  return `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${generation}`
 }
 
 const EMPTY_ROW_KEYS: CombinedDiffSectionRowKeys = {
@@ -64,7 +64,10 @@ function scanCombinedDiffSectionRowKeys(
     }
     const rowKey = buildCombinedDiffSectionRowKey(section, generation)
     rowKeys[index] = rowKey
-    if (rowKey !== previousRowKeys?.[index]) {
+    if (
+      rowKey !== previousRowKeys?.[index] ||
+      section.contentGeneration !== previousCache?.sections[index]?.contentGeneration
+    ) {
       changed = true
     }
   }
