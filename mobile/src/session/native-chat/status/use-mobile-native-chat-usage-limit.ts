@@ -52,6 +52,7 @@ export type MobileNativeChatUsageLimit = {
 }
 
 const noSubscription = (): (() => void) => () => {}
+const PENDING_PUBLISH_MS = 5_000
 
 export function useMobileNativeChatUsageLimit(
   chat: Pick<
@@ -158,36 +159,51 @@ export function useMobileNativeChatUsageLimit(
       current = false
     }
   }, [live, client, sessionId, asked, turnItemId])
-  const [pending, setPending] = useState<{ turnItemId: string; on: boolean } | null>(null)
-  const autoContinuePending = pending?.turnItemId === turnItemId ? pending.on : null
+  // Held past the reply until the feed shows the change, so the switch does not bounce back.
+  const [pending, setPending] = useState<{
+    turnItemId: string
+    on: boolean
+    from: string | undefined
+    replied?: true
+  } | null>(null)
+  const autoContinuePending =
+    pending?.turnItemId === turnItemId && !(pending.replied && state !== pending.from)
+      ? pending.on
+      : null
   const canCancel = hostSupport?.usageLimitContinueCancel === true
   const canResume = hostSupport?.usageLimitContinueResume === true
   const setAutoContinue = useCallback(
     async (on: boolean): Promise<boolean> => {
       // Read the feed now: the schedule may have changed since this row last rendered. Only a cut
       // the person cancelled re-arms; a failed one stays off.
+      const from = readState()
       if (
         autoContinuePending !== null ||
         !client ||
         !sessionId ||
         cut?.resetsAt === undefined ||
-        readState() !== (on ? 'cancelled' : 'scheduled')
+        from !== (on ? 'cancelled' : 'scheduled')
       ) {
         return false
       }
       const changed = cut.turnItemId
-      setPending({ turnItemId: changed, on })
+      const mine = { turnItemId: changed, on, from }
+      const clear = (): void =>
+        setPending((current) => (current?.turnItemId === changed ? null : current))
+      setPending(mine)
       try {
         await callAgentSession(
           client,
           on ? 'agentSession.resumeUsageLimitContinue' : 'agentSession.cancelUsageLimitContinue',
           { sessionId, turnItemId: changed, resetsAt: cut.resetsAt }
         )
+        setPending((current) => (current === mine ? { ...mine, replied: true } : current))
+        // A host that took the change but never republishes it must not hold the switch.
+        setTimeout(clear, PENDING_PUBLISH_MS)
         return true
       } catch {
+        clear()
         return false
-      } finally {
-        setPending((current) => (current?.turnItemId === changed ? null : current))
       }
     },
     [autoContinuePending, client, sessionId, cut, readState]

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ArrowLeftRight, ChevronRight, Gauge, Play } from 'lucide-react-native'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
@@ -61,6 +61,8 @@ export function MobileNativeChatUsageLimitCard({
     MobileNativeChatNoticeContext
   )
   const [open, setOpen] = useMobileNativeChatDisclosure(undefined, false)
+  // Views without a toast (a shared agent's chat) say a refused change on the card instead.
+  const [failed, setFailed] = useState(false)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const limit = failure?.kind === 'usageLimitReached' ? failure.usageLimit : undefined
   const resetsAt = limit?.resetsAt
@@ -102,17 +104,25 @@ export function MobileNativeChatUsageLimitCard({
     : actions?.canSwitchAccount
       ? (openAccounts ?? null)
       : null
-  const ready = actions !== null && resetPassed
-  const continueNow = ready ? actions.continueNow : null
-  const auto = actions?.autoContinue && !shownPassed && !ready ? actions : null
+  // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
+  const waiting = !shownPassed
+  const continueNow = actions !== null && resetPassed ? actions.continueNow : null
+  const auto = actions?.autoContinue && waiting ? actions : null
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
+  const failedText = t(
+    'chat.usageLimit.autoContinueFailed',
+    "Couldn't change auto-continue. Try again."
+  )
   const flip = (on: boolean): void => {
+    setFailed(false)
     void setAuto?.(on).then((ok) => {
       if (!ok) {
-        toast?.(
-          t('chat.usageLimit.autoContinueFailed', "Couldn't change auto-continue. Try again.")
-        )
+        if (toast) {
+          toast(failedText)
+        } else {
+          setFailed(true)
+        }
       }
     })
   }
@@ -187,7 +197,8 @@ export function MobileNativeChatUsageLimitCard({
           />
         </View>
       ) : null}
-      {switchAccount && !ready ? (
+      {auto && failed && !toast ? <Text style={styles.failed}>{failedText}</Text> : null}
+      {switchAccount && waiting ? (
         <View style={styles.row}>
           <ListRow
             title={t('chat.usageLimit.switchAccount', 'Switch account')}
@@ -197,8 +208,8 @@ export function MobileNativeChatUsageLimitCard({
           />
         </View>
       ) : null}
-      {continueNow || (ready && switchAccount) ? (
-        <View style={styles.pills}>
+      {continueNow || (!waiting && switchAccount) ? (
+        <View style={[styles.pills, waiting && styles.pillsAfterRows]}>
           {continueNow ? (
             <MobileNativeChatNoticePill
               label={t('common.continue', 'Continue')}
@@ -207,7 +218,7 @@ export function MobileNativeChatUsageLimitCard({
               onPress={continueNow}
             />
           ) : null}
-          {switchAccount ? (
+          {switchAccount && !waiting ? (
             <MobileNativeChatNoticePill
               label={t('chat.usageLimit.switchAccount', 'Switch account')}
               Icon={ArrowLeftRight}
@@ -237,20 +248,32 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm
   },
   pressed: { backgroundColor: colors.translucentFill },
+  // The title keeps its words; a long account name in the time cuts first.
   title: {
-    flex: 1,
+    flexShrink: 0,
     color: colors.textPrimary,
     fontWeight: '600'
   },
   meta: {
-    flexShrink: 1,
+    flex: 1,
+    textAlign: 'right',
     color: colors.textMuted
+  },
+  failed: {
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md
   },
   details: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md
   },
   row: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator
+  },
+  pillsAfterRows: {
+    paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator
   },
