@@ -197,7 +197,7 @@ export function selectRuntimeHookAgentRowForPane(
     ) {
       agent = entry
     }
-    if (entry.providerSessionOnly !== true && (!newest || entry.receivedAt > newest.receivedAt)) {
+    if (!newest || entry.receivedAt > newest.receivedAt) {
       newest = entry
     }
     if (entry.providerSessionOnly !== true && entry.restoredUnconfirmed !== true) {
@@ -235,13 +235,15 @@ export function selectRuntimeHookAgentRowForPane(
     agentIsLive: agent != null && agent.state !== 'done',
     live: live ? toHookLiveAgentRow(live) : null,
     restored: restored ? toHookLiveAgentRow(restored) : null,
-    model: newest?.model
-      ? {
-          agentType: newest.agentType,
-          model: newest.model,
-          ...(newest.modelSwitchCommand ? { modelSwitchCommand: newest.modelSwitchCommand } : {})
-        }
-      : null
+    // A newest resume-only row means the agent ended, and its model went with it.
+    model:
+      newest?.model && newest.providerSessionOnly !== true
+        ? {
+            agentType: newest.agentType,
+            model: newest.model,
+            ...(newest.modelSwitchCommand ? { modelSwitchCommand: newest.modelSwitchCommand } : {})
+          }
+        : null
   }
 }
 

@@ -130,7 +130,9 @@ function normalizeOmpSessionStart(
   model: string | undefined,
   modelSwitchCommand: 'orca-model' | undefined
 ): ParsedAgentStatusPayload | null {
-  const previous = state.lastStatusByPaneKey.get(paneKey)?.payload
+  // An ended process leaves only a hidden resume row; its turn is not this session's.
+  const entry = state.lastStatusByPaneKey.get(paneKey)
+  const previous = entry?.providerSessionOnly ? undefined : entry?.payload
   if (previous?.agentType === 'omp') {
     // Older extensions replay it mid-turn, and a resumed pane keeps its last turn; only the model is new.
     return previous.state === 'done' && model
