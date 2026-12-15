@@ -41,6 +41,7 @@ type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type TrackerState<T> = { inFlight: boolean; rosters: Map<string, T> }
 
 function createProviderActionTracker<T>() {
+  const pendingOwners = new Set<string>()
   const map = new WeakMap<ActionSetter, TrackerState<T>>()
   return (setAction: ActionSetter, owner: RuntimeClientTarget, current: T) => {
     const key = owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
@@ -50,14 +51,16 @@ function createProviderActionTracker<T>() {
     return {
       write: (next: T) => state.rosters.set(key, next),
       begin: (action: ProviderAccountAction): T | null => {
-        if (state.inFlight) {
+        if (state.inFlight || pendingOwners.has(key)) {
           return null
         }
+        pendingOwners.add(key)
         state.inFlight = true
         setAction(action)
         return state.rosters.get(key) ?? current
       },
       end: () => {
+        pendingOwners.delete(key)
         state.inFlight = false
         setAction('idle')
       }
@@ -68,13 +71,11 @@ function createProviderActionTracker<T>() {
 const trackCodex = createProviderActionTracker<CodexRateLimitAccountsState>()
 const trackClaude = createProviderActionTracker<ClaudeRateLimitAccountsState>()
 const toastSignInClosedEarly = (title: string, onRetry: () => void): void => {
+  const label = translate('auto.store.slices.runtime.status.tryAgain', 'Try again')
   toast.error(title, {
     duration: 10_000,
     classNames: INLINE_ACTION_CLASS_NAMES,
-    action: {
-      label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-      onClick: onRetry
-    }
+    action: { label, onClick: onRetry }
   })
 }
 
@@ -195,10 +196,9 @@ export function createCodexAccountActionRunner(
         return
       }
       if (isCodexSignInClosedEarly(error)) {
-        toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
+        return toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
           void run(action, operation, actionRuntime)
         })
-        return
       }
       toast.error(
         isRemoteAccountScope && action === 'adding'
@@ -298,10 +298,9 @@ export function createClaudeAccountActionRunner(
         return
       }
       if (isClaudeSignInClosedEarly(error)) {
-        toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
+        return toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
           void run(action, operation, actionRuntime)
         })
-        return
       }
       toast.error(
         translate(

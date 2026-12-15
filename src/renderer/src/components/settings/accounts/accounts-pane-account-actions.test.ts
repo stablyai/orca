@@ -106,19 +106,20 @@ describe('Codex account failure toasts', () => {
 
     // While another sign-in is in flight, clicking the old toast does not start or clobber it.
     const inflight = Promise.withResolvers<{ accounts: []; activeAccountId: null }>()
-    const activeRun = codex.run('adding', () => {
+    const remounted = pane(null)
+    const activeRun = remounted.run('adding', () => {
       codexAttempts += 1
       return inflight.promise
     })
     mocks.toastError.mock.calls[0]?.[1]?.action?.onClick()
     expect(codexAttempts).toBe(2)
-    expect(codex.setCodexAction.mock.calls.at(-1)).toEqual(['adding'])
+    expect(remounted.setCodexAction.mock.calls.at(-1)).toEqual(['adding'])
     inflight.resolve({ accounts: [], activeAccountId: null })
     await activeRun
 
     // Once idle, clicking Try again restarts sign-in cleanly.
     mocks.toastError.mock.calls[0]?.[1]?.action?.onClick()
-    await vi.waitFor(() => expect(codex.setCodexAccounts).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(codex.setCodexAccounts).toHaveBeenCalledOnce())
     expect(codexAttempts).toBe(3)
 
     // Claude retry after active account changes A -> B reads live roster B (not stale A).
