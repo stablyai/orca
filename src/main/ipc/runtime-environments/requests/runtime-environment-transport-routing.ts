@@ -79,7 +79,7 @@ export async function callPairedRuntimeEnvironment(
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   return traceTrackedRpcCall(
-    { scope: 'remote', method, environmentId: selector, signals: [options?.signal] },
+    { scope: 'remote', method, environmentId: selector, params, signals: [options?.signal] },
     () =>
       callPairedRuntimeEnvironmentInner(
         userDataPath,

@@ -60,53 +60,53 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
-    return traceTrackedRpcCall(
-      {
-        scope: 'local',
-        method: request.method,
-        signals: [options?.signal, options?.connectionSignal]
-      },
-      async () => {
-        const meta = this.meta()
-        const pendingAdmission = this.admit(
-          request,
-          options,
-          meta,
-          (method: RpcMethod | RpcStreamingMethod): method is RpcMethod =>
-            !isStreamingMethod(method)
-        )
-        const admission =
-          pendingAdmission instanceof Promise ? await pendingAdmission : pendingAdmission
-        if ('rejected' in admission) {
-          return admission.rejected
-        }
+    const { method, params } = request
+    const signals = [options?.signal, options?.connectionSignal]
+    const run = (): Promise<RpcResponse> => this.dispatchUntraced(request, options)
+    return traceTrackedRpcCall({ scope: 'local', method, params, signals }, run)
+  }
 
-        // Only request/response dispatch probes emulator calls; streaming-unary retains its existing behavior.
-        const probeEmulator = request.method.startsWith('emulator.')
-        if (probeEmulator) {
-          emulatorProbe(`rpc ${request.method}`, request.params)
-        }
-        try {
-          const featureWait = rpcMethodFeatureWait(
-            resolveOrcadFeatureRequirement(admission.method.requires, admission.params),
-            [options?.signal, options?.connectionSignal]
-          )
-          if (featureWait) {
-            await featureWait
-          }
-          options?.beforeInvoke?.()
-          return successResponse(request.id, meta, await this.invokeUnary(admission, options))
-        } catch (error) {
-          options?.onHandlerError?.(error)
-          if (probeEmulator) {
-            emulatorProbeError(`rpc ${request.method}`, error, {
-              params: request.params
-            })
-          }
-          return mapDispatcherError(request, meta, error)
-        }
-      }
+  private async dispatchUntraced(
+    request: RpcRequest,
+    options?: RpcDispatchStreamingOptions
+  ): Promise<RpcResponse> {
+    const meta = this.meta()
+    const pendingAdmission = this.admit(
+      request,
+      options,
+      meta,
+      (method: RpcMethod | RpcStreamingMethod): method is RpcMethod => !isStreamingMethod(method)
     )
+    const admission =
+      pendingAdmission instanceof Promise ? await pendingAdmission : pendingAdmission
+    if ('rejected' in admission) {
+      return admission.rejected
+    }
+
+    // Only request/response dispatch probes emulator calls; streaming-unary retains its existing behavior.
+    const probeEmulator = request.method.startsWith('emulator.')
+    if (probeEmulator) {
+      emulatorProbe(`rpc ${request.method}`, request.params)
+    }
+    try {
+      const featureWait = rpcMethodFeatureWait(
+        resolveOrcadFeatureRequirement(admission.method.requires, admission.params),
+        [options?.signal, options?.connectionSignal]
+      )
+      if (featureWait) {
+        await featureWait
+      }
+      options?.beforeInvoke?.()
+      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+    } catch (error) {
+      options?.onHandlerError?.(error)
+      if (probeEmulator) {
+        emulatorProbeError(`rpc ${request.method}`, error, {
+          params: request.params
+        })
+      }
+      return mapDispatcherError(request, meta, error)
+    }
   }
 
   async dispatchStreaming(

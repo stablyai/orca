@@ -19,6 +19,7 @@ type InFlightRpcEntry = {
   scope: SlowRpcScope
   method: string
   startMs: number
+  thresholdMs: number
 }
 
 const rateLimitByMethod = new Map<string, RateLimitEntry>()
@@ -31,14 +32,17 @@ export function beginTrackedRpcCall(
     scope: SlowRpcScope
     method: string
     environmentId?: string
+    params?: unknown
   },
   now: () => number = () => performance.now()
 ): (outcome: SlowRpcOutcome, resolvedEnvironmentId?: string) => void {
   const startMs = now()
+  // Long-polls and waits (peerMailPull, terminal.wait) are only slow past the wait they asked for.
+  const thresholdMs = SLOW_RPC_THRESHOLD_MS + requestedWaitMs(call.params)
   let token: number | null = null
   if (inFlightCalls.size < MAX_IN_FLIGHT_RPC_ENTRIES) {
     token = nextInFlightToken++
-    inFlightCalls.set(token, { scope: call.scope, method: call.method, startMs })
+    inFlightCalls.set(token, { scope: call.scope, method: call.method, startMs, thresholdMs })
   }
 
   let finished = false
@@ -53,7 +57,7 @@ export function beginTrackedRpcCall(
 
     const endMs = now()
     const durationMs = Math.max(0, Math.round(endMs - startMs))
-    if (durationMs < SLOW_RPC_THRESHOLD_MS || !hasActiveTraceSink()) {
+    if (durationMs < thresholdMs || !hasActiveTraceSink()) {
       return
     }
 
@@ -103,7 +107,7 @@ export function describeStalledInFlightRpcCalls(
 
   for (const entry of inFlightCalls.values()) {
     const ageMs = currentMs - entry.startMs
-    if (ageMs < SLOW_RPC_THRESHOLD_MS) {
+    if (ageMs < entry.thresholdMs) {
       continue
     }
     if (stalledCount < MAX_STALLED_IN_FLIGHT_REPORTED) {
@@ -119,6 +123,17 @@ export function describeStalledInFlightRpcCalls(
   return result
 }
 
+function requestedWaitMs(params: unknown): number {
+  if (!params || typeof params !== 'object') {
+    return 0
+  }
+  const wait = (key: string): number => {
+    const value: unknown = Reflect.get(params, key)
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  }
+  return Math.max(wait('waitMs'), wait('timeoutMs'))
+}
+
 export function resetSlowRpcTraceStateForTests(): void {
   rateLimitByMethod.clear()
   inFlightCalls.clear()
@@ -131,6 +146,7 @@ export async function traceTrackedRpcCall<T extends { ok: boolean }>(
     scope: SlowRpcScope
     method: string
     environmentId?: string
+    params?: unknown
     signals?: readonly (AbortSignal | undefined)[]
   },
   run: () => Promise<T>

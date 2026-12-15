@@ -174,4 +174,27 @@ describe('slow-rpc-trace', () => {
     }
     expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
   })
+
+  it('counts a long-poll as slow or stalled only past the wait it requested', () => {
+    let now = 0
+    const clock = () => now
+    const params = { waitMs: 20_000 }
+    const finishPoll = beginTrackedRpcCall(
+      { scope: 'remote', method: 'orchestration.peerMailPull', params },
+      clock
+    )
+    now += 20_000 + SLOW_RPC_THRESHOLD_MS - 1
+    expect(describeStalledInFlightRpcCalls(clock)).toEqual({})
+    finishPoll('ok')
+    expect(spans).toHaveLength(0)
+
+    const finishStuck = beginTrackedRpcCall(
+      { scope: 'local', method: 'terminal.wait', params: { timeoutMs: 5_000 } },
+      clock
+    )
+    now += 5_000 + SLOW_RPC_THRESHOLD_MS
+    expect(describeStalledInFlightRpcCalls(clock).stalledRpc0).toBe('local:terminal.wait:7000ms')
+    finishStuck('ok')
+    expect(spans).toHaveLength(1)
+  })
 })
