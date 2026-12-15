@@ -158,8 +158,7 @@ function UsageMachinePickerContent({
   }
 
   const activateFocused = (): void => {
-    // A filter matching nothing leaves no row under the cursor, so Enter does nothing.
-    if (clampedIndex < 0 || (normalizedQuery !== '' && filtered.length === 0)) {
+    if (clampedIndex < 0) {
       return
     }
     if (clampedIndex === 0) {
@@ -187,7 +186,10 @@ function UsageMachinePickerContent({
       event.preventDefault()
       focusOption(totalItems - 1)
     } else if (event.key === 'Enter' || (event.key === ' ' && !inSearchInput)) {
-      if (clampedIndex >= 0) {
+      // Enter in a filter matching nothing does nothing; a focused Follow row still activates.
+      if (inSearchInput && normalizedQuery !== '' && filtered.length === 0) {
+        event.preventDefault()
+      } else if (clampedIndex >= 0) {
         event.preventDefault()
         activateFocused()
       }

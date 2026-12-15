@@ -217,7 +217,8 @@ export const ResourceUsageStatusSegment = React.memo(
                         hostTotalMemory: resourceSnapshot?.host.totalMemory,
                         commitBadgeLabel,
                         commitToneClass,
-                        agentsUnknown: controller.agentsUnknown
+                        agentsUnknown: controller.agentsUnknown,
+                        unknownReason: controller.serverUnknownReason
                       },
                       t
                     )}

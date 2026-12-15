@@ -42,7 +42,9 @@ export function useRuntimeHostResources(
     const poll = (manual = false): void => {
       // Why: a slow server must not stack requests; a Refresh asked meanwhile runs once it answers.
       if (inFlight) {
-        manualQueued ||= manual
+        if (manual) {
+          manualQueued = true
+        }
         return
       }
       inFlight = true

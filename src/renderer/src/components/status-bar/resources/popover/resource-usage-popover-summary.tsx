@@ -253,7 +253,8 @@ export function renderResourceUsageSummary(
     hostTotalMemory,
     commitBadgeLabel,
     commitToneClass,
-    agentsUnknown = false
+    agentsUnknown = false,
+    unknownReason
   }: {
     /** Null when the shown server can't be sampled: same layout, every value unknown. */
     ownerSplit: ResourceOwnerSplit | null
@@ -262,6 +263,8 @@ export function renderResourceUsageSummary(
     commitToneClass: string | null
     /** The server predates sending agents, so its Agents value is unknown, not zero. */
     agentsUnknown?: boolean
+    /** Why every value reads "—", for screen readers. */
+    unknownReason?: string
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -289,6 +292,7 @@ export function renderResourceUsageSummary(
           <span className="text-foreground">{trackedLabel}</span>
           {hostTotalLabel ? ` / ${hostTotalLabel}` : null}
         </span>
+        {!ownerSplit && unknownReason && <span className="sr-only">{unknownReason}</span>}
         {hostTotalLabel && (
           <span className="sr-only">
             {t(
