@@ -19,6 +19,9 @@ export const TS_COMMON_DEFINITIONS = `
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
+  (program (function_signature name: (identifier) @name))
+  (program (export_statement declaration: (function_signature name: (identifier) @name)))
+  (class_body (method_signature name: (property_identifier) @name))
   (import_statement) @import
 `
 
