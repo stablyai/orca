@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
@@ -10,21 +11,27 @@ import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launc
 import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 // Ouro's daemon serves every agent on this machine; `ouro status --json` lists them.
-const OuroStatusSchema = z.object({
-  agents: z.array(z.unknown())
-})
+const OuroStatusSchema = lazyZodSchema(() =>
+  z.object({
+    agents: z.array(z.unknown())
+  })
+)
 // With no daemon to ask, `ouro status --json` still exits 0, and says why in its own output.
-const OuroStatusFailureSchema = z.object({
-  ok: z.literal(false),
-  error: z.string().min(1)
-})
-const OuroStatusAgentSchema = z.object({
-  name: z.string().min(1),
-  enabled: z.literal(true),
-  // An agent whose home is another machine runs there, and this daemon won't serve it. A
-  // fallback agent has no reachable home and runs here until it has one.
-  homeState: z.enum(['here', 'fallback'])
-})
+const OuroStatusFailureSchema = lazyZodSchema(() =>
+  z.object({
+    ok: z.literal(false),
+    error: z.string().min(1)
+  })
+)
+const OuroStatusAgentSchema = lazyZodSchema(() =>
+  z.object({
+    name: z.string().min(1),
+    enabled: z.literal(true),
+    // An agent whose home is another machine runs there, and this daemon won't serve it. A
+    // fallback agent has no reachable home and runs here until it has one.
+    homeState: z.enum(['here', 'fallback'])
+  })
+)
 
 /** The agents this machine's daemon serves, as the chat's models: the model is the agent. */
 export function parseOuroAgentListing(stdout: string): AgentSessionModelOption[] {
