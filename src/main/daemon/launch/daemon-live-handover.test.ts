@@ -329,6 +329,9 @@ describe.skipIf(process.platform === 'win32')(
         bundlePath?: string
       }>('exportHandoverState', undefined, 5_000)
       expect(abandonedExport.ok).toBe(true)
+      const otherBundle = join(dir, '.ho-bundle-other.json')
+      await writeFile(otherBundle, 'another export')
+      await access(abandonedExport.bundlePath!)
       abandonedUpdater.disconnect()
       const clientA2 = new DaemonClient({
         socketPath: sock69,
@@ -356,9 +359,10 @@ describe.skipIf(process.platform === 'win32')(
         },
         { timeout: 5_000 }
       )
-      if (abandonedExport.bundlePath) {
-        await rm(abandonedExport.bundlePath, { force: true })
-      }
+      await vi.waitFor(async () => {
+        await expect(access(abandonedExport.bundlePath!)).rejects.toMatchObject({ code: 'ENOENT' })
+      })
+      await access(otherBundle)
       clientA2.disconnect()
 
       // 1) Same-protocol handover: succeeds on both Linux and macOS, rebinding canonical sock69.
@@ -548,6 +552,8 @@ describe.skipIf(process.platform === 'win32')(
             spawnSubprocess: (opts) => createPtySubprocess(opts)
           })
           await legacy2.start()
+          const otherBundle = join(dir, '.ho-bundle-unrelated.json')
+          await writeFile(otherBundle, 'other')
           const staleBundlePath = join(dir, '.ho-bundle-private-host.json')
           await writeFile(
             staleBundlePath,
@@ -590,6 +596,7 @@ describe.skipIf(process.platform === 'win32')(
               true
             )
             await expect(access(staleBundlePath)).rejects.toThrow()
+            await access(otherBundle)
             expect(trackSpy).not.toHaveBeenCalled()
           } finally {
             legacyTargetSpy.mockRestore()

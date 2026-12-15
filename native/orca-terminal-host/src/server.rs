@@ -228,9 +228,25 @@ struct ActiveController {
     buffering: bool,
 }
 
+enum HandoverWindow {
+    Closed,
+    LegacyPrepared,
+    Fenced(String),
+}
+
+impl HandoverWindow {
+    fn accepts(&self, id: Option<&str>) -> bool {
+        match self {
+            Self::Closed => false,
+            Self::LegacyPrepared => id.is_none(),
+            Self::Fenced(expected) => id == Some(expected.as_str()),
+        }
+    }
+}
+
 struct ServerHubState {
     controller_epoch: u64,
-    handover_id: Option<String>,
+    handover: HandoverWindow,
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
     replay_buffers: HashMap<u32, ReplayRingBuffer>,
@@ -310,7 +326,7 @@ impl OutboundHub {
         Arc::new(Self(HubInner::Server {
             state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
-                handover_id: None,
+                handover: HandoverWindow::Closed,
                 active: None,
                 pending: HashMap::new(),
                 replay_buffers: HashMap::new(),
@@ -465,7 +481,10 @@ impl OutboundHub {
                             (old_ctrl.cancel)();
                         }
                     } else {
-                        guard.handover_id = handover_id;
+                        guard.handover = match handover_id {
+                            Some(id) => HandoverWindow::Fenced(id),
+                            None => HandoverWindow::LegacyPrepared,
+                        };
                     }
                 }
             }
@@ -489,7 +508,7 @@ impl OutboundHub {
                 return;
             }
             // Abort and resume both end the claim window under the registration lock.
-            guard.handover_id = None;
+            guard.handover = HandoverWindow::Closed;
             let pending = std::mem::take(&mut guard.pending);
             let mut dropped_by_pty = serde_json::Map::new();
             for (pty_id, buf) in &pending {
@@ -685,7 +704,7 @@ impl OutboundHub {
                 return Err("controller_already_connected".to_string());
             }
             // Keep the id through a lost hello reply so the same importer can retry.
-            if reg.claim_controller && reg.handover_id != guard.handover_id {
+            if reg.claim_controller && !guard.handover.accepts(reg.handover_id.as_deref()) {
                 let error = "handover_expired".to_string();
                 let _ = write_reply_to(&mut reg.writer, reg.hello_id, Err(error.clone()));
                 return Err(error);
@@ -710,7 +729,7 @@ impl OutboundHub {
                 return Err(format!("write hello reply failed: {err}"));
             }
             if !reg.claim_controller {
-                guard.handover_id = None;
+                guard.handover = HandoverWindow::Closed;
             }
             if let Some(old) = guard.active.take() {
                 evicted_cancel = Some(old.cancel);

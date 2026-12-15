@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { readdir, rm } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
@@ -124,18 +124,10 @@ export async function requestHandoverImport(
   }
 }
 
-export async function pruneStaleHandoverBundles(
-  bundleDir: string,
-  keepPath?: string
-): Promise<void> {
-  const resolvedKeep = keepPath ? resolve(keepPath) : null
-  const entries = await readdir(bundleDir).catch(() => [])
-  await removePathsBestEffort(
-    entries
-      .filter((name) => name.startsWith('.ho-bundle-') && name.endsWith('.json'))
-      .map((name) => join(bundleDir, name))
-      .filter((path) => resolvedKeep === null || resolve(path) !== resolvedKeep)
-  )
+async function removeHandoverBundle(path: string): Promise<void> {
+  if (/^\.ho-bundle-.+\.json$/.test(basename(path))) {
+    await rm(path, { force: true }).catch(() => {})
+  }
 }
 
 export async function abortExportedHandover(
@@ -147,7 +139,9 @@ export async function abortExportedHandover(
     return
   }
   await sourceClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
-  await pruneStaleHandoverBundles(dirname(bundlePath), keepBundle ? bundlePath : undefined)
+  if (!keepBundle) {
+    await removeHandoverBundle(bundlePath)
+  }
 }
 
 export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
@@ -252,11 +246,10 @@ export async function tryRecoverAmbiguousSameProtocolHandover(
     exportedBundlePath: string | null
   }
 ): Promise<boolean> {
-  const recoveredBundleDir = params.exportedBundlePath ? dirname(params.exportedBundlePath) : null
   try {
     if (await recoverAmbiguousSameProtocolHandover(params)) {
-      if (recoveredBundleDir) {
-        await pruneStaleHandoverBundles(recoveredBundleDir)
+      if (params.exportedBundlePath) {
+        await removeHandoverBundle(params.exportedBundlePath)
       }
       return true
     }

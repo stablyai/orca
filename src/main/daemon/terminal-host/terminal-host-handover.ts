@@ -135,11 +135,14 @@ export async function exportTerminalHostHandover(
   }
 }
 
-export async function abortTerminalHostHandover(): Promise<void> {
-  const rustClient = getActiveRustPtyHostClient()
-  if (rustClient && rustClient.isDetachedHost && !rustClient.isClosed) {
-    await rustClient.abortHandover()
+export async function abortTerminalHostHandover(
+  rustClient: ReturnType<typeof getActiveRustPtyHostClient>
+): Promise<boolean> {
+  if (!rustClient?.isDetachedHost || rustClient !== getActiveRustPtyHostClient()) {
+    return false
   }
+  await rustClient.abortHandover()
+  return true
 }
 
 export function detachTerminalHostSessionsForHandover(access: TerminalHostHandoverAccess): void {

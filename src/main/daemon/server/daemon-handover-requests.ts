@@ -30,20 +30,18 @@ const MAX_POST_EVICTION_ABORT_RETRIES = 10
 
 export class DaemonHandoverController {
   private preparingExport = false
-  private exportGeneration = 0
   private retired = false
   private inFlightImports = 0
   private postEvictionAbortRetries = 0
   private exportedRustClient: RustPtyHostClient | null = null
-  private exportingClientId: string | null = null
-  private exportingCtx: DaemonHandoverContext | null = null
+  private lease: { clientId: string; ctx: DaemonHandoverContext; bundlePath?: string } | null = null
   private exportAbandonTimer: ReturnType<typeof setTimeout> | null = null
   private readonly importReceipts = new HandoverImportReceiptCache()
 
   constructor(private readonly stopHostTerminals: () => void) {}
 
   get isExporting(): boolean {
-    return this.exportingCtx !== null || this.preparingExport
+    return this.lease !== null || this.preparingExport
   }
 
   get isRetired(): boolean {
@@ -94,7 +92,7 @@ export class DaemonHandoverController {
   }
 
   onClientDisconnected(clientId: string): void {
-    if (!this.retired && this.exportingClientId === clientId) {
+    if (!this.retired && this.lease?.clientId === clientId) {
       void this.abortAbandonedExport('client_disconnected')
     }
   }
@@ -102,8 +100,7 @@ export class DaemonHandoverController {
   private clearExportLease(): void {
     clearTimeout(this.exportAbandonTimer ?? undefined)
     this.exportAbandonTimer = null
-    this.exportingClientId = null
-    this.exportingCtx = null
+    this.lease = null
     this.postEvictionAbortRetries = 0
   }
 
@@ -121,10 +118,10 @@ export class DaemonHandoverController {
   }
 
   private async abortAbandonedExport(reason: string): Promise<void> {
-    if (this.retired || !this.exportingCtx) {
+    if (this.retired || !this.lease) {
       return
     }
-    const ctx = this.exportingCtx
+    const { ctx } = this.lease
     try {
       await this.abortState(ctx, reason)
     } catch (error) {
@@ -152,14 +149,13 @@ export class DaemonHandoverController {
     if (decline) {
       return { ok: false, reason: decline }
     }
-    const generation = ++this.exportGeneration
+    const lease = { clientId, ctx }
     this.preparingExport = true
-    this.exportingClientId = clientId
-    this.exportingCtx = ctx
+    this.lease = lease
     this.exportedRustClient = getActiveRustPtyHostClient()
     try {
       const result = await exportTerminalHostHandover(ctx.hostHandover(), dirname(ctx.tokenPath()))
-      if (!this.exportingCtx || this.retired || generation !== this.exportGeneration) {
+      if (this.lease !== lease) {
         if (result.ok) {
           await rm(result.bundlePath, { force: true }).catch(() => {})
         }
@@ -168,6 +164,7 @@ export class DaemonHandoverController {
       if (!result.ok) {
         this.resetExportState()
       } else {
+        this.lease.bundlePath = result.bundlePath
         this.armExportLease()
         ctx.log().log('handover-exported', { count: result.exportedCount })
       }
@@ -185,12 +182,11 @@ export class DaemonHandoverController {
     ctx: DaemonHandoverContext,
     abandonedReason?: string
   ): Promise<{ ok: true }> {
-    if (!this.exportingCtx || this.retired) {
+    if (!this.lease || this.retired) {
       return { ok: true }
     }
-    const generation = this.exportGeneration
-    const current = () =>
-      this.exportingCtx !== null && !this.retired && generation === this.exportGeneration
+    const lease = this.lease
+    const current = () => this.lease === lease
     if (this.exportedRustClient?.isClosed) {
       const claimed = await isDetachedRustPtyHostOwnedByAnotherDaemon().catch(() => false)
       if (!current()) {
@@ -213,8 +209,9 @@ export class DaemonHandoverController {
         return { ok: true }
       }
     }
+    let rolledBack: boolean
     try {
-      await abortTerminalHostHandover()
+      rolledBack = await abortTerminalHostHandover(this.exportedRustClient)
     } catch (error) {
       if (current()) {
         this.armExportLease()
@@ -225,6 +222,9 @@ export class DaemonHandoverController {
       return { ok: true }
     }
     this.resetExportState()
+    if (rolledBack && lease.bundlePath) {
+      await rm(lease.bundlePath, { force: true }).catch(() => {})
+    }
     ctx.lifecycle().reevaluateIdleShutdown()
     ctx.log().log('handover-aborted', abandonedReason ? { abandonedReason } : undefined)
     return { ok: true }
