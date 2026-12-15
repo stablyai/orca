@@ -5,7 +5,12 @@ import {
 } from './pty-hidden-delivery-gate'
 import { tryGetProviderForPty } from '../provider/registry'
 import {
+  PRODUCER_FLOW_ACTIVE_HIGH_WATERMARK_CHARS,
+  PRODUCER_FLOW_ACTIVE_LOW_WATERMARK_CHARS
+} from './pty-producer-flow-control'
+import {
   PRODUCER_FLOW_CONTROL_ENABLED,
+  isPrioritizedRendererPty,
   rendererVisibilityKnownPtys,
   visibleRendererPtys
 } from './visibility-state'
@@ -16,8 +21,14 @@ export function updateProducerFlowControl(session: PtyIpcSession, id: string): v
   if (!PRODUCER_FLOW_CONTROL_ENABLED) {
     return
   }
+  const watermarks = isPrioritizedRendererPty(id)
+    ? {
+        highWatermarkChars: PRODUCER_FLOW_ACTIVE_HIGH_WATERMARK_CHARS,
+        lowWatermarkChars: PRODUCER_FLOW_ACTIVE_LOW_WATERMARK_CHARS
+      }
+    : undefined
   const pending = session.pendingData.get(id)
-  session.producerFlowControl.update(id, pending ? pendingPtyDataLength(pending) : 0)
+  session.producerFlowControl.update(id, pending ? pendingPtyDataLength(pending) : 0, watermarks)
 }
 
 export function syncPtyBackgroundedDelivery(

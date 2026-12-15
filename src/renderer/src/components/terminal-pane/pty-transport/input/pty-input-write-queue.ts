@@ -1,4 +1,5 @@
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
+import { isXtermMouseReport } from '../../input/pointer/terminal-pointer-input-sequences'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
@@ -27,6 +28,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
   let generation = 0
   let failedGeneration: number | null = null
   let drainPromise: Promise<void> | null = null
+  let microtaskDrainScheduled = false
   const acceptedRunner = createAcceptedWriteRunner(deps)
 
   async function yieldIfMorePending(): Promise<void> {
@@ -71,11 +73,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
           if (firstPending() !== next) {
             continue
           }
-          if (next.tooLarge) {
-            removePending(next, false)
-            continue
-          }
-          if (!deps.isWritable(next.id)) {
+          if (next.tooLarge || !deps.isWritable(next.id)) {
             removePending(next, false)
             continue
           }
@@ -178,6 +176,19 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
     drainPromise = drain().finally(finishDrain)
   }
 
+  function scheduleMicrotaskDrain(): void {
+    if (drainPromise || microtaskDrainScheduled) {
+      return
+    }
+    microtaskDrainScheduled = true
+    queueMicrotask(() => {
+      microtaskDrainScheduled = false
+      if (firstPending()) {
+        scheduleDrain()
+      }
+    })
+  }
+
   function enqueueInput(
     id: string,
     text: string,
@@ -195,13 +206,17 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
       if (replyOnly && !pending.admitReply(text)) {
         return false
       }
-      const tooLarge = replyOnly ? false : isTerminalInputTooLargeWithDeferredMeasurement(text)
+      const tooLarge = queryReply ? false : isTerminalInputTooLargeWithDeferredMeasurement(text)
       if (tooLarge === true) {
         resolveAccepted?.(false)
         return false
       }
       pending.push({ id, text, replyOnly, inputKind, tooLarge, resolveAccepted })
-      scheduleDrain()
+      if (!replyOnly && !resolveAccepted && isXtermMouseReport(text)) {
+        scheduleMicrotaskDrain()
+      } else {
+        scheduleDrain()
+      }
       return true
     } catch {
       resolveAccepted?.(false)
@@ -210,14 +225,8 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
   }
 
   return {
-    enqueue(id: string, data: string, inputKind: TerminalInputKind): boolean {
-      return enqueueInput(id, data, false, inputKind)
-    },
-
-    enqueueQueryReply(id: string, data: string): boolean {
-      return enqueueInput(id, data, true, 'query-reply')
-    },
-
+    enqueue: (id, data, inputKind) => enqueueInput(id, data, false, inputKind),
+    enqueueQueryReply: (id, data) => enqueueInput(id, data, true, 'query-reply'),
     enqueueAccepted: (id, data, inputKind) =>
       new Promise((resolve) => {
         enqueueInput(id, data, false, inputKind, resolve)
@@ -246,7 +255,11 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
       }),
 
     async waitForDrain(): Promise<void> {
-      while (drainPromise) {
+      while (microtaskDrainScheduled || drainPromise) {
+        if (microtaskDrainScheduled && !drainPromise) {
+          await new Promise<void>((resolve) => queueMicrotask(resolve))
+          continue
+        }
         await drainPromise
       }
     },
@@ -254,6 +267,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
     clear(): void {
       generation += 1
       failedGeneration = null
+      microtaskDrainScheduled = false
       clearPending()
       acceptedRunner.cancelAll()
     }

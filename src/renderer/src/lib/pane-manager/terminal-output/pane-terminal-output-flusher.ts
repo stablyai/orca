@@ -32,7 +32,7 @@ import type { ForegroundTerminalOutputTarget } from './pane-terminal-foreground-
 
 export function flushTerminalOutputImpl(
   terminal: ForegroundTerminalOutputTarget,
-  options?: { maxChars?: number }
+  options?: { maxChars?: number; chunkChars?: number }
 ): void {
   exposeTerminalOutputSchedulerDebugApi()
   const entry = queuedByTerminal.get(terminal)
@@ -61,7 +61,8 @@ export function flushTerminalOutputImpl(
   }
 
   let flushedChars = 0
-  let queuedWrite = takeQueuedChunk(entry, BACKGROUND_CHUNK_CHARS)
+  const chunkChars = options?.chunkChars ?? BACKGROUND_CHUNK_CHARS
+  let queuedWrite = takeQueuedChunk(entry, chunkChars)
   while (queuedWrite) {
     flushedChars += queuedWrite.data.length
     if (terminalOutputSchedulerDebugEnabled) {
@@ -123,7 +124,7 @@ export function flushTerminalOutputImpl(
     if (options?.maxChars !== undefined && flushedChars >= options.maxChars) {
       break
     }
-    queuedWrite = takeQueuedChunk(entry, BACKGROUND_CHUNK_CHARS)
+    queuedWrite = takeQueuedChunk(entry, chunkChars)
   }
   if (hasQueuedChunks(entry)) {
     entry.highPriority = true

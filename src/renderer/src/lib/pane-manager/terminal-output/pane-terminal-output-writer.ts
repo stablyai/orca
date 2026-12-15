@@ -36,6 +36,7 @@ import {
   ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
   BACKGROUND_FLUSH_DELAY_MS,
   FOREGROUND_BACKLOG_WARNING,
+  HIGH_PRIORITY_CHUNK_CHARS,
   LARGE_BACKLOG_CHARS,
   discardTerminalOutput,
   queuedByTerminal,
@@ -93,6 +94,16 @@ export function writeTerminalOutputImpl(
         return
       }
       if (options.holdForeground) {
+        // xterm holds the paint until DEC 2026 closes. Parse large previews now to release PTY credit.
+        if (options.streamSynchronizedImage && queued.queuedChars >= HIGH_PRIORITY_CHUNK_CHARS) {
+          queued.foregroundHold = false
+          clearForegroundRelease(queued)
+          flushTerminalOutputImpl(terminal, {
+            maxChars: HIGH_PRIORITY_CHUNK_CHARS,
+            chunkChars: HIGH_PRIORITY_CHUNK_CHARS
+          })
+          return
+        }
         // Why: synchronized-output start/body chunks contain transient cursor moves; holding them prevents Chromium from rasterizing those states.
         if (options.latencySensitive === true) {
           // Why: Codex composer redraws can split the end marker from the input-triggered frame; keep cursor protection without a human-visible fallback delay on typed chars.

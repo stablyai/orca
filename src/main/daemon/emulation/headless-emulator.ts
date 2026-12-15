@@ -29,6 +29,7 @@ import {
   type TerminalViewAttributeResponder
 } from './terminal-view-attribute-responder'
 import { installDeviceAttributesResponder } from './startup-device-attributes-responder'
+import { HeadlessKittyApcFilter } from './headless-kitty-apc-filter'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
@@ -75,6 +76,7 @@ export class HeadlessEmulator {
   private queryReplyForwardingDepth = 0
   // serialize() omits parser state, so preserve an incomplete escape for the next live chunk.
   private partialEscapeTail = ''
+  private readonly kittyApcFilter = new HeadlessKittyApcFilter()
 
   constructor(opts: HeadlessEmulatorOptions) {
     this.pathFlavor = opts.pathFlavor
@@ -192,7 +194,8 @@ export class HeadlessEmulator {
     if (this.disposed || this.tryWriteSync(data, opts)) {
       return Promise.resolve()
     }
-    const forward = opts?.forwardQueryReplies === true
+    const emulatorData = this.kittyApcFilter.filter(data)
+    const forward = opts?.forwardQueryReplies === true && emulatorData.length > 0
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
       this.terminal.write('', () => {
@@ -201,7 +204,7 @@ export class HeadlessEmulator {
     }
     this.pendingAsyncWrites += 1
     return new Promise<void>((resolve) => {
-      this.terminal.write(data, () => {
+      this.terminal.write(emulatorData, () => {
         this.pendingAsyncWrites -= 1
         this.queryReplyForwardingDepth -= forward ? 1 : 0
         this.partialEscapeTail = advancePreScannedPartialEscapeTail(
@@ -236,7 +239,7 @@ export class HeadlessEmulator {
     const forwardDelta = opts?.forwardQueryReplies === true ? 1 : 0
     this.queryReplyForwardingDepth += forwardDelta
     try {
-      core.writeSync(data)
+      core.writeSync(this.kittyApcFilter.filter(data))
     } finally {
       this.queryReplyForwardingDepth -= forwardDelta
     }
