@@ -8,6 +8,13 @@ import type {
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
+import {
+  ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
+  antigravityFamilyEfforts
+} from '../acp/acp-dialects/antigravity-model-families'
+import { acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
+import { acpConcreteModelId } from '../acp/options/acp-option-write-resolution'
+import { acpListedModels, acpSelectByCategory } from '../acp/options/acp-select-choices'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
@@ -87,30 +94,53 @@ function authRoute({ antigravityChatAuth }: AcpConversationBackendLaunch) {
     : 'agy-login'
 }
 
-function modelSelectOption(response: Parameters<AcpConversationBackend['record']>[1]) {
-  const option = response.configOptions?.find(({ category }) => category === 'model')
-  return option?.type === 'select' ? option : undefined
+const AGY_MODEL_DIALECT = {
+  invalidOptionValue: (key: string, value: string) =>
+    key === 'model' && isAntigravityPlaceholderModel(value) ? value : undefined,
+  modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES
 }
 
-function modelSelectOptionIds(option: ReturnType<typeof modelSelectOption>): string[] {
-  if (!option) {
-    return []
-  }
-  return option.options.flatMap((entry) =>
-    'options' in entry ? entry.options.map(({ value }) => value) : [entry.value]
-  )
-}
-
-function resumeModelInventory(response: Parameters<AcpConversationBackend['record']>[1]) {
-  const { models } = response
-  if (models && models.availableModels.length > 0) {
-    return {
-      ids: models.availableModels.map(({ modelId }) => modelId),
-      current: models.currentModelId
+function resumeModelInventory(response: Parameters<AcpConversationBackend['record']>[1]): {
+  ids: Set<string>
+  current: string | undefined
+} {
+  const configOptions = response.configOptions ?? []
+  const models = response.models ?? null
+  const option = acpSelectByCategory(configOptions, 'model')
+  const listed = acpListedModels(option, models)
+  const ids = new Set(listed.map(({ id }) => id))
+  if (option && models && models.availableModels.length > 0) {
+    const familyEfforts = antigravityFamilyEfforts(models.availableModels, option)
+    for (const { id } of listed) {
+      for (const effort of familyEfforts.get(id)?.efforts ?? []) {
+        const concrete = acpConcreteModelId(
+          id,
+          effort.value,
+          models,
+          AGY_MODEL_DIALECT,
+          configOptions
+        )
+        if (concrete) {
+          ids.add(concrete)
+        }
+      }
     }
   }
-  const option = modelSelectOption(response)
-  return { ids: modelSelectOptionIds(option), current: option?.currentValue }
+  return {
+    ids,
+    current: option ? option.currentValue : models?.currentModelId
+  }
+}
+
+function startupCursorModel(
+  response: Parameters<AcpConversationBackend['record']>[1]
+): string | undefined {
+  const configOptions = response.configOptions ?? []
+  const models = response.models ?? null
+  const { model, effort } = acpCurrentModelAndEffort(AGY_MODEL_DIALECT, configOptions, models)
+  return validCursorModel(
+    acpConcreteModelId(model, effort, models, AGY_MODEL_DIALECT, configOptions)
+  )
 }
 
 type ReplacementDiagnosis = {
@@ -188,9 +218,7 @@ function validCursorModel(value: string | undefined): string | undefined {
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
-    const option = modelSelectOption(response)
-    const startupModel =
-      validCursorModel(response.models?.currentModelId) ?? validCursorModel(option?.currentValue)
+    const startupModel = startupCursorModel(response)
     const effectiveModel = validCursorModel(reattach?.effectiveModel)
     const recordedModel = validCursorModel(recorded?.model)
     const model = reattach?.kept
@@ -226,12 +254,10 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   movedAfterResume: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     const { ids, current } = resumeModelInventory(response)
-    return Boolean(
-      ids.length && ((model && !ids.includes(model)) || (current && !ids.includes(current)))
-    )
+    return Boolean(ids.size && ((model && !ids.has(model)) || (current && !ids.has(current))))
   },
   offeredResumeModel: (cursor, response) => {
     const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
-    return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
+    return model && resumeModelInventory(response).ids.has(model) ? model : undefined
   }
 }

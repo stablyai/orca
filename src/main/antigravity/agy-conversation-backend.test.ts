@@ -295,3 +295,219 @@ it('never writes a placeholder enum or blank model into the cursor on a cold ope
     expect(AGY_CONVERSATION_BACKEND.withModel?.(saved, bad)).toBeUndefined()
   }
 })
+
+it('recognizes id-only model configOptions without category for record, movedAfterResume, and offeredResumeModel', () => {
+  const response = {
+    configOptions: [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon',
+        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+      }
+    ]
+  }
+  const recorded = AGY_CONVERSATION_BACKEND.record({}, response)
+  expect(readAgyConversationBackend(recorded)?.model).toBe('gemini-4-neon')
+
+  const activeCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-neon","mcp":[]}'
+  const retiredCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-retired","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(retiredCursor, response)).toBe(true)
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(activeCursor, response)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(activeCursor, response)).toBe(
+    'gemini-4-neon'
+  )
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(retiredCursor, response)).toBeUndefined()
+})
+
+it('treats configOptions as authoritative over diverging legacy models while preserving anchored Antigravity variants', () => {
+  const addedInConfig = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'magpie/copilot/claude-opus-4-6:high',
+        options: [
+          { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+          { value: 'magpie/copilot/claude-opus-4-6:high', name: 'Opus High' }
+        ]
+      }
+    ]
+  }
+  const addedCursor =
+    '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(addedCursor, addedInConfig)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(addedCursor, addedInConfig)).toBe(
+    'magpie/copilot/claude-opus-4-6:high'
+  )
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, addedInConfig))?.model
+  ).toBe('magpie/copilot/claude-opus-4-6:high')
+
+  const removedFromConfig = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [
+        { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+        { modelId: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon',
+        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+      }
+    ]
+  }
+  const staleCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(staleCursor, removedFromConfig)).toBe(true)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(staleCursor, removedFromConfig)
+  ).toBeUndefined()
+
+  const hyphenatedDualField = {
+    models: {
+      currentModelId: 'gemini-3-flash-low',
+      availableModels: [
+        { modelId: 'gemini-3-flash-low', name: 'Gemini 3 Flash (Low)' },
+        { modelId: 'gemini-3-flash-high', name: 'Gemini 3 Flash (High)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-3-flash',
+        options: [
+          { value: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
+          { value: 'gemini-3-flash', name: 'Gemini 3 Flash' }
+        ]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'low',
+        options: [
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' }
+        ]
+      }
+    ]
+  }
+  const hyphenCursor = '{"v":1,"auth":"agy-login","model":"gemini-3-flash-low","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(hyphenCursor, hyphenatedDualField)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(hyphenCursor, hyphenatedDualField)).toBe(
+    'gemini-3-flash-low'
+  )
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, hyphenatedDualField))?.model
+  ).toBe('gemini-3-flash-low')
+
+  const groupedDualField = {
+    models: {
+      currentModelId: 'copilot/gemini-4-neon:low',
+      availableModels: [
+        { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+        { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon-·-copilot',
+        options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'low',
+        options: [
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' }
+        ]
+      }
+    ]
+  }
+  const groupedCursor = '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(groupedCursor, groupedDualField)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(groupedCursor, groupedDualField)).toBe(
+    'copilot/gemini-4-neon:low'
+  )
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, groupedDualField))?.model
+  ).toBe('copilot/gemini-4-neon:low')
+
+  const placeholderInConfig = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'MODEL_PLACEHOLDER_M533',
+        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+      }
+    ]
+  }
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      placeholderInConfig
+    )
+  ).toBe(true)
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, placeholderInConfig))?.model
+  ).toBeUndefined()
+
+  const emptyConfigSelect = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: '',
+        options: []
+      }
+    ]
+  }
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      emptyConfigSelect
+    )
+  ).toBe(false)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      emptyConfigSelect
+    )
+  ).toBeUndefined()
+})

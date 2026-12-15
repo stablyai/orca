@@ -7,6 +7,7 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
+import { acpSelectByCategory } from './acp-select-choices'
 
 export type AcpOptionWriteBound = {
   agent: string
@@ -38,17 +39,17 @@ function assertValidWrittenConfig(
   if (!configOptions || !options.dialect.invalidOptionValue) {
     return
   }
-  const check = (k: string, match: (o: SessionConfigOption) => boolean) => {
-    const opt = configOptions.find((o) => o.type === 'select' && match(o))
-    if (opt?.type === 'select') {
-      rejectInvalidOption(options.dialect, k, opt.currentValue)
-    }
-  }
   try {
-    check(key, (o) => o.id === configId)
+    const written = configOptions.find((o) => o.type === 'select' && o.id === configId)
+    if (written?.type === 'select') {
+      rejectInvalidOption(options.dialect, key, written.currentValue)
+    }
     // An effort switch on agy re-applies the combined model variant, so check model too.
     if (key === 'effort') {
-      check('model', (o) => o.category === 'model' || o.id === 'model')
+      const modelOption = acpSelectByCategory(configOptions, 'model')
+      if (modelOption) {
+        rejectInvalidOption(options.dialect, 'model', modelOption.currentValue)
+      }
     }
   } catch (error) {
     if (key === 'effort') {

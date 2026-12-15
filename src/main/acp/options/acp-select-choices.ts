@@ -96,10 +96,17 @@ export function acpSelectByCategory(
   options: readonly SessionConfigOption[],
   category: string
 ): SelectOption | null {
-  const option = options.find(
-    (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
-  )
-  return option?.type === 'select' ? option : null
+  const selects = options.filter((entry): entry is SelectOption => entry.type === 'select')
+  const byCategory = selects.filter((entry) => entry.category === category)
+  if (category === 'model') {
+    return (
+      byCategory.find((entry) => entry.id === 'model') ??
+      byCategory[0] ??
+      selects.find((entry) => entry.id === 'model') ??
+      null
+    )
+  }
+  return byCategory[0] ?? null
 }
 
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
