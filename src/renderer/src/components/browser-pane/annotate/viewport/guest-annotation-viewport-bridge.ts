@@ -44,6 +44,7 @@ export function syncGuestAnnotationViewportBridge({
     const payloads = getBrowserAnnotationPayloads(annotation)
     return payloads.map((item, itemIndex) => ({
       id: payloads.length > 1 ? `${annotation.id}:${itemIndex}` : annotation.id,
+      targetId: item.page.capturedAt,
       index,
       label: payloads.length > 1 ? `${index + 1}.${itemIndex + 1}` : String(index + 1),
       kind: 'annotation' as const,
@@ -54,6 +55,7 @@ export function syncGuestAnnotationViewportBridge({
   })
   const selectionMarkers = selectedPayloads.map((item, index) => ({
     id: `selection:${index}:${item.page.capturedAt}`,
+    targetId: item.page.capturedAt,
     index,
     label: String(index + 1),
     kind: 'selection' as const,

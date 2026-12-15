@@ -2,6 +2,7 @@ import { BROWSER_PICKER_FRAME_DOM_SCRIPT } from '../element-grab/browser-picker-
 import {
   BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX,
   BROWSER_GRAB_SELECTED_ATTRIBUTE,
+  GRAB_ANNOTATION_TARGET_TRACKING_SCRIPT,
   GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT,
   type BrowserAnnotationViewportBridgeOptions
 } from './browser-annotation-viewport-bridge-contract'
@@ -19,8 +20,7 @@ export {
   type BrowserSetAnnotationViewportBridgeArgs
 } from './browser-annotation-viewport-bridge-contract'
 
-// Why: persisted badges need to follow guest scroll without a React roundtrip;
-// the bridge mirrors only numeric marker geometry into a closed shadow overlay.
+// Persisted badges follow guest scroll without a React roundtrip.
 export function buildBrowserAnnotationViewportBridgeScript({
   emitViewport,
   enabled,
@@ -42,6 +42,8 @@ export function buildBrowserAnnotationViewportBridgeScript({
   const selectedAttribute = ${JSON.stringify(BROWSER_GRAB_SELECTED_ATTRIBUTE)};
   const markerSize = 24;
 ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
+${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
+${GRAB_ANNOTATION_TARGET_TRACKING_SCRIPT}
 
   const removeOverlay = (state) => {
     if (state && state.host && state.host.parentNode) {
@@ -63,6 +65,7 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
       window.removeEventListener('beforeunload', state.onBeforeUnload);
     }
     state.stopWatchingTarget?.();
+    clearMarkerWatchers(state);
     removeOverlay(state);
   };
 
@@ -81,12 +84,10 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
     scrollY: toNumber(window.scrollY, toNumber(window.pageYOffset, 0))
   });
 
-${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
-
   // Why: the card must follow the element itself, not a click-time copy; the grab overlay
   // marks it in the shared DOM because this world cannot see the page's objects.
   const trackTarget = (state) => {
-    const current = state.target;
+    const { target: current, selectionId } = state;
     let next = null;
     if (emitViewportMessages && selectionId) {
       let found = findMarked(document);
@@ -104,6 +105,7 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
         }
       }
       next = found.length === 1 ? found[0] : null;
+      if (next) rememberCapturedTarget(selectionId, next);
     }
     if (next !== current) {
       state.target = next;
@@ -153,12 +155,14 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
   const updateMarkers = (state, nextMarkers) => {
     state.markers = Array.isArray(nextMarkers) ? nextMarkers : [];
     if (state.markers.length === 0) {
+      clearMarkerWatchers(state);
       removeOverlay(state);
       state.host = null;
       state.shadowRoot = null;
       state.markerElements = new Map();
       return;
     }
+    syncMarkerTargets(state);
     const shadowRoot = ensureOverlay(state);
     if (!shadowRoot) return;
     const liveIds = new Set();
@@ -203,19 +207,27 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
     const viewport = readViewport();
     const viewportWidth = toNumber(window.innerWidth, 0);
     const viewportHeight = toNumber(window.innerHeight, 0);
+    const boundsCache = new Map();
     state.markers.forEach((marker) => {
       const element = state.markerElements.get(marker.id);
       if (!element) return;
-      const sourceRect = marker.isFixed ? marker.rectViewport : marker.rectPage;
-      const x = marker.isFixed ? sourceRect.x : sourceRect.x - viewport.scrollX;
-      const y = marker.isFixed ? sourceRect.y : sourceRect.y - viewport.scrollY;
-      const width = toNumber(sourceRect.width, 0);
-      const height = toNumber(sourceRect.height, 0);
-      const visible =
-        x + width >= 0 &&
-        y + height >= 0 &&
-        x <= viewportWidth &&
-        y <= viewportHeight;
+      const liveTarget = state.markerTargets && state.markerTargets.get(marker.id);
+      let x, y, width, height;
+      if (liveTarget && pickerFrameDom.isConnected(liveTarget)) {
+        const liveRect = pickerFrameDom.rect(liveTarget, document, 'visible', boundsCache);
+        if (!liveRect) {
+          element.style.display = 'none';
+          return;
+        }
+        ({ x, y, width, height } = liveRect);
+      } else {
+        const sourceRect = marker.isFixed ? marker.rectViewport : marker.rectPage;
+        x = marker.isFixed ? sourceRect.x : sourceRect.x - viewport.scrollX;
+        y = marker.isFixed ? sourceRect.y : sourceRect.y - viewport.scrollY;
+        width = toNumber(sourceRect.width, 0);
+        height = toNumber(sourceRect.height, 0);
+      }
+      const visible = x + width >= 0 && y + height >= 0 && x <= viewportWidth && y <= viewportHeight;
       if (!visible) {
         element.style.display = 'none';
         return;
@@ -244,6 +256,8 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
 
   if (existing && existing.requestUpdate) {
     existing.emitViewport = emitViewport;
+    existing.selectionId = selectionId;
+    trackTarget(existing);
     updateMarkers(existing, markers);
     existing.requestUpdate();
     return true;
@@ -254,7 +268,11 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
     emitViewport,
     host: null,
     markerElements: new Map(),
+    markerTargets: new Map(),
+    stopWatchingMarkers: new Map(),
+    searchedMarkerTargets: new Set(),
     markers: [],
+    selectionId,
     shadowRoot: null,
     requestUpdate: null,
     onBeforeUnload: null,
@@ -275,9 +293,11 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
   // Navigation can hold IPC cleanup until the next document finishes loading.
   state.onBeforeUnload = () => {
     cleanup(state);
+    delete globalThis[capturedKey];
     delete globalThis[stateKey];
   };
 
+  trackTarget(state);
   updateMarkers(state, markers);
   window.addEventListener('scroll', state.requestUpdate, true);
   document.addEventListener('scroll', state.requestUpdate, true);
