@@ -22,6 +22,10 @@ function formatWorktreeSleep({ worktreeId, chatFailed, vmSuspendFailure }: Workt
 
 // Sleep stops the caller's own terminal or chat before the host replies, so the result would be lost.
 async function refuseCallerInTarget(client: RuntimeClient, worktree: string): Promise<void> {
+  // The caller check only sees this machine's own terminals and sessions.
+  if (client.isRemote) {
+    return
+  }
   const shown = await client.call<{ worktree: { id: string; hostId?: ExecutionHostId } }>(
     'worktree.show',
     { worktree, matchFolderWorkspaces: true }
