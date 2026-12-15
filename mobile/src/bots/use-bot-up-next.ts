@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BotUpNext } from '../../../src/shared/bots/bot-look-around'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError, triggerSelection } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { lookNowRefusalText } from './bot-up-next-copy'
 import {
@@ -20,7 +21,8 @@ export function useBotUpNext({
   showing,
   showToast,
   onStart,
-  refresh
+  refresh,
+  online
 }: {
   client: RpcClient | null
   botId: string
@@ -30,9 +32,19 @@ export function useBotUpNext({
   /** Puts the request in the Home Chat's message box, unsent; null while no chat shows. */
   onStart: ((ask: string) => void) | null
   refresh: () => void
+  /** The host answers; off, the actions are too. */
+  online: boolean
 }): UpNextActions & { lookNow: () => void } {
   const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
+  const [starting, setStarting] = useState<string | null>(null)
+  // Dismissed rows leave at once; one the host refuses comes back. Once the host's list drops a
+  // dismissed one, its id goes too, so the list never outgrows what the host still shows.
+  const [dismissed, setDismissed] = useState<readonly string[]>([])
+  const listed = upNext?.items
+  if (listed && dismissed.some((id) => !listed.some((item) => item.id === id))) {
+    setDismissed(dismissed.filter((id) => listed.some((item) => item.id === id)))
+  }
   const seenAt = upNext?.state.seenAt ?? 0
   const unseen = upNext?.items.some((item) => item.createdAt > seenAt) ?? false
   useEffect(() => {
@@ -48,7 +60,7 @@ export function useBotUpNext({
   const act = async (
     run: (client: RpcClient) => Promise<void>,
     failed: (error: unknown) => void
-  ) => {
+  ): Promise<void> => {
     if (!client || busy) {
       return
     }
@@ -64,34 +76,64 @@ export function useBotUpNext({
   }
 
   const start = onStart
-    ? (suggestionId: string) =>
+    ? (suggestionId: string) => {
+        if (!client || busy) {
+          return
+        }
+        triggerSelection()
+        setStarting(suggestionId)
         void act(
           async (rpc) => {
             const { ask } = suggestionStart.interpret(
-              await suggestionStart.request(rpc, { botId, suggestionId })
+              await suggestionStart.request(
+                rpc,
+                { botId, suggestionId },
+                { failWhenDisconnected: true }
+              )
             )
             onStart(ask)
           },
-          () =>
+          () => {
+            triggerError()
             showToast(t('bots.upNext.startFailed', 'That suggestion is no longer listed.'), 1800)
-        )
+          }
+        ).finally(() => setStarting(null))
+      }
     : null
 
-  const dismiss = (suggestionId: string) =>
+  const dismiss = (suggestionId: string) => {
+    if (!client || busy) {
+      return
+    }
+    triggerSelection()
+    setDismissed((ids) => [...ids, suggestionId])
     void act(
       async (rpc) => {
-        suggestionDismiss.interpret(await suggestionDismiss.request(rpc, { botId, suggestionId }))
+        suggestionDismiss.interpret(
+          await suggestionDismiss.request(
+            rpc,
+            { botId, suggestionId },
+            { failWhenDisconnected: true }
+          )
+        )
       },
-      () => showToast(t('bots.saveFailed', 'Couldn’t save'), 1800)
+      () => {
+        triggerError()
+        setDismissed((ids) => ids.filter((id) => id !== suggestionId))
+        showToast(t('bots.saveFailed', 'Couldn’t save'), 1800)
+      }
     )
+  }
 
   const lookNow = () =>
     void act(
       async (rpc) => {
-        lookAroundNow.interpret(await lookAroundNow.request(rpc, { botId }))
+        lookAroundNow.interpret(
+          await lookAroundNow.request(rpc, { botId }, { failWhenDisconnected: true })
+        )
       },
       (error) => showToast(lookNowRefusalText(error instanceof Error ? error.message : ''), 1800)
     )
 
-  return { start, dismiss, lookNow, busy }
+  return { start, dismiss, lookNow, busy: busy || !online, starting, dismissed }
 }

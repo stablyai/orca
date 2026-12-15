@@ -1,70 +1,102 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { BotLaunchTools } from './bot-launch-tools'
-import type { BotToolsCli } from './bot-tools-host'
-
-const mocks = vi.hoisted(() => ({ open: vi.fn() }))
-vi.mock('../claude/claude-stream-json-connection', () => ({
-  openClaudeStreamJsonConnection: mocks.open
-}))
-vi.mock('./bot-tools-claude', () => ({ claudeLaunchServers: () => ({}) }))
-
+import {
+  CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
+  claudeCliFlagSupport
+} from '../claude/cli-capabilities/claude-cli-flag-support'
+import type * as ClaudeCliFlagSupportModule from '../claude/cli-capabilities/claude-cli-flag-support'
+import type { ClaudeStreamJsonLaunch } from '../claude/claude-stream-json-connection'
+import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { claudeBotToolProblems } from './bot-tools-claude-check'
-import { cancelBotToolHealthChecks, sharedBotToolHealthCheck } from './bot-tool-health-checks'
+import type { BotToolsCli } from './bot-tools-home'
+
+const state = vi.hoisted(() => {
+  const launches: ClaudeStreamJsonLaunch[] = []
+  return { key: Promise.resolve('/usr/bin/claude\n1\n/bot'), launches }
+})
+
+vi.mock('../claude/cli-capabilities/claude-cli-flag-support', async (importOriginal) => {
+  const actual = await importOriginal<typeof ClaudeCliFlagSupportModule>()
+  return {
+    ...actual,
+    claudeCliFlagSupport: actual.createClaudeCliFlagSupport({
+      probe: async () => '2.1.330',
+      keyOf: () => state.key,
+      budgetMs: 500,
+      now: () => 0
+    })
+  }
+})
+
+// A CLI that reports a version new enough but answers initialize like an older one.
+vi.mock('../claude/claude-stream-json-connection', () => ({
+  openClaudeStreamJsonConnection: async (launch: ClaudeStreamJsonLaunch) => {
+    state.launches.push(launch)
+    const tooOld = new Error(
+      'This Claude Code is too old to read MCP servers from the initialize request, so it started without them.'
+    )
+    return {
+      initializationResult: () => Promise.reject(tooOld),
+      mcpServerStatus: () => Promise.reject(new Error('Query closed before response received')),
+      close: async () => true
+    }
+  }
+}))
 
 const cli: BotToolsCli = {
-  botId: 'bot-1',
   agent: 'claude',
-  folder: '/bots/one',
-  signInFolder: '/sign-in/one',
-  command: 'claude',
+  botId: 'bot-1',
+  folder: '/bot',
+  signInFolder: '/bot-sign-in',
+  otherBotFolders: [],
+  command: '/usr/bin/claude',
   prefixArgs: [],
   env: {},
-  accountHome: null,
-  otherBotFolders: []
-}
-const tools: Pick<BotLaunchTools, 'servers'> = {
-  servers: [{ name: 'vercel', url: 'https://mcp.vercel.com' }]
+  accountHome: null
 }
 
-/** A connection whose status request never answers; closing it fails the request, as the CLI's does. */
-function stuckConnection() {
-  let fail: (error: Error) => void = () => {}
-  const close = vi.fn(async () => {
-    fail(new Error('claude stream-json connection closed'))
-    return true
-  })
-  return {
-    close,
-    mcpServerStatus: () =>
-      new Promise<never>((_resolve, reject) => {
-        fail = reject
-      })
-  }
+async function docsTools(): Promise<SessionMcpTools> {
+  return SessionMcpTools.for(
+    { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture-token' }) },
+    { bot: null, agent: 'claude' },
+    {
+      host: {
+        folder: '/host',
+        servers: [{ name: 'docs', command: 'docs-mcp', args: [], env: { DOCS_TOKEN: 'fixture' } }]
+      }
+    }
+  )
 }
 
-beforeEach(() => mocks.open.mockReset())
+beforeEach(() => {
+  state.launches = []
+})
 
-it('closes the Claude CLI as soon as its check is stopped, its status request still unanswered', async () => {
-  const first = stuckConnection()
-  const second = stuckConnection()
-  mocks.open.mockResolvedValueOnce(first).mockResolvedValueOnce(second)
-  const check = () =>
-    sharedBotToolHealthCheck('bot-1', 'claude\0remote', (signal) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only `servers`.
-      claudeBotToolProblems(cli, tools as BotLaunchTools, signal).then(Object.fromEntries)
-    )
+it('sends the next check its servers on argv after a CLI could not read them from initialize', async () => {
+  const tools = await docsTools()
+  const launch = { command: cli.command, prefixArgs: cli.prefixArgs, cwd: cli.folder, env: cli.env }
+  expect(await claudeCliFlagSupport.check(CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY, launch)).toBe(
+    'supported'
+  )
 
-  const stopped = check()
-  await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1))
-  cancelBotToolHealthChecks('bot-1')
-  await expect(stopped).rejects.toBeDefined()
-  expect(first.close).toHaveBeenCalled()
+  await expect(claudeBotToolProblems(cli, tools)).rejects.toThrow('could not check the tools')
+  await expect(claudeBotToolProblems(cli, tools)).rejects.toThrow('could not check the tools')
 
-  // The next check opens its own connection, and stopping it closes that one too.
-  const next = check()
-  await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(2))
-  expect(second.close).not.toHaveBeenCalled()
-  cancelBotToolHealthChecks('bot-1')
-  await expect(next).rejects.toBeDefined()
-  expect(second.close).toHaveBeenCalled()
+  expect(state.launches.map((launch) => launch.options.mcpServersDelivery)).toEqual([
+    'initialize',
+    'argv'
+  ])
+})
+
+it('starts no CLI for a check let go of while its delivery was chosen', async () => {
+  const tools = await docsTools()
+  const key = Promise.withResolvers<string>()
+  state.key = key.promise
+  const abort = new AbortController()
+
+  const check = claudeBotToolProblems(cli, tools, abort.signal)
+  abort.abort()
+  key.resolve('/usr/bin/claude\n2\n/bot')
+
+  await expect(check).rejects.toThrow()
+  expect(state.launches).toEqual([])
 })

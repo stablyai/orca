@@ -12,7 +12,8 @@ import {
   type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
-import { normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import {
   resolveTuiAgentLaunchRawArgs,
   resolveTuiAgentLaunchEnv,
@@ -32,6 +33,7 @@ import { assertOpenCodeCopyUsesLocalStore } from '../../agent-launch/startup/ope
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../agent-session/view/structured-agent-cli-conversation-adoption'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { managedDataAccountResumeEnv } from '../../agent-launch/environment/managed-data-account-resume'
+import { buildAntigravityReferenceStartup } from './ai-vault-antigravity-reference-startup'
 
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
@@ -103,7 +105,7 @@ function resumeCommandOverrides(
   }
 }
 
-/** A resume run on the host itself: no prebuilt remote command and no Antigravity reference. */
+/** A resume run on the host itself: no prebuilt remote command. */
 export function buildAiVaultLocalResumeStartup(
   args: AiVaultResumeStartupArgs & {
     agentArgs?: string
@@ -116,6 +118,8 @@ export function buildAiVaultLocalResumeStartup(
   const { session, settings, embedCwd, clearEnvNames } = args
   const { platform, codexHome, liveShell } = args.host
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
+  const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
+  const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null
   // Why: Pi resumes by transcript path, spelled for the shell it runs in (#24408).
   const localProviderSession = getAiVaultAgentProviderSession({
     ...session,
@@ -123,6 +127,19 @@ export function buildAiVaultLocalResumeStartup(
   })
   const cwd = embedCwd ? session.cwd : null
   const startupCwd = !embedCwd && session.cwd ? { cwd: session.cwd } : {}
+  if (isAntigravityReferenceSession(session)) {
+    const reference = buildAntigravityReferenceStartup({
+      session: { sessionId: session.sessionId, filePath: resumeFilePath },
+      cwd,
+      platform,
+      shell: liveShell,
+      commandOverride: args.commandOverride,
+      settings
+    })
+    if (reference) {
+      return { ...reference, ...startupCwd }
+    }
+  }
   if (localProviderSession && isResumableTuiAgent(session.agent)) {
     const startupPlan = buildAgentResumeStartupPlan({
       agent: session.agent,
@@ -141,7 +158,9 @@ export function buildAiVaultLocalResumeStartup(
         ),
       agentEnv: {
         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
-        ...managedDataAccountResumeEnv(session)
+        ...managedDataAccountResumeEnv(session),
+        ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
+        ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
       resumeInLaunchCwd: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
@@ -166,6 +185,8 @@ export function buildAiVaultLocalResumeStartup(
                 cwd,
                 platform,
                 codexHome,
+                kiroHome,
+                dshHome,
                 shell: liveShell,
                 clearEnvNames
               }),

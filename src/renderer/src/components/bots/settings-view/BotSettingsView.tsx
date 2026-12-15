@@ -1,17 +1,25 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
+import { useResetOtherBotConnectorPage } from '../bot-connector-page'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import { updateBotReporting } from '../bot-update-reporting'
+import {
+  type BotItemOpenRequest,
+  declineBotItemOpenRequest,
+  usePendingBotItemOpenRequest
+} from '../items/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
   createBotSettingsLeaveGuards,
@@ -48,7 +56,7 @@ function Crumb({
   const back = page
     ? t('bots.settingsView.backToSettings', 'Back to Settings')
     : host === 'panel'
-      ? t('bots.settingsView.backToItems', 'Back to Items')
+      ? t('bots.settingsView.backToItems', 'Back to Home')
       : t('bots.settingsView.backToBots', 'Back to Bots')
   const sep = (
     <span aria-hidden className="shrink-0 text-muted-foreground">
@@ -56,48 +64,64 @@ function Crumb({
     </span>
   )
   return (
-    <nav
-      aria-label={t('bots.settingsView.crumb', 'Bot settings')}
-      className={cn(
-        'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
-        host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
-      )}
-    >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={back}
-        title={back}
-        onClick={() => go(page ? 'root' : 'exit')}
+    <>
+      {' '}
+      <nav
+        aria-label={t('bots.settingsView.crumb', 'Bot settings')}
+        className={cn(
+          'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
+          host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
+        )}
       >
-        <ChevronLeft />
-      </Button>
-      <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
-      {sep}
-      {page ? (
-        <>
-          <BreadcrumbButton
-            className="shrink-0 @max-[300px]/settings-view:hidden"
-            onClick={() => go('root')}
+        {host === 'panel' ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={back}
+            title={back}
+            onClick={() => go(page ? 'root' : 'exit')}
           >
+            <ChevronLeft />
+          </Button>
+        ) : null}
+        <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
+        {sep}
+        {page ? (
+          <>
+            <BreadcrumbButton
+              className="shrink-0 @max-[300px]/settings-view:hidden"
+              onClick={() => go('root')}
+            >
+              {settings}
+            </BreadcrumbButton>
+            <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
+            <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
+              {botSettingsPageTitle(page)}
+            </span>
+          </>
+        ) : (
+          <span aria-current="page" className="shrink-0 font-semibold">
             {settings}
-          </BreadcrumbButton>
-          <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
-          <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
-            {botSettingsPageTitle(page)}
           </span>
-        </>
-      ) : (
-        <span aria-current="page" className="shrink-0 font-semibold">
-          {settings}
-        </span>
-      )}
-    </nav>
+        )}
+      </nav>
+      {host === 'page' ? (
+        <SettingsSubpageHeading
+          label={back}
+          onBack={() => go(page ? 'root' : 'exit')}
+          title={page ? botSettingsPageTitle(page) : bot.name}
+        />
+      ) : null}
+    </>
   )
 }
 
 /** Focus after a screen change: the row Back came from, else the screen itself, unless it is elsewhere. */
-function focusScreen(node: HTMLElement, cameFrom: BotSettingsPage | null): void {
+function focusScreen(
+  node: HTMLElement,
+  cameFrom: BotSettingsPage | null,
+  preventScroll: boolean
+): void {
   const active = document.activeElement
   if (active && active !== document.body && !node.contains(active)) {
     return
@@ -105,7 +129,22 @@ function focusScreen(node: HTMLElement, cameFrom: BotSettingsPage | null): void 
   const row = cameFrom
     ? node.querySelector<HTMLElement>(`[data-settings-page="${cameFrom}"]`)
     : null
-  ;(row ?? node.querySelector<HTMLElement>('[data-settings-screen]'))?.focus()
+  ;(row ?? node.querySelector<HTMLElement>('[data-settings-screen]'))?.focus({ preventScroll })
+}
+
+function findScrollContainer(screen: HTMLElement, host: BotSettingsHost): HTMLElement | null {
+  if (host === 'panel') {
+    return screen
+  }
+  let parent = screen.parentElement
+  while (parent) {
+    const overflowY = getComputedStyle(parent).overflowY
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return parent
+    }
+    parent = parent.parentElement
+  }
+  return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null
 }
 
 export function BotSettingsView({
@@ -120,6 +159,7 @@ export function BotSettingsView({
   onExit: () => void
   onDeleted: () => void
 }): React.JSX.Element {
+  useResetOtherBotConnectorPage(bot)
   const place = useBotSettingsPlace(host, bot.id)
   const page = place?.page ?? null
   const home = useBotHome(bot)
@@ -132,28 +172,52 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
-  // The subpage Back left, whose row takes focus on the root.
+  // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
   const cameFrom = useRef<BotSettingsPage | null>(null)
+  const screenRef = useRef<HTMLElement | null>(null)
+  const rootScrollTop = useRef<number | null>(null)
 
   const open = (next: BotSettingsPage): void => {
+    if (!page && screenRef.current) {
+      const scroller = findScrollContainer(screenRef.current, host)
+      if (scroller) {
+        rootScrollTop.current = scroller.scrollTop
+      }
+    }
     cameFrom.current = null
     setBotSettingsPlace(host, { botId: bot.id, page: next })
   }
+  // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
-    async (to: CrumbTarget): Promise<void> => {
+    async (to: CrumbTarget): Promise<boolean> => {
       if (page && !(await guards.ask())) {
-        return
+        return false
       }
       if (to === 'exit') {
         onExit()
-        return
+        return true
       }
       cameFrom.current = page
       setBotSettingsPlace(host, { botId: bot.id, page: null })
+      return true
     },
     [bot.id, guards, host, onExit, page]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
+
+  // An item opened for this bot belongs in its Activity tab, which the panel's settings cover, so the
+  // panel leaves the way Back does, asking the open subpage first. Staying drops the ask.
+  const itemAsk = usePendingBotItemOpenRequest(bot)
+  const leaveForItem = useEffectEvent(async (ask: BotItemOpenRequest) => {
+    if (!(await go('exit'))) {
+      declineBotItemOpenRequest(ask)
+    }
+  })
+  useEffect(() => {
+    if (host === 'panel' && itemAsk) {
+      void leaveForItem(itemAsk)
+    }
+  }, [host, itemAsk])
 
   // Settings closes on a document-level Escape, so below the root this host takes it first.
   useEffect(() => {
@@ -161,7 +225,7 @@ export function BotSettingsView({
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
       if (hasVisibleOverlay()) {
@@ -174,11 +238,26 @@ export function BotSettingsView({
     return () => document.removeEventListener('keydown', onKeyDown, true)
   }, [back, host, page])
 
-  const showScreen = useCallback((node: HTMLDivElement | null): void => {
-    if (node) {
-      focusScreen(node, cameFrom.current)
-    }
-  }, [])
+  const showScreen = useCallback(
+    (node: HTMLDivElement | null): void => {
+      if (!node) {
+        return
+      }
+      const screen = node.querySelector<HTMLElement>('[data-settings-screen]')
+      screenRef.current = screen
+      const scroller = screen ? findScrollContainer(screen, host) : null
+      let restoredScroll = false
+      if (!page && rootScrollTop.current !== null && scroller) {
+        scroller.scrollTop = rootScrollTop.current
+        rootScrollTop.current = null
+        restoredScroll = true
+      } else if (page && host === 'page' && scroller) {
+        scroller.scrollTop = 0
+      }
+      focusScreen(node, cameFrom.current, restoredScroll)
+    },
+    [host, page]
+  )
 
   return (
     <BotSettingsLeaveGuardContext.Provider value={guards}>
@@ -192,7 +271,7 @@ export function BotSettingsView({
           if (
             host !== 'panel' ||
             event.key !== 'Escape' ||
-            event.nativeEvent.isComposing ||
+            isImeOwnedKeyboardEvent(event) ||
             event.defaultPrevented ||
             !(event.target instanceof Node && event.currentTarget.contains(event.target))
           ) {
@@ -232,7 +311,11 @@ export function BotSettingsView({
             {place?.page ? (
               <fieldset
                 disabled={offline}
-                className={cn('flex min-w-0 flex-col gap-[18px]', offline ? 'opacity-60' : null)}
+                className={cn(
+                  'flex min-w-0 flex-col gap-[18px]',
+                  place.page === 'soul' && host === 'panel' ? 'min-h-0 flex-1' : null,
+                  offline ? 'opacity-60' : null
+                )}
               >
                 <BotSettingsSubpage
                   bot={bot}
@@ -243,7 +326,8 @@ export function BotSettingsView({
               </fieldset>
             ) : (
               <div
-                className={cn('flex min-w-0 flex-col gap-[18px]', offline ? 'opacity-60' : null)}
+                data-bot-settings-root
+                className={cn('flex min-w-0 flex-col gap-3', offline ? 'opacity-60' : null)}
               >
                 <BotSettingsRoot
                   bot={bot}

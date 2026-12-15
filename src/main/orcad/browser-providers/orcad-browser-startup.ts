@@ -1,4 +1,5 @@
 import { BrowserError } from '../../browser/browser-error'
+import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import {
@@ -11,6 +12,7 @@ import {
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
+import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
 
 /** Discover browsers asynchronously so authorization UI cannot block core RPC readiness. */
 export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions): {
@@ -22,6 +24,10 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   let startupError: unknown
   let stopping: Promise<void> | undefined
   const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
+  const engineCanStream = (): boolean =>
+    engineAvailable() &&
+    provider?.supportsEngineCapability?.(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) ===
+      true
   setRuntimeBrowserCommandsFactory(
     (host) => {
       let commands: RuntimeBrowserCommands | undefined
@@ -35,20 +41,40 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
             if (!engineAvailable() || !provider) {
               throw browserUnavailableError()
             }
-            commands ??= provider.factory(host)
-            return callBrowserCommand(commands, name, args)
+            const engine = (commands ??= provider.factory(host))
+            return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
           return (
-            orcadClientPageCommand(host, property, forward, engineAvailable) ??
+            orcadClientPageCommand(host, property, forward, engineAvailable, engineCanStream) ??
             ((...args: unknown[]) => forward(args))
           )
         }
       })
     },
     {
-      supportsGoogleCookieClear: () => provider?.supportsGoogleCookieClear?.() === true,
+      supportsEngineCapability: (capability) =>
+        provider?.supportsEngineCapability?.(capability) === true,
+      listEngineSessionTabs: (worktreeId) =>
+        !controller.signal.aborted && provider?.listEngineSessionTabs
+          ? provider.listEngineSessionTabs(worktreeId)
+          : [],
+      createEngineSessionTabsReader: () => {
+        const activeProvider = provider
+        if (controller.signal.aborted || !activeProvider) {
+          return () => []
+        }
+        if (activeProvider.createEngineSessionTabsReader) {
+          return activeProvider.createEngineSessionTabsReader()
+        }
+        return activeProvider.listEngineSessionTabs && activeProvider.isAvailable()
+          ? (worktreeId) => activeProvider.listEngineSessionTabs!(worktreeId)
+          : () => []
+      },
+      identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,
+      // orcad lists its engine's profiles, but a desktop-hosted page can only take Default (orcadBrowserProfileId refuses the rest).
+      limitsClientPagesToDefaultProfile: true,
       isAvailable: engineAvailable
     }
   )

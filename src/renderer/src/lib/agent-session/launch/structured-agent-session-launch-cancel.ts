@@ -4,7 +4,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { markStructuredAgentLaunchCancellation } from './structured-agent-session-launch-cancellation'
 import { cancelStructuredAgentLaunchOnLocalHost } from './structured-agent-session-local-launch-cancel'
 import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
@@ -32,12 +31,13 @@ function markStructuredAgentSessionLaunchCancelledInternal(
   const state = getStructuredLaunchStateBySessionId(sessionId)
   const record = readStructuredAgentLaunchRecord(sessionId)
   const surfaceAddress = state?.intent.surfaceAddress ?? record?.surfaceAddress
+  const slotTabId = state?.intent.params.tabId ?? record?.tabId
   const matchingState = state?.intent.worktreeId === worktreeId ? state : undefined
   const host = matchingState?.intent.executionHostId ?? record?.executionHostId ?? executionHostId
   const target = matchingState?.intent.target ?? structuredAgentSessionTargetForHost(host)
   if (state?.intent.worktreeId === worktreeId) {
     // The launch's own owner outranks the caller's: it is the host the create was sent to.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && state.intent.executionHostId === LOCAL_EXECUTION_HOST_ID) {
+    if (state.intent.executionHostId === LOCAL_EXECUTION_HOST_ID) {
       cancelStructuredAgentLaunchOnLocalHost(worktreeId, sessionId)
     } else {
       markStructuredAgentLaunchCancellation(
@@ -52,11 +52,7 @@ function markStructuredAgentSessionLaunchCancelledInternal(
     state.callers.outcome = 'cancelled'
     // Tombstones remain durable authority; drop in-memory dead promises so bulk closes cannot retain them all session.
     deleteStructuredLaunchStateIfCurrent(state)
-  } else if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    !alreadyCancelled &&
-    executionHostId === LOCAL_EXECUTION_HOST_ID
-  ) {
+  } else if (!alreadyCancelled && executionHostId === LOCAL_EXECUTION_HOST_ID) {
     cancelStructuredAgentLaunchOnLocalHost(worktreeId, sessionId)
   } else if (!alreadyCancelled) {
     markStructuredAgentLaunchCancellation(sessionId, executionHostId, alreadyCancelled)
@@ -65,7 +61,7 @@ function markStructuredAgentSessionLaunchCancelledInternal(
     retireStructuredAgentSessionReadOwner(sessionId, target, host)
   }
   if (owner && surfaceAddress) {
-    removeStructuredLaunchSlot(owner, worktreeId, sessionId)
+    removeStructuredLaunchSlot(owner, worktreeId, sessionId, slotTabId)
   }
   if (!alreadyCancelled && owner) {
     notifyStructuredLaunchListeners(sessionId)

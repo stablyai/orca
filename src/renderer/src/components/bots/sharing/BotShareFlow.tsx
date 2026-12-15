@@ -4,10 +4,15 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
-import { botShareFlagPage, botShareFlagSpot, type BotShareFlagSpot } from './bot-share-flags'
+import { botShareFlagPage } from './bot-share-flags'
+import {
+  botShareFlagSpot,
+  type BotShareFlagSpot
+} from '../../../../../shared/bots/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
 import type { BotShareContext, BotSharePage } from './bot-share-pages'
 import { publishBotShare, settleBotShare, stopBotShare, updateBotShare } from './bot-share-rpc'
@@ -19,29 +24,36 @@ import {
   BotShareSecretNotice,
   BotShareUpdatedLine
 } from './BotShareDialog'
-import { BODY, Contents, Footer, SignInBody, type Phase } from './BotShareFooter'
+import { BODY, Contents, Footer, type Phase } from './BotShareFooter'
 import { pageTitle } from './BotShareOverview'
 import { useBotShareCandidate } from './use-bot-share-candidate'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
 import { useBotShareLink, type BotShareLink, type BotShareStart } from './use-bot-share-link'
 
-export function BotShareFlow({
-  bot,
-  start = 'open',
-  link: knownLink,
-  onClose,
-  onChanged
-}: {
+type BotShareFlowProps = {
   bot: Bot
   start?: BotShareStart
-  /** The bot's link when the caller already read it; otherwise it is read live. */
-  link?: BotShareLink | null
   onClose: () => void
   onChanged?: () => void
-}): React.JSX.Element {
-  const signedOut = useOrcaCloudSignedOut(bot.hostId)
-  const linkState = useBotShareLink(bot.id, knownLink, signedOut)
-  const needsSignIn = signedOut || linkState.read.kind === 'signIn'
+}
+
+export function BotShareFlow({
+  link,
+  shareId,
+  ...props
+}: BotShareFlowProps & { link?: BotShareLink | null; shareId?: string }): React.JSX.Element {
+  const signedOut = useOrcaCloudSignedOut()
+  const linkState = useBotShareLink(props.bot, link, signedOut, shareId)
+  return <BotSharePreview {...props} linkState={linkState} />
+}
+
+export function BotSharePreview({
+  bot,
+  start = 'open',
+  linkState,
+  onClose,
+  onChanged
+}: BotShareFlowProps & { linkState: ReturnType<typeof useBotShareLink> }): React.JSX.Element {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -49,17 +61,13 @@ export function BotShareFlow({
         showCloseButton={false}
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden sm:max-w-[520px]"
       >
-        {needsSignIn ? (
-          <SignInBody bot={bot} onCancel={onClose} onSignedIn={linkState.reread} />
-        ) : (
-          <ShareBody
-            bot={bot}
-            start={start}
-            linkState={linkState}
-            onClose={onClose}
-            onChanged={onChanged}
-          />
-        )}
+        <ShareBody
+          bot={bot}
+          start={start}
+          linkState={linkState}
+          onClose={onClose}
+          onChanged={onChanged}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -89,21 +97,15 @@ function ShareBody({
   onChanged?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { read, setLink, reread } = linkState
+  const link = read.kind === 'read' ? read.link : null
   // A bot with a live link starts from what it was last published with; one without starts from the
   // defaults (memory off), whatever an older link left behind.
   const state = useBotShareCandidate(
     bot,
-    linkState.read.kind === 'read'
-      ? linkState.read.link
-        ? 'last'
-        : 'defaults'
-      : linkState.read.kind === 'offline'
-        ? 'defaults'
-        : null
+    read.kind === 'read' ? (link ? 'last' : 'defaults') : 'local'
   )
   const { candidate } = state
-  const { read, setLink, reread } = linkState
-  const link = read.kind === 'read' ? read.link : null
   const [phase, setPhase] = useState<Phase>(
     start === 'stop' ? { kind: 'confirmStop' } : { kind: 'idle' }
   )
@@ -131,13 +133,6 @@ function ShareBody({
         noteOf(state.note) === (candidate.bot.setupNote ?? '')
       : null
 
-  const copy = async (url: string, quiet = false): Promise<void> => {
-    await window.api.ui.writeClipboardText(url)
-    if (!quiet) {
-      toast.success(t('bots.share.linkCopied', 'Link copied'))
-    }
-  }
-
   const publish = async (
     retried = false,
     shown: BotShareCandidateSummary | null = candidate
@@ -161,8 +156,19 @@ function ShareBody({
         !retried &&
         (result.code === BOT_SHARE_ERRORS.expired || result.code === BOT_SHARE_ERRORS.prepareAgain)
       ) {
-        const rebuilt = await state.select({})
+        const rebuilt = await state.select({}, { setupNote: shown.bot.setupNote ?? '' })
         if (rebuilt) {
+          if (rebuilt.botDigest !== shown.botDigest) {
+            setPhase({ kind: 'idle' })
+            setError({
+              message: t(
+                'bots.share.previewChanged',
+                'The preview changed. Review it before publishing.'
+              ),
+              moved: false
+            })
+            return
+          }
           return publish(true, rebuilt)
         }
       }
@@ -189,10 +195,8 @@ function ShareBody({
     onChanged?.()
     setNav([])
     // The first link goes on the clipboard: sending it is the only thing left to do.
-    if (first) {
-      await copy(share.url, true)
-    }
-    setPhase({ kind: 'done', updated: !first, copied: first })
+    const copied = first ? await copyLinkText(share.url) : false
+    setPhase({ kind: 'done', updated: !first, copied })
   }
 
   const stop = async (): Promise<void> => {
@@ -201,7 +205,7 @@ function ShareBody({
     }
     setPhase({ kind: 'stopping' })
     setError(null)
-    const result = await settleBotShare(stopBotShare(link.shareId, bot.id))
+    const result = await settleBotShare(stopBotShare(link.shareId, bot))
     if (!result.ok) {
       setPhase({ kind: 'confirmStop' })
       setError({ message: result.error, moved: false })
@@ -236,6 +240,8 @@ function ShareBody({
       <>
         <div className={BODY}>
           <BotShareDrillIn
+            // Each page mounts fresh, so it takes focus as it opens.
+            key={nav.length}
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
@@ -269,12 +275,12 @@ function ShareBody({
         {read.kind === 'loading' ? (
           <BotShareLinkBlock url={null} copied={false} meta={null} onCopy={() => {}} />
         ) : read.kind === 'offline' ? (
-          <BotShareOfflineRow onRetry={reread} />
+          <BotShareOfflineRow error={read.error} onRetry={reread} />
         ) : link ? (
           <BotShareLinkBlock
             url={link.url}
             copied={done && phase.copied}
-            onCopy={() => void copy(link.url)}
+            onCopy={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
             meta={
               done ? (
                 phase.updated ? (

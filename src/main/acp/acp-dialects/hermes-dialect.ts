@@ -1,15 +1,12 @@
-import { z } from 'zod'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
-import type {
-  AcpCompactionReply,
-  AcpDialect,
-  AcpDialectNotification,
-  AcpRequestPresentation
-} from './acp-dialect'
+import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
+import type { AcpCompactionReply, AcpDialect, AcpRequestPresentation } from './acp-dialect'
 
 const TOOL_TITLE = /^([a-z][a-z0-9_]*)(?::\s+([\s\S]+)|$)/u
+// oxlint-disable-next-line no-control-regex -- Python str.strip() consumes U+001C-U+001F and keeps U+FEFF.
+const STEER_SPACE = /[\p{White_Space}\u001C-\u001F]/u
 const COMMAND_PREVIEW = /^\$ ([\s\S]+)$/u
 // Hermes renders a terminal result as markdown bullets: output (when any), exit code, then notes.
 // Other notes, such as where truncated output was saved, keep Hermes' own rendering.
@@ -23,6 +20,8 @@ const COMPRESSION_SKIPPED =
 const COMPRESSION_FAILED = /^(?:\u274C |\u26A0\uFE0F )?Compression (?:aborted|failed)\b/u
 // Questions and model-switch confirmations arrive as permission requests; only the person answers.
 const DECISION_REQUEST = /^(?:clarify|model-confirm)-/u
+// Hermes's _idle_control refuses edit-policy mutations with -32603 while a turn is running.
+const MODE_CHANGE_BUSY = /\bwhen the session is idle\b/iu
 
 function textBlock(block: ToolCallContent): string | undefined {
   return block.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
@@ -76,28 +75,6 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
-// Reads only these fields, so the many tool updates of a turn are rejected at the literal.
-const replyTextSchema = z.object({
-  update: z.object({
-    sessionUpdate: z.literal('agent_message_chunk'),
-    content: z.object({ type: z.literal('text'), text: z.string() })
-  })
-})
-
-// A signed-out prompt replies with this sentence, then fails with a generic admitted_turn_failed.
-function notification(method: string, params: unknown): AcpDialectNotification | undefined {
-  const text =
-    method === 'session/update'
-      ? replyTextSchema.safeParse(params).data?.update.content.text
-      : undefined
-  return text && NO_PROVIDER.test(text)
-    ? {
-        disposition: 'map',
-        failure: { stopReason: 'error', notSignedIn: true, failureDetail: text.trim() }
-      }
-    : undefined
-}
-
 function compactionReply(text: string): AcpCompactionReply | undefined {
   const reply = text.trim()
   return COMPRESSION_SKIPPED.test(reply)
@@ -107,23 +84,50 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
       : undefined
 }
 
+function permissionToolCallId(method: string, params: unknown): string | undefined {
+  return method === 'session/request_permission'
+    ? readAcpPermissionRequest(params, () => {})?.toolCall.toolCallId
+    : undefined
+}
+
 function decisionRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  return request && DECISION_REQUEST.test(request.toolCall.toolCallId)
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId && DECISION_REQUEST.test(toolCallId)
     ? acpPermissionPresentation(params)
     : undefined
 }
 
+// Hermes drops a timed-out approval or question without `$/cancel_request`, and its turn cannot end
+// while one still waits; a model-switch confirmation belongs to no turn.
+function requestEndsWithPrompt(method: string, params: unknown): boolean {
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId !== undefined && !toolCallId.startsWith('model-confirm-')
+}
+
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  steerCommand: {
+    receipt(text) {
+      // Match Python's 80-code-point preview, including astral characters and line breaks.
+      let end = text.length
+      while (end > 0 && STEER_SPACE.test(text.charAt(end - 1))) {
+        end -= 1
+      }
+      const preview = text.slice(0, end).replace(/^(.{80}).+$/su, '$1...')
+      return `⏩ Steer queued for the active turn: ${preview}`
+    }
+  },
   normalizeToolUpdate,
   // Titles are `<tool>: <preview>`; the preview is the call's input, not its name.
   toolName: (update) => (update.title ? TOOL_TITLE.exec(update.title)?.[1] : undefined),
-  notification,
+  // A signed-out prompt replies with this sentence, then fails with a generic admitted_turn_failed.
+  notification: (method, params) =>
+    acpReplyNoticeFailure(method, params, NO_PROVIDER, { notSignedIn: true }),
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /reset would empty the session under the chat's transcript.
   withheldCommands: ['compress', 'reset'],
   compactionReply,
   request: decisionRequest,
-  reopenMovesSession: true
+  requestEndsWithPrompt,
+  reopenMovesSession: true,
+  modeChangeBusy: (error) => error.code === -32603 && MODE_CHANGE_BUSY.test(error.message)
 }

@@ -1,4 +1,5 @@
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
 import { Text, View } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
@@ -6,12 +7,11 @@ import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/
 import { nativeChatToolRunViewedImages } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
 import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  isRenderableSubagentGroup,
-  withoutSubagentGroupTwins
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -22,6 +22,8 @@ import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
+import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
@@ -34,22 +36,23 @@ import {
   nativeChatAskRunBlocks,
   nativeChatAskRunSubject
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundTaskRun'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { styles } from './mobile-native-chat-message-styles'
+import type { MobileNativeChatMessageProps } from './mobile-native-chat-message-props'
+import { stylesSheet } from './mobile-native-chat-message-styles'
 import { MobileNativeChatAgentMessageCard } from '../agent-messages/MobileNativeChatAgentMessageCard'
 import { mobileAutomationRow } from '../MobileAutomationSavedRow'
 import { MobileNativeChatVisualContext } from '../../visual/mobile-native-chat-visual-context'
 import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeChatFullContent'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatPacedProse } from '../message-content/MobileNativeChatPacedProse'
+import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+
+const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -61,6 +64,7 @@ function MobileNativeChatMessageImpl({
   fontScale = 1,
   turnStatus,
   turnStatusAbove = false,
+  turnStatusLive = false,
   turnExpanded,
   turnKey,
   rewindable,
@@ -76,51 +80,14 @@ function MobileNativeChatMessageImpl({
   reasoningExpanded,
   onToggleReasoning,
   unsentNotice,
+  unsentHostUpdate = false,
   receipt,
   awaiting,
-  subagentGroupsOpen,
-  onToggleSubagentGroup,
   userMessageOpen,
-  onToggleUserMessage
-}: {
-  message: Chat.NativeChatMessage
-  // Stable placement key survives older messages joining a folded row.
-  rowKey?: string
-  runOwner?: string
-  // Only the newest live assistant row can still grow.
-  mayStillGrow?: boolean
-  // Compare plan updates against the prior write, not an empty checklist.
-  previousTodoWrite?: Chat.NativeChatToolCallBlock
-  previousUpdatePlan?: Chat.NativeChatToolCallBlock
-  fontScale?: number
-  turnStatus?: NativeChatTurnStatus | null
-  turnStatusAbove?: boolean
-  turnExpanded?: boolean
-  turnKey?: string
-  /** The chat may rewind to this row, by desktop's `nativeChatRowOffersRewind`. */
-  rewindable?: true
-  onToggleTurn?: (turnKey: string) => void
-  activeTurnIsWorking?: boolean
-  trailingRun?: boolean
-  // The run’s first row draws all members; later members render no duplicate activity.
-  workRun?: readonly Chat.NativeChatMessage[]
-  joinsWorkRun?: boolean
-  foldedAway?: boolean
-  openReasoning?: ReadonlySet<string>
-  structuredActivityUi?: boolean
-  // Hide the reasoning row while the live activity line discloses the same block.
-  reasoningIsLive?: boolean
-  reasoningExpanded?: boolean
-  onToggleReasoning?: (key: string) => void
-  unsentNotice?: string
-  receipt?: NativeChatResolvedPrompt
-  awaiting?: boolean
-  subagentGroupsOpen?: ReadonlySet<string>
-  onToggleSubagentGroup?: (groupId: string) => void
-  userMessageOpen?: boolean
-  onToggleUserMessage?: (messageId: string) => void
-}): React.JSX.Element {
-  useMobileColorScheme()
+  onToggleUserMessage,
+  withoutMeta
+}: MobileNativeChatMessageProps): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
@@ -146,19 +113,23 @@ function MobileNativeChatMessageImpl({
   )
   // Task rows replace their plain-text twins, which the host writes for readers without task blocks.
   const { backgroundTasks } = deriveNativeChatRowContent(message.blocks)
-  const drawnProse = isReasoning
-    ? []
-    : withoutSubagentGroupTwins(
-        backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
-      )
   const isSystem = message.role === 'system'
+  const ownProse = backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
+  const drawnProse = isReasoning || (isSystem && workRun) ? [] : withoutSubagentGroupTwins(ownProse)
+  const [firstProse] = ownProse
+  const browserCompletion =
+    isSystem &&
+    firstProse?.type === 'text' &&
+    firstProse.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION
+      ? firstProse
+      : undefined
   const pullRequestEvent = isSystem
     ? drawnProse.find(
         (block): block is Chat.NativeChatTextBlock =>
           Chat.isTextBlock(block) && block.presentation === PULL_REQUEST_EVENT_PRESENTATION
       )
     : undefined
-  const showToolRun = tools.length > 0
+  const showToolRun = tools.length > 0 || workRun !== undefined
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -167,8 +138,10 @@ function MobileNativeChatMessageImpl({
       <MobileNativeChatAwaitingInputRow
         subject={nativeChatAskRunSubject(asks)}
         pending={askPending}
+        promptTarget={ASK_PROMPT_TARGET}
         fontScale={fontScale}
         listsQuestions={false}
+        disclosureKey={`ask:${rowKey ?? message.id}`}
       />
     ) : null
   // A ref keeps the memoized Markdown context stable as the message streams.
@@ -176,8 +149,12 @@ function MobileNativeChatMessageImpl({
   useLayoutEffect(() => {
     pressedMessage.current = message
   }, [message])
-  const openActions = useCallback(() => openSheet(pressedMessage.current), [openSheet])
-  const onLongPress = INLINE_TEXT_SELECTION ? undefined : openActions
+  const openActions = useCallback(
+    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
+    [openSheet, rewindable]
+  )
+  const onLongPress = INLINE_TEXT_SELECTION && !isUser ? undefined : openActions
+  const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
@@ -190,7 +167,9 @@ function MobileNativeChatMessageImpl({
       workedSeconds={turnStatus.workedSeconds}
       verdict={turnStatus.verdict}
       expanded={turnExpanded ?? false}
+      fontScale={fontScale}
       onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
+      live={turnStatusLive}
     />
   ) : null
   const rowId = rowKey ?? message.id
@@ -201,7 +180,7 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? null : statusRow}
     </>
   )
-  const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest)
+  const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest, styles)
   if (botRow) {
     return botRow
   }
@@ -209,7 +188,7 @@ function MobileNativeChatMessageImpl({
   const tookOver = message.orcaNotice === 'took-over' ? message.tookOver : undefined
   if (message.orcaNotice === 'took-over' && !tookOver?.goal) {
     return tookOver ? (
-      <MobileNativeChatTookOverRow rowId={rowId} workspace={tookOver.workspace} />
+      <MobileNativeChatTookOverRow {...{ rowId, fontScale }} workspace={tookOver.workspace} />
     ) : (
       <View testID={mobileNativeChatRowId(rowId)} />
     )
@@ -219,8 +198,13 @@ function MobileNativeChatMessageImpl({
     return automationRow
   }
   const botItemRow = receipt ? null : mobileNativeChatBotItemRow(message, rowId, fontScale)
-  // Keep answered receipts visible even when their tool run folds away; a provider turn mark draws only its bar.
-  const barOnly = joinsWorkRun || (foldedAway && !receipt) || isNativeChatProviderTurnStart(message)
+  // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
+  const barOnly =
+    joinsWorkRun ||
+    (foldedAway && !receipt) ||
+    isNativeChatProviderTurnStart(message) ||
+    isAgentSessionReplyBoundary(message) ||
+    isTaskListControlFrameMessage(message)
   if (barOnly || botItemRow) {
     return withStatus(barOnly ? null : botItemRow)
   }
@@ -230,6 +214,8 @@ function MobileNativeChatMessageImpl({
         <MobileNativeChatResolutionReceipt
           body={receipt}
           awaiting={awaiting}
+          itemId={message.id}
+          disclosureKey={`receipt:${rowId}`}
           fontScale={fontScale}
         />
       </View>
@@ -259,12 +245,11 @@ function MobileNativeChatMessageImpl({
   // Paced prose calls this from its own renders too, so the key must not depend on earlier calls.
   const proseRow = (block: Chat.NativeChatBlock, key: number, text: string, revealing = false) => {
     const textKey = `${message.id}:text:${key}`
-    return Chat.isSubagentGroupBlock(block) && isRenderableSubagentGroup(block) ? (
+    return Chat.isSubagentGroupBlock(block) ? (
       <MobileNativeChatSubagentGroup
         key={`subagent-group:${block.groupId}`}
         block={block}
-        open={subagentGroupsOpen?.has(block.groupId) === true}
-        onToggle={onToggleSubagentGroup}
+        fontScale={fontScale}
       />
     ) : isSystem ? null : isUser && structuredActivityUi && Chat.isTextBlock(block) ? (
       <View key={textKey}>
@@ -281,29 +266,32 @@ function MobileNativeChatMessageImpl({
         />
       </View>
     ) : (
-      <Prose
-        key={key}
-        rowKey={textKey}
-        block={block}
-        userMessage={isUser}
-        fontScale={fontScale}
-        onLongPress={onLongPress}
-        renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-        text={text}
-        growing={block === growingBlock}
-        revealing={revealing}
-      />
+      <View key={key}>
+        <Prose
+          rowKey={textKey}
+          block={block}
+          userMessage={isUser}
+          fontScale={fontScale}
+          onLongPress={onLongPress}
+          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+          text={text}
+          growing={block === growingBlock}
+          revealing={revealing}
+        />
+      </View>
     )
   }
   const proseRows = (blocks: Chat.NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, Chat.isTextBlock(block) ? block.text : ''))
   return (
     <>
-      {tookOver ? <MobileNativeChatTookOverRow workspace={tookOver.workspace} /> : null}
+      {tookOver ? (
+        <MobileNativeChatTookOverRow workspace={tookOver.workspace} fontScale={fontScale} />
+      ) : null}
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} style={[styles.content, isUser && styles.userBubble]}>
+        <Content onLongPress={onLongPress} style={bubbleStyle}>
           {agentFrom ? (
             <MobileNativeChatAgentMessageCard
               message={message}
@@ -320,15 +308,23 @@ function MobileNativeChatMessageImpl({
                 <MobileNativeChatPullRequestEventLine
                   block={pullRequestEvent}
                   messageId={message.id}
+                  timestamp={message.timestamp}
                   fontScale={fontScale}
                   onLongPress={onLongPress}
                 />
-              ) : isSystem ? (
+              ) : browserCompletion ? (
+                <MobileNativeChatBrowserCompletionRow
+                  title={browserCompletion.text}
+                  timestamp={message.timestamp}
+                  fontScale={fontScale}
+                />
+              ) : isSystem && !workRun ? (
                 <MobileNativeChatNoticeRow
                   blocks={drawnProse}
                   fontScale={fontScale}
                   onLongPress={onLongPress}
                   cardId={message.id}
+                  timestamp={message.timestamp}
                 />
               ) : null}
               {isUser ? (
@@ -344,16 +340,17 @@ function MobileNativeChatMessageImpl({
                   {proseRows(drawnProse.filter((block) => !Chat.isImageRefBlock(block)))}
                 </MobileNativeChatUserMessageFold>
               ) : (
-                <MobileNativeChatPacedProse
+                <MobileNativeChatAnswerProse
                   rowKey={message.id}
                   blocks={drawnProse}
                   growingBlock={growingBlock}
                   paced={message.role === 'assistant'}
+                  fontScale={fontScale}
                 >
                   {(block, index, shown) => proseRow(block, index, shown.text, shown.revealing)}
-                </MobileNativeChatPacedProse>
+                </MobileNativeChatAnswerProse>
               )}
-              {isUser ? null : showFull}
+              {showFull && !isUser ? showFull : null}
             </>
           )}
           {(isReasoning ? [] : backgroundTasks).map((task) => (
@@ -394,14 +391,9 @@ function MobileNativeChatMessageImpl({
         </Content>
         {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
         {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
-        {/* Always shown, so the row never shifts when copy appears. */}
-        {isChatTurn && !agentFrom ? (
-          <MobileNativeChatMessageMeta
-            message={message}
-            rowKey={rowKey ?? message.id}
-            fontScale={fontScale}
-            rewindable={rewindable}
-          />
+        {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
+        {isChatTurn && !agentFrom && !withoutMeta ? (
+          <MobileNativeChatMessageMeta message={message} rewindable={rewindable} />
         ) : null}
       </View>
       {turnStatusAbove ? null : statusRow}

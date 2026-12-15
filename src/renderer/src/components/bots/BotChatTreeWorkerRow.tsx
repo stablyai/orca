@@ -18,6 +18,8 @@ import {
 import { openBotAutomation } from './bot-automation-open'
 import { useBotHostLabel } from './use-bot-host-label'
 import { WorkerActivityRow } from './WorkerActivityRow'
+import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
+import { UsageLimitStopMark, usageLimitStopMeta } from './BotUsageLimitMark'
 
 export function WorkerStateIcon({
   state
@@ -44,11 +46,12 @@ export function WorkerStateIcon({
 }
 
 function Elapsed({ worker }: { worker: BotChatTreeWorker }): React.JSX.Element | null {
+  const t = useTranslate()
   const counting = worker.state === 'running'
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   return end === undefined ? null : (
-    <>{formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))}</>
+    <>{formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000), t)}</>
   )
 }
 
@@ -88,6 +91,12 @@ function Meta({
   if (worker.state === 'needs-you') {
     return <span className="text-agent-question-text">{t('bots.chats.needsYou', 'Needs you')}</span>
   }
+  if (worker.waitsOnBackground) {
+    return <>{t('bots.activity.waitsOnBackground', 'Waiting on its background task')}</>
+  }
+  if (worker.idle) {
+    return <>{t('components.native-chat.workerDock.idle', 'Idle')}</>
+  }
   if (worker.state === 'asking-bot') {
     return (
       <>
@@ -112,23 +121,29 @@ export function botChatTreeWorkerRunning(worker: BotChatTreeWorker): boolean {
 }
 
 /** What a click on the worker opens: its automation run, its session, or its pane; nothing to open
- *  when it has none of them. */
+ *  when it has none of them. A start that failed before its agent ran has no session, so only a
+ *  workspace it left behind opens. */
 export function botChatTreeWorkerOpen(
   bot: Bot,
   worker: BotChatTreeWorker
 ): (() => void) | undefined {
   const { run, dispatchId, worktreeId } = worker
   if (run) {
-    return () => openBotAutomation(run.automationId, run.runId)
+    return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
-  if (dispatchId) {
+  if (dispatchId && !worker.neverStarted) {
+    const workerHost = parseExecutionHostId(worker.hostId)
     return () =>
       openOrchestrationWorker(
         {
           dispatchId,
           title: worker.title,
           worktreeId: worktreeId ?? null,
-          chatSessionId: null
+          chatSessionId: null,
+          host: worker.host,
+          ...(worker.host === 'remote' && workerHost?.kind === 'runtime'
+            ? { hostEnvironmentId: workerHost.environmentId }
+            : {})
         },
         botTarget(bot)
       )
@@ -145,7 +160,8 @@ export function BotChatTreeWorkerRow({
   bot,
   worker,
   chat,
-  showChat = false
+  showChat = false,
+  onAfterOpen
 }: {
   bot: Bot
   worker: BotChatTreeWorker
@@ -153,6 +169,7 @@ export function BotChatTreeWorkerRow({
   chat: string
   /** Listed apart from its chat, so a second line names it. */
   showChat?: boolean
+  onAfterOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const parsedHost = parseExecutionHostId(worker.hostId)
@@ -171,7 +188,17 @@ export function BotChatTreeWorkerRow({
     .filter(Boolean)
     .join(' · ')
   const { dispatchId, worktreeId } = worker
-  const onOpen = botChatTreeWorkerOpen(bot, worker)
+  // Stopped on its usage limit, it reads stopped, never running; a question for the owner still wins.
+  const found = useBotUsageLimitStopIndex().byWorkspace.get(worktreeId ?? '')
+  const stop = found && worker.state !== 'needs-you' ? found : null
+  const openWorker = botChatTreeWorkerOpen(bot, worker)
+  const onOpen =
+    openWorker && onAfterOpen
+      ? () => {
+          openWorker()
+          onAfterOpen()
+        }
+      : openWorker
   const running = botChatTreeWorkerRunning(worker)
   return (
     <WorkerActivityRow
@@ -184,11 +211,22 @@ export function BotChatTreeWorkerRow({
       workspaceId={worktreeId ?? null}
       worker={null}
       canStop={running && Boolean(dispatchId)}
+      target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}
       nested={{ settled: !running }}
-      icon={<WorkerStateIcon state={worker.state} />}
-      meta={<Meta bot={bot} worker={worker} host={host} />}
+      icon={
+        stop ? (
+          <UsageLimitStopMark stop={stop} />
+        ) : worker.waitsOnBackground ? (
+          <AgentStateDot state="monitoring" size="md" title={null} />
+        ) : worker.idle ? (
+          <AgentStateDot state="idle" size="md" title={null} />
+        ) : (
+          <WorkerStateIcon state={worker.state} />
+        )
+      }
+      meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
       detail={
         showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>

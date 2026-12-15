@@ -11,6 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { acceptsAutomationDraftSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-input-gate'
 import {
   draftExtraAgentArgsNeedFreshSession,
+  draftEdits,
   getDraftExtraAgentArgsError,
   parseDraftTime
 } from './automation-draft-model'
@@ -23,15 +24,11 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
   return async function saveAutomation(now = Date.now()): Promise<void> {
     const { store, local, destinationForm, destination } = context
     const { settings } = store
-    const { draft, editingAutomationId, setIsSaving, setEditorNotice } = local
+    const { draft, editingAutomationId, setIsSaving, setEditorNotice, setEditorNoticeHost } = local
     const { draftAtOpen } = local
     const targetEdited = editingAutomationId === null || local.targetEdited
     const scheduleEdited =
-      editingAutomationId === null ||
-      !draftAtOpen ||
-      (['preset', 'time', 'dayOfWeek', 'customSchedule'] as const).some(
-        (key) => draft[key] !== draftAtOpen[key]
-      )
+      editingAutomationId === null || draftEdits(draft, draftAtOpen).scheduleEdited
     const extrasEdited =
       editingAutomationId === null ||
       !draftAtOpen ||
@@ -95,6 +92,8 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
         toast.error(targetError)
         return
       }
+      setEditorNotice(null)
+      setEditorNoticeHost(null)
       setIsSaving(true)
       try {
         await saveBotAutomation(context, botTarget, { hour, minute, now })
@@ -154,6 +153,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       return
     }
     setEditorNotice(null)
+    setEditorNoticeHost(null)
     setIsSaving(true)
     try {
       if (editingAutomationId === null) {

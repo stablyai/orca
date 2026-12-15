@@ -1,25 +1,54 @@
+import { mobileNativeChatImageLabel } from '../transcript/message-content/mobile-native-chat-image-label'
 import { pressedStyle } from '../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Image, Platform, Pressable, Text, View } from 'react-native'
 import type { NativeChatImageRefBlock } from '../../../../../src/shared/native-chat/native-chat-types'
 import { MobileNativeChatRowOverlaysContext } from '../transcript/message-actions/mobile-native-chat-row-overlays'
 import { isRenderableImageUri, readHostChatImage } from './mobile-native-chat-image-preview'
-import { styles, TEXT_SIZE } from '../transcript/messages/mobile-native-chat-message-styles'
+import { stylesSheet, TEXT_SIZE } from '../transcript/messages/mobile-native-chat-message-styles'
 
-export function MobileNativeChatImageAttachment({
-  block,
-  fontScale,
-  compact = false,
-  onLongPress
-}: {
+import { classifyRemoteImageRefBlock } from '../../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { MobileMarkdownRemoteImageGate } from '../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
+
+type MobileNativeChatImageAttachmentProps = {
   block: NativeChatImageRefBlock
   fontScale: number
   compact?: boolean
   onLongPress?: () => void
-}): React.JSX.Element {
-  useMobileColorScheme()
+  allowRemote?: boolean
+}
+
+export function MobileNativeChatImageAttachment({
+  allowRemote = false,
+  ...props
+}: MobileNativeChatImageAttachmentProps): React.JSX.Element {
+  const remote = !allowRemote ? classifyRemoteImageRefBlock(props.block) : null
+  return remote ? (
+    <MobileMarkdownRemoteImageGate
+      key={remote.url}
+      remote={remote}
+      alt={props.block.alt}
+      renderLoaded={() => (
+        <MobileNativeChatImageAttachmentContent
+          {...props}
+          block={{ ...props.block, url: remote.url }}
+        />
+      )}
+    />
+  ) : (
+    <MobileNativeChatImageAttachmentContent {...props} />
+  )
+}
+
+function MobileNativeChatImageAttachmentContent({
+  block,
+  fontScale,
+  compact = false,
+  onLongPress
+}: MobileNativeChatImageAttachmentProps): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const client = imageSource?.client
@@ -34,8 +63,8 @@ export function MobileNativeChatImageAttachment({
   const [round, setRound] = useState(0)
   const [showSpinner, setShowSpinner] = useState(false)
   const source = useMemo(
-    () => ({ client, worktreeId, path, directUri }),
-    [client, worktreeId, path, directUri]
+    () => ({ imageSource, client, worktreeId, path, directUri }),
+    [imageSource, client, worktreeId, path, directUri]
   )
   const [failedDirectSource, setFailedDirectSource] = useState<typeof source | null>(null)
   const usableDirectUri = failedDirectSource === source ? null : directUri
@@ -80,15 +109,12 @@ export function MobileNativeChatImageAttachment({
   }, [client, path, usableDirectUri, owner, readable, imageSource])
 
   const uri = usableDirectUri ?? current?.uri
-  const label =
-    block.alt?.trim() ||
-    (isRenderableImageUri(path) ? null : path) ||
-    t('chat.nativeChatProse.attachedImage', 'Attached image')
+  const label = block.alt?.trim() || t('chat.nativeChatProse.attachedImage', 'Attached image')
   if (uri && failedOwner !== owner) {
     return (
       <Pressable
         style={({ pressed }) => pressed && pressedStyle}
-        onPress={() => openImage({ uri, label })}
+        onPress={() => openImage?.({ uri, label })}
         onLongPress={onLongPress}
         accessibilityRole={Platform.OS === 'web' ? 'button' : 'imagebutton'}
         accessibilityLabel={label}
@@ -156,7 +182,7 @@ export function MobileNativeChatImageAttachment({
   }
   return (
     <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
-      🖼 {block.alt ?? block.path ?? block.url ?? t('chat.nativeChatProse.image', 'image')}
+      🖼 {mobileNativeChatImageLabel(block, t)}
     </Text>
   )
 }

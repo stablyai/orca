@@ -1,18 +1,19 @@
-import type {
-  JournalForkPreparationInput,
-  JournalForkPreparationResult
-} from './journal-fork-preparation'
+import type { JournalForkPreparationInput } from './journal-fork-preparation'
+import { JournalSqlConversionReader, JournalSqlForkReader } from './journal-sql-reader-reservations'
+import { JournalReaderRunningRecord } from './journal-sql-reader-running'
 
 import { spawnJournalSqlReader, type JournalSqlReaderWorker } from './journal-sql-reader-spawn'
 
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import {
+  abortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
+import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,
   journalReaderThreadId,
-  recordJournalReaderRequest,
-  type JournalReaderRunningRequest,
   releaseJournalReaderRecord
 } from './journal-sql-reader-requests'
 
@@ -23,102 +24,76 @@ import type {
   JournalSqlReaderResult
 } from './journal-sql-reader-protocol'
 
-import type { JournalDomainImportHeader, JournalDomainImportPage } from './journal-domain-import'
-
-export class JournalSqlForkReader {
-  private closing?: Promise<void>
-  constructor(
-    private readonly slot: ReaderSlot,
-    private readonly preparationId: number,
-    private readonly release: () => void,
-    private readonly chat: string | null
-  ) {}
-  async next(): Promise<JournalForkPreparationResult> {
-    const response = await this.slot.request(
-      { kind: 'fork-next', preparationId: this.preparationId },
-      this.chat
-    )
-    if (response.type !== 'fork-next') {
-      throw new Error('fork reader returned no preparation step')
-    }
-    return response.result
-  }
-  close(): Promise<void> {
-    return (this.closing ??= this.slot
-      .request({ kind: 'fork-release', preparationId: this.preparationId }, this.chat)
-      .then(() => {})
-      .finally(this.release))
-  }
-}
-
-/** The reservation keeps pages on the worker holding this chat's restored rows. */
-export class JournalSqlConversionReader {
-  private closing?: Promise<void>
-
-  constructor(
-    readonly header: JournalDomainImportHeader,
-    private readonly slot: ReaderSlot,
-    private readonly conversionId: number,
-    private readonly release: () => void,
-    private readonly chat: string | null
-  ) {}
-
-  async next(): Promise<JournalDomainImportPage | null> {
-    const response = await this.slot.request(
-      { kind: 'conversion-page', conversionId: this.conversionId },
-      this.chat
-    )
-    if (response.type !== 'rows') {
-      throw new Error('journal reader returned no conversion page')
-    }
-    return response.page
-  }
-
-  close(): Promise<void> {
-    return (this.closing ??= this.slot
-      .request({ kind: 'conversion-release', conversionId: this.conversionId }, this.chat)
-      .then(() => {})
-      .finally(this.release))
-  }
-}
+import {
+  JournalReaderAdmission,
+  journalReaderOperationAdmitted,
+  type JournalReaderTicket
+} from './journal-sql-reader-admission'
+import type {
+  JournalReaderReplyCredit,
+  JournalReaderReplyCreditClaim
+} from './journal-sql-reader-reply-credit'
+import { reportSlowReaderReply } from './journal-read-snapshot-span'
+import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
   private nextId = 0
-  /** Ids only grow, so the oldest pending id only moves forward. */
-  private oldestId = 1
   private readonly pending = new Map<
     number,
     {
       operation: JournalSqlReaderOperation
       chat?: string | null
-      resolve: (response: JournalSqlReaderResult) => void
+      resolve: (response: JournalSqlReaderResult, release?: () => void) => void
       reject: (error: Error) => void
     }
   >()
-  private record?: number
-  private running?: { id: number; queued: number; request: JournalReaderRunningRequest }
+  private readonly running: JournalReaderRunningRecord
   failed = false
   private failure?: Error
   private conversions = 0
   private readonly ready = Promise.withResolvers<void>()
   private readonly exited = Promise.withResolvers<void>()
   private closing?: Promise<void>
+  private readonly credit: JournalReaderReplyCreditClaim | undefined
+
+  /** `unreleasedBytes`: relayed by a hosted reader, not yet released; in-process ones use credit. */
+  admissionStats() {
+    return { ...this.admission.stats(), unreleasedBytes: this.worker.unreleasedBytes ?? 0 }
+  }
 
   get pendingCount(): number {
     return this.pending.size + this.conversions
   }
 
-  constructor(filename: string, originalFilename: string, workerPath: string) {
-    this.worker = spawnJournalSqlReader(workerPath, { filename, originalFilename })
-    this.record = claimJournalReaderRecord(this)
+  constructor(
+    filename: string,
+    originalFilename: string,
+    workerPath: string,
+    private readonly admission = new JournalReaderAdmission(Infinity),
+    replyCredit?: JournalReaderReplyCredit
+  ) {
+    this.credit = replyCredit?.claim()
+    try {
+      this.worker = spawnJournalSqlReader(
+        workerPath,
+        { filename, originalFilename },
+        this.credit && { replyCredit: this.credit.grant }
+      )
+    } catch (error) {
+      this.credit?.retire()
+      throw error
+    }
+    this.running = new JournalReaderRunningRecord(claimJournalReaderRecord(this))
     const startup = setTimeout(() => {
       this.fail(new Error('journal SQL reader did not open within 10000 ms'))
       void this.close()
     }, 10000)
     void this.ready.promise.finally(() => clearTimeout(startup)).catch(() => {})
-    this.worker.on('message', (reply: JournalSqlReaderReply) => {
+    // A hosted reader's release frees its relay budget; anything no caller takes frees it at once.
+    this.worker.on('message', (reply: JournalSqlReaderReply, release?: () => void) => {
       if (reply.type === 'ready') {
+        release?.()
         this.ready.resolve()
         // A hosted reader that moved in-process now has a thread id.
         this.recordRunning()
@@ -127,22 +102,28 @@ export class ReaderSlot {
         }
         return
       }
-      const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
-      if (reply.id !== undefined) {
-        this.pending.delete(reply.id)
-        this.recordRunning()
+      if (reply.creditWaitExpired) {
+        this.admission.creditWaitExpired()
       }
-      if (this.pending.size === 0) {
-        this.worker.unref()
+      const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
+      reportSlowReaderReply(reply, pending?.operation.kind)
+      if (reply.id !== undefined) {
+        this.deletePending(reply.id)
       }
       if (reply.type === 'failed') {
+        release?.()
         const error = restoreJournalSqlFailure(reply.error)
         pending?.reject(error)
         if (reply.id === undefined) {
           this.fail(error)
         }
+      } else if (pending) {
+        pending.resolve(reply, release)
       } else {
-        pending?.resolve(reply)
+        release?.()
+        if (reply.bytes !== undefined) {
+          this.credit?.release(reply.bytes)
+        }
       }
     })
     this.worker.on('error', (error) => this.fail(error))
@@ -150,6 +131,7 @@ export class ReaderSlot {
       if (!this.closing) {
         this.fail(new Error(`journal SQL reader exited (${code})`))
       }
+      this.credit?.retire()
       this.exited.resolve()
     })
     // Startup can fail before a caller awaits readiness.
@@ -184,9 +166,7 @@ export class ReaderSlot {
         return null
       }
       const { chat } = describeJournalReaderOperation(operation)
-      const release = () => {
-        this.conversions--
-      }
+      const release = () => void this.conversions--
       return new JournalSqlConversionReader(response.conversion, this, request.id, release, chat)
     } catch (error) {
       this.conversions--
@@ -197,50 +177,102 @@ export class ReaderSlot {
   runsOn(workers: readonly unknown[]): boolean {
     return workers.includes(this.worker)
   }
-
   /** `chat` names a reservation step's chat, which its operation doesn't carry. */
-  request(
-    operation: JournalSqlReaderOperation,
-    chat?: string | null
-  ): Promise<JournalSqlReaderResult> {
-    return this.send(operation, chat).result
+  request(operation: JournalSqlReaderOperation, options: ReaderSlotRequestOptions = {}) {
+    return this.send(operation, options).result
   }
 
   private send(
     operation: JournalSqlReaderOperation,
-    chat?: string | null
-  ): {
-    id: number
-    result: Promise<JournalSqlReaderResult>
-  } {
+    { signal, chat, onPosted }: ReaderSlotRequestOptions = {}
+  ) {
     const id = ++this.nextId
-    if (this.closing) {
-      return {
-        id,
-        result: Promise.reject(
-          new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
-        )
-      }
-    }
-    if (this.failed) {
-      return { id, result: Promise.reject(this.failure ?? new Error('journal SQL reader failed')) }
+    const closedError = this.closing
+      ? new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
+      : this.failed
+        ? (this.failure ?? new Error('journal SQL reader failed'))
+        : signal?.aborted
+          ? abortSignalReason(signal)
+          : null
+    if (closedError) {
+      return { id, result: Promise.reject(closedError) }
     }
     this.worker.ref()
+    const admits = journalReaderOperationAdmitted(operation)
+    // A request rejected by slot failure or close leaves the admission queue at once.
+    const settled = new AbortController()
+    const admissionSignal = signal ? AbortSignal.any([signal, settled.signal]) : settled.signal
     const result = new Promise<JournalSqlReaderResult>((resolve, reject) => {
-      this.pending.set(id, { operation, chat, resolve, reject })
+      let ticket: JournalReaderTicket | undefined
+      let posted = false
+      let abandoned = false
+      const onAbort = () => {
+        const entry = this.pending.get(id)
+        if (!entry) {
+          return
+        }
+        if (!posted) {
+          this.deletePending(id)
+          entry.reject(abortSignalReason(signal!))
+        } else {
+          // Keep pending/admission accounting until the worker replies, while releasing the caller now.
+          abandoned = true
+          reject(abortSignalReason(signal!))
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      const done = (reply: JournalSqlReaderResult, release?: () => void) => {
+        ticket?.consumed()
+        release?.()
+        this.credit?.release(reply.bytes ?? 0)
+      }
+      this.pending.set(id, {
+        operation,
+        chat,
+        resolve: (reply, release) => {
+          signal?.removeEventListener('abort', onAbort)
+          ticket?.received(reply.bytes ?? 0)
+          if (abandoned) {
+            done(reply, release)
+          } else {
+            resolve(reply)
+            // Credit returns once the awaiting caller has taken the reply.
+            queueMicrotask(() => done(reply, release))
+          }
+        },
+        reject: (error) => {
+          signal?.removeEventListener('abort', onAbort)
+          ticket?.consumed()
+          settled.abort(error)
+          if (!abandoned) {
+            reject(error)
+          }
+        }
+      })
       this.recordRunning()
-      void this.ready.promise
+      // A read withdrawn while its reader is still opening leaves at once.
+      void waitForPromiseWithSignal(this.ready.promise, admits ? signal : undefined)
+        .then(async () => {
+          if (!admits || !this.pending.has(id)) {
+            return
+          }
+          const granted = await this.admission.admit(admissionSignal)
+          if (!this.pending.has(id)) {
+            granted.consumed()
+            return
+          }
+          ticket = granted
+        })
         .then(() => {
           if (this.pending.has(id)) {
+            posted = true
+            onPosted?.()
             this.worker.postMessage({ id, operation } satisfies JournalSqlReaderRequest)
           }
         })
         .catch((error: unknown) => {
-          this.pending.delete(id)
-          this.recordRunning()
-          if (this.pending.size === 0) {
-            this.worker.unref()
-          }
+          ticket?.consumed()
+          this.deletePending(id)
           reject(error)
         })
     })
@@ -249,7 +281,7 @@ export class ReaderSlot {
 
   close(): Promise<void> {
     releaseJournalReaderRecord(this)
-    this.record = undefined
+    this.running.release()
     return (this.closing ??= Promise.resolve()
       .then(() => {
         const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
@@ -278,52 +310,15 @@ export class ReaderSlot {
     this.recordRunning()
   }
 
-  // A Map's first entry walks over deleted ones, so draining a long queue that way is quadratic.
-  private oldestPending() {
-    while (this.oldestId <= this.nextId && !this.pending.has(this.oldestId)) {
-      this.oldestId++
+  private deletePending(id: number): void {
+    this.pending.delete(id)
+    this.recordRunning()
+    if (this.pending.size === 0) {
+      this.worker.unref()
     }
-    const pending = this.pending.get(this.oldestId)
-    return pending && ([this.oldestId, pending] as const)
   }
 
-  /** Replies are FIFO: the oldest unanswered request is running, or answered but not yet read. */
   private recordRunning(): void {
-    if (this.record === undefined) {
-      return
-    }
-    const oldest = this.oldestPending()
-    const queued = this.pending.size - 1
-    const threadId = journalReaderThreadId(this.worker)
-    if (
-      oldest?.[0] === this.running?.id &&
-      queued === this.running?.queued &&
-      threadId === this.running?.request.threadId
-    ) {
-      return
-    }
-    if (!oldest) {
-      if (this.running) {
-        this.running = undefined
-        recordJournalReaderRequest(this.record, null)
-      }
-      return
-    }
-    const [id, { operation, chat }] = oldest
-    let request: JournalReaderRunningRequest
-    if (id === this.running?.id) {
-      request = { ...this.running.request, queued, threadId }
-    } else {
-      const described = describeJournalReaderOperation(operation)
-      request = {
-        operation: described.operation,
-        chat: chat === undefined ? described.chat : chat,
-        startedAt: Date.now(),
-        queued,
-        threadId
-      }
-    }
-    this.running = { id, queued, request }
-    recordJournalReaderRequest(this.record, request)
+    this.running.update(this.pending, this.nextId, journalReaderThreadId(this.worker))
   }
 }

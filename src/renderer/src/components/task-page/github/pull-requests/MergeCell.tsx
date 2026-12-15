@@ -5,7 +5,7 @@ import type { TaskSourceContext } from '../../../../../../shared/work-items/task
 import React, { useState } from 'react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -115,7 +115,8 @@ export function PRMergeCell({
                   repo: runtimeRepoId,
                   prNumber: item.number,
                   method,
-                  prRepo
+                  prRepo,
+                  expectedHeadSha: item.headSha ?? null
                 },
                 {
                   timeoutMs: 30_000
@@ -127,7 +128,8 @@ export function PRMergeCell({
                 sourceContext,
                 prNumber: item.number,
                 method,
-                prRepo
+                prRepo,
+                expectedHeadSha: item.headSha ?? null
               })
         }
       })

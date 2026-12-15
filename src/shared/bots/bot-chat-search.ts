@@ -1,6 +1,7 @@
 // A bot's chat search over everything its host holds: every chat by title, place and last message,
 // and every worker by title. Pure, so the host runs it and a test can time it.
 import type { BotChatTreeChat } from './bot-chat-tree'
+import { isBotGroupMemberSession } from './bot-group'
 
 /** Chat blocks a search returns at most; the rest only count. */
 export const BOT_CHAT_SEARCH_LIMIT = 30
@@ -14,7 +15,13 @@ export type BotChatSearchChat = {
   preview?: string
 }
 
-export type BotChatSearchWorker = { key: string; chatId: string; title: string }
+export type BotChatSearchWorker = {
+  key: string
+  chatId: string
+  title: string
+  /** The worker's own chat when it ran in the bot's home and lists only as this worker row. */
+  workerChat?: BotChatSearchChat
+}
 
 /** One chat a search found: `workerKeys` lists the workers that hit when the chat itself didn't. */
 export type BotChatSearchMatch = { chatId: string; workerKeys: string[] | null }
@@ -48,9 +55,15 @@ export function matchBotChats(
   }
   const hit = (text: string | undefined): boolean =>
     text !== undefined && text.toLocaleLowerCase().includes(needle)
+  const chatHit = (chat: BotChatSearchChat): boolean =>
+    !isBotGroupMemberSession(chat.chatId) &&
+    (hit(chat.title) ||
+      hit(chat.originLabel) ||
+      hit(chat.preview) ||
+      (contentChatIds?.has(chat.chatId) ?? false))
   const workerHits = new Map<string, string[]>()
   for (const worker of workers) {
-    if (hit(worker.title)) {
+    if (hit(worker.title) || (worker.workerChat !== undefined && chatHit(worker.workerChat))) {
       const keys = workerHits.get(worker.chatId) ?? []
       if (keys.length < BOT_CHAT_SEARCH_WORKERS_PER_CHAT) {
         keys.push(worker.key)
@@ -61,11 +74,8 @@ export function matchBotChats(
   const matches: BotChatSearchMatch[] = []
   let more = 0
   for (const chat of chats) {
-    const own =
-      hit(chat.title) ||
-      hit(chat.originLabel) ||
-      hit(chat.preview) ||
-      (contentChatIds?.has(chat.chatId) ?? false)
+    // A group room session is its room's, not one of the bot's chats: only its workers match.
+    const own = chatHit(chat)
     const keys = workerHits.get(chat.chatId)
     if (!own && !keys) {
       continue

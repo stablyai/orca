@@ -1,6 +1,7 @@
 // Resolve tab conversations through Session History so both surfaces share switch eligibility.
 
 import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 
 import {
@@ -23,6 +24,7 @@ import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,
   cliConversationRowsShareAgent,
+  hostSupportsCliConversationResume,
   type CliConversationRowAgent
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
@@ -43,8 +45,7 @@ import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/re
 import '../../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { claimAiVaultForcedRescan } from '../../right-sidebar/ai-vault/scanning/ai-vault-forced-rescan-budget'
 import { structuredAgentSessionLaunchFeasible } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import { resolveHostCapabilities } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -84,6 +85,7 @@ export type PaneResumeInNewChatOffer = 'available' | 'host-update-required' | nu
 /** The pane's known identity and launch route, without a History request. */
 export function resolvePaneResumeInNewChatOffer(
   state: AppState,
+  statuses: RuntimeStatuses,
   pane: { worktreeId: string; paneKey: string }
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
@@ -113,21 +115,22 @@ export function resolvePaneResumeInNewChatOffer(
   if (conversation.executionHostId === LOCAL_EXECUTION_HOST_ID) {
     return 'available'
   }
-  // Older hosts' create schemas reject resumeFrom; unverified capabilities offer nothing yet.
-  const capabilities = resolveHostCapabilities(state, conversation.executionHostId)
+  // Older hosts' create schemas reject resumeFrom or lack the agent's importer; unverified capabilities offer nothing yet.
+  const capabilities = hostCapabilitiesFrom(statuses, conversation.executionHostId)
   if (!capabilities) {
     return null
   }
-  return capabilities.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY)
+  return hostSupportsCliConversationResume(conversation.agent, capabilities)
     ? 'available'
     : 'host-update-required'
 }
 
 export function canPaneOfferResumeInNewChat(
   state: AppState,
+  statuses: RuntimeStatuses,
   pane: { worktreeId: string; paneKey: string }
 ): boolean {
-  return resolvePaneResumeInNewChatOffer(state, pane) !== null
+  return resolvePaneResumeInNewChatOffer(state, statuses, pane) !== null
 }
 
 /** A native chat tab's session and the provider recorded when it was created. */
@@ -203,8 +206,9 @@ export function resolveTabSessionHistorySubject(
         adoptsCliConversations
       )
     : (collectAgentPaneConversations(state, adoptsCliConversations, {
-        runningAgentsOnly: true
-      }).find((candidate) => candidate.tabId === args.tab.id) ?? null)
+        runningAgentsOnly: true,
+        tab: { worktreeId: args.tab.worktreeId, tabId: args.tab.id }
+      })[0] ?? null)
   const target = conversation ? workspace(conversation.worktreeId) : null
   return conversation && target
     ? {

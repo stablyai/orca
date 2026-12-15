@@ -2,150 +2,205 @@ import { describe, expect, it } from 'vitest'
 import type { BotChatTreeChat, BotChatTreeWorker } from './bot-chat-tree'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
 
-const chat = (chatId: string, extra: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
-  chatId,
-  title: chatId,
-  origin: 'side',
-  live: 'idle',
-  lastActiveAt: 0,
-  unread: false,
-  closed: false,
-  running: [],
-  runningTotal: 0,
-  finished: [],
-  finishedTotal: 0,
-  failedTotal: 0,
-  ...extra
-})
-
-const runningIn = (worktreeId: string, state: BotChatTreeWorker['state'] = 'running') => ({
+const running = (worktreeId: string): BotChatTreeWorker => ({
   key: worktreeId,
   title: worktreeId,
-  state,
-  startedAt: 0,
+  state: 'running',
+  startedAt: 1,
   worktreeId
 })
 
-const lines = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `w${i}` }))
+function chat(chatId: string, tab: boolean, workers: string[]): BotChatTreeChat {
+  return {
+    chatId,
+    title: chatId,
+    origin: 'side',
+    live: 'idle',
+    lastActiveAt: 1,
+    unread: false,
+    closed: false,
+    tab,
+    running: workers.map(running),
+    runningTotal: workers.length,
+    finished: [],
+    finishedTotal: 0,
+    failedTotal: 0
+  }
+}
 
-function build(
-  chats: BotChatTreeChat[],
-  workspaces: { id: string }[],
-  options: {
-    workspaceChats?: Record<string, string>
-    folds?: Record<string, 'open' | 'folded'>
-    steps?: Record<string, number>
-    activeLineId?: string
-  } = {}
-) {
+// 'greeting' has a tab here; 'elsewhere' has none (the other person's chat), yet its workers run.
+const CHATS = [chat('greeting', true, ['mine']), chat('elsewhere', false, ['theirs-1', 'theirs-2'])]
+const WORKSPACE_CHATS = { mine: 'greeting', 'theirs-1': 'elsewhere', 'theirs-2': 'elsewhere' }
+const WORKSPACES = [{ id: 'theirs-1' }, { id: 'mine' }, { id: 'theirs-2' }]
+
+function tree(activeLineId: string | null) {
   return buildBotSidebarTree({
-    chats,
-    workspaces,
-    workspaceChats: options.workspaceChats ?? {},
-    foldOf: (chatId) => options.folds?.[chatId],
-    stepsOf: (chatId) => options.steps?.[chatId] ?? 0,
-    activeLineId: options.activeLineId ?? null
+    chats: CHATS,
+    workspaces: WORKSPACES,
+    workspaceChats: WORKSPACE_CHATS,
+    foldOf: () => 'open',
+    stepsOf: () => 0,
+    activeLineId
   })
 }
 
 describe('buildBotSidebarTree', () => {
-  it('pages a chat after its live workspaces and the last 2 finished, a full step then the rest', () => {
-    const home = chat('home', {
-      origin: 'home',
-      running: [runningIn('w0'), runningIn('w1', 'needs-you')],
-      runningTotal: 2
-    })
-    const [first] = build([home], lines(15), { folds: { home: 'open' } }).chats
-    expect(first.lines.map((line) => line.id)).toEqual(['w1', 'w0', 'w2', 'w3'])
-    expect(first.paging).toEqual({ remaining: 11, label: 'step' })
-
-    const [stepped] = build([home], lines(15), {
-      folds: { home: 'open' },
-      steps: { home: 1 }
-    }).chats
-    expect(stepped.lines).toHaveLength(12)
-    expect(stepped.paging).toEqual({ remaining: 3, label: 'count' })
-  })
-
-  it('keeps the open workspace listed past the page', () => {
-    const [home] = build([chat('home', { origin: 'home' })], lines(6), {
-      folds: { home: 'open' },
-      activeLineId: 'w5'
-    }).chats
-    expect(home.lines.map((line) => line.id)).toEqual(['w0', 'w1', 'w5'])
-  })
-
-  it('starts every chat folded, live or finished, until the owner unfolds it', () => {
-    const chats = [
-      chat('home', {
-        origin: 'home',
-        live: 'needs-you',
-        running: [runningIn('w0', 'needs-you')],
-        runningTotal: 1
-      }),
-      chat('done', { tab: true, finishedTotal: 1, lastActiveAt: 7 }),
-      chat('kept', { tab: true, finishedTotal: 1 }),
-      chat('empty', { tab: true })
-    ]
-    const tree = build(chats, lines(3), {
-      workspaceChats: { w1: 'done', w2: 'kept' },
-      folds: { kept: 'open' }
-    })
-    expect(
-      tree.chats.map(({ chat, foldable, open, trailing }) => [
-        chat.chatId,
-        foldable,
-        open,
-        trailing
-      ])
-    ).toEqual([
-      ['home', true, false, { kind: 'summary', text: '1 waiting' }],
-      ['done', true, false, { kind: 'time', at: 7 }],
-      ['kept', true, true, null],
-      ['empty', false, false, null]
+  it('lists a running worker only under a listed chat', () => {
+    const view = tree(null)
+    expect(view.chats.map((c) => [c.chat.chatId, c.lines.map((l) => l.id)])).toEqual([
+      ['greeting', ['mine']]
     ])
+    expect(view.stray).toEqual([])
   })
 
-  it("shows a folded chat's live counts, else its time; nothing while it replies", () => {
-    const tree = build(
-      [
-        chat('home', {
+  it('still shows the open workspace when no listed chat has it', () => {
+    expect(tree('theirs-2').stray.map((l) => l.id)).toEqual(['theirs-2'])
+    expect(tree('mine').stray).toEqual([])
+  })
+})
+
+// A kept-open worker: its Dispatch settled in a side chat with no tab here, while its agent works again.
+describe('buildBotSidebarTree with the viewer’s live lines', () => {
+  const home = (chatId = 'home'): BotChatTreeChat => ({ ...chat(chatId, true, []), origin: 'home' })
+  const source = (tab = false) => chat('source', tab, [])
+
+  function view(opts: {
+    lineLive?: ReadonlyMap<string, 0 | 1>
+    activeLineId?: string | null
+    homeOpen?: boolean
+    tab?: boolean
+    homeId?: string
+    chats?: BotChatTreeChat[]
+    workspaces?: { id: string }[]
+    workspaceChats?: Record<string, string>
+  }) {
+    const homeId = opts.homeId ?? 'home'
+    return buildBotSidebarTree({
+      chats: opts.chats ?? [home(homeId), source(opts.tab)],
+      workspaces: opts.workspaces ?? [{ id: 'kept' }],
+      workspaceChats: opts.workspaceChats ?? { kept: 'source' },
+      foldOf: (chatId) => (chatId === homeId ? (opts.homeOpen ? 'open' : undefined) : 'open'),
+      stepsOf: () => 0,
+      activeLineId: opts.activeLineId ?? null,
+      ...(opts.lineLive ? { lineLive: opts.lineLive } : {})
+    })
+  }
+  const linesOf = (tree: ReturnType<typeof view>) =>
+    tree.chats.map((c) => [c.chat.chatId, c.lines.map((l) => l.id)])
+  // What the sidebar draws: an open chat's lines, then the stray ones.
+  const drawn = (tree: ReturnType<typeof view>) => [
+    ...tree.chats.flatMap((c) => (c.open ? c.lines.map((l) => l.id) : [])),
+    ...tree.stray.map((l) => l.id)
+  ]
+
+  it('lists a live line whose chat has no tab under Home Chat, noted as from a closed chat', () => {
+    const tree = view({ lineLive: new Map([['kept', 1]]), homeOpen: true })
+    expect(linesOf(tree)).toEqual([['home', ['kept']]])
+    expect(tree.notes.get('kept')).toBe('from-closed-chat')
+    expect(tree.stray).toEqual([])
+  })
+
+  it('draws the open live line once: under Home Chat, or as a stray row while Home is folded', () => {
+    const live = new Map([['kept', 1 as const]])
+    const open = view({ lineLive: live, activeLineId: 'kept', homeOpen: true })
+    expect(drawn(open)).toEqual(['kept'])
+    expect(open.stray).toEqual([])
+    const folded = view({ lineLive: live, activeLineId: 'kept' })
+    expect(drawn(folded)).toEqual(['kept'])
+    expect(folded.stray.map((l) => l.id)).toEqual(['kept'])
+  })
+
+  it('counts moved live lines in folded Home Chat’s summary', () => {
+    expect(view({ lineLive: new Map([['kept', 1]]) }).chats[0]?.trailing).toEqual({
+      kind: 'summary',
+      counts: { waiting: 0, running: 1 }
+    })
+    expect(view({ lineLive: new Map([['kept', 0]]) }).chats[0]?.trailing).toEqual({
+      kind: 'summary',
+      counts: { waiting: 1, running: 0 }
+    })
+  })
+
+  it('counts a moved line once when a worker Home Chat already counts runs in it', () => {
+    const tree = view({
+      chats: [
+        {
+          ...chat('home', true, []),
           origin: 'home',
-          lastActiveAt: 5,
-          running: [runningIn('w0', 'needs-you'), runningIn('w1')],
-          runningTotal: 2
-        }),
-        chat('quiet', { tab: true, lastActiveAt: 7 }),
-        chat('replying', { tab: true, live: 'replying', lastActiveAt: 9 })
+          running: [{ ...running('kept'), state: 'needs-you' }],
+          runningTotal: 1
+        },
+        source()
       ],
-      lines(3),
-      { workspaceChats: { w2: 'quiet' }, folds: { home: 'folded' } }
-    )
-    expect(tree.chats.map(({ trailing }) => trailing)).toEqual([
-      { kind: 'summary', text: '1 waiting · 1 running' },
-      { kind: 'time', at: 7 },
-      null
+      lineLive: new Map([['kept', 0]])
+    })
+    expect(tree.chats[0]?.trailing).toEqual({ kind: 'summary', counts: { waiting: 1, running: 0 } })
+  })
+
+  it('still counts a moved live line when Home Chat’s worker in it rests', () => {
+    const tree = view({
+      chats: [
+        { ...home(), running: [{ ...running('kept'), idle: true }], runningTotal: 1 },
+        source()
+      ],
+      lineLive: new Map([['kept', 1]])
+    })
+    expect(tree.chats[0]?.trailing).toEqual({ kind: 'summary', counts: { waiting: 0, running: 1 } })
+  })
+
+  it('keeps an idle line whose chat has no tab hidden, unless it is open', () => {
+    const idle = view({ homeOpen: true })
+    expect(linesOf(idle)).toEqual([['home', []]])
+    expect(idle.stray).toEqual([])
+    const open = view({ homeOpen: true, activeLineId: 'kept' })
+    expect(linesOf(open)).toEqual([['home', []]])
+    expect(open.stray.map((l) => l.id)).toEqual(['kept'])
+  })
+
+  it('leaves a live line under its own chat while that chat has a tab', () => {
+    const tree = view({ lineLive: new Map([['kept', 1]]), tab: true, homeOpen: true })
+    expect(linesOf(tree)).toEqual([
+      ['home', []],
+      ['source', ['kept']]
     ])
+    expect(tree.notes.has('kept')).toBe(false)
   })
 
-  it('lists the open workspace after the chats when its chat has no tab', () => {
-    const tree = build([chat('home', { origin: 'home' }), chat('side', { tab: false })], lines(2), {
-      workspaceChats: { w1: 'side' },
-      activeLineId: 'w1'
+  it('never moves a teammate’s running worker into the viewer’s Home Chat', () => {
+    const tree = view({
+      chats: [home(), chat('theirs', false, ['their-line'])],
+      workspaces: [{ id: 'their-line' }],
+      workspaceChats: { 'their-line': 'theirs' },
+      homeOpen: true
     })
-    expect(tree.stray).toEqual([{ id: 'w1' }])
+    expect(linesOf(tree)).toEqual([['home', []]])
+    expect(tree.chats[0]?.trailing).not.toMatchObject({ kind: 'summary' })
   })
 
-  it("keeps a tabless chat's live workspaces listed once another row is open, waiting first", () => {
-    const run = chat('run', {
-      origin: 'automation',
-      tab: false,
-      running: [runningIn('w1'), runningIn('w2', 'needs-you')],
-      runningTotal: 2
+  it('shows a moved live line within Home Chat’s first page', () => {
+    const idle = Array.from({ length: 12 }, (_, i) => ({ id: `idle-${i}` }))
+    const tree = view({
+      lineLive: new Map([['kept', 1]]),
+      workspaces: [...idle, { id: 'kept' }],
+      homeOpen: true
     })
-    const tree = build([chat('home', { origin: 'home' }), run], lines(4), {
-      workspaceChats: { w1: 'run', w2: 'run', w3: 'run' }
+    expect(tree.chats[0]?.lines.map((l) => l.id)).toEqual(['kept', 'idle-0', 'idle-1'])
+    expect(tree.chats[0]?.paging).not.toBeNull()
+  })
+
+  it('moves under a Home Chat not made yet, and notes only the moved line', () => {
+    const tree = view({
+      homeId: '',
+      lineLive: new Map([
+        ['kept', 1],
+        ['unplaced', 1],
+        ['home-line', 1]
+      ]),
+      workspaces: [{ id: 'kept' }, { id: 'unplaced' }, { id: 'home-line' }],
+      workspaceChats: { kept: 'source', 'home-line': '' },
+      homeOpen: true
     })
-    expect(tree.stray.map((line) => line.id)).toEqual(['w2', 'w1'])
+    expect(linesOf(tree)).toEqual([['', ['kept', 'unplaced', 'home-line']]])
+    expect([...tree.notes]).toEqual([['kept', 'from-closed-chat']])
   })
 })

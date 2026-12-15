@@ -62,6 +62,8 @@ export type ComposerTargetStoreModel = {
   projectGroups: readonly ProjectGroup[]
   projectHostSetups: readonly ProjectHostSetup[]
   activeRepoId: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+  defaultWorktreeHostId: ExecutionHostId | null
   settings: GlobalSettings | null
   newWorkspaceDraft: UISlice['newWorkspaceDraft']
   worktreesByRepo: Record<string, Worktree[]>
@@ -71,7 +73,7 @@ export type ComposerTargetStoreModel = {
   sshTargetLabels: Map<string, string>
   sshConnectedGeneration: number
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
-  runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
+  runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   workspaceHostScope: WorkspaceHostScope
   eligibleRepos: Repo[]
   hostOptions: ExecutionHostRegistryEntry[]

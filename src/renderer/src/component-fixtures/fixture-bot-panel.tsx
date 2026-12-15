@@ -2,8 +2,8 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { useState } from 'react'
-import { PanelRight } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { AppState } from '@/store/types'
 import BotActivityPanel from '@/components/bots/BotActivityPanel'
@@ -25,9 +25,9 @@ import type {
   AgentStatusEntry,
   AgentStatusState
 } from '../../../shared/agent-status/contracts/agent-status-types'
-import { structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { stubBots } from './fixture-bots'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
 export const fixtureCos: Bot = {
   id: 'bot-cos',
@@ -55,10 +55,12 @@ export function stubBotPanel(
   activity: BotActivity,
   bot: Bot = fixtureCos,
   chats: BotChatTreeChat[] = [],
-  /** The bot's items; omitted, the items read answers as the stub's fallback does. */
-  items?: BotItem[]
+  /** The bot's items; none by default. */
+  items: BotItem[] = []
 ): () => void {
   return () => {
+    // The page is reused across fixtures: each panel starts with its default folds.
+    window.localStorage.removeItem('orca.bots.panelFolds')
     stubBots([bot])
     // No connector is linked; their reads answer as an unlinked account's do.
     const unlinked = { state: async () => ({ ok: false, error: { code: 'not_linked' } }) }
@@ -72,7 +74,7 @@ export function stubBotPanel(
       call: async (request: Parameters<typeof fallback>[0]) =>
         request.method === 'bots.activity'
           ? { ok: true, result: { activity } }
-          : request.method === 'bots.items.owner.list' && items
+          : request.method === 'bots.items.owner.list'
             ? { ok: true, result: { items, counts: {}, seenEventId: 'e0' } }
             : request.method === 'bots.chatTree'
               ? { ok: true, result: { chats, workspaceChats: {} } }
@@ -162,7 +164,7 @@ export const fixtureSuggestion = (
   createdAt: 1
 })
 
-const CHAT_PANE_KEY = structuredAgentSessionStatusPaneKey('chat-cos')
+const CHAT_PANE_KEY = chatPaneKey('chat-cos')
 
 function chatStatus(state: AgentStatusState): AgentStatusEntry {
   return {
@@ -202,7 +204,7 @@ export function botPanelPage(open: boolean, chatState: AgentStatusState | null):
 // The sidebar's own shell pulls in node-only panels, so this frames its real tabs and Activity body.
 export function BotPanelFrame(): React.JSX.Element {
   const { visibleItems } = useRightSidebarActivityItems({ rightSidebarOpen: true })
-  const tab = useAppStore((s) => s.rightSidebarTab)
+  const tab = useAppStoreKey('rightSidebarTab')
   const [stripWidth, setStripWidth] = useState<number | null>(null)
   const stripRef = useMeasuredWidth(setStripWidth)
   const { compactIds } = getTopActivityBarLayout(visibleItems, stripWidth, tab, 0, measureTabTitle)
@@ -222,7 +224,7 @@ export function BotPanelFrame(): React.JSX.Element {
           ))}
         </div>
         <span className="sidebar-toggle mr-1">
-          <PanelRight size={16} />
+          <SidebarToggleIcon side="right" size={16} />
         </span>
       </div>
       {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}

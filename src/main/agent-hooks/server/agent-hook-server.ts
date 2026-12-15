@@ -1,4 +1,5 @@
 import type { ClaudePermissionHolds } from './claude-permission-hook-hold'
+import { isLocalHookConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { parseFormEncodedBody } from '../../../shared/agent-hook-listener/request-body'
@@ -8,14 +9,12 @@ import { cliWriterTopology, type CliWriterObservation } from './cli-writer-obser
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
-  ClaudeSessionContinuationTracker,
-  resolvePaneClaudeContinuation
-} from '../../../shared/agent-hook-listener/claude-session-continuation'
-import {
   isSameAgentProcess,
   type AgentProcessVerdict
 } from '../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
+import { readHostAgentProcess } from './windows-hook-agent-process'
+import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
@@ -27,7 +26,10 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       promise: Promise<AgentProcessVerdict | null>
     }
   >()
-  private readonly claudeContinuations = new ClaudeSessionContinuationTracker()
+  private readonly continuationChecks = new WeakMap<
+    AgentHookEventPayload,
+    { token: string; generation: number; promise: Promise<AgentProcessVerdict | null> }
+  >()
 
   /** The runtime that answers workers' Claude PermissionRequests; null passes them all. */
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
@@ -66,13 +68,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
   // A live sender means the owner's exit cannot establish pane exit.
   private readonly ownerChallengesByLiveSender = new Map<string, number>()
 
-  hasVerifiableAgentProcess(paneKey: string): boolean {
-    const presence = this.state.lastStatusByPaneKey.get(
-      this.resolvePaneKeyAlias(paneKey)
-    )?.agentPresence
-    return presence?.process !== undefined && !presence.ended
-  }
-
   /** Pin inspection to this row so a replacement owner cannot become its subject. */
   readCliWriterObservation(expected: AgentStatusIpcPayload): CliWriterObservation | null {
     const resolved = this.resolvePaneKeyAlias(expected.paneKey)
@@ -103,10 +98,43 @@ export class AgentHookServer extends AgentHookServerLifecycle {
         presence?.ended
           ? Promise.resolve('exited')
           : presence?.process
-            ? probeAgentProcessPresence(presence.process)
+            ? probeAgentProcessPresence(presence.process, readHostAgentProcess)
             : Promise.resolve(null),
       topology: cliWriterTopology(row)
     }
+  }
+
+  /** A sleep settles every pane's exit proofs together, so their fresh process-table reads
+   *  coalesce into one; the capture's own presence reads then find them answered. */
+  async settleExitProofForSleep(paneKey: string): Promise<null> {
+    const resolved = this.resolvePaneKeyAlias(paneKey)
+    if (!this.forgetUnowedExitProof(resolved)) {
+      await this.unprovenExits.settled(resolved, true)
+    }
+    return null
+  }
+
+  /** A pane's agent that now reports a process its presence probe can check, became a shared
+   *  host's, or already ended is owed no shell proof. Only a local row's process is probed; a WSL
+   *  guest's PID is not main's to check. */
+  private exitProofOwed(resolved: string): boolean {
+    const identity = this.paneAgentIdentity(resolved)
+    return (
+      identity?.ended === false &&
+      identity.executionHost !== 'shared' &&
+      !(
+        this.state.lastStatusByPaneKey.get(resolved)?.connectionId === null &&
+        this.hasVerifiableAgentProcess(resolved)
+      )
+    )
+  }
+
+  private forgetUnowedExitProof(resolved: string): boolean {
+    if (!this.unprovenExits.has(resolved) || this.exitProofOwed(resolved)) {
+      return false
+    }
+    this.unprovenExits.forget(resolved)
+    return true
   }
 
   /** Include retained exits proven at or after `exitedSince`. */
@@ -114,6 +142,8 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     paneKey: string,
     exitedSince: number
   ): Promise<AgentProcessVerdict | null> {
+    // A quit whose shell-alone proof is still running must be read as that proof decides.
+    await this.unprovenExits.settled(this.resolvePaneKeyAlias(paneKey))
     const verdict = await this.checkAgentPresence(paneKey)
     // A replaced owner's probe result counts only if its exit was retained.
     if (verdict !== null && verdict !== 'exited') {
@@ -130,9 +160,63 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     return exit !== undefined && exit.at >= exitedSince ? 'exited' : null
   }
 
+  /** A prompt's mark with no launch held: an agent typed there, or one an earlier mark left
+   *  unproven, may have ended. Only a hook row or a tracked pane can hold one, so the mark of a
+   *  plain shell, which lands on every prompt, skips the saved-record read. */
+  protected noticeLaunchlessCommandMark(resolved: string): void {
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    if (!this.unprovenExits.has(resolved) && !row) {
+      return
+    }
+    if (!this.exitProofOwed(resolved)) {
+      this.unprovenExits.forget(resolved)
+      return
+    }
+    // Main retired a local pane's record when its shell came back; a POSIX host now proves that,
+    // and Windows and WSL, which give no proof, let the mark stand. SSH retires it in the window.
+    this.unprovenExits.onCommandFinished(resolved, isLocalHookConnectionId(row?.connectionId))
+  }
+
   checkAgentPresence(paneKey: string): Promise<AgentProcessVerdict | null> {
     const resolved = this.resolvePaneKeyAlias(paneKey)
-    this.followClaudeSessionContinuation(resolved)
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    if (!row) {
+      return Promise.resolve(null)
+    }
+    const token = this.token
+    const generation = this.statusHookGeneration
+    const pending = this.continuationChecks.get(row)
+    if (pending?.token === token && pending.generation === generation) {
+      return pending.promise
+    }
+    const promise = followPaneClaudeContinuation(
+      this.claudeContinuations,
+      this.state.lastStatusByPaneKey,
+      resolved,
+      () =>
+        this.statusHooksEnabled && this.token === token && this.statusHookGeneration === generation,
+      (event) => this.applyNormalizedStatus(event, undefined, 'process')
+    )
+      .then(() => {
+        if (
+          !this.statusHooksEnabled ||
+          this.token !== token ||
+          this.statusHookGeneration !== generation
+        ) {
+          return null
+        }
+        return this.probePaneAgentPresence(resolved)
+      })
+      .finally(() => {
+        if (this.continuationChecks.get(row)?.promise === promise) {
+          this.continuationChecks.delete(row)
+        }
+      })
+    this.continuationChecks.set(row, { token, generation, promise })
+    return promise
+  }
+
+  private probePaneAgentPresence(resolved: string): Promise<AgentProcessVerdict | null> {
     const row = this.state.lastStatusByPaneKey.get(resolved)
     if (!row?.agentPresence?.process || row.agentPresence.ended) {
       return Promise.resolve(null)
@@ -148,9 +232,14 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     }
     const presence = row.agentPresence
     let suspended: boolean | undefined
-    const check = probeAgentProcessPresence(presence.process, undefined, undefined, (observed) => {
-      suspended = observed
-    })
+    const check = probeAgentProcessPresence(
+      presence.process,
+      readHostAgentProcess,
+      undefined,
+      (observed) => {
+        suspended = observed
+      }
+    )
       .then((verdict) => {
         if (
           !this.statusHooksEnabled ||
@@ -188,34 +277,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       })
     this.presenceChecks.set(row, { token, statusHookGeneration, promise: check })
     return check
-  }
-
-  /** A Claude session forked into a daemon job keeps running in this pane, but #15304 declines
-   *  the job's hooks; the pane's own transcript names the fork, so rebind the row to it. */
-  private followClaudeSessionContinuation(paneKey: string): void {
-    const row = this.state.lastStatusByPaneKey.get(paneKey)
-    if (!row || row.connectionId !== null) {
-      return
-    }
-    const next = resolvePaneClaudeContinuation(
-      this.claudeContinuations,
-      this.state.lastStatusByPaneKey,
-      paneKey
-    )
-    if (next) {
-      this.applyNormalizedStatus(
-        {
-          ...row,
-          providerSession: next,
-          // Why: only the identity moved; the state is unchanged, so keep its evidence clock.
-          isReplay: true,
-          hookEventName: undefined,
-          hasExplicitPrompt: undefined
-        },
-        undefined,
-        'process'
-      )
-    }
   }
 
   /** The last report of this pane's local agent, restored from disk or replayed from the offline

@@ -7,6 +7,9 @@ export type SlackMarkupSegment =
   | { kind: 'plain'; text: string }
   | { kind: 'link'; url: string; text: string }
 
+/** Slack people a chat knows, name by user id. */
+export type SlackPeople = ReadonlyMap<string, string>
+
 // A token holds no `<` or `>`; Slack escapes those inside it.
 const TOKEN = /<([^<>]+)>/g
 const SAFE_LINK = /^(?:https?:\/\/|mailto:)/i
@@ -34,14 +37,18 @@ function prefixed(prefix: string, label: string): string {
   return label.startsWith(prefix) ? label : `${prefix}${label}`
 }
 
-function tokenSegment(raw: string, body: string): SlackMarkupSegment {
+/** One `<…>` token as the chat shows it; `people` names a bare `<@U…>`. */
+export function slackTokenSegment(
+  raw: string,
+  body: string,
+  people?: SlackPeople | null
+): SlackMarkupSegment {
   const bar = body.indexOf('|')
   const target = decodeEntities(bar === -1 ? body : body.slice(0, bar))
   const label = bar === -1 ? '' : oneLine(decodeEntities(body.slice(bar + 1)))
   if (target.startsWith('@')) {
-    return label
-      ? { kind: 'mention', text: prefixed('@', label) }
-      : { kind: 'plain', text: '@user' }
+    const name = label || people?.get(target.slice(1))
+    return name ? { kind: 'mention', text: prefixed('@', name) } : { kind: 'plain', text: '@user' }
   }
   if (target.startsWith('#')) {
     return label
@@ -77,7 +84,7 @@ export function slackMarkupSegments(text: string): SlackMarkupSegment[] {
     if (match.index > last) {
       segments.push({ kind: 'text', text: text.slice(last, match.index) })
     }
-    segments.push(tokenSegment(match[0], match[1]!))
+    segments.push(slackTokenSegment(match[0], match[1]!))
     last = match.index + match[0].length
   }
   if (last < text.length) {
@@ -87,9 +94,68 @@ export function slackMarkupSegments(text: string): SlackMarkupSegment[] {
 }
 
 function linkMarkdown(url: string, text: string): string {
-  // `&` too, so markdown's own entity pass can't decode the URL a second time.
-  const destination = url.replace(/[\s<>\\&]/g, (char) => encodeURIComponent(char))
+  // `&` as an entity, not `%26`: markdown decodes it back to the URL's own `&` once, so a query
+  // keeps its separators and an entity name in the URL is never decoded a second time.
+  const destination = url.replace(/[\s<>\\&]/g, (char) =>
+    char === '&' ? '&amp;' : encodeURIComponent(char)
+  )
   return `[${escapeMarkdown(text)}](<${destination}>)`
+}
+
+/** A Slack message as plain words for a title or a quoted line: a mention as `@Name`, a channel as
+ *  `#name`, a link as its text, and Slack's `&amp;`, `&lt;` and `&gt;` as the characters typed. */
+export function slackMarkupPlainText(text: string): string {
+  return slackMarkupSegments(text)
+    .map((segment) => (segment.kind === 'text' ? decodeEntities(segment.text) : segment.text))
+    .join('')
+}
+
+// A person, channel or ping written exactly as Slack writes one, ids and all.
+const SLACK_ID_TOKEN =
+  /<((?:@[UW][A-Z0-9]{2,}|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
+const SLACK_ID_TOKEN_PROBE = new RegExp(SLACK_ID_TOKEN.source)
+
+export function hasSlackMentionMarkup(text: string): boolean {
+  return text.includes('<') && SLACK_ID_TOKEN_PROBE.test(text)
+}
+
+/** An agent's own words with the Slack mentions in them as plain names, for a notification or a
+ *  preview. Only what carries a Slack id is read; any other `<…>` is the agent's text. */
+export function slackMentionsPlainText(text: string): string {
+  return text.includes('<')
+    ? text.replace(SLACK_ID_TOKEN, (raw, body: string) => slackTokenSegment(raw, body).text)
+    : text
+}
+
+/** Run `transform` while shielding resolved Slack mention text from syntax stripping (e.g. Markdown). */
+export function transformWithPlainSlackMentions(
+  text: string,
+  transform: (masked: string) => string
+): string {
+  if (!hasSlackMentionMarkup(text)) {
+    return transform(text)
+  }
+  let tag = '\uE000'
+  if (text.includes(tag)) {
+    const used = new Set<number>()
+    for (let i = 0; i < text.length; i += 1) {
+      used.add(text.charCodeAt(i))
+    }
+    let cp = 0xe002
+    while (cp <= 0xf8ff && used.has(cp)) {
+      cp += 1
+    }
+    tag = cp <= 0xf8ff ? String.fromCharCode(cp) : '\uE000\uE002'
+  }
+  const mentions: string[] = []
+  const masked = text.replace(SLACK_ID_TOKEN, (raw, body: string) => {
+    mentions.push(slackTokenSegment(raw, body).text)
+    return `${tag}${mentions.length - 1}\uE001`
+  })
+  return transform(masked).replace(
+    new RegExp(`${tag}(\\d+)\uE001`, 'g'),
+    (_, id: string) => mentions[Number(id)] ?? ''
+  )
 }
 
 /** A mention in the drawn form: a link to this marker, which the chat draws as a mention. */
@@ -99,13 +165,13 @@ const TYPED_MARKER = /orca-mention:/gi
 
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links and every label escaped. Null when the message holds no token. */
+ *  links and every label escaped. Null when the message holds no token or Slack escape. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!text.includes('<')) {
+  if (!/[<&]/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
-  if (segments.every((segment) => segment.kind === 'text')) {
+  if (segments.every((segment) => segment.kind === 'text') && decodeEntities(text) === text) {
     return null
   }
   const readable = segments.map((segment) =>

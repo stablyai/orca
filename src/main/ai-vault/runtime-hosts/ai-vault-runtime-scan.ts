@@ -18,6 +18,12 @@ export type RuntimeAiVaultHostInfo = {
 
 export type RuntimeAiVaultScanOptions = {
   timeoutMs?: number
+  responseTimeoutMs?: number
+  signal?: AbortSignal
+  /** An automatic refresh: sent as a poll, so it never wakes or keeps awake an idle host. */
+  background?: boolean
+  /** A person's list of this one host: it may start the host if Orca stopped it idle. */
+  wake?: boolean
 }
 
 export type RuntimeAiVaultScanner = (
@@ -31,9 +37,9 @@ export async function scanRuntimeAiVaultSessions(args: {
   hostInfo: RuntimeAiVaultHostInfo
   scanner: RuntimeAiVaultScanner | undefined
   listArgs?: AiVaultListArgs
-  options?: RuntimeAiVaultScanOptions & { signal?: AbortSignal }
+  options?: RuntimeAiVaultScanOptions
 }): Promise<AiVaultListResult> {
-  const { signal, ...scannerOptions } = args.options ?? {}
+  const signal = args.options?.signal
   throwIfAiVaultScanCancelled(signal)
   if (!args.scanner) {
     return runtimeScanIssueResult(
@@ -43,9 +49,12 @@ export async function scanRuntimeAiVaultSessions(args: {
   }
   try {
     return await abandonRemoteSessionScanOnCancel(
-      args.scanner(args.hostInfo.environmentId, runtimeScanArgs(args.hostInfo, args.listArgs), {
-        ...scannerOptions
-      }),
+      args.scanner(
+        args.hostInfo.environmentId,
+        runtimeScanArgs(args.hostInfo, args.listArgs),
+        // The renderer's automatic refreshes reach each host as polls, never as a use of it.
+        runtimeScanIntent(args.listArgs, args.options)
+      ),
       signal
     )
   } catch (error) {
@@ -99,4 +108,15 @@ function runtimeScanIssueResult(
     path: hostInfo.environmentId,
     message
   })
+}
+
+/** A poll never wakes the host; a person's list of it may. A poll wins over a wake. */
+function runtimeScanIntent(
+  listArgs: AiVaultListArgs | undefined,
+  options: RuntimeAiVaultScanOptions | undefined
+): RuntimeAiVaultScanOptions | undefined {
+  if (listArgs?.background === true) {
+    return { ...options, background: true }
+  }
+  return listArgs?.wake === true ? { ...options, wake: true } : options
 }

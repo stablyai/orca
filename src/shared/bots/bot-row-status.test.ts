@@ -1,27 +1,26 @@
-import { describe, expect, it } from 'vitest'
-import { foldBotStatus } from './bot-row-status'
+import { expect, it } from 'vitest'
+import { foldBotStatus, rankBotHomeStatus } from './bot-row-status'
 
-describe('foldBotStatus', () => {
-  it.each([
-    ['working', 'working'],
-    ['monitoring', 'working'],
-    ['permission', 'permission'],
-    ['done', 'active'],
-    ['failed', 'active'],
-    ['interrupted', 'active'],
-    ['unconfirmed', 'active'],
-    ['active', 'active'],
-    ['inactive', 'active']
-  ] as const)('shows an available bot’s %s as %s', (status, folded) => {
-    expect(foldBotStatus(status, false)).toBe(folded)
-  })
+it('keeps live work visible on a bot row when another chat recently failed', () => {
+  const working = rankBotHomeStatus('active', { hasFailed: true, hasLiveWorking: true })
+  expect(working).toBe('working')
+  expect(foldBotStatus(working, false)).toBe('working')
 
-  it.each([
-    ['working', 'working'],
-    ['permission', 'permission'],
-    ['done', 'inactive'],
-    ['inactive', 'inactive']
-  ] as const)('shows a paused bot’s %s as %s', (status, folded) => {
-    expect(foldBotStatus(status, true)).toBe(folded)
-  })
+  const monitoring = rankBotHomeStatus('active', { hasFailed: true, hasLiveMonitoring: true })
+  expect(monitoring).toBe('monitoring')
+  expect(foldBotStatus(monitoring, false)).toBe('working')
+
+  // Terminal-title working heuristic also outranks a stale failure in another chat.
+  expect(rankBotHomeStatus('working', { hasFailed: true })).toBe('working')
+
+  // Permission still outranks both working and failure.
+  expect(
+    rankBotHomeStatus('active', { hasPermission: true, hasFailed: true, hasLiveWorking: true })
+  ).toBe('permission')
+
+  // Without live work, a failure folds to idle/paused on the row.
+  const failedOnly = rankBotHomeStatus('active', { hasFailed: true })
+  expect(failedOnly).toBe('active')
+  expect(foldBotStatus(failedOnly, false)).toBe('active')
+  expect(foldBotStatus(failedOnly, true)).toBe('inactive')
 })

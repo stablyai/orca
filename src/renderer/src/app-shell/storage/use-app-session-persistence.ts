@@ -1,7 +1,10 @@
+import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
+import { registerSessionWriteBaselineRunner } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { createSessionWriteSubscriber } from '../../lib/workspace/persistence/session-write-subscriber'
+import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
+import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,
@@ -11,10 +14,8 @@ import {
   buildWorkspaceSessionPayload,
   shouldPersistWorkspaceSession
 } from '../../lib/workspace/persistence/workspace-session'
-import {
-  buildWorkspaceSessionHostSnapshots,
-  patchWorkspaceSessionByHost
-} from '../../lib/workspace/persistence/workspace-session-host-persistence'
+import { buildWorkspaceSessionHostSnapshots } from '../../lib/workspace/persistence/workspace-session-host-persistence'
+import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
 import {
   createShutdownCheckpointBeforeUnloadHandler,
   createShutdownCheckpointGuard
@@ -46,15 +47,53 @@ export function useAppSessionPersistence(): void {
 
   // Subscribe outside React: disk persistence needs no renders on tab/file/browser changes.
   useEffect(() => {
-    return createSessionWriteSubscriber({
+    // A remount starts from whole fields again.
+    windowAcknowledgedSessionEntries.forget()
+
+    forgetWindowLayoutCopies()
+
+    let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    let resumeAfterHold: () => void = () => {}
+    let runHydration: (apply: () => void) => void = (apply) => apply()
+    const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
       store: useAppStore,
+      getSession: (hostId, options) => window.api.session.get(hostId, options),
+      confirmRehydration: (hostId, workspaceKeys) =>
+        window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
+      releaseRehydrationBarrier: (hostId) =>
+        window.api.session.releaseRehydrationBarrier?.(hostId) ?? Promise.resolve(),
+      acknowledged: windowAcknowledgedSessionEntries,
+      onResumeAfterHold: () => resumeAfterHold(),
+      runHydration: (apply) => runHydration(apply),
+      onError: (hostId, error) =>
+        console.warn(`[session] Failed to re-hydrate moved-in partition ${hostId}:`, error)
+    })
+    const unsubscribePersistence = subscribeWorkspaceSessionHostWrites({
+      store: useAppStore,
+      api: window.api.session,
+      acknowledged: windowAcknowledgedSessionEntries,
+      isWriteHeld: moveInRehydrator.isWriteHeld,
+      waitForWriteHold: moveInRehydrator.waitForWriteHold,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
-      persist: ({ patch }) => {
-        // Route each host’s workspace slice to its own partition.
-        return patchWorkspaceSessionByHost(window.api.session, patch, useAppStore.getState())
-          .written
+      onReady: (controls) => {
+        flushPendingSessionWrite = controls.flushNow
+        resumeAfterHold = controls.resumeAfterHold
+        runHydration = controls.runHydration
+        registerSessionWriteBaselineRunner({
+          runHydration: controls.runHydration,
+          runUnifiedTabBaselineUpdate: controls.runUnifiedTabBaselineUpdate
+        })
       }
     })
+    const unsubscribeRelease = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: () => flushPendingSessionWrite()
+    })
+    return () => {
+      registerSessionWriteBaselineRunner(null)
+      unsubscribeRelease()
+      unsubscribePersistence()
+      moveInRehydrator.dispose()
+    }
   }, [])
 
   // Capture renderer-owned state into one synchronous shutdown checkpoint.
@@ -72,16 +111,15 @@ export function useAppSessionPersistence(): void {
         }
       },
       // Persist in-memory provider session IDs for cold resume after daemon death (#5232); layout-owner main captures its own panes during quit staging.
-      captureSleepingAgentSessions: ORCA_LAYOUT_OWNER_IS_MAIN
-        ? () => {}
-        : () => useAppStore.getState().captureAllSleepingAgentSessions('quit'),
+      captureSleepingAgentSessions: () => {},
       // Reread after capture setters populate scrollback; the earlier gating snapshot lacks it.
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()
-        return buildWorkspaceSessionHostSnapshots(
+        const { snapshots } = buildWorkspaceSessionHostSnapshots(
           buildWorkspaceSessionPayload(freshState),
           freshState
         )
+        return snapshots
       },
       buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
       hasDirtyOpenFiles: () => useAppStore.getState().openFiles.some((file) => file.isDirty),

@@ -1,7 +1,7 @@
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type * as SessionAdapter from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
-import type { ClaudeStartedSend } from '../claude-structured-session-state'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 
 export type ClaudeAuthDiagnostic = {
   apiKeySourceConfigured: boolean
@@ -24,12 +24,15 @@ export type ClaudeStructuredSessionEvent =
       clientMessageId?: string
       /** On any other frame: the send the CLI started and has not echoed, whose turn output opens. */
       startedSend?: ClaudeStartedSend
+      /** The user's new title from Claude's rename command, read when the frame arrived. */
+      renamedTo?: string
       /** Host clock at receipt; stamped on turn boundaries only. */
       observedAt?: number
     }
   | { type: 'provider-frame'; sessionId: string; kind: string; payload: unknown }
   | { type: 'prompt'; sessionId: string; prompt: ClaudePendingPrompt }
-  | { type: 'prompt-cancelled'; sessionId: string; promptKey: string }
+  /** `agentEnded`: Claude's output ended, so the agent, not a withdrawal, dropped the request. */
+  | { type: 'prompt-cancelled'; sessionId: string; promptKey: string; agentEnded?: true }
   | { type: 'options'; sessionId: string; models: unknown[] }
   | {
       type: 'handle'
@@ -50,6 +53,7 @@ export type ClaudeStructuredSessionEvent =
       reason: string
       failure?: SubmissionRejectionFact
       deathEvidenceKind?: 'kill-delivered'
+      outcomeLost?: true
       /** Present for first-hand child exits so the host can fence recovery. */
       cause?: 'unexpected-exit' | 'requested-close'
       fence?: number

@@ -13,7 +13,8 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 export function registerSocketDeviceKey(
   registry: DeviceRegistry,
   socket: AuthenticatedMobileSocket,
-  params: RegisterDeviceKeyParams
+  params: RegisterDeviceKeyParams,
+  onMobileRegistered?: () => void
 ): RegisterDeviceKeyResult {
   if (!socket.transcriptHashB64) {
     throw new Error('device_key_requires_e2ee_v2')
@@ -32,11 +33,27 @@ export function registerSocketDeviceKey(
   if (!legacy) {
     throw new Error('unauthorized')
   }
-  const entry = registry.forkDeviceKey(
-    legacy.deviceId,
-    params.devicePublicKeyB64,
-    sanitizeDeviceLabel(params.deviceLabel, legacy.name),
-    { ephemeral: params.ephemeral === true }
-  )
+  const refresh =
+    legacy.scope === 'mobile' &&
+    legacy.credentialKind === 'device-key' &&
+    legacy.parentDeviceId === undefined &&
+    legacy.ephemeral !== true
+  if (refresh && legacy.devicePublicKeyB64 !== params.devicePublicKeyB64) {
+    throw new Error('bad_proof')
+  }
+  const entry = refresh
+    ? legacy
+    : registry.forkDeviceKey(
+        legacy.deviceId,
+        params.devicePublicKeyB64,
+        sanitizeDeviceLabel(params.deviceLabel, legacy.name),
+        { ephemeral: params.ephemeral === true }
+      )
+  if (legacy.scope === 'mobile') {
+    registry.refreshMobileDeviceLabel(entry.deviceId, params.deviceLabel)
+    if (!refresh) {
+      onMobileRegistered?.()
+    }
+  }
   return { deviceId: entry.deviceId, credentialRevision: entry.credentialRevision ?? 0 }
 }

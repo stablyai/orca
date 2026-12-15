@@ -1,29 +1,42 @@
-import { app, Notification } from 'electron'
-import type {
-  NotificationDispatchRequest,
-  NotificationDispatchResult,
-  NotificationSettings
+import { Notification } from 'electron'
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationDispatchRequest,
+  type NotificationDispatchResult,
+  type NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  scopeSharedFolderWorkspaceKey,
+  shareIdOfSharedHostId
+} from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import type { buildNotificationOptions } from './notification-options'
-import { getEffectiveNotificationSoundId } from './notification-sound-selection'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
   logNativeNotificationFailure,
   retainNotificationUntilRelease,
-  waitForNotificationDisplay
+  trackNotificationDisplay
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
-import { getTrustedUIRendererWindow } from '../ui'
+import {
+  resolveNotificationWorkspace,
+  type NotificationWorkspaceRuntime
+} from './notification-owner-routing'
+import {
+  openNotificationClickRoute,
+  resolveNotificationClickRoute
+} from './notification-click-route'
+import {
+  cancelPendingDesktopNotification,
+  closeDesktopNotification,
+  showDesktopNotification
+} from '../../notifications/desktop-notification'
 
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
-  settings: NotificationSettings
+  settings: NotificationSettings,
+  runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -35,7 +48,7 @@ export function deliverNativeNotification(
   if (args.notificationId) {
     const previous = activeNotificationsById.get(args.notificationId)
     if (previous) {
-      previous.notification.close()
+      closeDesktopNotification(previous.notification)
       previous.release()
     }
   }
@@ -43,10 +56,15 @@ export function deliverNativeNotification(
   // Retain the notification and click handler through display lifetime.
   let clickHandler: (() => void) | null = null
   let failedHandler: ((_event: unknown, error?: string) => void) | null = null
+  const displayConfirmation = args.requireDisplayConfirmation
+    ? trackNotificationDisplay(notification)
+    : undefined
   const entryForId: { notification: Notification; release: () => void } | null = args.notificationId
     ? { notification, release: () => {} }
     : null
   const release = retainNotificationUntilRelease(notification, () => {
+    cancelPendingDesktopNotification(notification)
+    displayConfirmation?.cancel()
     if (clickHandler) {
       notification.removeListener('click', clickHandler)
       clickHandler = null
@@ -73,57 +91,32 @@ export function deliverNativeNotification(
   }
   notification.on('failed', failedHandler)
 
-  const worktreeId = args.worktreeId
-  const paneTarget = args.paneKey ? parsePaneKey(args.paneKey) : null
-  // Structured chat keys have synthetic leaves; reveal their unified tab instead of a nonexistent PTY pane.
-  const chatTarget = args.surface === 'agent-session' ? paneTarget : null
-  // Repo-less folder/floating workspaces still bind clicks through their pane target.
-  const repoId = worktreeId?.includes('::') ? getRepoIdFromWorktreeId(worktreeId) : null
-  if (worktreeId && (repoId !== null || paneTarget)) {
+  const sharedNotificationShareId = shareIdOfSharedHostId(
+    args.workspaceExecutionHostId ?? args.executionHost
+  )
+  // Main-raised notifications for a shared agent may carry raw folder:<id>; route clicks to the share row.
+  const worktreeId =
+    args.worktreeId && sharedNotificationShareId
+      ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
+      : args.worktreeId
+  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
+  const clickRoute = resolveNotificationClickRoute(
+    worktreeId,
+    args.paneKey,
+    args.surface === 'agent-session'
+  )
+  if (clickRoute && workspaceIdentity) {
     clickHandler = () => {
       release()
-      const win = getTrustedUIRendererWindow()
-      if (!win || win.isDestroyed()) {
-        return
-      }
-      if (process.platform === 'darwin' && !isBackgroundLaunch()) {
-        app.focus({ steal: true })
-      }
-      safelyRevealWindow(win)
-      if (repoId !== null) {
-        win.webContents.send('ui:activateWorktree', { repoId, worktreeId })
-      }
-      if (chatTarget) {
-        win.webContents.send('ui:focusEditorTab', {
-          tabId: chatTarget.tabId,
-          worktreeId,
-          userInitiated: true
-        })
-        return
-      }
-      if (!paneTarget) {
-        return
-      }
-      // Stable leaf IDs select the exact split pane.
-      win.webContents.send('ui:focusTerminal', {
-        tabId: paneTarget.tabId,
-        worktreeId,
-        leafId: paneTarget.leafId,
-        ackPaneKeyOnSuccess: args.paneKey,
-        flashFocusedPane: true,
-        scrollToBottomIfOutputSinceLastView: true
-      })
+      openNotificationClickRoute(clickRoute, workspaceIdentity)
     }
     notification.on('click', clickHandler)
   }
 
-  const displayConfirmation = args.requireDisplayConfirmation
-    ? waitForNotificationDisplay(notification)
-    : null
-  notification.show()
+  const submitted = showDesktopNotification(notification, displayConfirmation?.start)
 
   if (displayConfirmation) {
-    return displayConfirmation.then((displayed) => {
+    return displayConfirmation.result.then((displayed) => {
       if (!displayed) {
         release()
         return { delivered: false, reason: 'not-displayed' }
@@ -133,5 +126,11 @@ export function deliverNativeNotification(
     })
   }
 
+  if (submitted instanceof Promise) {
+    // Why: a stalled Linux service never receives the banner, so it is not announced.
+    return submitted.then((shown) =>
+      shown ? { delivered: true } : { delivered: false, reason: 'not-displayed' }
+    )
+  }
   return { delivered: true }
 }

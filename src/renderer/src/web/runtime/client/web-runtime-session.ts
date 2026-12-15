@@ -17,6 +17,7 @@ import {
   type StoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
+import { registerActiveWebEnvironmentReader } from './web-active-environment-ref'
 
 import { translate } from '@/i18n/i18n'
 
@@ -27,6 +28,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
+  worktreeCardV2RuntimeEnvironmentId: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -37,6 +39,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
+  worktreeCardV2RuntimeEnvironmentId: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null
@@ -57,7 +60,8 @@ export function readWebRuntimeStatusSnapshots(): RuntimeHostStatusSnapshot[] {
 }
 export async function observeWebRuntimeStatus(
   selector: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  force?: true
 ): Promise<RuntimeHostStatusResponse> {
   const environment = resolveEnvironment(selector)
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
@@ -65,7 +69,7 @@ export async function observeWebRuntimeStatus(
   }
   const existing = webRuntimeState.activeClient?.statusOwner
   if (existing) {
-    return existing.refresh({ timeoutMs, observeOnly: true })
+    return existing.refresh({ timeoutMs, observeOnly: true, ...(force ? { force } : {}) })
   }
   const transient = new WebRuntimeClient(getPreferredWebRuntimeConnection(environment), {
     reconnect: false,
@@ -194,7 +198,9 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
   webRuntimeState.activeEnvironment =
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   if (!webRuntimeState.activeEnvironment) {
-    throw new Error('Pair this web client with an Orca server first.')
+    throw new Error(
+      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
+    )
   }
   return webRuntimeState.activeEnvironment
 }
@@ -204,6 +210,10 @@ export function requireActiveEnvironmentOrNull(): StoredWebRuntimeEnvironment | 
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   return webRuntimeState.activeEnvironment
 }
+
+registerActiveWebEnvironmentReader((mode) =>
+  mode === 'loaded' ? webRuntimeState.activeEnvironment : requireActiveEnvironmentOrNull()
+)
 
 const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
 

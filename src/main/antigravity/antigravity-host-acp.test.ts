@@ -1,19 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { hasAgyCredential } from './antigravity-host-acp'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { agyUsesApiKey } from './antigravity-host-acp'
 
-const homes: string[] = []
-afterEach(() => homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })))
+let home = ''
+afterEach(() => rm(home, { recursive: true, force: true }))
 
-describe('hasAgyCredential', () => {
-  it('leaves a keyring-fallback marker to the ACP readiness probe', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'agy-home-'))
-    homes.push(home)
-    const marker = join(home, '.gemini/antigravity-cli/cache/antigravity-keyring-unavailable')
-    mkdirSync(dirname(marker), { recursive: true })
-    writeFileSync(marker, '1794977777')
-    await expect(hasAgyCredential(home)).resolves.toBe(true)
-  })
+it('reads a BOM-prefixed settings.json without a model provider as no API key', async () => {
+  home = await mkdtemp(join(tmpdir(), 'agy-api-key-'))
+  const settingsDir = join(home, '.gemini', 'antigravity-cli')
+  await mkdir(settingsDir, { recursive: true })
+  await writeFile(join(settingsDir, 'settings.json'), '\uFEFF{"model":"gemini-3-pro"}')
+  expect(await agyUsesApiKey(home)).toBe(false)
 })

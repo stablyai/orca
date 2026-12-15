@@ -96,16 +96,17 @@ export function resolveStructuredCodexAccountKind(
   return undefined
 }
 
-/** Resolve env-configured account home from launch env, runtime env, then user-home default. */
+/** Account home from the launch overlay over the runtime env, then the user-home default. */
 export function resolveStructuredEnvAccountHomePath(input: {
   launchEnv: NodeJS.ProcessEnv
   variable: string
-  defaultPath: (homePath: string) => string
-  processEnv?: NodeJS.ProcessEnv
+  /** `env` has the runtime env as its prototype: spreading it or Object.keys drops host values. */
+  defaultPath: (homePath: string, env: NodeJS.ProcessEnv) => string
   homePath?: string
 }): string {
+  const env: NodeJS.ProcessEnv = Object.assign(Object.create(process.env), input.launchEnv)
   return resolveAbsoluteDirOverride(
-    input.launchEnv[input.variable] ?? (input.processEnv ?? process.env)[input.variable],
-    input.defaultPath(input.homePath ?? homedir())
+    env[input.variable],
+    input.defaultPath(input.homePath ?? homedir(), env)
   )
 }

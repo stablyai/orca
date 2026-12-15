@@ -2,8 +2,8 @@ import React, { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import {
   getWorkspaceFileDragRejectionMessage,
-  readWorkspaceFileDragPaths,
-  WORKSPACE_FILE_PATH_MIME
+  hasWorkspaceFileDragType,
+  readWorkspaceFileDragPaths
 } from '@/lib/files/drop/workspace-file-drag'
 
 const DRAG_EXPAND_DELAY_MS = 500
@@ -71,7 +71,7 @@ export function useFileExplorerRowDrag({
 
   // OS file dragover and drop are taken by the explorer root's owner before rows see them.
   const handleDragOver = useCallback((e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+    if (!hasWorkspaceFileDragType(e.dataTransfer)) {
       return
     }
     e.preventDefault()
@@ -80,7 +80,7 @@ export function useFileExplorerRowDrag({
 
   const handleDragEnter = useCallback(
     (e: React.DragEvent) => {
-      const isInternal = e.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)
+      const isInternal = hasWorkspaceFileDragType(e.dataTransfer)
       const isNative = !isInternal && e.dataTransfer.types.includes('Files')
       if (!isInternal && !isNative) {
         return

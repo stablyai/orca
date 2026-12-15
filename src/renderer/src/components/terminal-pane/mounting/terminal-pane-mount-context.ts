@@ -3,6 +3,7 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { DeferredSplitPaneHandoffHandle } from '../layout/split/deferred-split-pane-handoff'
 
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
@@ -31,7 +32,10 @@ export type TerminalPaneMountContext = {
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
-  getHttpLinkActionDestinations: (paneId: number) => TerminalHttpLinkActionDestinations
+  getHttpLinkActionDestinations: (
+    paneId: number,
+    url?: string
+  ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
@@ -40,7 +44,7 @@ export type TerminalPaneMountContext = {
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
   syncCanExpandState: () => void
-  applyAppearance: (manager: PaneManager) => void
+  applyAppearance: (manager: PaneManager, targetPane?: ManagedPane) => void
   releaseWebviewDragPassthrough: { current: (() => void) | null }
 }
 

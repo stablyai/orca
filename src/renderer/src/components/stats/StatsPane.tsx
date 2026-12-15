@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
@@ -15,6 +15,8 @@ import {
   type StatsHost
 } from './StatsHostScope'
 import { usageHostKey } from '../../store/slices/usage/usage-host'
+import type { StatsHostUsageSupport } from '../../store/slices/process-stats/stats'
+import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -25,6 +27,7 @@ import {
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 export { getStatsPaneSearchEntries } from './stats-search'
 
 function formatDuration(ms: number): string {
@@ -119,12 +122,12 @@ const LOCAL_STATS_HOST: StatsHost = { target: { kind: 'local' }, name: null }
 export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): React.JSX.Element {
   return (
     <StatsHostScope host={host}>
-      {(usageUnsupported, contactGeneration) => (
+      {(usageSupport, view) => (
         <StatsPaneContent
           key={usageHostKey(host.target)}
           hostName={host.name}
-          usageUnsupported={usageUnsupported}
-          contactGeneration={contactGeneration}
+          usageSupport={usageSupport}
+          view={view}
         />
       )}
     </StatsHostScope>
@@ -133,19 +136,19 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
 
 function StatsPaneContent({
   hostName,
-  usageUnsupported,
-  contactGeneration
+  usageSupport,
+  view
 }: {
   hostName: string | null
-  usageUnsupported: boolean
-  /** Bumps when a remote host's contact returns, so its reads start again. */
-  contactGeneration: number
+  usageSupport: StatsHostUsageSupport
+  /** The store's view of this host; a new one (contact returned) reads it again. */
+  view: number
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const summary = useAppStore((s) => s.statsSummary)
-  const fetchStatsSummary = useAppStore((s) => s.fetchStatsSummary)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const summary = useAppStoreKey('statsSummary')
+  const fetchStatsSummary = appStoreActions.fetchStatsSummary
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = hostName
@@ -160,7 +163,7 @@ function StatsPaneContent({
 
   useEffect(() => {
     void fetchStatsSummary()
-  }, [contactGeneration, fetchStatsSummary])
+  }, [view, fetchStatsSummary])
 
   return (
     <div className="space-y-5">
@@ -204,7 +207,7 @@ function StatsPaneContent({
       ) : null}
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-foreground">
             {t('auto.components.stats.StatsPane.c79f073d4c', 'Usage Analytics')}
           </h3>
@@ -249,8 +252,11 @@ function StatsPaneContent({
         </div>
 
         {/* Mount only the active panel to avoid hidden layout/focus churn jittering the scroll-tracked settings page. */}
-        <div key={contactGeneration}>
-          {usageUnsupported && hostName ? (
+        <div key={view}>
+          {usageSupport === 'checking' ? (
+            // Panes would start reads before the host says whether it can answer them.
+            <ClaudeUsageLoadingState title={activeUsageOption.label} />
+          ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
             <UsageOverviewPane />

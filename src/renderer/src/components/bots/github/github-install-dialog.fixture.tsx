@@ -1,50 +1,17 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
-import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { stopAwaitingGitHub } from '@/lib/bot-github-state'
-import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { makeRepo } from '../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import {
-  openGitHubInstall,
-  resetGitHubInstallForTests,
-  useGitHubInstallRecord
-} from '@/lib/bot-github-install-record'
-import { BotGitHubSetupDialog } from './BotGitHubSetupDialog'
-import { GitHubInstallPill } from './GitHubInstallPill'
+  Setup,
+  clickAddRepositories,
+  inOrcaStore,
+  marketing,
+  settle,
+  setGitHubInstallations,
+  stablyai,
+  stubGitHub
+} from './github-setup-dialog.test-fixture'
 
-const marketing: Bot = {
-  id: 'bot-marketing',
-  name: 'Marketing - X - Manager',
-  hostId: 'local',
-  folder: 'marketing',
-  folderWorkspaceId: 'fw-marketing',
-  agent: 'claude',
-  avatar: null,
-  paused: false,
-  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-  members: [],
-  slack: null,
-  linear: null,
-  github: null,
-  chatSessionId: null,
-  createdAt: 1,
-  updatedAt: 1
-}
-
-const stablyai: ConnectorGitHubInstallation = {
-  installationId: '1',
-  accountLogin: 'stablyai',
-  repositories: [
-    { fullName: 'stablyai/orca' },
-    { fullName: 'stablyai/website' },
-    { fullName: 'acme/widgets' }
-  ]
-}
 // What GitHub's install page saved: a repository on the first install, and a new organization.
 const afterGitHub: ConnectorGitHubInstallation[] = [
   {
@@ -58,56 +25,11 @@ const afterGitHub: ConnectorGitHubInstallation[] = [
   }
 ]
 
-let installations: ConnectorGitHubInstallation[] = [stablyai]
-const neverReturns = (): Promise<never> => new Promise(() => {})
-
-function stubGitHub(): void {
-  installations = [stablyai]
-  stopAwaitingGitHub('local')
-  cancelConnectorConnect('local', 'github')
-  resetGitHubInstallForTests()
-  publishBots([marketing])
-  openGitHubInstall(marketing)
-  Reflect.set(window.api, 'botGitHub', {
-    state: async () => ({
-      ok: true,
-      value: {
-        installUrl: 'https://github.com/apps/orca-ide/installations/new',
-        account: { userId: '42', login: 'carol-gh' },
-        installations,
-        defaultBotId: null
-      }
-    }),
-    users: async () => ({ ok: false, error: 'fixture' }),
-    connect: neverReturns,
-    cancelConnect: async () => undefined,
-    unlink: neverReturns
-  })
-  Reflect.set(window.api, 'shell', { ...window.api.shell, openUrl: async () => undefined })
-  withBotConnectorRuntime(window.api)
-}
-
-const WORKSPACE = makeWorktree({ id: 'repo-1::/marketing', repoId: 'repo-1', path: '/marketing' })
-// Link setting = open in Orca, in the bot's workspace.
-const inOrcaStore = {
-  settings: { ...getDefaultSettings('/home/fixture'), openLinksInApp: true },
-  activeWorktreeId: WORKSPACE.id,
-  repos: [makeRepo()],
-  worktreesByRepo: { 'repo-1': [WORKSPACE] }
-}
-
-/** The setup as the app mounts it: the dialog, or minimized to the pill. */
-function Setup(): React.JSX.Element | null {
-  const record = useGitHubInstallRecord()
-  if (!record) {
-    return null
-  }
-  return (
-    <ConfirmationDialogProvider>
-      <BotGitHubSetupDialog bot={marketing} record={record} />
-      {record.surface === 'pill' ? <GitHubInstallPill record={record} /> : null}
-    </ConfirmationDialogProvider>
-  )
+const triage: Bot = {
+  ...marketing,
+  id: 'bot-triage',
+  name: 'GitHub issue triage',
+  folder: 'github-issue-triage'
 }
 
 /** Stand-ins for the bot's chat and Orca's browser pane beside it, under the pill. */
@@ -125,7 +47,7 @@ function Scene({ chatWidth = 300 }: { chatWidth?: number }): React.JSX.Element {
           {/* The real composer's footprint: its box, the workspace footer row, then pb-4. */}
           <div className="mt-auto px-3 pt-2 pb-4">
             <div className="rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground">
-              Ask anything, @ to mention…
+              Ask anything, @ or /
               <div className="mt-2 flex items-center justify-between">
                 <span className="grid size-6 place-items-center rounded-md border border-border">
                   +
@@ -155,25 +77,35 @@ function Scene({ chatWidth = 300 }: { chatWidth?: number }): React.JSX.Element {
   )
 }
 
-async function clickWhenShown(name: string): Promise<void> {
-  for (let tries = 0; tries < 80; tries++) {
-    const button = [...document.querySelectorAll('button')].find(
-      (candidate) => candidate.textContent?.trim() === name
-    )
-    if (button) {
-      button.click()
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-}
-
-const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 export const before = defineFixture({
   width: 1100,
   store: inOrcaStore,
-  setup: stubGitHub,
+  setup: () => stubGitHub(),
+  render: () => <Scene />
+})
+
+export const connect = defineFixture({
+  width: 1100,
+  setup: () => stubGitHub({ bot: triage, signedIn: false }),
+  render: () => <Scene />
+})
+
+// Already on GitHub: how to ask, and the repositories on one line.
+export const done = defineFixture({
+  width: 1100,
+  setup: () =>
+    stubGitHub({
+      bot: { ...triage, github: {} },
+      with: [
+        {
+          installationId: '1',
+          accountLogin: 'stablyai',
+          repositories: ['orca', 'website', 'handbook', 'api', 'plugins', 'devex', 'widgets'].map(
+            (name) => ({ fullName: `stablyai/${name}` })
+          )
+        }
+      ]
+    }),
   render: () => <Scene />
 })
 
@@ -181,20 +113,20 @@ export const before = defineFixture({
 export const inOrcaMinimized = defineFixture({
   width: 1100,
   store: inOrcaStore,
-  setup: stubGitHub,
+  setup: () => stubGitHub(),
   render: () => <Scene />,
-  interact: () => clickWhenShown('Add repositories or an organization')
+  interact: () => clickAddRepositories()
 })
 
 // GitHub reported the save: the pill says what was added, before it expands.
 export const inOrcaDone = defineFixture({
   width: 1100,
   store: inOrcaStore,
-  setup: stubGitHub,
+  setup: () => stubGitHub(),
   render: () => <Scene />,
   interact: async () => {
-    await clickWhenShown('Add repositories or an organization')
-    installations = afterGitHub
+    await clickAddRepositories()
+    setGitHubInstallations(afterGitHub)
     // The next poll (every 3 s) sees the change.
     await settle(3300)
   }
@@ -204,18 +136,18 @@ export const inOrcaDone = defineFixture({
 export const inOrcaExpanded = defineFixture({
   width: 1100,
   store: inOrcaStore,
-  setup: stubGitHub,
+  setup: () => stubGitHub(),
   render: () => <Scene />,
   interact: async () => {
-    await clickWhenShown('Add repositories or an organization')
-    installations = afterGitHub
+    await clickAddRepositories()
+    setGitHubInstallations(afterGitHub)
     await settle(5200)
   }
 })
 
 export const systemBrowserWaiting = defineFixture({
   width: 1100,
-  setup: stubGitHub,
+  setup: () => stubGitHub(),
   render: () => <Scene />,
-  interact: () => clickWhenShown('Add repositories or an organization')
+  interact: () => clickAddRepositories()
 })

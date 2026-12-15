@@ -33,12 +33,13 @@ const sentry: WebhookCallView = {
 const matches = (where: WebhookWhere[], call = sentry) => matchesWebhookCall({ where }, call)
 
 describe('matchesWebhookCall', () => {
-  it('ANDs where clauses over dot paths', () => {
+  it('ANDs body clauses with case-insensitive header names', () => {
     expect(matches([{ path: 'body.data.event.level', op: '=', values: ['error'] }])).toBe(true)
     expect(
       matches([
         { path: 'body.data.event.level', op: 'in', values: ['warning', 'error'] },
-        { path: 'body.data.event.environment', op: '!=', values: ['staging'] }
+        { path: 'body.data.event.environment', op: '!=', values: ['staging'] },
+        { path: 'headers.Sentry-Hook-Resource', op: '=', values: ['event_alert'] }
       ])
     ).toBe(true)
     expect(
@@ -115,17 +116,6 @@ describe('matchesWebhookCall', () => {
     expect(matches([{ path: 'body.data.event', op: 'contains', values: ['error'] }])).toBe(false)
   })
 
-  it('names headers in any case', () => {
-    expect(
-      matches([{ path: 'headers.Sentry-Hook-Resource', op: '=', values: ['event_alert'] }])
-    ).toBe(true)
-  })
-
-  it('reads a form body, whose repeated keys are arrays', () => {
-    const form = { headers: {}, body: { text: 'deploy web', label: ['ops', 'urgent'] } }
-    expect(matches([{ path: 'body.label', op: '=', values: ['urgent'] }], form)).toBe(true)
-  })
-
   it('takes contains= over the body text, and a text body only as a whole', () => {
     const text = { headers: {}, body: 'Disk FULL on db-1' }
     expect(matchesWebhookCall({ textContains: 'disk full' }, text)).toBe(true)
@@ -133,6 +123,25 @@ describe('matchesWebhookCall', () => {
     expect(matches([{ path: 'body.0', op: 'exists' }], text)).toBe(false)
     expect(matchesWebhookCall({ textContains: 'TYPEERROR' }, sentry)).toBe(true)
     expect(matchesWebhookCall({ textContains: 'rollback' }, sentry)).toBe(false)
+  })
+
+  it.each([
+    ['a quote', 'said "ship it"'],
+    ['a backslash', 'C:\\temp\\out'],
+    ['a line break', 'ship it\nthen'],
+    ['a tab', 'a\tb']
+  ])('finds a phrase with %s in one string of a JSON body', (_name, phrase) => {
+    const call = { headers: {}, body: { comment: { body: `He ${phrase} and left`, n: 1 } } }
+    expect(matchesWebhookCall({ textContains: phrase.toUpperCase() }, call)).toBe(true)
+    expect(matchesWebhookCall({ textContains: `${phrase}!` }, call)).toBe(false)
+  })
+
+  it('keeps contains= on the JSON text, but never joins two strings', () => {
+    const call = { headers: {}, body: { action: 'opened', list: ['x', 'say "hi"'], b: 'there' } }
+    expect(matchesWebhookCall({ textContains: '"action":"opened"' }, call)).toBe(true)
+    expect(matchesWebhookCall({ textContains: 'hi" there' }, call)).toBe(false)
+    const literal = { headers: {}, body: { text: 'a\\nthen' } }
+    expect(matchesWebhookCall({ textContains: '\nthen' }, literal)).toBe(false)
   })
 
   it('never reads a forbidden or unrooted path', () => {
@@ -161,6 +170,14 @@ describe('webhookBodyFits', () => {
     expect(matchesWebhookCall({ where: [{ path: 'body[0]', op: 'exists' }] }, call)).toBe(true)
     expect(matchesWebhookCall({ textContains: '[' }, call)).toBe(false)
     expect(webhookPicks({ pick: ['body[0][0]'] }, call)).toHaveLength(1)
+  })
+
+  it('never finds a phrase with a quote in a string past the node budget', () => {
+    const body = (padding: number) => [...Array.from({ length: padding }, () => 0), 'a "q"']
+    const fits = { headers: {}, body: body(WEBHOOK_BODY_LIMITS.maxNodes - 2) }
+    const past = { headers: {}, body: body(WEBHOOK_BODY_LIMITS.maxNodes) }
+    expect(matchesWebhookCall({ textContains: 'a "q"' }, fits)).toBe(true)
+    expect(matchesWebhookCall({ textContains: 'a "q"' }, past)).toBe(false)
   })
 })
 

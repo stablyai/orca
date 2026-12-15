@@ -6,8 +6,7 @@ import type {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
-import { buildStatusMap } from '../../../../lib/source-control/paths/git-path-decoration'
+import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 
@@ -29,7 +28,11 @@ export function getTrustedStoreGitStatus<Entries>(
   }
 ): Entries | undefined {
   // Why: after a failed refresh the store keeps the last known entries, which may be stale.
-  if (item.hostId || store.gitStatusReadErrorByWorktree[item.id] !== undefined) {
+  if (
+    item.taskFolderRoot ||
+    item.hostId ||
+    store.gitStatusReadErrorByWorktree[item.id] !== undefined
+  ) {
     return undefined
   }
   return store.gitStatusByWorktree[item.id]
@@ -128,9 +131,7 @@ export function getDeleteWorktreeDirtyChangePreview(
 ): DeleteWorktreeDirtyChangePreview {
   const statusByPath = buildStatusMap(entries)
   const conflictPaths = new Set(
-    entries
-      .filter((entry) => entry.conflictStatus === 'unresolved')
-      .map((entry) => normalizeRelativePath(entry.path))
+    entries.filter((entry) => entry.conflictStatus === 'unresolved').map((entry) => entry.path)
   )
   const files: DeleteWorktreeDirtyFile[] = []
   for (const [path, status] of statusByPath) {

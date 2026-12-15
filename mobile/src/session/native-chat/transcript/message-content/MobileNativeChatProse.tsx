@@ -4,6 +4,8 @@ import { useCallback } from 'react'
 import { Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
+import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
+import { classifyRemoteChatImageUrl } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import {
   isImageRefBlock,
   isTextBlock,
@@ -12,23 +14,25 @@ import {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { MobileNativeChatImageAttachment } from '../../visual/MobileNativeChatImageAttachment'
-import { scaledType, styles, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
- *  text the message keeps for copy. */
+ *  text the message keeps for copy, without attachment tokens already shown as actions. */
 export function userProseText(
   message: Pick<NativeChatMessage, 'drawnMarkdown'>,
   text: string
 ): { text: string; slackMentions?: true } {
   return message.drawnMarkdown === undefined
-    ? { text }
-    : { text: message.drawnMarkdown, slackMentions: true }
+    ? { text: stripNativeChatAttachmentTokens(text) }
+    : { text: stripNativeChatAttachmentTokens(message.drawnMarkdown), slackMentions: true }
 }
 
 export function Prose({
@@ -59,11 +63,39 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const prose = useNativeChatProseText(fontScale)
+  const prose = useNativeChatProseText(fontScale, userMessage === true)
   const renderImage = useCallback(
     (href: string, alt: string): React.ReactNode => {
+      const remote = classifyRemoteChatImageUrl(href)
+      if (remote) {
+        const block =
+          remote.kind === 'https' ? mobileNativeChatMarkdownImageBlock(remote.url, alt) : null
+        // Preserve plain-link fallback for unsupported HTTPS formats (e.g. SVG) that cannot render natively.
+        if (remote.kind === 'https' && !block) {
+          return null
+        }
+        return (
+          <MobileMarkdownRemoteImageGate
+            key={remote.url}
+            remote={remote}
+            alt={alt}
+            renderLoaded={() =>
+              block ? (
+                <MobileNativeChatImageAttachment
+                  compact={userMessage}
+                  block={block}
+                  fontScale={fontScale}
+                  onLongPress={onLongPress}
+                  allowRemote
+                />
+              ) : null
+            }
+          />
+        )
+      }
       const image = mobileNativeChatMarkdownImageBlock(href, alt)
       return image ? (
         <MobileNativeChatImageAttachment
@@ -81,24 +113,29 @@ export function Prose({
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.hostNotice, scaledType(TEXT_SIZE, fontScale)]}
+          style={[
+            styles.hostNotice,
+            scaledType(TEXT_SIZE, fontScale),
+            block.tone === 'warning' && { color: colors.statusAmber }
+          ]}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}
         </Text>
       )
     }
     if (userMessage) {
-      return (
+      return text ? (
         <MobileNativeChatMarkdown
           content={text}
           tone="userMessage"
           slackMentions={slackMentions}
-          rangeSelectable
+          // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
+          rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
           {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}
         />
-      )
+      ) : null
     }
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>
@@ -108,9 +145,10 @@ export function Prose({
               ? withoutPendingNativeChatVisualDirectiveTail(text)
               : text
           }
-          growing={revealing}
+          growing={growing || revealing}
           streaming={growing || revealing}
           renderVisual={renderVisual}
+          tone="reply"
           rangeSelectable
           {...prose}
           onLongPress={onLongPress}

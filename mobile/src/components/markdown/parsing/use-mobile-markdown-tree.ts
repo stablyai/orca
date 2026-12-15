@@ -15,17 +15,29 @@ import {
   type MobileMarkdownTreeCache
 } from './mobile-markdown-growing-tree'
 import { protectMobileMarkdownVisualLines } from '../blocks/mobile-markdown-visual-lines'
-import { drawMobileMarkdownSlackMentions } from './mobile-markdown-mentions'
+import {
+  drawMobileMarkdownBotMentions,
+  drawMobileMarkdownSlackMentions
+} from './mobile-markdown-mentions'
+import type { SlackPeople } from '../../../../../src/shared/connectors/slack-message-markup'
+import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
 
-/** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; and with
- *  `slackMentions`, a Slack message's drawn mentions. */
+/** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
+ *  `slackMentions`, a Slack message's drawn mentions; with `slackPeople`, Slack's mention tokens. */
 export type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
+  /** The folder name relative paths resolve from. */
+  fileLinkRootName?: string
   githubRepo: GitHubRepoReference | null | undefined
   slackMentions?: boolean
+  slackPeople?: SlackPeople | null
+}
+
+function mentionNode(value: string): { type: string; value: string } {
+  return { type: 'mention', value }
 }
 
 /** The tree MobileMarkdown draws; with `visuals`, directive lines become placeholders. */
@@ -34,7 +46,13 @@ export function useMobileMarkdownTree(
   visuals: boolean,
   growing: boolean,
   chatMath: boolean,
-  { fileLinkExists, githubRepo, slackMentions = false }: MobileMarkdownTreeLinks
+  {
+    fileLinkExists,
+    fileLinkRootName,
+    githubRepo,
+    slackMentions = false,
+    slackPeople = null
+  }: MobileMarkdownTreeLinks
 ): {
   root: Root
   directives: NativeChatVisualDirective[]
@@ -47,18 +65,21 @@ export function useMobileMarkdownTree(
   const source = visualLines?.text ?? text
   const link = useMemo(
     () => (tree: Root) => {
+      drawMobileMarkdownBotMentions(tree)
       if (slackMentions) {
         drawMobileMarkdownSlackMentions(tree)
+      } else if (slackPeople) {
+        showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
       if (fileLinkExists) {
-        linkNativeChatFilePaths(tree, fileLinkExists)
+        linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
       }
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo)
       }
     },
-    [fileLinkExists, githubRepo, slackMentions]
+    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

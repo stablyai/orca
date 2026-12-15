@@ -8,8 +8,12 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
+import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
+import { remoteFileRequest } from '../../../shared/file-access/remote-file-locator'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { GrantedRemoteFilePreviewAddress } from '../../media/remote-file-preview-reader'
 
 const TIMEOUT_MS = 15_000
 const UPDATE_REQUIRED_MESSAGE =
@@ -28,20 +32,48 @@ function isFilePreview(value: unknown): value is RuntimeFilePreviewResult {
 }
 
 export type DocPreviewTerminalRead =
-  | { preview: RuntimeFilePreviewResult }
+  | { grantedFile: GrantedRemoteFilePreviewAddress }
   | { workspaceParams: RuntimeDocPreviewReadParams }
+
+/** The whole file under the host's grant that `readDocPreviewTerminalFile` resolved. */
+export async function readDocPreviewGrantedFile(
+  address: GrantedRemoteFilePreviewAddress,
+  intent: DocPreviewReadIntent
+): Promise<RuntimeFilePreviewResult> {
+  const { method, params } = remoteFileRequest(address.worktree, address, 'preview')
+  const response = await callRuntimeEnvironment(
+    getRuntimeEnvironmentRegistryRoot(),
+    address.environmentId,
+    method,
+    params,
+    TIMEOUT_MS,
+    address.expectedEnvironmentPairingRevision,
+    undefined,
+    intent
+  )
+  if (!response.ok) {
+    throw new Error(response.error.message)
+  }
+  if (!isFilePreview(response.result)) {
+    throw new Error('The paired machine returned an unreadable file preview.')
+  }
+  return response.result
+}
 
 /** Called only after the page grant has authorized this path. The host still checks its file grant. */
 export async function readDocPreviewTerminalFile(
   grant: DocPreviewGrant,
-  absolutePath: string
+  absolutePath: string,
+  intent: DocPreviewReadIntent
 ): Promise<DocPreviewTerminalRead> {
   const owner = grant.owner
-  if (owner.kind !== 'runtime') {
-    throw new Error('Not found')
-  }
   const root = getRuntimeEnvironmentRegistryRoot()
-  const environment = await resolveEnvironment(root, owner.environmentId)
+  // A relayed WSL host's calls are checked on its paired machine's pairing.
+  const environment = await resolveEnvironment(
+    root,
+    parseRelayedWslHostEnvironmentId(owner.environmentId)?.pairedEnvironmentId ??
+      owner.environmentId
+  )
   const revision = environment.pairingRevision ?? environment.createdAt
   const call = async (method: string, params: unknown): Promise<unknown> => {
     const response = await callRuntimeEnvironment(
@@ -50,7 +82,9 @@ export async function readDocPreviewTerminalFile(
       method,
       params,
       TIMEOUT_MS,
-      revision
+      revision,
+      undefined,
+      intent
     )
     if (!response.ok) {
       throw new Error(response.error.message)
@@ -99,15 +133,15 @@ export async function readDocPreviewTerminalFile(
     'grantId' in target &&
     typeof target.grantId === 'string'
   ) {
-    const preview = await call('files.readTerminalArtifactPreview', {
-      worktree: owner.worktreeSelector,
-      grantId: target.grantId,
-      absolutePath: targetPath
-    })
-    if (!isFilePreview(preview)) {
-      throw new Error('The paired machine returned an unreadable file preview.')
+    return {
+      grantedFile: {
+        environmentId: owner.environmentId,
+        worktree: owner.worktreeSelector,
+        grantId: target.grantId,
+        absolutePath: targetPath,
+        expectedEnvironmentPairingRevision: revision
+      }
     }
-    return { preview }
   }
   if (
     target.kind === 'worktree-file' &&
