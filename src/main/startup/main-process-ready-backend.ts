@@ -14,6 +14,7 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
@@ -141,7 +142,10 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
+  const visibility = installBackendWorktreeVisibility(backend)
+  visibility.connectionChanged(backend.getConnectionState().connected)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    visibility.connectionChanged(next.connected)
     forwarder.onCatalogConnectionChanged(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
@@ -158,6 +162,7 @@ export async function initializeBackendOwnedMainProcessReady(
   app.once('will-quit', () => {
     jiraImages.clear()
     unsubscribeBackendState()
+    visibility.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()

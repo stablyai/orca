@@ -1,4 +1,15 @@
-import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
+import { registerWorktreeIpc } from '../ipc/worktrees'
+import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
+import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-context'
+import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
+import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
+import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
+import { WORKTREE_HANDLER_CHANNELS } from '../../shared/backend/backend-worktree-ipc-channels'
+import { installBackendWorktreeWatchers } from './backend-worktree-watchers'
+import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
+import { resolveBackendSenderWindow, registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 import {
   isCatalogBroadcast,
   type BackendCoreIpcHostSendChannel
@@ -46,17 +57,20 @@ export async function installBackendWindowsGitEnvironment(
 }
 
 export function registerBackendCatalogIpcHandlers(options: {
-  registrar: IpcHandleRegistrar
+  registrar: AgentHookIpcRegistrar
+  userDataPath: string
+  rewatchMountedPaths: (paths: ReadonlySet<string>) => void
   store: Store
   runtime: OrcaRuntimeService
-  hasLiveDesktopRenderer: () => boolean
   hostSend: (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
-}): () => void {
-  const { registrar, store, runtime, hasLiveDesktopRenderer, hostSend } = options
+}): () => Promise<void> {
+  const { registrar, store, runtime, hostSend } = options
+  const watchers = installBackendWorktreeWatchers(store, registrar, options.rewatchMountedPaths)
+  const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
   setFullWindowBroadcaster((_fallback, channel, ...args) => {
@@ -66,14 +80,59 @@ export function registerBackendCatalogIpcHandlers(options: {
     void hostSend(null, channel, args)
     return hasLiveDesktopRenderer() ? 1 : 0
   })
-  runtime.setCatalogDesktopSink({ reposChanged: () => void hostSend(null, 'repos:changed', []) })
+  runtime.setCatalogDesktopSink({
+    reposChanged: () => void hostSend(null, 'repos:changed', []),
+    worktreesChanged(repoId, renamed, opts) {
+      if (opts?.invalidateGitScans !== false) {
+        runWorktreeChangeInvalidators(repoId)
+      }
+      void hostSend(null, 'worktrees:changed', [renamed ? { repoId, renamed } : { repoId }])
+    },
+    workspaceMetadataSet: (set) => void hostSend(null, 'worktrees:metadataSet', [set])
+  })
+  setWorktreeCatalogRemoteClientNotifier(runtime)
+  const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
+  registerWorktreeIpc(
+    {
+      mainWindow: null,
+      store,
+      runtime,
+      detectedWorktreeCancellations: createSenderScopedRequestCancellations(),
+      worktreeRemovalsInFlight: createWorktreeRemovalRegistry()
+    },
+    registrar,
+    (channels, load) => registerLazyBackendIpcGroup(registrar, channels, load),
+    async () => ({
+      resolveSenderWindow: resolveBackendSenderWindow,
+      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
+      sendToSenderWindow(sender, channel, payload) {
+        if (!sender.isDestroyed()) {
+          sender.send(channel, payload)
+        }
+      },
+      getUserDataPath: () => options.userDataPath
+    })
+  )
   registerCatalogHandlers(null, store, runtime, registrar, (channels, load) =>
     registerLazyBackendIpcGroup(registrar, channels, load)
   )
+  let shutdown: Promise<void> | undefined
   return () => {
+    if (shutdown) {
+      return shutdown
+    }
+    for (const channel of WORKTREE_HANDLER_CHANNELS) {
+      registrar.removeHandler?.(channel)
+    }
+    stopSparse()
+    setWslStoppedWorktreeRescanNotifier(null)
+    installFirstWorkAttemptNotifier(() => {})
+    setWorktreeCatalogRemoteClientNotifier(null)
     runtime.setCatalogDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
+    shutdown = watchers.dispose()
+    return shutdown
   }
 }
 

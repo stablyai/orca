@@ -22,6 +22,14 @@ export type BackendSyntheticSenderRegistry = {
   dispose(): void
 }
 
+const senderWindows = new WeakMap<
+  SyntheticSender,
+  BackendRuntimeCoreIpcInvokeParams['senderWindow']
+>()
+export function resolveBackendSenderWindow(sender: SyntheticSender) {
+  return sender.isDestroyed() ? null : (senderWindows.get(sender) ?? null)
+}
+
 const noop = (): undefined => undefined
 
 export function createBackendSyntheticSenderRegistry(options?: {
@@ -226,7 +234,11 @@ export function createBackendCoreIpcHost(options?: {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        return await handler(createEvent(senders.get(params.senderId)), ...params.args)
+        const sender = senders.get(params.senderId)
+        if (params.senderWindow) {
+          senderWindows.set(sender, params.senderWindow)
+        }
+        return await handler(createEvent(sender), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)

@@ -1,5 +1,5 @@
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
-import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 import {
   isCatalogBroadcast,
   BACKEND_RUNTIME_CALL_METHOD,
@@ -15,7 +15,7 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
-import { applySavedProxySettings } from '../../host/desktop-http-relay'
+import { handleDesktopHostAction } from './backend-desktop-host-actions'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import {
   broadcastGitHubWorkItemMutation,
@@ -197,17 +197,8 @@ export function createBackendRuntimeForwarder(
     async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
       if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
-        if (parsed.op === 'trash') {
-          await shell.trashItem(parsed.path)
-          return null
-        }
-        if (parsed.op === 'jiraGrant') {
-          onJiraGrants?.(parsed.grants)
-          return null
-        }
-        if (parsed.op === 'proxySettings') {
-          await applySavedProxySettings(parsed)
-          return null
+        if (parsed.op !== 'send') {
+          return handleDesktopHostAction(parsed, onJiraGrants)
         }
         if (parsed.channel === 'gh:prRefreshEvent') {
           const rawEvent = parsed.args[0]
@@ -258,6 +249,7 @@ export function createBackendRuntimeForwarder(
             sendToSenderWindow(target, parsed.channel, ...parsed.args)
           }
         } else if (
+          parsed.channel !== 'ownership:createdElsewhere' &&
           parsed.channel !== 'repos:clone-progress' &&
           parsed.channel !== 'projectGroups:scanNestedProgress'
         ) {
