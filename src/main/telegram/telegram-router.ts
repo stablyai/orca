@@ -1,5 +1,9 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import {
+  localConnectorContextItem,
+  localSenderRole,
+  type LocalConnectorContextLine
+} from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
@@ -27,7 +31,7 @@ const ANDROID_TOPIC_WINDOW_MS = 10_000
 export class TelegramRouter {
   private readonly noticeAt = new Map<string, number>()
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
-  private readonly teammateCtx = new Map<string, string[]>()
+  private readonly teammateCtx = new Map<string, LocalConnectorContextLine[]>()
 
   constructor(
     private readonly deps: {
@@ -159,7 +163,8 @@ export class TelegramRouter {
         senderName,
         role,
         isDm: true,
-        isNewThread: false
+        isNewThread: false,
+        context: []
       }
     }
 
@@ -176,8 +181,8 @@ export class TelegramRouter {
     const topicId = isTopic ? msg.message_thread_id : undefined
     this.deps.recentContext.push(botId, msg.chat.id, topicId, {
       messageId: msg.message_id,
+      senderId,
       senderName,
-      senderUsername: from.username,
       text: rawText,
       timestampSec: msg.date
     })
@@ -200,7 +205,7 @@ export class TelegramRouter {
         const prev = this.teammateCtx.get(bound.conversationId) ?? []
         this.teammateCtx.set(
           bound.conversationId,
-          [...prev, `- ${senderName}: ${rawText}`].slice(-20)
+          [...prev, { userId: senderId, name: senderName, text: rawText }].slice(-20)
         )
       }
       return { kind: 'ignore' }
@@ -224,14 +229,19 @@ export class TelegramRouter {
       messageIds: target.kind === 'chain' ? [rootMessageId, msg.message_id] : [msg.message_id],
       updatedAt: now
     })
-    const ring = !bound
-      ? this.deps.recentContext.formatContextBlock(botId, msg.chat.id, topicId, msg.message_id)
-      : null
+    const recent = !bound
+      ? this.deps.recentContext
+          .readExcluding(botId, msg.chat.id, topicId, msg.message_id)
+          .map((item) =>
+            localConnectorContextItem(
+              { userId: item.senderId, name: item.senderName, text: item.text },
+              this.authorize(botRef, bot, item.senderId)
+            )
+          )
+      : []
     const buffered = this.teammateCtx.get(externalId)
     this.teammateCtx.delete(externalId)
-    const team = buffered?.length
-      ? `<teammate_context>\n${buffered.join('\n')}\n</teammate_context>`
-      : null
+    const teammate = (buffered ?? []).map((line) => localConnectorContextItem(line, null))
     return {
       kind: 'message',
       bot,
@@ -245,7 +255,7 @@ export class TelegramRouter {
       role,
       isDm: false,
       isNewThread: !bound,
-      contextBlock: [ring, team].filter(Boolean).join('\n') || undefined
+      context: [...recent, ...teammate]
     }
   }
 

@@ -7,8 +7,8 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 1000
 
 export type TelegramRecentMessage = {
   messageId: number
+  senderId: string
   senderName: string
-  senderUsername?: string
   text: string
   timestampSec: number
 }
@@ -76,23 +76,6 @@ export class TelegramRecentContext {
     return excludeMessageId === undefined
       ? [...list]
       : list.filter((m) => m.messageId !== excludeMessageId)
-  }
-
-  formatContextBlock(
-    telegramBotId: string,
-    chatId: number,
-    topicId: number | undefined,
-    excludeMessageId?: number
-  ): string | null {
-    const items = this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId)
-    if (items.length === 0) {
-      return null
-    }
-    const lines = items.map((item) => {
-      const handle = item.senderUsername ? ` (@${item.senderUsername})` : ''
-      return `- ${item.senderName}${handle}: ${item.text}`
-    })
-    return `<recent_context>\n${lines.join('\n')}\n</recent_context>`
   }
 
   migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): void {
