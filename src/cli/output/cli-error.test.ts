@@ -115,3 +115,38 @@ describe('unknown --repo refusal', () => {
     })
   })
 })
+
+describe('unknown --worktree refusal', () => {
+  const selectorNotFound = () =>
+    new RuntimeClientError('selector_not_found', 'No workspace matches "nope".')
+
+  it('lists workspaces on the same paired server the command targeted', () => {
+    expect(
+      formatCliError(selectorNotFound(), {
+        worktreeSelector: 'nope',
+        remoteServerSelected: true,
+        remoteServer: { label: '--environment m4air', flag: '--environment m4air' }
+      })
+    ).toContain(
+      'List the exact values, folder workspaces included, with `orca worktree ps --environment m4air --json`; a bare repository id is not a worktree id.'
+    )
+  })
+
+  it('names an inherited paired server that has no flag to repeat', () => {
+    expect(
+      formatCliError(selectorNotFound(), {
+        worktreeSelector: 'nope',
+        remoteServerSelected: true,
+        remoteServer: { label: 'ORCA_ENVIRONMENT=m4air' }
+      })
+    ).toContain(
+      'List the exact values, folder workspaces included, with `orca worktree ps --json` on the paired server selected by ORCA_ENVIRONMENT=m4air; a bare repository id is not a worktree id.'
+    )
+  })
+
+  it('keeps the local listing hint without an explicit server selection', () => {
+    expect(formatCliError(selectorNotFound(), { worktreeSelector: 'nope' })).toContain(
+      'with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment)'
+    )
+  })
+})
