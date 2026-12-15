@@ -1,3 +1,4 @@
+import { isOwnWorkspaceKey } from '../../lib/workspace/ownership/own-workspace-entries'
 import type { AppState } from '../../store/types'
 
 type ActiveTerminalChromeSelectorState = Pick<
@@ -11,6 +12,7 @@ type ActiveTerminalChromeSelectorState = Pick<
 
 export type ActiveTerminalChromeState = {
   activeWorktreeId: string | null
+  hasOwnWorkspace: boolean
   activeTabId: string | null
   tabCount: number
   effectiveActiveTabId: string | null
@@ -51,6 +53,7 @@ export function selectActiveTerminalChromeState(
 
   const selected: ActiveTerminalChromeState = {
     activeWorktreeId: state.activeWorktreeId,
+    hasOwnWorkspace: state.activeWorktreeId !== null && isOwnWorkspaceKey(state.activeWorktreeId),
     activeTabId: state.activeTabId,
     tabCount: tabs.length,
     effectiveActiveTabId,

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
-import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
+import { TabGroupHeaderStrip, tabGroupStripHeightClass } from './panel/TabGroupHeaderStrip'
 import {
   ALL_OUTER_EDGES,
   tabGroupOuterEdgeAttributes,
@@ -256,7 +256,7 @@ export default function TabGroupPanel({
         />
       ) : (
         <div
-          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          className={`shrink-0 ${tabGroupStripHeightClass(isTopEdge, isShellTopStrip)}`}
           aria-hidden="true"
         />
       )}

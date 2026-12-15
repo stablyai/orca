@@ -60,18 +60,24 @@ export function useAppChromeLayout() {
   const appRailWidth = workspaceWindowMode ? 0 : rawAppRailWidth
   const activePendingCreationId = useAppStore((s) => s.activePendingCreationId)
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
-  const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
-    useAppStore(
-      useShallow((s) => {
-        const chrome = selectActiveTerminalChromeState(s)
-        return {
-          hasActiveWorktree: chrome.activeWorktreeId !== null,
-          hasTabBar: chrome.tabCount >= 2,
-          activeTabCanExpand: chrome.activeTabCanExpand,
-          effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
-        }
-      })
-    )
+  const {
+    hasActiveWorktree,
+    hasOwnWorkspace,
+    hasTabBar,
+    activeTabCanExpand,
+    effectiveActiveTabExpanded
+  } = useAppStore(
+    useShallow((s) => {
+      const chrome = selectActiveTerminalChromeState(s)
+      return {
+        hasActiveWorktree: chrome.activeWorktreeId !== null,
+        hasOwnWorkspace: chrome.hasOwnWorkspace,
+        hasTabBar: chrome.tabCount >= 2,
+        activeTabCanExpand: chrome.activeTabCanExpand,
+        effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
+      }
+    })
+  )
   const backgroundTerminalMountRequested = useSyncExternalStore(
     subscribeBackgroundTerminalWorktreeMountRequests,
     hasRequestedBackgroundTerminalWorktreeMount,
@@ -177,6 +183,7 @@ export function useAppChromeLayout() {
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
       hasActiveWorktree,
+      hasWorkspaceTabStrip: workspaceChromeActive && hasOwnWorkspace,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
@@ -213,6 +220,7 @@ export function useAppChromeLayout() {
       creationLayoutActive,
       effectiveCollapsedSidebarHeaderWidth,
       hasActiveWorktree,
+      hasOwnWorkspace,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,

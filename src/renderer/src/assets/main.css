@@ -301,6 +301,8 @@
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
   --app-header-height: 36px;
+  --windows-tab-drag-inset: calc(2 * var(--tab-strip-inset));
+  --windows-tab-strip-height: calc(var(--app-header-height) + var(--windows-tab-drag-inset));
   /* The app-rail shell: header row, rail, list, right sidebar, gutter and status bar share the sidebar color;
      the workspace panel floats on it as a rounded card. */
   --shell-frame: var(--worktree-sidebar);
@@ -1870,12 +1872,15 @@ body[data-modal-overlay-open]
   border-bottom-right-radius: 0;
 }
 
-/* Docked rail + collapsed sidebar: keep the top 36px header row (traffic lights, left controls, top tab strips) on the
-   shell frame so the card edge never crosses the traffic lights, and start the rounded workspace card below it. */
+/* Keep the card fill and border below the entire header when the sidebar is collapsed. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
   border: none;
   border-radius: 0;
   background-color: transparent;
+}
+
+[data-workspace-shell-content][data-shell-card-below-header='windows-tabs'] {
+  --shell-card-top: var(--windows-tab-strip-height);
 }
 
 /* No z-index: a negative one needs card isolation, which puts pane overlays back under client-hosted webviews.
@@ -1883,7 +1888,7 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before {
   content: '';
   position: absolute;
-  inset: var(--app-header-height) 0 0;
+  inset: var(--shell-card-top, var(--app-header-height)) 0 0;
   border-radius: var(--shell-card-radius);
   background-color: var(--background);
   pointer-events: none;
@@ -1898,7 +1903,7 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
   content: '';
   position: absolute;
-  inset: var(--app-header-height) 0 0;
+  inset: var(--shell-card-top, var(--app-header-height)) 0 0;
   z-index: 15;
   border: 1px solid var(--sidebar-border);
   border-radius: var(--shell-card-radius);
@@ -2733,6 +2738,15 @@ html.native-shell .app-layout {
 
 [data-terminal-focus-release-surface='true'] {
   -webkit-app-region: drag;
+}
+
+/* Leave a draggable band below the Windows resize border without shrinking tab targets. */
+.windows-workspace-tab-strip {
+  height: var(--windows-tab-strip-height);
+}
+
+.windows-workspace-tab-strip > [data-terminal-focus-release-surface='true'] {
+  padding-top: var(--windows-tab-drag-inset);
 }
 
 /* Tiling window managers own window movement, so hide the extra strip drag handle. */
