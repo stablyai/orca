@@ -146,7 +146,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
   }
   // The last 133;D code (only the next publish carries it) and a count of 133;D reports, so a
   // shell return identical to an earlier one still reads as new.
-  const lastFinish = { exitCode: null as number | null, count: 0 }
+  const lastFinish: { exitCode: number | null; count: number } = { exitCode: null, count: 0 }
   const currentBindingKey = (): string | null => {
     const ptyId = session.transport.getPtyId()
     return ptyId ? `${ptyId}\0${session.remotePtyIncarnationId ?? ''}` : null
