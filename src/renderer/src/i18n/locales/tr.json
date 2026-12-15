@@ -32074,6 +32074,7 @@
       "repliesValue": "Yanıtlar: {{value0}}",
       "repliesPrefix": "Yanıtlar:",
       "whoAnswers": "Mesajlarınızı kim yanıtlar?",
+      "peerAnswerFrom": "{{bot}} tarafından diğer botlara verilen yanıt",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerTold": "{{from}}, {{to}} botuna bildirdi",
       "peerFollowedUp": "{{bot}} takip mesajı gönderdi",

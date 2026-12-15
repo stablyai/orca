@@ -33328,6 +33328,7 @@
       "repliesValue": "Réponses : {{value0}}",
       "repliesPrefix": "Réponses :",
       "whoAnswers": "Qui répond à vos messages",
+      "peerAnswerFrom": "Réponse de {{bot}} aux pairs",
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
       "peerFollowedUp": "{{bot}} a relancé",

@@ -32930,6 +32930,7 @@
       "repliesValue": "Antworten: {{value0}}",
       "repliesPrefix": "Antworten:",
       "whoAnswers": "Wer auf deine Nachrichten antwortet",
+      "peerAnswerFrom": "Antwort von {{bot}} an andere Bots",
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
       "peerFollowedUp": "{{bot}} hat nachgehakt",

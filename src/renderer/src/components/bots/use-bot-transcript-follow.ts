@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -144,6 +145,11 @@ export function useBotTranscriptFollow({
         `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
       )
       if (row && !probe) {
+        // The reply strip measures and focuses the original immediately after this callback.
+        const expand = row.querySelector<HTMLButtonElement>('[data-group-expand-answer]')
+        if (expand) {
+          flushSync(() => expand.click())
+        }
         scrollMessageToTop(row)
       }
       return row ? messageId : null

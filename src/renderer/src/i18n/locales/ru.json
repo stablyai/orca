@@ -33304,6 +33304,7 @@
       "repliesValue": "Ответы: {{value0}}",
       "repliesPrefix": "Ответы:",
       "whoAnswers": "Кто отвечает на ваши сообщения",
+      "peerAnswerFrom": "Ответ {{bot}} другим ботам",
       "peerAsked": "{{from}} спросил(а) {{to}}",
       "peerTold": "{{from}} сообщил(а) {{to}}",
       "peerFollowedUp": "{{bot}} уточнил(а)",

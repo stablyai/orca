@@ -6,6 +6,12 @@ import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual
  *  turns, whose workspace is the room's home. */
 export const NativeChatBotAnswerContext = createContext(false)
 
+/** Group turns can disclose just the markdown, keeping message actions and jump targets outside. */
+export const NativeChatPeerAnswerContext = createContext<{
+  messageId: string
+  wrap: (body: React.JSX.Element) => React.JSX.Element
+} | null>(null)
+
 /** Whether agent rows here are a bot's answers: a bot owns the workspace, or a group room says so. */
 export function useNativeChatBotAnswers(): boolean {
   const inBotChat = useNativeChatInBotChat()

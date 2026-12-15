@@ -31853,6 +31853,7 @@
       "repliesValue": "Replies: {{value0}}",
       "repliesPrefix": "Replies:",
       "whoAnswers": "Who answers your messages",
+      "peerAnswerFrom": "Peer reply from {{bot}}",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
       "peerFollowedUp": "{{bot}} followed up",

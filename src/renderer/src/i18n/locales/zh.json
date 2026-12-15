@@ -32745,6 +32745,7 @@
       "repliesValue": "回复：{{value0}}",
       "repliesPrefix": "回复：",
       "whoAnswers": "谁来回复你的消息",
+      "peerAnswerFrom": "{{bot}} 的协作回信",
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
       "peerFollowedUp": "{{bot}} 跟进了",

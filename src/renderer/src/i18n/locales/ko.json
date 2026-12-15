@@ -33178,6 +33178,7 @@
       "repliesValue": "답장: {{value0}}",
       "repliesPrefix": "답장:",
       "whoAnswers": "내 메시지에 답장할 봇",
+      "peerAnswerFrom": "{{bot}}의 동료 봇 대상 답변",
       "peerAsked": "{{from}}이(가) {{to}}에게 요청함",
       "peerTold": "{{from}}이(가) {{to}}에게 알림",
       "peerFollowedUp": "{{bot}}이(가) 후속 메시지를 보냄",

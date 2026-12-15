@@ -32942,6 +32942,7 @@
       "repliesValue": "回覆：{{value0}}",
       "repliesPrefix": "回覆：",
       "whoAnswers": "誰來回應你的訊息",
+      "peerAnswerFrom": "{{bot}} 的協作回覆",
       "peerAsked": "{{from}} 向 {{to}} 提問",
       "peerTold": "{{from}} 告知了 {{to}}",
       "peerFollowedUp": "{{bot}} 接續處理",

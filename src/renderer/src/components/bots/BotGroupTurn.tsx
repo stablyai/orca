@@ -2,6 +2,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
+import { peerAnswerWrapper } from './BotGroupPeerAnswer'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
@@ -39,7 +40,10 @@ import {
 } from '../native-chat/links/actions/use-native-chat-file-link-click'
 import { useRecheckNativeChatFileLinksWhenSettled } from '../native-chat/links/actions/use-native-chat-file-link-existence'
 import { NativeChatLinkProviders } from '../native-chat/links/actions/NativeChatLinkProviders'
-import { NativeChatBotAnswerContext } from '../native-chat/messages/rows/native-chat-bot-answer-context'
+import {
+  NativeChatBotAnswerContext,
+  NativeChatPeerAnswerContext
+} from '../native-chat/messages/rows/native-chat-bot-answer-context'
 import { NativeChatReplyBotContext } from '../native-chat/composer/reply/native-chat-reply-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
@@ -54,6 +58,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   groupId,
   threadId,
   turn,
+  findActive = false,
+  leaveEnd,
   line,
   detached,
   session,
@@ -71,6 +77,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   groupId?: string
   threadId?: string
   turn: Turn
+  findActive?: boolean
+  leaveEnd?: () => void
   line?: BotGroupMessage
   detached?: true
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
@@ -300,6 +308,13 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       : noReplyKind === 'no-reply'
         ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
         : null
+  const peerAnswer =
+    !subagentOpen &&
+    (!lifecycle || (lifecycle.state === 'completed' && lifecycle.outcome === 'success')) &&
+    !rejection &&
+    !queued
+      ? peerAnswerWrapper(turn, rows, findActive, leaveEnd, items, session)
+      : null
   if (quiet) {
     return null
   }
@@ -369,7 +384,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           {scope.lead}
           <NativeChatBotAnswerContext value>
             <NativeChatReplyBotContext value={replyBot}>
-              <NativeChatTranscriptRowStack slots={rows} context={context} />
+              <NativeChatPeerAnswerContext value={peerAnswer}>
+                <NativeChatTranscriptRowStack slots={rows} context={context} />
+              </NativeChatPeerAnswerContext>
             </NativeChatReplyBotContext>
           </NativeChatBotAnswerContext>
         </section>
