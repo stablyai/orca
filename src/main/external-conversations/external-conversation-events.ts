@@ -25,7 +25,7 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
-import { AnsweredPrompts } from './external-conversation-answered-prompts'
+import { AnsweredPrompts, type PendingPromptsRead } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
@@ -107,8 +107,8 @@ export type ConversationEventsDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
-  /** The chat's pending prompts' ids, `pendingPrompt`'s first. */
-  pendingPromptIds?: (sessionId: string) => readonly string[]
+  /** The chat's pending prompts, `pendingPrompt`'s first. */
+  pendingPrompts: PendingPromptsRead
   /** A shown prompt's standing in the chat's journal; `unknown` when the chat can't tell now. */
   promptStanding: (
     link: ExternalConversationLink,
@@ -177,8 +177,7 @@ export class ConversationEvents {
     this.chats = new ChatTurns({
       ...deps,
       linkedFor: (paneKey) => this.linkedFor(paneKey),
-      // Each raised prompt brings prompt news; its conversation is shown the first until it is answered.
-      emit: (event) => this.answered.repeats(event) || this.emit(event),
+      emit: (event) => this.emit(event),
       keepAdoptedTurn: ({ link, workspace }, adoptedTurn) => {
         try {
           writeLinkFact(deps.store, link, { adoptedTurn }, workspace)
@@ -201,7 +200,7 @@ export class ConversationEvents {
         ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
         this.answered.settle(change.paneKey)
       })
-      const releaseChats = this.deps.onChatNews((news) => this.chats.news(news))
+      const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
       this.release = () => {
         unsubscribe()
         releaseChats()

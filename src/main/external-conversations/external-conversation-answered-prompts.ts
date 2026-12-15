@@ -5,16 +5,19 @@ import type {
   ConversationEventsDeps,
   ConversationSnapshot
 } from './external-conversation-events'
-import type { ChatNews } from './external-conversation-chat'
 import { findLinkForPane } from './external-conversation-links'
 import { conversationWorking } from './external-conversation-turn-state'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { conversationId } from './external-conversation-types'
+import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
+import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 
 type ShownPrompt = Extract<ConversationEvent, { kind: 'prompt' }>
+export type PendingPromptsRead = (
+  sessionId: string
+) => readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
 type AnsweredPromptsDeps = Pick<
   ConversationEventsDeps,
-  'store' | 'readHookRow' | 'pendingPromptIds' | 'resolvedPrompt'
+  'store' | 'readHookRow' | 'pendingPrompts' | 'resolvedPrompt' | 'now'
 > & {
   news: (news: ChatNews) => void
   emit: (event: ConversationEvent) => void
@@ -52,11 +55,12 @@ function answeredWith(item: AgentJournalRenderItem | null): string | undefined {
   return sliceAtCodeUnitLimit(labels.join(', '), 80) || undefined
 }
 
-/** Prompts told to the cloud, by pane, until the agent works past one: someone answered it in Orca. */
+/** Prompts told to the cloud, by pane, until the agent works past one: someone answered it in Orca.
+ *  A conversation is shown its chat's first pending prompt, then the next once that is answered. */
 export class AnsweredPrompts {
   private readonly shown = new Map<string, ShownPrompt>()
-  // The prompts pending beside each pane's shown one: connectors show one, then the next once it is answered.
-  private readonly queued = new Map<string, Set<string>>()
+  // The prompt each pane's conversation was last told of live (a snapshot's tells none).
+  private readonly told = new Map<string, string>()
   private readonly settling = new Set<string>()
   private generation = 0
 
@@ -71,9 +75,24 @@ export class AnsweredPrompts {
   }
 
   /** The pane's chat's pending prompts, the one connectors show first. */
-  private pendingIds(paneKey: string): readonly string[] {
+  private pending(paneKey: string) {
     const sessionId = findLinkForPane(this.deps.store, paneKey)?.link.sessionId
-    return (sessionId && this.deps.pendingPromptIds?.(sessionId)) || []
+    return (sessionId && this.deps.pendingPrompts(sessionId)) || []
+  }
+
+  /**
+   * The chat's news, passed on. Prompt news names the prompt whose attention hold ended: told only
+   * when that prompt is the first pending, and never before an answer given in Orca is.
+   */
+  tell(news: ChatNews): void {
+    const paneKey = chatPaneKey(news.sessionId)
+    if (
+      news.kind !== 'prompt' ||
+      !news.promptId ||
+      (!this.settling.has(paneKey) && this.pending(paneKey)[0]?.itemId === news.promptId)
+    ) {
+      this.deps.news(news)
+    }
   }
 
   /**
@@ -84,35 +103,13 @@ export class AnsweredPrompts {
     if (event.kind === 'snapshot') {
       for (const { conversation, worktreeId, paneKey, prompt } of event.conversations) {
         if (prompt) {
-          this.show({ kind: 'prompt', conversation, worktreeId, paneKey, prompt })
+          this.shown.set(paneKey, { kind: 'prompt', conversation, worktreeId, paneKey, prompt })
         }
       }
     } else if (event.kind === 'prompt' && !event.answered) {
-      this.show(event)
+      this.shown.set(event.paneKey, event)
+      this.told.set(event.paneKey, event.prompt.promptId)
     }
-  }
-
-  /** Each raised prompt brings prompt news, but a conversation is shown its first until it is answered. */
-  repeats(event: ConversationEvent): boolean {
-    if (event.kind !== 'prompt' || event.answered) {
-      return false
-    }
-    const shown = this.shown.get(event.paneKey)
-    if (
-      shown?.prompt.promptId !== event.prompt.promptId ||
-      conversationId(shown.conversation) !== conversationId(event.conversation)
-    ) {
-      return false
-    }
-    // The news is for a prompt raised since the shown one: it waits beside it.
-    this.show(shown)
-    return true
-  }
-
-  private show(shown: ShownPrompt): void {
-    this.shown.set(shown.paneKey, shown)
-    const others = this.pendingIds(shown.paneKey).filter((id) => id !== shown.prompt.promptId)
-    this.queued.set(shown.paneKey, new Set(others))
   }
 
   /** A connector's own answer, which the cloud already knows of, so it is never told as answered in
@@ -132,19 +129,15 @@ export class AnsweredPrompts {
 
   settle(paneKey: string): void {
     const shown = this.shown.get(paneKey)
-    if (!shown && !this.queued.get(paneKey)?.size) {
+    if (!shown && !this.told.has(paneKey)) {
       return
     }
-    const first = this.pendingIds(paneKey)[0]
+    const first = this.pending(paneKey)[0]?.itemId
     if (!shown) {
-      // None pending: nothing raised beside the answered one is left to show.
-      if (first === undefined) {
-        this.queued.delete(paneKey)
-      }
-      this.next(paneKey, first)
+      this.next(paneKey)
       return
     }
-    // Working again, or on to another prompt: the shown one was answered in Orca.
+    // Working again, or on to another prompt (they leave the list only answered): answered in Orca.
     if (this.working(paneKey) || (first !== undefined && first !== shown.prompt.promptId)) {
       this.shown.delete(paneKey)
       this.settling.add(paneKey)
@@ -156,7 +149,7 @@ export class AnsweredPrompts {
         this.settling.delete(paneKey)
         const label = answeredWith(item)
         this.deps.emit({ ...shown, answered: true, ...(label ? { answeredWith: label } : {}) })
-        this.next(paneKey, this.pendingIds(paneKey)[0])
+        this.next(paneKey)
       }
       if (shown.prompt.open && this.deps.resolvedPrompt) {
         void Promise.resolve(
@@ -170,25 +163,29 @@ export class AnsweredPrompts {
     }
   }
 
-  /** A prompt raised beside the answered one is shown next, after that one's answer is told. */
-  private next(paneKey: string, first: string | undefined): void {
+  /** After an answer, the next pending prompt is told once its attention hold is over; one still
+   *  in its hold is told by its own news. */
+  private next(paneKey: string): void {
+    const first = this.pending(paneKey)[0]
+    if (!first) {
+      this.told.delete(paneKey)
+      return
+    }
+    const sessionId = findLinkForPane(this.deps.store, paneKey)?.link.sessionId
     if (
-      first !== undefined &&
+      sessionId &&
       !this.settling.has(paneKey) &&
-      this.queued.get(paneKey)?.has(first)
+      this.told.get(paneKey) !== first.itemId &&
+      this.deps.now() - first.observedAt >= PROMPT_ATTENTION_HOLD_MS
     ) {
-      this.queued.get(paneKey)!.delete(first)
-      const sessionId = findLinkForPane(this.deps.store, paneKey)?.link.sessionId
-      if (sessionId) {
-        this.deps.news({ kind: 'prompt', sessionId })
-      }
+      this.deps.news({ kind: 'prompt', sessionId })
     }
   }
 
   clear(): void {
     this.generation += 1
     this.shown.clear()
-    this.queued.clear()
+    this.told.clear()
     this.settling.clear()
   }
 }

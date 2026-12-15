@@ -35,12 +35,12 @@ type PromptRaised = {
   }
 }
 
-function approval(itemId: string): AgentJournalRenderItem {
+function approval(itemId: string, observedAt = 2): AgentJournalRenderItem {
   return {
     itemId,
     revision: 1,
     sequence: 2,
-    observedAt: 2,
+    observedAt,
     body: {
       kind: 'approval',
       toolName: 'Bash',
@@ -70,7 +70,7 @@ const OPENER: AgentJournalRenderItem = {
   }
 }
 
-function rig() {
+function rig(initial: AgentJournalRenderItem[] = []) {
   const db = new OrchestrationDb(':memory:')
   const link: ExternalConversationLink = {
     ...THREAD,
@@ -92,7 +92,7 @@ function rig() {
     updateFolderWorkspace: () => {}
   }
   let row: AgentStatusIpcPayload | null = null
-  let prompts: AgentJournalRenderItem[] = []
+  let prompts = initial
   const paneListeners = new Set<(change: AgentPaneChange) => void>()
   const raised = new Set<(event: PromptRaised) => void>()
   const setRow = (state: 'working' | 'blocked') => {
@@ -236,6 +236,45 @@ describe('two prompts raised at once', () => {
 
     expect((await r.seam.answer(r.host, THREAD, 'approval-1', 'allow')).outcome).toBe('accepted')
     r.setRow('blocked')
+    expect(r.shown()).toEqual(['approval-1', 'approval-2'])
+  })
+
+  it('shows a prompt still in its attention hold when the watch began', async () => {
+    const r = (active = rig([approval('approval-1')]))
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    r.setRow('blocked')
+    r.raise('approval-1')
+    expect(r.shown()).toEqual(['approval-1'])
+  })
+
+  it('tells an answer given in Orca before the next prompt whose hold ended meanwhile', async () => {
+    const r = (active = rig())
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    r.setRow('working')
+    r.setPrompts([approval('approval-1'), approval('approval-2')])
+    r.setRow('blocked')
+    r.raise('approval-1')
+
+    r.setPrompts([approval('approval-2')])
+    r.setRow('blocked')
+    r.raise('approval-2')
+    await expect.poll(() => r.shown()).toEqual(['approval-1', 'approval-1 answered', 'approval-2'])
+  })
+
+  it('keeps a later prompt in its own attention hold after the first is answered', async () => {
+    const r = (active = rig())
+    await r.seam.send(r.host, THREAD, 'delivery-1', { text: 'tidy both folders' })
+    r.setRow('working')
+    r.setPrompts([approval('approval-1')])
+    r.setRow('blocked')
+    r.raise('approval-1')
+    const raisedJustNow = approval('approval-2', Date.now())
+    r.setPrompts([approval('approval-1'), raisedJustNow])
+
+    expect((await r.seam.answer(r.host, THREAD, 'approval-1', 'allow')).outcome).toBe('accepted')
+    r.setRow('blocked')
+    expect(r.shown()).toEqual(['approval-1'])
+    r.raise('approval-2')
     expect(r.shown()).toEqual(['approval-1', 'approval-2'])
   })
 })
