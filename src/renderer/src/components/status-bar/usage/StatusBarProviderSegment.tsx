@@ -13,7 +13,10 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import {
+  rateLimitResetTimes,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import {
   type UsagePercentageDisplay,
   clampUsedPercent,
@@ -22,7 +25,6 @@ import {
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   getProviderDisplayName,
-  getUsageWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-panel'
@@ -142,8 +144,8 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
  * A provider at 80%+ used keeps its chip when the status bar runs out of room, whatever % display
  * the user chose. Why 80: the status bar's original threshold; it drives collapsing, not color.
  */
-export function isUsageUrgent(p: ProviderRateLimits, now = Date.now()): boolean {
-  const tightest = getTightestUsageSection(withoutResetWindows(p, now), undefined, 'all')
+export function isUsageUrgent(p: ProviderRateLimits): boolean {
+  const tightest = getTightestUsageSection(p, undefined, 'all')
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
 
@@ -271,11 +273,7 @@ export function ProviderSegment({
         : getStatusBarCountdownResetTimestamps(p, mode),
     countdownActive
   )
-  const expiryNow = useResetExpiryClock(
-    p ? getUsageWindowSections(p).map((section) => section.window?.resetsAt) : [],
-    countdownActive
-  )
-  // Why: measuring copies have no clock, so their width never jumps at a reset boundary.
+  const expiryNow = useResetExpiryClock(p ? rateLimitResetTimes(p) : [], countdownActive)
   const activeNow = countdownActive ? Math.max(now, expiryNow) : undefined
   const current = p && activeNow !== undefined ? withoutResetWindows(p, activeNow) : p
   const tightest = current

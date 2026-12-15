@@ -62,3 +62,14 @@ export function withoutResetWindows<T extends RateLimitWindowHolder>(limits: T, 
     ...(limits.buckets !== undefined ? { buckets } : {})
   }
 }
+
+/** Every reset time withoutResetWindows acts on, so callers can wake at the next expiry. */
+export function rateLimitResetTimes(limits: RateLimitWindowHolder): (number | null)[] {
+  return [
+    limits.session?.resetsAt ?? null,
+    limits.weekly?.resetsAt ?? null,
+    limits.fableWeekly?.resetsAt ?? null,
+    limits.monthly?.resetsAt ?? null,
+    ...(limits.buckets?.map((bucket) => bucket.resetsAt) ?? [])
+  ]
+}

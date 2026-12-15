@@ -1,7 +1,10 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import {
+  rateLimitResetTimes,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -13,7 +16,7 @@ import {
   usedSections
 } from '../usage/usage-headline-sections'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -97,14 +100,8 @@ export function AccountUsageGauge({
   const notCheckedDescription = useNotCheckedDescription()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
-  const now = useResetCountdownClock([
-    limits.session?.resetsAt,
-    limits.weekly?.resetsAt,
-    limits.fableWeekly?.resetsAt,
-    limits.monthly?.resetsAt,
-    ...(limits.buckets?.map((bucket) => bucket.resetsAt) ?? [])
-  ])
-  const current = withoutResetWindows(limits, now)
+  const expiryNow = useResetExpiryClock(rateLimitResetTimes(limits))
+  const current = withoutResetWindows(limits, expiryNow)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !current.buckets?.length && (current.session || current.weekly || current.monthly)
@@ -112,6 +109,8 @@ export function AccountUsageGauge({
   const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
   const headline = showInlineBars ? null : getTightestUsageSection(current, t)
   const resetAt = headline ? getTightestUsageResetAt(current, headline, t) : null
+  const countdownNow = useResetCountdownClock([resetAt], !showInlineBars)
+  const now = Math.max(expiryNow, countdownNow)
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
@@ -121,7 +120,11 @@ export function AccountUsageGauge({
       return <AccountUsageNotChecked />
     }
     if (isClaudeAccountNotChecked(current)) {
-      return <AccountUsageUnavailable reason={notCheckedDescription} />
+      return isFetching ? (
+        <AccountUsageReading />
+      ) : (
+        <AccountUsageUnavailable reason={notCheckedDescription} />
+      )
     }
     if (current.status !== 'error') {
       return isFetching ? <AccountUsageReading /> : null

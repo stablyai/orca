@@ -10,7 +10,10 @@ import {
   getUsageWindowSections
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import {
+  rateLimitResetTimes,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -148,9 +151,7 @@ export function AccountUsageSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsageDisplay()
-  const now = useResetExpiryClock(
-    limits ? getUsageWindowSections(limits).map((section) => section.window?.resetsAt) : []
-  )
+  const now = useResetExpiryClock(limits ? rateLimitResetTimes(limits) : [])
 
   const current = limits ? withoutResetWindows(limits, now) : null
   const currentHeadline = current && getUsageHeadlineSection(current, t)
@@ -187,7 +188,8 @@ export function AccountUsageSummary({
     )
   }
   // Antigravity shows its Gemini pool and its Claude/GPT pool, as Claude and Codex show two windows.
-  const scoped = current.provider === 'antigravity' ? getTopScopedSection(current, t) : null
+  const scoped =
+    displayLimits.provider === 'antigravity' ? getTopScopedSection(displayLimits, t) : null
   const windows =
     displayLimits.weekly && displayLimits.session && !scoped
       ? [
@@ -218,6 +220,7 @@ export function AccountUsageSummary({
           section={section}
           display={display}
           blocker={blocked.get(section.window)}
+          expired={displayLimits !== current}
         />
       ))}
     </span>
@@ -228,12 +231,15 @@ function AccountLimit({
   limits,
   section,
   display,
-  blocker
+  blocker,
+  expired
 }: {
   limits: ProviderRateLimits
   section: UsageSection
   display: ReturnType<typeof useUsageDisplay>
   blocker: UsageSection['window'] | undefined
+  /** Every window has reset, so the cached rows no longer describe the account. */
+  expired: boolean
 }) {
   const t = useTranslate()
   const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
@@ -246,7 +252,10 @@ function AccountLimit({
     reset !== null && usedPercent > 0
   )
   const stale =
-    limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
+    expired ||
+    limits.status === 'error' ||
+    !Number.isFinite(usedPercent) ||
+    (elapsed && usedPercent > 0)
   const tone = getUsageHealthTone(usedPercent)
   const period =
     section.window === limits.weekly
