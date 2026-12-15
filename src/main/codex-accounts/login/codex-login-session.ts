@@ -106,11 +106,7 @@ async function runCodexLoginProcess(
         codexCommand: 'codex',
         interactiveLogin: null
       }
-    : await createHostLoginSpawn(
-        managedHomePath,
-        deviceAuth !== null,
-        hostCodexCommand ?? 'codex'
-      )
+    : await createHostLoginSpawn(managedHomePath, deviceAuth !== null, hostCodexCommand ?? 'codex')
   // Checked after the spawn config, which may await CLI path resolution.
   if (cancellation.isCancelled()) {
     throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)

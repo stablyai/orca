@@ -1,7 +1,7 @@
 import {
   buildConfiguredProxyEnv,
   chromiumBypassRulesToNoProxyEntries,
-  normalizeNoProxyRules,
+  inheritedNoProxyEntries,
   LOOPBACK_NO_PROXY_ENTRIES,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
@@ -74,7 +74,7 @@ export function readInheritedBypassRules(
         ? key.toLowerCase() === NO_PROXY_KEY_LOWER
         : key === 'NO_PROXY' || key === NO_PROXY_KEY_LOWER
     if (matches && value?.trim()) {
-      entries.push(...normalizeNoProxyRules(value).split(';').filter(Boolean))
+      entries.push(...inheritedNoProxyEntries(value))
     }
   }
   return [...new Set(entries)]

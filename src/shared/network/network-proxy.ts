@@ -91,6 +91,14 @@ export function normalizeNoProxyRules(value: string | undefined): string {
   return splitBypassRules(value, /[;,\s]/)
 }
 
+/** NO_PROXY entries without the Settings field's length cap, for inherited environment lists. */
+export function inheritedNoProxyEntries(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(/[;,\s]/)
+    .map((rule) => rule.trim())
+    .filter(Boolean)
+}
+
 // curl and Chromium treat a scheme-less proxy env value (`host:port`) as an HTTP proxy.
 // `host:port` also fits the scheme grammar, so a value only carries a scheme when a `/`
 // follows the colon or the scheme is a supported proxy protocol (`http:/proxy:3128`).
@@ -178,6 +186,11 @@ type ParsedChromiumBypassRule =
   | { kind: 'no-proxy'; entry: string }
   | { kind: 'exact'; target: ChromiumBypassExactTarget }
 
+/** Git config keys and NO_PROXY entries accept a plain hostname or a bracketed IPv6 literal. */
+function isValidBypassHost(host: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(host) || /^\[[0-9A-Fa-f:.]+\]$/.test(host)
+}
+
 /** `*`, CIDR, IP and domain patterns are safe NO_PROXY entries; bare hosts widen to subdomains there. */
 function parseChromiumBypassRules(rules: string | null | undefined): ParsedChromiumBypassRule[] {
   const parsed: ParsedChromiumBypassRule[] = []
@@ -206,6 +219,9 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       continue
     }
     if (bracketed || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+      if (!isValidBypassHost(host)) {
+        continue
+      }
       if (scheme || port) {
         parsed.push({ kind: 'exact', target: { scheme, host, port } })
       } else {
@@ -214,7 +230,7 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       continue
     }
     if (host.startsWith('*.')) {
-      if (!scheme && port === null) {
+      if (!scheme && port === null && isValidBypassHost(host.slice(2))) {
         parsed.push({ kind: 'no-proxy', entry: host.slice(1) })
       }
       continue
@@ -223,9 +239,12 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       continue
     }
     if (host.startsWith('.')) {
-      if (!scheme && port === null) {
+      if (!scheme && port === null && isValidBypassHost(host)) {
         parsed.push({ kind: 'no-proxy', entry: host })
       }
+      continue
+    }
+    if (!isValidBypassHost(host)) {
       continue
     }
     if (scheme || port) {

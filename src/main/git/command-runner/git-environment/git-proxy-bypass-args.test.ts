@@ -9,7 +9,7 @@ afterEach(() => {
 it('emits exact per-URL proxies for rules NO_PROXY cannot match', () => {
   setNetworkProxySettingsSource(() => ({
     httpProxyUrl: 'http://proxy.example:3128',
-    httpProxyBypassRules: 'corp.example;corp.example:80;https://api.example;*.internal'
+    httpProxyBypassRules: 'corp.example;corp.example:80;https://api.example;https://a=b;*.internal'
   }))
 
   expect(gitProxyBypassConfigArgs()).toEqual([

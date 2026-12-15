@@ -101,15 +101,11 @@ async function gitExecFileAsyncUnlocked(
           resolved = resolveGitCommand(args, effectiveOptions, false, true)
         }
       }
-      // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
       const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(effectiveOptions.env) : null
-      if (gitProxy && gitProxy.env !== effectiveOptions.env) {
-        effectiveOptions = { ...effectiveOptions, env: gitProxy.env }
-      }
-      const proxyBypassArgs = gitProxy?.bypassArgs ?? []
-      const spawnCommand = proxyBypassArgs.length
-        ? { ...resolved, args: [...proxyBypassArgs, ...resolved.args] }
-        : resolved
+      effectiveOptions = gitProxy ? { ...effectiveOptions, env: gitProxy.env } : effectiveOptions
+      const bypassArgs = gitProxy?.bypassArgs ?? []
+      const spawnCommand =
+        bypassArgs.length > 0 ? { ...resolved, args: [...bypassArgs, ...resolved.args] } : resolved
       const isNetworkCommand =
         effectiveOptions.useConfiguredSshCommandForNetwork || commandClass === 'network'
       const policy: {
@@ -236,8 +232,8 @@ async function gitExecFileAsyncUnlocked(
             }
             const fallback = resolveGitCommand(args, effectiveOptions, true, true)
             result = await capture(
-              proxyBypassArgs.length
-                ? { ...fallback, args: [...proxyBypassArgs, ...fallback.args] }
+              bypassArgs.length
+                ? { ...fallback, args: [...bypassArgs, ...fallback.args] }
                 : fallback
             )
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
