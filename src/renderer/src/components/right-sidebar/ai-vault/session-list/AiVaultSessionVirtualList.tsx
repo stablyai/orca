@@ -27,13 +27,18 @@ import type {
 } from '../session-actions/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
+  buildVaultListRows,
+  estimateVaultRowSize,
   extractVaultVirtualRowIndexes,
+  getVaultRowKey,
   getVaultStickyHeaderIndexes,
-  VAULT_GROUP_HEADER_ROW_HEIGHT,
-  VAULT_SESSION_ROW_HEIGHT
+  getVaultStickyHeaderTrackHeight,
+  scrollVaultRowIntoView,
+  syncVaultStickyScrollPadding,
+  VAULT_GROUP_HEADER_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
-import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
+import { AiVaultVirtualRow } from './AiVaultVirtualRow'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
@@ -51,7 +56,6 @@ import {
 } from './use-ai-vault-session-keyboard-navigation'
 
 const VAULT_ROW_OVERSCAN = 8
-const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
 
 export function AiVaultSessionVirtualList({
   groups,
@@ -152,21 +156,10 @@ export function AiVaultSessionVirtualList({
     listScrollRef.current?.scrollTo({ top: 0 })
   }, [resultsKey])
 
-  const vaultRows = useMemo(() => {
-    const rows: AiVaultListRow[] = []
-    for (const sessionGroup of groups) {
-      const label = sessionGroup.label
-      if (label !== null) {
-        rows.push({ type: 'group', group: { ...sessionGroup, label } })
-      }
-      if (label === null || !collapsedGroups.has(sessionGroup.key)) {
-        for (const session of sessionGroup.sessions) {
-          rows.push({ type: 'session', groupKey: sessionGroup.key, session })
-        }
-      }
-    }
-    return rows
-  }, [collapsedGroups, groups])
+  const vaultRows = useMemo(
+    () => buildVaultListRows(groups, collapsedGroups),
+    [collapsedGroups, groups]
+  )
 
   const stickyHeaderIndexes = useMemo(() => getVaultStickyHeaderIndexes(vaultRows), [vaultRows])
   const selection = useAiVaultSessionSelection(
@@ -180,16 +173,7 @@ export function AiVaultSessionVirtualList({
     count: vaultRows.length,
     getScrollElement: () => listScrollRef.current,
     measureElement: measureVirtualRowRetainingHiddenSize,
-    estimateSize: (index) => {
-      const row = vaultRows[index]
-      if (row?.type === 'group') {
-        return VAULT_GROUP_HEADER_ROW_HEIGHT
-      }
-      if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
-        return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
-      }
-      return VAULT_SESSION_ROW_HEIGHT
-    },
+    estimateSize: (index) => estimateVaultRowSize(vaultRows[index], expandedSessionIds),
     overscan: VAULT_ROW_OVERSCAN,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
     scrollPaddingStart: stickyHeaderIndexes.length > 0 ? VAULT_GROUP_HEADER_ROW_HEIGHT : 0,
@@ -202,16 +186,7 @@ export function AiVaultSessionVirtualList({
       [stickyHeaderIndexes]
     ),
     // A new key function makes the virtualizer re-measure every row, so keep it until the rows change.
-    getItemKey: useCallback(
-      (index: number) => {
-        const row = vaultRows[index]
-        if (!row) {
-          return `missing:${index}`
-        }
-        return row.type === 'group' ? `group:${row.group.key}` : `session:${row.session.id}`
-      },
-      [vaultRows]
-    )
+    getItemKey: useCallback((index: number) => getVaultRowKey(vaultRows[index], index), [vaultRows])
   })
 
   const toggleSessionDetails = useCallback((sessionId: string) => {
@@ -290,6 +265,12 @@ export function AiVaultSessionVirtualList({
   }
   const expandSessionDetails = (sessionId: string): void =>
     setExpandedSessionIds((current) => new Set(current).add(sessionId))
+  const scrollRowIntoView = (index: number): void =>
+    scrollVaultRowIntoView({
+      virtualizer,
+      stickyHeaderIndexes,
+      index
+    })
   // Enter resumes the row in the chat; a row that can't shows its details instead.
   const activateSession = (session: AiVaultSession, index: number): void => {
     // A stale row answers an older query, so Enter waits for the current one.
@@ -299,7 +280,7 @@ export function AiVaultSessionVirtualList({
     pickOrPreview(session, (afterWait) => {
       expandSessionDetails(session.id)
       if (!afterWait) {
-        virtualizer.scrollToIndex(index)
+        scrollRowIntoView(index)
       }
     })
   }
@@ -312,7 +293,7 @@ export function AiVaultSessionVirtualList({
   useAiVaultSessionListKeyboard(keyboardRef, {
     rows: vaultRows,
     selection,
-    scrollToIndex: (index) => virtualizer.scrollToIndex(index),
+    scrollToIndex: scrollRowIntoView,
     activate: activateSession
   })
 
@@ -322,6 +303,14 @@ export function AiVaultSessionVirtualList({
     scrollOffset: virtualizer.scrollOffset ?? 0,
     stickyHeaderIndexes,
     virtualItems
+  })
+  const activeStickyTrackHeight = getVaultStickyHeaderTrackHeight(
+    virtualizer,
+    stickyHeaderIndexes,
+    activeStickyHeaderIndexRef.current
+  )
+  useLayoutEffect(() => {
+    syncVaultStickyScrollPadding(virtualizer, activeStickyHeaderIndexRef.current)
   })
 
   return (
@@ -368,15 +357,16 @@ export function AiVaultSessionVirtualList({
           >
             {virtualItems.map((virtualRow) => {
               const row = vaultRows[virtualRow.index]
+              const isActiveStickyHeader =
+                row?.type === 'group' && virtualRow.index === activeStickyHeaderIndexRef.current
               return (
                 <AiVaultVirtualRow
                   key={virtualRow.key}
                   row={row}
                   index={virtualRow.index}
                   start={virtualRow.start}
-                  activeStickyHeader={
-                    row?.type === 'group' && virtualRow.index === activeStickyHeaderIndexRef.current
-                  }
+                  activeStickyHeader={isActiveStickyHeader}
+                  stickyTrackHeight={isActiveStickyHeader ? activeStickyTrackHeight : undefined}
                   measureElement={virtualizer.measureElement}
                   groupCollapsed={row?.type === 'group' && collapsedGroups.has(row.group.key)}
                   detailsExpanded={

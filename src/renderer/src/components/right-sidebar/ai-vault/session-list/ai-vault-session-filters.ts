@@ -17,7 +17,11 @@ export type AiVaultSessionListGroup = {
   key: string
   label: string | null
   sessions: AiVaultSession[]
+  sessionCount?: number
+  isHostHeader?: boolean
 }
+
+export type AiVaultLabeledSessionGroup = AiVaultSessionListGroup & { label: string }
 
 /** Rows that list as one, as a group room's members: placed before filters run, folded after. */
 export type AiVaultRoomRows = {

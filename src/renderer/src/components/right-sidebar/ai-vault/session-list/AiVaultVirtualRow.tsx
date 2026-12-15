@@ -10,7 +10,7 @@ import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/res
 import { cn } from '@/lib/class-names'
 import { VaultGroupHeader } from '../panel/AiVaultPanelControls'
 import { VaultSessionRow } from './AiVaultSessionRow'
-import type { AiVaultSessionGroup } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import type { AiVaultListRow } from './ai-vault-virtual-rows'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import {
   aiVaultSessionResumeLabel,
@@ -38,15 +38,14 @@ import {
 } from '../search/ai-vault-search-session'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type AiVaultListRow =
-  | { type: 'group'; group: AiVaultSessionGroup }
-  | { type: 'session'; groupKey: string; session: AiVaultSession }
+export type { AiVaultListRow }
 
 type AiVaultVirtualRowProps = {
   row: AiVaultListRow | undefined
   index: number
   start: number
   activeStickyHeader: boolean
+  stickyTrackHeight?: number
   measureElement: (node: Element | null) => void
   groupCollapsed: boolean
   detailsExpanded: boolean
@@ -97,6 +96,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   index,
   start,
   activeStickyHeader,
+  stickyTrackHeight,
   measureElement,
   groupCollapsed,
   detailsExpanded,
@@ -135,29 +135,52 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   if (!row) {
     return null
   }
+  if (row.type === 'group') {
+    const pinnedTrack = activeStickyHeader && stickyTrackHeight !== undefined
+    return (
+      <div
+        className={cn('absolute left-0 w-full', pinnedTrack ? 'pointer-events-none z-10' : 'top-0')}
+        style={
+          pinnedTrack
+            ? { top: start, height: stickyTrackHeight }
+            : { transform: `translateY(${start}px)` }
+        }
+      >
+        <div
+          ref={measureElement}
+          data-index={index}
+          className={cn('w-full', pinnedTrack && 'sticky top-0 pointer-events-auto bg-sidebar')}
+        >
+          <VaultGroupHeader
+            group={row.group}
+            collapsed={groupCollapsed}
+            onToggle={() => onToggleGroup(row.group.key)}
+          />
+        </div>
+      </div>
+    )
+  }
 
-  const originalPaneTarget = row.type === 'session' ? getOriginalPaneTarget(row.session) : null
-  const structuredSessionOpen = row.type === 'session' && isStructuredSessionOpen(row.session)
-  const worktreeInfo = row.type === 'session' ? getWorktreeInfo(row.session) : null
+  const originalPaneTarget = getOriginalPaneTarget(row.session)
+  const structuredSessionOpen = isStructuredSessionOpen(row.session)
+  const worktreeInfo = getWorktreeInfo(row.session)
   // Do not offer Jump for a session already in the on-screen workspace.
   const showJumpToWorktree = !isAiVaultSessionInCurrentWorktree(worktreeInfo)
   const worktreeJumpId =
     showJumpToWorktree && canJumpToAiVaultSessionWorktree(worktreeInfo)
       ? worktreeInfo?.worktreeId
       : null
-  const resumeState = row.type === 'session' ? getSessionResumeState(row.session) : null
-  const resumeActions = row.type === 'session' ? getSessionResumeActions(row.session) : null
-  const resumeInChat = row.type === 'session' ? getSessionResumeInChat(row.session) : null
-  const continuationWorktreeId =
-    row.type === 'session' &&
-    canContinueAiVaultSessionInNewSession(row.session, resumeState?.worktreeId)
-      ? resumeState?.worktreeId
-      : null
+  const resumeState = getSessionResumeState(row.session)
+  const resumeActions = getSessionResumeActions(row.session)
+  const resumeInChat = getSessionResumeInChat(row.session)
+  const continuationWorktreeId = canContinueAiVaultSessionInNewSession(
+    row.session,
+    resumeState?.worktreeId
+  )
+    ? resumeState?.worktreeId
+    : null
   // Zero-turn transcripts cannot resume meaningful conversation content.
-  const resumeGating =
-    row.type === 'session'
-      ? aiVaultSessionRowResumeGating(row.session, resumeState)
-      : { resumeDisabled: true, canCopyResumeCommand: false }
+  const resumeGating = aiVaultSessionRowResumeGating(row.session, resumeState)
   const resumeLabel = resumeState ? aiVaultSessionResumeLabel(resumeState, t) : ''
   const {
     canJumpToOriginalPane,
@@ -165,32 +188,21 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
     resumeWorktreeId,
     resumeInNewChatWorkspaceId,
     resumeInNewCliWorktreeId
-  } =
-    row.type === 'session'
-      ? resolveAiVaultSessionRowChatActions({
-          session: row.session,
-          originalPaneTarget,
-          structuredSessionOpen,
-          resumeState,
-          resumeInChat,
-          searchHit
-        })
-      : {
-          canJumpToOriginalPane: false,
-          resumeDisabled: true,
-          resumeWorktreeId: null,
-          resumeInNewChatWorkspaceId: null,
-          resumeInNewCliWorktreeId: null
-        }
-  const canOpenLocalSessionPaths =
-    row.type === 'session' && canUseLocalAiVaultSessionPathActions(row.session.executionHostId)
+  } = resolveAiVaultSessionRowChatActions({
+    session: row.session,
+    originalPaneTarget,
+    structuredSessionOpen,
+    resumeState,
+    resumeInChat,
+    searchHit
+  })
+  const canOpenLocalSessionPaths = canUseLocalAiVaultSessionPathActions(row.session.executionHostId)
   // File viewing needs a conversation resource; Reveal/CWD retain their own path semantics.
-  const canOpenLogInOrca = row.type === 'session' && canOpenAiVaultSessionLogInOrca(row.session)
+  const canOpenLogInOrca = canOpenAiVaultSessionLogInOrca(row.session)
   const searchResumeAllowed = searchHit ? canResumeAiVaultSearchHit(searchHit) : true
   const searchPathAllowed = searchHit ? hasAiVaultSearchHitPath(searchHit) : true
-  const usesLegacyResumeCommand = row.type === 'session' && !row.session.structuredSession
+  const usesLegacyResumeCommand = !row.session.structuredSession
   const canBuildResumeStartup =
-    row.type === 'session' &&
     searchResumeAllowed &&
     usesLegacyResumeCommand &&
     (!isAntigravityReferenceSession(row.session) || !resumeGating.resumeDisabled)
@@ -210,115 +222,99 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       ref={measureElement}
       data-index={index}
       data-selected={selected ? 'true' : undefined}
-      className={cn(
-        'left-0 w-full',
-        row.type === 'session' && 'ai-vault-session-row',
-        activeStickyHeader ? 'sticky top-0 z-10 bg-sidebar' : 'absolute top-0'
-      )}
-      style={activeStickyHeader ? undefined : { transform: `translateY(${start}px)` }}
+      className="left-0 w-full ai-vault-session-row absolute top-0"
+      style={{ transform: `translateY(${start}px)` }}
     >
-      {row.type === 'group' ? (
-        <VaultGroupHeader
-          group={row.group}
-          collapsed={groupCollapsed}
-          onToggle={() => onToggleGroup(row.group.key)}
-        />
-      ) : (
-        <VaultSessionRow
-          session={row.session}
-          searchHit={searchHit}
-          sourceHostLabel={sourceHostLabel}
-          liveState={getSessionLiveState(row.session)}
-          resumeStartup={resumeStartup}
-          realHomeResumeStartup={
-            canBuildResumeStartup
-              ? buildResumeStartup({ ...row.session, codexHome: null }, resumeState?.worktreeId)
-              : resumeStartup
+      <VaultSessionRow
+        session={row.session}
+        searchHit={searchHit}
+        sourceHostLabel={sourceHostLabel}
+        liveState={getSessionLiveState(row.session)}
+        resumeStartup={resumeStartup}
+        realHomeResumeStartup={
+          canBuildResumeStartup
+            ? buildResumeStartup({ ...row.session, codexHome: null }, resumeState?.worktreeId)
+            : resumeStartup
+        }
+        worktreeInfo={worktreeInfo}
+        vaultScope={vaultScope}
+        detailsExpanded={detailsExpanded}
+        resumeDisabled={resumeDisabled}
+        resumeLabel={resumeLabel}
+        resumeActions={visibleResumeActions}
+        onToggleDetails={() => {
+          onSelect?.(index)
+          onToggleSessionDetails(row.session.id)
+        }}
+        onPick={
+          onPickSession
+            ? () => {
+                onSelect?.(index)
+                onPickSession(row.session)
+              }
+            : undefined
+        }
+        originalPaneTarget={originalPaneTarget}
+        onJumpToOriginalPane={
+          canJumpToOriginalPane ? () => onJumpToOriginalPane(row.session) : undefined
+        }
+        resumeHidden={structuredSessionOpen}
+        showJumpToWorktree={showJumpToWorktree}
+        onJumpToWorktree={worktreeJumpId ? () => onJumpToWorktree(worktreeJumpId) : undefined}
+        subagentResume={{ getState: getSessionResumeState, onResume }}
+        onResume={() => {
+          if (resumeWorktreeId) {
+            onResume(row.session, resumeWorktreeId)
           }
-          worktreeInfo={worktreeInfo}
-          vaultScope={vaultScope}
-          detailsExpanded={detailsExpanded}
-          resumeDisabled={resumeDisabled}
-          resumeLabel={resumeLabel}
-          resumeActions={visibleResumeActions}
-          onToggleDetails={() => {
-            onSelect?.(index)
-            onToggleSessionDetails(row.session.id)
-          }}
-          onPick={
-            onPickSession
-              ? () => {
-                  onSelect?.(index)
-                  onPickSession(row.session)
-                }
-              : undefined
+        }}
+        onContinueInNewSession={
+          searchResumeAllowed && continuationWorktreeId
+            ? () => onContinueInNewSession(row.session, continuationWorktreeId)
+            : undefined
+        }
+        onResumeInNewChat={
+          resumeInNewChatWorkspaceId
+            ? () => onResumeInNewChat(row.session, resumeInNewChatWorkspaceId)
+            : undefined
+        }
+        onResumeInNewCli={
+          resumeInNewCliWorktreeId
+            ? () => onResumeInNewCli(row.session, resumeInNewCliWorktreeId)
+            : undefined
+        }
+        onResumeInWorktree={() => {
+          if (searchResumeAllowed && resumeActions?.worktree.worktreeId) {
+            onResume(row.session, resumeActions.worktree.worktreeId)
           }
-          originalPaneTarget={originalPaneTarget}
-          onJumpToOriginalPane={
-            canJumpToOriginalPane ? () => onJumpToOriginalPane(row.session) : undefined
+        }}
+        onResumeInNewTab={() => {
+          if (searchResumeAllowed && resumeActions?.newTab.worktreeId) {
+            onResume(row.session, resumeActions.newTab.worktreeId)
           }
-          resumeHidden={structuredSessionOpen}
-          showJumpToWorktree={showJumpToWorktree}
-          onJumpToWorktree={worktreeJumpId ? () => onJumpToWorktree(worktreeJumpId) : undefined}
-          subagentResume={{ getState: getSessionResumeState, onResume }}
-          onResume={() => {
-            if (resumeWorktreeId) {
-              onResume(row.session, resumeWorktreeId)
-            }
-          }}
-          onContinueInNewSession={
-            searchResumeAllowed && continuationWorktreeId
-              ? () => onContinueInNewSession(row.session, continuationWorktreeId)
-              : undefined
-          }
-          onResumeInNewChat={
-            resumeInNewChatWorkspaceId
-              ? () => onResumeInNewChat(row.session, resumeInNewChatWorkspaceId)
-              : undefined
-          }
-          onResumeInNewCli={
-            resumeInNewCliWorktreeId
-              ? () => onResumeInNewCli(row.session, resumeInNewCliWorktreeId)
-              : undefined
-          }
-          onResumeInWorktree={() => {
-            if (searchResumeAllowed && resumeActions?.worktree.worktreeId) {
-              onResume(row.session, resumeActions.worktree.worktreeId)
-            }
-          }}
-          onResumeInNewTab={() => {
-            if (searchResumeAllowed && resumeActions?.newTab.worktreeId) {
-              onResume(row.session, resumeActions.newTab.worktreeId)
-            }
-          }}
-          onCopyResume={
-            searchResumeAllowed && resumeGating.canCopyResumeCommand
-              ? () => onCopyResume(row.session, resumeState?.worktreeId)
-              : undefined
-          }
-          onCopyId={() => onCopyId(row.session)}
-          onCopyPath={searchPathAllowed ? () => onCopyPath(row.session) : undefined}
-          onOpenLog={
-            searchPathAllowed && canOpenLogInOrca ? () => onOpenLog(row.session) : undefined
-          }
-          onRevealLog={
-            searchPathAllowed && canOpenLocalSessionPaths
-              ? () => onRevealLog(row.session)
-              : undefined
-          }
-          onOpenCwd={
-            searchPathAllowed && canOpenLocalSessionPaths && row.session.cwd
-              ? () => onOpenCwd(row.session)
-              : undefined
-          }
-          onRevealArtifacts={
-            searchPathAllowed && canOpenLocalSessionPaths && row.session.antigravityArtifactPath
-              ? () => onRevealArtifacts(row.session)
-              : undefined
-          }
-          onRequestDelete={searchPathAllowed ? onRequestDelete : undefined}
-        />
-      )}
+        }}
+        onCopyResume={
+          searchResumeAllowed && resumeGating.canCopyResumeCommand
+            ? () => onCopyResume(row.session, resumeState?.worktreeId)
+            : undefined
+        }
+        onCopyId={() => onCopyId(row.session)}
+        onCopyPath={searchPathAllowed ? () => onCopyPath(row.session) : undefined}
+        onOpenLog={searchPathAllowed && canOpenLogInOrca ? () => onOpenLog(row.session) : undefined}
+        onRevealLog={
+          searchPathAllowed && canOpenLocalSessionPaths ? () => onRevealLog(row.session) : undefined
+        }
+        onOpenCwd={
+          searchPathAllowed && canOpenLocalSessionPaths && row.session.cwd
+            ? () => onOpenCwd(row.session)
+            : undefined
+        }
+        onRevealArtifacts={
+          searchPathAllowed && canOpenLocalSessionPaths && row.session.antigravityArtifactPath
+            ? () => onRevealArtifacts(row.session)
+            : undefined
+        }
+        onRequestDelete={searchPathAllowed ? onRequestDelete : undefined}
+      />
     </div>
   )
 }, sameRowProps)

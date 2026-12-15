@@ -30,11 +30,8 @@ import {
   type AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
-import '../session-list/ai-vault-session-filters'
-import {
-  agentLabel,
-  type AiVaultSessionGroup
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import type { AiVaultLabeledSessionGroup } from '../session-list/ai-vault-session-filters'
+import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
@@ -57,20 +54,20 @@ export function VaultGroupHeader({
   collapsed,
   onToggle
 }: {
-  group: AiVaultSessionGroup
+  group: AiVaultLabeledSessionGroup
   collapsed: boolean
   onToggle: () => void
 }): React.JSX.Element {
   return (
     <button
       type="button"
-      className="flex h-8 w-full items-center gap-2 border-y border-sidebar-border bg-sidebar-accent/60 px-3 text-left text-xs font-semibold text-foreground transition-colors hover:bg-sidebar-accent"
+      className="flex min-h-8 w-full items-center gap-2 border-y border-sidebar-border bg-sidebar-accent/60 px-3 py-1.5 text-left text-xs font-semibold text-foreground transition-colors hover:bg-sidebar-accent"
       onClick={onToggle}
       aria-expanded={!collapsed}
     >
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
-      <span className="rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
-        {group.sessions.length}
+      <span className="min-w-0 flex-1 break-all">{group.label}</span>
+      <span className="shrink-0 rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
+        {group.sessionCount ?? group.sessions.length}
       </span>
       <ChevronRight
         className={cn(
