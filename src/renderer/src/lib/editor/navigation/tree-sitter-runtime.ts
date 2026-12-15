@@ -174,7 +174,10 @@ export async function withParsedTree<T>(
     lastParse?.tree.delete()
     lastParse = undefined
     loaded.parser.setLanguage(loaded.grammar.language)
-    tree = loaded.parser.parse(sourceText)
+    const parseDeadline = performance.now() + 1000
+    tree = loaded.parser.parse(sourceText, null, {
+      progressCallback: () => performance.now() > parseDeadline
+    })
     if (!tree) {
       return fallback
     }
@@ -221,7 +224,7 @@ export function collectSymbolCaptures(
   const seen = new Set<number>()
   const definitionNodes: Node[] = []
   const importNodes: Node[] = []
-  for (const { name, node } of grammar.query.captures(tree.rootNode)) {
+  for (const { name, node } of grammar.query.captures(tree.rootNode, { timeoutMicros: 500_000 })) {
     if (name === 'import') {
       importNodes.push(node)
     } else if (

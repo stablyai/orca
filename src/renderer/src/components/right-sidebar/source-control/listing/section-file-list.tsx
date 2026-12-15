@@ -79,6 +79,7 @@ export function SourceControlSectionFileList({
     <VirtualizedList
       rows={treeRows}
       scrollElement={fileListScrollElement}
+      fixedRowHeight
       getRowKey={(node) => node.key}
       renderRow={(node) => {
         if (node.type === 'submodule-placeholder') {
@@ -144,6 +145,7 @@ export function SourceControlSectionFileList({
     <VirtualizedList
       rows={listRows}
       scrollElement={fileListScrollElement}
+      fixedRowHeight
       getRowKey={(row) =>
         row.type === 'submodule-placeholder' ? row.key : `${row.entry.area}::${row.entry.path}`
       }

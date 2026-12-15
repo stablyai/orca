@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from 'react'
-import { toPng } from 'html-to-image'
 import { Check, Copy, Share2 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
@@ -50,6 +49,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     }
     setCapturing(true)
     try {
+      const { toPng } = await import('html-to-image')
       const dataUrl = await toPng(cardRef.current, {
         pixelRatio: 2,
         backgroundColor: undefined

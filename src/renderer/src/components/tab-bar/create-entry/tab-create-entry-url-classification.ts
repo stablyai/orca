@@ -67,7 +67,12 @@ function parseHttpUrl(query: string, t?: Translate): ExplicitUrlClassification {
 
 // Hosting-provider suffixes such as `github.io` are themselves registrable ICANN domains.
 function isListedDomain(host: string): boolean {
-  const parsed = parseDomain(host, { allowPrivateDomains: false })
+  const parsed = parseDomain(host, {
+    allowPrivateDomains: false,
+    extractHostname: false,
+    detectIp: false,
+    validateHostname: false
+  })
   return parsed.domain !== null && parsed.isIcann === true
 }
 

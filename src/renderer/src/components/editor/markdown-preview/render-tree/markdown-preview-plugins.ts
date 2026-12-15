@@ -14,6 +14,7 @@ import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-g
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
@@ -154,7 +155,7 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   rehypePierreHighlight,
-  rehypeKatex
+  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS]
 ]
 
 // Sanitize raw HTML before math and syntax expansion.

@@ -68,7 +68,11 @@ export function createPdfViewerSession({
   let cancelled = false
   const eventBus = new EventBus()
 
-  const linkService = new PDFLinkService({ eventBus })
+  const linkService = new PDFLinkService({
+    eventBus,
+    externalLinkTarget: 2,
+    externalLinkRel: 'noopener noreferrer nofollow'
+  })
 
   const findController = new PDFFindController({ linkService, eventBus })
 
