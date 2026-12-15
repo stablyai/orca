@@ -23,6 +23,7 @@ export type DashboardApi = {
 }
 
 export type TerminalPreviewApi = {
+  onDeliveryChanged?: (listener: (available: boolean) => void) => () => void
   connect: (
     ptyId: string,
     opts?: { scrollbackRows?: number }

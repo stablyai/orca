@@ -118,6 +118,10 @@ function runAttempt(
         () => {
           if (connection === client) {
             publishConnection(false)
+            // A preview-only popout has no PTY watchdog to request a replacement port.
+            if (streamListeners.has('terminalPreview:data')) {
+              void connect('recovery').catch(() => {})
+            }
           }
         },
         incarnation,
@@ -199,6 +203,15 @@ ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStat
 export function invokeDirect(method: string, params?: unknown): Promise<unknown> {
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))
+  }
+  if (!connection && method === 'terminalPreview:fit') {
+    return Promise.resolve(null)
+  }
+  if (!connection && method === 'terminalPreview:input') {
+    return Promise.resolve(false)
+  }
+  if (!connection && !connecting && method === 'terminalPreview:unsubscribe') {
+    return Promise.resolve()
   }
   // A watchdog tick may be the only demand after port loss. Reconnect without carrying old totals.
   if (!connection && method === 'pty:reportRendererDeliveryState') {
