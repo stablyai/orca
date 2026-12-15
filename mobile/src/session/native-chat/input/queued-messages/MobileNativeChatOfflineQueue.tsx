@@ -31,13 +31,13 @@ export function MobileNativeChatOfflineQueue({
           ? send.targetSelection.agent
           : undefined
       prior = send.targetSelection?.agent ?? prior
-      const behindPaused = pausedAhead
-      if (send.paused) {
-        pausedAhead = true
-      }
       // A message on its way leaves the box; it comes back paused only if it didn't go.
       if (send.sending) {
         continue
+      }
+      const behindPaused = pausedAhead
+      if (send.paused) {
+        pausedAhead = true
       }
       const images = send.images.map((image) => ({
         type: 'image-ref' as const,
