@@ -217,11 +217,11 @@ export function TerminalPredictiveEchoSetting({
       : effectiveMode === 'always'
         ? t(
             'components.settings.TerminalPredictiveEcho.modeAlwaysDescription',
-            'Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.'
+            'Show what you type immediately once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.'
           )
         : t(
             'components.settings.TerminalPredictiveEcho.modeAutoDescription',
-            'Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.'
+            'Show what you type immediately on high-latency connections. Passwords and modals stay hidden.'
           )
 
   return (
@@ -229,7 +229,7 @@ export function TerminalPredictiveEchoSetting({
       <SearchableSetting
         title={t(
           'components.settings.TerminalPredictiveEcho.title',
-          'Remote predictive local echo'
+          'Local echo for remote terminals'
         )}
         description={t(
           'components.settings.TerminalPredictiveEcho.searchDescription',
@@ -279,14 +279,14 @@ export function TerminalPredictiveEchoSetting({
           <SettingsRow
             label={t(
               'components.settings.TerminalPredictiveEcho.title',
-              'Remote predictive local echo'
+              'Local echo for remote terminals'
             )}
             description={modeDescription}
             control={
               <SettingsSegmentedControl
                 ariaLabel={t(
                   'components.settings.TerminalPredictiveEcho.title',
-                  'Remote predictive local echo'
+                  'Local echo for remote terminals'
                 )}
                 value={effectiveMode}
                 onChange={handleModeChange}
@@ -311,7 +311,7 @@ export function TerminalPredictiveEchoSetting({
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
+        title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Local echo style')}
         description={t(
           'components.settings.TerminalPredictiveEcho.styleDescription',
           'How unconfirmed typed characters look on remote terminals until the host confirms them.'
@@ -330,7 +330,7 @@ export function TerminalPredictiveEchoSetting({
         )}
       >
         <SettingsRow
-          label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
+          label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Local echo style')}
           description={t(
             'components.settings.TerminalPredictiveEcho.styleDescription',
             'How unconfirmed typed characters look on remote terminals until the host confirms them.'
@@ -339,7 +339,7 @@ export function TerminalPredictiveEchoSetting({
             <SettingsSegmentedControl
               ariaLabel={t(
                 'components.settings.TerminalPredictiveEcho.styleTitle',
-                'Predicted text style'
+                'Local echo style'
               )}
               value={style}
               onChange={(nextStyle) =>

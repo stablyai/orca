@@ -247,16 +247,16 @@
       "predictiveEchoOff": "Desativado",
       "predictiveEchoOffDetail": "Aguarda o host ecoar cada tecla pressionada.",
       "predictiveEchoAuto": "Automático",
-      "predictiveEchoAutoDetail": "Prevê a digitação automaticamente em conexões com alta latência.",
+      "predictiveEchoAutoDetail": "Mostra imediatamente o que você digita em conexões de alta latência.",
       "predictiveEchoAlways": "Sempre",
-      "predictiveEchoAlwaysDetail": "Prevê a digitação assim que o prompt confirmar o eco.",
+      "predictiveEchoAlwaysDetail": "Mostra imediatamente o que você digita assim que o prompt confirma o eco.",
       "predictiveEchoStyleUnderline": "Sublinhado",
       "predictiveEchoStyleDim": "Esmaecido",
       "predictiveEchoStyleNone": "Nenhum",
       "typingHeading": "Digitação",
       "predictiveEchoFooter": "Mostra a digitação sem esperar pelo host.",
-      "predictiveEcho": "Eco local preditivo",
-      "predictiveEchoStyle": "Estilo do texto previsto"
+      "predictiveEcho": "Eco local",
+      "predictiveEchoStyle": "Estilo do eco local"
     },
     "pairing": {
       "connectTimedOut": "Seu computador não respondeu em {{seconds}} segundos.",

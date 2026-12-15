@@ -240,16 +240,16 @@
       "predictiveEchoOff": "关闭",
       "predictiveEchoOffDetail": "等待主机回显每一次按键。",
       "predictiveEchoAuto": "自动",
-      "predictiveEchoAutoDetail": "在高延迟连接上自动预测输入。",
+      "predictiveEchoAutoDetail": "仅在连接延迟较高时立即显示键入的字符。",
       "predictiveEchoAlways": "始终",
-      "predictiveEchoAlwaysDetail": "在提示符确认回显后预测输入。",
+      "predictiveEchoAlwaysDetail": "提示符确认回显后，无论连接延迟高低，都立即显示键入的字符。",
       "predictiveEchoStyleUnderline": "下划线",
       "predictiveEchoStyleDim": "变暗",
       "predictiveEchoStyleNone": "无",
       "typingHeading": "输入",
       "predictiveEchoFooter": "在主机响应前显示输入内容。",
-      "predictiveEcho": "预测性本地回显",
-      "predictiveEchoStyle": "预测文本样式"
+      "predictiveEcho": "本地回显",
+      "predictiveEchoStyle": "本地回显样式"
     },
     "pairing": {
       "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",

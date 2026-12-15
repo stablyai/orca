@@ -240,16 +240,16 @@
       "predictiveEchoOff": "Kapalı",
       "predictiveEchoOffDetail": "Her tuş basımı için ana makinenin yankı göndermesini bekleyin.",
       "predictiveEchoAuto": "Otomatik",
-      "predictiveEchoAutoDetail": "Yüksek gecikmeli bağlantılarda yazmayı otomatik olarak tahmin edin.",
+      "predictiveEchoAutoDetail": "Yüksek gecikmeli bağlantılarda yazdıklarınızı hemen gösterir.",
       "predictiveEchoAlways": "Her zaman",
-      "predictiveEchoAlwaysDetail": "İstem yankıyı onayladıktan sonra yazmayı tahmin edin.",
+      "predictiveEchoAlwaysDetail": "İstem yankıyı doğruladıktan sonra yazdıklarınızı hemen gösterir.",
       "predictiveEchoStyleUnderline": "Altı çizili",
       "predictiveEchoStyleDim": "Soluk",
       "predictiveEchoStyleNone": "Yok",
       "typingHeading": "Yazma",
       "predictiveEchoFooter": "Ana makinenin yanıtını beklemeden gösterir.",
-      "predictiveEcho": "Tahmini yerel yankı",
-      "predictiveEchoStyle": "Tahmin edilen metin stili"
+      "predictiveEcho": "Yerel yankı",
+      "predictiveEchoStyle": "Yerel yankı stili"
     },
     "pairing": {
       "connectTimedOut": "Bilgisayarınız {{seconds}} saniye içinde yanıt vermedi.",

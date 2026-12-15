@@ -247,16 +247,16 @@
       "predictiveEchoOff": "Désactivé",
       "predictiveEchoOffDetail": "Attend que l’hôte renvoie l’écho de chaque frappe.",
       "predictiveEchoAuto": "Automatique",
-      "predictiveEchoAutoDetail": "Prédit automatiquement la saisie sur les connexions à forte latence.",
+      "predictiveEchoAutoDetail": "Afficher immédiatement la saisie sur les connexions à forte latence.",
       "predictiveEchoAlways": "Toujours",
-      "predictiveEchoAlwaysDetail": "Prédit la saisie dès que l’invite confirme l’écho.",
+      "predictiveEchoAlwaysDetail": "Afficher immédiatement la saisie dès que l’invite confirme l’écho.",
       "predictiveEchoStyleUnderline": "Souligné",
       "predictiveEchoStyleDim": "Atténué",
       "predictiveEchoStyleNone": "Aucun",
       "typingHeading": "Saisie",
       "predictiveEchoFooter": "Affiche la saisie sans attendre l’hôte.",
-      "predictiveEcho": "Écho local prédictif",
-      "predictiveEchoStyle": "Style du texte prédit"
+      "predictiveEcho": "Écho local",
+      "predictiveEchoStyle": "Style de l’écho local"
     },
     "pairing": {
       "connectTimedOut": "Votre ordinateur n’a pas répondu en {{seconds}} secondes.",

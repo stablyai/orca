@@ -240,16 +240,16 @@
       "predictiveEchoOff": "關閉",
       "predictiveEchoOffDetail": "等待主機回傳每次按鍵。",
       "predictiveEchoAuto": "自動",
-      "predictiveEchoAutoDetail": "在高延遲連線上自動預測輸入。",
+      "predictiveEchoAutoDetail": "僅在連線延遲較高時立即顯示輸入的字元。",
       "predictiveEchoAlways": "一律開啟",
-      "predictiveEchoAlwaysDetail": "提示字元確認回顯後一律預測輸入。",
+      "predictiveEchoAlwaysDetail": "提示字元確認回顯後，無論連線延遲高低，都立即顯示輸入的字元。",
       "predictiveEchoStyleUnderline": "底線",
       "predictiveEchoStyleDim": "淡化",
       "predictiveEchoStyleNone": "無",
       "typingHeading": "輸入",
       "predictiveEchoFooter": "在主機回應前顯示輸入內容。",
-      "predictiveEcho": "預測性本機回顯",
-      "predictiveEchoStyle": "預測文字樣式"
+      "predictiveEcho": "本機回顯",
+      "predictiveEchoStyle": "本機回顯樣式"
     },
     "pairing": {
       "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",

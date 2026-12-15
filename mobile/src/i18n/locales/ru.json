@@ -254,16 +254,16 @@
       "predictiveEchoOff": "Выкл.",
       "predictiveEchoOffDetail": "Ждать эхо-ответа сервера на каждое нажатие клавиши.",
       "predictiveEchoAuto": "Авто",
-      "predictiveEchoAutoDetail": "Автоматически предсказывать ввод при высокой задержке.",
+      "predictiveEchoAutoDetail": "Сразу показывать ввод при высокой задержке соединения.",
       "predictiveEchoAlways": "Всегда",
-      "predictiveEchoAlwaysDetail": "Предсказывать ввод, как только приглашение командной строки подтвердит эхо.",
+      "predictiveEchoAlwaysDetail": "Сразу показывать ввод, как только командная строка подтвердит эхо.",
       "predictiveEchoStyleUnderline": "Подчёркивание",
       "predictiveEchoStyleDim": "Приглушённый",
       "predictiveEchoStyleNone": "Нет",
       "typingHeading": "Ввод",
       "predictiveEchoFooter": "Показывает ввод до ответа хоста.",
-      "predictiveEcho": "Предиктивное локальное эхо",
-      "predictiveEchoStyle": "Стиль предсказанного текста"
+      "predictiveEcho": "Локальное эхо",
+      "predictiveEchoStyle": "Стиль локального эха"
     },
     "pairing": {
       "connectTimedOut": "Компьютер не ответил за {{seconds}} с.",

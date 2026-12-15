@@ -240,16 +240,16 @@
       "predictiveEchoOff": "オフ",
       "predictiveEchoOffDetail": "すべてのキー入力でホストからのエコーバックを待ちます。",
       "predictiveEchoAuto": "自動",
-      "predictiveEchoAutoDetail": "高レイテンシの接続で入力を自動で予測表示します。",
+      "predictiveEchoAutoDetail": "遅延が大きい接続でのみ、入力した文字をすぐに表示します。",
       "predictiveEchoAlways": "常時",
-      "predictiveEchoAlwaysDetail": "プロンプトがエコーを確認すると入力を予測表示します。",
+      "predictiveEchoAlwaysDetail": "プロンプトでエコーを確認した後は、常に入力した文字をすぐに表示します。",
       "predictiveEchoStyleUnderline": "下線",
       "predictiveEchoStyleDim": "薄く表示",
       "predictiveEchoStyleNone": "なし",
       "typingHeading": "入力",
       "predictiveEchoFooter": "ホストの応答前に入力内容を表示します。",
-      "predictiveEcho": "予測ローカルエコー",
-      "predictiveEchoStyle": "予測テキストのスタイル"
+      "predictiveEcho": "ローカルエコー",
+      "predictiveEchoStyle": "ローカルエコーのスタイル"
     },
     "pairing": {
       "connectTimedOut": "{{seconds}} 秒以内にコンピュータから応答がありませんでした。",
