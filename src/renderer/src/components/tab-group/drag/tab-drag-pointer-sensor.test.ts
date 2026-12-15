@@ -1,9 +1,27 @@
 // @vitest-environment happy-dom
 
-import type { SensorProps } from '@dnd-kit/core'
+import type { DroppableContainer, SensorProps, UniqueIdentifier } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installTabDragMissedEndListeners } from './tab-drag-missed-end-listeners'
 import { TabDragPointerSensor, type TabDragPointerSensorOptions } from './tab-drag-pointer-sensor'
+
+class EmptyDroppableContainers extends Map<UniqueIdentifier, DroppableContainer> {
+  override get(id: UniqueIdentifier | null | undefined): DroppableContainer | undefined {
+    return id == null ? undefined : super.get(id)
+  }
+
+  toArray(): DroppableContainer[] {
+    return []
+  }
+
+  getEnabled(): DroppableContainer[] {
+    return []
+  }
+
+  getNodeFor(): HTMLElement | undefined {
+    return undefined
+  }
+}
 
 function createSensorProps(target: EventTarget): {
   props: SensorProps<TabDragPointerSensorOptions>
@@ -18,15 +36,30 @@ function createSensorProps(target: EventTarget): {
   const onAbort = vi.fn()
   const event = new PointerEvent('pointerdown', { clientX: 10, clientY: 10, isPrimary: true })
   Object.defineProperty(event, 'target', { value: target })
-  const props = {
+  const props: SensorProps<TabDragPointerSensorOptions> = {
     active: 'tab-1',
-    activeNode: { current: null },
+    activeNode: {
+      id: 'tab-1',
+      key: 'tab-1',
+      node: { current: null },
+      activatorNode: { current: null },
+      data: { current: undefined }
+    },
     event,
     context: {
       current: {
+        activatorEvent: event,
         active: null,
+        activeNode: null,
+        collisionRect: null,
         collisions: null,
+        draggableNodes: new Map(),
+        draggingNode: null,
+        draggingNodeRect: null,
+        droppableRects: new Map(),
+        droppableContainers: new EmptyDroppableContainers(),
         over: null,
+        scrollableAncestors: [],
         scrollAdjustedTranslate: null
       }
     },
@@ -37,8 +70,7 @@ function createSensorProps(target: EventTarget): {
     onEnd,
     onCancel,
     onAbort
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal SensorProps stub for exercising window focus/blur handling.
-  } as unknown as SensorProps<TabDragPointerSensorOptions>
+  }
   return { props, onStart, onEnd, onCancel, onAbort }
 }
 
