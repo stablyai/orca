@@ -75,6 +75,12 @@ function useStableStores(
   return same ? stable : stores
 }
 
+/** A server resuming its own agents stays quiet until it reports what it left. */
+function shownRun(store: NativeChatRestartStore): ResumeRun | null {
+  const run = store.getNativeChatRestartRun()
+  return run?.startedBy === 'launch' && run.inFlight ? null : run
+}
+
 function useRestartStoreSnapshots(
   stores: readonly NativeChatRestartStore[]
 ): readonly StoreSnapshot[] {
@@ -92,14 +98,14 @@ function useRestartStoreSnapshots(
           previous.every(
             (entry, i) =>
               entry.offer === stores[i]!.getNativeChatRestartOffer() &&
-              entry.run === stores[i]!.getNativeChatRestartRun()
+              entry.run === shownRun(stores[i]!)
           )
         ) {
           return previous
         }
         const next = stores.map((store) => ({
           offer: store.getNativeChatRestartOffer(),
-          run: store.getNativeChatRestartRun()
+          run: shownRun(store)
         }))
         snapshotCache.set(stores, next)
         return next
@@ -144,10 +150,7 @@ export function useStatusBarAttention(): StatusBarAttention {
     runtimes.forEach((runtime, index) => {
       const snapshot = remote[index]
       if (snapshot) {
-        // A server resuming its own agents stays quiet until it reports what it left.
-        const run =
-          snapshot.run?.startedBy === 'launch' && snapshot.run.inFlight ? null : snapshot.run
-        const summary = summarizeResumeHost(snapshot.offer, run)
+        const summary = summarizeResumeHost(snapshot.offer, snapshot.run)
         all.push({
           key: runtime.environment.id,
           name: runtime.environment.name,

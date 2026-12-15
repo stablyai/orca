@@ -2,7 +2,7 @@ import type { ResumeFailure } from '../tree/native-chat-resume-on-restart-groupi
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   failedFrom,
   type HostOfferRead,
@@ -103,7 +103,7 @@ export async function continueRestartChunks(
         break
       }
       // An older server can't be followed without taking its window's answer; leave its run be.
-      if (owner.followHostLaunch && rpcInvalidArgument(error)) {
+      if (owner.followHostLaunch && hasRuntimeRpcErrorCode(error, 'invalid_argument')) {
         result.attempted.length = 0
         break
       }
@@ -120,8 +120,4 @@ export async function continueRestartChunks(
     }
   }
   return result
-}
-
-function rpcInvalidArgument(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'invalid_argument'
 }

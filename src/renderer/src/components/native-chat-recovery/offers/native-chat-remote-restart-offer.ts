@@ -61,13 +61,16 @@ export function createRemoteRestartOfferLifecycle({
   currentAction
 }: {
   target: RuntimeClientTarget
-  followHostLaunch: (ids: readonly string[], taken: readonly ResumeCandidate[]) => Promise<void>
+  /** Resolves whether the server answered with its run; an older server's refusal leaves it to the read. */
+  followHostLaunch: (ids: readonly string[], taken: readonly ResumeCandidate[]) => Promise<boolean>
   read: (current: () => boolean) => Promise<HostOfferRead>
   requestDialog: () => void
   currentAction: () => number
 }) {
   let readyKey: string | undefined
   let observed = false
+  /** A reconnect during the server's resume joins the one follow instead of starting another. */
+  let following: Promise<boolean> | undefined
   let attempt: object | undefined
   let cancelWait: (() => void) | undefined
   function cancel() {
@@ -81,20 +84,24 @@ export function createRemoteRestartOfferLifecycle({
     const current = () => attempt === token && currentAction() === issued
     // The server resumes its own agents first; wait for that, so only what it left is offered.
     if (!observed) {
-      const taken = await readRestartHostLaunchTaken(target)
-      if (!current()) {
+      following ??= readRestartHostLaunchTaken(target).then((taken) =>
+        taken !== 'unsupported' && taken.length > 0
+          ? followHostLaunch(
+              taken.map((row) => row.sessionId),
+              taken
+            )
+          : false
+      )
+      const followed = await following
+      if (attempt !== token) {
         return
       }
-      if (taken !== 'unsupported' && taken.length > 0) {
-        await followHostLaunch(
-          taken.map((row) => row.sessionId),
-          taken
-        )
-        if (attempt !== token) {
-          return
-        }
-        issued = currentAction()
+      // The follow already published the server's answer and asked for the toast if one is due.
+      if (followed) {
+        observed = true
+        return
       }
+      issued = currentAction()
     }
     for (const delay of [0, ...RESTART_READ_RETRY_DELAYS_MS]) {
       if (delay) {

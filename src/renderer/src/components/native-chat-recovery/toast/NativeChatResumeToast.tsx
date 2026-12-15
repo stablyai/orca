@@ -179,7 +179,6 @@ export function NativeChatResumeToast({
   const titleId = useId()
   const listId = useId()
   const rowCount = view.rows.length
-  const showDetails = resumeToastShowsDetails(view)
   const rowName = (row: ResumeToastRow): string =>
     nameFor(
       row.candidate.sessionId,
@@ -187,6 +186,8 @@ export function NativeChatResumeToast({
         t('auto.components.NativeChatResumeToast.untitled', 'Untitled agent')
     )
   const leftOnServer = resumeToastLeftOnServer(view, machineName !== undefined)
+  // A lone agent the server left opens straight from the toast.
+  const showDetails = resumeToastShowsDetails(view) && !(leftOnServer && rowCount === 1)
   // Two lines, so a long machine name wraps instead of being cut.
   const stacked = view.phase === 'offer' || leftOnServer
   const onlyRow = rowCount === 1 ? view.rows[0] : undefined
@@ -204,7 +205,7 @@ export function NativeChatResumeToast({
     leftOnServer && onlyRow !== undefined && onlyRow.candidate.surface !== 'terminal'
       ? onlyRow
       : undefined
-  const detailsButton = showDetails && !(leftOnServer && rowCount === 1) && (
+  const detailsButton = showDetails && (
     <Button
       variant={stacked ? 'ghost' : 'ghost-muted-disclosure'}
       size={stacked ? 'xs' : 'xs-compact'}
