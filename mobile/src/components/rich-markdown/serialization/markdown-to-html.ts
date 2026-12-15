@@ -103,7 +103,10 @@ export function markdownToHtml(
     entries: QuoteEntry[] | null
     start: number
     index: number
+    listContinues: boolean
   }[] = []
+  // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
+  let listContinues = false
   const pushBlock = (start: number, end: number, markup: string) => {
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
@@ -126,6 +129,7 @@ export function markdownToHtml(
       html = parent.html
       quoteEntries = parent.entries
       index = parent.index
+      listContinues = parent.listContinues
       pushBlock(parent.start, index, `<blockquote>${markup}</blockquote>`)
       continue
     }
@@ -135,6 +139,9 @@ export function markdownToHtml(
       continue
     }
     const blockStart = index
+    if (!/^[ \t]/.test(line)) {
+      listContinues = false
+    }
     const fence = openingFence(line)
     if (fence) {
       index += 1
@@ -154,12 +161,10 @@ export function markdownToHtml(
       )
       continue
     }
-    // Indented code can't interrupt a paragraph, and list items take no continuation blocks here.
-    const afterParagraph = /^<p[ >]/.test(html.at(-1) ?? '') && !!lines[index - 1]?.trim()
-    const indentedCode =
-      afterParagraph || /^<(?:ul|ol)[ >]/.test(html.at(-1) ?? '')
-        ? null
-        : readIndentedCode(lines, index)
+    // Indented code can't interrupt a paragraph, a quote's included (its lazy continuation).
+    const afterParagraph =
+      /^<(?:p|blockquote)[ >]/.test(html.at(-1) ?? '') && !!lines[index - 1]?.trim()
+    const indentedCode = afterParagraph || listContinues ? null : readIndentedCode(lines, index)
     if (indentedCode) {
       index = indentedCode.end
       pushBlock(
@@ -226,7 +231,8 @@ export function markdownToHtml(
         quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
         index += 1
       }
-      parents.push({ lines, html, entries: quoteEntries, start: blockStart, index })
+      parents.push({ lines, html, entries: quoteEntries, start: blockStart, index, listContinues })
+      listContinues = false
       lines = quote
       html = []
       quoteEntries = []
@@ -238,6 +244,7 @@ export function markdownToHtml(
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
         index = list.nextIndex
+        listContinues = true
         pushBlock(
           blockStart,
           index,
