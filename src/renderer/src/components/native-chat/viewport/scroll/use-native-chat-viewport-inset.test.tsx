@@ -110,7 +110,11 @@ function TestPane({
 
   const viewport = (
     <div ref={viewportRef} data-native-chat-viewport="">
-      <div ref={scrollRef} data-native-chat-scroll="" />
+      <div ref={scrollRef} data-native-chat-scroll="">
+        <a href="#hidden-link" data-testid="transcript-link">
+          link
+        </a>
+      </div>
     </div>
   )
 
@@ -197,6 +201,24 @@ describe('useNativeChatViewportInset', () => {
     rerender(<TestPane enabled={false} isVisible />)
     expect(viewport.style.getPropertyValue(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)).toBe('')
     expect(pane.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)).toBe('')
+  })
+
+  it('cancels presses on transcript content hidden under the dock but not on visible content or the scrollbar', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const { container } = render(<TestPane enabled isVisible />)
+    const viewport = container.querySelector<HTMLElement>('[data-native-chat-viewport]')!
+    const scroller = container.querySelector<HTMLElement>('[data-native-chat-scroll]')!
+    const link = container.querySelector<HTMLElement>('[data-testid="transcript-link"]')!
+    setBox(viewport, { top: 0, bottom: 560, width: 800 })
+    const press = (target: HTMLElement, type: string, clientY: number): boolean =>
+      target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY }))
+
+    for (const type of ['click', 'mousedown', 'auxclick', 'dblclick', 'contextmenu']) {
+      expect(press(link, type, 600)).toBe(false)
+      expect(press(link, type, 500)).toBe(true)
+    }
+    // The scroller's own presses (its scrollbar) still work under the dock.
+    expect(press(scroller, 'mousedown', 600)).toBe(true)
   })
 
   it('stays isolated outside NativeChatDockTranscript (e.g. standalone list or subagent sheet)', () => {

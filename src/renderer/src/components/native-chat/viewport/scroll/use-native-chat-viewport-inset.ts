@@ -115,14 +115,33 @@ export function useNativeChatViewportInset({
     const wrapper = viewportRef.current
     const dockTranscript = wrapper?.closest<HTMLElement>(`[${NATIVE_CHAT_DOCK_TRANSCRIPT_ATTR}]`)
     const pane = dockTranscript?.closest<HTMLElement>('[data-native-chat-root]') ?? null
-    if (!wrapper || !dockTranscript || !pane) {
+    const scroller = scrollRef.current
+    if (!wrapper || !dockTranscript || !pane || !scroller) {
       return
     }
+    // The mask hides the transcript under the dock but keeps its hit-testing (so wheel input there
+    // still scrolls); presses on that hidden content must not reach links or start selections.
+    const blockHidden = (event: MouseEvent): void => {
+      if (
+        event.target !== scroller &&
+        event.clientY > nativeChatReadableViewportRect(scroller).bottom
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    const pressEvents = ['mousedown', 'click', 'auxclick', 'dblclick', 'contextmenu'] as const
+    for (const type of pressEvents) {
+      scroller.addEventListener(type, blockHidden, true)
+    }
     return () => {
+      for (const type of pressEvents) {
+        scroller.removeEventListener(type, blockHidden, true)
+      }
       wrapper.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
       pane.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
     }
-  }, [enabled, viewportRef])
+  }, [enabled, viewportRef, scrollRef])
 
   useLayoutEffect(() => {
     if (!enabled || !isVisible) {

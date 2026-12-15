@@ -173,6 +173,7 @@
     [data-native-chat-install='strip'],
     [data-native-chat-joined-card],
     [data-native-chat-composer-tray-frame],
+    [data-native-chat-paired-server-asks],
     [data-bot-server-outage],
     [data-notice-kind],
     [role='combobox']
