@@ -115,10 +115,15 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
   }))
   const { ptyApi } = await import('../../../../../../preload/api/terminal/pty-bridge')
   const dispatcher = await import('./pty-dispatcher')
+  const models = await import('./pty-model-restore-channel')
   const handlers = await import('../shutdown/pty-shutdown-data-suspension')
   const watchdog = await import('./terminal-delivery-watchdog')
   const credit = await import('./terminal-pty-ack-gate')
   vi.stubGlobal('window', { api: { pty: ptyApi } })
+  const restores: string[] = []
+  const unregister = models.registerPtyModelRestoreNeededHandler('a', (event) =>
+    restores.push(event.reason)
+  )
   try {
     dispatcher.ensurePtyDispatcher()
     await vi.advanceTimersByTimeAsync(0)
@@ -127,8 +132,10 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
     credit.ackPtyData('a', 100_000)
     ports[0].dispatchEvent(new Event('close'))
     expect(ports).toHaveLength(1)
+    expect(restores).toEqual([])
     await vi.advanceTimersByTimeAsync(30_000)
     expect(ports).toHaveLength(2)
+    expect(restores).toEqual(['delivery-heal'])
     expect(frames[1]).toEqual([{ t: 'pty', c: 'pty:rendererDispatcherReady' }])
     expect(credit.getProcessedPtyCharTotals()).toEqual({})
     expect(watchdog.getTerminalDeliveryWatchdogDiagnostics().receivedCharsByPty).toEqual({})
@@ -136,6 +143,7 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
     await vi.advanceTimersByTimeAsync(90_000)
     expect(frames[1]).toHaveLength(1)
   } finally {
+    unregister()
     watchdog.stopTerminalDeliveryWatchdog()
     handlers.ptyDataHandlers.delete('a')
     vi.unstubAllGlobals()

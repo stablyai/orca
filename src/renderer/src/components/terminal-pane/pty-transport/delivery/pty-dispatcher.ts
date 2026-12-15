@@ -36,6 +36,7 @@ import {
   ptyReplayHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
 import { markCommittedPtyShutdowns } from '../shutdown/pty-shutdown-exit-deferral'
+import { restorePtyModelsAfterPortReplacement } from './pty-model-restore-channel'
 import { handleDispatchedPtyData } from './pty-data-dispatch'
 
 // One IPC listener per channel routes by PTY ID, avoiding MaxListenersExceededWarning across many panes.
@@ -107,6 +108,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
   const unsubscribeReset = window.api.pty.onDeliveryReset?.(() => {
     resetProcessedPtyCharTotals()
     resetReceivedPtyCharTotals()
+    restorePtyModelsAfterPortReplacement()
   })
   if (unsubscribeReset) {
     unsubscribes.push(unsubscribeReset)

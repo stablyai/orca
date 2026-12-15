@@ -1,3 +1,4 @@
+import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
 import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
@@ -144,5 +145,8 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
 }
 
 export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): void {
+  if (!windowHearsPty(batch.ptyId)) {
+    return
+  }
   resolvePtyHolderWindow(batch.ptyId)?.webContents.send('pty:sideEffect', batch)
 }

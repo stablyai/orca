@@ -83,6 +83,7 @@ it('shares one holder identity for control and direct calls, data, side effects 
     const payload = { id: 'a', data: 'hello' }
     const batch = { ptyId: 'a', seq: 1, facts: [] }
     session.sendPtyDataToRenderer('a', payload)
+    sendTerminalSideEffects({ ...batch, ptyId: 'person:f-1:bot-1:usr_mate@@serve-2' })
     sendTerminalSideEffects(batch)
     expect(frames).toEqual([
       { t: 'pty', c: 'pty:data', p: payload },
