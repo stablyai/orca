@@ -1,5 +1,8 @@
 import { AlertTriangle, Check, Loader2, ShieldCheck } from 'lucide-react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import type { PluginTrust } from '../presentation/plugin-access-profile'
 import { pluginTrustWarnings } from '../presentation/plugin-consent-copy'
 import { Button } from '../../ui/button'
@@ -8,6 +11,23 @@ import {
   shownPluginCapabilities
 } from '../presentation/plugin-capability-presentation'
 import type { PluginLogsState } from '../state/use-plugin-logs'
+
+export async function copyPluginLogs(text: string): Promise<void> {
+  try {
+    await window.api.ui.writeClipboardText(text)
+    toast.success(
+      translate('auto.components.settings.PluginDetailSections.logsCopied', 'Logs copied')
+    )
+  } catch (error) {
+    toast.error(
+      translate(
+        'auto.components.settings.PluginDetailSections.logsCopyFailed',
+        "Couldn't copy the logs."
+      ),
+      { description: describeClipboardWriteFailure(error) }
+    )
+  }
+}
 
 export function DetailSection({
   title,
@@ -165,11 +185,7 @@ export function PluginLogsSection({
           </pre>
           {text ? (
             <div className="flex justify-end border-t border-border px-2 py-1">
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => void window.api.ui.writeClipboardText(text)}
-              >
+              <Button variant="ghost" size="xs" onClick={() => void copyPluginLogs(text)}>
                 {t('auto.components.settings.PluginDetailSections.copyLogs', 'Copy')}
               </Button>
             </div>
