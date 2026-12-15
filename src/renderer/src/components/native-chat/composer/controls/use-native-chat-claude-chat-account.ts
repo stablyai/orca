@@ -1,0 +1,106 @@
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { translate } from '@/i18n/i18n'
+import {
+  getStructuredLaunchStateBySessionId,
+  subscribeStructuredAgentLaunchStatus
+} from '@/lib/agent-session/launch/structured-agent-session-launch-state-store'
+import {
+  setLaunchClaudeAccount,
+  takesLaunchClaudeAccount,
+  useLaunchClaudeAccount
+} from '@/lib/agent-session/launch/structured-launch-claude-account'
+import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+/** The account one Claude chat runs on, apart from its project's default. */
+export type NativeChatClaudeChatAccountControl = {
+  /** The chat's own account; null follows its project's, group's or the selected account. */
+  chosen: string | null
+  /** A chat holding a conversation resumes it only on an account that shares its history. */
+  hasConversation: boolean
+  /** Before its first message the choice rides on the create; after, the host saves it. */
+  beforeCreate: boolean
+  pick: (accountId: string | null) => Promise<void>
+}
+
+function subscribeLaunches(listener: () => void): () => void {
+  return subscribeStructuredAgentLaunchStatus(() => listener())
+}
+
+function launchNamesAccount(sessionId: string): boolean {
+  const launch = getStructuredLaunchStateBySessionId(sessionId)
+  return Boolean(
+    launch && launch.intent.createPrepared !== true && takesLaunchClaudeAccount(launch.intent)
+  )
+}
+
+/** Undefined where no per-chat choice applies: another agent, a paired host (whose account ids
+ *  this window must not name), a WSL chat, or a host that routes no accounts. */
+export function useNativeChatClaudeChatAccount(args: {
+  sessionId: string
+  agent: string
+  target: RuntimeClientTarget
+  hostChoice: AgentSessionOptionsResult['claudeChatAccount']
+  rereadOptions?: () => void
+}): NativeChatClaudeChatAccountControl | undefined {
+  const { sessionId, agent, target, hostChoice, rereadOptions } = args
+  const pending = useLaunchClaudeAccount(sessionId)
+  const beforeCreate = useSyncExternalStore(subscribeLaunches, () => launchNamesAccount(sessionId))
+  // The host's answer arrives with the next options read; until then the pick shows. A pick holds
+  // only over the answer it was made against, so a newer answer replaces it.
+  const [picked, setPicked] = useState<{ value: string | null; over: unknown } | null>(null)
+  const hostChosen = hostChoice?.chosen
+  const hasConversation = hostChoice?.hasConversation === true
+  return useMemo((): NativeChatClaudeChatAccountControl | undefined => {
+    if (agent !== 'claude' || target.kind !== 'local') {
+      return undefined
+    }
+    if (beforeCreate) {
+      return {
+        chosen: pending?.accountId ?? null,
+        hasConversation: false,
+        beforeCreate: true,
+        pick: async (accountId) =>
+          setLaunchClaudeAccount(sessionId, accountId ? { kind: 'managed', accountId } : null)
+      }
+    }
+    if (hostChosen === undefined) {
+      return undefined
+    }
+    return {
+      chosen: picked && picked.over === hostChosen ? picked.value : hostChosen,
+      hasConversation,
+      beforeCreate: false,
+      pick: async (accountId) => {
+        setPicked({ value: accountId, over: hostChosen })
+        try {
+          await callStructuredAgentSession(target, 'agentSession.setClaudeAccount', {
+            sessionId,
+            account: accountId ? { kind: 'managed', accountId } : null
+          })
+        } catch {
+          setPicked(null)
+          toast.error(
+            translate(
+              'components.native-chat.claudeAccountChip.saveFailed',
+              'Could not change the Claude account for this chat.'
+            )
+          )
+        }
+        rereadOptions?.()
+      }
+    }
+  }, [
+    agent,
+    target,
+    beforeCreate,
+    pending?.accountId,
+    sessionId,
+    hostChosen,
+    hasConversation,
+    picked,
+    rereadOptions
+  ])
+}

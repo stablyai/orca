@@ -3,6 +3,7 @@ import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-ho
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
+import type { WorktreeMeta } from '../../worktree/meta-types'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../worktree/id'
 
@@ -14,7 +15,8 @@ export type ClaudeWorkspaceBindingLookup = {
   ) => Pick<Repo, 'claudeAccount' | 'projectGroupId' | HostFields> | undefined
   getFolderWorkspace: (
     id: string
-  ) => Pick<FolderWorkspace, 'projectGroupId' | HostFields> | undefined
+  ) => Pick<FolderWorkspace, 'claudeAccount' | 'projectGroupId' | HostFields> | undefined
+  getWorktree?: (id: string) => Pick<WorktreeMeta, 'claudeAccount' | 'hostId'> | undefined
   getProjectGroups: () => readonly Pick<
     ProjectGroup,
     'id' | 'parentGroupId' | 'claudeAccount' | HostFields
@@ -57,17 +59,23 @@ export function claudeAccountBindingForWorkspace(
   if (scope?.type === 'folder') {
     const folder = lookup.getFolderWorkspace(scope.folderWorkspaceId)
     return folder
-      ? groupBinding(folder.projectGroupId, getRepoExecutionHostId(folder), lookup)
+      ? (normalizeClaudeAccountBinding(folder.claudeAccount) ??
+          groupBinding(folder.projectGroupId, getRepoExecutionHostId(folder), lookup))
       : null
   }
-  const repoId = splitWorktreeId(
-    scope?.type === 'worktree' ? scope.worktreeId : workspaceId
-  )?.repoId
+  const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
+  const repoId = splitWorktreeId(worktreeId)?.repoId
   const repo = repoId ? lookup.getRepo(repoId) : undefined
   if (!repo) {
     return null
   }
+  const worktree = lookup.getWorktree?.(worktreeId)
+  const worktreeBinding =
+    worktree && (!worktree.hostId || worktree.hostId === getRepoExecutionHostId(repo))
+      ? normalizeClaudeAccountBinding(worktree.claudeAccount)
+      : null
   return (
+    worktreeBinding ??
     normalizeClaudeAccountBinding(repo.claudeAccount) ??
     groupBinding(repo.projectGroupId, getRepoExecutionHostId(repo), lookup)
   )

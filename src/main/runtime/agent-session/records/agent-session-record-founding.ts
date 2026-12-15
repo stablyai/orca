@@ -1,3 +1,4 @@
+import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
 import { AGENT_SESSION_FOUNDING_FENCE } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
@@ -12,6 +13,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'location'
   | 'provider'
   | 'accountHome'
+  | 'claudeAccount'
   | 'options'
   | 'launchArgs'
   | 'launchDirectory'
@@ -28,12 +30,14 @@ export function agentSessionRecordIdentityFields(
   const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode, ...options } =
     identity.options ?? {}
   const conversationName = normalizeAgentSessionConversationName(identity.conversationName)
+  const claudeAccount = sessionClaudeAccountBinding(identity)
   return {
     schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
     sessionId: identity.sessionId,
     location: identity.location,
     provider: identity.provider,
     accountHome: identity.accountHome,
+    ...(claudeAccount ? { claudeAccount } : {}),
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...(permissionMode ? { permissionMode } : {}),

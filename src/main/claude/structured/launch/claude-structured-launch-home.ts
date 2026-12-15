@@ -4,15 +4,20 @@ import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wi
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 import { adoptClaudeTranscriptIntoIsolatedAccount } from './claude-isolated-history-adoption'
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 
-/** Follow the project's bound account or the current selection and pin its environment for this launch. */
+/** Follow the chat's or project's account, else the current selection, and pin its environment
+ *  for this launch. */
 export async function resolveClaudeStructuredLaunchHome(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  workspaceId?: string
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<string> {
-  return (await prepareClaudeLaunchAccount(router, env, recordHome, false, workspaceId)).home
+  return (
+    await prepareClaudeLaunchAccount(router, env, recordHome, false, workspaceId, sessionAccount)
+  ).home
 }
 
 async function claudeTranscriptExists(input: {

@@ -11,6 +11,8 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   // Single-flight and memoized per host Codex selection so concurrent/repeated non-Codex spawns prepare once.
@@ -33,7 +35,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    claudeAccount?: ClaudeAccountBinding | null
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
@@ -46,6 +49,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           location: location ?? null,
           purpose,
           ...(permissionMode ? { permissionMode } : {}),
+          ...(claudeAccount ? { claudeAccount } : {}),
           workspacePath:
             purpose === 'launch'
               ? async () =>
@@ -89,7 +93,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const read = this.structuredAgentAccountHomeResolver(
       provider,
       '',
-      beforeFirstTurn ? 'catalog' : purpose
+      beforeFirstTurn ? 'catalog' : purpose,
+      undefined,
+      sessionClaudeAccountBinding(record)
     )
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await read?.({ launchEnv, location })) ?? null
@@ -128,7 +134,13 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
-    const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
+    const prepare = this.structuredAgentAccountHomeResolver(
+      provider,
+      '',
+      'launch',
+      launchDirectory,
+      sessionClaudeAccountBinding(record)
+    )
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await prepare?.({ launchEnv, location })) ?? null

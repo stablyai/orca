@@ -134,7 +134,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             input.agent,
             input.worktree,
             'launch',
-            hostLaunchDirectory
+            hostLaunchDirectory,
+            input.claudeAccount
           )
         )
     return !resolved.hostLaunchDirectory && hostLaunchDirectory
@@ -237,6 +238,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       provider: input.agent,
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
+      ...(input.claudeAccount ? { claudeAccount: input.claudeAccount } : {}),
       ...(options ? { options } : {}),
       ...(input.resumeFrom && adoption
         ? {

@@ -18,6 +18,7 @@ import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChatAntigravityAuthChip'
 import { NativeChatClaudeAccountChip } from './NativeChatClaudeAccountChip'
+import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 
 // Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
@@ -33,7 +34,12 @@ export function NativeChatComposerWorkspace({
   terminalTabId: string
   pendingCreationId?: string
   structuredTransport?: NativeChatComposerWorkspaceTarget &
-    Partial<Pick<NativeChatStructuredComposerTransport, 'claudeAccountId' | 'runtime'>>
+    Partial<
+      Pick<
+        NativeChatStructuredComposerTransport,
+        'claudeAccountId' | 'claudeChatAccount' | 'runtime'
+      >
+    >
   isWorking?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -221,6 +227,10 @@ export function NativeChatComposerWorkspace({
         <NativeChatClaudeAccountChip
           accountId={structuredTransport?.claudeAccountId}
           local={structuredTransport?.runtime === 'local'}
+          // A WSL chat follows its lane's selection, so it takes no account of its own.
+          control={getWslDistroFromPath(path) ? undefined : structuredTransport?.claudeChatAccount}
+          worktreeId={rowWorktreeId ?? worktreeId}
+          repoId={repoId}
           textClassName={FOOTER_TEXT}
         />
         <NativeChatAntigravityAuthChip textClassName={FOOTER_TEXT} />

@@ -7,7 +7,8 @@ import {
   claudeRoutedHomeAsync
 } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { claudeAccountBindingUnavailable } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
-import { installedClaudeAccountBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
+import { installedClaudeLaunchBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   resolveOrcaManagedCodexHomePath,
@@ -24,6 +25,8 @@ export type StructuredClaudeAccountHomeDeps = {
   wslDistro: string | null
   /** The chat's workspace; its project's bound account wins over the selection. */
   workspaceId?: string
+  /** The chat's own account, which wins over its project's. */
+  sessionAccount?: ClaudeAccountBinding | null
   /** `identity` names the selected account before its folder exists; the default checks availability. */
   purpose?: 'identity'
   getClaudeConfigDirectory: (
@@ -36,7 +39,9 @@ export async function resolveStructuredClaudeAccountHomePath(
 ): Promise<string> {
   // Why host only: bindings name host accounts; a WSL chat follows its lane's selection, as its
   // terminals do.
-  const binding = deps.wslDistro ? null : installedClaudeAccountBinding(deps.workspaceId)
+  const binding = deps.wslDistro
+    ? null
+    : installedClaudeLaunchBinding(deps.workspaceId, deps.sessionAccount)
   if (binding) {
     const bound = getClaudeProfileRouter()
     // Why throw: following the selection would run another account.

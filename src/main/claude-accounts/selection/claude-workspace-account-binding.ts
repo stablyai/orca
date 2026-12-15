@@ -18,3 +18,12 @@ export function installedClaudeAccountBinding(
 ): ClaudeAccountBinding | null {
   return claudeAccountBindingForWorkspace(workspaceId, installed)
 }
+
+/** The account a chat launches on: its own choice, else its project's or group's; null follows
+ *  the selection. */
+export function installedClaudeLaunchBinding(
+  workspaceId: string | undefined,
+  sessionAccount: ClaudeAccountBinding | null | undefined
+): ClaudeAccountBinding | null {
+  return sessionAccount ?? installedClaudeAccountBinding(workspaceId)
+}

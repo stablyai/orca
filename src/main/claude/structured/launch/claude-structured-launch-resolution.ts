@@ -41,6 +41,7 @@ import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-file
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
+import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
 import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
@@ -138,6 +139,7 @@ export function claudeStructuredLaunchPart(
             active.pendingClear ? record.providerContextBoundary?.operationId : undefined
           )
     const continuesChain = head?.nativeId === providerSessionId
+    const sessionAccount = sessionClaudeAccountBinding(record)
     const cwd = await basis.launchDirectory()
     const envDeps: ClaudeEnvDeps & Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> = {
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
@@ -161,7 +163,8 @@ export function claudeStructuredLaunchPart(
         probeEnv,
         accountHome.path,
         followDesktopSelection,
-        record.location.workspaceId
+        record.location.workspaceId,
+        sessionAccount
       )
     }
     const launchFlags = resolveClaudeLaunchFlags(
@@ -234,7 +237,8 @@ export function claudeStructuredLaunchPart(
       baseEnv,
       accountHome.path,
       followDesktopSelection,
-      record.location.workspaceId
+      record.location.workspaceId,
+      sessionAccount
     )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.

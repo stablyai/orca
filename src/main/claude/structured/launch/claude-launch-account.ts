@@ -8,7 +8,7 @@ import {
 } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { claudeBoundHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
-import { installedClaudeAccountBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
+import { installedClaudeLaunchBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -30,16 +30,17 @@ export async function followsDesktopClaudeSelection(
   )
 }
 
-/** The account a launch runs under is its project's bound account, else the current selection;
- *  the receipt records what it used. */
+/** The account a launch runs under is the chat's own account, else its project's bound account,
+ *  else the current selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
   followDesktopSelection = false,
-  workspaceId?: string
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<ClaudeAccountRecipe> {
-  const binding = installedClaudeAccountBinding(workspaceId)
+  const binding = installedClaudeLaunchBinding(workspaceId, sessionAccount)
   if (!router) {
     if (binding) {
       throw claudeAccountBindingUnavailable()
@@ -72,13 +73,15 @@ export async function withClaudeLaunchAccountPin(
   env: Record<string, string>,
   recordHome: string,
   followDesktopSelection = false,
-  workspaceId?: string
+  workspaceId?: string,
+  sessionAccount?: ClaudeAccountBinding | null
 ): Promise<Record<string, string>> {
   const home = router
     ? await resolveStructuredClaudeAccountHomePath({
         launchEnv: env,
         wslDistro: null,
         ...(workspaceId ? { workspaceId } : {}),
+        ...(sessionAccount ? { sessionAccount } : {}),
         purpose: 'identity',
         getClaudeConfigDirectory: () => router.systemDefaultHome()
       })

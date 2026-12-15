@@ -3,6 +3,8 @@ import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { installClaudeWorkspaceBindingLookup } from '../../claude-accounts/selection/claude-workspace-account-binding'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '../../../shared/worktree/id'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -74,7 +76,19 @@ export function createProviderAccountServices(
     options.codexAccountLifecycle
   )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
-  installClaudeWorkspaceBindingLookup(store)
+  installClaudeWorkspaceBindingLookup({
+    getRepo: (id) => store.getRepo(id),
+    getFolderWorkspace: (id) => store.getFolderWorkspace(id),
+    getProjectGroups: () => store.getProjectGroups(),
+    getWorktree: (id) => {
+      const repoId = splitWorktreeId(id)?.repoId
+      const repo = repoId ? store.getRepo(repoId) : undefined
+      return repo
+        ? (store.getWorktreeMetaForHost(id, getRepoExecutionHostId(repo)) ??
+            store.getWorktreeMeta(id))
+        : store.getWorktreeMeta(id)
+    }
+  })
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {

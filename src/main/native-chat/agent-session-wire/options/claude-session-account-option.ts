@@ -1,3 +1,8 @@
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  sessionClaudeAccountBinding,
+  takesSessionClaudeAccount
+} from '../../../../shared/agent-accounts/claude/claude-session-account'
 import { acquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -28,13 +33,30 @@ export function claudeSessionAccountOption(
   return accountId === undefined ? {} : { claudeAccountId: accountId }
 }
 
+/** A chat's own account choice, offered only where launches route accounts (a saved account). */
+export function claudeChatAccountOption(
+  record: AgentSessionRecord | undefined | null,
+  routesAccounts: boolean = getClaudeProfileRouter() !== undefined
+): Pick<AgentSessionOptionsResult, 'claudeChatAccount'> {
+  if (!record || !routesAccounts || !takesSessionClaudeAccount(record.provider, record.location)) {
+    return {}
+  }
+  return {
+    claudeChatAccount: {
+      chosen: sessionClaudeAccountBinding(record)?.accountId ?? null,
+      hasConversation: record.providerHandleChain.length > 0
+    }
+  }
+}
+
 /** Whether the chat reports account usage, and for a host Claude chat the account it runs on. */
 export function structuredSessionAccountOptions(
   conversation: Parameters<typeof supportsSessionAccountUsage>[0],
   record: AgentSessionRecord | undefined | null
-): Pick<AgentSessionOptionsResult, 'accountUsage' | 'claudeAccountId'> {
+): Pick<AgentSessionOptionsResult, 'accountUsage' | 'claudeAccountId' | 'claudeChatAccount'> {
   return {
     ...(supportsSessionAccountUsage(conversation) ? { accountUsage: true as const } : {}),
-    ...claudeSessionAccountOption(record)
+    ...claudeSessionAccountOption(record),
+    ...claudeChatAccountOption(record)
   }
 }

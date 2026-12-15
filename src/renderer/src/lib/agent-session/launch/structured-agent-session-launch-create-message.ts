@@ -1,3 +1,4 @@
+import { launchClaudeAccount, takesLaunchClaudeAccount } from './structured-launch-claude-account'
 import { StructuredAgentSessionCreateUnknownOutcomeError } from './structured-agent-session-launch-errors'
 import {
   structuredLaunchCompatibleOptions,
@@ -79,13 +80,17 @@ export function prepareStructuredLaunchCreateMessage(
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const claudeAccount = takesLaunchClaudeAccount(intent)
+    ? launchClaudeAccount(intent.sessionId)
+    : undefined
   const params = {
     ...intent.params,
     ...(firstMessage
       ? { firstMessage: { ...firstMessage, ...(selection !== undefined ? { selection } : {}) } }
       : {}),
     ...(options ? { options } : {}),
-    ...(optionsMode ? { optionsMode } : {})
+    ...(optionsMode ? { optionsMode } : {}),
+    ...(claudeAccount ? { claudeAccount } : {})
   }
   intent.params = {
     ...params,

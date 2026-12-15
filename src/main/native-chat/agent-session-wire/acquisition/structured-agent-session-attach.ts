@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -63,6 +64,8 @@ export type AgentSessionAttachParams = {
     conversationName?: string
   }
   options?: Readonly<Record<string, string>>
+  /** Claude on this host: the chat's own saved account, founded with the record. */
+  claudeAccount?: ClaudeAccountBinding
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
@@ -216,6 +219,7 @@ export function reserveRequestFor(input: {
     location: params.location,
     provider: params.provider,
     accountHome: params.accountHome,
+    ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
     ...(params.options ? { options: params.options, models: input.models } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }

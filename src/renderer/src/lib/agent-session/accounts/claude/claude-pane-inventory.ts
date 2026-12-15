@@ -3,7 +3,12 @@ import {
   claudeAccountBindingForWorkspace,
   type ClaudeWorkspaceBindingLookup
 } from '../../../../../../shared/agent-accounts/claude/claude-workspace-account-binding'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { localClaudeWorktree } from './claude-local-worktree'
+import { isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
@@ -106,7 +111,8 @@ export function* localClaudePanes(
 ): Generator<LocalClaudePane> {
   const isLaneInScope = getCodexAccountSwitchLaneMatcher({ owner, target })
   const bindings: ClaudeWorkspaceBindingLookup = {
-    getRepo: (id) => state.repos.find((repo) => repo.id === id),
+    getRepo: (id) => state.repos.find((repo) => repo.id === id && isRepoOnCatalogHost(repo)),
+    getWorktree: (id) => localClaudeWorktree(selectWorktreesByRepo(state), id),
     getFolderWorkspace: (id) => selectFolderWorkspaces(state).find((folder) => folder.id === id),
     getProjectGroups: () => state.projectGroups
   }

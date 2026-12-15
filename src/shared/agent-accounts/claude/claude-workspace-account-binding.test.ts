@@ -21,7 +21,12 @@ function lookup(
 ): ClaudeWorkspaceBindingLookup {
   return {
     getRepo: (id) => repos[id],
-    getFolderWorkspace: (id) => (id === 'f1' ? { projectGroupId: 'child' } : undefined),
+    getFolderWorkspace: (id) =>
+      id === 'f1'
+        ? { projectGroupId: 'child' }
+        : id === 'f-own'
+          ? { projectGroupId: 'child', claudeAccount: personal }
+          : undefined,
     getProjectGroups: () => [
       { id: 'parent', parentGroupId: null, claudeAccount: axion },
       { id: 'child', parentGroupId: 'parent' }
@@ -35,9 +40,34 @@ describe('claudeAccountBindingForWorkspace', () => {
     expect(claudeAccountBindingForWorkspace('worktree:repo-own::C:/r', lookup())).toEqual(personal)
     expect(claudeAccountBindingForWorkspace('worktree:repo-grouped::C:/r', lookup())).toEqual(axion)
     expect(claudeAccountBindingForWorkspace('folder:f1', lookup())).toEqual(axion)
+    expect(claudeAccountBindingForWorkspace('folder:f-own', lookup())).toEqual(personal)
     expect(claudeAccountBindingForWorkspace('worktree:repo-loose::C:/r', lookup())).toBeNull()
     // A malformed saved binding must not become an account selection.
     expect(claudeAccountBindingForWorkspace('worktree:repo-bad::C:/r', lookup())).toBeNull()
+  })
+
+  it('keeps a migrated folder binding on its worktree without overriding sibling projects', () => {
+    const migratedWorktree = lookup({
+      getWorktree: (id) =>
+        id === 'repo-grouped::C:/folder' ? { claudeAccount: personal } : undefined
+    })
+
+    expect(
+      claudeAccountBindingForWorkspace('worktree:repo-grouped::C:/folder', migratedWorktree)
+    ).toEqual(personal)
+    expect(
+      claudeAccountBindingForWorkspace('worktree:repo-grouped::C:/other', migratedWorktree)
+    ).toEqual(axion)
+  })
+
+  it('ignores a worktree binding owned by another execution host', () => {
+    const foreignWorktree = lookup({
+      getWorktree: () => ({ claudeAccount: personal, hostId: 'ssh:other' })
+    })
+
+    expect(
+      claudeAccountBindingForWorkspace('worktree:repo-grouped::C:/r', foreignWorktree)
+    ).toEqual(axion)
   })
 
   it('stops on a cyclic group chain', () => {

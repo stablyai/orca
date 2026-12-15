@@ -40,6 +40,7 @@ export function mergeWorktree(
     ...(meta?.instanceId !== undefined ? { instanceId: meta.instanceId } : {}),
     repoId,
     ...(meta?.projectId !== undefined ? { projectId: meta.projectId } : {}),
+    ...(meta?.claudeAccount ? { claudeAccount: meta.claudeAccount } : {}),
     ...(meta?.hostId !== undefined ? { hostId: meta.hostId } : {}),
     ...(meta?.projectHostSetupId !== undefined
       ? { projectHostSetupId: meta.projectHostSetupId }
