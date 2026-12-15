@@ -147,7 +147,7 @@ export function AutomationDetailHealth({
         value: t('auto.components.automations.AutomationDetail.usageUnavailable', 'Unavailable'),
         detail: null
       }
-    : promptCacheCellText(usage.promptCache, t, intlLocale)
+    : promptCacheCellText(usage.promptCache, runs.length, t, intlLocale)
 
   return (
     <div className="@container overflow-hidden rounded-lg border border-border/60">
