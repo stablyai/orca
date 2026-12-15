@@ -17,7 +17,10 @@ import {
   strictPluginArtifactErrors,
   strictPluginArtifactWarnings
 } from '../../../shared/plugins/authoring/plugin-strict-artifact-checks'
-import { validatePluginFile } from '../../../shared/plugins/installation/plugin-file-validation'
+import {
+  parsePluginFileText,
+  validatePluginFile
+} from '../../../shared/plugins/installation/plugin-file-validation'
 import {
   localPluginPublisher,
   withPluginPublisher
@@ -102,14 +105,16 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
   const name = basename(file)
   const kind = name === PLUGIN_CATALOG_FILENAME ? 'catalog' : 'plugin'
   let raw: unknown
+  let encodingErrors: string[]
   try {
-    raw = JSON.parse(readFileSync(file, 'utf8'))
+    ;({ raw, errors: encodingErrors } = parsePluginFileText(readFileSync(file, 'utf8')))
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     return { path: root, file, kind, valid: false, errors: [`invalid JSON: ${detail}`] }
   }
   const errors = validatePluginFile(name, raw, catalogFileReader(root))
   const parsed = kind === 'plugin' && errors.length === 0 ? parsePluginManifest(raw) : null
+  errors.unshift(...encodingErrors)
   if (!parsed?.ok) {
     return { path: root, file, kind, valid: errors.length === 0, errors }
   }
@@ -118,7 +123,8 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
   errors.push(...(await contentErrors(root, manifest)), ...hostCalls.errors)
   const warnings = [
     ...strictPluginArtifactWarnings(manifest, manifestTextReader(root)),
-    ...hostCalls.warnings
+    ...hostCalls.warnings,
+    ...(parsed.warnings ?? [])
   ]
   return {
     path: root,

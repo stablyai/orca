@@ -1,4 +1,10 @@
 import process from 'node:process'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import type { OrcadNativePreflightReport } from '../../../shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
+import {
+  probeRustPtyHostReadiness,
+  type RustPtyHostReadiness
+} from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { setRuntimeTerminalUnavailableCause } from '../../runtime/terminal/launch/native-terminal-availability'
 import { terminalUnavailableMessage } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import {
@@ -9,9 +15,16 @@ import {
 } from './node-pty-precondition'
 import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 
+const RUST_PTY_HOST_UNANSWERED =
+  'the bundled orca-terminal-host readiness probe did not finish in time, so nothing was established'
+
 type NativePreflightHooks = {
   /** The slot's last launch on this unchanged host passed this probe (startup qualification). */
   qualified?: boolean
+  /** Overrides Bun standalone detection (where node-pty fallback does not exist). */
+  bunStandalone?: boolean
+  /** The caller's orca-terminal-host probe; only an answered failure may block a Bun standalone. */
+  rustPtyHost?: RustPtyHostReadiness
   check?: () => NodePtyPreconditionVerdict
   toolchainHints?: (platform: NodeJS.Platform) => string[]
   warn?: (message: string) => void
@@ -33,10 +46,24 @@ export function runOrcadNativePreflightVerdict(
     setRuntimeTerminalUnavailableCause(null)
     return 'ok'
   }
-  const check = hooks.check ?? checkNodePtyPrecondition
-  const warn = hooks.warn ?? ((message: string) => console.warn(message))
   const fail = hooks.fail ?? ((message: string) => console.error(message))
   const exit = hooks.exit ?? ((code: number) => process.exit(code) as never)
+  const warn = hooks.warn ?? ((message: string) => console.warn(message))
+  if (hooks.bunStandalone ?? isBunStandaloneRuntime()) {
+    if (hooks.rustPtyHost === 'unanswered') {
+      setRuntimeTerminalUnavailableCause({ reason: 'unknown', detail: RUST_PTY_HOST_UNANSWERED })
+      warn(`orcad: ${RUST_PTY_HOST_UNANSWERED}`)
+      return 'unverifiable'
+    }
+    setRuntimeTerminalUnavailableCause({
+      reason: 'load_failed',
+      detail: 'rust_pty_host_unavailable'
+    })
+    fail('orcad: rust_pty_host_unavailable — bundled orca-terminal-host failed its readiness probe')
+    exit(ORCAD_EXIT_CONFIGURATION)
+    return 'blocked'
+  }
+  const check = hooks.check ?? checkNodePtyPrecondition
   const verdict = check()
 
   if (verdict.status === 'ok') {
@@ -65,4 +92,36 @@ export function runOrcadNativePreflightVerdict(
   // an inconclusive probe would take down hosts that work.
   warn(`orcad: ${formatNodePtyPreconditionReport(verdict, message)}`)
   return verdict.status
+}
+
+type NativePreflightReportDeps = {
+  probeRustPtyHost?: () => Promise<RustPtyHostReadiness>
+  isBunStandalone?: () => boolean
+  checkNodePty?: () => Promise<NodePtyPreconditionVerdict> | NodePtyPreconditionVerdict
+}
+
+/** Actively probes Rust PTY host readiness before reporting ok; falls back to node-pty only on Node. */
+export async function evaluateOrcadNativePreflightReport(
+  deps: NativePreflightReportDeps = {}
+): Promise<OrcadNativePreflightReport> {
+  const rustPtyHost = await (deps.probeRustPtyHost ?? probeRustPtyHostReadiness)()
+  if (rustPtyHost === 'ready') {
+    return { type: 'orcad_native_preflight', status: 'ok', reason: null }
+  }
+  if ((deps.isBunStandalone ?? isBunStandaloneRuntime)()) {
+    if (rustPtyHost === 'unanswered') {
+      return { type: 'orcad_native_preflight', status: 'unverifiable', reason: 'unknown' }
+    }
+    return {
+      type: 'orcad_native_preflight',
+      status: 'blocked',
+      reason: 'rust_pty_host_unavailable'
+    }
+  }
+  const verdict = await (deps.checkNodePty ?? checkNodePtyPrecondition)()
+  return {
+    type: 'orcad_native_preflight',
+    status: verdict.status,
+    reason: verdict.reason ?? null
+  }
 }

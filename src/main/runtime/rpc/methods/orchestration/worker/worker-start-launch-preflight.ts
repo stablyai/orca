@@ -1,51 +1,51 @@
+import { resolveWorkerRoleParams } from '../../../../../../shared/orchestration-worker-roles'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { resolveDispatchCallerWorktreeId } from '../orchestration-caller-workspace'
-import { resolveWorkerStartModeOnHost } from '../structured-workers/orchestration-worker-start-mode'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import { lineageModeForResolvedAgent } from './start/worker-chat-lineage'
+import { resolveLocalWorkerStartPreferences } from './start/launch/worker-opencode-model-preflight'
+import type { WorkerWorktreeCreationTarget } from './start/placement/worker-worktree-creation'
 import type { WorkerStartInput } from './start/worker-start-input'
-import { resolveWorkerConfiguredAgentParams } from './start/launch/worker-configured-agent-preflight'
-import { probeWorkerOpenCodeModelLaunchSupport } from './start/launch/worker-opencode-model-preflight'
 import { preflightStructuredWorkerFast } from './worker-structured-fast-preflight'
 import { prepareLocalWorkerStart } from './start/launch/worker-start-validation'
-import type { WorkerWorktreeCreationTarget } from './start/placement/worker-worktree-creation'
+import {
+  preflightWorkerAgentOnHost,
+  preflightWorkerLaunchMode
+} from './start/launch/worker-agent-host-preflight'
+import {
+  refuseUnmatchedWorkerSelector,
+  type WorkerStartSelectorLabel
+} from './start/worker-start-selector-refusal'
 
 export async function preflightLocalWorkerStartLaunch(args: {
   params: WorkerStartInput
   runtime: OrcaRuntimeService
-  callerSession?: OrchestrationEntryCaller
-  requestedWorktree: string
+  existingWorktree: string
+  targetLabel: WorkerStartSelectorLabel
   createsWorktree: boolean
-  creationTargetFor: (callerWorktreeId: string) => Promise<WorkerWorktreeCreationTarget>
+  creationTargetFor: () => Promise<WorkerWorktreeCreationTarget>
+  reopensTerminal?: true
   mode: WorkerStartModeReceipt
+  chatLineage?: boolean
 }) {
-  const { params, runtime, callerSession, requestedWorktree, createsWorktree, mode } = args
-  const launchParams = await resolveWorkerConfiguredAgentParams(runtime, params, async () => {
-    const callerWorkspaceId = await resolveDispatchCallerWorktreeId(
+  const { params, runtime, existingWorktree, createsWorktree, targetLabel } = args
+  const { launchParams, openCodeModelLaunchSupported, probeDropWarning } =
+    await resolveLocalWorkerStartPreferences({
+      params,
+      createsWorktree,
+      existingWorktree,
+      targetLabel,
       runtime,
-      params.from,
-      callerSession
-    )
-    return createsWorktree
-      ? { repo: (await args.creationTargetFor(callerWorkspaceId)).repoSelector }
-      : {
-          worktree: requestedWorktree === 'current' ? `id:${callerWorkspaceId}` : requestedWorktree
-        }
+      resolveTarget: async () =>
+        createsWorktree
+          ? { repo: (await args.creationTargetFor()).repoSelector }
+          : { worktree: existingWorktree }
+    })
+  const mode = lineageModeForResolvedAgent(runtime, args.mode, {
+    chatLineage: args.chatLineage,
+    params,
+    agent: launchParams.agent
   })
-  let openCodeModelLaunchSupported = false
-  if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
-    const callerWorkspaceId = await resolveDispatchCallerWorktreeId(
-      runtime,
-      params.from,
-      callerSession
-    )
-    openCodeModelLaunchSupported = await probeWorkerOpenCodeModelLaunchSupport(
-      runtime,
-      launchParams,
-      { worktree: requestedWorktree === 'current' ? `id:${callerWorkspaceId}` : requestedWorktree }
-    )
-  }
 
   let fastWorkspace: Awaited<ReturnType<typeof runtime.showManagedTerminalWorkspace>> | undefined
   let fastWorkerMode: WorkerStartModeReceipt | undefined
@@ -63,20 +63,15 @@ export async function preflightLocalWorkerStartLaunch(args: {
         { effectsApplied: false }
       )
     }
-    const callerWorkspaceId = await resolveDispatchCallerWorktreeId(
-      runtime,
-      params.from,
-      callerSession
+    fastWorkspace = await refuseUnmatchedWorkerSelector(args.targetLabel, () =>
+      runtime.showManagedTerminalWorkspace(existingWorktree)
     )
-    fastWorkspace = await runtime.showManagedTerminalWorkspace(
-      requestedWorktree === 'current' ? `id:${callerWorkspaceId}` : requestedWorktree
-    )
-    fastWorkerMode = await resolveWorkerStartModeOnHost(
+    fastWorkerMode = await preflightWorkerAgentOnHost({
       runtime,
       mode,
-      fastWorkspace.id,
-      launchParams.agent
-    )
+      agent: launchParams.agent,
+      resolvedWorktree: fastWorkspace
+    })
     if (fastWorkerMode.mode === 'structured') {
       structuredFastServiceTier = await preflightStructuredWorkerFast({
         runtime,
@@ -89,7 +84,7 @@ export async function preflightLocalWorkerStartLaunch(args: {
     }
   }
 
-  const prepared = prepareLocalWorkerStart({
+  const prepared = await prepareLocalWorkerStart({
     params: launchParams,
     createsWorktree,
     runtime,
@@ -97,5 +92,56 @@ export async function preflightLocalWorkerStartLaunch(args: {
     structuredFastModeSupported,
     structuredFastServiceTier
   })
-  return { ...prepared, fastWorkspace, fastWorkerMode }
+  const warning = probeDropWarning ?? prepared.launch.warning
+  return { ...prepared, launchParams, fastWorkspace, fastWorkerMode, warning }
+}
+
+export async function preflightPreparedWorkerStart(
+  args: Omit<Parameters<typeof preflightWorkerLaunchMode>[0], 'resolvedLaunch'> & {
+    createsWorktree: boolean
+  },
+  prepared: Awaited<ReturnType<typeof preflightLocalWorkerStartLaunch>>
+) {
+  const preflight = await preflightWorkerLaunchMode({
+    ...args,
+    mode: prepared.fastWorkerMode ?? args.mode,
+    resolvedLaunch: prepared
+  })
+  const { runtime, agent, createsWorktree, creationTarget, resolvedWorktree } = args
+  const { launch, mode } = preflight
+  const params = prepared.launchParams
+  if (
+    agent &&
+    (mode.mode === 'terminal' || createsWorktree) &&
+    (params.role || params.fastMode !== undefined)
+  ) {
+    await runtime.preflightOrchestrationWorkerLaunch(
+      agent,
+      launch.preferences,
+      createsWorktree
+        ? { repo: creationTarget?.repoSelector ?? params.repo }
+        : resolvedWorktree
+          ? { worktree: `id:${resolvedWorktree.id}` }
+          : {}
+    )
+  }
+  return preflight
+}
+
+export function applyWorkerStartRole(runtime: OrcaRuntimeService, params: WorkerStartInput) {
+  if (!params.role) {
+    return params
+  }
+  try {
+    return resolveWorkerRoleParams(
+      params,
+      runtime.requireStore().getSettings().orchestrationWorkerRoles
+    )
+  } catch (error) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      error instanceof Error ? error.message : 'Invalid worker role profile.',
+      { effectsApplied: false }
+    )
+  }
 }

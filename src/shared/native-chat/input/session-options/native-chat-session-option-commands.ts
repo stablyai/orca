@@ -4,6 +4,7 @@ import type {
   CatalogModel,
   CatalogOptionApply
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import type { SessionOptionValue } from '../native-chat-session-options'
 import {
   clearNativeChatSessionModel,
@@ -11,8 +12,13 @@ import {
   flattenNativeChatSessionOptionRecord,
   isFlipOnlyMidSession,
   matchNativeChatCatalogModelId,
+  setTrackedSessionOption,
   type NativeChatSessionOptionRecord
 } from './native-chat-session-option-state'
+import {
+  carryNativeChatValuesWithoutModel,
+  nativeChatOptionsWithoutModel
+} from './native-chat-session-option-values-without-model'
 import { resolveEffectiveNativeChatModelId } from './native-chat-session-option-snapshot'
 
 export function parseBuiltSessionOptionCommand(
@@ -88,7 +94,7 @@ function recordCommandApply(args: {
   command: string
   /** Validate/canonicalize parsed values: command templates also match leading prose, which would become raw option labels and erase model-scoped options. */
   canonicalize: (value: string) => string | null
-  /** Picker’s effective model, including CLI default; otherwise typed options are lost and retyping that default falsely resets state. */
+  /** Picker’s effective model, including CLI default, so retyping that default keeps state and typed options persist under it. */
   effectiveModelId: string | null
   persist?: PersistSessionOption
 }): boolean {
@@ -97,7 +103,7 @@ function recordCommandApply(args: {
     return false
   }
   if (isFlipOnlyMidSession(midSession) && command === midSession.command) {
-    clearTrackedSessionOption(record, effectiveModelId, optionId)
+    clearTrackedSessionOption(record, optionId)
     return true
   }
   if (isSessionOptionAgentPickerCommand(midSession, command)) {
@@ -120,18 +126,14 @@ function recordCommandApply(args: {
     if (previousModelId !== value) {
       // Switching models can reset live options; previously tracked destination values are no longer evidence.
       delete record.valuesByModel[value]
+    } else {
+      carryNativeChatValuesWithoutModel(record, value)
     }
-    record.model = { value, source: 'dispatched' }
+    setTrackedSessionOption(record, 'model', value, 'dispatched')
     persist?.(value, optionId, value)
     return true
   }
-  if (!previousModelId) {
-    return true
-  }
-  record.valuesByModel[previousModelId] = {
-    ...record.valuesByModel[previousModelId],
-    [optionId]: { value, source: 'dispatched' }
-  }
+  setTrackedSessionOption(record, optionId, value, 'dispatched')
   persist?.(previousModelId, optionId, value)
   return true
 }
@@ -152,19 +154,25 @@ export function recordNativeChatSessionOptionCommand(args: {
     midSession: catalog.modelApply.midSession,
     command,
     // Use hook model matching for aliases/full provider ids. Reject whitespace: multiline/prose inputs may merely begin with /model and cannot prove dispatch.
-    canonicalize: (value) =>
-      /\s/.test(value)
-        ? null
-        : // Fall back to seeded aliases absent from host discovery; withTrackedNativeChatModel restores their row.
-          (matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, value) ??
-          matchNativeChatCatalogModelId(catalog, value)),
+    canonicalize: (value) => {
+      if (/\s/.test(value)) {
+        return null
+      }
+      const allowUnlistedRoute = optionCatalogAgent(record.agent) === 'claude'
+      // Fall back to seeded aliases absent from host discovery; withTrackedNativeChatModel restores their row.
+      return (
+        matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, value, {
+          allowUnlistedRoute
+        }) ?? matchNativeChatCatalogModelId(catalog, value, { allowUnlistedRoute })
+      )
+    },
     effectiveModelId: resolveEffectiveNativeChatModelId(catalog, models, record),
     persist
   })
   // Re-resolved: the command above may have just tracked a model.
   const modelId = resolveEffectiveNativeChatModelId(catalog, models, record)
   const model = modelId ? models.find((candidate) => candidate.id === modelId) : undefined
-  for (const option of model?.options ?? []) {
+  for (const option of model?.options ?? (modelId ? [] : nativeChatOptionsWithoutModel(catalog))) {
     opensAgentPicker =
       opensAgentPicker || isSessionOptionAgentPickerCommand(option.apply.midSession, command)
     changed =

@@ -1,10 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { readAgentLaunchNotice } from './agent-launch-request'
 import type { AgentLaunchResult } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import type { LaunchedAgentOpens } from './launched-agent-opener'
 import type { MobileExistingAgentLaunch } from './mobile-existing-agent-launch'
 
@@ -14,6 +11,8 @@ export type MobilePromptedAgentLaunch =
   | { kind: 'prompt-not-sent'; prompt: string; opens: LaunchedAgentOpens; warning?: string }
   /** Nothing started; `message` says why. */
   | { kind: 'not-started'; message: string }
+  /** Nothing started: the computer's Orca is too old to start an agent from a phone. */
+  | { kind: 'host-update' }
   /** The agent may be running; do not launch again until the user has looked. */
   | { kind: 'unconfirmed'; message: string }
 
@@ -25,10 +24,7 @@ export function launchedAgentOpens(result: AgentLaunchResult): LaunchedAgentOpen
   return outcome.kind === 'structured'
     ? {
         worktreeId,
-        paneKey: structuredAgentSessionPaneKey(
-          outcome.tabId ?? structuredAgentSessionTabId(outcome.sessionId),
-          outcome.sessionId
-        )
+        paneKey: chatPaneKey(outcome.sessionId)
       }
     : { worktreeId, paneKey: outcome.paneKey ?? null }
 }
@@ -54,13 +50,7 @@ export function promptedAgentLaunchResult(
         : { kind: 'prompt-not-sent', prompt: text, ...extra }
     }
     case 'unsupported':
-      return {
-        kind: 'not-started',
-        message: translate(
-          'session.prAiTriageLaunch.updateRequired',
-          'Update Orca on this host to start an agent from your phone.'
-        )
-      }
+      return { kind: 'host-update' }
     case 'failed':
     case 'tab-closed':
       return { kind: 'not-started', message: launched.message }

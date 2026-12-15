@@ -1,28 +1,31 @@
 // What a person on this computer, its phone, or a window paired to it does about asks from agents
-// on servers this computer is paired to: introduce an agent in a server's chat, answer a card, and
-// choose the servers that may ask an agent without asking each time.
+// on servers this computer is paired to: answer a server's one prompt, and turn each server's switch
+// on or off.
 import { defineMethod, type RpcContext } from '../../core'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
-import { pairedServerAsksFor } from '../../../orchestration/federation/paired-server-asks/paired-server-asks-pull'
-import { decidePairedServerAsk } from '../../../orchestration/federation/paired-server-asks/paired-server-ask-decisions'
-import { safeJson } from '../../../orchestration/federation/paired-server-asks/paired-server-ask-import'
 import {
-  allowServer,
+  knownServerAsksSupport,
+  knownServerPlatform,
+  readServerAsksSupport
+} from '../../../orchestration/federation/paired-server-asks/paired-server-asks-pull'
+import {
+  decidePairedServerAsk,
+  setPairedServerAgentAccess
+} from '../../../orchestration/federation/paired-server-asks/paired-server-ask-decisions'
+import {
+  getPairedServerAccess,
   listPairedServerAsks,
-  listServerAllowances,
-  recordIntroduction,
-  removeServerAllowance
+  listPairedServerPrompts
 } from '../../../orchestration/db/federation/paired-server-asks-store'
-import { ClientAskPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
-  PairedServerAllowParams,
-  PairedServerAllowancesParams,
   PairedServerAskDecideParams,
-  PairedServerAskIntroduceParams,
   PairedServerAskListParams,
-  PairedServerDisallowParams
+  PairedServerServersParams,
+  PairedServerSetAccessParams,
+  type PairedServerListItem
 } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { pairedServerLabel } from '../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 
 function requirePerson(ctx: RpcContext, what: string): void {
   if (!isPersonCaller(ctx)) {
@@ -32,23 +35,6 @@ function requirePerson(ctx: RpcContext, what: string): void {
       { effectsApplied: false }
     )
   }
-}
-
-/** The server's key, which these choices are kept by; refused while it can't be read. */
-async function serverKey(ctx: RpcContext, environmentId: string): Promise<string> {
-  const asks = await pairedServerAsksFor(
-    ctx.runtime,
-    ctx.runtime.getOrchestrationDb(),
-    environmentId
-  ).catch(() => null)
-  if (!asks) {
-    throw new OrchestrationError(
-      'remote_runtime_unavailable',
-      "Can't reach that server yet, or its Orca can't send messages to agents here. Nothing was changed.",
-      { effectsApplied: false }
-    )
-  }
-  return asks.serverKey
 }
 
 /** Each server's name as this computer's own catalog has it, never as the server reports it. */
@@ -63,7 +49,7 @@ async function serverNames(
           environmentId,
           await ctx.runtime
             .resolveOrchestrationWorkerServer(environmentId)
-            .then((server) => server.name)
+            .then((server) => pairedServerLabel(server).name)
             .catch(() => null)
         ] as const
     )
@@ -71,58 +57,84 @@ async function serverNames(
   return new Map(names)
 }
 
-export const PAIRED_SERVER_ASKS_METHODS = [
-  defineMethod({
-    name: 'pairedServerAsks.introduce',
-    permission: 'workspace',
-    params: PairedServerAskIntroduceParams,
-    handler: async (params, ctx) => {
-      requirePerson(ctx, 'introduce an agent here to a server chat')
-      recordIntroduction(ctx.runtime.getOrchestrationDb(), {
-        serverKey: await serverKey(ctx, params.environmentId),
-        rootSession: params.rootSession,
-        botId: params.botId,
-        environmentId: params.environmentId
-      })
-      ctx.runtime.ensureOrchestrationPeerMailRelay(params.environmentId)
-      return { introduced: true }
+/** One paired server's row: its key and switch, and whether its Orca can send asks as read so far.
+ *  An unread one is read in the background, so the next read knows. */
+async function pairedServerItem(
+  ctx: RpcContext,
+  entry: { environmentId: string; name: string }
+): Promise<PairedServerListItem> {
+  const server = await ctx.runtime
+    .resolveOrchestrationWorkerServer(entry.environmentId)
+    .catch(() => null)
+  if (!server) {
+    return {
+      environmentId: entry.environmentId,
+      serverName: entry.name,
+      serverKey: null,
+      platform: null,
+      access: null,
+      supported: null
     }
-  }),
+  }
+  const support = knownServerAsksSupport(ctx.runtime, server)
+  if (support === undefined) {
+    void readServerAsksSupport(ctx.runtime, server).catch(() => undefined)
+  }
+  const label = pairedServerLabel(server)
+  return {
+    environmentId: entry.environmentId,
+    serverName: label.name,
+    ...(label.sharedAgentName ? { sharedAgentName: label.sharedAgentName } : {}),
+    serverKey: server.peerFingerprint,
+    platform: knownServerPlatform(ctx.runtime, server),
+    access:
+      getPairedServerAccess(ctx.runtime.getOrchestrationDb(), server.peerFingerprint)?.state ??
+      null,
+    supported: support === undefined ? null : support !== null
+  }
+}
+
+export const PAIRED_SERVER_ASKS_METHODS = [
   defineMethod({
     name: 'pairedServerAsks.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: PairedServerAskListParams,
     handler: async (params, ctx) => {
-      const rows = listPairedServerAsks(ctx.runtime.getOrchestrationDb(), { state: 'card' }).filter(
+      // One prompt per server, on the agent its oldest waiting ask names; read from the row alone,
+      // so an ask that can't be read never hides its server's prompt.
+      const db = ctx.runtime.getOrchestrationDb()
+      const rows = listPairedServerPrompts(db).filter(
         (row) => params.botId === undefined || row.bot_id === params.botId
       )
+      const waiting = new Map<string, string[]>()
+      for (const row of listPairedServerAsks(db, { state: 'card' })) {
+        waiting.set(row.server_key, [...(waiting.get(row.server_key) ?? []), row.message_id])
+      }
       const names = await serverNames(
         ctx,
         rows.map((row) => row.environment_id)
       )
-      // The agent's Home chat, where a phone shows its cards inline.
       const botOf = new Map(ctx.runtime.bots.list().map((bot) => [bot.id, bot]))
       return {
-        cards: rows.flatMap((row) => {
-          const ask = ClientAskPayload.safeParse(safeJson(row.payload))
-          if (!ask.success) {
-            return []
+        cards: rows.map((row) => {
+          const serverName = names.get(row.environment_id) ?? null
+          return {
+            kind: 'server_access' as const,
+            messageId: row.message_id,
+            waitingMessageIds: waiting.get(row.server_key) ?? [row.message_id],
+            environmentId: row.environment_id,
+            serverName,
+            botId: row.bot_id,
+            botName: botOf.get(row.bot_id)?.name ?? null,
+            botChatSessionId: botOf.get(row.bot_id)?.chatSessionId ?? null,
+            // No text the server wrote: the prompt is about the server, not one message.
+            rootSession: '',
+            from: { label: serverName ?? 'Paired server', sender: null },
+            subject: '',
+            body: '',
+            createdAt: row.created_at
           }
-          return [
-            {
-              messageId: row.message_id,
-              environmentId: row.environment_id,
-              serverName: names.get(row.environment_id) ?? null,
-              botId: row.bot_id,
-              botName: botOf.get(row.bot_id)?.name ?? null,
-              botChatSessionId: botOf.get(row.bot_id)?.chatSessionId ?? null,
-              rootSession: row.root_session,
-              from: { label: ask.data.senderLabel, sender: ask.data.sender ?? null },
-              subject: ask.data.subject,
-              body: ask.data.body ?? '',
-              createdAt: row.created_at
-            }
-          ]
         })
       }
     }
@@ -130,43 +142,50 @@ export const PAIRED_SERVER_ASKS_METHODS = [
   defineMethod({
     name: 'pairedServerAsks.decide',
     permission: 'workspace',
+    share: 'not-shared',
     params: PairedServerAskDecideParams,
-    handler: (params, ctx) => {
-      requirePerson(ctx, 'answer a message from an agent on a paired server')
-      return { decided: decidePairedServerAsk(ctx.runtime, params.messageId, params.decision) }
-    }
-  }),
-  defineMethod({
-    name: 'pairedServerAsks.allowances',
-    permission: 'workspace',
-    params: PairedServerAllowancesParams,
-    handler: (params, ctx) => ({
-      servers: listServerAllowances(ctx.runtime.getOrchestrationDb(), params.botId)
-    })
-  }),
-  defineMethod({
-    name: 'pairedServerAsks.allow',
-    permission: 'workspace',
-    params: PairedServerAllowParams,
     handler: async (params, ctx) => {
-      requirePerson(ctx, 'let a paired server ask an agent here')
-      allowServer(ctx.runtime.getOrchestrationDb(), {
-        serverKey: await serverKey(ctx, params.environmentId),
-        botId: params.botId,
-        environmentId: params.environmentId
-      })
-      ctx.runtime.ensureOrchestrationPeerMailRelay(params.environmentId)
-      return { allowed: true }
+      requirePerson(ctx, 'answer a message from an agent on a paired server')
+      return {
+        decided: await decidePairedServerAsk(ctx.runtime, params.messageId, params.decision)
+      }
     }
   }),
   defineMethod({
-    name: 'pairedServerAsks.disallow',
+    name: 'pairedServerAsks.servers',
     permission: 'workspace',
-    params: PairedServerDisallowParams,
-    handler: (params, ctx) => {
-      requirePerson(ctx, 'change which paired servers may ask an agent here')
-      removeServerAllowance(ctx.runtime.getOrchestrationDb(), params.serverKey, params.botId)
-      return { removed: true }
+    share: 'not-shared',
+    params: PairedServerServersParams,
+    handler: async (_params, ctx) => {
+      const paired = await ctx.runtime.listOrchestrationWorkerServers().catch(() => [])
+      return { servers: await Promise.all(paired.map((entry) => pairedServerItem(ctx, entry))) }
+    }
+  }),
+  defineMethod({
+    name: 'pairedServerAsks.setServerAccess',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PairedServerSetAccessParams,
+    handler: async (params, ctx) => {
+      requirePerson(ctx, "change whether a paired server's agents may message agents here")
+      const server = await ctx.runtime
+        .resolveOrchestrationWorkerServer(params.environmentId)
+        .catch(() => null)
+      const applied =
+        server &&
+        (await setPairedServerAgentAccess(
+          ctx.runtime,
+          { serverKey: server.peerFingerprint, environmentId: params.environmentId },
+          params.allowed
+        ))
+      if (!applied) {
+        throw new OrchestrationError(
+          'remote_runtime_unavailable',
+          'That server is no longer paired with this computer. Nothing was changed.',
+          { effectsApplied: false }
+        )
+      }
+      return { allowed: params.allowed }
     }
   })
 ]

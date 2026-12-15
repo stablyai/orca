@@ -2,11 +2,7 @@ import { Laptop, Loader2, X } from 'lucide-react'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import {
-  ACTIVE_TAB_INDICATOR_CLASSES,
-  getTabRootStateClasses,
-  getTabStripBorderClasses
-} from '../strip/drop-indicator'
+import { getTabRootStateClasses, INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 import {
   describeClientHostedBrowserRowHost,
   getClientHostedBrowserRowLabel
@@ -19,17 +15,13 @@ import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 export default function ClientHostedBrowserTab({
   row,
   isActive,
-  hasTabsToRight,
   onActivate,
-  onClose,
-  includeTopTabBorder = true
+  onClose
 }: {
   row: ClientHostedBrowserRow
   isActive: boolean
-  hasTabsToRight: boolean
   onActivate: () => void
   onClose: () => void
-  includeTopTabBorder?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const slotProps = useTabStripSlotProps(row.browserPageId, isActive)
@@ -48,7 +40,7 @@ export default function ClientHostedBrowserTab({
       >
         <div
           data-client-hosted-browser-row-id={row.browserPageId}
-          className={`w-full group relative flex h-full cursor-pointer select-none items-center px-1.5 text-xs outline-none focus:outline-none focus-visible:outline-none ${getTabStripBorderClasses(hasTabsToRight, { includeTopBorder: includeTopTabBorder })} ${getTabRootStateClasses(isActive)}`}
+          className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs ${getTabRootStateClasses(isActive)}`}
           onPointerDown={onActivate}
           onMouseDown={(event) => {
             if (event.button === 1) {
@@ -64,23 +56,18 @@ export default function ClientHostedBrowserTab({
             }
           }}
         >
-          {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
           <PageIcon
             className={`mr-1 size-3 shrink-0 ${loading ? 'motion-safe:animate-spin' : ''} ${row.hostAbsent ? 'text-muted-foreground' : 'text-blue-500'}`}
             aria-hidden
           />
-          <span
-            className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${row.hostAbsent ? 'text-muted-foreground' : ''}`}
-          >
-            {label}
-          </span>
+          <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{label}</span>
           <button
             type="button"
             aria-label={t('browser.clientHosted.hostRowClose', 'Close hosted page')}
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${
               isActive
                 ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                : 'text-transparent group-hover:text-muted-foreground hover:!bg-muted hover:!text-foreground'
+                : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
             }`}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {

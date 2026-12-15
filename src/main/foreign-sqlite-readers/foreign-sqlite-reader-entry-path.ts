@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import {
   resolveWorkerThreadEntryPath,
   type WorkerEntryLayout
@@ -11,10 +12,11 @@ import {
 export const FOREIGN_SQLITE_READER_ENTRY_FILENAME = 'foreign-sqlite-reader-entry.js'
 
 function foreignSqliteReaderEntryCandidates(runtimeDir: string): [string, string] {
+  const baseDir = isBunCompiledExecutable() ? dirname(process.execPath) : runtimeDir
   // Shared chunks sit one directory below the built worker entries.
   return [
-    join(runtimeDir, FOREIGN_SQLITE_READER_ENTRY_FILENAME),
-    join(runtimeDir, '..', FOREIGN_SQLITE_READER_ENTRY_FILENAME)
+    join(baseDir, FOREIGN_SQLITE_READER_ENTRY_FILENAME),
+    join(baseDir, '..', FOREIGN_SQLITE_READER_ENTRY_FILENAME)
   ]
 }
 

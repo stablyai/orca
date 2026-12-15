@@ -13,11 +13,9 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { OrchestrationError } from '../../orchestration-error'
-import { retainTerminalResourceInTransaction } from './worker-terminal-archive'
-import {
-  OWNER_RELEASABLE_SQL,
-  WORKER_TERMINAL_AUTO_RELEASE_GRACE_MS
-} from './worker-terminal-auto-release'
+import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
+import { OWNER_RELEASABLE_SQL } from './worker-terminal-auto-release'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 
 type PaneResource = { id: string; owner_dispatch_id: string; pane_key: string }
 
@@ -37,7 +35,7 @@ function findResources(db: OrchestrationDb, paneKey: string, matchSql: string): 
   const candidates = db.db
     .prepare(
       `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
-        WHERE ${matchSql} AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
+        WHERE ${matchSql} AND pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
         ORDER BY updated_at DESC`
     )
     .all(paneKeyMatchSuffix(paneKey)) as PaneResource[]
@@ -102,9 +100,7 @@ export function allowWorkerTerminalAutoClose(
       const resource = this.getWorkerTerminalResource(candidate.id)
       const restMs = resource ? restAt(resource) : null
       const deadline =
-        restMs === null
-          ? null
-          : toSqliteUtcTimestamp(restMs + WORKER_TERMINAL_AUTO_RELEASE_GRACE_MS)
+        restMs === null ? null : toSqliteUtcTimestamp(restMs + WORKER_AUTO_CLOSE_GRACE_MS)
       changed += Number(update.run(deadline, candidate.id).changes)
     }
     this.db.exec('COMMIT')

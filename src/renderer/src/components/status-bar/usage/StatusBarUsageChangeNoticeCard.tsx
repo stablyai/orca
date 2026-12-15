@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BarChart3, X } from 'lucide-react'
+import { BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 const SHOW_DELAY_MS = 1_800
 const ANCHOR_GAP_PX = 10
@@ -12,11 +14,11 @@ type AnchorPosition = { bottom: number; left: number }
 
 function measureAnchorPosition(anchor: HTMLElement): AnchorPosition {
   const rect = anchor.getBoundingClientRect()
-  const maxLeft = Math.max(8, window.innerWidth - CARD_WIDTH_PX - 8)
+  const maxLeft = Math.max(16, window.innerWidth - CARD_WIDTH_PX - 8)
   return {
     // Anchor fixed positioning above the meters through viewport resizing.
     bottom: Math.max(8, window.innerHeight - rect.top + ANCHOR_GAP_PX),
-    left: Math.min(Math.max(8, rect.left), maxLeft)
+    left: Math.min(Math.max(16, rect.left), maxLeft)
   }
 }
 
@@ -92,7 +94,8 @@ export function StatusBarUsageChangeNoticeCard({
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      // Why: an Escape already consumed by a menu, dialog or the chat composer must not dismiss this for good.
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeOwnedKeyboardEvent(event)) {
         event.preventDefault()
         dismiss()
       }
@@ -110,37 +113,30 @@ export function StatusBarUsageChangeNoticeCard({
             role="status"
             aria-label={title}
             // Stay below provider menus so they remain clickable.
-            className="status-bar-change-notice-card fixed z-[50] w-[320px] max-w-[calc(100vw-16px)] rounded-lg p-3.5"
+            className="status-bar-change-notice-card fixed z-[50] w-[320px] max-w-[calc(100vw-24px)] rounded-lg p-3.5"
             style={{
               bottom: anchorPosition.bottom,
               left: anchorPosition.left
             }}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-foreground"
-                    aria-hidden="true"
-                  >
-                    <BarChart3 className="size-3.5" />
-                  </span>
-                  <div className="text-sm font-semibold leading-snug">{title}</div>
-                </div>
-                <p className="text-sm leading-5 text-muted-foreground">{description}</p>
+            <NoticeCloseButton
+              label={t(
+                'auto.components.status.bar.UsagePercentageDisplayChangeNotice.dismiss',
+                'Dismiss'
+              )}
+              onClick={dismiss}
+            />
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-foreground"
+                  aria-hidden="true"
+                >
+                  <BarChart3 className="size-3.5" />
+                </span>
+                <div className="text-sm font-semibold leading-snug">{title}</div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 shrink-0"
-                onClick={dismiss}
-                aria-label={t(
-                  'auto.components.status.bar.UsagePercentageDisplayChangeNotice.dismiss',
-                  'Dismiss'
-                )}
-              >
-                <X className="size-3.5" />
-              </Button>
+              <p className="text-sm leading-5 text-muted-foreground">{description}</p>
             </div>
             <div className="mt-3 flex justify-end gap-2">
               {action ? (

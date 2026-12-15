@@ -6,6 +6,7 @@ import { prepareFederationWorkerLaunchOnHost } from './start/launch/worker-openc
 export const ORCHESTRATION_WORKER_LAUNCH_PREFLIGHT_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerLaunchPreflight',
+    share: 'not-shared',
     access: { kind: 'reads', targets: { terminal: 'worker' } },
     permission: 'workspace',
     params: FederationWorkerLaunchParams,

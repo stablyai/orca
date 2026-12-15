@@ -3,9 +3,18 @@ import {
   isTuiAgentEnabled,
   TUI_AGENT_AUTO_PICK_ORDER
 } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  assertAgentDetectionHostRunning,
+  detectAgentsOnHost,
+  HOST_DEFAULT_AGENT_DETECTION,
+  resolveConfiguredWindowsAgentDetectionHost
+} from '../../../../../../../preflight/workspace-agent-detection'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { hostDetectionOptions } from '../../../../preflight/preflight'
 import type { FederationWorkerLaunchInput } from '../../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
@@ -15,6 +24,33 @@ import {
 import type { WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
+
+const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
+
+function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] | null> {
+  let host = HOST_DEFAULT_AGENT_DETECTION
+  try {
+    host = resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+  } catch {
+    host = HOST_DEFAULT_AGENT_DETECTION
+  }
+  const options = hostDetectionOptions(runtime)
+  const key = JSON.stringify([host, options ?? null])
+  const existing = inFlightMissingAgentDetection.get(key)
+  if (existing) {
+    return existing
+  }
+  const probe = (async () => {
+    await assertAgentDetectionHostRunning(host)
+    return await detectAgentsOnHost(host, options)
+  })()
+    .catch(() => null)
+    .finally(() => {
+      inFlightMissingAgentDetection.delete(key)
+    })
+  inFlightMissingAgentDetection.set(key, probe)
+  return probe
+}
 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
@@ -52,14 +88,14 @@ export function validateFederatedWorkerStartPlacement(
   }
 }
 
-export function prepareLocalWorkerStart(args: {
+export async function prepareLocalWorkerStart(args: {
   params: WorkerStartInput
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
   structuredFastModeSupported?: boolean
   structuredFastServiceTier?: string
-}): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
@@ -87,18 +123,19 @@ export function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     fastMode: params.fastMode,
     role: params.role,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
 }
 
-export function prepareFederationAttachmentWorkerStart(args: {
+export async function prepareFederationAttachmentWorkerStart(args: {
   params: FederationWorkerLaunchInput
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-}): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (createsWorktree && !params.repo) {
@@ -129,6 +166,7 @@ export function prepareFederationAttachmentWorkerStart(args: {
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
     createsWorktree,
+    surface: 'terminal',
     terminal: params.terminal,
     agent: params.agent,
     model: params.model,
@@ -140,20 +178,22 @@ export function prepareFederationAttachmentWorkerStart(args: {
   })
 }
 
-function resolveWorkerStartAgent(args: {
+async function resolveWorkerStartAgent(args: {
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
   structuredFastModeSupported?: boolean
   structuredFastServiceTier?: string
   createsWorktree: boolean
+  surface?: AgentLaunchSurface
   terminal?: string
   agent?: string
   model?: string
   effort?: string
+  inheritedLaunchPreferences?: boolean
   fastMode?: boolean
   role?: string
   missingAgentMessage: string
-}): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
@@ -161,14 +201,25 @@ function resolveWorkerStartAgent(args: {
     : undefined
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
-    const agents = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
+    const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
       isTuiAgentEnabled(id, disabledTuiAgents)
     )
+    if (!enabled.length) {
+      throw new OrchestrationError('agent_unconfigured', args.missingAgentMessage)
+    }
+    const detected = await detectHostAgentsForHint(args.runtime)
+    if (detected !== null) {
+      const agents = listedAgentIds({ detected, disabled: disabledTuiAgents })
+      throw new OrchestrationError(
+        'agent_unconfigured',
+        agents.length
+          ? `${args.missingAgentMessage} Pass --agent with one of: ${agents.join(', ')}.`
+          : args.missingAgentMessage
+      )
+    }
     throw new OrchestrationError(
       'agent_unconfigured',
-      agents.length
-        ? `${args.missingAgentMessage} Pass --agent with one of: ${agents.join(', ')}.`
-        : args.missingAgentMessage
+      `${args.missingAgentMessage} Pass --agent with one of the enabled agents: ${enabled.join(', ')}.`
     )
   }
   if (agent) {
@@ -181,8 +232,10 @@ function resolveWorkerStartAgent(args: {
         structuredFastModeSupported: args.structuredFastModeSupported,
         structuredFastServiceTier: args.structuredFastServiceTier,
         createsWorktree: args.createsWorktree,
+        ...(args.surface ? { surface: args.surface } : {}),
         model: args.model,
         effort: args.effort,
+        inheritedLaunchPreferences: args.inheritedLaunchPreferences,
         fastMode: args.fastMode,
         role: args.role
       })

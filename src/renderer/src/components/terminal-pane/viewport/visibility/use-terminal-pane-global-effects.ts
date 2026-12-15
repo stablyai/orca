@@ -5,11 +5,11 @@ import { useTerminalPaneExpandEvent } from '../../layout/expand/use-terminal-pan
 import { useTerminalPaneFocusEvent } from '../../input/focus/use-terminal-pane-focus-event'
 import { useTerminalProgrammaticPasteEvent } from '../../input/paste/use-terminal-programmatic-paste-event'
 import { useTerminalDictationInsertEvent } from '../../input/paste/use-terminal-dictation-insert-event'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { IDisposable } from '@xterm/xterm'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTerminalScrollVisibilityMemory } from './use-terminal-scroll-visibility-memory'
 import { useTerminalContainerFitSync } from '../use-terminal-container-fit-sync'
 import {
@@ -18,7 +18,15 @@ import {
   type TerminalHiddenReason
 } from './terminal-visibility-resume'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
+import {
+  canLightResumePaneRendering,
+  preparePanesForVisibleLayout
+} from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
 
 type UseTerminalPaneGlobalEffectsArgs = {
   tabId: string
@@ -69,8 +77,8 @@ export function useTerminalPaneGlobalEffects({
   const warmedWhileHiddenRef = useRef(false)
   const rendererVisible = isVisible && isWorktreeActive
   // Watch leaf → PTY rebinds even without activity/visibility changes so main grants the live PTY its interactive reserve.
-  const activeLeafPtyId = useAppStore((state) => {
-    const layout = state.terminalLayoutsByTabId[tabId]
+  const activeLeafPtyId = useAppStoreKey('terminalLayoutsByTabId', (terminalLayoutsByTabId) => {
+    const layout = terminalLayoutsByTabId[tabId]
     const activeLeafId = layout?.activeLeafId
     return activeLeafId ? (layout.ptyIdsByLeafId?.[activeLeafId] ?? null) : null
   })
@@ -94,14 +102,37 @@ export function useTerminalPaneGlobalEffects({
   })
   useTerminalWindowWakeRecovery({
     isVisible: rendererVisible,
-    isChatViewMode,
     managerRef,
-    isActiveRef,
     isVisibleRef,
     panePtyBindingsRef
   })
 
   useRendererPtyVisibilityClaims({ terminalManager, paneTransportsRef, rendererVisible })
+
+  // Run before paint and before passive hide effects: clear suspension for a visible destination BEFORE updating
+  // worktree-surface releasability so an activated prewarmed worktree cannot collapse-and-restore on reveal.
+  useLayoutEffect(() => {
+    const manager = managerRef.current
+    if (rendererVisible && terminalManager && manager === terminalManager) {
+      preparePanesForVisibleLayout((visit) => manager.forEachInternalPane(visit), manager)
+    }
+    const container = containerRef.current
+    if (container) {
+      container.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+      noteWorktreeSurfaceVisibility(
+        container,
+        isWorktreeActive || warmRendererWhileHidden || isSyncFitEnabled
+      )
+    }
+  }, [
+    containerRef,
+    isSyncFitEnabled,
+    isWorktreeActive,
+    managerRef,
+    rendererVisible,
+    terminalManager,
+    warmRendererWhileHidden
+  ])
 
   useEffect(() => {
     const manager = managerRef.current
@@ -118,8 +149,7 @@ export function useTerminalPaneGlobalEffects({
       warmedWhileHiddenRef.current = false
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
-    // Why: hidden-worktree panes keep their WebGL backing; tab-hidden ones may release it (pane-webgl-renderer).
-    containerRef.current?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    const container = containerRef.current
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -129,7 +159,9 @@ export function useTerminalPaneGlobalEffects({
         isWorktreeActive &&
         hasCompletedVisibleResumeRef.current &&
         !renderingSuspendedByVisibilityRef.current &&
-        (wasVisible || hiddenReasonRef.current === 'tab')
+        (wasVisible ||
+          (hiddenReasonRef.current === 'tab' &&
+            canLightResumePaneRendering((visit) => manager.forEachInternalPane(visit))))
       resumeTerminalVisibility({
         manager,
         isActive,
@@ -184,6 +216,11 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
   }, [
     isActive,
     isChatViewMode,

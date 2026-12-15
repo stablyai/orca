@@ -1,6 +1,5 @@
 import React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupScanProgress } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 
@@ -63,38 +62,31 @@ export function WorkspaceCleanupNotice({
   )
 }
 
-export function WorkspaceCleanupEmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction
+export function WorkspaceCleanupDialogBanners({
+  initialLoading,
+  progress,
+  error,
+  scanNoticeMessage
 }: {
-  title: string
-  description?: string
-  actionLabel?: string
-  onAction?: () => void
+  initialLoading: boolean
+  progress: WorkspaceCleanupScanProgress | null
+  error: string | null
+  scanNoticeMessage: string | null
 }): React.JSX.Element {
   return (
-    <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-muted/20 px-6 text-center text-sm text-muted-foreground">
-      <span className="font-medium text-foreground">{title}</span>
-      {description ? <span className="text-xs">{description}</span> : null}
-      {actionLabel && onAction ? (
-        <Button variant="outline" size="sm" className="mt-1" onClick={onAction}>
-          {actionLabel}
-        </Button>
-      ) : null}
-    </div>
+    <>
+      {initialLoading ? <WorkspaceCleanupInitialScanBanner progress={progress} /> : null}
+      {error ? <WorkspaceCleanupNotice tone="destructive" message={error} /> : null}
+      {!error && scanNoticeMessage ? <WorkspaceCleanupNotice message={scanNoticeMessage} /> : null}
+    </>
   )
 }
 
 export function WorkspaceCleanupSkeletonRows(): React.JSX.Element {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 px-4">
       {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          className="h-24 animate-pulse rounded-lg border border-border bg-muted/35"
-        />
+        <div key={index} className="h-8 animate-pulse rounded-md bg-muted/50" />
       ))}
     </div>
   )

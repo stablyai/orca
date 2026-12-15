@@ -24,6 +24,11 @@ export function sameGitHubTask(
   )
 }
 
+/** The item a status edit or refresh hands over as a new object is still the same item. */
+export function taskItemIdentity(item: ActionableTaskItem): string {
+  return item.provider === 'github' ? `github:${githubTaskKey(item.source)}` : item.key
+}
+
 export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   const target = resolveGitHubWorkItemTarget(source)
   if (!target || !matchesGitHubWorkItemTarget(source, target)) {
@@ -85,9 +90,7 @@ export function useMobileTasksSelection(
     (update: SetStateAction<ActionableTaskItem | null>) => {
       const current = owner.current
       const next = typeof update === 'function' ? update(current.item) : update
-      const key = (item: ActionableTaskItem | null) =>
-        item?.provider === 'github' ? githubTaskKey(item.source) : (item?.key ?? null)
-      if (key(next) !== key(current.item)) {
+      if ((next && taskItemIdentity(next)) !== (current.item && taskItemIdentity(current.item))) {
         current.visit = {}
       }
       current.item = next
@@ -104,6 +107,12 @@ export function useMobileTasksSelection(
     },
     [publishHydration]
   )
+  // An item action's late result belongs to the list or its own item, never to another open item.
+  // Unlike claimPublication, a failed state change must not be swallowed after going back to the list.
+  const isOtherItemOpen = useCallback((item: ActionableTaskItem) => {
+    const open = owner.current.item
+    return open !== null && taskItemIdentity(open) !== taskItemIdentity(item)
+  }, [])
   const claimPublication = useCallback(
     (item: TaskItem | null, accepted?: DetailPayload | null) => {
       const current = owner.current
@@ -129,5 +138,12 @@ export function useMobileTasksSelection(
     },
     [readDetails]
   )
-  return { actionItem, detailRequestItem, setActionItem, hydrateActionItem, claimPublication }
+  return {
+    actionItem,
+    detailRequestItem,
+    setActionItem,
+    hydrateActionItem,
+    claimPublication,
+    isOtherItemOpen
+  }
 }
