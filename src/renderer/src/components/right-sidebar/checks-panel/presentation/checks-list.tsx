@@ -77,7 +77,7 @@ export function ChecksList(
   return (
     <>
       {pipelineCheck && <PipelineCheckRow check={pipelineCheck} />}
-      {pipelineCheck && checks.length === 0 && !checksError && fixBar}
+      {pipelineCheck && checks.length === 0 && fixBar}
       {checks.length > 0 && (
         <button
           type="button"
