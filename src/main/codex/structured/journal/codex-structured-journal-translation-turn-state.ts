@@ -14,21 +14,29 @@ export function earlierRequestOrigin(
   return current === undefined || candidate.sequence < current.sequence
 }
 
+type ActiveTurn = {
+  id: string
+  sequence: number
+  older?: ActiveTurn
+  newer?: ActiveTurn
+}
+
 export class CodexJournalActiveTurns {
   readonly byThread = new Map<string, Set<string>>()
   /** Host receipt time, retained on terminal rows. */
   private readonly startedAtByTurn = new Map<string, number>()
   /** Earliest exact dispatch echo, retained on terminal rows. */
   private readonly requestOriginByTurn = new Map<string, CodexJournalRequestOrigin>()
-  /** Last dispatch armed before each provider turn-start event. */
-  private readonly latestDispatchSequenceByTurn = new Map<string, number>()
+  // Turns can settle out of order. Link neighbors so a removal never scans the thread.
+  private readonly activeByKey = new Map<string, ActiveTurn>()
+  private readonly latest = new Map<string, ActiveTurn>()
 
   private turnKey(threadId: string, turnId: string): string {
     return `${encodeURIComponent(threadId)}:${encodeURIComponent(turnId)}`
   }
 
   current(threadId: string): string | null {
-    return [...(this.byThread.get(threadId) ?? [])].at(-1) ?? null
+    return this.latest.get(threadId)?.id ?? null
   }
 
   has(threadId: string, turnId: string): boolean {
@@ -44,7 +52,7 @@ export class CodexJournalActiveTurns {
   }
 
   latestDispatchSequence(threadId: string, turnId: string): number | undefined {
-    return this.latestDispatchSequenceByTurn.get(this.turnKey(threadId, turnId))
+    return this.activeByKey.get(this.turnKey(threadId, turnId))?.sequence
   }
 
   requestOriginRevision(
@@ -94,7 +102,13 @@ export class CodexJournalActiveTurns {
     if (startedAt !== undefined) {
       this.startedAtByTurn.set(this.turnKey(threadId, turnId), startedAt)
     }
-    this.latestDispatchSequenceByTurn.set(this.turnKey(threadId, turnId), latestDispatchSequence)
+    const older = this.latest.get(threadId)
+    const turn = { id: turnId, sequence: latestDispatchSequence, older }
+    if (older) {
+      older.newer = turn
+    }
+    this.activeByKey.set(this.turnKey(threadId, turnId), turn)
+    this.latest.set(threadId, turn)
     if (active) {
       active.add(turnId)
     } else {
@@ -103,9 +117,24 @@ export class CodexJournalActiveTurns {
   }
 
   forget(threadId: string, turnId: string): void {
-    this.startedAtByTurn.delete(this.turnKey(threadId, turnId))
-    this.requestOriginByTurn.delete(this.turnKey(threadId, turnId))
-    this.latestDispatchSequenceByTurn.delete(this.turnKey(threadId, turnId))
+    const key = this.turnKey(threadId, turnId)
+    const turn = this.activeByKey.get(key)
+    if (!turn) {
+      return
+    }
+    if (turn.older) {
+      turn.older.newer = turn.newer
+    }
+    if (turn.newer) {
+      turn.newer.older = turn.older
+    } else if (turn.older) {
+      this.latest.set(threadId, turn.older)
+    } else {
+      this.latest.delete(threadId)
+    }
+    this.startedAtByTurn.delete(key)
+    this.requestOriginByTurn.delete(key)
+    this.activeByKey.delete(key)
     const active = this.byThread.get(threadId)
     active?.delete(turnId)
     if (!active?.size) {
@@ -117,7 +146,8 @@ export class CodexJournalActiveTurns {
     this.byThread.clear()
     this.startedAtByTurn.clear()
     this.requestOriginByTurn.clear()
-    this.latestDispatchSequenceByTurn.clear()
+    this.activeByKey.clear()
+    this.latest.clear()
   }
 }
 

@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto'
+import { createCodexJournalTranslatorWriters } from '../../../codex/structured/journal/codex-structured-journal-translation-writers'
 import { expect, it, vi } from 'vitest'
 import { createCodexProviderActivityReader } from './provider-frame-activity'
 
@@ -116,5 +117,67 @@ it.each([26, 256])(
       text: 'Scanning'
     })
     expect(scans).toBe(0)
+  }
+)
+
+// #70440: late dispatch proof used to copy the entire active turn set.
+it.each([100, 1000])(
+  'confirms only the latest of %i active turns without walking them',
+  (width) => {
+    const updates: string[] = []
+    const { activeTurns, recentTurns, activity, publishActivity } =
+      createCodexJournalTranslatorWriters({
+        primaryThreadId: () => 'root',
+        sink: {
+          appendItem: () => {},
+          appendTombstone: () => {},
+          publish: () => {},
+          setActivity: (value) => {
+            if (value) {
+              updates.push(value.turnId)
+            }
+          }
+        }
+      })
+    for (let i = 0; i < width - 1; i++) {
+      activeTurns.remember('root', String(i))
+    }
+    recentTurns.recordSettlement('pending')
+    activity.start('root', 'pending', false)
+    activeTurns.remember('root', 'pending')
+    const active = activeTurns.byThread.get('root')!
+    const iterate = active[Symbol.iterator].bind(active)
+    let opens = 0
+    let visits = 0
+    const spy = vi
+      .spyOn(active, Symbol.iterator)
+      .mockImplementation(function* (): SetIterator<string> {
+        opens++
+        for (const id of iterate()) {
+          visits++
+          yield id
+        }
+        return undefined
+      })
+    try {
+      for (const turnId of ['pending', '0']) {
+        activity.start('root', turnId, true)
+        publishActivity(
+          {
+            threadId: 'root',
+            method: progress,
+            params: { turnId, itemId: 'tool', message: 'Fresh' }
+          },
+          { accepted: true }
+        )
+      }
+      activeTurns.forget('root', String(width - 2))
+      activeTurns.forget('root', 'pending')
+      expect(activeTurns.current('root')).toBe(String(width - 3))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(updates).toEqual(['pending'])
+    expect([opens, visits]).toEqual([0, 0])
   }
 )

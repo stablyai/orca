@@ -101,7 +101,7 @@ function createCodexTranslation(
       return restoreCodexJournalThread({
         threadId,
         thread,
-        currentTurnIds: activeTurns.byThread,
+        activeTurns,
         ordinals: items.ordinals,
         handleItem: (event) =>
           restoreCodexHistoryItem(event, {
