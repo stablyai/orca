@@ -11,6 +11,7 @@ import {
   botAutomationAgent,
   botAutomationTarget
 } from './runtime-automation-target'
+export { launchFieldsOf } from './runtime-automation-patch-keys'
 
 /** Why only these fields: target, run-context and session changes need the checks only a single
  *  `update` performs, so the batch path cannot carry them (except stripping a gone `bot.chat` or

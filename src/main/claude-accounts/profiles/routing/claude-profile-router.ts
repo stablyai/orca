@@ -41,10 +41,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import {
-  ClaudeProfileHomesCache,
-  listClaudeProfileHomes
-} from '../claude-profile-homes'
+import { ClaudeProfileHomesCache, listClaudeProfileHomes } from '../claude-profile-homes'
 import {
   claudeStateFile,
   claudeStateFileAsync,

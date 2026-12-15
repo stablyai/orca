@@ -26,14 +26,14 @@ import type {
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import { paginateAutomationRuns } from '../../../../shared/automations/history/automation-run-cursor'
 import * as BatchUpdate from './runtime-automation-batch-update'
-import { launchFieldsOf } from './runtime-automation-patch-keys'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../../../shared/bot-types'
-import { NO_CLOUD_TRIGGERS, type TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
+import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
+import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
 
 export class RuntimeAutomationController {
@@ -166,7 +166,7 @@ export class RuntimeAutomationController {
           prompt: input.prompt,
           precheck: input.precheck,
           agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
-          ...launchFieldsOf(input),
+          ...BatchUpdate.launchFieldsOf(input),
           launchSetupPatch: input.launchSetupPatch,
           runContext: input.runContext,
           sourceContext: input.sourceContext,
