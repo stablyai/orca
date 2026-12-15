@@ -1,12 +1,14 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { indexAccountUsageObservations } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
 import { readSessionAccountUsage } from './structured-agent-session-account-usage'
 
 const route = vi.hoisted(() => ({
   guest: false,
+  cachedAt: 0,
   home: '/old',
   system: false,
   change: false,
@@ -32,9 +34,14 @@ vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installe
     route.guest
       ? undefined
       : {
-          userConfigDir: () => undefined,
+          userConfigDir: () => (route.cachedAt ? route.home : undefined),
           selectedProfile: () => (route.system ? null : { accountId: 'next' }),
-          preparation: () => ({ configDir: route.home, provenance: 'system', envPatch: {} }),
+          preparation: () => ({
+            configDir: route.home,
+            provenance: 'system',
+            envPatch: {},
+            readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+          }),
           systemDefaultLoginAsync: async () => ({ email: route.email }),
           accountUsagePreparation: () => ({
             configDir: '/next',
@@ -61,7 +68,11 @@ vi.mock('../../../../agent-session/environment/structured-agent-shell-environmen
   })
 }))
 
+beforeEach(() => {
+  vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '0')
+})
 afterEach(() => {
+  route.cachedAt = 0
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   route.guest = false
@@ -115,7 +126,19 @@ function read(
       }),
       getUsageRateLimits: () => ({
         getState: async () => ({ antigravity: limits }),
-        cachedAccountUsage: () => new Map()
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(
+            route.cachedAt
+              ? {
+                  ...limits,
+                  updatedAt: route.cachedAt,
+                  usageMetadata: {
+                    readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+                  }
+                }
+              : null,
+            []
+          )
       })
     }
   }
@@ -207,4 +230,22 @@ it('uses inherited billing flags but ignores inherited folder pins', async () =>
   expect(await read('claude')).toMatchObject({
     account: { kind: 'system', email: 'system@example.test' }
   })
+})
+
+it('only reuses system quota newer than the login file revision', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'usage-login-'))
+  try {
+    route.home = dir
+    route.system = true
+    await writeFile(
+      join(dir, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: route.email } })
+    )
+    route.cachedAt = 1
+    expect(await read('claude')).toMatchObject({ rateLimits: { status: 'unavailable' } })
+    route.cachedAt = Number.MAX_SAFE_INTEGER
+    expect(await read('claude')).toMatchObject({ rateLimits: { status: 'ok' } })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -113,7 +114,15 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     cache && authPreparation.readingAccount
       ? getObservedAccountUsage(cache, authPreparation.readingAccount)
       : null
-  const known = live?.status === 'ok' ? live : null
+  let known = live?.status === 'ok' ? live : null
+  // System default is a reusable slot. A newer login file invalidates attribution.
+  if (known && authPreparation.readingAccount?.accountId === null) {
+    const file = await claudeStateFileAsync(router.userConfigDir(), router.userHome)
+    const revision = await stat(file).catch(() => null)
+    if (!login || !revision || Math.max(revision.mtimeMs, revision.ctimeMs) >= known.updatedAt) {
+      known = null
+    }
+  }
   if (settings.claudeOAuthUsageEnabled === false) {
     return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
   }
