@@ -3,6 +3,7 @@ import { renderInline } from './markdown-inline-render'
 import { renderItemInline, renderListItems } from './markdown-list-render'
 import { isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
+import { readIndentedCode } from './markdown-indented-code'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
@@ -106,7 +107,10 @@ export function markdownToHtml(
     entries: QuoteEntry[] | null
     start: number
     index: number
+    listContinues: boolean
   }[] = []
+  // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
+  let listContinues = false
   const pushBlock = (start: number, end: number, markup: string) => {
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
@@ -129,6 +133,7 @@ export function markdownToHtml(
       html = parent.html
       quoteEntries = parent.entries
       index = parent.index
+      listContinues = parent.listContinues
       pushBlock(parent.start, index, `<blockquote>${markup}</blockquote>`)
       continue
     }
@@ -138,6 +143,10 @@ export function markdownToHtml(
       continue
     }
     const blockStart = index
+    // An item's continuation is indented at least two columns; anything less ends the list.
+    if (!/^(?: {2}| ?\t)/.test(line)) {
+      listContinues = false
+    }
     const fence = openingFence(line)
     if (fence) {
       index += 1
@@ -159,16 +168,29 @@ export function markdownToHtml(
       )
       continue
     }
+    // Indented code can't interrupt a paragraph, a quote's included (its lazy continuation) unless it ended blank.
+    const afterParagraph =
+      /^<(?:p|blockquote)[ >]/.test(html.at(-1) ?? '') &&
+      /[^ \t]/.test((lines[index - 1] ?? '').replace(/^ {0,3}>/, ''))
+    const indentedCode = afterParagraph || listContinues ? null : readIndentedCode(lines, index)
+    if (indentedCode) {
+      index = indentedCode.end
+      pushBlock(
+        blockStart,
+        index,
+        `<pre data-language=""><code>${escapeLiteralHtml(indentedCode.code)}</code></pre>`
+      )
+      continue
+    }
     if (isThematicBreak(line)) {
       index += 1
       pushBlock(blockStart, index, '<hr />')
       continue
     }
     if (
-      line.includes('|') &&
       index + 1 < lines.length &&
       !isBlockStart(line) &&
-      isTableSeparator(lines[index + 1] ?? '')
+      isTableSeparator(line, lines[index + 1] ?? '')
     ) {
       const headers = splitTableRow(line)
       const separators = splitTableRow(lines[index + 1] ?? '')
@@ -216,7 +238,8 @@ export function markdownToHtml(
         quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
         index += 1
       }
-      parents.push({ lines, html, entries: quoteEntries, start: blockStart, index })
+      parents.push({ lines, html, entries: quoteEntries, start: blockStart, index, listContinues })
+      listContinues = false
       lines = quote
       html = []
       quoteEntries = []
@@ -228,6 +251,7 @@ export function markdownToHtml(
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
         index = list.nextIndex
+        listContinues = true
         pushBlock(
           blockStart,
           index,
@@ -241,11 +265,7 @@ export function markdownToHtml(
       index < lines.length &&
       (lines[index] ?? '').trim() &&
       !isBlockStart(lines[index] ?? '') &&
-      !(
-        index + 1 < lines.length &&
-        (lines[index] ?? '').includes('|') &&
-        isTableSeparator(lines[index + 1] ?? '')
-      )
+      !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
     ) {
       paragraph.push(lines[index] ?? '')
       index += 1
