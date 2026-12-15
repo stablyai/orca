@@ -18,7 +18,12 @@ import {
   removeMissingWorktreeRegistration
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import {
+  assertCompanionMarker,
+  readCompanionRemovalBlocker,
+  removeCompanionCheckout
+} from './companion-checkout-removal'
+import { runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
@@ -104,6 +109,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   }
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const dirtyMembers: string[] = []
+  const submoduleWorkMembers: string[] = []
   const unreadableMembers: string[] = []
   for (const member of args.members) {
     if (
@@ -112,28 +118,29 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     ) {
       continue
     }
-    if (!(await pathExists(member.checkoutPath))) {
-      unreadableMembers.push(member.displayName)
-      continue
-    }
-    try {
-      const dirty = await isTaskFolderGitDirty(member.checkoutPath)
-      if (dirty) {
-        dirtyMembers.push(member.displayName)
-      }
-    } catch {
+    const blocker = await readCompanionRemovalBlocker(member)
+    if (blocker === 'dirty') {
+      dirtyMembers.push(member.displayName)
+    } else if (blocker === 'submodule-work') {
+      submoduleWorkMembers.push(member.displayName)
+    } else if (blocker === 'unreadable') {
       unreadableMembers.push(member.displayName)
     }
   }
+  const blockers: string[] = []
   if (dirtyMembers.length > 0) {
-    throw new Error(
-      `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
+    blockers.push(`Commit or stash uncommitted changes in ${dirtyMembers.join(', ')}.`)
+  }
+  if (submoduleWorkMembers.length > 0) {
+    blockers.push(
+      `These repositories or their submodules may contain local changes, unpushed commits, stashes or ignored files: ${submoduleWorkMembers.join(', ')}. Save that work outside the workspace before deleting it.`
     )
   }
   if (unreadableMembers.length > 0) {
-    throw new Error(
-      `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or force-remove the workspace.`
-    )
+    blockers.push(`Could not verify the checkout or Git status of ${unreadableMembers.join(', ')}.`)
+  }
+  if (blockers.length > 0) {
+    throw new Error(blockers.join(' '))
   }
 }
 
@@ -187,18 +194,11 @@ export async function cleanupCompanionMembersForWorktree(args: {
         )
         let checkedOutBranch: string | null = null
         if (exists) {
-          if (!member.gitMarkerInode || member.gitMarkerIdentityOrigin !== 'creation') {
-            throw new Error(
-              `Cannot verify creation-time checkout identity for legacy companion "${member.displayName}"; preserving checkout for explicit cleanup`
-            )
-          }
+          await assertCompanionMarker(member)
           const rawLiveGitDir = (
             await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
           ).trim()
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
-          const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)
-          const liveInode = liveStat ? `${liveStat.dev}:${liveStat.ino}` : null
-
           if (member.gitdirPath) {
             if (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath)) {
               throw new Error(
@@ -206,18 +206,10 @@ export async function cleanupCompanionMembersForWorktree(args: {
               )
             }
           }
-          if (!liveInode || liveInode !== member.gitMarkerInode) {
-            throw new Error(
-              `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
-            )
-          }
           checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
-          const removeArgs = args.force
-            ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
-            : ['worktree', 'remove', '--', member.checkoutPath]
-          await runTaskFolderGit(member.sourcePath, removeArgs)
+          await removeCompanionCheckout(member, args.force === true)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
           throw new Error('Missing companion checkout')
