@@ -25,6 +25,7 @@ import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
+import { WatchAudiences } from './external-conversation-watch-audiences'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { chatPromptReads } from './external-conversation-prompt-standing'
@@ -40,7 +41,7 @@ import {
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
-import { writeChatLink } from './external-conversation-link-writes'
+import { writeChatLink, writeLinkFact } from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
@@ -67,6 +68,7 @@ export class ExternalConversationSeam {
   private readonly chatDeliveries = new ChatDeliveries((...link) => this.linkChat(...link))
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
+  private readonly audiences = new WatchAudiences(() => this.deps.promptsAudience?.() === true)
   private readonly releaseRemovals: () => void
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
@@ -93,7 +95,7 @@ export class ExternalConversationSeam {
 
   /** Signed out or switched account: drop what the last account's cloud was shown; keep working. */
   resetAccount(): void {
-    this.events?.reset()
+    this.audiences.reset(this.events)
     this.chatDeliveries.clear()
   }
 
@@ -162,7 +164,7 @@ export class ExternalConversationSeam {
     if (this.abort.signal.aborted) {
       throw new Error('connectors_disabled')
     }
-    this.events ??= new ConversationEvents({
+    const events = (this.events ??= new ConversationEvents({
       store: this.deps.store,
       readHookRow: this.deps.readHookRow,
       onAgentPaneChange: this.deps.onAgentPaneChange,
@@ -178,16 +180,14 @@ export class ExternalConversationSeam {
       chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
-      promptsAudience: () => this.deps.promptsAudience?.() === true,
+      promptsAudience: this.audiences.any,
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),
       ...HOST_CLOCK
-    })
+    }))
     this.chatDeliveries.stopFollowing()
-    const release = this.events.watch(listener)
-    this.deps.watched?.()
-    return release
+    return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)
   }
 
   /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */
@@ -257,14 +257,18 @@ export class ExternalConversationSeam {
 
   /**
    * Links an event's conversation to the chat its automation run already started, as a delivery would:
-   * the turn's replies and final message go to the event's thread. False once connectors are off.
+   * the turn's replies and final message go to the event's thread, which a `trigger:` id doesn't
+   * name, so its Slack thread is kept with the link. False once connectors are off.
    */
-  adoptRun(key: ConversationKey, chat: LinkableChat, text: string): boolean {
+  adoptRun(key: ConversationKey, chat: LinkableChat, text: string, slackThread?: string): boolean {
     if (this.abort.signal.aborted) {
       return false
     }
     try {
       this.chatDeliveries.adopt(key, chat, text)
+      if (slackThread) {
+        writeLinkFact(this.deps.store, key, { slackThread })
+      }
     } catch (error) {
       console.warn('[connectors] could not link an automation run to its thread', error)
       return false

@@ -33,11 +33,7 @@ import {
   nativeChatFontScale,
   useNativeChatTextSettings
 } from '../../preferences/native-chat-text-settings'
-import {
-  scaledTranscriptGlyphSize,
-  scaledType,
-  TRANSCRIPT_TEXT_INDENT
-} from '../../transcript/messages/mobile-native-chat-message-styles'
+import { scaledType } from '../../transcript/messages/mobile-native-chat-message-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -256,7 +252,6 @@ function MobileNativeChatWorkerDockImpl({
     </BottomDrawer>
   )
   const line = shown.length > 0 ? summary(t, shown) : null
-  const statusSize = scaledTranscriptGlyphSize(fontScale, WORKER_DOCK_STATUS_SIZE)
   return (
     <>
       {line === null ? null : (
@@ -270,7 +265,12 @@ function MobileNativeChatWorkerDockImpl({
               onPress={() => setOpen(true)}
             >
               <View style={styles.dotSlot}>
-                <AgentStateDot state={dotState(shown[0].state)} size={statusSize} decorative />
+                <AgentStateDot
+                  state={dotState(shown[0].state)}
+                  size={WORKER_DOCK_RING_SIZE}
+                  ringStrokeWidth={WORKER_DOCK_RING_STROKE}
+                  decorative
+                />
               </View>
               <Text
                 style={[styles.line, scaledType(LINE_SIZE, fontScale, 5)]}
@@ -292,18 +292,18 @@ function MobileNativeChatWorkerDockImpl({
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
 const LINE_SIZE = 17
-const WORKER_DOCK_STATUS_SIZE = 14
-// Symmetric inset + gap around the status mark so the label stays on the transcript's text column.
-const WORKER_DOCK_EDGE_INSET = (TRANSCRIPT_TEXT_INDENT - WORKER_DOCK_STATUS_SIZE) / 2
+// Centred in the shell strip's 14pt icon slot, so mark and label share that strip's columns at any zoom.
+const WORKER_DOCK_SLOT_SIZE = 14
+const WORKER_DOCK_RING_SIZE = 12
+const WORKER_DOCK_RING_STROKE = 1.5
 
 const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     minHeight: 44,
-    paddingLeft: WORKER_DOCK_EDGE_INSET,
-    gap: WORKER_DOCK_EDGE_INSET
+    gap: spacing.xs
   },
   dotSlot: {
-    minWidth: WORKER_DOCK_STATUS_SIZE,
+    width: WORKER_DOCK_SLOT_SIZE,
     alignItems: 'center',
     justifyContent: 'center'
   },

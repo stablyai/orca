@@ -154,13 +154,15 @@ export type BotMascotLook = { src: string; outfit: BotOutfitArt | null }
 export type BotMascotTileLook = { face: BotOutfitSprite | null; outfit: BotOutfitArt | null }
 
 // Bounded, since dragging the custom color makes a new one per step; an evicted entry is rebuilt on its next read.
-const MAX_CACHED = 300
+const MAX_CACHED = 64
 // One per mascot, outfit and size: an outfit's art is never built twice.
 const MAX_OUTFIT_ART = BOT_MASCOT_IDS.length * BOT_AVATAR_OUTFITS.length * 2
 
 function cached<T>(cache: Map<string, T>, key: string, build: () => T, max = MAX_CACHED): T {
   const hit = cache.get(key)
   if (hit !== undefined) {
+    cache.delete(key)
+    cache.set(key, hit)
     return hit
   }
   const value = build()
