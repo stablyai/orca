@@ -38,7 +38,15 @@ function PullRequestHeaderWithActions(props: {
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
 }): React.JSX.Element {
-  const { model } = props
+  const {
+    model,
+    titleInputRef,
+    aiBlocker,
+    hasPendingChecks,
+    onBack,
+    hideLinkActions,
+    hideDeleteWorkspace
+  } = props
   const review = model.activeReview!
   const worktree = model.activeWorktree!
   const actions = useHostedReviewActionModel({
@@ -50,21 +58,12 @@ function PullRequestHeaderWithActions(props: {
   })
   return (
     <PullRequestSidebarHeader
-      review={review}
-      model={model}
-      titleInputRef={props.titleInputRef}
+      {...{ review, model, titleInputRef, onBack, hideLinkActions }}
       isClosingReview={actions.stateUpdating === 'closed'}
       onCloseReview={() => void actions.handleCloseReview()}
-      onBack={props.onBack}
-      hideLinkActions={props.hideLinkActions}
     >
       <PullRequestPrimaryActionRow
-        review={review}
-        worktree={worktree}
-        actions={actions}
-        aiBlocker={props.aiBlocker}
-        hasPendingChecks={props.hasPendingChecks}
-        hideDeleteWorkspace={props.hideDeleteWorkspace}
+        {...{ review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace }}
       />
     </PullRequestSidebarHeader>
   )
@@ -203,21 +202,14 @@ export function ChecksPanelActiveContent({
       )}
       {activeWorktree && repo ? (
         <PullRequestHeaderWithActions
-          model={model}
+          {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
           titleInputRef={model.titleInputRef}
-          aiBlocker={aiBlocker}
-          hasPendingChecks={hasPendingChecks}
-          onBack={onBack}
-          hideLinkActions={hideLinkActions}
-          hideDeleteWorkspace={hideDeleteWorkspace}
         />
       ) : (
         <PullRequestSidebarHeader
+          {...{ model, onBack, hideLinkActions }}
           review={activeReview}
-          model={model}
           titleInputRef={model.titleInputRef}
-          onBack={onBack}
-          hideLinkActions={hideLinkActions}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (

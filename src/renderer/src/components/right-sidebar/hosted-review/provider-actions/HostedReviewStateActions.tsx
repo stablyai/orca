@@ -24,13 +24,7 @@ export function AiBlockerActionButton({ action }: { action: PullRequestPrimaryAi
   return (
     <TooltipProvider>
       <ActionTooltip disabled={action.disabled} text={action.disabledReason}>
-        <Button
-          type="button"
-          variant="default"
-          size="toolbar"
-          disabled={action.disabled}
-          onClick={action.onClick}
-        >
+        <Button type="button" size="toolbar" disabled={action.disabled} onClick={action.onClick}>
           <Icon
             className={cn('size-3.5', action.busy && 'animate-spin motion-reduce:animate-none')}
           />
@@ -125,7 +119,7 @@ export function ClosedReviewActions({
         type="button"
         variant="outline"
         size="toolbar"
-        className="cursor-pointer hover:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="cursor-pointer"
         onClick={onReopenReview}
         disabled={stateUpdating !== null}
       >
@@ -161,9 +155,8 @@ export function MergedReviewActions({
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="destructive-chip"
       size="toolbar"
-      className="cursor-pointer border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50"
       onClick={onDeleteWorktree}
       disabled={isDeletingWorktree}
     >

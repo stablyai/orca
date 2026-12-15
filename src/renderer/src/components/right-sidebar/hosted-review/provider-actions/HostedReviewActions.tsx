@@ -3,6 +3,7 @@ import { Check, ChevronDown, GitMerge, LoaderCircle } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -156,18 +157,14 @@ export function useHostedReviewActionModel({
     () => resolveGitHubPRMergeMethods(isGitLab ? null : (githubPR?.mergeMethodSettings ?? null)),
     [githubPR?.mergeMethodSettings, isGitLab]
   )
-  const [chosenMergeMethod, setChosenMergeMethod] = useState<{
-    reviewKey: string
-    method: GitHubPRMergeMethod
-  } | null>(null)
+  const [chosen, setChosen] = useState<{ key: string; method: GitHubPRMergeMethod } | null>(null)
   const reviewKey = `${repo.id}:${review.provider}:${review.number}`
   const selectedMergeMethod =
-    chosenMergeMethod?.reviewKey === reviewKey &&
-    mergeMethods.methods.includes(chosenMergeMethod.method)
-      ? chosenMergeMethod.method
+    chosen?.key === reviewKey && mergeMethods.methods.includes(chosen.method)
+      ? chosen.method
       : mergeMethods.defaultMethod
   const setSelectedMergeMethod = (method: GitHubPRMergeMethod) =>
-    setChosenMergeMethod({ reviewKey, method })
+    setChosen({ key: reviewKey, method })
   const hostedActions = useHostedReviewActions({
     review,
     githubPR,
@@ -179,10 +176,11 @@ export function useHostedReviewActionModel({
     autoMergeAction: mergePresentation.autoMergeAction,
     onRefreshReview
   })
-  const handleDeleteWorktree = useCallback(() => {
-    runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
-  }, [worktree.hostId, worktree.id])
-
+  const handleDeleteWorktree = useCallback(
+    () =>
+      runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {}),
+    [worktree.hostId, worktree.id]
+  )
   return {
     ...hostedActions,
     isGitLab,
@@ -303,18 +301,18 @@ export function PullRequestPrimaryActionRow(props: {
       <TooltipProvider>
         <div className="flex items-center gap-2">
           {aiButton}
-          <div className="inline-flex min-w-0 max-w-full items-stretch">
+          <ButtonGroup className="min-w-0 max-w-full">
             <ActionTooltip
               disabled={mergeDisabled}
               text={mergePresentation.tooltip}
-              className="min-w-0 max-w-full"
+              className="inline-flex min-w-0 max-w-full"
             >
               <Button
                 type="button"
                 variant={splitVariant}
                 size="toolbar"
                 disabled={mergeDisabled}
-                className={cn('min-w-0', hasMenuItems && 'rounded-r-none')}
+                className="min-w-0"
                 onClick={() =>
                   useAutoMerge
                     ? void actions.handleAutoMerge()
@@ -330,19 +328,19 @@ export function PullRequestPrimaryActionRow(props: {
                 <span className="truncate">{mergeLabel}</span>
               </Button>
             </ActionTooltip>
+            {hasMenuItems && useGreenMerge && (
+              <span aria-hidden className="w-px shrink-0 self-stretch bg-white/25" />
+            )}
             {hasMenuItems && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
                     variant={splitVariant}
-                    size="toolbar"
+                    size="icon-toolbar"
                     disabled={menuDisabled}
                     aria-label={t('pullRequestSidebar.mergeOptions', 'Merge options')}
-                    className={cn(
-                      'w-[26px] shrink-0 rounded-l-none px-0 has-[>svg]:px-0',
-                      useGreenMerge ? 'border-l border-white/25' : '-ml-px'
-                    )}
+                    className="shrink-0"
                   >
                     <ChevronDown className="size-3" />
                   </Button>
@@ -350,7 +348,7 @@ export function PullRequestPrimaryActionRow(props: {
                 <DropdownMenuContent align="end" className="w-52">
                   {showMethodItems && (
                     <>
-                      <DropdownMenuLabel className="text-[10.5px] font-medium text-muted-foreground">
+                      <DropdownMenuLabel variant="title">
                         {t('pullRequestSidebar.mergeMethod', 'Merge method')}
                       </DropdownMenuLabel>
                       {mergeMethods.methods.map((method) => (
@@ -382,7 +380,7 @@ export function PullRequestPrimaryActionRow(props: {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </div>
+          </ButtonGroup>
         </div>
       </TooltipProvider>
       <HostedReviewActionError message={actions.actionError} />
