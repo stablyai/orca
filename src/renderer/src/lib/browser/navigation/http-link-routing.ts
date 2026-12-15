@@ -172,9 +172,12 @@ function executeHttpLink(
   if (opts.linkContext?.isCurrentRequest?.() === false) {
     return 'none'
   }
-  if (tryOpenJiraIssueLinkInTasks(url, opts, (o) => executeHttpLink(url, o, remoteRuntimeActive))) {
-    return 'none'
-  }
+  // Only the person's click passes the Jira gate; its Tasks fallback goes straight to a browser.
+  const inBrowser = (o: OpenHttpLinkOptions) => openInBrowser(url, o, remoteRuntimeActive)
+  return tryOpenJiraIssueLinkInTasks(url, opts, inBrowser) ? 'none' : inBrowser(opts)
+}
+
+function openInBrowser(url: string, opts: OpenHttpLinkOptions, remoteRuntimeActive: boolean) {
   const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner } = opts
   if (sourceOwner?.kind === 'unknown') {
     return 'none'

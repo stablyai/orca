@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
+import { explicitJiraBrowserOpenSignal } from '@/lib/browser/navigation/http-link-jira-routing'
 import { useAppStore } from '@/store'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import {
@@ -29,8 +30,8 @@ export type OpenJiraIssueLinkOptions = {
 /** Opens a clicked Jira issue address in Tasks; when it is not a connected site's issue or the read
  *  fails, `fallback` opens it where the click would have gone anyway. A click that a newer request
  *  replaced opens nothing, neither in Tasks nor through `fallback`, and drops its loading toast.
- *  Every entry point that calls `beginLinkOpenRequest` replaces it. A click that goes straight to a
- *  browser through `openAppHttpLink` does not, because that function starts no request. Only the main
+ *  Every entry point that calls `beginLinkOpenRequest` replaces it, and so does a browser the person
+ *  picks for a Jira issue address (`explicitBrowser` or a held modifier). Only the main
  *  window opens Tasks with an issue: `openTaskPage` in another window sends the main window to its
  *  Tasks list and drops the issue, so a click in another window always takes `fallback`.
  *  The read takes time, so the person can move to another workspace before `fallback` opens a browser
@@ -41,14 +42,16 @@ export async function openJiraIssueLinkInTasks(
   fallback: (canReveal: () => boolean) => void,
   options: OpenJiraIssueLinkOptions = {}
 ): Promise<void> {
-  const isCurrent = options.isCurrentRequest ?? beginLinkOpenRequest()
+  const isCurrentRequest = options.isCurrentRequest ?? beginLinkOpenRequest()
+  const replacedByBrowser = explicitJiraBrowserOpenSignal()
+  const isCurrent = (): boolean => !replacedByBrowser.aborted && isCurrentRequest()
   const reveal = captureBrowserLinkReveal(
     () => useAppStore.getState(),
     useAppStore.subscribe,
     options.canReveal
   )
   try {
-    if (!(await openInTasks(url, isCurrent, options.onOpened)) && isCurrent()) {
+    if (!(await openInTasks(url, isCurrent, replacedByBrowser, options.onOpened)) && isCurrent()) {
       fallback(reveal.canReveal)
     }
   } finally {
@@ -59,6 +62,7 @@ export async function openJiraIssueLinkInTasks(
 async function openInTasks(
   url: string,
   isCurrentRequest: () => boolean,
+  replacedByBrowser: AbortSignal,
   onOpened?: () => void
 ): Promise<boolean> {
   if (!isMainWindow()) {
@@ -102,6 +106,7 @@ async function openInTasks(
       dropPendingToast()
     }
   })
+  replacedByBrowser.addEventListener('abort', dropPendingToast, { once: true })
   try {
     const resolution = await resolveJiraIssueUrl({
       parsed,
@@ -147,6 +152,7 @@ async function openInTasks(
     return false
   } finally {
     unsubscribeRequests()
+    replacedByBrowser.removeEventListener('abort', dropPendingToast)
     dropPendingToast()
   }
 }
