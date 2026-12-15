@@ -7699,7 +7699,13 @@
             "readAgo": "Read {{time}}",
             "notCheckedTooltip": "Not checked · updates when the agent runs",
             "readingUsage": "Reading usage…",
-            "notSignedIn": "Not signed in"
+            "notSignedIn": "Not signed in",
+            "leftSuffix": "left",
+            "usedSuffix": "used",
+            "axisNow": "Now",
+            "pooledLabel": "Pooled",
+            "usageLabel": "Usage",
+            "resetMarker": "{{account}} reset {{time}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
