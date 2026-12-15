@@ -22,6 +22,7 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
@@ -127,7 +128,7 @@ export function ProjectMembersSection({
         return true
       },
       (error) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
         setSaving(false)
         return false
       }
@@ -168,7 +169,7 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
       })
   }
 
@@ -205,7 +206,9 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        await persistMembers([...members, ...addedMembers])
+        if (!(await persistMembers([...members, ...addedMembers]))) {
+          return
+        }
         toast.success(
           t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
             count: addedMembers.length,
@@ -214,7 +217,7 @@ export function ProjectMembersSection({
         )
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
         setSaving(false)
       })
   }
@@ -382,7 +385,11 @@ export function ProjectMembersSection({
           })}
         </div>
 
-        {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
+        {errorText ? (
+          <p role="alert" className="text-xs break-words text-destructive">
+            {errorText}
+          </p>
+        ) : null}
       </div>
     </SearchableSetting>
   )

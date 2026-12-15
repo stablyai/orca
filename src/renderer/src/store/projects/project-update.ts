@@ -27,7 +27,7 @@ export function createProjectUpdateActions(
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<RepoSlice, 'updateProject'> {
   return {
-    updateProject: async (projectId, updates, hostId) => {
+    updateProject: async (projectId, updates, hostId, options) => {
       try {
         // Why: the caller names the host whose project row it edits; focus never picks it.
         const target = getProjectSetupRuntimeTarget(hostId)
@@ -134,6 +134,9 @@ export function createProjectUpdateActions(
         }
         return true
       } catch (err) {
+        if (options?.throwOnError) {
+          throw err
+        }
         console.error('Failed to update project:', err)
         return false
       }

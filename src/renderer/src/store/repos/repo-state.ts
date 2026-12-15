@@ -310,7 +310,8 @@ export type RepoSlice = {
   updateProject: (
     projectId: string,
     updates: ProjectUpdate,
-    hostId: ExecutionHostId
+    hostId: ExecutionHostId,
+    options?: { throwOnError?: boolean }
   ) => Promise<boolean>
   // options.hostId targets a specific host's row + RPC target when the id exists on multiple hosts; else the focused host is assumed.
   updateRepo: (
