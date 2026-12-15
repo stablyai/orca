@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
+import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
@@ -56,6 +58,8 @@ function readItem(fields: Pick<BotItem, 'uid' | 'status'> & Partial<BotItem>): B
 
 afterEach(() => {
   cleanup()
+  vi.mocked(openBotItem).mockClear()
+  window.getSelection()?.removeAllRanges()
   host.status = 'needs_you'
   host.waitingAsk = 'e4'
   host.reads = []
@@ -89,6 +93,60 @@ async function landHeldRead(): Promise<void> {
   host.held?.shift()?.()
   await settle()
 }
+
+async function doneRow() {
+  const uid = newItemUid()
+  host.status = 'done'
+  host.waitingAsk = undefined
+  const { container, getByText, getByRole } = render(
+    <NativeChatBotNeedsYouCards items={[{ uid, question: 'Ship it?' }]} ownerBotId="bot-1" />,
+    { wrapper: TooltipProvider }
+  )
+  await settle()
+  const row = container.querySelector<HTMLElement>('[data-bot-needs-you]')!
+  return { uid, row, title: getByText('Ship it?'), status: getByText('Done'), getByRole }
+}
+
+it('opens the same item across the row, except for text selection and separate controls', async () => {
+  const { uid, row, title, status } = await doneRow()
+  const arrow = row.lastElementChild!
+  const selection = window.getSelection()!
+  selection.selectAllChildren(title)
+  expect(selection.toString()).toBe('Ship it?')
+  fireEvent.click(title)
+  selection.removeAllRanges()
+
+  const menuItem = document.createElement('span')
+  menuItem.setAttribute('role', 'menuitem')
+  const controls = ['button', 'a', 'input'].map((tag) => document.createElement(tag))
+  for (const control of [...controls, menuItem]) {
+    row.append(control)
+    fireEvent.click(control)
+    fireEvent.keyDown(control, { key: 'Enter' })
+  }
+  expect(openBotItem).not.toHaveBeenCalled()
+
+  for (const target of [status, title, row, arrow]) {
+    fireEvent.click(target)
+    expect(openBotItem).toHaveBeenCalledExactlyOnceWith(BOT, uid, 'bot-1')
+    vi.mocked(openBotItem).mockClear()
+  }
+  expect(arrow.getAttribute('aria-hidden')).toBe('true')
+})
+
+it('gives the item one tab stop and opens it once per Enter or Space', async () => {
+  const user = userEvent.setup({ delay: null })
+  const { row, getByRole } = await doneRow()
+  await user.tab()
+  expect(document.activeElement).toBe(row)
+  expect(getByRole('button')).toBe(row)
+  await user.keyboard('{Enter}')
+  expect(openBotItem).toHaveBeenCalledTimes(1)
+  await user.keyboard(' ')
+  expect(openBotItem).toHaveBeenCalledTimes(2)
+  await user.tab()
+  expect(document.activeElement).toBe(document.body)
+})
 
 it('drops Needs you and Open once an answer moves the item on, and only for that item', async () => {
   const uid = newItemUid()
@@ -143,9 +201,8 @@ it('follows the ask, not the status: a partly answered ask still waits, an older
   await settle()
   const [older, newer] = container.querySelectorAll('[data-bot-needs-you]')
   // The older ask's row: the item's status and the open icon; only the newer ask's keeps Open.
-  expect(older?.querySelector('button')?.textContent).toBe('')
-  expect(older?.querySelector('button')?.getAttribute('aria-label')).toBe('Open')
-  expect(newer?.querySelector('button')?.textContent).toBe('Open')
+  expect(older?.textContent).not.toContain('Open')
+  expect(newer?.textContent).toContain('Open')
 })
 
 it('decides by the status for a row whose note names no ask', async () => {
