@@ -6,7 +6,6 @@ import type {
   NotificationAttentionAcknowledgement,
   NotificationDismissResult,
   NotificationDispatchRequest,
-  NotificationDispatchResult,
   StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
 import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
@@ -102,9 +101,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     if (!isNotificationAttentionAcknowledgement(acknowledgement)) {
       return { dismissed: 0 }
     }
-    if (acknowledgement.worktree) {
-      limitGate.readWaiters.forEach((fn) => fn(acknowledgement.worktree!.workspaceId))
-    }
+    limitGateMod.noteLocalAttentionRead(limitGate, acknowledgement, executionHost)
     const retired = announced.takeAcknowledged(acknowledgement, executionHost)
     if (executionHost) {
       runtime?.retireNotificationAttention?.(acknowledgement, executionHost)
@@ -288,18 +285,15 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   )
 
   ipcMain.removeHandler('notifications:dispatch')
-  ipcMain.handle(
-    'notifications:dispatch',
-    async (event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
-      const gated = await limitGateMod.gateTerminalLimitNotification(
-        event.sender,
-        args,
-        runtime,
-        announced,
-        limitGate
-      )
-      return gated.proceed ? (await getDeliveryService()).dispatch(gated.request) : gated.result
-    }
+  ipcMain.handle('notifications:dispatch', (event, args: NotificationDispatchRequest) =>
+    limitGateMod.dispatchWithLimitGate(
+      event.sender,
+      args,
+      runtime,
+      announced,
+      limitGate,
+      async (r) => (await getDeliveryService()).dispatch(r)
+    )
   )
 
   ipcMain.removeHandler('notifications:resolveSoundPath')

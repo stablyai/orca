@@ -147,8 +147,7 @@ it('resolves sparse numeric pane slots via PTY bindings and live pane-title stor
   }
 })
 
-it('queries owning runtime for paired supported failures, respects mobileDeliveredByHost and older hosts, and keeps non-limit paths synchronous', async () => {
-  const { RuntimeRpcCallError } = await import('@/runtime/rpc/calls/runtime-rpc-result')
+it('queries owning runtime for paired supported failures, respects mobileDeliveredByHost and RPC failures, and keeps non-limit paths synchronous', async () => {
   const failSnap: AgentCompletionStatusSnapshot = {
     state: 'done',
     agentType: 'claude',
@@ -186,12 +185,7 @@ it('queries owning runtime for paired supported failures, respects mobileDeliver
     mobileDeliveredByHost: true
   })
 
-  rpcMock.mockRejectedValueOnce(
-    new RuntimeRpcCallError(
-      { id: '1', ok: false, error: { code: 'method_not_found', message: 'old' } },
-      { kind: 'environment', environmentId: 'env-1' }
-    )
-  )
+  rpcMock.mockRejectedValueOnce(new Error('rpc-timeout'))
   fire()
   await vi.advanceTimersByTimeAsync(0)
   expect(delivered).toHaveLength(2)

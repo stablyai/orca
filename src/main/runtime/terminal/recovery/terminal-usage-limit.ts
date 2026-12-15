@@ -11,7 +11,7 @@ import {
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
   type TerminalLimitSwitchOutcome,
-  type TerminalUsageLimitDeps as BaseTerminalUsageLimitDeps
+  type TerminalUsageLimitDeps as BaseDeps
 } from './terminal-usage-limit-detect'
 import * as verdict from './terminal-limit-verdict'
 import {
@@ -35,9 +35,7 @@ import {
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
 } from '../../session-lifecycle/projection/automatic-pane-move'
 
-export type TerminalUsageLimitDeps = BaseTerminalUsageLimitDeps & {
-  readPtyIdentity?: verdict.ReadPty
-}
+export type TerminalUsageLimitDeps = BaseDeps & { readPtyIdentity?: verdict.ReadPty }
 export type { TerminalLimitSwitchOutcome }
 const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
@@ -72,7 +70,12 @@ export class TerminalUsageLimit {
               now: this.deps.now(),
               isWake: true
             }).then(() => undefined),
-      () => outcomes.pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
+      () =>
+        outcomes.pruneSettledTerminalOutcomes(
+          this.outcomeByPane,
+          this.settledOutcomeKeys,
+          deps.readHookRow
+        )
     )
   }
 
@@ -184,12 +187,10 @@ export class TerminalUsageLimit {
   }
 
   notifyAvailabilityChanged(providers?: Iterable<AutomaticSwitchProvider>, exclude?: string): void {
-    if (!this.disposed) {
-      if (!this.deps.isSwitchingEnabled()) {
-        this.waiting.clearAll()
-      } else if (this.waiting.hasWaiting) {
-        this.waiting.wakeProviders(providers, exclude)
-      }
+    if (!this.disposed && !this.deps.isSwitchingEnabled()) {
+      this.waiting.clearAll()
+    } else if (!this.disposed && this.waiting.hasWaiting) {
+      this.waiting.wakeProviders(providers, exclude)
     }
   }
 

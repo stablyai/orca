@@ -62,14 +62,12 @@ export async function resolveWarmTerminalPane(
     terminal.warm?.() ??
     (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : null)
   if (warm && !(await verdict.awaitWithinDeadline(warm, deadline, now)).ok) {
-    verdict.noteMoveOutcome(entry, 'timeout')
     return null
   }
   const pane = terminal.paneForKey
     ? terminal.paneForKey(paneKey)
     : await verdict.awaitWithinDeadline(terminal.panes(), deadline, now).then((r) => {
         if (!r.ok) {
-          verdict.noteMoveOutcome(entry, 'timeout')
           return null
         }
         return r.value.find((c) => c.paneKey === paneKey) ?? null
@@ -128,7 +126,6 @@ export async function joinOrRunTerminalSwitch(args: {
     if (inFlight) {
       const joined = await verdict.awaitWithinDeadline(inFlight.promise, deadline, deps.now)
       if (!joined.ok) {
-        verdict.noteMoveOutcome(args.entry, 'timeout')
         return { aborted: true, result: undefined, committedSwitch: false }
       }
       if (inFlight.account === account) {
@@ -167,7 +164,6 @@ export async function joinOrRunTerminalSwitch(args: {
     void promise.then(cleanup, cleanup)
     const settled = await verdict.awaitWithinDeadline(promise, deadline, deps.now)
     if (!settled.ok) {
-      verdict.noteMoveOutcome(args.entry, 'timeout')
       return { aborted: true, result: undefined, committedSwitch: false }
     }
     result = settled.value

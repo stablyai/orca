@@ -181,10 +181,6 @@ export function dispatchTerminalNotification(
   }
   const agentNotificationStateStartedAt =
     eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
-  const agentTurnEndedAt =
-    eventAgentStatusSnapshot?.turnEndedAt ?? freshStoredAgentStatus?.turnEndedAt
-  const agentPtyId =
-    event.ptyId ?? (event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ?? undefined
   const turnState = completionTurnState(event, agentStatus)
   const readOrchestration = () =>
     event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
@@ -255,6 +251,13 @@ export function dispatchTerminalNotification(
   let requested = false
   const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
   const executionHost = notificationExecutionHostForOwner(owner)
+  const turnFields = {
+    agentStateStartedAt: agentNotificationStateStartedAt,
+    agentTurnEndedAt: eventAgentStatusSnapshot?.turnEndedAt ?? freshStoredAgentStatus?.turnEndedAt,
+    agentPtyId:
+      event.ptyId ?? (event.paneKey ? getPtyIdForPaneKey(event.paneKey) : null) ?? undefined,
+    ...agentSnapshot
+  }
   const requestDelivery = (
     request: AgentAttentionDeliveryRequest,
     paired?: PairedLimitDeliver | null
@@ -275,10 +278,7 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(o, s),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
-        agentStateStartedAt: agentNotificationStateStartedAt,
-        agentTurnEndedAt,
-        agentPtyId,
-        ...agentSnapshot,
+        ...turnFields,
         ...(paired && {
           agentFailure: paired.failure,
           agentFailureReason: paired.reasonText,
@@ -289,20 +289,18 @@ export function dispatchTerminalNotification(
       event.onDispatchResult
     )
   }
+  const pairedReq = {
+    worktreeId,
+    executionHost,
+    paneKey: event.paneKey,
+    agentState: turnState,
+    ...turnFields
+  }
   if (
     queryPairedTerminalLimit(
       owner?.runtimeEnvironmentId,
       event,
-      {
-        worktreeId,
-        executionHost,
-        paneKey: event.paneKey,
-        agentState: turnState,
-        agentStateStartedAt: agentNotificationStateStartedAt,
-        agentTurnEndedAt,
-        agentPtyId,
-        ...agentSnapshot
-      },
+      pairedReq,
       attentionDecision,
       requestDelivery
     )

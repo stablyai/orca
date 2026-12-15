@@ -3,42 +3,24 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
 import { AGENT_DONE_QUIET_MS } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
-import {
-  createTerminalLimitGateState,
-  gateTerminalLimitNotification
-} from '../../../ipc/notifications/terminal-limit-notification-gate'
+import * as gate from '../../../ipc/notifications/terminal-limit-notification-gate'
 import { createAnnouncedNotificationRegistry } from '../../../notifications/announced-notification-registry'
 import { createNotificationDeliveryService } from '../../../notifications/notification-delivery-service'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticSwitchAdapter
-} from '../../../providers/accounts/automatic-switch-adapter'
+import type * as sw from '../../../providers/accounts/automatic-switch-adapter'
 import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import { TerminalAgentPhonePush } from '../../push/notifications/terminal-agent-phone-push'
 import { TERMINAL_QUERY_METHODS } from '../../rpc/methods/terminal/terminal-query-methods'
-import {
-  AutomaticPaneMover,
-  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
-} from '../../session-lifecycle/projection/automatic-pane-move'
+import * as move from '../../session-lifecycle/projection/automatic-pane-move'
+import { settleTerminalOutcomeKey, type TerminalOutcomeEntry } from './terminal-outcome-tracking'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import {
-  NOW,
-  PANE_KEY,
-  PTY_ID,
-  makePty,
-  makeRow,
-  movedToDone
-} from './terminal-usage-limit.test-fixture'
+import * as fix from './terminal-usage-limit.test-fixture'
 
+const { NOW, PANE_KEY, PTY_ID, makePty, makeRow, movedToDone } = fix
 const WT = 'wt-1'
 const WS = { worktreeId: WT, sshHostId: null }
-const NOOP = () => {}
-const NULL = () => null
-const FALSE = () => false
-const TRUE = () => true
+const [NOOP, NULL, FALSE, TRUE] = [() => {}, () => null, () => false, () => true]
 const SETTINGS = {
   enabled: true,
   agentTaskComplete: true,
@@ -52,17 +34,18 @@ const activeRigs: { close(): void }[] = []
 
 function createRig(opts?: {
   hasWindow?: boolean
-  switchResult?: () => Promise<AutomaticAccountSwitchResult | undefined>
+  switchResult?: () => Promise<sw.AutomaticAccountSwitchResult | undefined>
   followup?: Promise<boolean>
   restartFail?: 'create_failed' | 'busy'
+  keptOldAccount?: boolean
 }) {
   const db = new OrchestrationDb(':memory:')
   const run = db.createRun({ objective: 'g', coordinatorHandle: 'c', coordinatorPaneKey: 'c:1' })
-  const task = db.createTask({ spec: 'w', runId: run.id })
+  const taskId = db.createTask({ spec: 'w', runId: run.id }).id
   const { dispatch } = db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 5,
-    taskId: task.id,
+    taskId,
     startOptions: { topology: 'current', agent: 'claude' }
   })
   db.prepareStartingWorkerAuthority({
@@ -76,24 +59,22 @@ function createRig(opts?: {
     setupState: 'not_applicable'
   })
   db.markWorkerDispatchReady(dispatch.id)
-
   const rows = new Map<string, AgentStatusIpcPayload>()
   const ptys = new Map<string, { ptyId: string; incarnationId?: string | null }>([
     [PANE_KEY, { ptyId: PTY_ID, incarnationId: 'inc-pty-1' }]
   ])
-  let hasWindow = opts?.hasWindow ?? false
-  let muted = false
-  let hostAccount: string | null = 'acct-a@example.test'
-  let switchCalls = 0
-  let paneAccountReads = 0
-  const pushed: unknown[] = []
-  const desktopMobile: unknown[] = []
-  const nativeDelivered: { body: string }[] = []
-  const trayAttention: boolean[] = []
+  let [hasWindow, muted, hostAccount, switchCalls, paneAccountReads] = [
+    opts?.hasWindow ?? false,
+    false,
+    'acct-a@example.test' as string | null,
+    0,
+    0
+  ]
+  const pushed: { body: string }[] = []
+  const desktopEvents: string[] = []
   const readHookRow = (k: string) => rows.get(k) ?? null
   const phaseOf = (k: string) => (rows.get(k)?.state === 'working' ? 'working' : 'done')
-
-  const mover = new AutomaticPaneMover({
+  const mover = new move.AutomaticPaneMover({
     isSwitchingEnabled: TRUE,
     continuesAfterLimit: TRUE,
     continuesAfterUsageLimit: TRUE,
@@ -101,37 +82,38 @@ function createRig(opts?: {
     restartRefusalBeforeStop: NULL,
     now: Date.now,
     restartAgentPaneInPlace: async (ptyId) => {
+      const pk = [...ptys].find(([, p]) => p.ptyId === ptyId)?.[0] ?? PANE_KEY
       if (opts?.restartFail) {
         if (opts.restartFail === 'create_failed') {
-          ptys.delete(PANE_KEY)
-          rows.delete(PANE_KEY)
+          ptys.delete(pk)
+          rows.delete(pk)
         }
         return { ok: false as const, reason: opts.restartFail }
       }
       const next = `${ptyId}-next`
-      ptys.set(PANE_KEY, { ptyId: next, incarnationId: `inc-${next}` })
-      rows.delete(PANE_KEY)
+      ptys.set(pk, { ptyId: next, incarnationId: `inc-${next}` })
+      rows.delete(pk)
       return {
         ok: true as const,
         ptyId: next,
-        followupAccepted: opts?.followup ?? Promise.resolve(true)
+        ...(opts?.keptOldAccount
+          ? { keptOldAccount: true as const }
+          : { followupAccepted: opts?.followup ?? Promise.resolve(true) })
       }
     }
   } as never)
-
   const adapter = {
     provider: 'claude',
     label: 'Claude',
     after: () => 0,
     idle: () => [],
     stateKey: () => 'claude',
-    switch: async ({ cuts }: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
+    switch: async ({ cuts }: { cuts: readonly sw.AutomaticAccountSwitchCut[] }) => {
       switchCalls += 1
-      if (opts?.switchResult) {
-        return opts.switchResult()
-      }
-      hostAccount = 'acct-b@example.test'
-      return { ...cuts[0], movedTo: 'acct-b@example.test', handled: [...cuts] }
+      return opts?.switchResult
+        ? opts.switchResult()
+        : ((hostAccount = 'acct-b@example.test'),
+          { ...cuts[0], movedTo: hostAccount, handled: [...cuts] })
     },
     terminal: {
       agents: ['claude'],
@@ -156,8 +138,7 @@ function createRig(opts?: {
       limit: (row: AgentStatusIpcPayload) =>
         row.mainAgent?.failure?.error === 'rate_limit' ? { resetsAt: NOW + 3_600_000 } : null
     }
-  } as unknown as AutomaticSwitchAdapter
-
+  } as unknown as sw.AutomaticSwitchAdapter
   const limit = new TerminalUsageLimit({
     isSwitchingEnabled: TRUE,
     adapters: () => new Map([['claude', adapter]]),
@@ -171,64 +152,65 @@ function createRig(opts?: {
     setTimer: unrefTimer,
     now: Date.now
   })
+  const common = {
+    readHookRow,
+    setTimer: unrefTimer,
+    lookupLimitVerdict: (k: Parameters<TerminalUsageLimit['lookupLimitVerdict']>[0]) =>
+      limit.lookupLimitVerdict(k, true)
+  }
   const phonePush = new TerminalAgentPhonePush({
+    ...common,
     hasWindow: () => hasWindow,
     readNotificationSettings: () => SETTINGS,
     readWorkspaceLabels: () => ({ repoLabel: 'orca', worktreeLabel: 'main' }),
     isWorkspaceMuted: () => muted,
     readOrchestration: () => undefined,
     readTerminalTitle: NULL,
-    readHookRow,
-    lookupLimitVerdict: (k) => limit.lookupLimitVerdict(k, true),
-    dispatch: (e) => pushed.push(e),
+    dispatch: (e) => pushed.push(e as { body: string }),
     onClientEvent: () => NOOP,
-    setTimer: unrefTimer,
     now: Date.now
   })
   const workerStops = new TerminalWorkerTurnStops({
+    ...common,
     getDb: () => db,
     getHandle: (k) => ptys.get(k)?.ptyId ?? null,
     getProcessIncarnation: (h) => `inc-${h}`,
-    readHookRow,
-    lookupLimitVerdict: (k) => limit.lookupLimitVerdict(k, true),
     classifyLimit: (r, n) => limit.classifyLimit(r, n),
     readScreen: async () => ({ lines: [], cursor: 0 }) as never,
-    setTimer: unrefTimer,
     takeOpenApproval: async () => null,
     markApprovalReported: NOOP,
     isWaitingForMail: FALSE,
     notify: NOOP
   })
   const announced = createAnnouncedNotificationRegistry()
-  const limitGate = createTerminalLimitGateState()
+  const limitGate = gate.createTerminalLimitGateState()
   const deliveryService = createNotificationDeliveryService({
     readNotificationSettings: () => SETTINGS,
     findActiveWindow: NULL,
     isWindowVisible: FALSE,
-    setTrayAttention: (a) => trayAttention.push(a),
+    setTrayAttention: () => desktopEvents.push('tray'),
     isNotificationSupported: TRUE,
-    dispatchMobileNotification: (e) => desktopMobile.push(e),
+    dispatchMobileNotification: () => desktopEvents.push('mobile'),
     readAuthorizationStatus: async () => 'authorized',
     recordDeliveryOutcome: NOOP,
-    deliverNative: (_r, o) => (nativeDelivered.push({ body: o.body }), { delivered: true }),
+    deliverNative: () => (desktopEvents.push('native'), { delivered: true }),
     platform: 'linux',
     now: Date.now,
     wasRead: announced.wasRead,
     recordAnnounced: (r) =>
       r.notificationId && r.paneKey && announced.record(r.paneKey, r.notificationId, undefined, r)
   })
-  const dispatchDesktop = async (row: AgentStatusIpcPayload, ptyId = PTY_ID) => {
-    const notificationId =
-      buildAgentNotificationId({
-        worktreeId: WT,
-        paneKey: row.paneKey,
-        stateStartedAt: row.stateStartedAt
-      }) ?? undefined
-    const gated = await gateTerminalLimitNotification(
+  const dispatchDesktop = (row: AgentStatusIpcPayload, ptyId = ptys.get(row.paneKey)?.ptyId) =>
+    gate.dispatchWithLimitGate(
       { id: 1, isDestroyed: FALSE },
       {
         source: 'agent-task-complete',
-        notificationId,
+        notificationId:
+          buildAgentNotificationId({
+            worktreeId: WT,
+            paneKey: row.paneKey,
+            stateStartedAt: row.stateStartedAt
+          }) ?? undefined,
         worktreeId: WT,
         paneKey: row.paneKey,
         agentType: row.agentType,
@@ -243,10 +225,9 @@ function createRig(opts?: {
         isWorkspaceNotificationMuted: () => muted
       } as never,
       announced,
-      limitGate
+      limitGate,
+      async (req) => deliveryService.dispatch(req)
     )
-    return gated.proceed ? deliveryService.dispatch(gated.request) : gated.result
-  }
   const emit = (c: AgentPaneChange) => (
     limit.observe(c),
     phonePush.observe(c),
@@ -278,13 +259,10 @@ function createRig(opts?: {
     ptys,
     limit,
     workerStops,
-    announced,
     limitGate,
     deliveryService,
     pushed,
-    desktopMobile,
-    nativeDelivered,
-    trayAttention,
+    desktopEvents,
     emit,
     startAndFail,
     dispatchDesktop,
@@ -301,29 +279,25 @@ function createRig(opts?: {
 describe('terminal usage-limit alert gate (1472 C)', () => {
   afterEach(() => (activeRigs.splice(0).forEach((r) => r.close()), vi.useRealTimers()))
 
-  it('suppresses channels and worker report on accepted continuation across 65+ stops while keeping bells immediate', async () => {
+  it('suppresses alerts across 65+ stops on fast/slow continuation while keeping bells immediate', async () => {
     vi.useFakeTimers().setSystemTime(NOW)
     const deferred = Promise.withResolvers<boolean>()
     const rig = createRig({ followup: deferred.promise })
     const row = rig.startAndFail()
     for (let i = 2; i <= 67; i++) {
-      const k = `tab-${i}:leaf-${i}`
+      const k = `t-${i}:l-${i}`
       rig.ptys.set(k, { ptyId: `pty-${i}`, incarnationId: `inc-${i}` })
       rig.rows.set(k, makeRow({ paneKey: k, worktreeId: WT, stateStartedAt: NOW - 500 }))
       rig.limit.observe(movedToDone({ paneKey: k }))
     }
     await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 100)
+    expect(rig.ptys.get(PANE_KEY)?.ptyId).toBe('pty-1-next')
     const pending = rig.dispatchDesktop(row)
-    expect([...rig.pushed, ...rig.trayAttention, ...rig.workerReports()]).toHaveLength(0)
+    expect([...rig.pushed, ...rig.desktopEvents, ...rig.workerReports()]).toHaveLength(0)
     deferred.resolve(true)
     await vi.advanceTimersByTimeAsync(10)
-    expect(await pending).toEqual({ delivered: false, reason: 'suppressed-switch' })
-    expect([
-      ...rig.pushed,
-      ...rig.desktopMobile,
-      ...rig.nativeDelivered,
-      ...rig.workerReports()
-    ]).toHaveLength(0)
+    expect((await pending).reason).toBe('suppressed-switch')
+    expect([...rig.pushed, ...rig.desktopEvents, ...rig.workerReports()]).toHaveLength(0)
     expect(
       (
         await rig.deliveryService.dispatch({
@@ -335,31 +309,23 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     ).toBe(true)
   })
 
-  it.each([
-    ['no-other-account', 'only have one Claude account saved'],
-    ['history-cannot-move', "can't continue on another account"],
-    ['stays-on-profile', 'This chat stays on']
-  ] as const)(
-    'releases one accurate alert and worker report on %s without credential leaks',
-    async (reason, expected) => {
-      vi.useFakeTimers().setSystemTime(NOW)
+  it('releases accurate alerts for unmoved/timeout/post-exit/kept_old_account and blocks stale/muted/read/dup', async () => {
+    vi.useFakeTimers().setSystemTime(NOW)
+    for (const [reason, expected] of [
+      ['no-other-account', 'only have one Claude account saved'],
+      ['history-cannot-move', "can't continue on another account"],
+      ['stays-on-profile', 'This chat stays on']
+    ] as const) {
       const rig = createRig({
         switchResult: async () => ({ reasons: [{ cut: {} as never, reason }] })
       })
       const row = rig.startAndFail()
       await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 10)
-      expect((rig.pushed[0] as { body: string }).body).toContain(expected)
-      expect((rig.pushed[0] as { body: string }).body).not.toContain('example.test')
+      expect(rig.pushed[0].body).toContain(expected)
+      expect(rig.pushed[0].body).not.toContain('example.test')
       expect(JSON.parse(rig.workerReports()[0].payload ?? '{}').error).toContain(expected)
-      expect(await rig.dispatchDesktop(row)).toEqual({
-        delivered: false,
-        reason: 'suppressed-switch'
-      })
+      expect((await rig.dispatchDesktop(row)).reason).toBe('suppressed-switch')
     }
-  )
-
-  it('delivers timeout and post-exit failure, preserves title-only startup, and suppresses duplicate/mute/read/unrelated incarnation', async () => {
-    vi.useFakeTimers().setSystemTime(NOW)
     const tRig = createRig({ followup: new Promise(NOOP) })
     tRig.startAndFail()
     tRig.emit({
@@ -370,38 +336,59 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
       at: NOW + 100,
       fromTitle: true
     })
-    await vi.advanceTimersByTimeAsync(TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS + 10)
-    expect((tRig.pushed[0] as { body: string }).body).toContain(
+    tRig.emit({
+      kind: 'moved',
+      paneKey: PANE_KEY,
+      workspace: WS,
+      from: 'rest',
+      to: 'working',
+      at: NOW + 120,
+      transition: 'prompt-submitted'
+    })
+    await vi.advanceTimersByTimeAsync(move.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS + 10)
+    expect(tRig.pushed[0].body).toContain(
       "Switched accounts, but couldn't confirm the session continued. Open it to check."
     )
     expect(tRig.workerReports()).toHaveLength(1)
     tRig.emit(movedToDone({ at: NOW + 200 }))
     await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 10)
     expect(tRig.pushed).toHaveLength(1)
-
-    const eRig = createRig({ restartFail: 'create_failed' })
-    eRig.startAndFail()
-    await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 10)
-    expect([eRig.pushed.length, eRig.workerReports().length]).toEqual([1, 1])
-
+    for (const opts of [{ restartFail: 'create_failed' as const }, { keptOldAccount: true }]) {
+      const rig = createRig(opts)
+      rig.startAndFail()
+      await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 10)
+      expect([rig.pushed.length, rig.workerReports().length]).toEqual([1, 1])
+    }
     const d1 = Promise.withResolvers<boolean>()
     const gRig = createRig({ hasWindow: true, followup: d1.promise })
     const row = gRig.startAndFail()
-    const readRes = gRig.dispatchDesktop(row)
-    gRig.limitGate.readWaiters.forEach((fn) => fn(PANE_KEY))
+    const origPty = gRig.ptys.get(PANE_KEY)?.ptyId
+    const ack = (executionHostId: 'local' | 'ssh:1') => ({
+      worktree: {
+        workspaceId: WT,
+        executionHostId,
+        wslDistro: null,
+        workspaceKind: 'git-worktree' as const
+      },
+      reads: []
+    })
+    const spy = vi.fn()
+    gRig.limitGate.readWaiters.add(spy)
+    gate.noteLocalAttentionRead(gRig.limitGate, ack('ssh:1'))
+    gRig.limitGate.readWaiters.delete(spy)
+    expect(spy).not.toHaveBeenCalled()
+    const readRes = gRig.dispatchDesktop(row, origPty)
+    gate.noteLocalAttentionRead(gRig.limitGate, ack('local'))
     d1.resolve(false)
-    expect(await readRes).toEqual({ delivered: false, reason: 'already-read' })
+    expect((await readRes).reason).toBe('already-read')
     gRig.setMuted(true)
-    expect(await gRig.dispatchDesktop(row)).toEqual({ delivered: false, reason: 'host-muted' })
+    expect((await gRig.dispatchDesktop(row, origPty)).reason).toBe('host-muted')
     gRig.setMuted(false)
     gRig.ptys.set(PANE_KEY, { ptyId: 'pty-other', incarnationId: 'inc-other' })
-    expect(await gRig.dispatchDesktop(row)).toEqual({
-      delivered: false,
-      reason: 'suppressed-switch'
-    })
+    expect((await gRig.dispatchDesktop(row, origPty)).reason).toBe('suppressed-switch')
   })
 
-  it('handles host handoff, concurrent windows, paired RPC abort/reconnect, restored row, and zero extra probes', async () => {
+  it('handles host handoff, concurrent windows, paired RPC abort/reconnect, restored row, zero probes, and O(N) pruning', async () => {
     vi.useFakeTimers().setSystemTime(NOW)
     const deferred = Promise.withResolvers<boolean>()
     const rig = createRig({ followup: deferred.promise })
@@ -409,20 +396,17 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + 10)
     rig.setHasWindow(true)
     const ac = new AbortController()
-    const rpcCtx = {
-      runtime: {
-        lookupTerminalLimitVerdict: rig.limit.lookupLimitVerdict,
-        hasAuthoritativeDesktopWindow: () => false
-      },
-      signal: ac.signal
+    const rt = {
+      lookupTerminalLimitVerdict: rig.limit.lookupLimitVerdict,
+      hasAuthoritativeDesktopWindow: FALSE
     }
-    const rpcArg = {
+    const arg = {
       worktreeId: WT,
       paneKey: PANE_KEY,
-      ptyId: PTY_ID,
+      ptyId: 'pty-1-next',
       stateStartedAt: row.stateStartedAt
     }
-    const aborted = rpcMethod.handler(rpcArg, rpcCtx as never)
+    const aborted = rpcMethod.handler(arg, { runtime: rt, signal: ac.signal } as never)
     ac.abort()
     expect(await aborted).toEqual({ status: 'suppressed' })
     const [w1, w2] = [rig.dispatchDesktop(row), rig.dispatchDesktop(row)]
@@ -431,11 +415,11 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     expect((await Promise.all([w1, w2])).filter((r) => r.delivered)).toHaveLength(1)
     expect(rig.pushed).toHaveLength(0)
     const before = rig.counts()
-    expect(
-      await rpcMethod.handler(rpcArg, { ...rpcCtx, signal: undefined } as never)
-    ).toMatchObject({ status: 'deliver', mobileDeliveredByHost: true })
+    expect(await rpcMethod.handler(arg, { runtime: rt } as never)).toMatchObject({
+      status: 'deliver',
+      mobileDeliveredByHost: true
+    })
     expect(rig.counts()).toEqual(before)
-
     const rDef = Promise.withResolvers<boolean>()
     const rRig = createRig({ followup: rDef.promise })
     const rRow = makeRow({ worktreeId: WT })
@@ -453,5 +437,18 @@ describe('terminal usage-limit alert gate (1472 C)', () => {
     rDef.resolve(true)
     await waitingReport
     expect(rRig.workerReports()).toHaveLength(0)
+    for (const n of [100, 1_000]) {
+      const [map, settled] = [new Map<string, TerminalOutcomeEntry>(), new Set<string>()]
+      let reads = 0
+      const readRow = (k: string) => ((reads += 1), makeRow({ paneKey: k, stateStartedAt: NOW }))
+      for (let i = 0; i < n; i++) {
+        const k = `p:${i}`
+        const promise = Promise.resolve({ outcome: 'unmoved' as const })
+        map.set(k, { stateStartedAt: NOW, turnEndedAt: NOW, promise })
+        settleTerminalOutcomeKey(map, settled, k, promise, readRow)
+      }
+      expect(reads).toBeLessThanOrEqual(2 * n)
+      expect(map.size).toBe(n)
+    }
   })
 })

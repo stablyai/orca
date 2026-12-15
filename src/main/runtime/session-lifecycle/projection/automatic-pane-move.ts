@@ -35,7 +35,7 @@ export type AutomaticPaneMoveDeps = {
 
 export type AutomaticPaneMoveResult =
   | { moved: true; ptyId?: string; followupAccepted?: Promise<boolean> }
-  | { moved: false; reason: string }
+  | { moved: false; reason: string; ptyId?: string }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
   return phase === 'rest' || phase === 'done'
@@ -199,7 +199,11 @@ export class AutomaticPaneMover {
             reason: result.reason
           })
         }
-        return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
+        return {
+          moved: false,
+          reason: result.ok ? 'kept_old_account' : result.reason,
+          ...(result.ok ? { ptyId: result.ptyId } : {})
+        }
       }
       terminal.noteRestarted?.(result.ptyId, targetAccount, {
         previousPtyId: pane.pty.ptyId,

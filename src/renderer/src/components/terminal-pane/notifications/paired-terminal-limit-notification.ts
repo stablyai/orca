@@ -1,24 +1,17 @@
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import type {
-  NotificationDispatchRequest,
-  NotificationDispatchResult
-} from '../../../../../shared/notifications/notification-settings-types'
+import type * as notif from '../../../../../shared/notifications/notification-settings-types'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import {
-  shareIdOfSharedHostId,
-  unscopeSharedFolderWorkspaceKey
-} from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+import * as sharedWs from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import * as attention from '../../../attention/agent-attention-policy'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '../../../store/index'
 import type { TerminalNotificationEvent } from './dispatch-terminal-notification'
+import { createTerminalAttentionSurface } from './terminal-attention-surface'
 
 const AGENTS = new Set(['claude', 'codex', 'antigravity'])
-const SUPPRESSED: NotificationDispatchResult = { delivered: false, reason: 'suppressed-switch' }
-
+const SUPPRESSED = { delivered: false, reason: 'suppressed-switch' } as const
 export type PairedLimitDeliver = {
   status: 'deliver'
   failure?: AgentSessionFailureFact
@@ -29,51 +22,46 @@ export type PairedLimitDeliver = {
 export function queryPairedTerminalLimit(
   environmentId: string | null | undefined,
   event: TerminalNotificationEvent,
-  req: Partial<NotificationDispatchRequest>,
+  req: Partial<notif.NotificationDispatchRequest>,
   decision: ReturnType<typeof attention.resolveAgentAttention>,
   deliver: (req: attention.AgentAttentionDeliveryRequest, paired: PairedLimitDeliver | null) => void
 ): boolean {
-  const {
-    paneKey,
-    worktreeId = '',
-    agentStateStartedAt: startedAt,
-    agentTurnEndedAt: endedAt,
-    agentPtyId: ptyId
-  } = req
+  const { paneKey, worktreeId = '', agentStateStartedAt: sAt, agentTurnEndedAt: eAt } = req
   if (
     !environmentId ||
-    shareIdOfSharedHostId(req.executionHost) ||
     !paneKey ||
+    sharedWs.shareIdOfSharedHostId(req.executionHost) ||
     event.source !== 'agent-task-complete' ||
     event.agentCompletionSource === 'title' ||
     event.agentCompletionSource === 'process-exit' ||
     req.agentState !== 'done' ||
     req.agentTurnOutcome !== 'failure' ||
-    !req.agentType ||
-    !AGENTS.has(req.agentType) ||
-    (startedAt === undefined && endedAt === undefined)
+    !AGENTS.has(req.agentType ?? '') ||
+    (sAt === undefined && eAt === undefined)
   ) {
     return false
   }
   const ac = new AbortController()
   const superseded = () => {
     const c = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
-    return Boolean(
-      c?.state === 'working' || (startedAt !== undefined && (c?.turnStartedAt ?? 0) > startedAt)
-    )
+    return Boolean(c?.state === 'working' || (sAt !== undefined && (c?.turnStartedAt ?? 0) > sAt))
   }
   const unsub = useAppStore
     .getState()
     .agentStatusByPaneKey.subscribe(paneKey, () => superseded() && ac.abort())
-  const waitMs =
-    Math.min(
-      90_000,
-      Math.max(1_000, 90_000 - Math.max(0, Date.now() - (startedAt ?? endedAt ?? Date.now())))
-    ) + 2_000
   const release = (paired: PairedLimitDeliver | null) => {
     const s = useAppStore.getState()
     if (superseded()) {
       return event.onDispatchResult?.(SUPPRESSED)
+    }
+    const viewed =
+      event.ownerWindowClosed !== true &&
+      createTerminalAttentionSurface(s).isSurfaceViewed({
+        workspaceId: worktreeId,
+        surfaceKey: paneKey
+      })
+    if (viewed || (s.acknowledgedAgentsByPaneKey?.[paneKey] ?? 0) >= (sAt ?? 0)) {
+      return event.onDispatchResult?.({ delivered: false, reason: 'already-read' })
     }
     attention.applyAgentAttention(decision, {
       unread: s.markAgentAttentionUnread,
@@ -86,23 +74,22 @@ export function queryPairedTerminalLimit(
     { kind: 'environment', environmentId },
     'terminal.limitSwitchStatus',
     {
-      worktreeId: unscopeSharedFolderWorkspaceKey(worktreeId),
+      worktreeId: sharedWs.unscopeSharedFolderWorkspaceKey(worktreeId),
       paneKey: toHostSessionPaneKey(paneKey),
-      ptyId: ptyId ? (parseRemoteRuntimePtyId(ptyId)?.handle ?? ptyId) : undefined,
-      stateStartedAt: startedAt,
-      turnEndedAt: endedAt
+      ptyId: req.agentPtyId
+        ? (parseRemoteRuntimePtyId(req.agentPtyId)?.handle ?? req.agentPtyId)
+        : undefined,
+      stateStartedAt: sAt,
+      turnEndedAt: eAt
     },
-    { timeoutMs: waitMs, responseTimeoutMs: waitMs, signal: ac.signal, background: true }
+    { timeoutMs: 92_000, responseTimeoutMs: 92_000, signal: ac.signal, background: true }
   )
     .then(
       (res) =>
         ac.signal.aborted || res.status === 'suppressed'
           ? event.onDispatchResult?.(SUPPRESSED)
           : release(res.status === 'deliver' ? res : null),
-      (err) =>
-        !ac.signal.aborted && err instanceof RuntimeRpcCallError && err.code === 'method_not_found'
-          ? release(null)
-          : event.onDispatchResult?.(ac.signal.aborted ? SUPPRESSED : null)
+      () => (ac.signal.aborted ? event.onDispatchResult?.(SUPPRESSED) : release(null))
     )
     .finally(unsub)
   return true

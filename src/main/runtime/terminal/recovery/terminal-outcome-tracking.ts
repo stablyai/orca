@@ -20,7 +20,6 @@ export type TerminalWaitingStop = {
 }
 
 export type TerminalOutcomeEntry = {
-  paneKey?: string
   worktreeId?: string
   ptyId?: string
   incarnationId?: string | null
@@ -125,29 +124,36 @@ export const notifyTerminalOutcomeSuperseded = (e?: TerminalOutcomeEntry): void 
   }
 }
 
+const nextPruneAt = new WeakMap<Set<string>, number>()
+
 export function pruneSettledTerminalOutcomes(
-  map: OutcomeByPane,
-  settled: Set<string>,
+  outcomeByPane: OutcomeByPane,
+  settledOutcomeKeys: Set<string>,
   readRow?: ReadRow
 ): void {
-  if (settled.size <= 64) {
+  if (settledOutcomeKeys.size <= (nextPruneAt.get(settledOutcomeKeys) ?? 64)) {
     return
   }
-  const detached = [...settled].filter((k) => {
-    const e = map.get(k)
-    const r = e ? (readRow?.(k) ?? null) : null
-    return (
-      !e ||
-      (!e.waiting &&
-        (!r ||
-          e.superseded ||
-          (e.stateStartedAt !== r.stateStartedAt && e.turnEndedAt !== terminalRowTurnEndedAt(r))))
-    )
-  })
-  for (const k of detached.slice(0, Math.max(0, detached.length - 64))) {
-    settled.delete(k)
-    map.delete(k)
+  const detached: string[] = []
+  for (const k of settledOutcomeKeys) {
+    const e = outcomeByPane.get(k)
+    if (!e || e.superseded) {
+      detached.push(k)
+    } else if (!e.waiting) {
+      const r = readRow?.(k)
+      if (
+        !r ||
+        (e.stateStartedAt !== r.stateStartedAt && e.turnEndedAt !== terminalRowTurnEndedAt(r))
+      ) {
+        detached.push(k)
+      }
+    }
   }
+  for (const k of detached.slice(0, Math.max(0, detached.length - 64))) {
+    settledOutcomeKeys.delete(k)
+    outcomeByPane.delete(k)
+  }
+  nextPruneAt.set(settledOutcomeKeys, Math.max(64, settledOutcomeKeys.size * 2))
 }
 
 export function noteWorkingTerminalSupersession(
@@ -163,8 +169,8 @@ export function noteWorkingTerminalSupersession(
   const row = prev ? readHookRow(change.paneKey) : null
   if (
     prev &&
-    (!row ||
-      (row.state === 'working' && (row.turnStartedAt ?? row.stateStartedAt) > prev.stateStartedAt))
+    row?.state === 'working' &&
+    (row.turnStartedAt ?? row.stateStartedAt) > prev.stateStartedAt
   ) {
     notifyTerminalOutcomeSuperseded(prev)
   }
@@ -199,20 +205,21 @@ export function settleTerminalOutcomeKey(
 
 // Registered outcomes make worker turn-stop reports and alerts wait for the switch.
 export function trackTerminalOutcome(
-  map: OutcomeByPane,
-  settled: Set<string>,
+  outcomeByPane: OutcomeByPane,
+  settledOutcomeKeys: Set<string>,
   paneKey: string,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
   run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean,
   meta?: Partial<
     Pick<TerminalOutcomeEntry, 'worktreeId' | 'ptyId' | 'incarnationId' | 'failure'>
-  > & { readHookRow?: ReadRow }
+  > & {
+    readHookRow?: ReadRow
+  }
 ): void {
   let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
   const entry: TerminalOutcomeEntry = {
     ...meta,
-    paneKey,
     stateStartedAt: row.stateStartedAt,
     turnEndedAt: terminalRowTurnEndedAt(row),
     promise: new Promise<TerminalLimitSwitchOutcome>((resolve) => {
@@ -220,9 +227,9 @@ export function trackTerminalOutcome(
     })
   }
   if (register) {
-    notifyTerminalOutcomeSuperseded(map.get(paneKey))
-    settled.delete(paneKey)
-    map.set(paneKey, entry)
+    notifyTerminalOutcomeSuperseded(outcomeByPane.get(paneKey))
+    settledOutcomeKeys.delete(paneKey)
+    outcomeByPane.set(paneKey, entry)
   }
   bind(
     run(entry)
@@ -233,7 +240,13 @@ export function trackTerminalOutcome(
       .then((o) => ((entry.settled = o), o))
       .finally(() => {
         if (register) {
-          settleTerminalOutcomeKey(map, settled, paneKey, entry.promise, meta?.readHookRow)
+          settleTerminalOutcomeKey(
+            outcomeByPane,
+            settledOutcomeKeys,
+            paneKey,
+            entry.promise,
+            meta?.readHookRow
+          )
         }
       })
   )

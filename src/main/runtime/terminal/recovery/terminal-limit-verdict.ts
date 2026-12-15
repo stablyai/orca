@@ -8,6 +8,7 @@ import { automaticAccountSwitchReasonText } from '../../../providers/accounts/au
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import * as track from './terminal-outcome-tracking'
 import type * as detect from './terminal-usage-limit-detect'
+import type { TerminalLimitHandleArgs } from './terminal-usage-limit-join'
 
 export type ReadPty = (k: string) => { ptyId: string; incarnationId?: string | null } | null
 export type TerminalLimitVerdictKey = {
@@ -29,29 +30,24 @@ export type TerminalLimitVerdictHandle = {
   awaitVerdict: (signal?: AbortSignal) => Promise<TerminalLimitVerdict>
   claimAlertDelivery: () => boolean
 }
-
 const SUPPRESSED: TerminalLimitVerdict = { disposition: 'suppressed' }
+const REPLACED = new Set(['moved', 'create_failed', 'kept_old_account', 'stop_failed'])
 const UNCONFIRMED =
   "Switched accounts, but couldn't confirm the session continued. Open it to check."
-const REPLACED = new Set(['moved', 'create_failed', 'kept_old_account', 'stop_failed'])
 const unconfirmed = () =>
   getRuntimeDesktopSurface().translateNotification?.(
     'accounts.automaticSwitchReason.continuationUnconfirmed',
     UNCONFIRMED
   ) ?? UNCONFIRMED
-export const limitFailure = (row: Pick<AgentStatusIpcPayload, 'mainAgent'>, resetsAt?: number) =>
+const limitFailure = (row: Pick<AgentStatusIpcPayload, 'mainAgent'>, resetsAt?: number) =>
   fail.agentSessionFailureFact('usageLimitReached', {
-    ...(resetsAt !== undefined ? { usageLimit: { resetsAt } } : {}),
+    ...(resetsAt !== undefined && { usageLimit: { resetsAt } }),
     detail: fail.providerDiagnostic(row.mainAgent?.failure?.message ?? '', 'person')
   })
-
 export const awaitWithinDeadline = <T>(p: Promise<T>, deadline: number, now: () => number) =>
   deadline <= now()
     ? Promise.resolve({ ok: false as const })
-    : withTimeoutResult(p, deadline - now()).then((r) =>
-        r.ok ? { ok: true as const, value: r.value } : { ok: false as const }
-      )
-
+    : withTimeoutResult(p, deadline - now())
 export const noteMoveOutcome = (
   e: track.TerminalOutcomeEntry | undefined,
   kind: string,
@@ -70,7 +66,6 @@ export const noteMoveOutcome = (
     e.replacementPtyId = arg ?? e.replacementPtyId
   }
 }
-
 export const buildOutcomeMeta = (
   c: { paneKey: string; workspace?: { worktreeId?: string } | null },
   row: AgentStatusIpcPayload,
@@ -78,38 +73,35 @@ export const buildOutcomeMeta = (
   deps: { readHookRow: (k: string) => AgentStatusIpcPayload | null; readPtyIdentity?: ReadPty }
 ) => ({
   worktreeId: c.workspace?.worktreeId || row.worktreeId || undefined,
-  ptyId: deps.readPtyIdentity?.(c.paneKey)?.ptyId,
-  incarnationId: deps.readPtyIdentity?.(c.paneKey)?.incarnationId,
+  ...deps.readPtyIdentity?.(c.paneKey),
   failure: limit ? limitFailure(row, limit.resetsAt) : undefined,
   readHookRow: deps.readHookRow
 })
-
 export const applyReasonMeta = (
-  a: {
-    entry?: track.TerminalOutcomeEntry
-    row: AgentStatusIpcPayload
-    limit: sw.AutomaticSwitchTerminalLimit
-    adapter: sw.AutomaticSwitchAdapter
+  a: Pick<TerminalLimitHandleArgs, 'entry' | 'row' | 'limit' | 'adapter' | 'onward'> & {
     deps: Pick<detect.TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   },
   o: detect.TerminalLimitSwitchOutcome
 ) => {
-  if (!a.entry) {
+  const { entry, row, limit, adapter, onward, deps } = a
+  if (!entry) {
     return
   }
   if (o.outcome === 'unmoved') {
-    a.entry.reasonText ??= o.reasonText
+    entry.reasonText ??= o.reasonText
   }
-  const reset = track.earliestReliableTerminalResetAt(
-    a.limit,
-    a.deps.readCooldowns(a.adapter.provider),
-    a.deps.now()
-  )
-  if (reset !== null && a.limit.resetsAt === undefined) {
-    a.entry.failure = limitFailure(a.row, reset)
+  const reset =
+    onward || limit.resetsAt !== undefined
+      ? null
+      : track.earliestReliableTerminalResetAt(
+          limit,
+          deps.readCooldowns(adapter.provider),
+          deps.now()
+        )
+  if (reset !== null) {
+    entry.failure = limitFailure(row, reset)
   }
 }
-
 export const awaitSwitch = (
   map: Map<string, track.TerminalOutcomeEntry>,
   pk: string,
@@ -126,7 +118,16 @@ export const awaitSwitch = (
       )
     : null
 }
-
+const samePty = (
+  e: track.TerminalOutcomeEntry,
+  pty?: { ptyId?: string | null; incarnationId?: string | null } | null
+) =>
+  !pty ||
+  (e.ptyReplaced && pty.ptyId
+    ? pty.ptyId === e.ptyId ||
+      (e.replacementPtyId !== undefined && pty.ptyId === e.replacementPtyId)
+    : (!e.ptyId || !pty.ptyId || pty.ptyId === e.ptyId) &&
+      (!e.incarnationId || !pty.incarnationId || pty.incarnationId === e.incarnationId))
 export function lookupVerdict(
   map: Map<string, track.TerminalOutcomeEntry>,
   rawKey: TerminalLimitVerdictKey,
@@ -134,60 +135,42 @@ export function lookupVerdict(
   isDisposed: () => boolean,
   usePanePty = false
 ): TerminalLimitVerdictHandle | null {
-  if (
-    isDisposed() ||
-    (rawKey.executionHostId && rawKey.executionHostId !== host.LOCAL_EXECUTION_HOST_ID)
-  ) {
+  const pk = rawKey.paneKey
+  const e =
+    !isDisposed() &&
+    (!rawKey.executionHostId || rawKey.executionHostId === host.LOCAL_EXECUTION_HOST_ID)
+      ? map.get(pk)
+      : undefined
+  if (!e) {
     return null
   }
-  const p = usePanePty ? d.readPtyIdentity?.(rawKey.paneKey) : null
-  const k = p ? { ...rawKey, ptyId: p.ptyId, incarnationId: p.incarnationId } : rawKey
-  const e = map.get(k.paneKey)
-  const [s, t] = [k.stateStartedAt, k.turnEndedAt]
-  const stamp =
-    e &&
-    ((s != null && (e.stateStartedAt === s || e.turnEndedAt === s)) ||
-      (t != null && (e.turnEndedAt === t || e.stateStartedAt === t)))
-  const wtOk =
-    !e?.worktreeId ||
+  const k = usePanePty ? { ...rawKey, ...d.readPtyIdentity?.(pk) } : rawKey
+  const stamp = [k.stateStartedAt, k.turnEndedAt].some(
+    (ts) => ts != null && (e.stateStartedAt === ts || e.turnEndedAt === ts)
+  )
+  const sameWt =
+    !e.worktreeId ||
     !k.worktreeId ||
     physicalWorkspaceOf(e.worktreeId) === physicalWorkspaceOf(k.worktreeId)
-  if (
-    !e ||
-    !stamp ||
-    !wtOk ||
-    (e.ptyId && k.ptyId && e.ptyId !== k.ptyId) ||
-    (e.incarnationId && k.incarnationId && e.incarnationId !== k.incarnationId)
-  ) {
+  if (!stamp || !sameWt || !samePty(e, k)) {
     return null
   }
   const build = (o: detect.TerminalLimitSwitchOutcome): TerminalLimitVerdict => {
-    const pk = e.paneKey ?? ''
     const row = d.readHookRow(pk)
-    const pty = d.readPtyIdentity?.(pk)
-    const samePty =
-      !pty ||
-      (e.ptyReplaced
-        ? pty.ptyId === e.ptyId || pty.ptyId === e.replacementPtyId
-        : (!e.ptyId || pty.ptyId === e.ptyId) &&
-          (!e.incarnationId || !pty.incarnationId || pty.incarnationId === e.incarnationId))
-    if (
-      (o.outcome === 'moved' && o.continued) ||
+    return (o.outcome === 'moved' && o.continued) ||
       o.outcome === 'superseded' ||
       e.superseded ||
       isDisposed() ||
       row?.state === 'working' ||
       (row?.turnStartedAt ?? 0) > e.stateStartedAt ||
-      !samePty
-    ) {
-      return SUPPRESSED
-    }
-    return {
-      disposition: 'deliver',
-      failure: e.failure,
-      reasonText: (o.outcome === 'unmoved' ? o.reasonText : undefined) ?? e.reasonText,
-      ptyReplaced: e.ptyReplaced
-    }
+      !samePty(e, d.readPtyIdentity?.(pk))
+      ? SUPPRESSED
+      : {
+          disposition: 'deliver',
+          failure: e.failure,
+          reasonText: (o.outcome === 'unmoved' ? o.reasonText : undefined) ?? e.reasonText,
+          ptyReplaced: e.ptyReplaced
+        }
   }
   return {
     claimAlertDelivery: () => (e.alertDelivered ? false : ((e.alertDelivered = true), true)),
@@ -197,16 +180,15 @@ export function lookupVerdict(
         : isDisposed() || e.superseded || signal?.aborted
           ? Promise.resolve(SUPPRESSED)
           : new Promise((resolve) => {
-              const cancel = () => (e.waiters?.delete(cancel), resolve(SUPPRESSED))
+              const done = (v: TerminalLimitVerdict) => {
+                e.waiters?.delete(cancel)
+                signal?.removeEventListener('abort', cancel)
+                resolve(v)
+              }
+              const cancel = () => done(SUPPRESSED)
               ;(e.waiters ??= new Set()).add(cancel)
               signal?.addEventListener('abort', cancel, { once: true })
-              void e.promise.then(
-                (o) => (
-                  e.waiters?.delete(cancel),
-                  signal?.removeEventListener('abort', cancel),
-                  resolve(build(o))
-                )
-              )
+              void e.promise.then((o) => done(build(o)))
             })
   }
 }
