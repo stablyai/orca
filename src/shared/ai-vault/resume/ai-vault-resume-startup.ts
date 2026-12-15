@@ -34,6 +34,7 @@ import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../agent-session/view/struc
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { managedDataAccountResumeEnv } from '../../agent-launch/environment/managed-data-account-resume'
 import { buildAntigravityReferenceStartup } from './ai-vault-antigravity-reference-startup'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../agent-launch/startup/codex-profile'
 
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
@@ -41,7 +42,7 @@ export type AiVaultResumeCommandSession = Pick<
 > &
   Partial<
     Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
-  >
+  > & { profile?: string }
 
 export type AiVaultResumeStartup = {
   agent?: AiVaultSession['agent']
@@ -246,6 +247,10 @@ export function buildAiVaultForkStartup(
     ),
     agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform),
     resumeInLaunchCwd: true,
+    // Codex refuses a thread whose provider only the chat's profile defines.
+    ...(session.profile
+      ? { sessionOptions: { [CODEX_PROFILE_SESSION_OPTION_ID]: session.profile } }
+      : {}),
     fork: true
   })
   if (!plan) {

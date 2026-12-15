@@ -100,7 +100,7 @@ export type AgentPickerDraft = {
   }
   /** The first prompt typed in the panel, set only on the launch: never part of a kept setup. */
   prompt?: string
-  /** Codex terminal launches only: the `--profile` this one launch starts with. */
+  /** Codex only: the `--profile` this one launch starts with; a host without profile chats opens a terminal. */
   codexProfile?: string
 }
 
@@ -188,12 +188,16 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
   })
 }
 
-/** A Codex profile applies only to a terminal, so a draft that holds one always launches there. */
+/** A host without profile chats starts a Codex profile only as a terminal, so a draft that holds
+ *  one launches there; `chatTakesProfile` is that host's `agent.launch.codex-profile-chat.v1`. */
 export function agentPickerLaunchSurface<Surface extends AgentPickerSurface | undefined>(
   draft: AgentPickerDraft | undefined,
-  requested: Surface
+  requested: Surface,
+  chatTakesProfile: boolean
 ): Surface | 'terminal' {
-  return draft?.codexProfile && draft.agent === 'codex' ? 'terminal' : requested
+  return draft?.codexProfile && draft.agent === 'codex' && !chatTakesProfile
+    ? 'terminal'
+    : requested
 }
 
 export function agentPickerFreshLaunchInputs(
@@ -202,10 +206,11 @@ export function agentPickerFreshLaunchInputs(
   entry?: AgentPickerEntry
 ) {
   const inputs = agentPickerSurfaceLaunchInputs(draft, destination, entry)
-  return destination.surface === 'terminal' ? withAgentPickerCodexProfile(draft, inputs) : inputs
+  // A chat gets it only from a host that takes it: `agentPickerLaunchSurface` sends others to a terminal.
+  return withAgentPickerCodexProfile(draft, inputs)
 }
 
-/** A terminal launch's inputs with the draft's Codex profile, which the choice projections do not carry. */
+/** A launch's inputs with the draft's Codex profile, which the choice projections do not carry. */
 export function withAgentPickerCodexProfile(
   draft: AgentPickerDraft,
   inputs: AgentLaunchInputViews
@@ -216,7 +221,16 @@ export function withAgentPickerCodexProfile(
         sessionOptions: {
           ...inputs.sessionOptions,
           [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile
-        }
+        },
+        // A chat launch reads these in place of sessionOptions when they are present.
+        ...(inputs.chatSessionOptions
+          ? {
+              chatSessionOptions: {
+                ...inputs.chatSessionOptions,
+                [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile
+              }
+            }
+          : {})
       }
     : inputs
 }

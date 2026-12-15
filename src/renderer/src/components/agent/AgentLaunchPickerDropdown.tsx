@@ -22,13 +22,13 @@ import {
   listAgentPickerEntries
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import {
-  agentPickerLaunchSurface,
-  type AgentPickerDraft,
-  type AgentPickerDraftOwner,
-  type AgentPickerEntry,
-  type AgentPickerSurface
+import type {
+  AgentPickerDraft,
+  AgentPickerDraftOwner,
+  AgentPickerEntry,
+  AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { codexProfileLaunchSurface } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 type Agent = AgentPickerEntry['agent']
 
@@ -275,7 +275,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
               picked,
               draft,
               from,
-              agentPickerLaunchSurface(draft, surface),
+              codexProfileLaunchSurface(draft, surface, from),
               permissionPicked
             )
           }

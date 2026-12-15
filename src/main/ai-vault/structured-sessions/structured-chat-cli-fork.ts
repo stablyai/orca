@@ -23,6 +23,10 @@ import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import type { JournalSavedContent } from '../../native-chat/agent-session-journal/journal-domain-fork-reads'
+import {
+  CODEX_PROFILE_SESSION_OPTION_ID,
+  isCodexProfileName
+} from '../../../shared/agent-launch/startup/codex-profile'
 
 function assertNativeConversationContent(content: JournalSavedContent): void {
   if (content !== 'content') {
@@ -159,6 +163,7 @@ export async function prepareStructuredChatCliFork(
     agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
       ? record.accountHome.path
       : null
+  const profile = agent === 'codex' ? record.options?.[CODEX_PROFILE_SESSION_OPTION_ID] : undefined
   requireCurrent()
   const result = await prepare({
     agent,
@@ -190,6 +195,7 @@ export async function prepareStructuredChatCliFork(
       filePath,
       cwd,
       codexHome: preparedHome,
+      ...(profile && isCodexProfileName(profile) ? { profile } : {}),
       executionHostPlatform: process.platform
     }
   }

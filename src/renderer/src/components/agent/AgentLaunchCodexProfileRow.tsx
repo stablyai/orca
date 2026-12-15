@@ -49,7 +49,7 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
   return profiles
 }
 
-/** Starts this one Codex launch with `--profile <name>`; a profile opens Codex as a terminal. */
+/** Starts this one Codex launch with `--profile <name>`; a host without profile chats opens a terminal. */
 export function AgentLaunchCodexProfileRow({
   entry,
   draft,

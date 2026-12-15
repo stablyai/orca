@@ -41,6 +41,7 @@ import {
   agentLaunchTabViewerRule,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -69,6 +70,10 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      const profile =
+        agent === 'codex' && typeof options?.[CODEX_PROFILE_SESSION_OPTION_ID] === 'string'
+          ? options[CODEX_PROFILE_SESSION_OPTION_ID]
+          : undefined
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
@@ -120,8 +125,16 @@ export function agentLaunchSurfaceFactory(
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),
-        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
-        ...(seeded ? { options: seeded } : {}),
+        // A profile names its own provider and model, so the remembered model must not overlay it.
+        ...(seeded?.model || profile ? { optionsMode: 'replace-model-selection' as const } : {}),
+        ...(seeded || profile
+          ? {
+              options: {
+                ...seeded,
+                ...(profile ? { [CODEX_PROFILE_SESSION_OPTION_ID]: profile } : {})
+              }
+            }
+          : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),

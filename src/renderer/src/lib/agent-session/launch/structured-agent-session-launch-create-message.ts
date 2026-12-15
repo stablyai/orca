@@ -33,6 +33,7 @@ import {
 import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
@@ -47,11 +48,16 @@ export function prepareStructuredLaunchCreateMessage(
   if (!hostTakesExplicitOptions) {
     omitStructuredLaunchPermissionMode(state)
   }
-  // Options without a model overlay the host's remembered model selection.
+  // A fork inherits its source's profile; the option lists of a launch do not carry one.
+  const profile =
+    intent.agent === 'codex' && !intent.params.forkFrom
+      ? intent.explicitLaunchOptions?.[CODEX_PROFILE_SESSION_OPTION_ID]
+      : undefined
+  // Options without a model overlay the host's remembered model selection; a profile names its own.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
     !intent.params.forkFrom &&
     hostTakesExplicitOptions &&
-    state.selection.explicit?.model !== undefined
+    (state.selection.explicit?.model !== undefined || profile !== undefined)
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
@@ -73,12 +79,16 @@ export function prepareStructuredLaunchCreateMessage(
   }
   const { options: requested, selection } = structuredLaunchCreateOptions(
     state,
-    firstMessage !== undefined
+    firstMessage !== undefined,
+    profile !== undefined
   )
-  const options =
+  const compatible =
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const options = profile
+    ? { ...compatible, [CODEX_PROFILE_SESSION_OPTION_ID]: profile }
+    : compatible
   const params = {
     ...intent.params,
     ...(firstMessage
@@ -117,7 +127,8 @@ function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void 
 /** The first turn uses held picks over the action's choices over the chat's shown selection. */
 function structuredLaunchCreateOptions(
   state: StructuredLaunchState,
-  firstMessage: boolean
+  firstMessage: boolean,
+  profile: boolean
 ): {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
@@ -129,10 +140,14 @@ function structuredLaunchCreateOptions(
   }
   const overlay = structuredLaunchOptionOverlay(state)
   const requested = structuredLaunchRequestedOptions({ ...state.selection, held: overlay })
+  // A profile names its own model and effort; with replace-model-selection the host would run the
+  // remembered ones over them. A model picked for this launch stays, as explicit input.
+  const { model: _model, effort: _effort, ...profileSeed } = intent.seedOptions ?? {}
+  const seedOptions = profile && intent.seedOptions ? profileSeed : intent.seedOptions
   const firstFrame = firstFrameOptionState(intent.agent, intent.target, {
     newLaunch: !intent.params.resumeFrom,
     worktree: intent.params.worktree,
-    seedsModel: intent.seedOptions?.model !== undefined
+    seedsModel: seedOptions?.model !== undefined
   })
   if (intent.params.resumeFrom) {
     holdStructuredLaunchCreatePicks(state)
@@ -154,7 +169,7 @@ function structuredLaunchCreateOptions(
   // Create has always carried options, so any host takes what the chat shows.
   const view = structuredAgentSessionOptionView(
     firstFrame,
-    intent.seedOptions,
+    seedOptions,
     { ...requested, ...overlay },
     state.selection.explicit
   )

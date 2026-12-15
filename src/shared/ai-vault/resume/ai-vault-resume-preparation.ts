@@ -21,7 +21,12 @@ export const AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY = 'ai-vault.chat-fork-source.v
 export type AiVaultChatForkSource = Pick<
   AiVaultSession,
   'agent' | 'sessionId' | 'filePath' | 'cwd' | 'codexHome'
-> & { executionHostPlatform: NodeJS.Platform; sourceAgent: AiVaultAgent }
+> & {
+  executionHostPlatform: NodeJS.Platform
+  sourceAgent: AiVaultAgent
+  /** The Codex profile of the source chat; its thread runs on that profile's provider. */
+  profile?: string
+}
 
 export type AiVaultPrepareChatForkArgs = {
   sourceChat: { sessionId: string; workspaceId: string }

@@ -1,6 +1,14 @@
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
 import { createPortal } from 'react-dom'
-import { Suspense, useCallback, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref
+} from 'react'
 import { CornerDownLeft, MessageSquare, SquareTerminal } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
@@ -24,6 +32,8 @@ import {
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { formatKeybinding } from '../../../../shared/keybindings/formatting'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
+import { subscribeRuntimeCompatibilityStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 
 const AgentLaunchPromptComposer = lazy(() =>
   import('./AgentLaunchPromptComposer').then((m) => ({ default: m.AgentLaunchPromptComposer }))
@@ -112,17 +122,21 @@ export function AgentLaunchSetupFooter({
   onLaunch
 }: {
   entry: AgentPickerEntry
-  draft?: AgentPickerDraft
-  onEdit?: (edit: AgentPickerEdit) => void
+  draft: AgentPickerDraft
+  onEdit: (edit: AgentPickerEdit) => void
   ref?: Ref<AgentLaunchSetupFooterHandle>
   disabled?: boolean
   terminalBlocked?: boolean
   onLaunch: (surface: AgentPickerSurface, prompt?: string) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  // A Codex profile applies only to a terminal, so this launch offers only that.
+  // A paired host's answer arrives after the first render, when the profile row probes it.
+  const chatTakesProfile = useSyncExternalStore(subscribeRuntimeCompatibilityStatus, () =>
+    codexProfileChatOffered(pickedEntry.draftTarget?.executionHostId)
+  )
+  // A host without profile chats starts a Codex profile only as a terminal, so this launch offers only that.
   const entry: AgentPickerEntry =
-    draft?.codexProfile && pickedEntry.surfaces.includes('terminal')
+    draft.codexProfile && pickedEntry.surfaces.includes('terminal') && !chatTakesProfile
       ? { ...pickedEntry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : pickedEntry
   const composer = useRef<NativeChatComposerHandle>(null)
@@ -154,11 +168,9 @@ export function AgentLaunchSetupFooter({
   useImperativeHandle(ref, () => ({ launch }))
   return (
     <>
-      {draft && onEdit ? (
-        <div className="shrink-0 px-2.5 py-1.5 empty:hidden">
-          <AgentLaunchCodexProfileRow entry={pickedEntry} draft={draft} onEdit={onEdit} />
-        </div>
-      ) : null}
+      <div className="shrink-0 px-2.5 py-1.5 empty:hidden">
+        <AgentLaunchCodexProfileRow entry={pickedEntry} draft={draft} onEdit={onEdit} />
+      </div>
       <div
         className="border-t border-border px-3 pt-3 pb-2"
         onKeyDownCapture={(event) => {
