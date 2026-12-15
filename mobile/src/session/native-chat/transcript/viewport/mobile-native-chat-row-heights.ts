@@ -44,6 +44,7 @@ export type RowDisclosure = Pick<
   | 'userMessageOpen'
   | 'turnDiff'
   | 'workRun'
+  | 'rowGap'
 >
 
 export type ResolveRowDisclosure = (
@@ -90,14 +91,16 @@ function rowDisclosureState(
   const r = resolveRow && row ? resolveRow(index, row) : undefined
   return !r
     ? 0
-    : (r.foldedAway && !r.hasReceipt ? 1 : 0) |
+    : ((r.foldedAway && !r.hasReceipt ? 1 : 0) |
         (r.joinsWorkRun ? 2 : 0) |
         (r.turnStatus !== null ? 4 : 0) |
         (r.reasoningExpanded ? 8 : 0) |
         (r.userMessageOpen ? 16 : 0) |
         (r.turnDiff !== undefined ? 32 : 0) |
         (r.hasReceipt ? 64 : 0) |
-        ((r.workRun?.length ?? 0) << 7)
+        ((r.workRun?.length ?? 0) << 7)) +
+        // The gap is part of the row's measured height, so a new neighbour re-measures it.
+        (r.rowGap ?? 0) * 2 ** 32
 }
 
 // Assumes resolveRow is pure with respect to its function identity (new closure on any disclosure/receipt change).

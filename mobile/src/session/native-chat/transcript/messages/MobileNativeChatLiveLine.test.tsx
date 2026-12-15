@@ -46,7 +46,6 @@ const base: LiveLine = {
   reasoning: null,
   awaitsAgent: true,
   reasoningExpanded: false,
-  underTurnBar: true,
   hidden: false
 }
 
@@ -55,6 +54,7 @@ function element(line: LiveLine) {
     line,
     waitingOn: 'Sample Agent',
     onToggleReasoning: () => {},
+    gapAbove: 0,
     fontScale: 1
   })
 }
