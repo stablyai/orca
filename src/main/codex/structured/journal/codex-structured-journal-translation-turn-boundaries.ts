@@ -72,7 +72,7 @@ export class CodexJournalTurnBoundaries {
       clearPromptTurn?: (threadId: string, turnId: string) => void
       flushSuppression: () => CodexJournalTranslationAdmission
       activity: {
-        start(threadId: string, turnId: string): void
+        start(threadId: string, turnId: string, dispatched: boolean): void
         end(threadId: string, turnId: string): void
       }
       attributionFor: CodexRowAttribution
@@ -117,7 +117,7 @@ export class CodexJournalTurnBoundaries {
           ...(opener ? { userItemId: opener.userItemId, requestedAt: opener.requestedAt } : {})
         })
     if (admission.accepted) {
-      this.deps.activity.start(event.threadId, turnId)
+      this.deps.activity.start(event.threadId, turnId, !!opener || !!command)
       this.deps.activeTurns.remember(
         event.threadId,
         turnId,

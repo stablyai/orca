@@ -4,11 +4,13 @@ import {
   NATIVE_CHAT_COMPACTING_ACTIVITY,
   formatNativeChatDuration
 } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import { MAX_CODEX_ACTIVE_ITEMS } from '../../../codex/structured/journal/codex-structured-journal-limits'
+import { CodexActivityReplayGuard } from '../../../codex/structured/journal/codex-activity-replay-guard'
+import { CodexActivityItems, type CodexActivityItem } from './codex-activity-items'
 import {
   mapProviderRetryTurnActivity,
   codexRetryActivity,
-  isCodexModelActivity
+  isCodexModelActivity,
+  type ProviderRetryActivityResult
 } from './provider-retry-activity'
 
 export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
@@ -157,12 +159,6 @@ export function createClaudeProviderActivityReader(): (
   }
 }
 
-type CodexActivityItem = {
-  text?: string
-  compaction?: boolean
-  summary?: { index: number; headline: string; complete: boolean }
-}
-
 function updateSummary(
   entry: CodexActivityItem,
   method: string,
@@ -191,53 +187,46 @@ function updateSummary(
   return providerActivityText(line)
 }
 
-export function createCodexProviderActivityReader(): (
-  method: string,
-  payload: unknown,
-  observedAt?: number
-) => ProviderFrameActivityUpdate {
-  const items = new Map<string, CodexActivityItem>()
-  const finished = new Set<string>()
+export function createCodexProviderActivityReader() {
+  let items: CodexActivityItems | null = new CodexActivityItems()
+  const finished = new CodexActivityReplayGuard()
   let visible: string | null = null
-  let retrying = false
+  let retry: ProviderRetryActivityResult | null = null
 
   function project(recovered = false): ProviderFrameActivityUpdate {
-    if (retrying && !recovered) {
+    if (retry && !recovered) {
       return undefined
     }
-    let text: string | null = null
-    for (const item of items.values()) {
-      if (item.text) {
-        text = item.text
-      }
-    }
-    if (!retrying && visible === text) {
+    const text = items?.text ?? null
+    if (!retry && visible === text) {
       return undefined
     }
-    retrying = false
+    retry = null
     visible = text
     return textActivity(text)
   }
 
-  return (method, payload, observedAt) => {
+  function read(
+    method: string,
+    payload: unknown,
+    observedAt?: number
+  ): ProviderFrameActivityUpdate {
+    if (!items) {
+      return undefined
+    }
     if (method === 'error') {
       const update = codexRetryActivity(payload, observedAt)
-      if (update?.retry) {
-        retrying = true
+      if (update) {
+        retry = update
         return update
       }
-      for (const id of items.keys()) {
-        finished.add(id)
-      }
-      items.clear()
+      items = null
       return project(true)
     }
     if (method === 'thread/compacted') {
-      for (const [id, item] of items) {
-        if (item.compaction) {
-          items.delete(id)
-          finished.add(id)
-        }
+      for (const id of items.compactions()) {
+        items.delete(id)
+        finished.add(id)
       }
       return project()
     }
@@ -249,25 +238,27 @@ export function createCodexProviderActivityReader(): (
     const start = method === 'item/started'
     const id =
       start || method === 'item/completed' ? stringField(item, 'id') : stringField(source, 'itemId')
-    if (!source || !id || finished.has(id)) {
+    if (!source || !id) {
       return undefined
     }
     if (method === 'item/completed') {
       finished.add(id)
       return items.delete(id) ? project() : undefined
     }
+    const type = stringField(item, 'type')
+    const recovered = retry !== null && isCodexModelActivity(method, type, source.delta)
+    const summary =
+      method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/summaryPartAdded'
+    let text = start ? codexStartText(type, item?.durationMs) : undefined
+    if (!text && !summary && method !== 'item/mcpToolCall/progress' && !recovered) {
+      return undefined
+    }
     const previous = items.get(id)
-    if (start && previous) {
+    if ((previous && start) || (!previous && finished.has(id))) {
       return undefined
     }
     const entry: CodexActivityItem = previous ?? {}
-    const type = stringField(item, 'type')
-    const recovered = retrying && isCodexModelActivity(method, type, source.delta)
-    let text: ActivityText
-    if (
-      method === 'item/reasoning/summaryTextDelta' ||
-      method === 'item/reasoning/summaryPartAdded'
-    ) {
+    if (summary) {
       const index = source.summaryIndex ?? 0
       if (
         typeof index !== 'number' ||
@@ -278,7 +269,6 @@ export function createCodexProviderActivityReader(): (
       }
       text = updateSummary(entry, method, source, index)
     } else if (start) {
-      text = codexStartText(type, item?.durationMs)
       entry.compaction = type === 'contextCompaction'
     } else if (method === 'item/mcpToolCall/progress') {
       text = providerActivityText(source.message)
@@ -286,23 +276,10 @@ export function createCodexProviderActivityReader(): (
     if ((previous || !entry.summary) && (text === undefined || text === (entry.text ?? null))) {
       return recovered ? project(true) : undefined
     }
-    if (text) {
-      items.delete(id)
-      entry.text = text
-    } else if (text === null) {
-      delete entry.text
-    }
-    if (entry.text || entry.summary) {
-      items.set(id, entry)
-    } else {
-      items.delete(id)
-    }
-    if (items.size > MAX_CODEX_ACTIVE_ITEMS) {
-      const oldest = items.keys().next().value
-      if (oldest !== undefined) {
-        items.delete(oldest)
-      }
-    }
+    items.update(id, entry, text)
     return project(recovered)
   }
+  read.failed = () => items === null
+  read.retry = () => retry
+  return read
 }

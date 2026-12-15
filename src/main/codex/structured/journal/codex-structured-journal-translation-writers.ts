@@ -76,12 +76,12 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     }
   }
   const finished = (threadId: string, turnId: string) =>
-    kept.isFinished(threadId, turnId) || recentTurns.has(threadId, turnId)
+    kept.isFinished(threadId, turnId) || recentTurns.wasSettled(turnId)
   const activityTurn = (
     { threadId, params, method }: CodexJournalItemNotification,
     retry = false
   ): string | null => {
-    if (threadId !== primaryThreadId()) {
+    if (threadId !== primaryThreadId() || readActivity.failed()) {
       return null
     }
     const id = readCodexTurnId(params) ?? activeTurn(threadId)
@@ -100,11 +100,21 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
       : null
   }
   const activity = {
-    start(threadId: string, turnId: string) {
+    start(threadId: string, turnId: string, dispatched: boolean) {
+      if (threadId !== primaryThreadId() || activeTurns.has(threadId, turnId)) {
+        return
+      }
+      if (owner === turnId) {
+        const retry = readActivity.retry()
+        const journalId = commands.journalTurnId(threadId, turnId)
+        if (retry && journalId !== turnId) {
+          deps.sink.setActivity?.({ turnId: journalId, ...retry })
+        }
+        return
+      }
       if (
-        threadId === primaryThreadId() &&
-        owner !== turnId &&
-        !activeTurns.has(threadId, turnId) &&
+        dispatched ||
+        commands.settlementReuse(threadId, turnId) !== undefined ||
         !finished(threadId, turnId)
       ) {
         clearActivity()
@@ -112,14 +122,17 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
       }
     },
     end(threadId: string, turnId: string) {
-      if (turnId === owner) {
-        resetActivity(threadId)
+      if (threadId === primaryThreadId()) {
+        recentTurns.recordSettlement(turnId)
+        if (turnId === owner) {
+          clearActivity()
+        }
       }
     },
     seed(threadId: string, turns: readonly CodexKeptTurnState[]) {
       const running = turns.findLast((turn) => turn.running)
       if (running) {
-        activity.start(threadId, running.id)
+        activity.start(threadId, running.id, true)
       }
       kept.seed(threadId, turns, activeTurns)
     },

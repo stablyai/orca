@@ -1,3 +1,4 @@
+import { CodexActivityReplayGuard } from './codex-activity-replay-guard'
 import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { CodexDispatchRequestOrigin } from '../turns/codex-structured-dispatch-echo'
 
@@ -129,6 +130,8 @@ type RecentTurn = {
 
 /** Retain terminal rows within bounds for late dispatch echoes. */
 export class CodexJournalRecentTurns {
+  // An interrupted send may settle without a lifecycle row. Old rows also age out.
+  private settled = new CodexActivityReplayGuard()
   private readonly turns = new Map<string, RecentTurn>()
   private retainedBytes = 0
 
@@ -144,8 +147,12 @@ export class CodexJournalRecentTurns {
     return `${encodeURIComponent(threadId)}:${encodeURIComponent(turnId)}`
   }
 
-  has(threadId: string, turnId: string): boolean {
-    return this.turns.has(this.turnKey(threadId, turnId))
+  recordSettlement(turnId: string): void {
+    this.settled.add(turnId)
+  }
+
+  wasSettled(turnId: string): boolean {
+    return this.settled.has(turnId)
   }
 
   remember(
@@ -218,6 +225,7 @@ export class CodexJournalRecentTurns {
   }
 
   clear(): void {
+    this.settled = new CodexActivityReplayGuard()
     this.turns.clear()
     this.retainedBytes = 0
   }

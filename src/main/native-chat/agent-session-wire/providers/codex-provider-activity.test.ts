@@ -1,3 +1,5 @@
+import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -184,6 +186,94 @@ describe('Codex live activity ownership', () => {
     expect(written.at(-1)).not.toHaveProperty('liveRetryShown')
   })
 
+  it('keeps an interrupted pre-start retry from reclaiming the next turn', () => {
+    const { send, activities, written } = session()
+    send('error', retry, 'A')
+    send('turn/completed', { turn: { id: 'A', status: 'interrupted' } }, 'A')
+    send('error', retry, 'A')
+    const late = written.at(-1)
+    send('error', retry, 'B')
+    const next = written.at(-1)
+    send('turn/started', {}, 'B')
+    expect(activities.at(-1)).toMatchObject({ turnId: 'B', retry: { attempt: 1 } })
+    expect(late).not.toHaveProperty('liveRetryShown')
+    expect(next).toHaveProperty('liveRetryShown', true)
+  })
+
+  it('rekeys a pending retry on command claim and allows later provider ID reuse', () => {
+    const { send, activities, translator } = session()
+    const command = structuredAgentSessionCommandTurn('slash')
+    translator.beginCommand({
+      ...command,
+      clientMessageId: 'slash',
+      running: agentJournalTurnBody({
+        turnId: command.turnId,
+        state: 'running',
+        userItemId: 'user'
+      })
+    })
+    send('error', retry)
+    const pending = activities.at(-1)
+    expect(pending?.retry).toBeDefined()
+    send('turn/started', {})
+    send('item/started', { item: { id: 'compact', type: 'contextCompaction' } })
+    expect(selectStructuredAgentTurnActivity(command.turnId, activities.at(-1))?.retry).toEqual(
+      pending?.retry
+    )
+    send('thread/compacted', {})
+    send('turn/completed', { turn: { id: 'live', status: 'completed' } })
+    send('turn/started', {})
+    send('item/started', sleep)
+    expect(activities.at(-1)).toEqual({ turnId: 'live', text: 'Waiting for 5s' })
+  })
+
+  it('fences even unseen progress and retries between failure and settlement', () => {
+    const { send, activities, written } = session()
+    send('turn/started', {})
+    send('item/started', { item: { id: 'X', type: 'mcpToolCall' } })
+    send('error', retry)
+    send('error', { willRetry: false, error: { message: 'Failed' } })
+    const count = activities.length
+    send(progress, { itemId: 'X', message: 'Late progress' })
+    send(progress, { itemId: 'unknown', message: 'Late progress' })
+    send('error', retry)
+    expect(activities).toHaveLength(count)
+    expect(written.at(-1)).not.toHaveProperty('liveRetryShown')
+    send('turn/completed', {})
+    send('turn/started', {}, 'next')
+    send(progress, { itemId: 'X', message: 'Fresh' }, 'next')
+    expect(activities.at(-1)?.text).toBe('Fresh')
+  })
+
+  it('rejects old retries and starts after eviction of their lifecycle rows', () => {
+    const { send, activities, written } = session()
+    for (let i = 0; i <= 256; i++) {
+      send('turn/started', {}, `t${i}`)
+      send('turn/completed', {}, `t${i}`)
+    }
+    send('error', retry, 't0')
+    const late = written.at(-1)
+    send('turn/started', {})
+    send('item/started', sleep)
+    send('turn/started', {}, 't0')
+    send(progress, { itemId: 'tool', message: 'Fresh' })
+    expect(activities.slice(-2).map((a) => a?.text)).toEqual(['Waiting for 5s', 'Fresh'])
+    expect(late).not.toHaveProperty('liveRetryShown')
+  })
+
+  it('keeps visible activity ahead of partial headlines at capacity', () => {
+    const read = createCodexProviderActivityReader()
+    read('item/started', sleep)
+    for (let i = 0; i < 256; i++) {
+      expect(read(delta, { itemId: `r${i}`, summaryIndex: 0, delta: '**Pending' })).toBeUndefined()
+    }
+    expect(read(delta, { itemId: 'r255', summaryIndex: 0, delta: ' work**' })).toEqual({
+      text: 'Pending work'
+    })
+    expect(read('item/completed', { item: { id: 'r255', type: 'reasoning' } })).toEqual({
+      text: 'Waiting for 5s'
+    })
+  })
   it('normalizes live progress even when it contains a tool preview and scopes it to its turn', () => {
     const activity = { turnId: 'live', text: 'Earlier\n  Checking pnpm test results  ' }
     expect(selectStructuredAgentTurnActivity('live', activity)?.text).toBe(
