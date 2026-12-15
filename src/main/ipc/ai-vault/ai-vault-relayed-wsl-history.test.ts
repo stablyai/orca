@@ -1,13 +1,18 @@
 // Agent Session History for a WSL host relayed through a paired Windows machine failed with
 // "Unknown environment: relayed-wsl:…": the list resolved the host's relayed id against this
 // client's own store, which only holds the paired machine. Only that machine's relay reaches the
-// host, naming it in `executionHost`; the host's rows pin the machine's pairing.
+// host, naming it in `executionHost`; the host's rows pin the machine's pairing. An automatic
+// refresh goes as a poll, which the machine never lets wake the host, whatever this client cached.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { AiVaultListArgs } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type {
+  AiVaultListArgs,
+  AiVaultListResult,
+  AiVaultSession
+} from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { RuntimeAiVaultScanOptions } from '../../ai-vault/runtime-hosts/ai-vault-runtime-scan'
 
@@ -53,7 +58,7 @@ vi.mock('../runtime-environments/relayed-wsl/relayed-wsl-host-connection', () =>
         return { id: 'r', ok: true, result: { useRealCodexHome: true }, _meta: meta }
       }
       if (method === 'aiVault.deleteSession') {
-        return { id: 'r', ok: true, result: { deleted: true }, _meta: meta }
+        return { id: 'r', ok: true, result: { outcome: 'deleted' }, _meta: meta }
       }
       return { id: 'r', ok: false, error: { code: 'method_not_found', message: method } }
     }
@@ -77,6 +82,7 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', asyn
 
 const { registerAiVaultHandlers, _internals } = await import('./ai-vault')
 const { prepareAiVaultSessionResume } = await import('./ai-vault-resume')
+const { configureRuntimeAiVaultSessionDelete } = await import('./ai-vault-delete')
 const {
   scanRuntimeAiVaultSessions,
   prepareRuntimeAiVaultSessionResume,
@@ -84,12 +90,15 @@ const {
 } = await import('../../ai-vault/runtime-hosts/runtime-session-scanner')
 const { noteRelayedWslHostsListed, clearRelayedWslHostIdleMarksForTests } =
   await import('../runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
+const { advanceRuntimeEnvironmentTransportGeneration } =
+  await import('../runtime-environments/connections/runtime-environment-transport-generation')
 
 const target = { pairedEnvironmentId: 'windows', hostEnvironmentId: 'wsl:ubuntu' }
 const environmentId = toRelayedWslHostEnvironmentId(target)
 const executionHostId = toRuntimeExecutionHostId(environmentId)
+const windowsHostId = toRuntimeExecutionHostId('windows')
 
-function session() {
+function session(): AiVaultSession {
   return {
     id: 'codex:s1',
     executionHostId: 'local',
@@ -114,14 +123,25 @@ function session() {
   }
 }
 
+// The Windows machine's own leg: its direct socket is not under test here.
+const windowsScans: AiVaultListArgs[] = []
+function windowsList(args: AiVaultListArgs): AiVaultListResult {
+  windowsScans.push(args)
+  return {
+    sessions: [{ ...session(), sessionId: 'w1', executionHostId: windowsHostId }],
+    issues: [],
+    scannedAt: '2026-12-14T00:00:00.000Z'
+  }
+}
+
 // Wired as the desktop wires them (lazy-ai-vault-handlers.ts).
 const options = {
   getUserDataPath: () => '/data',
-  scanRuntimeAiVaultSessions: (
+  scanRuntimeAiVaultSessions: async (
     id: string,
     args: AiVaultListArgs,
     scan?: RuntimeAiVaultScanOptions
-  ) => scanRuntimeAiVaultSessions('/data', id, args, scan),
+  ) => (id === 'windows' ? windowsList(args) : scanRuntimeAiVaultSessions('/data', id, args, scan)),
   prepareRuntimeSessionResume: (id: string, args: AiVaultPrepareSessionResumeRequest) =>
     prepareRuntimeAiVaultSessionResume('/data', id, args)
 }
@@ -136,11 +156,13 @@ const idleHost: RelayedWslHostView = {
   relay: 'ready',
   idle: true
 }
+const listed = () => relayed.filter(({ method }) => method === 'aiVault.listSessions')
 
 beforeEach(() => {
   snapshots.clear()
   relayed.length = 0
   resolved.length = 0
+  windowsScans.length = 0
   clearRelayedWslHostIdleMarksForTests()
   snapshots.set('windows', {
     verification: 'verified',
@@ -148,6 +170,7 @@ beforeEach(() => {
   })
   _internals.resetAiVaultCacheForTests()
   registerAiVaultHandlers(options, { handle: () => {} })
+  configureRuntimeAiVaultSessionDelete((id, args) => deleteRuntimeAiVaultSession('/data', id, args))
 })
 
 describe('Agent Session History for a WSL host relayed through a paired machine', () => {
@@ -168,14 +191,53 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
     expect(resolved).not.toContain(environmentId)
   })
 
-  it('never wakes a host its machine listed idle on a refresh', async () => {
+  it('sends an automatic refresh as a poll even with no idle mark cached; a person’s list is not', async () => {
+    // Nothing cached says the host is idle (a reconnect can flush calls before the list lands).
+    await list({ background: true })
+    expect(listed()).toEqual([
+      expect.objectContaining({ send: expect.objectContaining({ idlePassive: true }) })
+    ])
+    relayed.length = 0
+    // Selecting the host, or pressing refresh, is the person's: it goes as a call.
+    await list({ force: true })
+    expect(listed()).toHaveLength(1)
+    expect(listed()[0]!.send.idlePassive).not.toBe(true)
+  })
+
+  it('never joins a person’s list to an automatic refresh’s scan', async () => {
+    await Promise.all([list({ background: true }), list()])
+    expect(listed().map(({ send }) => send.idlePassive === true)).toEqual([true, false])
+  })
+
+  it('never wakes a host its machine listed idle, even on a person’s list', async () => {
     noteRelayedWslHostsListed('windows', [idleHost])
     await list({ force: true })
-    expect(relayed).toHaveLength(1)
-    expect(relayed[0]).toMatchObject({
-      method: 'aiVault.listSessions',
-      send: { idlePassive: true }
-    })
+    expect(listed()).toEqual([
+      expect.objectContaining({ send: expect.objectContaining({ idlePassive: true }) })
+    ])
+  })
+
+  it('rescans the host once its machine’s socket reconnects', async () => {
+    await list()
+    await list()
+    // A second list inside the cache's lifetime is served from it.
+    expect(listed()).toHaveLength(1)
+    advanceRuntimeEnvironmentTransportGeneration('windows')
+    await list()
+    expect(listed()).toHaveLength(2)
+  })
+
+  it('keeps the machine’s own list and its WSL host’s apart', async () => {
+    const windows = await list({ executionHostScope: windowsHostId })
+    const wsl = await list()
+    expect(windows.sessions.map((row) => [row.executionHostId, row.sessionId])).toEqual([
+      [windowsHostId, 'w1']
+    ])
+    expect(wsl.sessions.map((row) => [row.executionHostId, row.sessionId])).toEqual([
+      [executionHostId, 's1']
+    ])
+    expect(windowsScans).toHaveLength(1)
+    expect(listed()).toHaveLength(1)
   })
 
   it('is refused before sending when the machine can’t relay', async () => {
@@ -208,25 +270,28 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
   })
 
   it('deletes a listed session only under the pairing its row was read through', async () => {
+    const [row] = (await list()).sessions
     const args = {
-      agent: 'codex' as const,
-      sessionId: 's1',
-      filePath: '/home/me/.codex/sessions/s1.jsonl',
-      executionHostId
+      agent: row!.agent,
+      sessionId: row!.sessionId,
+      filePath: row!.filePath,
+      executionHostId: row!.executionHostId
     }
-    const listed = await list()
     relayed.length = 0
-    await deleteRuntimeAiVaultSession('/data', environmentId, {
-      ...args,
-      expectedEnvironmentPairingRevision: listed.sessions[0]!.hostPairingRevision
-    })
-    expect(relayed.map(({ method }) => method)).toEqual(['aiVault.deleteSession'])
+    await expect(
+      _internals.deleteAiVaultSession({
+        ...args,
+        expectedEnvironmentPairingRevision: row!.hostPairingRevision
+      })
+    ).resolves.toEqual({ outcome: 'deleted' })
+    expect(relayed.map(({ method, envelope }) => [method, envelope])).toEqual([
+      ['aiVault.deleteSession', { executionHost: 'runtime:wsl%3Aubuntu' }]
+    ])
     // A re-pair of the machine since the row was read refuses the delete before sending.
     relayed.length = 0
-    await deleteRuntimeAiVaultSession('/data', environmentId, {
-      ...args,
-      expectedEnvironmentPairingRevision: 2
-    }).catch(() => undefined)
+    await expect(
+      _internals.deleteAiVaultSession({ ...args, expectedEnvironmentPairingRevision: 2 })
+    ).resolves.toMatchObject({ outcome: 'failed' })
     expect(relayed).toEqual([])
   })
 })

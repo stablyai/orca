@@ -204,7 +204,8 @@ export function useAiVaultSessionRefresh(
         const previous = conditionalSnapshotRef.current
         const result = await refreshAiVaultSessionList(
           request,
-          { force: args.force, requestToken: requestTokenRef.current },
+          // An automatic refresh (focus, a new session, a regained host) never wakes a host.
+          { force: args.force, background: args.background, requestToken: requestTokenRef.current },
           previous?.scopeKey === scanKey ? previous : undefined
         )
         // Reject superseded or old-scope replies before they can repaint History.

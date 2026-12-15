@@ -162,6 +162,16 @@ describe('useAiVaultSessionRefresh runtime host recovery', () => {
     expect(scanCount()).toBe(2)
   })
 
+  it('tags the contact-regained rescan as automatic, never the panel’s own list', async () => {
+    renderRefresh()
+    await answerScan(hostIssueResult())
+    regainContact()
+    // Main sends a background list to the host as a poll, which never wakes it.
+    expect(
+      vi.mocked(refreshAiVaultSessionList).mock.calls.map(([, options]) => options.background)
+    ).toEqual([undefined, true])
+  })
+
   it('rescans once when contact is regained mid-scan before the issue publishes', async () => {
     renderRefresh()
     regainContact()
