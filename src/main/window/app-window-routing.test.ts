@@ -125,6 +125,37 @@ describe('app window IPC routing', () => {
     electron.ipcHandlers.clear()
   })
 
+  it('cancels overlapping folder picks until the first dialog settles', async () => {
+    const event = invokeEvent(open('main').webContents)
+    const opened = Promise.withResolvers<void>()
+    const dialog = Promise.withResolvers<{ canceled: boolean; filePaths: string[] }>()
+    const path = Promise.withResolvers<string>()
+    const latePath = Promise.withResolvers<string>()
+    let lookups = 0
+    registerRepoFolderPickerHandlers(
+      () => null,
+      () => (++lookups === 1 ? path.promise : latePath.promise)
+    )
+    electron.showOpenDialog.mockImplementationOnce(() => {
+      opened.resolve()
+      return dialog.promise
+    })
+    const first = electron.ipcHandlers.get('repos:pickFolder')!(event)
+    const duringLookup = electron.ipcHandlers.get('repos:pickDirectory')!(event)
+    path.resolve('/first')
+    await opened.promise
+    const duringDialog = electron.ipcHandlers.get('repos:pickFolders')!(event)
+    dialog.resolve({ canceled: true, filePaths: [] })
+    await first
+    latePath.resolve('/late')
+    expect(await duringLookup).toBeNull()
+    expect(await duringDialog).toEqual([])
+    expect(lookups).toBe(1)
+    expect(electron.showOpenDialog).toHaveBeenCalledTimes(1)
+    await electron.ipcHandlers.get('repos:pickFolder')!(event)
+    expect(lookups).toBe(2)
+  })
+
   it('sender class: routes skills IPC, folder picker dialogs, and direct replies to a second full window', async () => {
     const main = open('main')
     const workspace = open('workspace', 'ws-sender')
@@ -171,8 +202,8 @@ describe('app window IPC routing', () => {
     >()
     registerRepoFolderPickerHandlers(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only passed through to dialog.showOpenDialog
-      main as unknown as BrowserWindow,
-      { getRepos: () => [] },
+      () => main as unknown as BrowserWindow,
+      () => undefined,
       {
         handle: (channel, listener) => {
           pickerHandlers.set(channel, listener)
