@@ -147,6 +147,7 @@ export const PHP_DEFINITIONS = `
   (const_element (name) @name)
   (namespace_definition name: (namespace_name) @outline_name)
   (property_declaration (property_element (variable_name) @outline_name))
+  (property_promotion_parameter name: (variable_name) @outline_name)
   (namespace_use_declaration) @import
   (use_declaration) @import
 `
