@@ -89,7 +89,12 @@ describe('spawnWorkerThread heap limit', () => {
       expect(capped.resourceLimits?.maxOldGenerationSizeMb).toBe(MAIN_WORKER_HEAP_LIMIT_MB)
       expect(writer.resourceLimits?.maxOldGenerationSizeMb).not.toBe(MAIN_WORKER_HEAP_LIMIT_MB)
       expect(utility.resourceLimits?.maxOldGenerationSizeMb).toBe(UTILITY_WORKER_HEAP_LIMIT_MB)
-      expect(heavyUtility.resourceLimits?.maxOldGenerationSizeMb).toBe(MAIN_WORKER_HEAP_LIMIT_MB)
+      expect(heavyUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(heavyUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        MAIN_WORKER_HEAP_LIMIT_MB
+      )
       expect(usageScanUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
         UTILITY_WORKER_HEAP_LIMIT_MB
       )

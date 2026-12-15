@@ -44,8 +44,65 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
 function isValidSearchHit(value: unknown): boolean {
   return isRecord(value) && isRecord(value.source) && typeof value.source.presence === 'string'
+}
+
+const UNAVAILABLE_REASONS = new Set([
+  'disabled',
+  'not-ready',
+  'no-service',
+  'scope-unknown',
+  'unsupported-agent'
+])
+
+export function parseAiVaultSearchIpcResponse(
+  raw: unknown,
+  includeDebug: boolean
+): AiVaultSearchResponse {
+  if (!isRecord(raw) || typeof raw.kind !== 'string') {
+    throw new Error('Invalid session search response.')
+  }
+  if (raw.kind === 'unavailable') {
+    if (typeof raw.reason !== 'string' || !UNAVAILABLE_REASONS.has(raw.reason)) {
+      throw new Error('Invalid session search response.')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'unavailable' and reason.
+    return { kind: 'unavailable', reason: raw.reason } as AiVaultSearchResponse
+  }
+  if (raw.kind === 'malformed-cursor') {
+    return { kind: 'malformed-cursor' }
+  }
+  if (raw.kind === 'stale-cursor') {
+    if (
+      !isNonNegativeInt(raw.generation) ||
+      (raw.expectedGeneration !== undefined && !isNonNegativeInt(raw.expectedGeneration))
+    ) {
+      throw new Error('Invalid session search response.')
+    }
+    return {
+      kind: 'stale-cursor',
+      generation: raw.generation,
+      ...(Object.hasOwn(raw, 'expectedGeneration')
+        ? { expectedGeneration: raw.expectedGeneration }
+        : {})
+    }
+  }
+  if (raw.kind !== 'results' || !Array.isArray(raw.hits) || !raw.hits.every(isValidSearchHit)) {
+    throw new Error('Invalid session search response.')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'results' and hits shape.
+  const result = raw as Extract<AiVaultSearchResponse, { kind: 'results' }>
+  const { debug, ...fields } = result
+  return {
+    ...fields,
+    hits: result.hits.map((hit) => redactForTransport(hit, 'ipc')),
+    ...(includeDebug && debug ? { debug } : {})
+  }
 }
 
 // Main validates AiVaultSearchRequestSchema/ResponseSchema/StatusSchema on this same-build IPC boundary.
@@ -71,24 +128,7 @@ async function searchSessionsViaIpc(
     }
     throw error
   }
-  if (!isRecord(raw) || typeof raw.kind !== 'string') {
-    throw new Error('Invalid session search response.')
-  }
-  if (raw.kind === 'unavailable') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'unavailable'.
-    return raw as AiVaultSearchResponse
-  }
-  if (raw.kind !== 'results' || !Array.isArray(raw.hits) || !raw.hits.every(isValidSearchHit)) {
-    throw new Error('Invalid session search response.')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'results' and hits shape.
-  const result = raw as Extract<AiVaultSearchResponse, { kind: 'results' }>
-  const { debug, ...fields } = result
-  return {
-    ...fields,
-    hits: result.hits.map((hit) => redactForTransport(hit, 'ipc')),
-    ...(request.debug && debug ? { debug } : {})
-  }
+  return parseAiVaultSearchIpcResponse(raw, Boolean(request.debug))
 }
 
 async function searchStatusViaIpc(

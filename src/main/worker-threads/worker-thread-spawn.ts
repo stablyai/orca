@@ -30,18 +30,14 @@ const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-profile-state-writer'
 ])
 
-/** Utility workers whose real-world corpora legitimately exceed 512 MB (large usage scans, full-transcript forks). */
+/** Utility workers whose real-world corpora legitimately exceed 512 MB (large usage scans, legacy journal imports, full-transcript forks). */
 const UNCAPPED_UTILITY_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-claude-rewind-transcript',
+  'orca-journal-sql-reader',
   'orca-usage-scan'
 ])
 
-/** Utility workers that build up to 64 MiB serialized replies and need 512 MB GC headroom. */
-const HEAVY_UTILITY_WORKER_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
-  'orca-journal-sql-reader'
-])
-
-/** Cap workers in Electron main and utility processes; leave durable writers, heavy corpus scanners, and plain CLI/daemon uncapped. */
+/** Cap workers in Electron main and lightweight utility processes; leave durable writers, heavy corpus roles, and plain CLI/daemon uncapped. */
 function defaultHeapLimit(role: WorkerThreadRole): { maxOldGenerationSizeMb?: number } {
   if (UNCAPPED_MAIN_ROLES.has(role)) {
     return {}
@@ -49,15 +45,8 @@ function defaultHeapLimit(role: WorkerThreadRole): { maxOldGenerationSizeMb?: nu
   if (process.type === 'browser') {
     return { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
   }
-  if (process.type === 'utility') {
-    if (UNCAPPED_UTILITY_ROLES.has(role)) {
-      return {}
-    }
-    return {
-      maxOldGenerationSizeMb: HEAVY_UTILITY_WORKER_ROLES.has(role)
-        ? MAIN_WORKER_HEAP_LIMIT_MB
-        : UTILITY_WORKER_HEAP_LIMIT_MB
-    }
+  if (process.type === 'utility' && !UNCAPPED_UTILITY_ROLES.has(role)) {
+    return { maxOldGenerationSizeMb: UTILITY_WORKER_HEAP_LIMIT_MB }
   }
   return {}
 }
