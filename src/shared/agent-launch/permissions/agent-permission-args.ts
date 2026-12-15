@@ -225,7 +225,7 @@ export function analyzeAgentChoiceWords(
       knownValue ||
       inventory.carriers.has(name) ||
       inventory.switches.has(name) ||
-      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen'].includes(name))
+      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen', '--no-daemon'].includes(name))
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {
       optionIndices.add(index)
