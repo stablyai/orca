@@ -8,11 +8,47 @@ export function hasHardWrappedRows(logicalLine: WrappedLogicalLine): boolean {
   return logicalLine.rows.slice(1).some((row) => !row.isWrapped)
 }
 
+function trimWideGlyphWrapPadding(
+  buffer: TerminalLinkBuffer,
+  logicalLine: WrappedLogicalLine | null
+): WrappedLogicalLine | null {
+  if (!logicalLine || logicalLine.rows.length < 2) {
+    return logicalLine
+  }
+  let changed = false
+  let text = ''
+  const rows = logicalLine.rows.map((row, index) => {
+    // A wide glyph moved to the next row leaves an empty cell that translates as a trailing space.
+    const line = buffer.getLine(row.y)
+    const trimPadding =
+      index < logicalLine.rows.length - 1 &&
+      row.text.endsWith(' ') &&
+      row.columns.length === row.text.length + 1 &&
+      line?.getCell?.(row.lineLength - 1)?.getChars?.() === ''
+    const rowText = trimPadding ? row.text.slice(0, -1) : row.text
+    if (trimPadding) {
+      changed = true
+    }
+    const adjustedRow = {
+      ...row,
+      text: rowText,
+      columns: trimPadding ? row.columns.slice(0, -1) : row.columns,
+      startIndex: text.length
+    }
+    text += rowText
+    return adjustedRow
+  })
+  return changed ? { ...logicalLine, text, rows } : logicalLine
+}
+
 export function buildTerminalHttpLogicalLines(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number
 ) {
-  const nativeWrappedLogicalLine = buildWrappedLogicalLine(buffer, bufferLineNumber)
+  const nativeWrappedLogicalLine = trimWideGlyphWrapPadding(
+    buffer,
+    buildWrappedLogicalLine(buffer, bufferLineNumber)
+  )
   return dedupeLogicalLines([
     ...(nativeWrappedLogicalLine && nativeWrappedLogicalLine.rows.length > 1
       ? [nativeWrappedLogicalLine]
