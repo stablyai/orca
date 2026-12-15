@@ -1,3 +1,4 @@
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { TabSplitTarget, TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
@@ -151,6 +152,7 @@ export function createTabsGroupActions(
     },
 
     focusGroup: (worktreeId, groupId) => {
+      clearPendingFrameDrawnFollow(worktreeId)
       let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
@@ -166,14 +168,7 @@ export function createTabsGroupActions(
             activeGroupIdByWorktree: nextActiveGroupIdByWorktree
           }
         }
-        const activeSurfacePatch = buildActiveSurfacePatch(
-          {
-            ...state,
-            activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-          },
-          worktreeId,
-          groupId
-        )
+        const activeSurfacePatch = buildActiveSurfacePatch(state, worktreeId, groupId)
         if (
           groupAlreadyFocused &&
           activeSurfacePatchMatchesState(state, worktreeId, activeSurfacePatch)

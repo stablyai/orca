@@ -11,12 +11,21 @@ import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/bot-sessi
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
-import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import {
+  openRoutedBotItemFile,
+  showBotItemFileOpenFailedToast
+} from '@/components/bots/items/bot-item-file-open'
+import { isBotHome } from '../../../../shared/bots/bot-homes'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
+import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { claimWindowItem } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
@@ -34,11 +43,42 @@ async function resolveTargetBot(request: BotOpenRequest) {
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+  const { target } = request
+  if (target.kind === 'file') {
+    const isCurrent = beginLinkOpenRequest()
+    const ready = await waitForWorkspaceSessionReady()
+    const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
+    if (!isCurrent()) {
+      return
+    }
+    if (!bot) {
+      showBotItemFileOpenFailedToast(target.path)
+      return
+    }
+    const findHome = () =>
+      selectFolderWorkspaces(useAppStore.getState()).find(
+        (folder) => !folder.connectionId && isBotHome(folder, bot)
+      )
+    let home = findHome()
+    // Startup skips paired host catalogs. Only fetch the host that owns this file.
+    if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      await fetchBotHomeFolders(bot).catch(() => {})
+      if (!isCurrent()) {
+        return
+      }
+      home = findHome()
+    }
+    if (!home) {
+      showBotItemFileOpenFailedToast(target.path)
+      return
+    }
+    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
+    return
+  }
   const bot = await resolveTargetBot(request)
   if (!bot) {
     return
   }
-  const { target } = request
   switch (target.kind) {
     case 'chat': {
       if (target.itemId) {

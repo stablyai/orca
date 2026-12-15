@@ -102,8 +102,12 @@ export function selectUnboundDaemonSessions(
   }
   const { boundPtyIds } = buildResourceSessionBindingIndex(inputs)
   // An empty restore-time binding map cannot prove idleness; unknown ownership protects the session.
+  // Another window's terminals are bound there and its kill gate refuses them here.
   return sessions.filter(
-    (session) => !boundPtyIds.has(session.id) && mayDestroyWithoutOwnerEvidence(session)
+    (session) =>
+      !boundPtyIds.has(session.id) &&
+      !session.heldByOtherWindow &&
+      mayDestroyWithoutOwnerEvidence(session)
   )
 }
 
