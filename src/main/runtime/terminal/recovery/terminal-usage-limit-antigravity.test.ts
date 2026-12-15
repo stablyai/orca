@@ -242,6 +242,13 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
       account: 'agy-c',
       conversationId: 'conv-agy-1'
     })
+    currentPty = makePty('fresh-pty')
+    ptysById.set(currentPty.ptyId, currentPty)
+    notes.set(currentPty.ptyId, note('agy-c'))
+    currentRow = agyRow({ stateStartedAt: NOW - 50 })
+    trigger.observe(turnEnded)
+    await trigger.awaitLimitSwitch(PANE_KEY, NOW - 50)
+    expect(switchSpy.mock.calls[2][0].cuts[0].onward).toBeUndefined()
   }
   notes.get(currentPty.ptyId)?.exit()
 })

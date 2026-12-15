@@ -76,8 +76,7 @@ export function takeTerminalOnward(
   if (adapter.provider !== 'antigravity' || !limit) {
     return null
   }
-  const cause: AutomaticSwitchOnwardCause =
-    limit.cause === 'prediction-denied' ? 'prediction-denied' : 'quota'
+  const cause = limit.cause ?? 'quota'
   return {
     ...pending,
     signedOutAt: at,
@@ -178,15 +177,17 @@ export function resolveTerminalOnwardAccount(
   adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount' | 'followHostMove'>,
   pane: AutomaticSwitchTerminalPane,
   paneAccount: string | null | undefined
-): string | undefined {
+): string | undefined | null {
   if (
     !onward ||
     pane.pty.ptyId !== onward.ptyId ||
     pane.pty.incarnationId !== onward.incarnationId ||
-    pane.session?.id !== onward.sessionId ||
-    paneAccount !== onward.accountId ||
-    onward.accountId === onward.sourceAccountId
+    pane.session?.id !== onward.sessionId
   ) {
+    // A new session's own limit starts a fresh walk. A sign-out alone cannot start one.
+    return onward?.cause ? null : undefined
+  }
+  if (paneAccount !== onward.accountId || onward.accountId === onward.sourceAccountId) {
     return undefined
   }
   const { cutId, accountId, originalCut, cause } = onward

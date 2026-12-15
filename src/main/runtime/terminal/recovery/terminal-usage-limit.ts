@@ -174,7 +174,7 @@ export class TerminalUsageLimit {
     adapter: AutomaticSwitchAdapter,
     limit: AutomaticSwitchTerminalLimit | null,
     now: number,
-    onward: ActiveTerminalOnward | null
+    pending: ActiveTerminalOnward | null
   ): Promise<TerminalLimitSwitchOutcome> {
     const terminal = adapter.terminal!
     const pane = terminal.paneForKey
@@ -182,7 +182,8 @@ export class TerminalUsageLimit {
       : ((await withTimeout(terminal.panes(), WAIT, [])).find((c) => c.paneKey === paneKey) ?? null)
     const account = pane ? terminal.paneAccount(pane) : undefined
     const onwardAccount =
-      pane && resolveTerminalOnwardAccount(onward ?? undefined, adapter, pane, account)
+      pane && resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
+    const onward = onwardAccount === null ? null : pending
     if (!pane || account === undefined || (onward && !onwardAccount)) {
       return UNMOVED
     }
