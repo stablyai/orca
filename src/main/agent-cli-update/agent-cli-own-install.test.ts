@@ -867,3 +867,27 @@ describe.skipIf(process.platform === 'win32')('a CLI in the Nix store', () => {
     expect(cli && (await latestReleaseFor('omp', cli, '1.0.0'))).toBe(latest)
   })
 })
+
+describe('executable alias discovery', () => {
+  let dir: string
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-alias-')))
+    await writeFile(join(dir, 'mistral-vibe'), '')
+  })
+  afterAll(() => rm(dir, { recursive: true, force: true }))
+
+  it('falls back to mistral-vibe when vibe is not on PATH', async () => {
+    const aliasPath = join(dir, 'mistral-vibe')
+    resolveCliCommandAsync.mockImplementation(async (cmd: string) =>
+      cmd === 'mistral-vibe' ? aliasPath : cmd
+    )
+    const cli = await findOwnAgentCli('mistral-vibe', {})
+    expect(cli?.command).toBe('mistral-vibe')
+    expect(cli?.program).toBe(aliasPath)
+    expect(
+      await findOwnAgentCli('mistral-vibe', {
+        agentCmdOverrides: { 'mistral-vibe': '/custom/vibe' }
+      })
+    ).toBeNull()
+  })
+})

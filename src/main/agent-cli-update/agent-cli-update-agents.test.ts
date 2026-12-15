@@ -226,6 +226,25 @@ describe('hermes update plan', () => {
   })
 })
 
+describe('mistral vibe update plan', () => {
+  const uvInstall = '/Users/a/.local/share/uv/tools/mistral-vibe/bin/vibe'
+  const customUvInstall = '/opt/tools/mistral-vibe/bin/vibe'
+  const uvUpgrade = { runnable: true, program: 'uv', args: ['tool', 'upgrade', 'mistral-vibe'] }
+  const manual = { runnable: false, command: 'vibe update' }
+
+  it.each([
+    ['darwin', uvInstall, undefined, uvUpgrade],
+    ['darwin', customUvInstall, { UV_TOOL_DIR: '/opt/tools' }, uvUpgrade],
+    ['darwin', '/opt/tools/mistral-vibe-other/bin/vibe', { UV_TOOL_DIR: '/opt/tools' }, manual],
+    ['darwin', '/opt/homebrew/Cellar/mistral-vibe/3.2.3/bin/vibe', undefined, manual],
+    ['win32', uvInstall, undefined, manual],
+    ['win32', customUvInstall, { UV_TOOL_DIR: '/opt/tools' }, manual]
+  ])('%s %s', (platform, realPath, env, plan) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    expect(agentCliUpdateDefinition('mistral-vibe').plan('3.2.3', realPath, env)).toEqual(plan)
+  })
+})
+
 describe('cursor and grok unified CLI release sources', () => {
   it.each([
     [
