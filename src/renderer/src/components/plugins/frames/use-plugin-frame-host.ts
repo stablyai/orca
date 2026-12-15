@@ -65,14 +65,16 @@ export function usePluginFrameHost(options: {
   const getFrameWindow = useMemo(() => () => pluginFrameWindowOf(frameRef.current), [frameRef])
   usePluginFrameThemeSync(getFrameWindow)
 
+  const isDeclarative = Boolean(declarative)
   const watchdog = useMemo(
     () =>
       createPanelWatchdog({
+        declarative: isDeclarative,
         sendPing: (pingId) =>
           getFrameWindow()?.postMessage(pluginEvent(FRAME_EVENTS.ping, pingId), '*'),
         onUnresponsive: () => onUnresponsiveRef.current()
       }),
-    [getFrameWindow]
+    [getFrameWindow, isDeclarative]
   )
 
   // Why layout: the shell posts `ready` as soon as it parses, so listen before it can.
@@ -161,16 +163,34 @@ export function usePluginFrameHost(options: {
     })
   }, [frameKey, getFrameWindow, sessionToken])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Why not while hidden: a hidden page's timers are throttled, so a late pong could suspend a
     // healthy panel. Showing it again starts the watchdog, which pings at once.
     if (!frameKey || loadedFrameKey !== frameKey || !visible) {
       return
     }
-    // Install the shell's pong listener before pinging or a healthy frame may be suspended.
+    const guestId = isDeclarative ? pluginGuestId(frameRef.current) : null
+    const setVisible = window.api?.plugins?.setDeclarativePanelVisible
+    if (guestId !== null) {
+      setVisible?.(guestId, true)
+    }
     watchdog.start()
-    return () => watchdog.stop()
-  }, [frameKey, loadedFrameKey, visible, watchdog])
+    return () => {
+      watchdog.stop()
+      if (guestId !== null) {
+        setVisible?.(guestId, false)
+      }
+    }
+  }, [frameKey, frameRef, isDeclarative, loadedFrameKey, visible, watchdog])
 
   return { onFrameLoad: () => setLoadedFrameKey(frameKey) }
+}
+
+function pluginGuestId(element: PluginFrameElement | null): number | null {
+  try {
+    return element?.getWebContentsId?.() ?? null
+  } catch {
+    // The guest detached between dom-ready and commit.
+    return null
+  }
 }

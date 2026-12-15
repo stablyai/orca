@@ -199,6 +199,7 @@ export type PluginsApi = {
   panelState?: (args: PluginPanelStateRequest) => Promise<PluginPanelStateResult>
   /** One open panel's pushes (`PluginPanelPush`, unvalidated); desktop only. Returns unsubscribe. */
   subscribePanelPush?: (sessionToken: string, listener: (push: unknown) => void) => () => void
+  setDeclarativePanelVisible?: (guestId: number, visible: boolean) => void
   /** The settings a plugin declares and their current values; null when it declares none. */
   getSettings?: (args: { pluginKey: string }) => Promise<PluginDeclaredSettingsSnapshot | null>
   /** The person's edit; `null` restores the default. */
