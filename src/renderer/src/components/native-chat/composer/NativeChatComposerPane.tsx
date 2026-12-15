@@ -268,7 +268,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
-      held: mentions.submitHold.held || up.hasPermanentRefusal,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -291,7 +290,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       orcaCommand: !pending && !launchPrompt && orcaCommands.matchesDraft(draft),
       goalMode: goalMode.active,
       ...mentions.sendHold,
-      uploadRefusalBlocked: up.hasPermanentRefusal,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
@@ -322,6 +320,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       resolveTarget
     })
 
+    const sendDraft = () => (up.clearRefusals(), send())
     const handleKeyDown = useNativeChatComposerKeyDown({
       inputRef: textareaRef,
       autocomplete: mentions.autocomplete,
@@ -338,7 +337,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
-      send,
+      send: sendDraft,
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
@@ -402,7 +401,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
             onAttach={fileDrops.pickAttachments}
-            onSend={send}
+            onSend={sendDraft}
             steerPreview={steerChord.preview}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}

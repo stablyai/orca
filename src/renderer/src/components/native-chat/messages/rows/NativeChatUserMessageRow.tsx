@@ -337,26 +337,16 @@ function NativeChatDeliveryLine({
   rowId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const refusalLine =
-    !notice.waiting && Boolean(notice.onEdit) && !notice.onRetry && !notice.onDismiss
   return (
     <div
       role={notice.waiting ? undefined : 'alert'}
       className={cn(
-        'flex max-w-[85%] gap-2 text-2xs [&>button]:shrink-0',
-        refusalLine ? 'flex-nowrap items-start justify-end' : 'flex-wrap items-center',
+        'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
         notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
       )}
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
-      <span
-        className={cn(
-          'min-w-0 [overflow-wrap:anywhere]',
-          refusalLine && 'pt-1 text-right leading-4'
-        )}
-      >
-        {notice.content ?? notice.text}
-      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.content ?? notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>

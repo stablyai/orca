@@ -64,8 +64,6 @@ export function nativeChatComposerSendState(
     mentionHold?: boolean
     /** Why the picked bot chat holds Send, shown on hover. */
     mentionHoldReason?: string
-    /** A permanently refused upload sits in the draft; Send stays disabled until removed. */
-    uploadRefusalBlocked?: boolean
     /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
     sideChatOpening?: boolean
     /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
@@ -82,7 +80,6 @@ export function nativeChatComposerSendState(
     input.disabled ||
     imageBlock.holdsSend ||
     input.mentionHold === true ||
-    input.uploadRefusalBlocked === true ||
     sideChatHold
   const hostHold = transport?.sendBlockedReason !== undefined
   const sendHeld = localHold || hostHold

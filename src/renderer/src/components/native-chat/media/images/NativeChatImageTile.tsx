@@ -27,7 +27,6 @@ import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
-import { scopedUploadState } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */
@@ -126,9 +125,7 @@ function NativeChatImageTileContent({
   if (stagedNow && block.path && wasStagedPath !== block.path) {
     setWasStagedPath(block.path)
   }
-  const envId =
-    runtimeContext?.target.kind === 'environment' ? runtimeContext.target.environmentId : null
-  const uploadState = scopedUploadState(useNativeChatStagedUploadState(block.path), { envId })
+  const uploadState = useNativeChatStagedUploadState(block.path)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
   const effectiveContext = stagedNow
@@ -139,7 +136,11 @@ function NativeChatImageTileContent({
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
-  const tooltip = uploadProgress !== undefined ? `${label} (${uploadProgress}%)` : label
+  const tooltip = uploadFailed
+    ? uploadState.reason
+    : uploadProgress !== undefined
+      ? `${label} (${uploadProgress}%)`
+      : label
 
   useEffect(() => {
     const element = paneVisible ? ref.current : null

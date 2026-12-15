@@ -145,7 +145,7 @@ async function startUploadsForOwner(
           updateIfCurrent(source, requestId)
           return up.path
         }
-        throw failure.uploadResultFailureError(res, source, owner.environmentId)
+        throw failure.uploadResultFailureError(res, source)
       },
       (ipcErr) => {
         throw failure.sanitizeUploadIpcError(ipcErr)
@@ -195,13 +195,7 @@ export async function runStagedUploadsForOwner(
   try {
     const started = await startUploadsForOwner(current, owner, paths)
     if (!started.ok) {
-      failPaths(
-        current,
-        owner,
-        paths,
-        started.notice,
-        failure.oldHostUploadError(started.notice, owner, paths)
-      )
+      failPaths(current, owner, paths, started.notice, failure.oldHostUploadError(started.notice))
     }
   } catch (err) {
     failPaths(current, owner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
@@ -236,13 +230,9 @@ export async function prepareStagedInputUploads<
   if (owner.kind !== 'runtime-session') {
     throw new Error('The chat attachment host is unavailable.')
   }
-  const blocker = failure.findPermanentBlocker(uploadStates, current().scope, owner, paths)
-  if (blocker) {
-    throw blocker
-  }
   const started = await startUploadsForOwner(current, owner, paths)
   if (!started.ok) {
-    const err = failure.oldHostUploadError(started.notice, owner, paths)
+    const err = failure.oldHostUploadError(started.notice)
     failPaths(current, owner, paths, started.notice, err)
     throw err
   }

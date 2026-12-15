@@ -45,7 +45,9 @@ export function NativeChatFileCard({
   const row = variant === 'row'
   const uploadCtx = useContext(NativeChatComposerHostOfflineContext)
   const uploadFailed =
-    uploadState?.status === 'failed' && !(uploadState.unreachable && uploadCtx?.hostOffline)
+    uploadState?.status === 'failed' &&
+    uploadState.retryable !== false &&
+    !(uploadState.unreachable && uploadCtx?.hostOffline)
   const uploadActive = uploadState?.status === 'uploading'
   const content = (
     <>

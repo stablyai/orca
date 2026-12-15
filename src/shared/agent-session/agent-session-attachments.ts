@@ -7,21 +7,6 @@ export const AGENT_SESSION_ATTACHMENTS_DIR_NAME = 'agent-session-attachments'
 
 export const AGENT_SESSION_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
 
-/** Rounds up, so a size over a ceiling never renders as the ceiling itself. */
-export function formatByteCeiling(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = bytes
-  let unit = 0
-  while (Math.ceil(value * 10) / 10 >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  const rounded = Math.ceil(value * 10) / 10
-  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${units[unit]}`
-}
-
-export type AgentSessionAttachmentRefusalKind = 'over-limit' | 'old-host' | ImportSkipReason
-
 // Agents shrink images before their APIs see them, so these bound host memory, not API limits.
 export const AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT = 20
 export const AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES = 64 * 1024 * 1024
@@ -170,14 +155,7 @@ export type AgentSessionAttachmentPathUploadResult = {
   /** Input order; `path` is where the server stored the file. */
   uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
   skipped: { sourcePath: string; reason: ImportSkipReason; sourceIndex?: number }[]
-  failed: {
-    sourcePath: string
-    reason: string
-    sourceIndex?: number
-    retryable?: false
-    refusalKind?: AgentSessionAttachmentRefusalKind
-    byteLength?: number
-  }[]
+  failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
 }
 
 export type AgentSessionAttachmentUploadProgressEvent = {

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { RotateCw } from 'lucide-react'
 import * as Att from '../../../../../../shared/agent-session/agent-session-attachments'
 import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -8,10 +8,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import {
-  NativeChatComposerHostOfflineContext,
-  nativeChatFileType
-} from '../../files/NativeChatFileCard'
+import { NativeChatComposerHostOfflineContext } from '../../files/NativeChatFileCard'
 import * as Drafts from '../../drafts/native-chat-composer-draft-store'
 import * as ComposerInput from '../../composer/editor/native-chat-composer-input'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
@@ -21,11 +18,84 @@ import type { NativeChatComposerImageAttachment } from '../chips/native-chat-ima
 import type { StructuredAgentSessionUploadFailureReason } from '../../session/structured/delivery/structured-agent-session-pending-sends'
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
-type Parts = [string, string | null, string, string]
-const LIMIT = Att.formatByteCeiling(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+export type IntakeRefusalInput =
+  | { kind: 'over-limit'; name: string; byteLength: number }
+  | { kind: 'missing' | 'permission-denied'; name: string }
+  | { kind: 'old-host'; environmentId: string }
+export type IntakeRefusal = IntakeRefusalInput & { id: number }
+const formatByteCeiling = (bytes: number): string => {
+  const mib = 1024 * 1024
+  const gib = mib * 1024
+  return bytes >= gib
+    ? `${(Math.ceil((bytes / gib) * 10) / 10).toFixed(1).replace(/\.0$/, '')} GB`
+    : `${Math.max(1, Math.ceil(bytes / mib))} MB`
+}
+const LIMIT = formatByteCeiling(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+const EMPTY_REFUSALS: readonly IntakeRefusal[] = []
+const EMPTY_FAILED: { path: string; state: Failed }[] = []
+const refusalsByScope = new Map<string, readonly IntakeRefusal[]>()
+const refusalListeners = new Map<string, Set<() => void>>()
+let nextRefusalId = 1
+const emitRefusals = (scope: string) => refusalListeners.get(scope)?.forEach((l) => l())
+export const getIntakeRefusals = (scope: string) => refusalsByScope.get(scope) ?? EMPTY_REFUSALS
+export function addIntakeRefusals(scope: string, items: readonly IntakeRefusalInput[]): void {
+  if (!items.length) {
+    return
+  }
+  const cur = [...getIntakeRefusals(scope)]
+  for (const item of items) {
+    if (
+      item.kind === 'old-host' &&
+      cur.some((e) => e.kind === 'old-host' && e.environmentId === item.environmentId)
+    ) {
+      continue
+    }
+    cur.push({ ...item, id: nextRefusalId++ })
+  }
+  refusalsByScope.set(scope, cur)
+  emitRefusals(scope)
+}
+export function dismissIntakeRefusal(scope: string, id: number): void {
+  const next = getIntakeRefusals(scope).filter((r) => r.id !== id)
+  if (next.length) {
+    refusalsByScope.set(scope, next)
+  } else {
+    refusalsByScope.delete(scope)
+  }
+  emitRefusals(scope)
+}
+export function dismissOverflowIntakeRefusals(scope: string): void {
+  let kept = 0
+  const next = getIntakeRefusals(scope).filter((r) => r.kind === 'old-host' || ++kept <= 2)
+  refusalsByScope.set(scope, next)
+  emitRefusals(scope)
+}
+export function clearIntakeRefusals(scope: string): void {
+  if (refusalsByScope.delete(scope)) {
+    emitRefusals(scope)
+  }
+}
+function subscribeIntakeRefusals(scope: string, listener: () => void): () => void {
+  let set = refusalListeners.get(scope)
+  if (!set) {
+    set = new Set()
+    refusalListeners.set(scope, set)
+  }
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+    if (!set.size) {
+      refusalListeners.delete(scope)
+    }
+  }
+}
 export const defaultUploadHostLabel = (id: string) =>
   selectExecutionHostDisplayLabel(useAppStore.getState(), toRuntimeExecutionHostId(id))
-export const nativeChatHostOfflineNoticeContent = (h: string) => nowrap(`${h} is offline.`, h)
+export function openServerUpdateSettings(environmentId: string): void {
+  const state = useAppStore.getState()
+  state.openSettingsPage()
+  state.openSettingsTarget({ pane: 'servers', repoId: null, sectionId: environmentId })
+}
 const nowrap = (s: string, t?: string) => {
   const i = t ? s.indexOf(t) : -1
   return i < 0 || !t ? (
@@ -38,6 +108,7 @@ const nowrap = (s: string, t?: string) => {
     </>
   )
 }
+export const nativeChatHostOfflineNoticeContent = (h: string) => nowrap(`${h} is offline.`, h)
 export const scopedUploadState = (
   st: Staged.NativeChatStagedUploadState | undefined,
   m?: { scope?: string; envId?: string | null }
@@ -51,62 +122,14 @@ export function useComposerUploadState(path: string | undefined) {
   const ctx = useContext(NativeChatComposerHostOfflineContext)
   const state = scopedUploadState(Staged.useNativeChatStagedUploadState(path), ctx ?? undefined)
   const failedState =
-    state?.status === 'failed' && !(state.unreachable && ctx?.hostOffline) ? state : undefined
+    state?.status === 'failed' &&
+    state.retryable !== false &&
+    !(state.unreachable && ctx?.hostOffline)
+      ? state
+      : undefined
   const progress = Staged.uploadProgressPercent(state)
   return { ctx, state, progress, failed: Boolean(failedState), failedState }
 }
-export function nativeChatUploadCardMeta(
-  path: string,
-  st?: Staged.NativeChatStagedUploadState,
-  t: Translate = translate
-): string {
-  const type = nativeChatFileType(path)
-  if (st?.status === 'uploading') {
-    return `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${Staged.uploadProgressPercent(st) ?? 0}%`
-  }
-  return st?.status !== 'failed' || st.retryable !== false
-    ? type
-    : `${type} · ${st.refusalKind === 'over-limit' && st.byteLength !== undefined ? Att.formatByteCeiling(st.byteLength) : st.refusalKind === 'missing' ? 'Not found' : st.refusalKind === 'permission-denied' ? 'No access' : 'Not sent'}`
-}
-function refusalParts(
-  k: Failed['refusalKind'],
-  f: string | null,
-  reason: string,
-  bytes: number | undefined,
-  host: string,
-  deliv: boolean
-): Parts {
-  const ed = deliv ? 'Edit to remove' : 'Remove'
-  const again = deliv ? 'then edit to attach it again.' : 'then attach it again.'
-  if (k === 'over-limit' && bytes !== undefined && f) {
-    const tail = ` is ${Att.formatByteCeiling(bytes)}, over the ${LIMIT} limit.`
-    return ['', f, tail, `${ed} it or attach a smaller copy.`]
-  }
-  if (k === 'missing' && f) {
-    return ['', f, ' is no longer at its original path.', `${ed} it or attach it again.`]
-  }
-  if (k === 'permission-denied' && f) {
-    return ["Orca can't read ", f, '.', `Allow Orca to read it, ${again}`]
-  }
-  if (k === 'old-host') {
-    const lead = `${host} needs a newer Orca to receive`
-    return [f ? `${lead} ` : `${lead} files.`, f, f ? '.' : '', `Update Orca there, ${again}`]
-  }
-  const next = deliv ? '' : 'Remove it or attach another file.'
-  return f ? ['', f, `: ${reason}`, next] : [reason, null, '', '']
-}
-const partsView = ([b, bold, a, n]: Parts, host: string | undefined, deliv: boolean) => ({
-  text: `${deliv ? 'Not sent: ' : ''}${b}${bold ?? ''}${a}${n ? ` ${n}` : ''}`,
-  content: (
-    <>
-      {deliv && 'Not sent: '}
-      {nowrap(b, host)}
-      {bold && <span className={`whitespace-nowrap${deliv ? '' : ' font-semibold'}`}>{bold}</span>}
-      {a}
-      {n && (deliv ? ` ${n}` : <span className="text-muted-foreground"> {nowrap(n, host)}</span>)}
-    </>
-  )
-})
 export function nativeChatUploadDeliveryNoticeView(
   f: StructuredAgentSessionUploadFailureReason,
   t: Translate = translate,
@@ -120,81 +143,123 @@ export function nativeChatUploadDeliveryNoticeView(
       )
     }
   }
-  if (f.retryable) {
-    const host = f.unreachable && f.environmentId ? hostLabel(f.environmentId) : null
-    return host
-      ? partsView([`can't reach ${host}.`, null, '', ''], host, true)
-      : { text: t('components.native-chat.composer.uploadFailed', 'Upload failed') }
-  }
-  const host = f.environmentId ? hostLabel(f.environmentId) : 'The host'
-  const file =
-    !(f.kind === 'old-host' && (f.fileCount ?? 0) > 1) && f.sourcePath
-      ? basename(f.sourcePath)
-      : null
-  return partsView(refusalParts(f.kind, file, f.reason, f.byteLength, host, true), host, true)
+  const host = hostLabel(f.environmentId)
+  const text = `Not sent: can't reach ${host}.`
+  return { text, content: nowrap(text, host) }
 }
-export function buildComposerUploadNotices(args: {
-  entries: readonly { path: string; state: Failed }[]
-  hostOfflineRowShown: boolean
-  onRemovePaths?: (paths: readonly string[]) => void
+function intakeRefusalNotice(
+  r: Exclude<IntakeRefusal, { kind: 'old-host' }>,
+  onDismiss: () => void
+): NativeChatComposerNotice {
+  const [before, after, next] =
+    r.kind === 'over-limit'
+      ? [
+          '',
+          ` is ${formatByteCeiling(r.byteLength)}, over the ${LIMIT} limit.`,
+          'Attach a smaller copy.'
+        ]
+      : r.kind === 'missing'
+        ? ['', ' is no longer at its original path.', 'Attach it again.']
+        : ["Orca can't read ", '.', 'Allow Orca to read it, then attach it again.']
+  return {
+    key: `upload-intake:${r.id}`,
+    kind: 'error',
+    text: `${before}${r.name}${after} ${next}`,
+    content: (
+      <>
+        {before}
+        <span className="whitespace-nowrap font-semibold">{r.name}</span>
+        {after} <span className="text-muted-foreground">{next}</span>
+      </>
+    ),
+    onDismiss
+  }
+}
+export function buildComposerUploadNotices({
+  intakeRefusals = EMPTY_REFUSALS,
+  entries = EMPTY_FAILED,
+  hostOfflineRowShown = false,
+  onDismissIntake,
+  onDismissOverflow,
+  onUpdateHost = openServerUpdateSettings,
+  onRetryPath = Staged.retryNativeChatStagedUpload,
+  hostLabel = defaultUploadHostLabel,
+  t = translate
+}: {
+  intakeRefusals?: readonly IntakeRefusal[]
+  entries?: readonly { path: string; state: Failed }[]
+  hostOfflineRowShown?: boolean
+  onDismissIntake?: (id: number) => void
+  onDismissOverflow?: () => void
+  onUpdateHost?: (environmentId: string) => void
   onRetryPath?: (path: string) => void
   hostLabel?: (id: string) => string
   t?: Translate
-}): (NativeChatComposerNotice & { removePaths?: readonly string[] })[] {
-  const { entries, hostOfflineRowShown, onRemovePaths, t = translate } = args
-  const onRetryPath = args.onRetryPath ?? Staged.retryNativeChatStagedUpload
-  const hostLabel = args.hostLabel ?? defaultUploadHostLabel
-  const notices: (NativeChatComposerNotice & { removePaths?: readonly string[] })[] = []
-  const oldHosts = new Map<string, string[]>()
-  const rmLabel = t('components.native-chat.notes.remove', 'Remove')
-  for (const { path, state } of entries) {
-    if (state.unreachable && hostOfflineRowShown) {
-      continue
-    }
-    const envId = state.owner.environmentId
-    if (state.retryable === false && state.refusalKind === 'old-host') {
-      oldHosts.set(envId, [...(oldHosts.get(envId) ?? []), path])
-      continue
-    }
-    const [host, refusal, name] = [hostLabel(envId), state.retryable === false, basename(path)]
-    const parts: Parts = refusal
-      ? refusalParts(state.refusalKind, name, state.reason, state.byteLength, host, false)
-      : [
-          '',
-          name,
-          " didn't finish uploading.",
-          state.unreachable ? `Can't reach ${host}.` : state.reason
-        ]
-    const action = refusal
-      ? { label: rmLabel, onClick: () => onRemovePaths?.([path]) }
-      : {
-          label: t('common.retry', 'Retry'),
-          title: t('components.native-chat.composer.retryUpload', 'Retry upload'),
-          icon: <RotateCw className="size-3" aria-hidden />,
-          onClick: () => onRetryPath(path)
-        }
+}): NativeChatComposerNotice[] {
+  const notices: NativeChatComposerNotice[] = []
+  const fileRefusals = intakeRefusals.filter(
+    (r): r is Exclude<IntakeRefusal, { kind: 'old-host' }> => r.kind !== 'old-host'
+  )
+  const shown = fileRefusals.length > 3 ? fileRefusals.slice(0, 2) : fileRefusals
+  for (const r of shown) {
+    notices.push(intakeRefusalNotice(r, () => onDismissIntake?.(r.id)))
+  }
+  if (fileRefusals.length > 3) {
+    const text = `${fileRefusals.length - 2} more files weren't attached.`
     notices.push({
-      key: `${refusal ? 'upload-refusal' : 'upload-retry'}:${path}`,
+      key: 'upload-intake-overflow',
       kind: 'error',
-      ...partsView(parts, host, false),
-      action,
-      ...(refusal && { removePaths: [path] })
+      text,
+      content: <span className="text-muted-foreground">{text}</span>,
+      onDismiss: () => onDismissOverflow?.()
     })
   }
-  for (const [envId, paths] of oldHosts) {
-    const [file, host] = [paths.length === 1 ? basename(paths[0]!) : null, hostLabel(envId)]
+  for (const r of intakeRefusals) {
+    if (r.kind !== 'old-host') {
+      continue
+    }
+    const host = hostLabel(r.environmentId)
+    const text = `${host} needs a newer Orca to receive files.`
     notices.push({
-      key: `upload-old-host:${envId}:${file ?? 'many'}`,
+      key: `upload-old-host:${r.environmentId}`,
       kind: 'error',
-      ...partsView(refusalParts('old-host', file, '', undefined, host, false), host, false),
-      action: { label: rmLabel, onClick: () => onRemovePaths?.(paths) },
-      removePaths: paths
+      text,
+      content: nowrap(text, host),
+      action: {
+        label: t('auto.components.settings.serverList.updateMenu', 'Update…'),
+        onClick: () => onUpdateHost(r.environmentId)
+      },
+      onDismiss: () => onDismissIntake?.(r.id)
+    })
+  }
+  for (const { path, state } of entries) {
+    if (state.retryable === false || (state.unreachable && hostOfflineRowShown)) {
+      continue
+    }
+    const host = hostLabel(state.owner.environmentId)
+    const name = basename(path)
+    const next = state.unreachable ? `Can't reach ${host}.` : state.reason
+    notices.push({
+      key: `upload-retry:${path}`,
+      kind: 'error',
+      text: `${name} didn't finish uploading. ${next}`,
+      content: (
+        <>
+          <span className="whitespace-nowrap font-semibold">{name}</span> didn&apos;t finish
+          uploading. <span className="text-muted-foreground">{nowrap(next, host)}</span>
+        </>
+      ),
+      action: {
+        label: t('common.retry', 'Retry'),
+        title: t('components.native-chat.composer.retryUpload', 'Retry upload'),
+        icon: <RotateCw className="size-3" aria-hidden />,
+        onClick: () => onRetryPath(path)
+      }
     })
   }
   return notices
 }
 const failedSnapshots = new WeakMap<readonly string[], { path: string; state: Failed }[]>()
-const EMPTY_FAILED: { path: string; state: Failed }[] = []
 function readFailed(paths: readonly string[], scope: string, envId?: string | null, sid?: string) {
   const m = { scope, ...(envId ? { envId } : {}) }
   const next = paths.flatMap((path) => {
@@ -252,14 +317,10 @@ export function useUploadNotices(
   const t = useTranslate()
   const { imageAttachments: imgs, removeImageAttachment: rmImg } = attachments
   const hostOffline = mentions.notices.some((n) => n.key === 'host-outage')
-  const onRemove = useCallback(
-    (targetPaths: readonly string[]) => {
-      const targets = new Set(targetPaths)
-      imgs.forEach((i) => i.path && targets.has(i.path) && rmImg(i.id))
-      removeTextRefs(scopeKey, textareaRef.current, targets)
-    },
-    [scopeKey, imgs, rmImg, textareaRef]
-  )
+  useEffect(() => () => clearIntakeRefusals(scopeKey), [scopeKey])
+  const intakeSub = useCallback((l: () => void) => subscribeIntakeRefusals(scopeKey, l), [scopeKey])
+  const intakeSnap = useCallback(() => getIntakeRefusals(scopeKey), [scopeKey])
+  const intakeRefusals = useSyncExternalStore(intakeSub, intakeSnap, () => EMPTY_REFUSALS)
   const pathsKey = useMemo(() => {
     const imgP = imgs.flatMap((i) => (i.path && !i.unavailableName ? [i.path] : []))
     const txtP = nativeChatTextAttachmentParts(draft, true, isNativeChatStagedUploadPath).flatMap(
@@ -278,18 +339,45 @@ export function useUploadNotices(
     [paths, scopeKey, envId, sid]
   )
   const failed = useSyncExternalStore(sub, snap, () => EMPTY_FAILED)
-  const uploadNotices = useMemo<NativeChatComposerNotice[]>(
+  // Old-host (and any rare post-intake permanent refusal) removes the file from the draft and shows its row.
+  useEffect(() => {
+    const permanent = failed.filter((e) => e.state.retryable === false)
+    if (!permanent.length) {
+      return
+    }
+    const targets = new Set(permanent.map((e) => e.path))
+    imgs.forEach((i) => i.path && targets.has(i.path) && rmImg(i.id))
+    removeTextRefs(scopeKey, textareaRef.current, targets)
+    const items: IntakeRefusalInput[] = []
+    for (const { path, state } of permanent) {
+      Staged.setNativeChatStagedUploadState(path, undefined)
+      if (state.refusalKind === 'old-host') {
+        items.push({ kind: 'old-host', environmentId: state.owner.environmentId })
+      } else if (state.refusalKind === 'missing' || state.refusalKind === 'permission-denied') {
+        items.push({ kind: state.refusalKind, name: basename(path) })
+      }
+    }
+    addIntakeRefusals(scopeKey, items)
+  }, [failed, imgs, rmImg, scopeKey, textareaRef])
+  const onDismissIntake = useCallback(
+    (id: number) => dismissIntakeRefusal(scopeKey, id),
+    [scopeKey]
+  )
+  const onDismissOverflow = useCallback(() => dismissOverflowIntakeRefusals(scopeKey), [scopeKey])
+  const uploadNotices = useMemo(
     () =>
-      buildComposerUploadNotices({ entries: failed, hostOfflineRowShown: hostOffline, t }).map(
-        ({ removePaths, ...n }) =>
-          removePaths && n.action
-            ? { ...n, action: { ...n.action, onClick: () => onRemove(removePaths) } }
-            : n
-      ),
-    [failed, hostOffline, onRemove, t]
+      buildComposerUploadNotices({
+        intakeRefusals,
+        entries: failed,
+        hostOfflineRowShown: hostOffline,
+        onDismissIntake,
+        onDismissOverflow,
+        t
+      }),
+    [intakeRefusals, failed, hostOffline, onDismissIntake, onDismissOverflow, t]
   )
   const uploadCtx = useMemo(() => ({ hostOffline, scope: scopeKey }), [hostOffline, scopeKey])
+  const clearRefusals = useCallback(() => clearIntakeRefusals(scopeKey), [scopeKey])
   const notices = uploadNotices.length ? [...mentions.notices, ...uploadNotices] : mentions.notices
-  const hasPermanentRefusal = failed.some((e) => e.state.retryable === false)
-  return { notices, uploadCtx, hasPermanentRefusal }
+  return { notices, uploadCtx, clearRefusals }
 }

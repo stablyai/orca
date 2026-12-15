@@ -1,296 +1,216 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../shared/agent-session/agent-session-attachments'
-
-vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
-  resolveNativeChatRuntimeSessionAttachmentOwner: () => ({
-    kind: 'runtime-session',
-    environmentId: 'env-1',
-    pairingRevision: 1,
-    sessionId: 'session-1'
-  })
-}))
+import { attachNativeChatLocalAttachmentPaths } from '../attachments/intake/native-chat-local-attachment-drop'
+import {
+  addIntakeRefusals,
+  buildComposerUploadNotices,
+  clearIntakeRefusals,
+  dismissIntakeRefusal,
+  dismissOverflowIntakeRefusals,
+  getIntakeRefusals,
+  nativeChatUploadDeliveryNoticeView
+} from '../attachments/uploads/native-chat-upload-refusal-copy'
+import { nativeChatUploadDeliveryNotice } from '../session/structured/delivery/structured-agent-session-delivery-notices'
 import {
   failedState,
-  hostAnsweredUploadError,
-  readStagedUploadRefusal,
+  oldHostUploadError,
   unreachableUploadError,
+  uploadFailureReasonFromError,
   uploadResultFailureError
 } from './native-chat-staged-upload-failure'
 import {
   getNativeChatStagedUploadState,
-  prepareStagedInputUploads,
   retryNativeChatStagedUpload,
   setNativeChatStagedUploadRetryHandler,
-  setNativeChatStagedUploadState,
-  type StagedUploadStore
+  setNativeChatStagedUploadState
 } from './native-chat-staged-uploads'
-import {
-  clearStructuredAgentSessionPendingSends,
-  findStructuredAgentSessionPendingSend,
-  getStructuredAgentSessionPendingSends
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
-import {
-  enqueueChainedSend,
-  type ChainedSendControls
-} from '../session/structured/delivery/structured-agent-session-upload-queue'
-import {
-  nativeChatUploadDeliveryNotice,
-  structuredAgentSessionDeliveryNotices
-} from '../session/structured/delivery/structured-agent-session-delivery-notices'
-import { takeStructuredAgentSessionSendSlot } from '../session/structured/delivery/structured-agent-session-send-slot'
-import {
-  buildComposerUploadNotices,
-  nativeChatUploadCardMeta,
-  nativeChatUploadDeliveryNoticeView,
-  scopedUploadState
-} from '../attachments/uploads/native-chat-upload-refusal-copy'
 
 const OWNER = {
   kind: 'runtime-session' as const,
-  environmentId: 'env-1',
+  environmentId: 'env-demo',
   pairingRevision: 1,
-  sessionId: 'session-1'
+  sessionId: 'sess-demo'
 }
+const SCOPE = 'test-intake-scope'
 
-describe('staged upload refusals and retry guards', () => {
-  beforeEach(() => {
-    clearStructuredAgentSessionPendingSends('session-1')
-    setNativeChatStagedUploadState('/tmp/big.mov', undefined)
-    setNativeChatStagedUploadState('/tmp/ok.png', undefined)
-    setNativeChatStagedUploadState('/tmp/down.mov', undefined)
+afterEach(() => {
+  clearIntakeRefusals(SCOPE)
+  setNativeChatStagedUploadState('/tmp/old-host.mov', undefined)
+  setNativeChatStagedUploadState('/tmp/disconnect.mov', undefined)
+  vi.restoreAllMocks()
+})
+
+describe('native chat intake refusals & upload failures', () => {
+  it('blocks over-limit, missing, and unreadable files at intake while attaching valid siblings', async () => {
+    const stat = vi.fn(async ({ filePath }: { filePath: string }) => {
+      if (filePath.endsWith('big.mov')) {
+        return {
+          size: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
+          isDirectory: false,
+          mtime: 0,
+          mode: 0o644
+        }
+      }
+      if (filePath.endsWith('missing.pdf')) {
+        throw new Error('ENOENT: no such file or directory')
+      }
+      if (filePath.endsWith('locked.zip')) {
+        return { size: 1024, isDirectory: false, mtime: 0, mode: 0 }
+      }
+      return { size: 1024, isDirectory: false, mtime: 0, mode: 0o644 }
+    })
+    vi.stubGlobal('window', { api: { fs: { stat } } })
+    const dropped: string[] = []
+    const attached: string[] = []
+    const setNotice = vi.fn()
+    await attachNativeChatLocalAttachmentPaths({
+      reserved: [
+        { path: '/tmp/big.mov', chipId: 'c1' },
+        { path: '/tmp/missing.pdf', chipId: 'c2' },
+        { path: '/tmp/locked.zip', chipId: 'c3' },
+        { path: '/tmp/good.txt', chipId: 'c4' }
+      ],
+      owner: OWNER,
+      draftScopeKey: SCOPE,
+      chips: {
+        begin: () => null,
+        resolve: () => true,
+        drop: (id) => (dropped.push(id), true),
+        attachReferences: () => true
+      },
+      claimedPaths: new Set(),
+      isAbandoned: () => false,
+      ownerStillCurrent: () => true,
+      attachResolvedPaths: (paths) => attached.push(...paths),
+      setNotice
+    })
+    expect(attached).toEqual(['/tmp/good.txt'])
+    expect(dropped).toEqual(['c1', 'c2', 'c3'])
+    expect(setNotice).not.toHaveBeenCalled()
+    expect(getIntakeRefusals(SCOPE).map(({ id: _id, ...rest }) => rest)).toEqual([
+      { kind: 'over-limit', name: 'big.mov', byteLength: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1 },
+      { kind: 'missing', name: 'missing.pdf' },
+      { kind: 'permission-denied', name: 'locked.zip' }
+    ])
   })
 
-  it('blocks manual retry for permanent refusals while allowing retry for transient failures', () => {
+  it('renders up to 3 refusal rows, collapses >3 into N more, and clears on dismiss or send', () => {
+    addIntakeRefusals(SCOPE, [
+      { kind: 'over-limit', name: 'demo-recording.mov', byteLength: 212 * 1024 * 1024 },
+      { kind: 'missing', name: 'design-notes.pdf' },
+      { kind: 'permission-denied', name: 'server-logs.zip' }
+    ])
+    const three = buildComposerUploadNotices({
+      intakeRefusals: getIntakeRefusals(SCOPE),
+      onDismissIntake: (id) => dismissIntakeRefusal(SCOPE, id),
+      onDismissOverflow: () => dismissOverflowIntakeRefusals(SCOPE)
+    })
+    expect(three.map((n) => n.text)).toEqual([
+      'demo-recording.mov is 212 MB, over the 50 MB limit. Attach a smaller copy.',
+      'design-notes.pdf is no longer at its original path. Attach it again.',
+      "Orca can't read server-logs.zip. Allow Orca to read it, then attach it again."
+    ])
+    expect(three.every((n) => n.onDismiss !== undefined)).toBe(true)
+
+    addIntakeRefusals(SCOPE, [
+      { kind: 'over-limit', name: 'screen-capture.mp4', byteLength: 96_000_000 },
+      { kind: 'over-limit', name: 'test-data.tar', byteLength: 1_400_000_000 }
+    ])
+    const five = buildComposerUploadNotices({
+      intakeRefusals: getIntakeRefusals(SCOPE),
+      onDismissIntake: (id) => dismissIntakeRefusal(SCOPE, id),
+      onDismissOverflow: () => dismissOverflowIntakeRefusals(SCOPE)
+    })
+    expect(five).toHaveLength(3)
+    expect(five[2]?.text).toBe("3 more files weren't attached.")
+    five[2]?.onDismiss?.()
+    expect(getIntakeRefusals(SCOPE)).toHaveLength(2)
+
+    clearIntakeRefusals(SCOPE)
+    expect(getIntakeRefusals(SCOPE)).toHaveLength(0)
+  })
+
+  it('dedupes old-host rows with Update… and never retries permanent refusals', () => {
     const retried: string[] = []
     setNativeChatStagedUploadRetryHandler((_s, _o, p) => retried.push(p))
-
-    const refusalErr = uploadResultFailureError(
-      {
-        uploaded: [],
-        skipped: [],
-        failed: [
-          {
-            sourcePath: '/tmp/big.mov',
-            reason: "'big.mov' is 52 MB, over the 50 MB chat attachment limit",
-            retryable: false,
-            refusalKind: 'over-limit',
-            byteLength: 52 * 1024 * 1024
-          }
-        ]
-      },
-      '/tmp/big.mov',
-      OWNER.environmentId
-    )
-    expect(readStagedUploadRefusal(refusalErr)?.kind).toBe('over-limit')
-    setNativeChatStagedUploadState(
-      '/tmp/big.mov',
-      failedState(refusalErr.message, 'scope-1', OWNER, refusalErr)
-    )
-    expect(getNativeChatStagedUploadState('/tmp/big.mov')).toMatchObject({
+    const err = oldHostUploadError('old host')
+    setNativeChatStagedUploadState('/tmp/old-host.mov', failedState('old host', SCOPE, OWNER, err))
+    expect(getNativeChatStagedUploadState('/tmp/old-host.mov')).toMatchObject({
       status: 'failed',
       retryable: false,
-      refusalKind: 'over-limit',
-      byteLength: 52 * 1024 * 1024
+      refusalKind: 'old-host'
     })
+    retryNativeChatStagedUpload('/tmp/old-host.mov')
+    expect(retried).toEqual([])
 
-    setNativeChatStagedUploadState(
-      '/tmp/down.mov',
-      failedState("Can't reach demo-server", 'scope-1', OWNER)
-    )
-
-    retryNativeChatStagedUpload('/tmp/big.mov')
-    retryNativeChatStagedUpload('/tmp/down.mov')
-    expect(retried).toEqual(['/tmp/down.mov'])
-  })
-
-  it('rejects prepare immediately on a known permanent blocker and preserves successful siblings', async () => {
-    const refusalErr = hostAnsweredUploadError('over limit', {
-      kind: 'over-limit',
-      byteLength: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
-      sourcePath: '/tmp/big.mov',
-      environmentId: OWNER.environmentId
+    addIntakeRefusals(SCOPE, [
+      { kind: 'old-host', environmentId: 'env-demo' },
+      { kind: 'old-host', environmentId: 'env-demo' }
+    ])
+    const updated: string[] = []
+    const rows = buildComposerUploadNotices({
+      intakeRefusals: getIntakeRefusals(SCOPE),
+      hostLabel: () => 'demo-server',
+      onUpdateHost: (env) => updated.push(env)
     })
-    setNativeChatStagedUploadState(
-      '/tmp/big.mov',
-      failedState(refusalErr.message, 'scope-1', OWNER, refusalErr)
-    )
-    const okPromise = Promise.resolve('/host/store/ok.png')
-    const store: StagedUploadStore = {
-      scope: 'scope-1',
-      paths: new Set(['/tmp/ok.png', '/tmp/big.mov']),
-      uploads: new Map([['k', new Map([['/tmp/ok.png', okPromise]])]]),
-      activeRequests: new Map()
-    }
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.text).toBe('demo-server needs a newer Orca to receive files.')
+    expect(rows[0]?.action?.label).toBe('Update…')
+    rows[0]?.action?.onClick()
+    expect(updated).toEqual(['env-demo'])
 
-    // Invoke prepareStagedInputUploads directly: hits findPermanentBlocker without restarting
-    // uploads and leaves the already-uploaded sibling intact.
-    const session = { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
-    const input = { text: 'check @/tmp/ok.png @/tmp/big.mov', attachments: [] }
-    const paths = ['/tmp/ok.png', '/tmp/big.mov']
-    await expect(prepareStagedInputUploads(() => store, input, paths, session)).rejects.toThrow(
-      'over limit'
+    const skippedErr = uploadResultFailureError(
+      { uploaded: [], skipped: [{ sourcePath: '/tmp/a.txt', reason: 'missing' }], failed: [] },
+      '/tmp/a.txt'
     )
-    expect(store.uploads.get('k')?.get('/tmp/ok.png')).toBe(okPromise)
-
-    // Verify queue retry guard and delivery notice omit Retry and offer Edit for refusals.
-    const slot = takeStructuredAgentSessionSendSlot({
-      sessionId: 'session-1',
-      text: 'check @/tmp/big.mov',
-      attachments: [],
-      uploadState: 'uploading'
-    })!
-    let controls: ChainedSendControls = {}
-    let attempts = 0
-    enqueueChainedSend(
-      {
-        sessionId: 'session-1',
-        text: 'check @/tmp/big.mov',
-        attachments: [],
-        target: { kind: 'environment', environmentId: 'env-1' },
-        prepareAttachments: async () => {
-          attempts += 1
-          return prepareStagedInputUploads(() => store, input, paths, session)
-        }
-      },
-      {
-        clientMessageId: slot.clientMessageId,
-        outcome: new Promise(() => {}),
-        legacy: () => {},
-        active: () => true,
-        prepare: () => true,
-        send: () => {}
-      },
-      (c) => {
-        controls = c
-      }
-    )
-
-    await vi.waitFor(() => {
-      expect(
-        findStructuredAgentSessionPendingSend('session-1', slot.clientMessageId)?.uploadState
-      ).toBe('failed')
-    })
-    expect(attempts).toBe(1)
-    const pending = findStructuredAgentSessionPendingSend('session-1', slot.clientMessageId)
-    expect(pending?.uploadFailureReason).toMatchObject({
+    expect(failedState(skippedErr.message, SCOPE, OWNER, skippedErr)).toMatchObject({
       retryable: false,
-      kind: 'over-limit',
-      byteLength: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1
+      refusalKind: 'missing'
     })
-
-    // Queue retry is a no-op for permanent refusals.
-    controls.retry?.()
-    await Promise.resolve()
-    expect(attempts).toBe(1)
-
-    // Delivery notice offers Edit only (no Retry, no Dismiss) and sibling promise is untouched.
-    const notices = structuredAgentSessionDeliveryNotices({
-      pending: getStructuredAgentSessionPendingSends('session-1'),
-      submissions: [],
-      agentName: 'Codex',
-      startFailures: []
-    })
-    const notice = [...notices.values()][0]
-    expect(notice && 'text' in notice ? notice.text : '').toBe(
-      'Not sent: big.mov is 50.1 MB, over the 50 MB limit. Edit to remove it or attach a smaller copy.'
-    )
-    expect(notice?.onEdit).toBeTypeOf('function')
-    expect(notice?.onRetry).toBeUndefined()
-    expect(notice?.onDismiss).toBeUndefined()
-    expect(store.uploads.get('k')?.get('/tmp/ok.png')).toBe(okPromise)
   })
 
-  it('preserves shared caller behavior and formats disconnect, stall, card meta and host-row suppression', () => {
-    const onRetry = vi.fn()
-    const onDismiss = vi.fn()
-    // Shared caller (no uploadFailureReason) keeps "Upload failed" + Retry + Dismiss.
-    const shared = nativeChatUploadDeliveryNotice({
-      uploadState: 'failed',
-      onRetry,
-      onDismiss
-    })
-    expect(shared?.text).toBe('Upload failed')
-    expect(shared?.onRetry).toBe(onRetry)
-    expect(shared?.onDismiss).toBe(onDismiss)
-
-    // Stall & disconnect delivery copy.
-    expect(nativeChatUploadDeliveryNoticeView('stalled').text).toBe(
-      'Upload stalled — check your connection and retry'
-    )
-    expect(
-      nativeChatUploadDeliveryNoticeView(
-        { reason: 'down', retryable: true, unreachable: true, environmentId: 'env-1' },
-        undefined,
-        () => 'demo-server'
-      ).text
-    ).toBe("Not sent: can't reach demo-server.")
-
-    // Card meta facts without "Upload failed".
-    expect(
-      nativeChatUploadCardMeta('/tmp/demo.mov', {
-        status: 'failed',
-        reason: 'over',
-        scope: 's',
-        owner: OWNER,
-        retryable: false,
-        refusalKind: 'over-limit',
-        byteLength: 212 * 1024 * 1024
-      })
-    ).toBe('MOV · 212 MB')
-    expect(
-      nativeChatUploadCardMeta('/tmp/demo.mov', {
-        status: 'failed',
-        reason: 'down',
-        scope: 's',
-        owner: OWNER,
-        unreachable: true
-      })
-    ).toBe('MOV')
-
-    // Host offline row suppresses waiting file notice, while keeping permanent refusal notice.
-    const suppressed = buildComposerUploadNotices({
-      entries: [
-        {
-          path: '/tmp/down.mov',
-          state: { status: 'failed', reason: 'down', scope: 's', owner: OWNER, unreachable: true }
-        }
-      ],
-      hostOfflineRowShown: true,
-      onRemovePaths: () => {},
+  it('keeps disconnect retry in composer and Retry/Dismiss only on delivery line', () => {
+    const disconnectState = {
+      status: 'failed' as const,
+      reason: "Can't reach demo-server.",
+      scope: SCOPE,
+      owner: OWNER,
+      unreachable: true as const
+    }
+    const visible = buildComposerUploadNotices({
+      entries: [{ path: '/tmp/disconnect.mov', state: disconnectState }],
+      hostOfflineRowShown: false,
       hostLabel: () => 'demo-server'
     })
-    expect(suppressed).toHaveLength(0)
+    expect(visible).toHaveLength(1)
+    expect(visible[0]?.text).toBe(
+      "disconnect.mov didn't finish uploading. Can't reach demo-server."
+    )
+    expect(visible[0]?.action?.label).toBe('Retry')
 
-    // Disconnect delivery notice offers Retry and Dismiss (no Edit).
-    const disconnectNotice = nativeChatUploadDeliveryNotice({
+    expect(
+      buildComposerUploadNotices({
+        entries: [{ path: '/tmp/disconnect.mov', state: disconnectState }],
+        hostOfflineRowShown: true,
+        hostLabel: () => 'demo-server'
+      })
+    ).toEqual([])
+
+    const reason = uploadFailureReasonFromError(unreachableUploadError('offline', 'env-demo'))
+    expect(reason).toEqual({ unreachable: true, environmentId: 'env-demo' })
+    const view = nativeChatUploadDeliveryNoticeView(reason!, undefined, () => 'demo-server')
+    expect(view.text).toBe("Not sent: can't reach demo-server.")
+
+    const onRetry = vi.fn()
+    const onDismiss = vi.fn()
+    const delivery = nativeChatUploadDeliveryNotice({
       uploadState: 'failed',
-      uploadFailureReason: {
-        reason: "Can't reach demo-server.",
-        retryable: true,
-        unreachable: true,
-        environmentId: 'env-1'
-      },
+      uploadFailureReason: reason,
       onRetry,
       onDismiss
     })
-    expect(disconnectNotice?.onRetry).toBe(onRetry)
-    expect(disconnectNotice?.onDismiss).toBe(onDismiss)
-    expect(disconnectNotice?.onEdit).toBeUndefined()
-
-    // Unreachable error preserves environmentId, and scopedUploadState isolates cross-chat failures.
-    const unreachErr = unreachableUploadError("Can't reach demo-server", 'env-1')
-    expect(unreachErr.message).toBe("Can't reach demo-server")
-    const chatAFail = {
-      status: 'failed' as const,
-      reason: 'over limit',
-      scope: 'chat-a',
-      owner: OWNER,
-      retryable: false as const
-    }
-    expect(scopedUploadState(chatAFail, { scope: 'chat-a' })).toBe(chatAFail)
-    expect(scopedUploadState(chatAFail, { scope: 'chat-b' })).toBeUndefined()
-    expect(scopedUploadState(chatAFail, { envId: OWNER.environmentId })).toBe(chatAFail)
-    expect(scopedUploadState(chatAFail, { envId: null })).toBeUndefined()
-    expect(scopedUploadState(chatAFail, { envId: 'env-other' })).toBeUndefined()
+    expect(delivery?.onRetry).toBe(onRetry)
+    expect(delivery?.onDismiss).toBe(onDismiss)
+    expect(delivery?.onEdit).toBeUndefined()
   })
 })

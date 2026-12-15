@@ -1,4 +1,3 @@
-import type { AgentSessionAttachmentRefusalKind } from '../../../../../../../shared/agent-session/agent-session-attachments'
 import type {
   structuredAgentSessionSendBody,
   StructuredAgentSessionTargetSelection
@@ -8,16 +7,7 @@ import type { AgentJournalCursor } from '../../../../../../../shared/agent-sessi
 
 export type StructuredAgentSessionUploadFailureReason =
   | 'stalled'
-  | {
-      reason: string
-      retryable: false
-      kind?: AgentSessionAttachmentRefusalKind
-      byteLength?: number
-      sourcePath?: string
-      environmentId?: string
-      fileCount?: number
-    }
-  | { reason: string; retryable: true; unreachable?: true; environmentId?: string }
+  | { unreachable: true; environmentId: string }
 
 export type StructuredAgentSessionPendingSend = {
   clientMessageId: string

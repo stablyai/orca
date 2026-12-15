@@ -5,7 +5,6 @@ import {
   agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
   base64DecodedByteLength,
-  formatByteCeiling,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadProgressEvent,
@@ -39,10 +38,14 @@ export function onWebAgentSessionAttachmentUploadProgress(
   listener: (event: AgentSessionAttachmentUploadProgressEvent) => void
 ): () => void {
   webProgressListeners.add(listener)
-  return () => void webProgressListeners.delete(listener)
+  return () => {
+    webProgressListeners.delete(listener)
+  }
 }
 
-export async function abortWebAgentSessionAttachmentUpload(args: { requestId: string }) {
+export async function abortWebAgentSessionAttachmentUpload(args: {
+  requestId: string
+}): Promise<void> {
   activeWebUploads.get(args.requestId)?.abort(new Error('Upload cancelled.'))
 }
 
@@ -84,19 +87,6 @@ async function callPinned<TResult>(
 
 type AttachmentAppend = { offset: number; contentBase64: string }
 
-const overLimitReason = (fileName: string, byteLength: number): string =>
-  byteLength > 0
-    ? translate(
-        'nativeChat.attachments.upload.overLimit',
-        "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit",
-        { fileName, fileSize: formatByteCeiling(byteLength), limit: `${MAX_MEGABYTES} MB` }
-      )
-    : translate(
-        'auto.web.preloadApi.attachmentOverLimit',
-        "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
-        { fileName, maxMb: MAX_MEGABYTES }
-      )
-
 /** Abort only on the original server to release its slot; re-pair refusal leaves cleanup to idle expiry. */
 async function uploadWebAgentSessionAttachment(
   target: AgentSessionAttachmentUploadTarget,
@@ -110,9 +100,6 @@ async function uploadWebAgentSessionAttachment(
     signal?.reason instanceof Error ? signal.reason : new Error('Upload cancelled.')
   if (signal?.aborted) {
     throw cancelled()
-  }
-  if (file.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-    throw new Error(overLimitReason(file.name, file.byteLength))
   }
   const concurrentBatch = Boolean(slotGate)
   const windowSize = target.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
@@ -232,22 +219,20 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
             result.failed.push({
               sourcePath,
               reason: translate('auto.web.preloadApi.attachFileAgain', 'Attach the file again.'),
-              sourceIndex,
-              retryable: false,
-              refusalKind: 'missing'
+              sourceIndex
             })
         }
-        const overLimit = (byteLength: number) => () =>
-          result.failed.push({
-            sourcePath,
-            reason: overLimitReason(file.name, byteLength),
-            sourceIndex,
-            retryable: false,
-            refusalKind: 'over-limit',
-            byteLength
-          })
         if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-          return overLimit(file.size)
+          return () =>
+            result.failed.push({
+              sourcePath,
+              reason: translate(
+                'auto.web.preloadApi.attachmentOverLimit',
+                "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+                { fileName: file.name, maxMb: MAX_MEGABYTES }
+              ),
+              sourceIndex
+            })
         }
         try {
           const environment = resolveEnvironment(target.environmentId)
@@ -262,7 +247,16 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
               ? new Blob([await file.arrayBuffer()], { type: imageMimeType })
               : null
           if (imageSnapshot && imageSnapshot.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-            return overLimit(imageSnapshot.size)
+            return () =>
+              result.failed.push({
+                sourcePath,
+                reason: translate(
+                  'auto.web.preloadApi.attachmentOverLimit',
+                  "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+                  { fileName: file.name, maxMb: MAX_MEGABYTES }
+                ),
+                sourceIndex
+              })
           }
           const uploadBlob = imageSnapshot ?? file
           const stored = await uploadWebAgentSessionAttachment(

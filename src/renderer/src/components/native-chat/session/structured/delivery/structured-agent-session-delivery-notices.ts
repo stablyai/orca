@@ -51,7 +51,6 @@ export function nativeChatUploadDeliveryNotice(args: {
   }
   if (args.uploadState === 'failed') {
     const reason = args.uploadFailureReason ?? (args.stalled ? 'stalled' : undefined)
-    const isRefusal = typeof reason === 'object' && reason.retryable === false
     const view =
       reason !== undefined
         ? nativeChatUploadDeliveryNoticeView(reason)
@@ -60,9 +59,8 @@ export function nativeChatUploadDeliveryNotice(args: {
       sending: true,
       ...(args.targetAgent ? { targetAgent: args.targetAgent } : {}),
       ...view,
-      ...(isRefusal
-        ? { onEdit: args.onDismiss }
-        : { onRetry: args.onRetry, onDismiss: args.onDismiss })
+      onRetry: args.onRetry,
+      onDismiss: args.onDismiss
     }
   }
   return undefined

@@ -2,24 +2,14 @@
 import type * as HostWait from './native-chat-staged-upload-host-wait'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
-import type {
-  AgentSessionAttachmentPathUploadResult as PathResult,
-  AgentSessionAttachmentRefusalKind as RefusalKind
-} from '../../../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionAttachmentPathUploadResult as PathResult } from '../../../../../shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { StructuredAgentSessionUploadFailureReason as FailureReason } from '../session/structured/delivery/structured-agent-session-pending-sends'
 type Owner = NativeChatRuntimeSessionAttachmentOwner
-export type StagedUploadRefusal = {
-  retryable: false
-  kind?: RefusalKind
-  byteLength?: number
-  sourcePath?: string
-  environmentId?: string
-  fileCount?: number
-}
+export type StagedUploadRefusal = { retryable: false; kind?: string }
 export type FailedStagedUploadState = {
   status: 'failed'
   reason: string
@@ -27,8 +17,7 @@ export type FailedStagedUploadState = {
   owner: Owner
   unreachable?: true
   retryable?: false
-  refusalKind?: RefusalKind
-  byteLength?: number
+  refusalKind?: string
 }
 let hostWait: typeof HostWait | null = null
 const refusals = new WeakMap<object, StagedUploadRefusal>()
@@ -47,18 +36,11 @@ export const hostAnsweredUploadError = (msg: string, r?: Omit<StagedUploadRefusa
 export const unreachableUploadError = (msg: string, envId: string) =>
   tag(unreachableHosts, msg, envId)
 export const readStagedUploadRefusal = (c: unknown) => read(refusals, c)
-export const readStagedUploadUnreachableHost = (c: unknown) => read(unreachableHosts, c)
 export const sanitizeUploadIpcError = (err: unknown) =>
   new Error(extractIpcErrorMessage(err, 'Upload failed.'))
 export function uploadFailureReasonFromError(err: unknown): FailureReason | undefined {
-  const reason = err instanceof Error ? err.message : String(err ?? '')
-  const r = read(refusals, err)
-  const env = r ? undefined : read(unreachableHosts, err)
-  return r
-    ? { ...r, reason }
-    : env
-      ? { reason, retryable: true, unreachable: true, environmentId: env }
-      : undefined
+  const env = read(unreachableHosts, err)
+  return env ? { unreachable: true, environmentId: env } : undefined
 }
 export function failedState(
   reason: string,
@@ -69,7 +51,7 @@ export function failedState(
   const r = read(refusals, cause)
   const base = { status: 'failed' as const, reason, scope, owner }
   return r
-    ? { ...base, retryable: false, refusalKind: r.kind, byteLength: r.byteLength }
+    ? { ...base, retryable: false, refusalKind: r.kind }
     : (hostWait?.failedNativeChatStagedUpload(reason, scope, owner) ?? base)
 }
 export function syncHostWatches(
@@ -91,50 +73,18 @@ const sameTarget = (
   st.owner.environmentId === o.environmentId &&
   st.owner.pairingRevision === o.pairingRevision &&
   st.owner.sessionId === o.sessionId
-export function findPermanentBlocker(
-  states: ReadonlyMap<string, NativeChatStagedUploadState>,
-  scope: string,
-  owner: Owner,
-  paths: readonly string[]
-): Error | undefined {
-  for (const p of paths) {
-    const st = states.get(p)
-    if (sameTarget(st, scope, owner) && st.retryable === false) {
-      return hostAnsweredUploadError(st.reason, {
-        kind: st.refusalKind,
-        byteLength: st.byteLength,
-        sourcePath: p,
-        fileCount: paths.length,
-        environmentId: owner.environmentId
-      })
-    }
-  }
-  return undefined
-}
-export function uploadResultFailureError(
-  res: PathResult,
-  sourcePath: string,
-  environmentId: string
-): Error {
+export function uploadResultFailureError(res: PathResult, sourcePath: string): Error {
   const sk = res.skipped.find((f) => f.sourcePath === sourcePath)
   if (sk) {
-    const msg = describeDropSkipReason(sk.reason) ?? sk.reason
-    return hostAnsweredUploadError(msg, { kind: sk.reason, sourcePath, environmentId })
+    return hostAnsweredUploadError(describeDropSkipReason(sk.reason) ?? sk.reason, {
+      kind: sk.reason
+    })
   }
   const f = res.failed.find((x) => x.sourcePath === sourcePath)
-  if (f?.retryable === false) {
-    const { refusalKind: kind, byteLength, reason } = f
-    return hostAnsweredUploadError(reason, { kind, byteLength, sourcePath, environmentId })
-  }
   return sanitizeUploadIpcError(new Error(f?.reason || 'Upload failed.'))
 }
-export const oldHostUploadError = (notice: string, owner: Owner, paths: readonly string[]) =>
-  hostAnsweredUploadError(notice, {
-    kind: 'old-host',
-    sourcePath: paths[0],
-    environmentId: owner.environmentId,
-    fileCount: paths.length
-  })
+export const oldHostUploadError = (notice: string) =>
+  hostAnsweredUploadError(notice, { kind: 'old-host' })
 export const rewriteUploadedStagedInput = <
   T extends {
     text: string
@@ -157,9 +107,8 @@ export function enrichPrepareFailure(
   owner: Owner,
   paths: readonly string[]
 ): unknown {
-  const permanent = read(refusals, err) ? err : findPermanentBlocker(states, scope, owner, paths)
-  if (permanent || read(unreachableHosts, err)) {
-    return permanent ?? err
+  if (read(refusals, err) || read(unreachableHosts, err)) {
+    return err
   }
   const st = paths
     .map((p) => states.get(p))

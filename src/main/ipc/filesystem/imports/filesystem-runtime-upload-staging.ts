@@ -6,8 +6,6 @@ import {
 import { constants } from 'node:fs'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { classifyImportSource } from './filesystem-import-source-stat'
-import { isPermissionError } from '../../../filesystem/permission-errors'
-import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import {
   lstat,
   open,
@@ -73,12 +71,6 @@ export async function stageOneSourceForRuntimeUpload(
   } catch (error) {
     if (error instanceof RuntimeUploadSymlinkError) {
       return { sourcePath, status: 'skipped', reason: 'symlink' }
-    }
-    if (isENOENT(error)) {
-      return { sourcePath, status: 'skipped', reason: 'missing' }
-    }
-    if (isPermissionError(error)) {
-      return { sourcePath, status: 'skipped', reason: 'permission-denied' }
     }
     return {
       sourcePath,

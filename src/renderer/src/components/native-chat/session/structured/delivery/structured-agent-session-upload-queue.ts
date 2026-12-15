@@ -194,12 +194,7 @@ export function enqueueChainedSend(
         input.sessionId,
         reservation.clientMessageId
       )
-      if (
-        !current ||
-        current.uploadState !== 'failed' ||
-        (typeof current.uploadFailureReason === 'object' &&
-          current.uploadFailureReason.retryable === false)
-      ) {
+      if (!current || current.uploadState !== 'failed') {
         return
       }
       updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
