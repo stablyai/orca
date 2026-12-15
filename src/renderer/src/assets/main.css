@@ -2,7 +2,6 @@
 @source not '../**/*.test.{ts,tsx}';
 @source not '../**/*.spec.{ts,tsx}';
 @import 'tw-animate-css';
-@import '@xterm/xterm/css/xterm.css';
 @import './terminal.css';
 @import './text-shimmer.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
