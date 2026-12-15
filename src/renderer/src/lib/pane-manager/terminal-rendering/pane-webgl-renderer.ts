@@ -66,8 +66,6 @@ type XtermWebglAddonInternals = {
 }
 
 const panesAwaitingWebglAddon = new Map<ManagedPane['terminal'], ManagedPaneInternal>()
-export const isPaneAwaitingWebglAddon = (pane: Pick<ManagedPane, 'terminal'>): boolean =>
-  panesAwaitingWebglAddon.has(pane.terminal)
 
 setTerminalWebglAddonLoadHandlers({
   onLoaded: () => {

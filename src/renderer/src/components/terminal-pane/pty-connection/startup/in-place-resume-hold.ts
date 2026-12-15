@@ -1,5 +1,4 @@
 import { holdPaneResumeInPlace } from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
-import { runAfterPaneWebglMeasure } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
@@ -27,7 +26,7 @@ export function runPaneResumeAttempt(
     session.deps.releaseResumeInPlace?.()
   }
   try {
-    const attempt = runAfterPaneWebglMeasure(session, start)
+    const attempt = start()
     void attempt.then(release, release)
     return attempt
   } catch (error) {

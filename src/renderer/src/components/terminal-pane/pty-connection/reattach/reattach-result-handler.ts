@@ -19,7 +19,6 @@ import { mainStartsPane } from '../spawn/main-starts-pane'
 import * as mainPaneResume from '../spawn/main-pane-resume-banner'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 
-import { runStructuralReattachAfterWebgl } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
@@ -301,12 +300,10 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       reattachPayload
     )
     if (shouldApplyStructuralPayload) {
-      await runStructuralReattachAfterWebgl(
-        sessionBag,
-        reattachPayload,
-        applyReattachPayload,
-        fitAfterReattachRestore
-      )
+      await session.structuralReplayCoordinator.run(applyReattachPayload, {
+        shouldRestore: isCurrentReattachPayload,
+        afterRestore: fitAfterReattachRestore
+      })
     } else {
       await applyReattachPayload()
       await fitAfterReattachRestore()
