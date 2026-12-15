@@ -1,3 +1,4 @@
+import { isClaudeNonHumanProviderOrigin } from '../journal/claude-internal-message-content'
 import {
   observeClaudeCommandLifecycle,
   releaseClaudeDispatchesUnansweredAtIdle
@@ -22,6 +23,8 @@ import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-
 export type ClaudeLateDispatchSettlement = (input: ClaudeLateDispatchOutcome) => void
 
 export type ClaudeReplayTurnOrigin = {
+  matchedOrcaSend?: true
+  folded?: true
   requestedAt: number | null
   clientMessageId: string | null
 }
@@ -43,7 +46,10 @@ export function resolveClaudeReplayTurn(
   const isUserReplay =
     envelope?.role === 'user' &&
     message.parent_tool_use_id === null &&
-    claudeHasReplayContent(envelope)
+    message.isSidechain !== true &&
+    claudeHasReplayContent(
+      envelope.isInjectedUserTurn ? { ...envelope, isInjectedUserTurn: false } : envelope
+    )
   const isCompletedCommand = message.type === 'result'
   if (
     (!isUserReplay && !isCompletedCommand) ||
@@ -53,6 +59,24 @@ export function resolveClaudeReplayTurn(
   }
   const uuid = readClaudeFrameString(message, 'uuid')
   if (!uuid) {
+    return null
+  }
+
+  // An echoed send UUID is authoritative even when the provider marked the frame synthetic.
+  const exact = session.dispatchWaiters.find((candidate) => candidate.sentUuid === uuid)
+  const retired =
+    !exact && session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === uuid)
+  if (isUserReplay && (exact || retired)) {
+    const opened = exact ? settleLiveDispatch(session, exact, uuid, true, onSettledLate) : null
+    if (retired) {
+      forgetRetiredWaiter(session, retired)
+      recoverLateIdentity(session, retired, uuid, true, onSettledLate)
+    }
+    return opened
+      ? { ...opened, matchedOrcaSend: true }
+      : { matchedOrcaSend: true, folded: true, requestedAt: null, clientMessageId: null }
+  }
+  if (isUserReplay && envelope.isInjectedUserTurn) {
     return null
   }
 
@@ -106,17 +130,6 @@ export function resolveClaudeReplayTurn(
     return null
   }
 
-  const exact = session.dispatchWaiters.find((candidate) => candidate.sentUuid === uuid)
-  if (exact) {
-    return settleLiveDispatch(session, exact, uuid, isUserReplay, onSettledLate)
-  }
-  const retired = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === uuid)
-  if (retired) {
-    forgetRetiredWaiter(session, retired)
-    recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
-    return null
-  }
-
   if (isUserReplay) {
     // Older CLIs may mint replay UUIDs; join by content only with one match and no candidates across the timeout boundary.
     const replayContentKey = claudeDispatchContentKey(envelope.content)
@@ -144,8 +157,16 @@ export function resolveClaudeReplayTurn(
     }
     return null
   }
+  if (exact) {
+    return settleLiveDispatch(session, exact, uuid, false, onSettledLate)
+  }
+  if (retired) {
+    forgetRetiredWaiter(session, retired)
+    recoverLateIdentity(session, retired, uuid, false, onSettledLate)
+    return null
+  }
   const current = session.dispatchWaiters[0]
-  if (isCompletedCommand && !current?.acceptsResult) {
+  if (isCompletedCommand && (!current?.acceptsResult || isClaudeNonHumanProviderOrigin(message))) {
     return null
   }
   // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.

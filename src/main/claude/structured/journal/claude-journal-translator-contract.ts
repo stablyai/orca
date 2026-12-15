@@ -67,7 +67,11 @@ export type ClaudeJournalTranslator = {
   commandInterruptRequested: (turnId: string) => void
   readonly turnCycle: Pick<
     ClaudeOpenTurn,
-    'openedInLiveProviderCycle' | 'ownsLiveProviderCycle' | 'confirmProviderCycle' | 'identity'
+    | 'openedInLiveProviderCycle'
+    | 'ownsLiveProviderCycle'
+    | 'confirmProviderCycle'
+    | 'identity'
+    | 'allowReopen'
   >
   readonly openTurnHasInputWork: boolean
   flush: () => void
@@ -102,6 +106,7 @@ export type ClaudeJournalTranslator = {
   /** Continue what a kept agent was running when the last app quit: its turn and tool calls. */
   adoptKept: (kept: {
     turn: ClaudeCurrentTurn | null
+    rootWordsReplyKey?: string | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
     /** Each saved subagent's launching call, by its task id. */

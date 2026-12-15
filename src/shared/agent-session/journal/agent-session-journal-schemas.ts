@@ -144,6 +144,7 @@ const Resolution = z.object({
 })
 
 const MessageBody = z.object({
+  humanAuthored: z.literal(true).optional(),
   kind: z.literal('message'),
   role: z.string().min(1),
   blocks: z.array(Block),

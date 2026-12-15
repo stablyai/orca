@@ -1,8 +1,8 @@
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
-import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
+import { decodeClaudeTranscriptRecord } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
-import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
+import { isClaudeProviderDeliveryTurnStart } from '../structured/journal/claude-internal-message-content'
 import {
   claudeOutputEnvelope,
   claudeRecord,
@@ -24,19 +24,27 @@ function isCommandOutput(row: Record<string, unknown>): boolean {
 export function claudeTranscriptPrompt(
   row: Record<string, unknown>,
   envelope: ClaudeMessageEnvelope | null,
-  providerSessionId: string
+  providerSessionId: string,
+  matchesOrcaSend = false
 ) {
-  const feedback = envelope && claudeEnvelopeStopHookFeedbackRow(envelope)
+  const feedback = !matchesOrcaSend && envelope && claudeEnvelopeStopHookFeedbackRow(envelope)
   const candidate =
     row.type === 'attachment' ||
     (envelope?.role === 'user' &&
       !feedback &&
       envelope.content.some((part) => !isClaudeToolResultContent(part)))
-  const decodedPrompt = candidate
-    ? decodeClaudeTranscriptLine(JSON.stringify(row), `${providerSessionId}:${String(row.uuid)}`)
-    : null
+  const internalTurnStart = candidate && isClaudeProviderDeliveryTurnStart(row, { matchesOrcaSend })
+  const decodedPrompt =
+    candidate && !internalTurnStart
+      ? decodeClaudeTranscriptRecord(
+          row,
+          `${providerSessionId}:${String(row.uuid)}`,
+          matchesOrcaSend
+        )
+      : null
   const prompt =
     candidate &&
+    !internalTurnStart &&
     (!envelope?.isInjectedUserTurn ||
       decodedPrompt?.blocks.some((block) => block.type !== 'tool-result'))
   const decoded = prompt ? decodedPrompt : null
@@ -44,7 +52,7 @@ export function claudeTranscriptPrompt(
   return {
     decoded,
     ignored: prompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
-    internalTurnStart: candidate && isClaudeTaskNotificationTurnStart(row),
+    internalTurnStart,
     hasWork: Boolean(envelope && (claudeOutputEnvelope(envelope).content.length || feedback))
   }
 }

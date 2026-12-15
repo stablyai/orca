@@ -1,3 +1,5 @@
+import { projectStructuredItemsToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { stripNoiseMessages } from '../../../shared/native-chat/transcript/messages/native-chat-noise'
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -197,6 +199,7 @@ async function relaunchAfter(
       ? item.body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
       : ''
   return {
+    items,
     warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
     turnItemId: turn.itemId,
     turns: items.filter((item) => item.body.kind === 'turn'),
@@ -723,3 +726,69 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
   await expect(first).resolves.toMatchObject({ type: 'point' })
   expect(slot.pendingCount).toBe(0)
 })
+
+// Paired SDK history records, trimmed to the common envelope and origin fields.
+const mail =
+  'Another Claude session sent a message:\n<cross-session-message from="fixture">Ready</cross-session-message>'
+it('keeps an identical human paste through journal import without an Orca submission', async () => {
+  const result = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    lastPart,
+    {
+      ...prompt('peer', 'a2', 7, mail),
+      origin: { kind: 'peer' },
+      isMeta: true,
+      turnOrigin: 'peer',
+      promptSource: 'system'
+    },
+    reply('a3', 'peer', 8, 'Received', 'end_turn'),
+    row('paste', 'a3', 9, {
+      type: 'user',
+      turnOrigin: 'sdk',
+      promptSource: 'sdk',
+      message: { role: 'user', content: [{ type: 'text', text: mail }] }
+    }),
+    reply('a4', 'paste', 10, 'Copied', 'end_turn')
+  ])
+  expect(result.warnings).toEqual([])
+  const visible = stripNoiseMessages(projectStructuredItemsToNativeChat(result.items))
+  expect(
+    visible
+      .filter(
+        (m) => m.role === 'user' && m.blocks.some((b) => b.type === 'text' && b.text === mail)
+      )
+      .map((m) => m.id)
+  ).toEqual([`claude:${PROVIDER}:paste`])
+})
+
+it.each([true, false])(
+  'opens a provider reply after quota failure (duration %s)',
+  async (duration) => {
+    const result = await relaunchAfter([
+      ...before,
+      asked,
+      firstPart,
+      lastPart,
+      prompt('u2', 'a2', 7, 'Check again'),
+      {
+        ...reply('quota', 'u2', 8, 'Usage limit reached', 'end_turn'),
+        api_error: 'usage_limit_reached'
+      },
+      ...(duration ? [turnEnded('end', 'quota', 9)] : []),
+      {
+        ...prompt('notice', duration ? 'end' : 'quota', 10, 'Delivery notice'),
+        isMeta: true,
+        turnOrigin: 'system',
+        promptSource: 'system'
+      },
+      reply('a3', 'notice', 11, 'Ready', 'end_turn')
+    ])
+    expect(result.warnings).toEqual([])
+    const scope = result.assistantItems.at(-1)?.turnScope
+    expect(result.replies.at(-1)).toBe('Ready')
+    expect(scope?.kind).toBe('turn')
+    expect(scope).not.toEqual({ kind: 'turn', turnItemId: result.turnItemId })
+  }
+)
