@@ -244,8 +244,7 @@ export class TelegramBridge {
       client,
       stateStore: this.deps.stateStore,
       getBot: () => this.deps.getBotForTelegramId(id),
-      finishSlot: (extId, count, ids) =>
-        finishTelegramTurns(this.turnUi, this.deps.stateStore, client, id, extId, count, ids),
+      finishSlot: (extId, count) => finishTelegramTurns(this.turnUi, extId, count),
       sweepOrphans: () => this.turnUi.sweepOrphans(id, journal, telegramReplyAccount(id)),
       progress: this.progress,
       onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),

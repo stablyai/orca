@@ -267,7 +267,6 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
       deliveryIds: ['tg:100001001:-1001:10'],
       createdAt: t0
     })
-    await store.migrateChat('100001001', -1001, -100999)
     await store.flush()
 
     // Downgrade: written JSON stays version 1 with all legacy fields intact; an older v1 reader
@@ -281,12 +280,12 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
           threads: {},
           seenPeople: {},
           seenMessages: { 'm:10:1': 1_700_000_000_000 },
-          knownGroupChatIds: [-100999],
+          knownGroupChatIds: [-1001],
           sentAnswers: {},
           pendingStatusMessages: [
             {
-              externalId: 'telegram:100001001:-100999:chain:10',
-              chatId: -100999,
+              externalId: 'telegram:100001001:-1001:chain:10',
+              chatId: -1001,
               messageId: 700,
               deliveryIds: ['tg:100001001:-1001:10'],
               createdAt: t0
@@ -296,13 +295,13 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
       }
     })
 
-    // Reloading reads the migrated status ref, and removing it omits the optional key on disk.
+    // Reloading reads the saved status ref, and removing it empties the list cleanly.
     const reloaded = new TelegramStateStore(filePath)
     await reloaded.load()
     expect(reloaded.listPendingStatusMessages('100001001')).toEqual([
       {
-        externalId: 'telegram:100001001:-100999:chain:10',
-        chatId: -100999,
+        externalId: 'telegram:100001001:-1001:chain:10',
+        chatId: -1001,
         messageId: 700,
         deliveryIds: ['tg:100001001:-1001:10'],
         createdAt: t0
@@ -310,7 +309,8 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     ])
     await reloaded.removePendingStatusMessage('100001001', 700)
     await reloaded.flush()
-    const afterRemove: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
-    expect(afterRemove).not.toHaveProperty(['bots', '100001001', 'pendingStatusMessages'])
+    const afterRemove = new TelegramStateStore(filePath)
+    await afterRemove.load()
+    expect(afterRemove.listPendingStatusMessages('100001001')).toEqual([])
   })
 })

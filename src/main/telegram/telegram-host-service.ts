@@ -12,7 +12,7 @@ import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-t
 import { displayNameOf } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
-import { hasTelegramAttachments } from './telegram-media'
+import { dispatchAttachmentWithRetry, hasTelegramAttachments } from './telegram-media'
 import { TelegramClaimCodes } from './telegram-claim-codes'
 import {
   defaultTelegramCredentialStorePath,
@@ -104,7 +104,12 @@ export class TelegramHostService {
           if (d.kind === 'message') {
             if (hasTelegramAttachments(d.message)) {
               // Offload slow downloads so plain-text steering and callbacks never wait behind them.
-              void this.bridge.dispatchInbound(d).catch((e: unknown) => this.warnUpdateError(e))
+              void dispatchAttachmentWithRetry(
+                () => this.bridge.dispatchInbound(d),
+                () => this.clients.has(cred.telegramBotId),
+                this.warnUpdateError,
+                () => this.router.release(cred.telegramBotId, update)
+              )
               return
             }
             await this.bridge.dispatchInbound(d)
@@ -188,20 +193,14 @@ export class TelegramHostService {
     })
   }
 
-  private warnUpdateError(error: unknown): void {
-    const msg = redactTelegramTokenFromText(error instanceof Error ? error.message : String(error))
-    console.warn('[telegram-host] update handling failed:', msg)
-  }
+  private warnUpdateError = (e: unknown): void =>
+    console.warn(
+      '[telegram-host] update handling failed:',
+      redactTelegramTokenFromText(String(e instanceof Error ? e.message : e))
+    )
 
-  private startPoller(c: TelegramBotCredential): boolean {
-    return this.poller.startBot({
-      telegramBotId: c.telegramBotId,
-      botId: c.botId,
-      botToken: c.botToken,
-      botUsername: c.botUsername,
-      apiBaseUrl: this.deps.apiBaseUrl
-    })
-  }
+  private startPoller = (c: TelegramBotCredential): boolean =>
+    this.poller.startBot({ ...c, apiBaseUrl: this.deps.apiBaseUrl })
 
   private activateCredential(c: TelegramBotCredential): void {
     this.botsCache.set(c.telegramBotId, c)
@@ -289,10 +288,8 @@ export class TelegramHostService {
     this.recentContext.clearBot(telegramBotId)
     this.router.clearTeammateContext(telegramBotId)
     await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
-    await Promise.all([
-      this.credentialStore.deleteBot(telegramBotId),
-      this.stateStore.purgeBot(telegramBotId).catch(() => {})
-    ])
+    await this.credentialStore.deleteBot(telegramBotId)
+    await this.stateStore.purgeBot(telegramBotId).catch(() => {})
     this.deps.onStateChanged?.()
   }
 

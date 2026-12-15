@@ -11,36 +11,13 @@ export type TelegramSlotMeta = {
   client: TelegramBotApiClient
   target: TelegramConversationTarget
   replyToMessageId: number
-  statusMessageId?: number
   typingTimer?: ReturnType<typeof setTimeout>
 }
 export type TelegramTurnSlot = ActiveTurnSlot<TelegramSlotMeta, TelegramStatusRef>
 export type TelegramTurnUi = LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>
 
-const isPermDeleteErr = (err: unknown): boolean =>
-  err instanceof TelegramApiError &&
-  err.kind !== 'rate_limit' &&
-  err.kind !== 'network' &&
-  (err.httpStatus === 400 || err.httpStatus === 403 || err.httpStatus === 404)
-
-async function deleteStatus(
-  client: TelegramBotApiClient | null,
-  stateStore: TelegramStateStore,
-  botId: string,
-  ref: TelegramStatusRef
-): Promise<void> {
-  if (!client) {
-    return
-  }
-  try {
-    await client.deleteMessage(ref)
-  } catch (error) {
-    if (!isPermDeleteErr(error)) {
-      return
-    }
-  }
-  await stateStore.removePendingStatusMessage(botId, ref.messageId).catch(() => undefined)
-}
+const isTransientDeleteErr = (err: unknown): boolean =>
+  !(err instanceof TelegramApiError) || err.kind === 'rate_limit' || err.kind === 'network'
 
 export function createTelegramTurnUi(p: {
   stateStore: TelegramStateStore
@@ -99,7 +76,6 @@ export function createTelegramTurnUi(p: {
         return undefined
       }
       const ref = { chatId: target.chatId, messageId: msg.message_id }
-      s.meta.statusMessageId = msg.message_id
       s.statusRef = ref
       if (s.active) {
         await stateStore.addMessageToThread(s.accountId, s.externalId, msg.message_id)
@@ -117,42 +93,45 @@ export function createTelegramTurnUi(p: {
           .catch(() => undefined)
       }
     },
-    removeStatus: (botId, ref, meta) =>
-      deleteStatus(meta?.client ?? getClient?.(botId) ?? null, stateStore, botId, ref),
-    persistStatus: ({ accountId, externalId, statusRef, deliveryIds, createdAt }) =>
+    removeStatus: async (botId, ref, meta) => {
+      const client = meta?.client ?? getClient?.(botId) ?? null
+      if (!client) {
+        return
+      }
+      try {
+        await client.deleteMessage(ref)
+      } catch (error) {
+        if (isTransientDeleteErr(error)) {
+          return
+        }
+      }
+      await stateStore.removePendingStatusMessage(botId, ref.messageId).catch(() => undefined)
+    },
+    persistStatus: (s, ref) =>
       stateStore
-        .savePendingStatusMessage(accountId, { externalId, ...statusRef, deliveryIds, createdAt })
+        .savePendingStatusMessage(s.accountId, {
+          externalId: s.externalId,
+          ...ref,
+          deliveryIds: [...s.deliveryIds],
+          createdAt: s.startedAt
+        })
         .catch(() => undefined),
-    listPersistedStatuses: (botId, extId) =>
-      stateStore.listPendingStatusMessages(botId, extId).map((e) => ({
-        accountId: botId,
-        externalId: e.externalId,
-        statusRef: { chatId: e.chatId, messageId: e.messageId },
-        deliveryIds: e.deliveryIds,
-        createdAt: e.createdAt
-      }))
+    listPersistedStatuses: (botId) =>
+      stateStore
+        .listPendingStatusMessages(botId)
+        .map((e) => ({ statusRef: e, deliveryIds: e.deliveryIds }))
   })
   return ui
 }
 
 export async function finishTelegramTurns(
   ui: TelegramTurnUi,
-  stateStore: TelegramStateStore,
-  client: TelegramBotApiClient,
-  botId: string,
   externalId: string,
-  count: number,
-  deliveryIds?: readonly string[]
+  count: number
 ): Promise<TelegramTurnSlot | undefined> {
   const first = await ui.finishSlot(externalId)
   for (let i = 1; i < count; i += 1) {
     await ui.finishSlot(externalId)
-  }
-  const answered = new Set(deliveryIds ?? [])
-  for (const e of answered.size ? stateStore.listPendingStatusMessages(botId, externalId) : []) {
-    if (e.deliveryIds.some((id) => answered.has(id))) {
-      await deleteStatus(client, stateStore, botId, e)
-    }
   }
   return first
 }

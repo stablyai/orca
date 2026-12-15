@@ -5,13 +5,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 const MAX_RETIRED_STOPS = 500
 export type TurnAckCleanup = () => Promise<void> | void
 export type StopTarget = { externalId: string; turnId?: number }
-export type PersistedStatusRef<R = string> = {
-  accountId: string
-  externalId: string
-  statusRef: R
-  deliveryIds: string[]
-  createdAt: number
-}
+export type PersistedStatusRef<R = string> = { statusRef: R; deliveryIds: string[] }
 export type ActiveTurnSlot<M, R = string> = {
   readonly accountId: string
   readonly externalId: string
@@ -35,9 +29,8 @@ export type LocalTurnUiOptions<M, R = string> = {
   postStatus?: (slot: ActiveTurnSlot<M, R>) => Promise<R | undefined>
   updateStatus?: (slot: ActiveTurnSlot<M, R>, text: string) => Promise<void>
   removeStatus: (accountId: string, statusRef: R, meta?: M) => Promise<void>
-  persistStatus?: (ref: PersistedStatusRef<R>) => void | Promise<void>
-  listPersistedStatuses?: (accountId: string, externalId?: string) => PersistedStatusRef<R>[]
-  canRemovePersistedStatus?: (accountId: string, statusRef: R) => boolean
+  persistStatus?: (slot: ActiveTurnSlot<M, R>, statusRef: R) => void | Promise<void>
+  listPersistedStatuses?: (accountId: string) => PersistedStatusRef<R>[]
 }
 
 export class LocalTurnUi<M, R = string> {
@@ -205,15 +198,7 @@ export class LocalTurnUi<M, R = string> {
     ).then(() => undefined)
 
   persist = (s: ActiveTurnSlot<M, R>) =>
-    s.statusRef !== undefined
-      ? this.opts.persistStatus?.({
-          accountId: s.accountId,
-          externalId: s.externalId,
-          statusRef: s.statusRef,
-          deliveryIds: [...s.deliveryIds],
-          createdAt: s.startedAt
-        })
-      : undefined
+    s.statusRef !== undefined ? this.opts.persistStatus?.(s, s.statusRef) : undefined
 
   stopSlot(s: ActiveTurnSlot<M, R>, recordRetired: boolean): void {
     s.active = false
@@ -232,15 +217,14 @@ export class LocalTurnUi<M, R = string> {
       await this.opts.removeStatus(slot.accountId, ref, slot.meta)
     }
     if (clearAcks) {
-      await this.clearSlotAcks(slot)
+      void this.clearSlotAcks(slot)
     }
   }
 
   async sweepOrphans(
     accountId: string,
     journal: Pick<ConnectorReplyJournal, 'read'>,
-    replyAccount: string,
-    onOrphan?: (entry: PersistedStatusRef<R>) => Promise<boolean>
+    replyAccount: string
   ): Promise<void> {
     const live = new Set(
       [...this.opening, ...[...this.turns.values()].flat()]
@@ -248,9 +232,7 @@ export class LocalTurnUi<M, R = string> {
         .map((s) => this.keyOf(accountId, s.statusRef!))
     )
     const stale = (this.opts.listPersistedStatuses?.(accountId) ?? []).filter(
-      (e) =>
-        !live.has(this.keyOf(accountId, e.statusRef)) &&
-        this.opts.canRemovePersistedStatus?.(accountId, e.statusRef) !== false
+      (e) => !live.has(this.keyOf(accountId, e.statusRef))
     )
     if (!stale.length) {
       return
@@ -259,7 +241,7 @@ export class LocalTurnUi<M, R = string> {
       (await journal.read()).filter((r) => r.account === replyAccount).map((r) => r.deliveryId)
     )
     for (const e of stale) {
-      if (e.deliveryIds.every((id) => !owed.has(id)) && !(await onOrphan?.(e))) {
+      if (e.deliveryIds.every((id) => !owed.has(id))) {
         await this.opts.removeStatus(accountId, e.statusRef)
       }
     }
@@ -267,13 +249,9 @@ export class LocalTurnUi<M, R = string> {
 
   clearAccount(accountId?: string): void {
     const hit = (s: ActiveTurnSlot<M, R>) => !accountId || s.accountId === accountId
-    for (const s of this.opening) {
-      if (hit(s)) {
-        this.stopSlot(s, false)
-      }
-    }
+    ;[...this.opening].filter(hit).forEach((s) => this.stopSlot(s, false))
     for (const [extId, q] of this.turns.entries()) {
-      const keep = accountId ? q.filter((s) => !hit(s)) : []
+      const keep = q.filter((s) => !hit(s))
       q.filter(hit).forEach((s) => this.stopSlot(s, false))
       if (keep.length) {
         this.turns.set(extId, keep)

@@ -284,7 +284,7 @@ export class LarkBridge {
     }
     const ended = this.turnUi.shiftTurn(externalId)
     if (ended) {
-      await this.turnUi.clearSlotAcks(ended)
+      void this.turnUi.clearSlotAcks(ended)
     }
     await this.drainer.handleTurnEnded(
       parsed.appId,

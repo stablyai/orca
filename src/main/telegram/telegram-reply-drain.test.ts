@@ -246,8 +246,7 @@ describe('Telegram reply drain', () => {
     }
     const slots = createTelegramTurnUi({ stateStore: h.stateStore, now: () => NOW })
     cleanups.push(() => slots.clearAccount())
-    const finishSlot = (id: string, n: number) =>
-      finishTelegramTurns(slots, h.stateStore, h.client, BOT_ID, id, n)
+    const finishSlot = (id: string, n: number) => finishTelegramTurns(slots, id, n)
     const open = (t: typeof dmTarget | typeof groupTarget, extId: string, msgId: number) =>
       slots.open({
         accountId: BOT_ID,

@@ -24,6 +24,7 @@ function fakeClient(opts: { failChat?: string } = {}) {
   const replies: { messageId: string; replyInThread: boolean }[] = []
   const client = {
     addReaction: vi.fn(async () => ({ reactionId: 'r' })),
+    deleteReaction: vi.fn(async () => {}),
     sendMessage: vi.fn(async (input: { receiveId: string }) => {
       if (opts.failChat && input.receiveId === opts.failChat) {
         throw new LarkApiError({
@@ -413,6 +414,30 @@ describe('LarkBridge status card recall', () => {
         })
       })
     )
+    close()
+  })
+
+  it('locks the claimed card synchronously before reaction removal settles so a concurrent follow-up cannot delete it', async () => {
+    const { bridge, routed, owed, deleted, raw, close } = setup({ outcome: 'accepted' })
+    const deleteRxGate = Promise.withResolvers<void>()
+    vi.spyOn(raw, 'deleteReaction').mockImplementation(() => deleteRxGate.promise)
+    const patchGate = Promise.withResolvers<void>()
+    vi.spyOn(raw, 'patchCardMessage').mockImplementation(() => patchGate.promise)
+
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    const drainPromise = bridge.drainReplies(APP)
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    // Even with deleteReaction still pending, om_card_1 is already locked and patched without waiting.
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+
+    patchGate.resolve()
+    await drainPromise
+    expect(deleted).toEqual([])
+    expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r')
+    deleteRxGate.resolve()
     close()
   })
 })

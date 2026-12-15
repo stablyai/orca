@@ -106,7 +106,7 @@ describe('TelegramTurnSlots', () => {
     })
 
     expect(slot.active).toBe(false)
-    expect(slot.meta.statusMessageId).toBe(statusMessageId)
+    expect(slot.statusRef).toBeUndefined()
     expect(slots.turns.size).toBe(0)
     expect(slots.stops.size).toBe(0)
     expect(addMessageToThread).not.toHaveBeenCalled()

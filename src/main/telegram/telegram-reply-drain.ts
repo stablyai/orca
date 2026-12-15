@@ -77,11 +77,7 @@ export type DrainTelegramOutboxParams = {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
-  finishSlot: (
-    id: string,
-    count: number,
-    deliveryIds?: readonly string[]
-  ) => Promise<TelegramFinishedSlot | undefined>
+  finishSlot: (id: string, count: number) => Promise<TelegramFinishedSlot | undefined>
   sweepOrphans?: () => Promise<void>
   progress: TelegramAnswerProgress
   onRetryAfter?: (delayMs: number) => void
@@ -168,11 +164,7 @@ async function drainAnswer(
       !progress.rows.has(r.deliveryId) && !r.deliveryId.startsWith(LOCAL_REPORT_DELIVERY_PREFIX)
   )
   if (fresh.length > 0) {
-    const slot = await p.finishSlot(
-      externalId,
-      fresh.length,
-      fresh.map((r) => r.deliveryId)
-    )
+    const slot = await p.finishSlot(externalId, fresh.length)
     progress.slot ??= slot
     fresh.forEach((r) => progress.rows.add(r.deliveryId))
   }

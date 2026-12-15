@@ -24,10 +24,11 @@ describe('LocalTurnUi', () => {
       deliveryId: 'd1',
       meta: { msg: 'm1' }
     })
-    // Settle while ackOn is still pending, then resolve it: cleanup runs exactly once.
-    const finishing = ui.finishSlot('conv:1')
+    // Settle while ackOn is still pending, then resolve it: cleanup runs once without blocking finishSlot.
+    await ui.finishSlot('conv:1')
     ack1.resolve('rx_1')
-    await finishing
+    await Promise.resolve()
+    await Promise.resolve()
     await ui.clearSlotAcks(first)
     expect(removedStatuses).toEqual(['card_d1'])
     expect(removedAcks).toEqual(['rx_1'])
@@ -80,20 +81,8 @@ describe('LocalTurnUi', () => {
     const updates: string[] = []
     const removed: string[] = []
     const persisted: PersistedStatusRef<string>[] = [
-      {
-        accountId: 'acc',
-        externalId: 'conv:old',
-        statusRef: 'card_orphan',
-        deliveryIds: ['d_done'],
-        createdAt: 1_000
-      },
-      {
-        accountId: 'acc',
-        externalId: 'conv:owed',
-        statusRef: 'card_still_owed',
-        deliveryIds: ['d_owed'],
-        createdAt: 2_000
-      }
+      { statusRef: 'card_orphan', deliveryIds: ['d_done'] },
+      { statusRef: 'card_still_owed', deliveryIds: ['d_owed'] }
     ]
     const ui = new LocalTurnUi<null, string>({
       now: () => now,
@@ -104,10 +93,10 @@ describe('LocalTurnUi', () => {
       removeStatus: async (_acct, ref) => {
         removed.push(ref)
       },
-      persistStatus: (ref) => {
-        persisted.push(ref)
+      persistStatus: (slot, statusRef) => {
+        persisted.push({ statusRef, deliveryIds: [...slot.deliveryIds] })
       },
-      listPersistedStatuses: (acct) => persisted.filter((p) => p.accountId === acct)
+      listPersistedStatuses: () => persisted
     })
 
     await ui.open({
