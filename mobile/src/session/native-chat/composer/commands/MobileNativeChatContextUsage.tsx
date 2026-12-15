@@ -5,11 +5,10 @@ import {
   contextUsageRingReadout,
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
-import { ListGroup, ListRow, SectionHeader } from '../../../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   pressedStyle,
-  radii,
   spacing,
   typography,
   type MobilePalette
@@ -109,7 +108,7 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
 // The line is 22 pt tall; the slop grows Compact to a 44 pt target.
 const HIT_SLOP = { top: 11, bottom: 11, left: spacing.sm, right: spacing.sm }
 
-/** The options sheet's Context section: the share used with its bar, then Compact. */
+/** The options sheet's Context row: the share used, with Compact at its end. */
 export function MobileNativeChatContextSection({
   usage,
   onCompact
@@ -120,37 +119,37 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const title = t('chat.contextUsage.title', 'Context')
+  const used = t('chat.contextUsage.used', '{{percent}}% used', {
+    percent: String(Math.round(contextUsageRingReadout(usage).filled))
+  })
   return (
-    <>
-      <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
-      <ListGroup>
-        <ListRow
-          key="usage"
-          title={t('chat.contextUsage.used', '{{percent}}% used', {
-            percent: String(Math.round(filled))
-          })}
-          detail={
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-                ]}
-              />
-            </View>
-          }
-        />
-        {onCompact ? (
+    <ListGroup style={styles.sheetGroup}>
+      <View style={styles.sheetRow}>
+        <View style={styles.sheetUsage}>
           <ListRow
-            key="compact"
-            title={t('chat.contextUsage.compact', 'Compact')}
-            accent
-            onPress={onCompact}
+            title={title}
+            value={used}
+            valueColor={
+              mobileNativeChatContextNearLimit(usage)
+                ? contextTint(usage.percentage, colors)
+                : undefined
+            }
+            accessible
+            accessibilityLabel={`${title}, ${used}`}
           />
+        </View>
+        {onCompact ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onCompact}
+            style={({ pressed }) => [styles.sheetCompact, pressed && pressedStyle]}
+          >
+            <Text style={styles.compact}>{t('chat.contextUsage.compact', 'Compact')}</Text>
+          </Pressable>
         ) : null}
-      </ListGroup>
-    </>
+      </View>
+    </ListGroup>
   )
 }
 
@@ -178,15 +177,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.bodySize,
     fontWeight: '500'
   },
-  track: {
-    height: 4,
-    marginTop: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    overflow: 'hidden'
-  },
-  fill: {
-    height: '100%',
-    borderRadius: radii.pill
-  }
+  sheetGroup: { marginTop: spacing.lg },
+  sheetRow: { flexDirection: 'row' },
+  sheetUsage: { flex: 1, minWidth: 0 },
+  sheetCompact: { justifyContent: 'center', paddingRight: LIST_ROW_PADDING }
 }))
