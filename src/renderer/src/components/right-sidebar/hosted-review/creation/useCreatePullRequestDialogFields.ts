@@ -20,6 +20,7 @@ import {
   type UseCreatePullRequestDialogFieldsOptions
 } from './create-pull-request-dialog-field-model'
 import { useCreatePullRequestFieldSeeding } from './use-create-pull-request-field-seeding'
+import { useBitbucketTemplatePrefill } from './use-bitbucket-template-prefill'
 import { useCreatePullRequestBaseRefDiscovery } from './use-create-pull-request-base-ref-discovery'
 import { useCreatePullRequestFieldGeneration } from './use-create-pull-request-field-generation'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -205,6 +206,22 @@ export function useCreatePullRequestDialogFields({
     setBaseSearchError,
     setGenerating,
     setGenerateError
+  })
+
+  useBitbucketTemplatePrefill({
+    open,
+    initializedKey:
+      initializedEligibilityKey === currentEligibilityKey ? initializedEligibilityKey : null,
+    provider: eligibility?.provider,
+    useTemplate: resolvedPrDefaults.useTemplate,
+    repoId,
+    repoPath: repo?.path ?? worktreePath,
+    target,
+    worktreePath,
+    branch,
+    body,
+    fieldRevisionsRef,
+    setBody
   })
 
   const repoDefaultBaseRef = useCreatePullRequestBaseRefDiscovery({

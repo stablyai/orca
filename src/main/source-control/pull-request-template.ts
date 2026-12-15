@@ -96,3 +96,18 @@ export async function resolveHostedReviewBodyForGeneration(args: {
   // Generated bodies bypass provider template fallback; include the requested template in AI context first.
   return readHostedReviewTemplate(args.repoPath, args.connectionId, args.provider)
 }
+
+export async function readHostedReviewTemplatePrefill(args: {
+  repoPath: string
+  connectionId?: string | null
+  provider: HostedReviewProvider
+  useTemplate?: boolean
+  body?: string
+  wslDistro?: string
+}): Promise<{ body?: string }> {
+  if (!args.useTemplate || args.body?.trim() || args.wslDistro) {
+    return {}
+  }
+  const body = await readHostedReviewTemplate(args.repoPath, args.connectionId, args.provider)
+  return body ? { body } : {}
+}

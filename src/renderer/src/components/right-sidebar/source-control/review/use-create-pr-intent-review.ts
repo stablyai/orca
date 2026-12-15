@@ -111,7 +111,7 @@ export function useSourceControlCreatePrIntentReview({
         base,
         title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
           .title,
-        body: eligibility.body ?? prBody,
+        body: eligibility.provider === 'bitbucket' ? prBody : (eligibility.body ?? prBody),
         draft: currentDefaults.draft
       }
 

@@ -62,6 +62,8 @@ export const HOSTED_REVIEW_METHODS = [
         worktreeSelector: params.worktree,
         branch: params.branch,
         base: params.base ?? null,
+        useTemplate: params.useTemplate,
+        body: params.body,
         hasUncommittedChanges: params.hasUncommittedChanges,
         hasUpstream: params.hasUpstream,
         ahead: params.ahead,
