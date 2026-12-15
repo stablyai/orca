@@ -1,6 +1,6 @@
 // One "Connect Linear" / "Connect GitHub" / Sign in with Slack trip per host and source, as every setup surface sees it.
-// The host runs the trip as its own Orca account; this window opens its page where the host's
-// return reaches (a server's own page in Orca's browser) and waits on the host for its end.
+// The host runs the trip as its own Orca account; this window opens its page in this computer's
+// regular browser (returning via an `orca://` deep link) or in the server's own Orca browser tab.
 import { refreshAfterConnectorConnect } from './connector-connect-refresh'
 import {
   CONNECTOR_TRIP_CANCELLED as CANCELLED,
@@ -108,7 +108,7 @@ export async function startConnectorConnect(
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
-  if (bot && destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
+  if (destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
     try {
       const host = parseRoutableExecutionHostId(hostId)
       if (host?.kind !== 'runtime') {
@@ -128,14 +128,16 @@ export async function startConnectorConnect(
       }
       pairedReturn = { hostId: host.id, pairingRevision, expiresAt: Date.now() + CONNECTOR_TRIP_MS }
     } catch (error) {
-      await settle(hostId, source, request, {
-        ok: false,
-        error:
-          error instanceof Error && error.message === CONNECT_UPDATE_HOST
-            ? CONNECT_UPDATE_HOST
-            : FAILED.error
-      })
-      return
+      const olderHost = error instanceof Error && error.message === CONNECT_UPDATE_HOST
+      if (olderHost && !bot) {
+        pairedReturn = undefined
+      } else {
+        await settle(hostId, source, request, {
+          ok: false,
+          error: olderHost ? CONNECT_UPDATE_HOST : FAILED.error
+        })
+        return
+      }
     }
     if (request !== trip.latest) {
       return
@@ -161,7 +163,11 @@ export async function startConnectorConnect(
     return
   }
   let opened: HttpLinkDestination | 'unrouted'
-  if (bot && destination) {
+  const useChosenBrowser = Boolean(
+    destination &&
+    (bot || (destination === 'regular' && (hostId === LOCAL_EXECUTION_HOST_ID || pairedReturn)))
+  )
+  if (useChosenBrowser && destination) {
     if (request !== trip.latest) {
       return
     }
@@ -178,7 +184,7 @@ export async function startConnectorConnect(
     const unsubscribe = subscribeToConnectorTrips(abortIfReplaced)
     const opening = openConnectorPageIn(
       destination,
-      bot,
+      bot ?? null,
       started.value.authorizeUrl,
       controller.signal,
       { keepView: source === 'linear' || source === 'discord' }
@@ -198,7 +204,7 @@ export async function startConnectorConnect(
     void calls.cancel()
     // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
     const error =
-      bot && (destination === 'regular' || destination === 'local')
+      useChosenBrowser && (destination === 'regular' || destination === 'local')
         ? FAILED.error
         : botHostHasPageBot(hostId)
           ? CONNECT_NOT_ROUTED

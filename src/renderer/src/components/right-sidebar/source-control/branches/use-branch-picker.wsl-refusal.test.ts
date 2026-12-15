@@ -32,6 +32,7 @@ const overIpc = (method: string) =>
 
 // One options object: a fresh context per render would re-run the picker's reads forever.
 const options: BranchPickerOptions = {
+  branch: 'main',
   context: {
     target: { kind: 'local' },
     worktreeId: 'wt',

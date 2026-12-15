@@ -14,7 +14,11 @@
 ; be closed", whose silent default quits before any file has been changed.
 ; A process this non-elevated installer cannot open (UAC-elevated, or another user's) is skipped,
 ; as the stock check skipped one whose path it could not read; the uninstaller's rollback still
-; guards the files it holds.
+; guards the files it holds. Before scanning, the installer writes %LOCALAPPDATA%\Orca\install.lock
+; with its PID (removed in customInstall or on Quit) so a paired SSH orcad running an elevated
+; Session 0 browser sidecar stops it and holds restart until the install completes. While the scan
+; finds no openable process in $INSTDIR, a sharing-violation probe on Orca.exe waits out the
+; initial grace window for an invisible sidecar to finish exiting without prompting or terminating.
 !define ORCA_UPDATE_EXIT_GRACE_MS 22000
 
 ; PROCESSENTRY32W below is laid out for the 32-bit installer electron-builder builds.
@@ -22,12 +26,104 @@
   !error "orca-process-check.nsh assumes a 32-bit NSIS (PROCESSENTRY32W is 556 bytes)"
 !endif
 
+; Sync %LOCALAPPDATA%\Orca\install.lock with windowsInstallLockPath() in
+; src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts.
+!macro ORCA_WRITE_INSTALL_LOCK PID_REG
+  Push $R4
+  Push $R5
+  Push $R6
+  ${If} $installMode == "all"
+    SetShellVarContext current
+  ${EndIf}
+  CreateDirectory "$LOCALAPPDATA\Orca"
+  StrCpy $R5 "$LOCALAPPDATA\Orca\install.lock.${PID_REG}.tmp"
+  StrCpy $R6 "$LOCALAPPDATA\Orca\install.lock"
+  ClearErrors
+  FileOpen $R4 "$R5" w
+  ${IfNot} ${Errors}
+    FileWrite $R4 "${PID_REG}"
+    FileClose $R4
+    ; MOVEFILE_REPLACE_EXISTING (1): atomically replaces any stale lock from a crashed run.
+    System::Call "kernel32::MoveFileExW(w R5, w R6, i 1) i .R4"
+    ${If} $R4 == 0
+      Sleep 50
+      System::Call "kernel32::MoveFileExW(w R5, w R6, i 1) i .R4"
+      ${If} $R4 == 0
+        Delete "$R5"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${If} $installMode == "all"
+    SetShellVarContext all
+  ${EndIf}
+  Pop $R6
+  Pop $R5
+  Pop $R4
+!macroend
+
+!macro ORCA_REMOVE_INSTALL_LOCK
+  ${If} $installMode == "all"
+    SetShellVarContext current
+  ${EndIf}
+  Delete "$LOCALAPPDATA\Orca\install.lock"
+  ClearErrors
+  ${If} $installMode == "all"
+    SetShellVarContext all
+  ${EndIf}
+!macroend
+
+; During an update, uninstallOldVersion runs this uninstaller while the outer installer still owns
+; install.lock; never overwrite or delete the outer installer's lock.
+; Preserve $R9: electron-builder's ${isUpdated} overwrites $R9 with "true"/"false".
+!macro ORCA_ACQUIRE_OWNED_INSTALL_LOCK PID_REG
+  !ifdef BUILD_UNINSTALLER
+    Push $R9
+    ${IfNot} ${isUpdated}
+      !insertmacro ORCA_WRITE_INSTALL_LOCK ${PID_REG}
+    ${EndIf}
+    Pop $R9
+  !else
+    !insertmacro ORCA_WRITE_INSTALL_LOCK ${PID_REG}
+  !endif
+!macroend
+
+!macro ORCA_RELEASE_OWNED_INSTALL_LOCK
+  !ifdef BUILD_UNINSTALLER
+    Push $R9
+    ${IfNot} ${isUpdated}
+      !insertmacro ORCA_REMOVE_INSTALL_LOCK
+    ${EndIf}
+    Pop $R9
+  !else
+    !insertmacro ORCA_REMOVE_INSTALL_LOCK
+  !endif
+!macroend
+
+; Set GRACE_REG to NOW_REG + grace when we own install.lock, or NOW_REG during uninstallOldVersion retries
+; so a stuck holder does not repeat the 22 s busy-file wait across all five retries.
+!macro ORCA_SET_BUSY_FILE_GRACE NOW_REG GRACE_REG
+  !ifdef BUILD_UNINSTALLER
+    Push $R9
+    ${If} ${isUpdated}
+      StrCpy ${GRACE_REG} ${NOW_REG}
+    ${Else}
+      IntOp ${GRACE_REG} ${NOW_REG} + ${ORCA_UPDATE_EXIT_GRACE_MS}
+    ${EndIf}
+    Pop $R9
+  !else
+    IntOp ${GRACE_REG} ${NOW_REG} + ${ORCA_UPDATE_EXIT_GRACE_MS}
+  !endif
+!macroend
+
 !macro customCheckAppRunning
   Push $0
   Push $1
   Push $2
   Push $3
   Push $4
+  Push $5
+  Push $6
   Push $R0
   Push $R1
   Push $R2
@@ -38,9 +134,12 @@
   Push $R7
   Push $R8
   Push $R9
-  System::Call "kernel32::GetCurrentProcessId() i .R9"
+  ; Keep our PID in $6, not $R9: ${isUpdated} overwrites $R9 with "true"/"false".
+  System::Call "kernel32::GetCurrentProcessId() i .r6"
+  !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
   ; $R8 is the tick count after which processes still running are terminated.
   System::Call "kernel32::GetTickCount() i .R8"
+  !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
   IntOp $R8 $R8 + ${ORCA_UPDATE_EXIT_GRACE_MS}
   StrCpy $0 ""
   ; $2 is the tick count of the first pass that terminated something.
@@ -69,7 +168,7 @@
       ${DoWhile} $R2 != 0
         System::Call "*$R1(i, i, i .R3)"
         ; Skip this process: an uninstaller run in place lives in $INSTDIR.
-        ${If} $R3 != $R9
+        ${If} $R3 != $6
           ; PROCESS_QUERY_LIMITED_INFORMATION; fails for a process this installer may not open.
           System::Call "kernel32::OpenProcess(i 0x1000, i 0, i R3) p .R4"
           ${If} $R4 != 0
@@ -110,16 +209,34 @@
     ; Only a scan that ran and found nothing ends the check; a failed snapshot is retried.
     ${If} $R7 == 0
     ${AndIf} $R0 <> -1
-      ${ExitDo}
-    ${EndIf}
-
-    ${If} $0 == ""
+      IntOp $4 $3 - $5
+      ${If} $4 < 0
+        StrCpy $R5 "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ; FILE_WRITE_DATA | DELETE (0x10002), no sharing (0), OPEN_EXISTING (3): fails with
+        ; ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33) while any process executes Orca.exe.
+        System::Call "kernel32::CreateFileW(w R5, i 0x10002, i 0, p 0, i 3, i 0x80, p 0) p .R4 ?e"
+        Pop $R6
+        ${If} $R4 <> -1
+          System::Call "kernel32::CloseHandle(p R4)"
+          ${ExitDo}
+        ${ElseIf} $R6 != 32
+        ${AndIf} $R6 != 33
+          ${ExitDo}
+        ${EndIf}
+      ${Else}
+        ${ExitDo}
+      ${EndIf}
+    ${ElseIf} $0 == ""
       StrCpy $0 "running"
       ${IfNot} ${isUpdated}
         ${If} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDCANCEL`
+          !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
           Quit
         ${EndIf}
         System::Call "kernel32::GetTickCount() i .R8"
+        ; Refresh lock mtime and busy-file grace in case the prompt sat open past the hold cap.
+        !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+        !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
       ${EndIf}
       DetailPrint "$(appClosing)"
     ${ElseIf} $2 != ""
@@ -128,18 +245,24 @@
       IntOp $4 $3 - $2
       ${If} $4 >= 2000
         ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+          !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
           Quit
         ${EndIf}
         System::Call "kernel32::GetTickCount() i .R8"
+        !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+        !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
         StrCpy $2 ""
       ${EndIf}
     ${ElseIf} $R0 = -1
     ${AndIf} $1 >= 2000
       ; The process list cannot be read at all.
       ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+        !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
         Quit
       ${EndIf}
       System::Call "kernel32::GetTickCount() i .R8"
+      !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+      !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
     ${EndIf}
 
     Sleep 100
@@ -154,6 +277,8 @@
   Pop $R2
   Pop $R1
   Pop $R0
+  Pop $6
+  Pop $5
   Pop $4
   Pop $3
   Pop $2

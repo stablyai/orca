@@ -1,7 +1,19 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { hasAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
+import {
+  antigravityComposerHoldsDraft,
+  hasAntigravityIdleComposerBody
+} from '../../../../shared/terminal/input/antigravity-composer'
+import {
+  projectTerminalRows,
+  restoreProjectedComposerDraft
+} from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  hasAntigravityWorkingComposerBox,
+  isAntigravityScreenInputVeto
+} from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -117,6 +129,17 @@ function isInsideOpenCodeComposerBox(context: TerminalCursorContext): boolean {
   return cursorLine > 0 && !rows[0] && spacer > cursorLine && spacer < rows.length - 1
 }
 
+function readPiOrOmpComposerDraft(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
+): string | null {
+  if (agent === 'pi') {
+    return readPiComposerDraft(context)
+  }
+  // Why: OMP's other shapes fall back to the standard reader, which knows only the `❯` ones.
+  return agent === 'omp' ? readOmpComposerDraft(context) : null
+}
+
 /** Tri-state composer draft from a caught-up cursor context: non-empty text, '' when recognised
  *  empty/placeholder, or null when no known composer is recognised on screen. */
 export function readRecognizedAgentComposerDraftFromContext(
@@ -130,19 +153,16 @@ export function readRecognizedAgentComposerDraftFromContext(
   if (isAntigravity) {
     return readAntigravityComposerDraft(context)
   }
-  if (agent === 'pi') {
-    const piDraft = readPiComposerDraft(context)
-    if (piDraft !== null) {
-      return piDraft
-    }
-    return detectTerminalComposerDraft(context)?.text ?? readTerminalComposerTypedText(context)
-  }
   if (agent === 'opencode' || agent === 'opencode2') {
     const draft = readOpenCodeComposerDraft(context)
     if (draft !== null) {
       return draft
     }
     return isInsideOpenCodeComposerBox(context) ? '' : null
+  }
+  const agentDraft = readPiOrOmpComposerDraft(context, agent)
+  if (agentDraft !== null) {
+    return agentDraft
   }
   const standard =
     detectTerminalComposerDraft(context)?.text ?? readTerminalComposerTypedText(context)
@@ -166,12 +186,12 @@ export function readAgentComposerDraftFromScreen(
         : readAntigravityComposerDraftFromLines(screen.lines)) || undefined
     )
   }
-  if (agent === 'pi') {
-    const piDraft = readPiComposerDraft(context)
-    return piDraft === null ? screen.draft : piDraft || undefined
-  }
   if (agent === 'opencode' || agent === 'opencode2') {
     return (context && readOpenCodeComposerDraft(context)) ?? undefined
+  }
+  const agentDraft = readPiOrOmpComposerDraft(context, agent)
+  if (agentDraft !== null) {
+    return agentDraft || undefined
   }
   if (screen.draft !== undefined || agent !== 'copilot') {
     return screen.draft
@@ -196,7 +216,13 @@ export function verifyDeferredPointerOnProviderScreen(
     }
     return isHeldAgentPromptDraft(agyDraft || undefined, pointer, 0) ? 'matched' : 'missing'
   }
-  if (agent === 'opencode' || agent === 'opencode2' || agent === 'pi' || agent === 'copilot') {
+  if (
+    agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'pi' ||
+    agent === 'omp' ||
+    agent === 'copilot'
+  ) {
     return screen.draft && isHeldAgentPromptDraft(screen.draft, pointer, 0)
       ? 'matched'
       : 'unreadable'
@@ -225,4 +251,54 @@ export function providerVisibleScreenHasComposerDraft(
   // Why gate projected draft on driving input: screen.draft is non-typed-only and can include a
   // Claude dim suggestion on an untouched reattached pane (#38015).
   return allowProjectedDraft && Boolean(screen.draft)
+}
+
+function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {
+  // Reject a newer incomplete composer (`rule` + `> draft`) below an older empty box.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (isAntigravityComposerRule(lines[index])) {
+      if (lines.slice(index + 1).some((row) => hasAntigravityCaret(row))) {
+        return false
+      }
+      break
+    }
+  }
+  return (
+    hasAntigravityIdleComposerBody(lines) &&
+    !hasAntigravityWorkingComposerBox(lines) &&
+    !isAntigravityScreenInputVeto({ lines, alternateScreen: false })
+  )
+}
+
+/** True only when a provider snapshot proves Antigravity's idle composer is mounted and empty. */
+export function isAntigravityProviderComposerEmpty(
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'isAlternateScreen'> | null
+): boolean {
+  if (!screen || screen.isAlternateScreen || !screen.lines.some((line) => line.trim() !== '')) {
+    return false
+  }
+  return isAntigravityVisibleComposerEmpty(
+    restoreProjectedComposerDraft(screen.lines, screen.draft)
+  )
+}
+
+/** True only when a caught-up headless emulator proves Antigravity's idle composer is mounted and empty. */
+export function isAntigravityEmulatorComposerEmpty(emulator: {
+  isSynchronizedOutput: boolean
+  isAlternateScreen: boolean
+  getCursorLineContext(): TerminalCursorContext | null
+  getVisibleRows(): Parameters<typeof projectTerminalRows>[0]
+}): boolean {
+  if (emulator.isSynchronizedOutput || emulator.isAlternateScreen) {
+    return false
+  }
+  const cursor = emulator.getCursorLineContext()
+  if (
+    !cursor ||
+    readAntigravityComposerDraft(cursor) === null ||
+    antigravityComposerHoldsDraft(cursor)
+  ) {
+    return false
+  }
+  return isAntigravityVisibleComposerEmpty(projectTerminalRows(emulator.getVisibleRows()).lines)
 }

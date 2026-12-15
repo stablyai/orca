@@ -22,7 +22,6 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
-  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -94,6 +93,7 @@ export abstract class RateLimitServiceState {
     deepseek: 0
   }
   protected mainWindow: BrowserWindow | null = null
+  protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
@@ -210,9 +210,10 @@ export abstract class RateLimitServiceState {
     inFlight: null,
     forceQueued: false,
     signInHolds: new Map(),
-    lastReadAt: new Map()
+    lastReadAt: new Map(),
+    readStatus: new Map(),
+    inFlightProbes: new Map()
   }
-  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>

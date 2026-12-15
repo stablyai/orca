@@ -2,7 +2,7 @@ import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { ReleaseBuildPicker } from './ReleaseBuildPicker'
 import { useRefreshFocusHandoff } from './use-refresh-focus-handoff'
@@ -24,12 +24,13 @@ import {
   type ReleaseBuild,
   type ReleaseChannel
 } from '../../../../../shared/updater/release-channel'
+import { appStoreActions } from '@/store/actions'
 
 export function ReleaseChannelSection(): React.JSX.Element {
   const t = useTranslate()
-  const updateStatus = useAppStore((s) => s.updateStatus)
-  const releaseChannelOverride = useAppStore((s) => s.releaseChannelOverride)
-  const setReleaseChannelOverride = useAppStore((s) => s.setReleaseChannelOverride)
+  const updateStatus = useAppStoreKey('updateStatus')
+  const releaseChannelOverride = useAppStoreKey('releaseChannelOverride')
+  const setReleaseChannelOverride = appStoreActions.setReleaseChannelOverride
 
   const [appVersion, setAppVersion] = useState<string | null>(null)
   const [builds, setBuilds] = useState<ReleaseBuild[] | null>(null)

@@ -277,7 +277,13 @@ export function formatCandidateProvenance(candidate: SetupScriptImportCandidate)
     return primaryFile
   }
   if (rest.length === 0) {
-    return `${primaryFile} and ${secondaryFile}`
+    return translate('auto.runtime.repoHooks.candidateProvenanceTwo', '{{first}} and {{second}}', {
+      first: primaryFile,
+      second: secondaryFile
+    })
   }
-  return `${primaryFile} +${rest.length + 1} more`
+  return translate('auto.runtime.repoHooks.candidateProvenanceMore', '{{first}} +{{count}} more', {
+    first: primaryFile,
+    count: rest.length + 1
+  })
 }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -15,7 +16,6 @@ import { setBrowserGuestVisible } from '../host-guest/browser-guest-activity'
 import {
   buildDocPreviewGrantRequest,
   ensureDocPreviewGrant,
-  releaseDocPreviewGrant,
   type DocPreviewGrantHandle
 } from '@/lib/browser/documents/doc-preview-grants'
 import { selectWorktreeHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -35,6 +35,7 @@ import { useDocPreviewWebviewHistory } from './doc-preview-webview-history'
 import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 import { useDocPreviewZoom } from './use-doc-preview-zoom'
+import { useDocPreviewReload } from './use-doc-preview-reload'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
@@ -309,21 +310,15 @@ export function HtmlDocPreview({
   })
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
-  // Reconnect changes the grant’s pinned owner IDs; mint a new grant rather than reloading the same failure.
-  const handleHardReload = useCallback(() => {
-    releaseDocPreviewGrant(previewId)
-    setRemintCount((count) => count + 1)
-  }, [previewId])
-
-  const handleReload = useCallback(() => {
-    if (failureReason !== null || state === 'unavailable') {
-      handleHardReload()
-      return
-    }
-    reloadRef.current?.()
-  }, [failureReason, handleHardReload, state])
+  const { handleReload, handleHardReload } = useDocPreviewReload({
+    previewId,
+    failed: failureReason !== null || state === 'unavailable',
+    reloadRef,
+    setRemintCount
+  })
 
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
+  const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
   return (
     <div
@@ -347,7 +342,7 @@ export function HtmlDocPreview({
           )
         }
         onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
-        onOpenSource={() => openDocPreviewSource(previewDocument)}
+        onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
         elementTools={guestTools.elementTools}
         markupActive={guestTools.markup.isActive}
@@ -410,6 +405,11 @@ export function HtmlDocPreview({
             <p className="max-w-sm text-xs text-muted-foreground">
               {docPreviewFailureDetail(failureReason, t)}
             </p>
+            {failureReason === 'too-large' ? (
+              <Button className="mt-1" variant="outline" size="sm" onClick={handleOpenSource}>
+                {t('auto.components.editor.HtmlDocPreview.openSourceControl', 'Open source file')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

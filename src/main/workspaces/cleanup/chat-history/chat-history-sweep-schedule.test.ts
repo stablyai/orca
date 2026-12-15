@@ -122,3 +122,15 @@ it('refuses a confirmation that expired behind a transcript sweep', async () => 
   expect(settings.deleteOrcaChatsWithWorkspace).toBe(false)
   expect(deleteChatHistoryOfDeletedWorkspaces).toHaveBeenCalledTimes(1)
 })
+
+it('reports the chats as not checked when the sweep throws before deleting them', async () => {
+  const { schedule, replyBy, settings } = fixture()
+  vi.mocked(deleteChatHistoryOfDeletedWorkspaces).mockRejectedValue(
+    new Error('Previous sweep is still stopping')
+  )
+  expect(
+    await schedule.deleteOrcaChats(selected, replyBy, async () => {
+      settings.deleteOrcaChatsWithWorkspace = true
+    })
+  ).toEqual({ status: 'not-checked', left: 1 })
+})

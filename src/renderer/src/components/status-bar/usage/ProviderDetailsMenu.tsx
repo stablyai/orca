@@ -9,7 +9,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderPanel } from './provider-usage-panel'
@@ -22,6 +22,8 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { canRefreshProviderUsage } from './usage-row-actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
 
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (
@@ -75,13 +77,13 @@ export function ProviderDetailsMenu({
   variant?: 'default' | 'account'
 }): React.JSX.Element {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const toggleStatusBarItem = useAppStore((s) => s.toggleStatusBarItem)
-  const shownInStatusBar = useAppStore((s) =>
-    provider ? s.statusBarItems.includes(provider.provider) : false
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
+  const shownInStatusBar = useAppStoreKey('statusBarItems', (items) =>
+    provider ? items.includes(provider.provider) : false
   )
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStore((s) => s.usagePercentageDisplay)
+    useAppStoreKey('usagePercentageDisplay')
   )
   const menuFocusHandoff = useStatusBarMenuFocusHandoff()
   const refreshContext = useContext(UsageProviderRefreshContext)

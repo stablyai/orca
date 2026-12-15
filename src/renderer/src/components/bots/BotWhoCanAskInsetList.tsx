@@ -53,11 +53,8 @@ export function BotWhoCanAskInsetList({
             owner: list.onOwnAccount ? t('bots.discord.whoCanAsk.you', 'you') : list.owner
           }
         )
-  // On the connector's own page the list is one of its cards.
-  const paged = useBotConnectorPaged()
   return (
-    <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+    <AskSection>
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
@@ -65,7 +62,7 @@ export function BotWhoCanAskInsetList({
           onSignedIn={refreshAccessRequests}
         />
       ) : null}
-      <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
+      <AskRows>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
@@ -94,15 +91,7 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <div data-inset-row="" className={ROW}>
-          <span className="size-5.5 shrink-0">
-            <BotOwnerAvatar />
-          </span>
-          <span className="min-w-0 flex-1 truncate font-medium">{list.owner}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.owner', 'Owner')}
-          </span>
-        </div>
+        <OwnerRow owner={list.owner} />
         {listed.map((member) => (
           <div
             key={`${botMemberSource(member)}:${member.id}`}
@@ -186,7 +175,7 @@ export function BotWhoCanAskInsetList({
             ) : null}
           </PopoverContent>
         </Popover>
-      </SettingsInsetGroup>
+      </AskRows>
       {roleNote ? (
         <p className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground">{roleNote}</p>
       ) : (
@@ -208,6 +197,52 @@ export function BotWhoCanAskInsetList({
           </Button>
         </div>
       ) : null}
+    </AskSection>
+  )
+}
+
+function AskSection({ children }: { children: React.ReactNode }) {
+  const t = useTranslate()
+  // On the connector's own page the list is one of its cards.
+  const paged = useBotConnectorPaged()
+  return (
+    <div className={paged ? 'mt-3.5' : undefined}>
+      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+      {children}
     </div>
+  )
+}
+
+function AskRows({ children }: { children: React.ReactNode }) {
+  const paged = useBotConnectorPaged()
+  return (
+    <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
+      {children}
+    </SettingsInsetGroup>
+  )
+}
+
+function OwnerRow({ owner }: { owner: string }) {
+  const t = useTranslate()
+  return (
+    <div data-inset-row="" className={ROW}>
+      <span className="size-5.5 shrink-0">
+        <BotOwnerAvatar />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-medium">{owner}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {t('bots.whoCanAsk.owner', 'Owner')}
+      </span>
+    </div>
+  )
+}
+
+export function WhoCanAskInset({ owner }: { owner: string }) {
+  return (
+    <AskSection>
+      <AskRows>
+        <OwnerRow owner={owner} />
+      </AskRows>
+    </AskSection>
   )
 }

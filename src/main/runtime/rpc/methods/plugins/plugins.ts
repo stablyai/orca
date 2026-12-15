@@ -28,6 +28,7 @@ import {
 } from '../../../../plugins/development/plugin-dev-folders'
 
 import {
+  ensurePluginRuntimeForRpc,
   getPluginServiceForRpc,
   getPluginServiceWritesForRpc,
   setPluginServiceForRpc
@@ -43,6 +44,11 @@ export function requirePluginService(): PluginService {
     throw new Error('Plugin service is not available on this runtime')
   }
   return service
+}
+
+export async function requirePluginServiceReady(): Promise<PluginService> {
+  await ensurePluginRuntimeForRpc()
+  return requirePluginService()
 }
 
 function requireConsentWrite(): (request: PluginConsentRequest) => Promise<void> {
@@ -68,7 +74,7 @@ async function listEntryForRpc(pluginKey: string | null): Promise<PluginHostList
 }
 
 async function listForRpc(): Promise<PluginHostListEntry[]> {
-  return listPluginsForClients(requirePluginService())
+  return listPluginsForClients(await requirePluginServiceReady())
 }
 
 function rpcPanelOwner(context: RpcContext): string {
@@ -96,7 +102,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginRpcConsentParams,
     handler: async (params, context) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const applyConsent = requireConsentWrite()
       if (params.decision === 'keep-disabled') {
@@ -131,7 +137,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginSetEnabledParams,
     handler: async (params, context) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const applyEnablement = getPluginServiceWritesForRpc()?.applyEnablement
       if (!applyEnablement) {
@@ -159,7 +165,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginDevLoadParams,
     handler: async (params, context) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const result = await loadPluginDevFolder({
         service,
@@ -179,7 +185,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginDevUnloadParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return unloadPluginDevFolder({
         service,
@@ -197,7 +203,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginSetSystemEnabledParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const setSystemEnabled = getPluginServiceWritesForRpc()?.setPluginSystemEnabled
       if (!setSystemEnabled) {
@@ -214,7 +220,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginDevInspectParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const openFrameDevTools = getPluginServiceWritesForRpc()?.openFrameDevTools
       if (!openFrameDevTools) {
@@ -228,7 +234,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: null,
     handler: async () => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       await service.refresh()
       return listForRpc()
@@ -239,7 +245,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginRestartParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const plugin = service.findValidPlugin(params.pluginKey)
       if (!plugin) {
@@ -258,7 +264,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginGetLogsParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       // Why `cursor` even without `after`: `orca plugin dev watch` takes a baseline, then follows.
       const { lines, cursor } = service.getLogsSince(params.pluginKey, params.after)
@@ -272,7 +278,7 @@ export const PLUGIN_METHODS = [
     // Apply raw admission before strict parsing so malformed/oversize traffic still consumes panel budget.
     params: PluginsPanelActionParams,
     handler: async (params, context) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return {
         outcome: await service.panels.execute(bindRpcPanelOwner(service, context), params)
@@ -284,7 +290,7 @@ export const PLUGIN_METHODS = [
     ...notShared('workspace'),
     params: PluginReadPanelEntryParams,
     handler: async (params, context): Promise<PluginFrameEntry | null> => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       const ownerKey = bindRpcPanelOwner(service, context)
       const entry = await service.panels.open(ownerKey, params.pluginKey, params.panelId)
@@ -300,7 +306,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     params: PluginInvokeCommandParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return service.invokeCommand(params.pluginKey, params.commandId, params.args)
     }

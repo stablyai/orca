@@ -1,6 +1,7 @@
-import { useEffect, useMemo, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { createUnreadBadgeCountSelector } from '@/attention/unread/unread-badge-count-selector'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
 
 function setUnreadDockBadgeCountBestEffort(count: number): void {
@@ -36,7 +37,6 @@ function ActiveUnreadDockBadgeSync({
   useEffect(() => {
     setUnreadDockBadgeCountBestEffort(unreadCount)
   }, [unreadCount])
-  useEffect(() => () => setUnreadDockBadgeCountBestEffort(0), [])
 
   return null
 }
@@ -47,7 +47,22 @@ export function UnreadDockBadgeSync({
 }: {
   floatingTerminalOpen: boolean
 }): ReactElement | null {
-  const enabled = useAppStore((s) => s.settings?.notifications?.dockUnreadBadge === true)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.notifications?.dockUnreadBadge === true
+  )
+  const wasEnabledRef = useRef(false)
+
+  // Clear only when the user turns the setting off; window teardown hands off in main via UnreadDockBadgeCoordinator.
+  useEffect(() => {
+    if (enabled) {
+      wasEnabledRef.current = true
+    } else if (wasEnabledRef.current) {
+      wasEnabledRef.current = false
+      setUnreadDockBadgeCountBestEffort(0)
+    }
+  }, [enabled])
+
   if (!enabled) {
     return null
   }

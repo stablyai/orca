@@ -538,7 +538,6 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
 
   it('keeps a permission interrupt a stop when the steer was taken into the interrupted turn', async () => {
     const h = await createHarness({ promptSteers: true })
-    const promptResult = vi.spyOn(h.lane.translator, 'promptResult')
     h.send('m1', 'first')
     h.send('m2', 'in flight steer')
     await tick()
@@ -555,12 +554,13 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
 
     expect(h.cancels).toHaveLength(1)
     expect(h.turns.running).toBe(false)
-    expect(promptResult).toHaveBeenCalledExactlyOnceWith(
-      'm1',
-      { stopReason: 'cancelled' },
-      expect.any(Number),
-      'stop'
-    )
+    expect(endedTurnRows(h.steps)).toEqual([
+      {
+        turnId: 'prompt:m1',
+        write: expect.objectContaining({ state: 'interrupted', outcome: 'cancellation' })
+      }
+    ])
+    expect(endedTurnRows(h.steps)[0]?.write).not.toHaveProperty('steered')
   })
 
   it('keeps cancel-to-steer when promptSteers is disabled', async () => {
