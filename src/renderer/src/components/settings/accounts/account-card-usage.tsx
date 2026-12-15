@@ -10,6 +10,7 @@ import {
   getUsageWindowSections
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStore } from '../../../store/index'
 import {
   AccountUsageNotChecked,
@@ -34,6 +35,8 @@ import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
 import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
+import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
+import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -177,6 +180,7 @@ export function AccountUsageSummary({
       : scoped
         ? [headline, scoped]
         : [headline]
+  const blocked = getBlockedUsageWindows(limits)
   return (
     <span
       className={cn(
@@ -192,6 +196,7 @@ export function AccountUsageSummary({
           limits={limits}
           section={section}
           display={display}
+          blocker={blocked.get(section.window)}
         />
       ))}
     </span>
@@ -201,13 +206,17 @@ export function AccountUsageSummary({
 function AccountLimit({
   limits,
   section,
-  display
+  display,
+  blocker
 }: {
   limits: ProviderRateLimits
   section: UsageSection
   display: ReturnType<typeof useUsageDisplay>
+  blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()
+  const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
+  const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
   const { usedPercent, resetsAt } = section.window
   const reset = validResetAt(resetsAt)
   const elapsed = useNowSnapshot(
@@ -223,7 +232,13 @@ function AccountLimit({
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
       : shortUsageLabel(limits, section, false, t)
   return (
-    <span className="col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left">
+    <span
+      className={cn(
+        'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
+        blocker && 'opacity-50'
+      )}
+      title={blockedReason ?? undefined}
+    >
       <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
       {stale ? (
         <span className="col-span-2 text-right text-status-warning-foreground">
@@ -234,7 +249,7 @@ function AccountLimit({
           <UsageBar
             usedPercent={usedPercent}
             display={display}
-            tone="health"
+            tone={blocker ? 'plain' : 'health'}
             className="h-1 w-full motion-reduce:[&>span]:transition-none"
             trackClassName="bg-foreground/10"
           />

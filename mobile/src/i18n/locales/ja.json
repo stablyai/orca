@@ -2249,7 +2249,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "割り込み送信 · 未読"
+        "unread": "未読"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
@@ -2966,7 +2966,8 @@
       "couldNotSave": "ホストの保存に失敗しました。",
       "save": "保存",
       "removeComputer": "ホストを削除",
-      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。"
+      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
+      "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} の更新に失敗しました",
@@ -6975,7 +6976,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "アイドル状態 {{count}} 件",
       "offlineTitle": "{{desktop}} はオフラインです",
       "offlineMessage": "この Agent を開くには、デスクトップを再接続してください。",
       "actions": "「{{title}}」の操作",
@@ -6990,7 +6990,17 @@
       "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
       "noComputerTitle": "接続中のコンピュータはありません",
       "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…"
+      "loading": "Agent を読み込み中…",
+      "showMore": "さらに {{shown}} 件を表示",
+      "remaining": "残り {{left}} 件",
+      "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
+      "showMoreWorkspaces_other": "さらに {{count}} 件のワークスペースを表示",
+      "showMoreProjects_one": "さらに {{count}} 件のプロジェクトを表示",
+      "showMoreProjects_other": "さらに {{count}} 件のプロジェクトを表示",
+      "showMoreAgents_one": "さらに {{count}} 件の Agent を表示",
+      "showMoreAgents_other": "さらに {{count}} 件の Agent を表示",
+      "showMoreComputers_one": "さらに {{count}} 台のコンピュータを表示",
+      "showMoreComputers_other": "さらに {{count}} 台のコンピュータを表示"
     },
     "actions": {
       "offlineHint": "デスクトップがオフラインです。",
@@ -7031,7 +7041,11 @@
       "offlineSeenJustNow": "オフライン · 最終確認 たった今",
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
-      "clear": "クリア"
+      "clear": "クリア",
+      "idle": "アイドル",
+      "results": "検索結果",
+      "needYouCount_one": "{{count}} 件が確認待ち",
+      "needYouCount_other": "{{count}} 件が確認待ち"
     },
     "swipe": {
       "read": "既読",

@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
@@ -30,9 +30,15 @@ import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import {
+  useIsNativeChatStagedFileInScope,
+  useNativeChatStagedScopePaths
+} from '../../drafts/native-chat-draft-attachment-staging'
 import { NativeChatImageTile } from './NativeChatImageTile'
 import {
   ImageLabelChip,
+  isStagedTranscriptImage,
+  LOCAL_STAGED_IMAGE_CONTEXT,
   renderableImageSource,
   TRANSCRIPT_IMAGE_ACCESS,
   transcriptImageIdentity,
@@ -67,6 +73,7 @@ export function NativeChatImageViewer({
   index,
   onIndexChange,
   runtimeContext,
+  stagedScope,
   opener,
   notesOffset = 0,
   startAnnotating = false
@@ -76,6 +83,7 @@ export function NativeChatImageViewer({
   index: number | null
   onIndexChange: (index: number | null) => void
   runtimeContext: RuntimeFileOperationArgs | null | undefined
+  stagedScope?: string | null
   /** An element inside the chat, used to find its message box for notes; without one, view only. */
   opener?: React.RefObject<Element | null>
   /** Marks already drawn into these images when they are sent marked copies; new ones follow. */
@@ -84,7 +92,29 @@ export function NativeChatImageViewer({
   startAnnotating?: boolean
 }): React.JSX.Element {
   const block = index === null ? undefined : blocks[index]
-  const read = useTranscriptImageSrc(block, runtimeContext, block !== undefined)
+  const inStagedScope = useIsNativeChatStagedFileInScope(
+    block?.path ? stagedScope : null,
+    block?.path ?? ''
+  )
+  const stagedNow = Boolean(block?.path && !block.url?.trim()) && inStagedScope
+  const [wasStagedPath, setWasStagedPath] = useState<string | null>(null)
+  if (stagedNow && block?.path && wasStagedPath !== block.path) {
+    setWasStagedPath(block.path)
+  } else if (block === undefined && wasStagedPath !== null) {
+    setWasStagedPath(null)
+  }
+  const stagedExpired = Boolean(block?.path && wasStagedPath === block.path && !stagedNow)
+  useEffect(() => {
+    if (stagedExpired) {
+      onIndexChange(null)
+    }
+  }, [stagedExpired, onIndexChange])
+  const effectiveContext = stagedNow
+    ? LOCAL_STAGED_IMAGE_CONTEXT
+    : stagedExpired
+      ? null
+      : runtimeContext
+  const read = useTranscriptImageSrc(block, effectiveContext, block !== undefined && !stagedExpired)
   // The read keeps the last image's source until the next one's loads: never show it under this name.
   const [left, setLeft] = useState<{ index: number; src: string | undefined } | null>(null)
   const displaySrc =
@@ -108,10 +138,11 @@ export function NativeChatImageViewer({
       onOpenChange={(open) => !open && onIndexChange(null)}
       src={displaySrc ?? null}
       title={label}
-      source={notesSource(block, runtimeContext)}
+      source={notesSource(block, effectiveContext)}
       opener={opener ?? NO_OPENER}
       // Web images would need a cross-origin read to draw, so they are view-only.
-      annotatable={opener !== undefined && !read.external}
+      annotatable={opener !== undefined && !read.external && !stagedNow}
+      annotateHidden={stagedNow}
       offset={notesOffset}
       startAnnotating={startAnnotating}
       onPrevious={step(-1)}
@@ -179,8 +210,10 @@ function readsFromChatStore(block: ImageRef): boolean {
  *  another computer reads its stored images from that computer. Every other image keeps `runtimeContext`. */
 function useStoredImageContexts(
   images: readonly ImageRef[],
-  runtimeContext: RuntimeFileOperationArgs | null | undefined
+  runtimeContext: RuntimeFileOperationArgs | null | undefined,
+  stagedScope?: string | null
 ): (block: ImageRef | undefined) => RuntimeFileOperationArgs | null | undefined {
+  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
   const target = useNativeChatVisualOwner()?.target
   const environmentId =
     runtimeContext === null && target?.kind === 'environment' ? target.environmentId : null
@@ -200,21 +233,37 @@ function useStoredImageContexts(
           },
     [environmentId, revision]
   )
-  if (!stored) {
-    return () => runtimeContext
+  const [seenStaged] = useState(() => new Set<string>())
+  for (const block of images) {
+    if (isStagedTranscriptImage(block, stagedPaths) && block.path) {
+      seenStaged.add(block.path)
+    }
   }
-  const storedImages = new Set(images.filter(readsFromChatStore))
-  return (block) => (block && storedImages.has(block) ? stored : runtimeContext)
+  const storedImages = stored ? new Set(images.filter(readsFromChatStore)) : null
+  return (block) => {
+    if (isStagedTranscriptImage(block, stagedPaths)) {
+      return LOCAL_STAGED_IMAGE_CONTEXT
+    }
+    if (stagedScope && block?.path && !block.url?.trim() && seenStaged.has(block.path)) {
+      return null
+    }
+    if (stored && block && storedImages?.has(block)) {
+      return stored
+    }
+    return runtimeContext
+  }
 }
 
 export function NativeChatImageAttachments({
   blocks,
   runtimeContext,
+  stagedScope,
   enablePreview: enablePreviewProp,
   className
 }: {
   blocks: NativeChatBlock[]
   runtimeContext?: RuntimeFileOperationArgs | null
+  stagedScope?: string | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
   className?: string
@@ -236,7 +285,7 @@ export function NativeChatImageAttachments({
     }
   }, [])
   const images = blocks.filter((block) => block.type === 'image-ref')
-  const contextOf = useStoredImageContexts(images, runtimeContext)
+  const contextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
   const isImageViewable = (block: ImageRef): boolean => {
     const remote = classifyRemoteImageRefBlock(block)
     return (

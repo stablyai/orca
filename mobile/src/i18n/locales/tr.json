@@ -2229,7 +2229,7 @@
       "steer": {
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
-        "unread": "Yönlendir · okunması bekleniyor"
+        "unread": "Okunması bekleniyor"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
@@ -2970,7 +2970,8 @@
       "computerRemoved": "Bu sunucu bu telefondan kaldırıldı.",
       "couldNotLoad": "Sunucu yüklenemedi.",
       "couldNotSave": "Sunucu kaydedilemedi.",
-      "save": "Kaydet"
+      "save": "Kaydet",
+      "updateStepsServerOld": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
     },
     "updates": {
       "cliFailedTitle": "{{product}} güncellenemedi",
@@ -9571,7 +9572,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} boşta",
       "offlineTitle": "{{desktop}} çevrimdışı",
       "offlineMessage": "Bu ajanı açmak için bilgisayarı yeniden bağlayın.",
       "actions": "{{title}} için işlemler",
@@ -9586,7 +9586,17 @@
       "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
       "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…"
+      "loading": "Ajanlar yükleniyor…",
+      "showMore": "{{shown}} tane daha göster",
+      "remaining": "{{left}} kaldı",
+      "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
+      "showMoreWorkspaces_other": "{{count}} çalışma alanı daha göster",
+      "showMoreProjects_one": "{{count}} proje daha göster",
+      "showMoreProjects_other": "{{count}} proje daha göster",
+      "showMoreAgents_one": "{{count}} ajan daha göster",
+      "showMoreAgents_other": "{{count}} ajan daha göster",
+      "showMoreComputers_one": "{{count}} bilgisayar daha göster",
+      "showMoreComputers_other": "{{count}} bilgisayar daha göster"
     },
     "actions": {
       "offlineHint": "Ajanın çalıştığı bilgisayar çevrimdışı.",
@@ -9627,7 +9637,11 @@
       "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle"
+      "clear": "Temizle",
+      "idle": "Boşta",
+      "results": "Sonuçlar",
+      "needYouCount_one": "{{count}} sizi bekliyor",
+      "needYouCount_other": "{{count}} sizi bekliyor"
     },
     "swipe": {
       "read": "Okundu",

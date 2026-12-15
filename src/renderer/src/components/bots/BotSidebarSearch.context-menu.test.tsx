@@ -323,11 +323,11 @@ describe('Bots sidebar search mode right-click context menu', () => {
       'Manage members…',
       'Mark Unread',
       'Mute Notifications',
-      'Delete group…'
+      'Delete group chat…'
     ]) {
       expect(screen.getByRole('menuitem', { name })).toBeTruthy()
     }
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete group…' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete group chat…' }))
     expect(confirmSpy).toHaveBeenCalledTimes(1)
 
     fireEvent.contextMenu(groupRow)

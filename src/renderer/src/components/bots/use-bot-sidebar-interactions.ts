@@ -5,12 +5,25 @@ import { getProjectGroupHeaderDragBucketKey } from '@/components/sidebar/worktre
 import { callBotRpc } from '@/lib/bot-hosts'
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
+import {
+  claimWindowItem,
+  currentWindowKey,
+  isMainWindow,
+  ownerWindowKeyOfWorkspace,
+  releaseWindowItem
+} from '@/lib/workspace/ownership/window-ownership-client'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
   botSidebarFolderRowId,
   type BotSidebarTreeRow
 } from '../../../../shared/bots/bot-sidebar-folder-rows'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  MAIN_WINDOW_KEY,
+  type BotWindowClaim
+} from '../../../../shared/window-ownership/window-claims'
 import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import type { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import type { BotSidebarEntryDrag } from './BotSidebarEntry'
@@ -83,6 +96,38 @@ export function useBotSidebarDragging({
     onCommitProjectGroupTabOrder: commitOrder,
     getScrollContainer: getListScope,
     allowSingleItemDrag: true,
+    onWindowDrop: window.api?.ownership?.dropTarget
+      ? (event, id) =>
+          dropOutsideWindow(event, (target, dropPoint) => {
+            const row = rowById.get(id)
+            if (
+              row?.kind !== 'entry' ||
+              row.entry.kind !== 'bot' ||
+              readBotHostState(row.entry.bot.hostId) !== 'live'
+            ) {
+              return
+            }
+            const { bot, home } = row.entry
+            const claim: BotWindowClaim = {
+              kind: 'bot',
+              hostId: bot.hostId,
+              homeWorkspaceKey: folderWorkspaceKey(home.id),
+              botId: bot.id
+            }
+            if (
+              ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()
+            ) {
+              return
+            }
+            if (target === null && isMainWindow()) {
+              return claimWindowItem(claim, 'new-window', { dropPoint })
+            }
+            if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
+              return releaseWindowItem(currentWindowKey(), claim)
+            }
+            return undefined
+          })
+      : undefined,
     targetDrop: {
       resolve(source, point) {
         const blocked = { id: source.groupId, disabled: true }

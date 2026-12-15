@@ -2244,7 +2244,7 @@
       "steer": {
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
-        "unread": "지금 보내기 · 읽기 대기 중"
+        "unread": "읽기 대기 중"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
@@ -2966,7 +2966,8 @@
       "couldNotSave": "이 컴퓨터를 저장하지 못했습니다.",
       "save": "저장",
       "removeComputer": "컴퓨터 제거",
-      "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요."
+      "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
+      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
     },
     "updates": {
       "cliFailedTitle": "{{product}} 업데이트 실패",
@@ -6981,7 +6982,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}}개 유휴",
       "offlineTitle": "{{desktop}}이(가) 오프라인입니다",
       "offlineMessage": "이 에이전트를 열려면 데스크톱을 다시 연결하세요.",
       "actions": "{{title}} 관련 작업",
@@ -6996,7 +6996,17 @@
       "pairComputer": "여기에서 에이전트를 보려면 컴퓨터를 페어링하세요.",
       "noComputerTitle": "연결된 컴퓨터 없음",
       "noComputerBody": "컴퓨터가 연결되면 에이전트가 여기에 표시됩니다.",
-      "loading": "에이전트 불러오는 중…"
+      "loading": "에이전트 불러오는 중…",
+      "showMore": "{{shown}}개 더 보기",
+      "remaining": "{{left}}개 남음",
+      "showMoreWorkspaces_one": "워크스페이스 {{count}}개 더 보기",
+      "showMoreWorkspaces_other": "워크스페이스 {{count}}개 더 보기",
+      "showMoreProjects_one": "프로젝트 {{count}}개 더 보기",
+      "showMoreProjects_other": "프로젝트 {{count}}개 더 보기",
+      "showMoreAgents_one": "에이전트 {{count}}개 더 보기",
+      "showMoreAgents_other": "에이전트 {{count}}개 더 보기",
+      "showMoreComputers_one": "컴퓨터 {{count}}대 더 보기",
+      "showMoreComputers_other": "컴퓨터 {{count}}대 더 보기"
     },
     "actions": {
       "offlineHint": "이 에이전트의 데스크톱이 오프라인입니다.",
@@ -7037,7 +7047,11 @@
       "offlineSeenJustNow": "오프라인 · 방금 확인",
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
-      "clear": "지우기"
+      "clear": "지우기",
+      "idle": "유휴",
+      "results": "결과",
+      "needYouCount_one": "{{count}}개 확인 필요",
+      "needYouCount_other": "{{count}}개 확인 필요"
     },
     "swipe": {
       "read": "읽음",

@@ -20,6 +20,12 @@ export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
 
+/** Marks a list item's line break that came from the source, with the wrapped lines' indent measured from the marker's content column. */
+export const WRAP_INDENT_ATTRIBUTE = 'data-wrap-indent'
+
+/** Marks a list item's `<br>` tag written in the source, which is never the browser's caret placeholder. */
+export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
+
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
 function imageSourceAttribute(href: string): string {

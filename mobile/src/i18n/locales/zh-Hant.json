@@ -2249,7 +2249,7 @@
       "steer": {
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
-        "unread": "引導 · 等待讀取"
+        "unread": "等待讀取"
       },
       "duration": {
         "seconds": "{{seconds}} 秒",
@@ -2966,7 +2966,8 @@
       "couldNotSave": "無法儲存這台電腦的資料。",
       "save": "儲存",
       "removeComputer": "移除電腦",
-      "updateStepsDesktop": "請在電腦上開啟 Orca 並檢查更新。"
+      "updateStepsDesktop": "請在電腦上開啟 Orca 並檢查更新。",
+      "updateStepsServerOld": "此伺服器使用的是較舊版本，不支援跨機器更新。請在伺服器本機更新一次，之後即可從這裡更新。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失敗",
@@ -6975,7 +6976,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} 個閒置",
       "offlineTitle": "{{desktop}} 已離線",
       "offlineMessage": "請重新連線該電腦，以開啟此代理程式。",
       "actions": "{{title}} 的操作",
@@ -6990,7 +6990,17 @@
       "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
       "noComputerTitle": "沒有已連線的電腦",
       "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…"
+      "loading": "正在載入代理程式…",
+      "showMore": "再顯示 {{shown}} 筆",
+      "remaining": "剩餘 {{left}} 筆",
+      "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
+      "showMoreWorkspaces_other": "再顯示 {{count}} 個工作區",
+      "showMoreProjects_one": "再顯示 {{count}} 個專案",
+      "showMoreProjects_other": "再顯示 {{count}} 個專案",
+      "showMoreAgents_one": "再顯示 {{count}} 個代理程式",
+      "showMoreAgents_other": "再顯示 {{count}} 個代理程式",
+      "showMoreComputers_one": "再顯示 {{count}} 台電腦",
+      "showMoreComputers_other": "再顯示 {{count}} 台電腦"
     },
     "actions": {
       "offlineHint": "所在電腦已離線。",
@@ -7031,7 +7041,11 @@
       "offlineSeenJustNow": "離線 · 上次確認：剛剛",
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
-      "clear": "清除"
+      "clear": "清除",
+      "idle": "閒置",
+      "results": "結果",
+      "needYouCount_one": "{{count}} 個需要你",
+      "needYouCount_other": "{{count}} 個需要你"
     },
     "swipe": {
       "read": "已讀",

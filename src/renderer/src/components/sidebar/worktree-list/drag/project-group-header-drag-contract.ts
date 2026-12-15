@@ -51,6 +51,7 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
     ) => ProjectGroupHeaderDropTarget | null
     commit: (source: ProjectGroupHeaderDragSource, targetId: string) => void
   }
+  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
 }
 
 export type ProjectGroupHeaderDragController = {

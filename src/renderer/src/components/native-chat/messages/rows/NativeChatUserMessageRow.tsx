@@ -35,6 +35,8 @@ import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAcce
 import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-text'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
 const USER_META_REVEAL =
@@ -71,6 +73,58 @@ function UserMessageMeta({
   )
 }
 
+function PendingUserBubbleContent({
+  messageId,
+  prose,
+  markdown,
+  shownMarkdown,
+  drawn,
+  replyQuote,
+  structuredAttachments,
+  runtimeContext,
+  onRefolded
+}: {
+  messageId: string
+  prose: ReturnType<typeof deriveNativeChatRowContent>['prose']
+  markdown: string
+  shownMarkdown: string
+  drawn?: string
+  replyQuote: ReturnType<typeof nativeChatReplyQuoteOf>
+  structuredAttachments: boolean
+  runtimeContext?: RuntimeFileOperationArgs | null
+  onRefolded: () => void
+}): React.JSX.Element {
+  const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
+  const stagedScope = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
+  return markdown ? (
+    <>
+      <NativeChatImageAttachments
+        blocks={prose}
+        runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
+        enablePreview={runtimeContext !== undefined}
+      />
+      {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+      <NativeChatUserMessageBody
+        messageId={messageId}
+        markdown={shownMarkdown}
+        drawnMarkdown={drawn}
+        structuredAttachments={structuredAttachments}
+        runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
+        onRefolded={onRefolded}
+      />
+    </>
+  ) : (
+    <NativeChatImageAttachments
+      blocks={prose}
+      runtimeContext={runtimeContext}
+      stagedScope={stagedScope}
+      enablePreview={runtimeContext !== undefined}
+    />
+  )
+}
+
 export function NativeChatUserMessageRow({
   message,
   markdown,
@@ -96,9 +150,10 @@ export function NativeChatUserMessageRow({
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
   const from = message.from
   const sending = deliveryNotice?.sending === true
+  const temporary = isNativeChatTemporaryUserMessage(message)
   // Only the transcript's own message keeps its id: a pending send or launch prompt loses it on
   // settling, with or without a delivery notice, and so does a sending or not-sent row.
-  const replyable = deliveryNotice === undefined && !isNativeChatTemporaryUserMessage(message)
+  const replyable = deliveryNotice === undefined && !temporary
   const slackPost = useNativeChatSlackMirrorPost(message.id)
   const typist = useOtherPersonTypist(message.typist)
   // A bot request's answer shows on its card, not as a mailbox pointer.
@@ -164,7 +219,19 @@ export function NativeChatUserMessageRow({
         />
       ) : (
         <NativeChatUserBubble className="select-text">
-          {markdown ? (
+          {temporary ? (
+            <PendingUserBubbleContent
+              messageId={message.id}
+              prose={prose}
+              markdown={markdown}
+              shownMarkdown={shownMarkdown}
+              drawn={drawn}
+              replyQuote={replyQuote}
+              structuredAttachments={structuredAttachments}
+              runtimeContext={runtimeContext}
+              onRefolded={onRefolded}
+            />
+          ) : markdown ? (
             <>
               <NativeChatImageAttachments
                 blocks={prose}
@@ -214,7 +281,7 @@ export function NativeChatUserMessageRow({
         <NativeChatDeliveryLine
           notice={{
             waiting: true,
-            text: t('components.native-chat.steer.unread', 'Steer · waiting to be read')
+            text: t('components.native-chat.steer.unread', 'Waiting to be read')
           }}
           rowId={message.id}
         />

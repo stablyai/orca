@@ -18,6 +18,7 @@ import {
 
 export function createProjectGroupHeaderDragSession(args: {
   event: PointerEvent<HTMLElement>
+  allowWindowDrop?: boolean
   groupId: string
   projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
@@ -53,7 +54,11 @@ export function createProjectGroupHeaderDragSession(args: {
   const sidebarProjectGroupHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarProjectGroupHeaderIdsByBucket.get(bucketKey) ?? []
   // Why: a lone group in a parent bucket cannot move without reparenting.
-  if (sidebarProjectGroupHeaderIds.length <= 1 && !args.allowSingleItemDrag) {
+  if (
+    sidebarProjectGroupHeaderIds.length <= 1 &&
+    !args.allowSingleItemDrag &&
+    !args.allowWindowDrop
+  ) {
     return null
   }
   const container = args.getScrollContainer()

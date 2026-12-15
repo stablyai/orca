@@ -2345,7 +2345,7 @@
       "steer": {
         "notAnswered": "Без ответа",
         "notAnsweredStop": "Без ответа до остановки",
-        "unread": "Указание агенту · ожидает прочтения"
+        "unread": "Ожидает прочтения"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
@@ -3120,7 +3120,8 @@
       "computerRemoved": "Этот сервер удалён из списка на этом телефоне.",
       "couldNotLoad": "Не удалось загрузить данные сервера.",
       "couldNotSave": "Не удалось сохранить данные сервера.",
-      "save": "Сохранить"
+      "save": "Сохранить",
+      "updateStepsServerOld": "На этом сервере установлена более старая версия, которая не поддерживает обновления с другого устройства. Обновите его один раз на самом сервере, после чего сможете обновлять отсюда."
     },
     "updates": {
       "cliFailedTitle": "Не удалось обновить {{product}}",
@@ -9954,7 +9955,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Простаивает: {{count}}",
       "offlineTitle": "{{desktop}} не в сети",
       "offlineMessage": "Подключитесь к нему заново, чтобы открыть этого агента.",
       "actions": "Действия для {{title}}",
@@ -9971,7 +9971,25 @@
       "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его агентов.",
       "noComputerTitle": "Нет подключённого компьютера",
       "noComputerBody": "Агенты появятся здесь, когда подключится компьютер.",
-      "loading": "Загрузка агентов…"
+      "loading": "Загрузка агентов…",
+      "showMore": "Показать ещё {{shown}}",
+      "remaining": "Осталось {{left}}",
+      "showMoreWorkspaces_one": "Показать ещё {{count}} рабочее пространство",
+      "showMoreWorkspaces_few": "Показать ещё {{count}} рабочих пространства",
+      "showMoreWorkspaces_many": "Показать ещё {{count}} рабочих пространств",
+      "showMoreWorkspaces_other": "Показать ещё {{count}} рабочих пространств",
+      "showMoreProjects_one": "Показать ещё {{count}} проект",
+      "showMoreProjects_few": "Показать ещё {{count}} проекта",
+      "showMoreProjects_many": "Показать ещё {{count}} проектов",
+      "showMoreProjects_other": "Показать ещё {{count}} проектов",
+      "showMoreAgents_one": "Показать ещё {{count}} агента",
+      "showMoreAgents_few": "Показать ещё {{count}} агента",
+      "showMoreAgents_many": "Показать ещё {{count}} агентов",
+      "showMoreAgents_other": "Показать ещё {{count}} агентов",
+      "showMoreComputers_one": "Показать ещё {{count}} компьютер",
+      "showMoreComputers_few": "Показать ещё {{count}} компьютера",
+      "showMoreComputers_many": "Показать ещё {{count}} компьютеров",
+      "showMoreComputers_other": "Показать ещё {{count}} компьютеров"
     },
     "actions": {
       "offlineHint": "Его компьютер не в сети.",
@@ -10012,7 +10030,13 @@
       "offlineSeenJustNow": "Не в сети · был только что",
       "seenAgo": "Был {{ago}} назад",
       "seenJustNow": "Был только что",
-      "clear": "Убрать"
+      "clear": "Убрать",
+      "idle": "В ожидании",
+      "results": "Результаты",
+      "needYouCount_one": "{{count}} ждёт вас",
+      "needYouCount_few": "{{count}} ждут вас",
+      "needYouCount_many": "{{count}} ждут вас",
+      "needYouCount_other": "{{count}} ждут вас"
     },
     "swipe": {
       "read": "Прочитано",

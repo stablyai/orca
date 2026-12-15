@@ -2313,7 +2313,7 @@
       "steer": {
         "notAnswered": "Sans réponse",
         "notAnsweredStop": "Sans réponse avant l’arrêt",
-        "unread": "Orienter · en attente de lecture"
+        "unread": "En attente de lecture"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
@@ -3045,7 +3045,8 @@
       "couldNotSave": "Impossible d'enregistrer l'hôte.",
       "save": "Enregistrer",
       "removeComputer": "Supprimer l'hôte",
-      "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour."
+      "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour.",
+      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
     },
     "updates": {
       "cliFailedTitle": "Échec de la mise à jour de {{product}}",
@@ -7148,7 +7149,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Inactifs : {{count}}",
       "offlineTitle": "{{desktop}} est hors ligne",
       "offlineMessage": "Reconnectez-le pour ouvrir cet agent.",
       "actions": "Actions pour {{title}}",
@@ -7164,7 +7164,21 @@
       "pairComputer": "Appairez un ordinateur pour voir ses agents ici.",
       "noComputerTitle": "Aucun ordinateur connecté",
       "noComputerBody": "Les agents s’affichent ici dès qu’un ordinateur se connecte.",
-      "loading": "Chargement des agents…"
+      "loading": "Chargement des agents…",
+      "showMore": "Afficher {{shown}} de plus",
+      "remaining": "{{left}} restants",
+      "showMoreWorkspaces_one": "Afficher {{count}} espace de travail de plus",
+      "showMoreWorkspaces_many": "Afficher {{count}} espaces de travail de plus",
+      "showMoreWorkspaces_other": "Afficher {{count}} espaces de travail de plus",
+      "showMoreProjects_one": "Afficher {{count}} projet de plus",
+      "showMoreProjects_many": "Afficher {{count}} projets de plus",
+      "showMoreProjects_other": "Afficher {{count}} projets de plus",
+      "showMoreAgents_one": "Afficher {{count}} agent de plus",
+      "showMoreAgents_many": "Afficher {{count}} agents de plus",
+      "showMoreAgents_other": "Afficher {{count}} agents de plus",
+      "showMoreComputers_one": "Afficher {{count}} ordinateur de plus",
+      "showMoreComputers_many": "Afficher {{count}} ordinateurs de plus",
+      "showMoreComputers_other": "Afficher {{count}} ordinateurs de plus"
     },
     "actions": {
       "offlineHint": "Son ordinateur est hors ligne.",
@@ -7205,7 +7219,12 @@
       "offlineSeenJustNow": "Hors ligne · vu à l'instant",
       "seenAgo": "Vu il y a {{ago}}",
       "seenJustNow": "Vu à l'instant",
-      "clear": "Effacer"
+      "clear": "Effacer",
+      "idle": "Inactif",
+      "results": "Résultats",
+      "needYouCount_one": "{{count}} nécessite votre attention",
+      "needYouCount_many": "{{count}} nécessitent votre attention",
+      "needYouCount_other": "{{count}} nécessitent votre attention"
     },
     "swipe": {
       "read": "Lu",

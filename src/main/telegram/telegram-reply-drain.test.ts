@@ -280,8 +280,7 @@ describe('Telegram reply drain', () => {
       },
       dmTarget,
       ['check'],
-      async () => true,
-      async () => '/unused'
+      async () => true
     )
     const router = new TelegramRouter({
       stateStore: h.stateStore,
@@ -349,8 +348,7 @@ describe('Telegram reply drain', () => {
       },
       groupTarget,
       ['check'],
-      async () => true,
-      async () => '/unused'
+      async () => true
     )
     const groupUnauth = await router.routeUpdate(cred, {
       update_id: 2,
@@ -386,7 +384,7 @@ describe('Telegram reply drain', () => {
       { method: 'sendMessage', text: 'two word word ', replyTo: undefined },
       { method: 'sendDocument', hasReply56: true },
       { method: 'sendMessage', text: 'Restarted grou', replyTo: 40 },
-      { method: 'sendMessage', text: 'Telegram limit', replyTo: 57 },
+      { method: 'sendMessage', text: 'Skipped file-5', replyTo: 57 },
       { method: 'sendMessage', text: 'Only the owner', replyTo: 58 }
     ])
   })
