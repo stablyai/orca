@@ -91,7 +91,14 @@ export function AccountCard({
     ) : null)
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-      <span className={cn('min-w-0 text-sm font-medium', renaming && 'opacity-60')}>{title}</span>
+      <span
+        className={cn(
+          'min-w-0 text-sm font-medium',
+          (renaming || (paused && !editing)) && 'opacity-60'
+        )}
+      >
+        {title}
+      </span>
       {renaming && !editing ? <LoadingSpinner className="size-3" /> : null}
       {active && <Badge variant="accountTag">{currentText}</Badge>}
       {tags}
@@ -110,6 +117,7 @@ export function AccountCard({
       data-account-card=""
       data-settings-row=""
       data-current={active || undefined}
+      data-paused={paused || undefined}
       className={cn('@container relative min-w-0 py-2', orderHandle && 'pl-6')}
     >
       {orderHandle}
@@ -159,7 +167,8 @@ export function AccountCard({
             <div
               className={cn(
                 'min-w-0 text-settings-detail @max-[460px]:col-span-2 [&_.truncate]:whitespace-normal',
-                attention ? 'text-destructive' : 'text-muted-foreground'
+                attention ? 'text-destructive' : 'text-muted-foreground',
+                paused && 'opacity-60'
               )}
             >
               {detail}
@@ -168,7 +177,12 @@ export function AccountCard({
         </div>
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[460px]:contents">
           {usage ? (
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start">
+            <div
+              className={cn(
+                'flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start',
+                paused && 'opacity-60'
+              )}
+            >
               {usage}
             </div>
           ) : null}
