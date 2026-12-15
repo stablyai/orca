@@ -5,19 +5,18 @@ import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinn
 import { flashRoomPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
   BotGroupRoomUnavailableError,
   openBotGroupRoom,
   selectActiveBotGroupRoomId
 } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
-import { botGroupRoomUnread } from '@/lib/bot-group-room-unread'
+import { botGroupRoomUnread, type BotGroupRoomUnreadState } from '@/lib/bot-group-room-unread'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import type { AppState } from '@/store/types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
   resolveBotGroupRoomAt,
@@ -26,14 +25,12 @@ import {
   type BotGroupRoomSplit
 } from '../../../../shared/bots/bot-group-rooms'
 import {
-  botGroupRoomMembersOf,
-  botGroupStatus,
   resolveBotGroupRoomStatus,
-  type BotGroupDot,
   type BotGroupRoomStatus
 } from '../../../../shared/bots/bot-group-status'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { createRoomLiveStatusesSelector } from './bot-group-room-live-statuses'
 import { BotChatRowEnd } from './BotChatRowControls'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import { useListHold } from './use-bot-sidebar-older-chats'
@@ -51,20 +48,6 @@ type HeldRoomOrder = {
   visibleIds: readonly string[]
   olderIds: readonly string[]
 }
-
-const createRoomLiveStatusesSelector = () =>
-  createAgentStatusEpochSelector(
-    (state: AppState, group: Pick<BotGroup, 'id' | 'members' | 'threads'>) => {
-      const now = Date.now()
-      const byRoomId = new Map<string, BotGroupDot>()
-      const roomIds = [group.id, ...(group.threads ?? []).map((thread) => thread.id)]
-      for (const roomId of roomIds) {
-        const members = botGroupRoomMembersOf(group, roomId)
-        byRoomId.set(roomId, botGroupStatus({ members }, state.agentStatusByPaneKey, now))
-      }
-      return byRoomId
-    }
-  )
 
 /** Reports a group or room open failure without duplicating notices already shown by a blocked path. */
 export function reportBotGroupOpenError(error: unknown): void {
@@ -157,28 +140,43 @@ export function BotGroupThreads({
   const now = useNow(60_000)
   const [showOlder, setShowOlder] = useState(false)
   const [selectLiveStatuses] = useState(createRoomLiveStatusesSelector)
-  const liveByRoomId = useAppStore((state) => selectLiveStatuses(state, group))
+  const liveByRoomId = useAppStoreFields(['agentStatusEpoch', 'agentStatusByPaneKey'], (state) =>
+    selectLiveStatuses(state, group)
+  )
   const roomIds = useMemo(
     () => [group.id, ...(group.threads ?? []).map((thread) => thread.id)],
     [group.id, group.threads]
   )
-  const unreadFlags = useAppStore(
-    useShallow((state) => roomIds.map((roomId) => botGroupRoomUnread(roomId, state, group)))
+  const unreadFlags = useAppStoreFields(
+    ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
+    useShallow((state: BotGroupRoomUnreadState) =>
+      roomIds.map((roomId) => botGroupRoomUnread(roomId, state, group))
+    )
   )
   const homeKey = useMemo(
     () => folderWorkspaceKey(group.folderWorkspaceId),
     [group.folderWorkspaceId]
   )
-  const frontRoomId = useAppStore((state) => {
-    if (!isGroupForeground) {
-      return null
+  const frontRoomId = useAppStoreFields(
+    [
+      'activeView',
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    (state) => {
+      if (!isGroupForeground) {
+        return null
+      }
+      const activeKey = state.activeWorkspaceKey ?? state.activeWorktreeId
+      if (!activeKey || physicalWorkspaceOf(activeKey) !== homeKey) {
+        return null
+      }
+      return selectActiveBotGroupRoomId(state)
     }
-    const activeKey = state.activeWorkspaceKey ?? state.activeWorktreeId
-    if (!activeKey || physicalWorkspaceOf(activeKey) !== homeKey) {
-      return null
-    }
-    return selectActiveBotGroupRoomId(state)
-  })
+  )
   const rooms = useMemo<BotGroupRoomRowItem[]>(() => {
     const unreadByRoomId = new Map(roomIds.map((roomId, index) => [roomId, unreadFlags[index]!]))
     const mainUnread = unreadByRoomId.get(group.id) ?? false

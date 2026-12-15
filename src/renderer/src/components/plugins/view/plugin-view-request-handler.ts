@@ -10,6 +10,7 @@ import { detectLanguage } from '../../../../../shared/editor-language/editor-lan
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import {
   selectFolderWorkspaces,
@@ -25,6 +26,7 @@ import { restoreActedPanel } from './plugin-view-capture-acts'
 import { capturePanel } from './plugin-view-panel-capture'
 import {
   PLUGIN_PANEL_SHOW_WAIT_MS,
+  PLUGIN_PANEL_SHOWN_KEYS,
   pluginPanelNotShownReason,
   waitForPluginPanelShown
 } from './plugin-view-shown'
@@ -154,7 +156,11 @@ async function openPanel(
     pendingOpenRollback.expectedRouteRequestId = writtenRouteRequestId
     before.setRightSidebarOpen(true)
     shown = await waitForPluginPanelShown({
-      store: useAppStore,
+      store: {
+        getState: useAppStore.getState,
+        subscribe: (listener) =>
+          subscribeAppStoreKeys(PLUGIN_PANEL_SHOWN_KEYS, () => listener(useAppStore.getState()))
+      },
       tabKey,
       initialWorktreeId,
       isSuperseded: () => generation !== openPanelGeneration,

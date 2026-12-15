@@ -6,7 +6,7 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -93,7 +93,10 @@ export function BotGroupRow({
     collapsedGroups.has(foldKey)
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const newCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
   const line: BotRowLine = {
     kind: 'activity',
     place: null,

@@ -8,6 +8,17 @@ import type { AppState } from '@/store/types'
 
 export const PLUGIN_PANEL_SHOW_WAIT_MS = 1_000
 
+/** Every store field the wait reads, for a key-scoped subscription. */
+export const PLUGIN_PANEL_SHOWN_KEYS = [
+  'activeView',
+  'activeWorktreeId',
+  'rightSidebarOpen',
+  'rightSidebarTab',
+  'rightSidebarEffectiveTab',
+  'activePendingCreationId',
+  'pendingWorktreeCreations'
+] as const satisfies readonly (keyof AppState)[]
+
 type PluginPanelVisibilityState = Pick<
   AppState,
   'activeView' | 'activeWorktreeId' | 'rightSidebarOpen' | 'rightSidebarTab'
