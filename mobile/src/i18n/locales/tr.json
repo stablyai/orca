@@ -4259,6 +4259,7 @@
       "renameChatFailed": "Sohbet yeniden adlandırılamadı. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Yalnızca CLI",
+      "chatOnly": "Yalnızca sohbet",
       "saveChangesTo": "{{name}} üzerindeki değişiklikler kaydedilsin mi?",
       "saveChangesToNotes": "{{count}} nottaki değişiklikler kaydedilsin mi?",
       "editsOnPhone": "Düzenlemeleriniz yalnızca bu telefonda.",
@@ -7846,7 +7847,8 @@
       "remoteOnComputer": "Başka bilgisayarlardaki botları eklemek veya kaldırmak için {{host}} üzerinde Orca’yı açın.",
       "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor.",
       "stoppedBeforeReply": "Yanıt vermeden önce durduruldu",
-      "noReply": "Yanıt vermeden sona erdi"
+      "noReply": "Yanıt vermeden sona erdi",
+      "continuedInNextMessage": "Sonraki mesajınızla devam etti"
     },
     "templates": {
       "title": "Bot şablonları",

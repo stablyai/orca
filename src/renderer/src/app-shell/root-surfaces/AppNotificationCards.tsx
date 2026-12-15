@@ -4,7 +4,7 @@ import {
   agentCliPolicy
 } from '../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
-import { Suspense, type JSX } from 'react'
+import { Suspense, useState, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
@@ -38,8 +38,20 @@ const UnexpectedSignoutCard = lazy(() =>
   }))
 )
 
+export const AGENT_CLI_INVITE_AFTER_ONBOARDING_MS = 48 * 60 * 60 * 1000
+
+/** New users get the auto-update ask once they've lived with Orca for two days. */
+export function isAgentCliInviteAllowed(onboardingClosedAt: number | null, now: number): boolean {
+  return (
+    onboardingClosedAt !== null && now - onboardingClosedAt >= AGENT_CLI_INVITE_AFTER_ONBOARDING_MS
+  )
+}
+
 // The CLI invitation is independent of the app updater's sidebar pill.
-function agentCliCardGate({ agentCliUpdates, settings, orcaProfileAuthStatus }: AppState) {
+function agentCliCardGate(
+  { agentCliUpdates, settings, orcaProfileAuthStatus }: AppState,
+  inviteAllowed: boolean | null
+) {
   if (!agentCliUpdates.size) {
     return null
   }
@@ -59,6 +71,13 @@ function agentCliCardGate({ agentCliUpdates, settings, orcaProfileAuthStatus }: 
     !isPairedWebClientWindow() &&
     window.api?.agentCliAutoUpdate
   ) {
+    // Unknown onboarding state: mount nothing rather than flash the standard card before the invite.
+    if (inviteAllowed === null) {
+      return null
+    }
+    if (!inviteAllowed) {
+      return 'standard'
+    }
     return settings.agentCliAutoUpdatePromptSeen ? 'seen' : 'invite'
   }
   return 'standard'
@@ -69,16 +88,23 @@ export function AppNotificationCards({
   activeView,
   shouldMountUpdateCard,
   chatUiHereCornerCardOpen,
-  onChatUiHereCornerCardClose
+  onChatUiHereCornerCardClose,
+  onboardingClosedAt
 }: {
   activeView: TopLevelView
   shouldMountUpdateCard: boolean
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
+  /** Undefined until onboarding state loads; null while onboarding is still open. */
+  onboardingClosedAt: number | null | undefined
 }): JSX.Element {
   const mainWindow = isMainWindow()
+  // Why mount time: the window is judged per launch, so crossing 48h mid-session waits for the next one.
+  const [mountedAt] = useState(() => Date.now())
+  const inviteAllowed =
+    onboardingClosedAt === undefined ? null : isAgentCliInviteAllowed(onboardingClosedAt, mountedAt)
   // Keep the lazy card chunk unloaded until the main window has CLI update state.
-  const cliCard = useAppStore((s) => (mainWindow ? agentCliCardGate(s) : null))
+  const cliCard = useAppStore((s) => (mainWindow ? agentCliCardGate(s, inviteAllowed) : null))
   const suppressStandardCliToast = useAppStoreKey('statusBarVisible')
   const mountCliCard = cliCard !== null && (!suppressStandardCliToast || cliCard !== 'standard')
 
