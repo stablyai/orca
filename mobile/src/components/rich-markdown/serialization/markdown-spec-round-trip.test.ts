@@ -6,6 +6,16 @@ import { currentMarkdown } from '../editing/editor-content'
 
 // CommonMark 0.31 / GFM spec examples for blocks the note reader parses itself, then inputs from note bug reports.
 const CORPUS: readonly string[] = [
+  // Indented code blocks
+  '    a simple\n      indented code block',
+  '1.  foo\n\n    - bar',
+  '    <a/>\n    *hi*\n\n    - one',
+  '    chunk1\n\n    chunk2\n  \n \n \n    chunk3',
+  '    chunk1\n      \n      chunk2',
+  'Foo\n    bar',
+  '    foo\nbar',
+  '        foo\n    bar',
+  '\n    \n    foo\n    ',
   // Fenced code blocks
   '```\n<\n >\n```',
   '~~~\n<\n >\n~~~',
@@ -59,7 +69,12 @@ const CORPUS: readonly string[] = [
   '# Note\n\n```sh\nnpm i\n',
   '- a\n  ```\n  x\n\nafter\n',
   '> ```\n> x\n>\n\nafter\n',
-  '- a\n  ```\n  x\n  \n- b'
+  '- a\n  ```\n  x\n  \n- b',
+  // #69572: an indented code block read as prose
+  'Run this:\n\n    # install deps\n    - not a list\n    x = a * b * c',
+  'Run this:\n\n\t# install deps\n\t- not a list',
+  '    a\n \t- literal\n  \t\tdeeper',
+  '    a\n    \u2003'
 ]
 
 const reference = new MarkdownIt()
