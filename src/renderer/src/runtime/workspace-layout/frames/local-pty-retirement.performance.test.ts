@@ -204,96 +204,116 @@ function terminalRow(
   }
 }
 
-it.each(
-  [20, 200].flatMap((depth) =>
-    (['already absent', 'still bound', 'list-only retirement'] as const).map(
-      (scenario) => [depth, scenario] as const
-    )
-  )
-)('bounds reads for %i attached IDs on an aligned row (%s)', (depth, scenario) => {
-  const { flush, tabs } = seed(1, depth)
-  const { retired } = flush({ bindings: { set: [replacement] } })
-  const { id, terminal } = tabs[0]!
-  const rows = [terminalRow(id, 'hot', 0, 'new')]
-  const ids = ['new', ...terminal.panes.slice(1).map(({ ptyId }) => ptyId)]
-  const expected = ids.slice(0, -1)
-  if (scenario !== 'already absent') {
-    ids[depth - 1] = 'old-0-0'
-  }
-  let listReads = 0
-  let listCopyRequests = 0
-  const countedIds = new Proxy(ids, {
+function measureAlignedRetirement(
+  rowId: string,
+  attached: string[],
+  candidates: string[],
+  live: string[]
+) {
+  const id = 'tab-0'
+  const rows = [terminalRow(id, 'hot', 0, rowId)]
+  const reads = { list: 0, copies: 0, candidates: 0, bindingMap: 0, bindings: 0 }
+  const list = new Proxy(attached, {
     get(target, key, receiver) {
       if (typeof key === 'string' && /^\d+$/.test(key)) {
-        listReads++
+        reads.list++
       } else if (key === 'constructor') {
-        listCopyRequests++
+        reads.copies++
       }
       return Reflect.get(target, key, receiver)
     }
   })
-  let bindingMapReads = 0
-  let bindingValueReads = 0
-  const ptyIdsByLeafId: Record<string, string> = {}
-  for (const [i, { leafId }] of terminal.panes.entries()) {
-    Object.defineProperty(ptyIdsByLeafId, leafId, {
+  const ids = new Proxy(candidates, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        reads.candidates++
+      }
+      return Reflect.get(target, key, receiver)
+    }
+  })
+  const bindings: Record<string, string> = {}
+  for (const [i, ptyId] of live.entries()) {
+    Object.defineProperty(bindings, i, {
       enumerable: true,
       get() {
-        bindingValueReads++
-        return scenario === 'still bound' && i === depth - 1 ? 'old-0-0' : `live-${i}`
+        reads.bindings++
+        return ptyId
       }
     })
   }
-  const tabsByWorktree = { hot: rows }
-  const ptyIdsByTabId = { [id]: countedIds }
   const state = {
-    tabsByWorktree,
-    ptyIdsByTabId,
+    tabsByWorktree: { hot: rows },
+    ptyIdsByTabId: { [id]: list },
     terminalLayoutsByTabId: {
       [id]: {
-        root: terminal.root,
+        root: null,
         activeLeafId: null,
         expandedLeafId: null,
         get ptyIdsByLeafId() {
-          bindingMapReads++
-          return ptyIdsByLeafId
+          reads.bindingMap++
+          return bindings
         }
       }
     }
   }
+  const retired = new Map([['hot', new Map([[id, { rowIndex: 0, ids }]])]])
   const set = vi.spyOn(globalThis, 'Set')
   const values = vi.spyOn(Object, 'values')
-  let patch: ReturnType<typeof frameRetiredLocalRowBindingsPatch>
-  let setCalls: number
-  let valuesCalls: number
   try {
-    patch = frameRetiredLocalRowBindingsPatch(state, retired!)
-    setCalls = set.mock.calls.length
-    valuesCalls = values.mock.calls.length
+    const patch = frameRetiredLocalRowBindingsPatch(state, retired)
+    return { patch, reads, setCalls: set.mock.calls.length, valuesCalls: values.mock.calls.length }
   } finally {
     values.mockRestore()
     set.mockRestore()
   }
-  if (scenario === 'list-only retirement') {
-    expect(patch.ptyIdsByTabId?.[id]).toEqual(expected)
-    expect(patch.tabsByWorktree).toBeUndefined()
-    expect(listReads).toBeLessThan(2 * depth)
-    expect(listCopyRequests).toBe(1)
-    expect(valuesCalls).toBe(0)
-    return
+}
+
+it('skips pane binding reads and allocations on aligned already-absent candidates at 20 and 200 panes', () => {
+  for (const n of [20, 200]) {
+    const attached = Array.from({ length: n }, (_, i) => `live-${i}`)
+    const result = measureAlignedRetirement('live-0', attached, ['old'], attached)
+    expect(result.patch).toEqual({})
+    expect(result.reads.list).toBeLessThanOrEqual(n)
+    expect(result.reads).toMatchObject({ bindingMap: 0, bindings: 0, copies: 0 })
+    expect(result.setCalls).toBe(0)
+    expect(result.valuesCalls).toBe(0)
   }
-  expect(patch).toEqual({})
-  const applied = { ...state, ...patch }
-  expect(applied.tabsByWorktree).toBe(tabsByWorktree)
-  expect(applied.tabsByWorktree.hot).toBe(rows)
-  expect(applied.ptyIdsByTabId).toBe(ptyIdsByTabId)
-  expect(applied.ptyIdsByTabId[id]).toBe(countedIds)
-  expect(listReads).toBeLessThanOrEqual(depth)
-  expect(listCopyRequests).toBe(0)
-  expect(setCalls).toBe(0)
-  expect(valuesCalls).toBe(0)
-  expect(bindingValueReads).toBe(scenario === 'already absent' ? 0 : depth)
-  expect(bindingMapReads).toBe(scenario === 'already absent' ? 0 : 1)
+})
+
+it('skips attached-list scans when an aligned sibling-bound row qualifies and bounds multi-candidate lookups to O(K)', () => {
+  for (const n of [20, 200]) {
+    const prefix = Array.from({ length: n - 1 }, (_, i) => `live-${i}`)
+    const attached = [...prefix, 'old']
+    const single = measureAlignedRetirement('old', attached, ['old'], attached)
+    expect(single.patch).toEqual({})
+    expect(single.reads).toEqual({ list: 0, candidates: 1, bindingMap: 1, bindings: n, copies: 0 })
+    expect(single.setCalls).toBe(0)
+    expect(single.valuesCalls).toBe(0)
+
+    const candidates = [...prefix.map((id) => `old-${id}`), 'old']
+    const bound = measureAlignedRetirement('old', attached, candidates, candidates)
+    expect(bound.patch).toEqual({})
+    expect(bound.reads.list).toBe(0)
+    expect(bound.reads.candidates).toBeLessThanOrEqual(2 * n)
+
+    const retired = measureAlignedRetirement('live-0', attached, candidates, prefix)
+    expect(retired.patch).toEqual({ ptyIdsByTabId: { 'tab-0': prefix } })
+    expect(retired.reads.list).toBeLessThanOrEqual(2 * n - 1)
+    expect(retired.reads.candidates).toBeLessThanOrEqual(2 * n)
+  }
+})
+
+it('filters aligned tail retirements in a single prefix pass below 2N reads at 20 and 200 IDs', () => {
+  for (const n of [20, 200]) {
+    const live = Array.from({ length: n }, (_, i) => `live-${i}`)
+    const prefix = live.slice(0, -1)
+    const result = measureAlignedRetirement('live-0', [...prefix, 'old'], ['old'], live)
+    expect(result.patch.ptyIdsByTabId?.['tab-0']).toEqual(prefix)
+    expect(result.patch.tabsByWorktree).toBeUndefined()
+    expect(result.reads.list).toBeLessThanOrEqual(2 * n - 1)
+    expect(result.reads.copies).toBe(1)
+    expect(result.valuesCalls).toBe(0)
+  }
 })
 
 it.each([20, 200])(

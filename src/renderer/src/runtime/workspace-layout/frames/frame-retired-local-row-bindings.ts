@@ -54,32 +54,30 @@ export function frameRetiredLocalRowBindingsPatch(
     for (const [tabId, { rowIndex, ids }] of candidates) {
       const hint = rows[rowIndex]
       const hintedRow = hint?.id === tabId ? hint : undefined
-      const current = state.ptyIdsByTabId[tabId]
       const singleId = ids.length === 1 ? ids[0] : undefined
-      // Defer the candidate Set until a row or list can actually change.
-      const isCandidate = (id: string) =>
-        singleId === undefined ? ids.includes(id) : id === singleId
+      const unbound = singleId === undefined ? new Set(ids) : undefined
+      const rowId = hintedRow?.ptyId
+      const rowMatchesCandidate = rowId && (unbound ? unbound.has(rowId) : rowId === singleId)
+      let current: string[] | undefined
       let firstIndex = 0
       let firstId: string | undefined
-      if (hintedRow) {
-        const rowId = hintedRow.ptyId
-        const rowCandidate = rowId && isCandidate(rowId)
+      if (hintedRow && !rowMatchesCandidate) {
+        current = state.ptyIdsByTabId[tabId]
         if (current) {
           for (; firstIndex < current.length; firstIndex++) {
             const id = current[firstIndex]!
-            if (isCandidate(id)) {
+            if (unbound ? unbound.has(id) : id === singleId) {
               firstId = id
               break
             }
           }
         }
-        if (firstId === undefined && !rowCandidate) {
+        if (firstId === undefined) {
           continue
         }
       }
 
       const bindings = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
-      const unbound = singleId === undefined ? new Set(ids) : undefined
       let singleBound = false
       for (const leafId in bindings) {
         if (!Object.hasOwn(bindings, leafId)) {
@@ -119,6 +117,7 @@ export function frameRetiredLocalRowBindingsPatch(
       if (!row) {
         continue
       }
+      current ??= state.ptyIdsByTabId[tabId]
       const obsolete = (id: string) => (unbound ? unbound.has(id) : id === singleId)
       const remaining = removeObsoletePtyIds(current, obsolete, firstIndex, firstId)
       if (remaining && remaining !== current) {
