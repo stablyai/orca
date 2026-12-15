@@ -9262,6 +9262,10 @@
           "otherClientsAria": "Hide workspaces created from other Orca clients on shared remote servers",
           "poppedOut": "Hide popped-out workspaces"
         },
+        "SidebarHostSwitch": {
+          "label": "Show projects from",
+          "all": "All"
+        },
         "sidebarHostOptions": {
           "3e102f111c": "All hosts",
           "hosts": "Hosts",
