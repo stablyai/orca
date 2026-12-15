@@ -260,6 +260,10 @@ export function useBotOfferCard({
         ? () => (pending ? void runCreate(recover).catch(toastError) : acceptance.refresh())
         : null,
     openCreated: () => void openCreated().catch(toastError),
+    initialSetup: {
+      agent: createAgent,
+      ...(offer.proposal.agent && offer.proposal.launch ? { launch: offer.proposal.launch } : {})
+    },
     dialog
   }
 }

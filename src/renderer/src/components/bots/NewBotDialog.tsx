@@ -111,7 +111,8 @@ export function NewBotDialog({
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
-  const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
+  const runnable =
+    agentAskedBy || offerAcceptance ? botAgentChoices(menu.model, undefined, true) : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
