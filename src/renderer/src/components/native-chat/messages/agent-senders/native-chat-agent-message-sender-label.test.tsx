@@ -251,7 +251,15 @@ it('requires local session evidence before taking a live bot name or avatar', ()
     agentSenderPublicationsByHost: {
       [PAIRED_HOST]: {
         '*': {
-          associations: [chat, { ...chat, identity: 'dispatch:start', dispatchActor: true }],
+          associations: [
+            chat,
+            {
+              identity: 'dispatch:terminal',
+              paneKey: 'term:leaf',
+              worktreeId: HOME,
+              dispatchActor: true
+            }
+          ],
           principals: [],
           attachments: [],
           revision: { epoch: 'test', revision: 1 }
@@ -273,9 +281,14 @@ it('requires local session evidence before taking a live bot name or avatar', ()
     expect(resolve(value)).toEqual({ bot: null, name: sender.name })
   }
   expect(resolve({ ...sender, bot: undefined }).bot).toBe(movedBot)
-  const worker = { ...peer, bot: undefined }
-  expect(resolve(worker, 'missing').bot).toBeNull()
-  expect(resolve(worker, 'start').bot).toBe(movedBot)
+  expect(resolve({ ...peer, bot: undefined }, 'missing').bot).toBeNull()
+  const start = (id: string, orcaSessionId: typeof WORKER | null) =>
+    resolve(
+      { name: 'Worker', party: { address: `dispatch:${id}`, terminalHandle: null, orcaSessionId } },
+      id
+    )
+  expect(start('terminal', null).bot).toBeNull()
+  expect(start('chat', WORKER)).toEqual({ bot: movedBot, name: movedBot.name })
 })
 
 it('excludes the receiving host even when a peer label names an attached chat', () => {

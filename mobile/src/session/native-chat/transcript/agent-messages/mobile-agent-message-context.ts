@@ -151,14 +151,13 @@ export function createMobileAgentMessageSource(
     locatedWorktree(sender: Sender, dispatchId?: string) {
       const resolution = activeStore.resolve(host, sender, dispatchId)
       if (resolution.kind === 'located') {
-        const { host, sessionId, worktreeId, identity } = resolution.location
-        const startedChat = !!dispatchId && !!sessionId && identity === `dispatch:${dispatchId}`
-        return { host, worktreeId: sessionId ? worktreeId : null, startedChat }
+        const { host, sessionId, worktreeId } = resolution.location
+        return { host, worktreeId: sessionId ? worktreeId : null }
       }
       return resolution.kind === 'legacy' &&
         worktree &&
         legacyTabForSender(activeStore.readLiveTabScope(host, worktree), sender).isChat
-        ? { host, worktreeId: worktree, startedChat: false }
+        ? { host, worktreeId: worktree }
         : null
     },
     updateDock(rows: readonly WorkerDockEntry[] = EMPTY_DOCK) {

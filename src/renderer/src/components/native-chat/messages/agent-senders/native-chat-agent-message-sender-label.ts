@@ -133,7 +133,6 @@ export function agentMessageSenderOwner(
 }
 
 type LabelSource = {
-  startedChat?: boolean
   host: string | null
   tab?: Tab
   sessionId?: string
@@ -168,16 +167,12 @@ function labelSourceSelector(
     const sessionId = association?.sessionId ?? legacyTab?.entityId
     const next = {
       host: association?.host ?? owner,
-      startedChat: Boolean(
-        dispatchId && association?.sessionId && association.identity === `dispatch:${dispatchId}`
-      ),
       tab: association?.tab ?? legacyTab,
       sessionId,
       worktreeId: sessionId ? (association?.worktreeId ?? legacyTab?.worktreeId ?? null) : null
     }
     if (
       next.host !== previous.host ||
-      next.startedChat !== previous.startedChat ||
       next.tab !== previous.tab ||
       next.sessionId !== previous.sessionId ||
       next.worktreeId !== previous.worktreeId
@@ -239,7 +234,7 @@ function useSameHostFallbackBot(
 function useSenderChatBot(chat: LabelSource, sender: AgentMessageSender | undefined): Bot | null {
   const hostId = normalizeExecutionHostId(chat.host)
   return useBotForWorkspace(
-    hostId && isLocalBotSender(sender, chat.startedChat) ? chat.worktreeId : null,
+    hostId && isLocalBotSender(sender) ? chat.worktreeId : null,
     hostId ?? undefined
   )
 }

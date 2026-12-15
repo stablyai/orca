@@ -17,10 +17,9 @@ function normalizeBotLookupName(name: string | null | undefined): string {
   return name?.trim().toLowerCase() ?? ''
 }
 
-/** A display address can spell a live session. Only a structured session or a proved start can identify a local chat. */
+/** A display address can spell a live session. A local chat must carry its structured session. */
 export function isLocalBotSender(
-  sender: AgentMessageSender | undefined,
-  startedChat = false
+  sender: AgentMessageSender | undefined
 ): sender is AgentMessageSender {
   return Boolean(
     sender &&
@@ -28,7 +27,7 @@ export function isLocalBotSender(
     !sender.botHostId &&
     !sender.botId &&
     !sender.teammate &&
-    (sender.party.orcaSessionId?.trim() || (!sender.bot && startedChat))
+    sender.party.orcaSessionId?.trim()
   )
 }
 
@@ -81,10 +80,9 @@ export function createSameHostBotIndexCache<T extends SameHostBotRecord>(): (
 export function resolveSameHostSenderBot<T extends SameHostBotRecord>(
   sender: AgentMessageSender | undefined,
   index: SameHostBotIndex<T> | null,
-  locatedWorktreeId?: string | null,
-  startedChat = false
+  locatedWorktreeId?: string | null
 ): T | null {
-  if (!isLocalBotSender(sender, startedChat) || !index) {
+  if (!isLocalBotSender(sender) || !index) {
     return null
   }
   if (isFolderSenderWorkspace(locatedWorktreeId)) {

@@ -47,14 +47,11 @@ function sameAvatarSource(
 
 function botTarget(source: MessageSource, sender: Sender, dispatchId?: string) {
   const located = source.locatedWorktree(sender, dispatchId)
-  if (
-    !isLocalBotSender(sender, located?.startedChat) ||
-    (!sender.bot && !isFolderSenderWorkspace(located?.worktreeId))
-  ) {
+  if (!sender.bot && !isFolderSenderWorkspace(located?.worktreeId)) {
     return null
   }
   const host = located?.host ?? source.hostKey
-  return host ? { host, worktreeId: located?.worktreeId, startedChat: located?.startedChat } : null
+  return host ? { host, worktreeId: located?.worktreeId } : null
 }
 
 export function useMobileAgentMessageBotAvatar(
@@ -62,7 +59,7 @@ export function useMobileAgentMessageBotAvatar(
   dispatchId?: string
 ): MobileBotAvatarSource | null {
   const source = useContext(MobileAgentMessageContext)
-  const candidate = sender && ((!sender.bot && !!dispatchId) || isLocalBotSender(sender))
+  const candidate = isLocalBotSender(sender)
   const cached = useRef<MobileBotAvatarSource | null>(null)
   const subscribe = useCallback(
     (notify: () => void) => {
@@ -94,12 +91,7 @@ export function useMobileAgentMessageBotAvatar(
   const read = useCallback(() => {
     const target = candidate && source ? botTarget(source, sender, dispatchId) : null
     const bot = target
-      ? resolveSameHostSenderBot(
-          sender,
-          readHostBotIndex(target.host),
-          target.worktreeId,
-          target.startedChat
-        )
+      ? resolveSameHostSenderBot(sender, readHostBotIndex(target.host), target.worktreeId)
       : null
     const next = senderBotMark<MobileBotAvatarSource>(
       sender,
