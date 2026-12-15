@@ -58,6 +58,8 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   endpoints: PublicRuntimeAccessEndpoint[]
   /** Digest of the host's persisted E2EE public key, which its pairing handshake proves. */
   hostKeyFingerprint?: string
+  /** Another saved SSH-managed entry shares this server's canonical host key (via findManagedSshTwin). */
+  hasManagedSshTwin?: boolean
 }
 
 /** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */

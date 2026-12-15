@@ -140,6 +140,26 @@ describe('hasManagedSshTwin', () => {
     const b = sshManagedEnv('b', { hostKeyFingerprint: undefined })
     expect(hasManagedSshTwin([a, b], a.id)).toBe(false)
   })
+
+  it('prefers backend-computed hasManagedSshTwin even when hostKeyFingerprint spellings differ', () => {
+    const padded = sshManagedEnv('master-padded', {
+      hostKeyFingerprint: 'fp-padded',
+      hasManagedSshTwin: true
+    })
+    const unpadded = sshManagedEnv('master-unpadded', {
+      hostKeyFingerprint: 'fp-unpadded',
+      hasManagedSshTwin: true
+    })
+    const backendFalse = sshManagedEnv('master-false', {
+      hostKeyFingerprint: 'fp-same',
+      hasManagedSshTwin: false
+    })
+    const sibling = sshManagedEnv('master-sibling', { hostKeyFingerprint: 'fp-same' })
+
+    expect(hasManagedSshTwin([padded, unpadded], padded.id)).toBe(true)
+    expect(hasManagedSshTwin([padded, unpadded], unpadded.id)).toBe(true)
+    expect(hasManagedSshTwin([backendFalse, sibling], backendFalse.id)).toBe(false)
+  })
 })
 
 describe('RuntimeServerRow removal menu', () => {

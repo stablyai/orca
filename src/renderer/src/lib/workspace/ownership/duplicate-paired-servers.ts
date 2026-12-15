@@ -54,13 +54,21 @@ export function duplicatePairedServerNames(
 export function hasManagedSshTwin(
   environments: readonly Pick<
     PublicKnownRuntimeEnvironment,
-    'id' | 'hostKeyFingerprint' | 'orcadDeployment'
+    'id' | 'hostKeyFingerprint' | 'orcadDeployment' | 'hasManagedSshTwin'
   >[],
   environmentId: string
 ): boolean {
   const self = environments.find((environment) => environment.id === environmentId)
-  const key = self?.hostKeyFingerprint
-  if (!self || !key || !getOrcadSshDeployment(self)) {
+  if (!self || !getOrcadSshDeployment(self)) {
+    return false
+  }
+  // Prefer the backend's canonical twin verdict when present (handles padded/unpadded and
+  // URL-safe Base64 key spellings and multi-endpoint entries without altering fingerprints).
+  if (typeof self.hasManagedSshTwin === 'boolean') {
+    return self.hasManagedSshTwin
+  }
+  const key = self.hostKeyFingerprint
+  if (!key) {
     return false
   }
   return environments.some(

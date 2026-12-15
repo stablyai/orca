@@ -89,7 +89,7 @@ type RuntimeServerRowProps = {
 export function RuntimeServerRow({
   environment,
   duplicateOfNames = NO_DUPLICATES,
-  hasManagedSshTwin = false,
+  hasManagedSshTwin = environment.hasManagedSshTwin ?? false,
   details,
   isActive,
   remoteUpdate,
