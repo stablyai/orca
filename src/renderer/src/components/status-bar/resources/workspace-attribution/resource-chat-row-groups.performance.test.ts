@@ -95,6 +95,23 @@ describe('Resource Manager chat row reuse', () => {
     expect(changed.worktrees[1].memory).toBe(30)
   })
 
+  it("keeps a shown server's unchanged chat lists across its 2 s samples", () => {
+    const cache = createResourceMergeCache()
+    const server = (): RuntimeHostResourceSample => ({
+      hostId: 'runtime:b',
+      worktrees: [
+        {
+          ...sample('/s', 10, true),
+          chats: [{ agentSessionId: 'c', agent: 'claude', name: null, cpu: 1, memory: 5 }]
+        }
+      ]
+    })
+    const chatsOf = () =>
+      mergeSnapshotAndSessions(null, [], context([server()]), undefined, cache)[0].worktrees[0]
+        .chats
+    expect(chatsOf()).toBe(chatsOf())
+  })
+
   it("keeps a terminal workspace's unchanged chats when a fresh sample arrives", () => {
     const cache = createResourceMergeCache()
     const mixed = (secondMemory: number): MemorySnapshot => {

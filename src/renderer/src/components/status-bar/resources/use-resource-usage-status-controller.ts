@@ -54,18 +54,16 @@ export function useResourceUsageStatusController() {
   const windowVisible = useResourceViewVisible()
   const tabActive = windowVisible && open
   const resourceViewActive = tabActive && selectedTab === 'resources'
-  const shown = useResourceShownMachine(resourceViewActive)
+  const shown = useResourceShownMachine(tabActive, resourceViewActive)
   const { serverEnvironmentId } = shown
-  const ptyViewActive = tabActive && selectedTab === 'ptys'
-  const cleanupViewActive = tabActive && selectedTab === 'cleanup'
+  // PTYs and Cleanup list this computer only, so with a server shown they read nothing.
+  const ptyViewActive = tabActive && selectedTab === 'ptys' && !serverEnvironmentId
+  const cleanupViewActive = tabActive && selectedTab === 'cleanup' && !serverEnvironmentId
   const viewActive = resourceViewActive || ptyViewActive
   const localResourcesActive = resourceViewActive && !serverEnvironmentId
+  const bindingsActive = resourceViewActive || ptyViewActive || cleanupViewActive
   const fetchSnapshot = useResourceMemorySnapshot(localResourcesActive)
-  const localPtyInventory = useResourceSessionInventory(
-    workspaceSessionReady,
-    ptyViewActive && !serverEnvironmentId,
-    true
-  )
+  const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)
   const [sortOption, setSortOption] = useState<SortOption>('memory')
   const [collapsedRepos, setCollapsedRepos] = useState<Set<string>>(new Set())
@@ -80,10 +78,7 @@ export function useResourceUsageStatusController() {
     clearSessionsError,
     removeSession,
     removeSessions
-  } = useResourceSessionInventory(
-    workspaceSessionReady,
-    !serverEnvironmentId && (resourceViewActive || cleanupViewActive)
-  )
+  } = useResourceSessionInventory(workspaceSessionReady, localResourcesActive || cleanupViewActive)
   const sessions = sessionInventory.sessions
   const [killConfirm, setKillConfirm] = useState<UnifiedSessionRow | null>(null)
   const [killing, setKilling] = useState(false)
@@ -116,22 +111,26 @@ export function useResourceUsageStatusController() {
     () => [...gitWorktrees, ...folders.map(folderWorkspaceToWorktree)],
     [gitWorktrees, folders]
   )
-  const tabsByWorktree = useAppStore((s) => openSlices.getResourceUsageTabsByWorktree(s, tabActive))
+  const tabsByWorktree = useAppStore((s) =>
+    openSlices.getResourceUsageTabsByWorktree(s, bindingsActive)
+  )
   const [selectPtyTabBindings] = useState(createPtyTabBindingSelector)
   const ptyTabsByWorktree = useAppStore((s) =>
     selectPtyTabBindings(openSlices.getResourceUsageTabsByWorktree(s, ptyViewActive))
   )
   const browserTabsByWorktree = useAppStore((s) =>
-    openSlices.getResourceUsageBrowserTabsByWorktree(s, viewActive)
+    openSlices.getResourceUsageBrowserTabsByWorktree(s, localResourcesActive || ptyViewActive)
   )
   // Why: full binding maps stay behind open sentinels so unchanged counts don't rerender the closed segment.
-  const ptyIdsByTabId = useAppStore((s) => openSlices.getResourceUsagePtyIdsByTabId(s, tabActive))
+  const ptyIdsByTabId = useAppStore((s) =>
+    openSlices.getResourceUsagePtyIdsByTabId(s, bindingsActive)
+  )
   const terminalLayoutsByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageTerminalLayoutsByTabId(s, tabActive)
+    openSlices.getResourceUsageTerminalLayoutsByTabId(s, bindingsActive)
   )
   // Why: sessions awaiting SSH reattach are live on the remote host with no other binding.
   const deferredSshSessionIdsByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, tabActive)
+    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, bindingsActive)
   )
   const shownSnapshot = serverEnvironmentId ? shown.serverSnapshot : snapshot
   // Why: ptyIdsByTabId tracks mounted/live panes only; Resource Manager reads restored wake hints only for classification.

@@ -58,6 +58,13 @@ export function useRuntimeHostResources(
           return
         }
         misses = result.status === 'unreachable' ? misses + 1 : 0
+        // A server that needs an update stops being polled; Refresh still asks.
+        if (result.status === 'update-required') {
+          window.clearInterval(timer)
+          timer = undefined
+        } else if (timer === undefined) {
+          timer = startTimer()
+        }
         setState((prev) =>
           // One slow answer keeps a shown sample; with nothing shown yet, the failure shows now.
           misses === 1 && prev.key === sessionKey && prev.result?.status === 'sampled'
@@ -76,7 +83,8 @@ export function useRuntimeHostResources(
     }
     pollRef.current = poll
     poll()
-    const timer = window.setInterval(() => poll(), pollMs)
+    const startTimer = () => window.setInterval(() => poll(), pollMs)
+    let timer: number | undefined = startTimer()
     return () => {
       cancelled = true
       pollRef.current = () => {}

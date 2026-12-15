@@ -73,10 +73,11 @@ function parseApp(value: unknown): AppMemory | null {
 
 /** One server's whole sample; teammates stay out since their terminals can't be ended from here. */
 export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null {
-  const worktrees = parseSnapshotWorktrees(value)
   const app = isRecord(value) ? parseApp(value.app) : null
   const totalMemory =
     isRecord(value) && isRecord(value.host) ? finiteNumber(value.host.totalMemory) : null
+  // Cheap checks first, so a server that needs an update never has its rows walked.
+  const worktrees = app && totalMemory !== null ? parseSnapshotWorktrees(value) : null
   if (!isRecord(value) || !worktrees || !app || totalMemory === null) {
     return null
   }

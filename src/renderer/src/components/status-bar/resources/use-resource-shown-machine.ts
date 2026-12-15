@@ -16,12 +16,12 @@ import {
 const POLL_MS = 2_000
 
 /** The machine the Resource Manager shows (the Usage popover's choice) and, for a server, its sample. */
-export function useResourceShownMachine(resourceViewActive: boolean) {
-  const usageMachine = useUsageMachine()
+export function useResourceShownMachine(open: boolean, resourceViewActive: boolean) {
+  const usageMachine = useUsageMachine(open)
   const shownHost = parseExecutionHostId(usageMachine.shownHostId)
   // SSH workspaces run through this computer's relay, so they show this computer.
   const serverEnvironmentId = shownHost?.kind === 'runtime' ? shownHost.environmentId : null
-  const localLabel = useLocalMachineLabel(usageMachine.hasOtherMachines)
+  const localLabel = useLocalMachineLabel(open && usageMachine.hasOtherMachines)
   const machine = useMemo<UsageMachineView>(
     () =>
       serverEnvironmentId || usageMachine.shownHostId === LOCAL_EXECUTION_HOST_ID
