@@ -1,3 +1,4 @@
+import type { ORCA_YAML_TOP_LEVEL_KEYS } from './orca-yaml-top-level-keys'
 import { parseDocument } from 'yaml'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
 import type { OrcaHooks, OrcaVmRecipe, OrcaVmRecipeDiagnostic } from './orca-yaml-hook-types'
@@ -28,18 +29,6 @@ function asTrimmedString(value: unknown): string | undefined {
   const trimmed = value.trim()
   return trimmed || undefined
 }
-
-// parseOrcaYaml can only read keys listed here, so this stays the full top-level key set.
-export const ORCA_YAML_TOP_LEVEL_KEYS = [
-  'scripts',
-  'setupAgentStartupPolicy',
-  'issueCommand',
-  'defaultTabs',
-  'commands',
-  'secrets',
-  'environmentRecipes',
-  'worktree'
-] as const
 
 type OrcaYamlTopLevel = Partial<Record<(typeof ORCA_YAML_TOP_LEVEL_KEYS)[number], unknown>>
 

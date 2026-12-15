@@ -895,8 +895,8 @@
       "useExample": "이 예시 사용",
       "description": "워크스페이스를 만들 때 이 폴더에서 실행되는 스크립트입니다. 모든 워크스페이스가 이 폴더를 공유합니다. 로컬 스크립트는 이 컴퓨터에 저장되고, `orca.yaml` 스크립트는 팀과 공유됩니다.",
       "invalidSetup": "파일은 있지만 Orca가 유효한 설정 스크립트를 찾을 수 없습니다.",
-      "supportedKeys": "지원되는 키만 정의하세요: `scripts` 및 `setup`.",
-      "supportedArchiveKeys": "지원하는 키만 정의하세요: `scripts`, `setup`, `archive`.",
+      "supportedKeys": "지원되는 최상위 키는 {{keys}}입니다. `setup` 항목을 `scripts` 아래에 작성하세요.",
+      "supportedArchiveKeys": "지원되는 최상위 키는 {{keys}}입니다. `setup` 및 `archive` 항목을 `scripts` 아래에 작성하세요.",
       "invalidArchive": "파일은 있지만 Orca가 유효한 setup 또는 archive 스크립트를 찾지 못했습니다."
     },
     "uninstall": {
@@ -10395,7 +10395,7 @@
           "175daba180": "예시",
           "623e0c9f31": "`orca.yaml`을 구문 분석할 수 없습니다",
           "07ba35bc68": "`scripts:` 아래의 들여쓰기를 확인하세요. 훅 키는 두 칸, 명령 줄은 네 칸을 사용해야 합니다.",
-          "787ca433ef": "지원되는 키만 정의하세요: `scripts`, `setup`, `archive`, `issueCommand`.",
+          "787ca433ef": "지원되는 최상위 키는 {{keys}}입니다. `setup` 및 `archive` 항목을 `scripts` 아래에 작성하세요.",
           "ecc73d9125": "아래의 작동하는 템플릿과 비교하고 필요한 경우 그 형식을 복사하세요.",
           "0cc712b823": "핵심 구성 파일이 저장소 루트에 있지만 Orca가 아직 지원되는 훅 정의를 구문 분석할 수 없습니다.",
           "aba825233f": "파일에는 이 버전의 Orca가 인식하지 못하는 구성 키가 포함되어 있습니다. Orca를 업데이트하거나 파일에 오타가 있는지 확인해야 할 수도 있습니다.",
