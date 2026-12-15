@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -36,7 +36,8 @@ export function useNativeChatMoveOffer(
 ): NativeChatMoveOffer | null {
   const agent = MOVABLE_AGENTS.find((candidate) => candidate === nativeChat?.agent)
   // The chat's own host, as its tab records it; the workspace's host only when the tab names none.
-  const hostId = useAppStore(
+  const hostId = useAppStoreFields(
+    ['unifiedTabsByWorktree', 'folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
     (state) =>
       state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === unifiedTabId)
         ?.executionHostId ??
