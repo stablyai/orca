@@ -172,11 +172,13 @@ export function AgentLaunchSetupFooter({
             entry={entry}
             composerRef={attachComposer}
             disabled={disabled}
-            onLaunch={(prompt) =>
-              surface.current === 'terminal' && terminalBlocked
-                ? false
-                : onLaunch(surface.current, prompt)
-            }
+            onLaunch={(prompt) => {
+              // A profile chosen while the composer loaded can drop the surface launch() kept.
+              const next = entry.surfaces.includes(surface.current)
+                ? surface.current
+                : entry.defaultSurface
+              return next === 'terminal' && terminalBlocked ? false : onLaunch(next, prompt)
+            }}
           />
         </Suspense>
       </div>
