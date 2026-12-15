@@ -27,10 +27,10 @@ import {
   completeJournalDomainCompaction,
   journalDomainCompactionState,
   pruneJournalDomainRetiredPage,
-  reclaimJournalDomainPage,
   type JournalDomainMaintenance,
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
+import { reclaimJournalDomainPage } from './journal-domain-page-reclaim'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
@@ -40,6 +40,7 @@ import {
   discardJournalDomainImportPage,
   type JournalDomainImportDiscard
 } from './journal-domain-import-discard'
+import { readDeletedChats } from './journal-deleted-chats'
 import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
@@ -49,13 +50,17 @@ import { settleJournalLegacyCompare } from './database/journal-legacy-compare'
 import { recordJournalLegacyCopyFailure } from './database/journal-legacy-copies'
 import {
   cutJournalConnectorReplies,
+  enqueueFilledJournalConnectorReply,
   fillJournalConnectorReplies,
   recutJournalConnectorReplies,
   holdJournalConnectorRepliesForRetry,
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
+import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
 import type {
+  JournalConnectorAcknowledgement,
+  JournalConnectorFilledReply,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyRetryRows,
@@ -106,6 +111,7 @@ export type JournalSqlMaintenance =
   | { kind: 'legacy-copy-failed'; sessionId: string; error: string }
   // The reply outbox's rows outside any chat's lane: filled with outcomes, and sent.
   | { kind: 'connector-replies-fill'; fills: readonly JournalConnectorReplyFill[]; now: number }
+  | { kind: 'connector-replies-enqueue-filled'; row: JournalConnectorFilledReply }
   | { kind: 'connector-replies-sent'; keys: readonly JournalConnectorReplyKey[]; now: number }
   | { kind: 'connector-replies-cut'; rows: JournalConnectorReplyCutRows }
   | {
@@ -116,6 +122,7 @@ export type JournalSqlMaintenance =
     }
   | { kind: 'connector-replies-release'; claimMessageId: string }
   | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
+  | { kind: 'connector-replies-acknowledge'; acknowledgement: JournalConnectorAcknowledgement }
 
 export type JournalSqlProjectionState = JournalDomainImportState
 
@@ -128,6 +135,7 @@ export type JournalSqlMaintenanceResult =
   | JournalSqlEventTailResult
   | JournalDomainMaintenanceResult
   | JournalDomainImportDiscard
+  | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
   | ReturnType<typeof discardForgottenJournalChatPage>
   | boolean
   | string
@@ -197,6 +205,7 @@ export function applyJournalSqlMaintenance(
         kind: 'records',
         records: {
           ...records,
+          deletedChats: readDeletedChats(db),
           sessionTabs: records.sessionTabs?.entries() ?? null,
           backgroundSessions: storedAgentSessionBackground(records.sessionTabs)
         }
@@ -223,6 +232,8 @@ export function applyJournalSqlMaintenance(
     }
     case 'connector-replies-fill':
       return fillJournalConnectorReplies(db, operation.fills, operation.now) > 0
+    case 'connector-replies-enqueue-filled':
+      return enqueueFilledJournalConnectorReply(db, operation.row)
     case 'connector-replies-sent':
       sentJournalConnectorReplies(db, operation.keys, operation.now)
       return true
@@ -241,6 +252,11 @@ export function applyJournalSqlMaintenance(
       return releaseJournalConnectorClaim(db, operation.claimMessageId) > 0
     case 'connector-replies-retry-hold':
       return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
+    case 'connector-replies-acknowledge':
+      return {
+        kind: 'connector-reply-acknowledgements',
+        keys: updateJournalConnectorAcknowledgement(db, operation.acknowledgement)
+      }
     case 'import-page':
       return insertJournalDomainImportPage(db, operation.target, operation.page)
     case 'import-finish':

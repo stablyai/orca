@@ -100,7 +100,12 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
     const readers = new BridgePageReaders(undefined, false, (issue) => refused.push(issue))
     const relayedRoute = { pathname: '/h/phone/group/g1', params: { executionHost: SERVER } }
     const trailingSlashRoute = { pathname: '/h/phone/group/g1/', params: { executionHost: SERVER } }
+    const localParamRoute = {
+      pathname: '/h/phone/group/g1',
+      params: { executionHost: LOCAL_EXECUTION_HOST_ID }
+    }
     readers.ready({ v: 1, type: 'ready' })
+    expect(readers.accepts(localParamRoute)).toBe(true)
     expect(readers.accepts(relayedRoute)).toBe(false)
     expect(readers.accepts(trailingSlashRoute)).toBe(false)
     expect(refused).toEqual(['relayed-group-rooms-unsupported', 'relayed-group-rooms-unsupported'])

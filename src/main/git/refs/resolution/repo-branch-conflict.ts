@@ -1,22 +1,33 @@
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import { resolveConfiguredRemoteBranchName } from '../snapshot/branch-ref-snapshot-data'
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import {
-  probeAnyExactRef,
-  probeAnyExactRefBatched,
+  BranchNamespaceConflictError,
+  buildRemoteAncestorConflictRefs,
+  buildRemoteBranchConflictRefs,
+  flattenBlockedBranchSegment,
+  foldGitRefNameCase,
+  resolveBranchConflictOrFlatten
+} from './branch-namespace-conflict'
+import {
+  probeFirstExactRef,
+  probeFirstExactRefBatched,
   type ExactRefProbeExec,
   type ExactRefProbeExecOptions,
   type ExactRefProbeStdinExec
 } from './exact-ref-probe'
 
+export {
+  BranchNamespaceConflictError,
+  flattenBlockedBranchSegment,
+  foldGitRefNameCase,
+  resolveBranchConflictOrFlatten
+}
 export type BranchConflictKind = 'local' | 'remote'
 /** Exact-name creates must refuse when a probe could not decide. */
 export type StrictBranchConflictKind = BranchConflictKind | 'unknown'
-
-class BranchNamespaceConflictError extends WorktreeCreateCollisionError {}
 
 function runGit(
   exec: ExactRefProbeExec,
@@ -98,7 +109,9 @@ async function getNamespaceConflictKind(
     const foldedExistingRef = foldGitRefNameCase(existingRef)
     if (foldedRef.startsWith(`${foldedExistingRef}/`)) {
       throw new BranchNamespaceConflictError(
-        `Branch "${ref.slice('refs/heads/'.length)}" is blocked by existing branch "${existingRef.slice('refs/heads/'.length)}". Pick a different branch name.`
+        ref.slice('refs/heads/'.length),
+        existingRef.slice('refs/heads/'.length),
+        'local'
       )
     }
     if (foldedExistingRef === foldedRef || foldedExistingRef.startsWith(`${foldedRef}/`)) {
@@ -108,53 +121,20 @@ async function getNamespaceConflictKind(
   return hasRemoteDescendant ? 'remote' : null
 }
 
-export function foldGitRefNameCase(name: string): string {
-  return name.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
-}
-
-function buildRemoteBranchConflictRefs(
-  remoteNames: readonly string[],
-  branchName: string,
-  allowedBaseRef: string | undefined
-): string[] {
-  const refs = new Set<string>()
-  for (const remoteName of remoteNames) {
-    const ref = `refs/remotes/${remoteName}/${branchName}`
-    if (!isSafeGitRefName(ref)) {
-      continue
-    }
-    // Matching the checkout base is allowed even when multiple remotes carry the same branch.
-    if (
-      isAllowedRemoteBaseRef(ref, allowedBaseRef) &&
-      resolveConfiguredRemoteBranchName(ref, remoteNames) === branchName
-    ) {
-      return []
-    }
-    // Prefer the longest configured remote prefix when names overlap.
-    if (
-      !isAllowedRemoteBaseRef(ref, allowedBaseRef) &&
-      resolveConfiguredRemoteBranchName(ref, remoteNames) === branchName
-    ) {
-      refs.add(ref)
-    }
-  }
-  return [...refs]
-}
-
 /** Batch remote probes; use per-ref lookups only when stdin is unavailable or the batch is undecided. */
-async function probeAnyRemoteConflictRef(
+async function probeFirstRemoteConflictRef(
   exec: ExactRefProbeExec,
   batchedExec: ExactRefProbeStdinExec | undefined,
   candidateRefs: readonly string[],
   probeOptions: ExactRefProbeExecOptions
-): Promise<{ found: boolean; unknown: boolean }> {
+): Promise<{ foundRef: string | null; unknown: boolean }> {
   if (batchedExec) {
-    const batched = await probeAnyExactRefBatched(batchedExec, candidateRefs, probeOptions)
+    const batched = await probeFirstExactRefBatched(batchedExec, candidateRefs, probeOptions)
     if (!batched.unknown) {
-      return { found: batched.found, unknown: false }
+      return { foundRef: batched.foundRef, unknown: false }
     }
   }
-  return probeAnyExactRef(exec, candidateRefs, probeOptions)
+  return probeFirstExactRef(exec, candidateRefs, probeOptions)
 }
 
 /** Run branch-conflict policy through the host that owns Git execution. */
@@ -185,6 +165,7 @@ export async function getBranchConflictKindViaExec(
   }
   const remoteNames = (await readRemoteNames(exec, probeOptions)) ?? []
   const candidateRefs = buildRemoteBranchConflictRefs(remoteNames, branchName, allowedBaseRef)
+  const remoteAncestorRefs = buildRemoteAncestorConflictRefs(remoteNames, branchName)
   const namespaceConflict = await getNamespaceConflictKind(
     exec,
     branchName,
@@ -192,22 +173,30 @@ export async function getBranchConflictKindViaExec(
     candidateRefs,
     probeOptions
   )
-  if (namespaceConflict || candidateRefs.length === 0) {
+  if (namespaceConflict || (candidateRefs.length === 0 && remoteAncestorRefs.size === 0)) {
     return namespaceConflict
   }
 
+  let foundRemoteRef: string | null = null
   try {
-    const { found: hasRemoteConflict } = await probeAnyRemoteConflictRef(
+    const probe = await probeFirstRemoteConflictRef(
       exec,
       batchedExec,
-      candidateRefs,
+      [...candidateRefs, ...remoteAncestorRefs.keys()],
       probeOptions
     )
-
-    return hasRemoteConflict ? 'remote' : null
+    foundRemoteRef = probe.foundRef
   } catch {
     return null
   }
+  if (foundRemoteRef === null) {
+    return null
+  }
+  const blockingAncestor = remoteAncestorRefs.get(foundRemoteRef)
+  if (blockingAncestor !== undefined) {
+    throw new BranchNamespaceConflictError(branchName, blockingAncestor, 'remote')
+  }
+  return 'remote'
 }
 
 /** Same policy as getBranchConflictKindViaExec, but a probe that could not decide is 'unknown', not free.
@@ -236,6 +225,7 @@ export async function getBranchConflictKindStrictViaExec(
       branchName,
       allowedBaseRef
     )
+    const remoteAncestorRefs = buildRemoteAncestorConflictRefs(knownRemoteNames, branchName)
     try {
       const namespaceConflict = await getNamespaceConflictKind(
         exec,
@@ -256,9 +246,18 @@ export async function getBranchConflictKindStrictViaExec(
     if (remoteNames === null) {
       return 'unknown'
     }
-    if (candidateRefs.length > 0) {
-      const remote = await probeAnyRemoteConflictRef(exec, batchedExec, candidateRefs, options)
-      if (remote.found) {
+    if (candidateRefs.length > 0 || remoteAncestorRefs.size > 0) {
+      const remote = await probeFirstRemoteConflictRef(
+        exec,
+        batchedExec,
+        [...candidateRefs, ...remoteAncestorRefs.keys()],
+        options
+      )
+      if (remote.foundRef !== null) {
+        const blockingAncestor = remoteAncestorRefs.get(remote.foundRef)
+        if (blockingAncestor !== undefined) {
+          throw new BranchNamespaceConflictError(branchName, blockingAncestor, 'remote')
+        }
         return 'remote'
       }
       unknown ||= remote.unknown
@@ -318,14 +317,4 @@ export function getBranchConflictKind(
     runLocalGit,
     allowLocalBranch
   )
-}
-
-function isAllowedRemoteBaseRef(refName: string, allowedBaseRef: string | undefined): boolean {
-  if (!allowedBaseRef) {
-    return false
-  }
-  const normalizedAllowedRef = allowedBaseRef.startsWith('refs/remotes/')
-    ? allowedBaseRef
-    : `refs/remotes/${allowedBaseRef}`
-  return refName === normalizedAllowedRef
 }

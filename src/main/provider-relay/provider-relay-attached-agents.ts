@@ -52,10 +52,13 @@ export function track(
 ) {
   markersFor.set(child, markers)
   attached.set(chatKey, child)
+  const instance = daemonInstance ?? relayOf.get(child)?.daemonInstance
+  const invalidate = (): void => invalidateProviderRelayLookup(instance, child.relayId)
   child.once('exit', () => {
     if (attached.get(chatKey) === child) {
       attached.delete(chatKey)
     }
+    invalidate()
   })
   // A daemon stream drop after quit began hands the agent off before eviction runs.
   child.once(RELAYED_CHILD_HANDED_OFF, () => {
@@ -65,14 +68,15 @@ export function track(
   })
   if (providerRelayAgentShared(markers.agent)) {
     const owner = Symbol('shared-relay-attachment')
-    const instance = daemonInstance ?? relayOf.get(child)?.daemonInstance
     noteSharedProviderRelayAttached(child.relayId, true, owner)
     const letGo = (): void => {
       noteSharedProviderRelayAttached(child.relayId, false, owner)
-      invalidateProviderRelayLookup(instance, child.relayId)
+      invalidate()
     }
     child.once('exit', letGo)
     child.once(RELAYED_CHILD_DAEMON_DETACHED, letGo)
+  } else {
+    child.once(RELAYED_CHILD_DAEMON_DETACHED, invalidate)
   }
 }
 
@@ -128,6 +132,14 @@ export function hasAttachedProviderRelay(chatKey: string): boolean {
     return pooledProviderRelayChat(chatKey)?.keepable() === true
   }
   return child.exited === null && !child.handedOff
+}
+
+/** True when this app currently holds a live local dedicated attachment for `relayId`. */
+export function hasAttachedProviderRelayId(chatKey: string, relayId: string): boolean {
+  const child = attached.get(chatKey)
+  return (
+    child !== undefined && child.relayId === relayId && child.exited === null && !child.handedOff
+  )
 }
 
 /**

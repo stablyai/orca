@@ -281,6 +281,10 @@ async function startWorker({
     })
     expect(await followUp.result).toMatchObject({ ok: true })
     await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+    // A ready provider has not yet been handed the follow-up; a Stop before that leaves it queued to start the agent again.
+    await eventually(async () =>
+      expect((await current.submission(followUp.id))?.handedOverAt).toBeDefined()
+    )
     const resumed = sessions.get(SESSION)?.child
     if (!resumed?.generation) {
       throw new Error('expected the resumed provider')
@@ -398,7 +402,10 @@ it('wakes on a proven exit when the journal detail read fails and leaves an expl
     { turnOutcome: 'interruption', dispatchId: worker.dispatch.id }
   ])
   await worker.resume()
-  await worker.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
+  // As a person's Stop does: under the session's serialization, never between a delivery's steps.
+  await worker.current.host.serialize(SESSION, () =>
+    worker.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
+  )
   expect(worker.project()).toMatchObject({
     liveness: { verdict: 'exited' },
     attention: { requiresAction: false },

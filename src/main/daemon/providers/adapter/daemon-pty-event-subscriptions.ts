@@ -66,6 +66,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   dispose(): void {
     this.removeRetirementReconnectListener()
+    this.staleBundleRecheck.cancel()
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
@@ -249,6 +250,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   async disconnectOnly(): Promise<void> {
     if (!this.disconnectOnlyPromise) {
       this.removeRetirementReconnectListener()
+      this.staleBundleRecheck.cancel()
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false

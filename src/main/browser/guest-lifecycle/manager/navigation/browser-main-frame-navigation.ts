@@ -23,3 +23,19 @@ export function isStartedByOwnPage(
     return false
   }
 }
+
+/** The guest's top document itself started it, not one of its frames, an opener or the browser. */
+export function isStartedByTopDocument(
+  guest: Electron.WebContents,
+  initiator: Electron.WebFrameMain | null | undefined
+): boolean {
+  try {
+    return Boolean(
+      initiator &&
+      !initiator.isDestroyed() &&
+      initiator.frameTreeNodeId === guest.mainFrame.frameTreeNodeId
+    )
+  } catch {
+    return false
+  }
+}

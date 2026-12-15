@@ -1,0 +1,65 @@
+import { splitAiVaultSearchQuery } from './ai-vault-search-query-operators'
+
+const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u
+// Punctuation typed around a word ("security?", "(legal)") is not part of it; c++ and c# keep theirs.
+const TERM_EDGES = /^[^\p{L}\p{N}\p{M}+#]+|[^\p{L}\p{N}\p{M}+#]+$/gu
+// Scripts written without spaces between words: every position starts a word.
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+
+/** One session a search names because its name matches the query somewhere the index cannot see. */
+export type AiVaultSearchNamedSession = { agent: string; sessionId: string }
+
+export const AI_VAULT_SEARCH_NAMED_SESSIONS_MAX = 512
+
+/** The query's free-text words, folded; a title matches when it has every one at a word start. */
+export function aiVaultTitleSearchTerms(query: string): string[] {
+  const terms = splitAiVaultSearchQuery(query).terms.map((term) =>
+    term.replace(TERM_EDGES, '').toLowerCase()
+  )
+  return [...new Set(terms.filter(Boolean))]
+}
+
+/** Whether the query has words the index plans a text search for, not only operators, marks or punctuation. */
+export function aiVaultSearchQueryHasWords(query: string): boolean {
+  return aiVaultTitleSearchTerms(query).some((term) => /[\p{L}\p{N}\p{Co}]/u.test(term))
+}
+
+/** Whether a word index is a good lookup for the term: a spaced script, and more to look up than one letter beside symbols. "c++" and "#1" would look up only "c" and "1". */
+export function aiVaultTitleTermStartsWords(term: string): boolean {
+  if (UNSPACED_SCRIPT.test(term)) {
+    return false
+  }
+  const letters = term.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+  return letters >= 2 || (letters === 1 && /^[\p{L}\p{N}\p{M}]+$/u.test(term))
+}
+
+export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]): boolean {
+  if (terms.length === 0) {
+    return false
+  }
+  const folded = title.toLowerCase()
+  return terms.every((term) => startsWordIn(folded, term))
+}
+
+function startsWordIn(text: string, term: string): boolean {
+  const first = String.fromCodePoint(term.codePointAt(0)!)
+  // "ai" finds "AI Elements", not "Email".
+  const anywhere = !WORD_CHARACTER.test(first) || UNSPACED_SCRIPT.test(first)
+  for (let at = text.indexOf(term); at !== -1; at = text.indexOf(term, at + 1)) {
+    if (anywhere || at === 0) {
+      return true
+    }
+    const before = codePointBefore(text, at)
+    if (!WORD_CHARACTER.test(before) || UNSPACED_SCRIPT.test(before)) {
+      return true
+    }
+  }
+  return false
+}
+
+function codePointBefore(text: string, at: number): string {
+  const unit = text.charCodeAt(at - 1)
+  const paired = unit >= 0xdc00 && unit <= 0xdfff && at >= 2
+  return text.slice(paired ? at - 2 : at - 1, at)
+}

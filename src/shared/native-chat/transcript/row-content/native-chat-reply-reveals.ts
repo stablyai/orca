@@ -15,6 +15,7 @@ export type NativeChatReplyRevealTracker = {
   rowKeys: readonly string[]
   loadedMessageIds: ReadonlySet<string> | null
   known: Set<string>
+  heldDrawnCount?: number
 }
 
 export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTracker {
@@ -54,9 +55,11 @@ export function nativeChatReplyRevealTrackerFor(
 export function trackNativeChatReplyRows(
   state: NativeChatReplyRevealTracker,
   rowKeys: readonly string[],
-  loadedMessageIds: ReadonlySet<string>
+  loadedMessageIds: ReadonlySet<string>,
+  heldDrawnCount = 0
 ): NativeChatReplyReveals {
-  if (state.rowKeys !== rowKeys || state.loadedMessageIds !== loadedMessageIds) {
+  const caughtUp = state.heldDrawnCount !== undefined && state.heldDrawnCount !== heldDrawnCount
+  if (state.rowKeys !== rowKeys || state.loadedMessageIds !== loadedMessageIds || caughtUp) {
     const present = new Set(rowKeys)
     const lastKey = rowKeys.at(-1)
     const { begun, drawn } = state.reveals
@@ -68,7 +71,8 @@ export function trackNativeChatReplyRows(
       }
     }
     // Remember loaded rows across section collapse/reopen so returning history cannot begin a new reveal.
-    if (lastKey !== undefined && !state.known.has(lastKey) && state.known.size > 0) {
+    // Rows arriving on a held-drawn catch-up pass also start fully shown instead of pacing from char 0.
+    if (!caughtUp && lastKey !== undefined && !state.known.has(lastKey) && state.known.size > 0) {
       begun.add(lastKey)
     }
     // Only message rows reveal, and only loaded ones can return, so nothing else is kept.
@@ -82,6 +86,9 @@ export function trackNativeChatReplyRows(
     }
     state.rowKeys = rowKeys
     state.loadedMessageIds = loadedMessageIds
+    state.heldDrawnCount = heldDrawnCount
+  } else if (state.heldDrawnCount === undefined) {
+    state.heldDrawnCount = heldDrawnCount
   }
   return state.reveals
 }

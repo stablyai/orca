@@ -1,5 +1,6 @@
 import { getPtyIpc } from '../pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import { tryGetProviderForPty } from '../provider/registry'
 import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
 import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
@@ -29,22 +30,7 @@ export function installPtySnapshotIpcHandlers(deps: {
     async (
       _event,
       args: { id?: unknown; opts?: { scrollbackRows?: unknown } }
-    ): Promise<{
-      data: string
-      frameRestoreAnsi?: string
-      cols: number
-      rows: number
-      cwd?: string | null
-      lastTitle?: string
-      seq?: number
-      pendingDeliveryStartSeq?: number
-      source?: 'headless' | 'renderer'
-      alternateScreen?: boolean
-      scrollbackAnsi?: string
-      pendingEscapeTailAnsi?: string
-      kittyKeyboardFlags?: number
-      terminalOwner?: 'shell'
-    } | null> => {
+    ): Promise<PtyMainBufferSnapshot | null> => {
       if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
         return null
       }
@@ -61,12 +47,18 @@ export function installPtySnapshotIpcHandlers(deps: {
         if (providerSnapshotRequired && !providerSnapshot) {
           return null
         }
-        const snapshot =
+        const image =
           providerSnapshot ??
           (await runtime.serializeHiddenOutputRecoveryBuffer(args.id, {
             scrollbackRows
           }))
-        if (!snapshot || typeof snapshot.seq !== 'number') {
+        if (!image) {
+          return null
+        }
+        // Images drop OSC palette mutations whatever their source; main's model also tracks theme pushes (#58726).
+        const colorState = runtime.readHeadlessTerminalColorState(args.id, runtimeSeqBeforeSnapshot)
+        const snapshot = colorState ? { ...image, colorState } : image
+        if (typeof snapshot.seq !== 'number') {
           return snapshot
         }
         // Include the pending-queue boundary so restore deduplication cannot swallow unseen live chunks.

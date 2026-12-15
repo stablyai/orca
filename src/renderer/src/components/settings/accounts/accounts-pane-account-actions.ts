@@ -149,10 +149,16 @@ export function createCodexAccountActionRunner(
         return
       }
       toast.error(
-        translate(
-          'auto.components.settings.AccountsPane.5bf8764953',
-          'Codex account update failed.'
-        ),
+        isRemoteAccountScope && action === 'adding'
+          ? translate(
+              'accounts.remoteCodexAddFailed',
+              'Could not add a Codex account on {{value0}}.',
+              { value0: accountRuntime.label }
+            )
+          : translate(
+              'auto.components.settings.AccountsPane.5bf8764953',
+              'Codex account update failed.'
+            ),
         {
           description: getCodexAccountErrorDescription(error)
         }

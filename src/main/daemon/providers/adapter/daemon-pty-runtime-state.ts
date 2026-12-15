@@ -1,4 +1,5 @@
 import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
+import { StaleBundleRecheck } from './stale-bundle-recheck'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
@@ -102,6 +103,7 @@ export abstract class DaemonPtyRuntimeState {
   protected idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
   protected respawnPromise: Promise<void> | null = null
   protected staleBundleReplacementPromise: Promise<void> | null = null
+  protected readonly staleBundleRecheck = new StaleBundleRecheck()
   protected writeRecoveryPromise: Promise<void> | null = null
   protected writeRecoveryAttempted = false
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []

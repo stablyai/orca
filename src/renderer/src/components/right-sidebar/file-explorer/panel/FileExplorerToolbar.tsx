@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw } from 'lucide-react'
+import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -39,6 +39,11 @@ type FileExplorerToolbarProps = {
   onToggleGitIgnoredFiles: () => void
   showDotfiles: boolean
   onToggleDotfiles: () => void
+  searchOpen: boolean
+  hasActiveSearchFilters: boolean
+  searchRegionId?: string
+  searchToggleRef?: React.Ref<HTMLButtonElement>
+  onToggleSearch: () => void
 }
 
 function formatOpenInAppLabel(appName: string): string {
@@ -67,18 +72,55 @@ export function FileExplorerToolbar({
   showGitIgnoredFiles,
   onToggleGitIgnoredFiles,
   showDotfiles,
-  onToggleDotfiles
+  onToggleDotfiles,
+  searchOpen,
+  hasActiveSearchFilters,
+  searchRegionId,
+  searchToggleRef,
+  onToggleSearch
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
+  const panelSearchShortcut = useOptionalShortcutLabel('page.search')
+  const globalSearchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
+  const searchShortcuts = [panelSearchShortcut, globalSearchShortcut].filter(
+    (label, index, all): label is string => Boolean(label) && all.indexOf(label) === index
+  )
+  const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
   return (
-    <div className="flex h-7 min-h-7 items-center gap-1.5 px-2">
+    <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
         className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
         title={repoName}
       >
         {repoName}
       </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            ref={searchToggleRef}
+            type="button"
+            variant="ghost-muted-disclosure"
+            size="icon-xs"
+            data-explorer-search-toggle=""
+            className="relative"
+            aria-label={searchLabel}
+            aria-expanded={searchOpen}
+            aria-controls={searchRegionId}
+            onClick={onToggleSearch}
+          >
+            <Search className="size-3" />
+            {!searchOpen && hasActiveSearchFilters ? (
+              <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-foreground" />
+            ) : null}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {searchShortcuts.length > 0
+            ? `${searchLabel} (${searchShortcuts.join(' / ')})`
+            : searchLabel}
+        </TooltipContent>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

@@ -18,6 +18,14 @@ import {
   agentAccountSwitchText,
   type AgentAccountSwitchNotice
 } from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
+import {
+  AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+  agentPermissionNextMessageText
+} from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import {
+  CODEX_MODEL_REROUTE_FRAME_KIND,
+  codexModelRerouteText
+} from '../../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
 
 export const codexFailures = defineFixture({
   width: 440,
@@ -202,6 +210,31 @@ export const accountNotMoved = defineFixture({
   )
 })
 
+// A Claude chat where Full access was picked during a running reply that can't take it live.
+export const permissionNextMessage = defineFixture({
+  width: 600,
+  render: () => {
+    const notice = { mode: 'full-access' as const, agent: 'claude' }
+    const head = JSON.stringify(notice)
+    const block: NativeChatTextBlock = {
+      type: 'text',
+      text: agentPermissionNextMessageText(notice),
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'orca',
+        kind: AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+        payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+      }
+    }
+    return (
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Claude" />
+      </div>
+    )
+  }
+})
+
 function OutdatedAgyNotice({
   phase = 'idle',
   updated = false
@@ -261,4 +294,34 @@ export const antigravityOutdatedFailed = defineFixture({
 export const antigravityOutdatedUpdated = defineFixture({
   width: 600,
   render: () => <OutdatedAgyNotice updated />
+})
+
+export const codexModelRerouted = defineFixture({
+  width: 600,
+  render: () => {
+    const payload = {
+      threadId: 'thread-1',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'gpt-6.2-sol',
+      reason: 'highRiskCyberActivity'
+    }
+    const head = JSON.stringify(payload)
+    const block: NativeChatTextBlock = {
+      type: 'text',
+      text: codexModelRerouteText({ from: payload.fromModel, to: payload.toModel }),
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'codex',
+        kind: CODEX_MODEL_REROUTE_FRAME_KIND,
+        payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+      }
+    }
+    return (
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Codex" />
+      </div>
+    )
+  }
 })

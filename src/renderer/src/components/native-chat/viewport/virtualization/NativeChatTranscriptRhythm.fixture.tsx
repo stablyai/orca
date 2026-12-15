@@ -159,7 +159,6 @@ function Rows({ expanded: initiallyExpanded }: { expanded: boolean }) {
           return next
         }),
       onScrollMessageToTop: () => {},
-      readerAtEnd: () => true,
       onRevealDiff: () => {}
     }),
     [expanded]
@@ -333,7 +332,6 @@ const staticContext: NativeChatTranscriptRowContext = {
   expandedTurnIds: new Set(),
   onToggleExpandedTurn: () => {},
   onScrollMessageToTop: () => {},
-  readerAtEnd: () => false,
   onRevealDiff: () => {}
 }
 
@@ -358,8 +356,6 @@ function PromptWithNewLine() {
   const marker = {
     key: 'new-reply',
     place: 'above-row' as const,
-    arriving: false,
-    onArrived: () => {},
     onDismiss: () => {}
   }
   return (

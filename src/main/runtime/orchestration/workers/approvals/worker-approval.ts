@@ -16,6 +16,7 @@ import {
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 function clampRedactedField(value: string, maxLength: number): string {
@@ -213,10 +214,7 @@ export function workerApprovalPayload(input: {
 }): WorkerApprovalPayload {
   const { item, outcome } = input
   const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
-  const detail =
-    detailMask && detailMask.value.length > SUMMARY_DETAIL_MAX_CHARS
-      ? `${detailMask.value.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
-      : (detailMask?.value ?? null)
+  const detail = detailMask ? ellipsizeCodeUnits(detailMask.value, SUMMARY_DETAIL_MAX_CHARS) : null
   const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
   const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
   const reasonMask =

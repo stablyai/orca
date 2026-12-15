@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 import type { BrowserWindow } from 'electron'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
@@ -85,7 +86,7 @@ function scheduleRebaseline(
   state: WorktreeHeadIdentityRefreshState
 ): void {
   disposeWorktreeHeadIdentityRefreshState(state)
-  if (host.disposed || host.mainWindow.isDestroyed()) {
+  if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
     return
   }
   const dueInMs = Math.max(
@@ -149,7 +150,7 @@ export async function refreshWorktreeHeadIdentities(
   onUnverified?: () => void,
   onVerified?: UnverifiedHeadFallback['onVerified']
 ): Promise<void> {
-  if (host.disposed || host.mainWindow.isDestroyed()) {
+  if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
     return
   }
   if (onUnverified) {
@@ -253,7 +254,7 @@ export async function refreshWorktreeHeadIdentities(
     state.inFlight = false
     // A silent pass's structural re-list settles earlier debt, but may predate what this pass itself dropped.
     state.evictedSinceRelist = (requestedEmit && state.evictedSinceRelist) || evictedNow
-    if (!host.disposed && !host.mainWindow.isDestroyed()) {
+    if (!host.disposed && hasLiveFullWindowOrFallback(host.mainWindow)) {
       let relisted = false
       for (const fallback of unverifiedCallbacks) {
         // A headless entry or unborn primary checkout has no identity to publish.

@@ -61,7 +61,8 @@ function sameListedSession(before: DaemonSession, after: DaemonSession): boolean
       before.worktreeId === after.worktreeId &&
       before.paneKey === after.paneKey &&
       before.agentOwnership === after.agentOwnership &&
-      before.exiting === after.exiting)
+      before.exiting === after.exiting &&
+      before.heldByOtherWindow === after.heldByOtherWindow)
   )
 }
 

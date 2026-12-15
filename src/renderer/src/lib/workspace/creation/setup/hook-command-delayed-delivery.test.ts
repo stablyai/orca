@@ -140,4 +140,94 @@ describe('hook-command-delayed-delivery executionHostId isolation', () => {
     queueHookCommandsForFirstWorktreeTab({ worktreeId, executionHostId: 'runtime:env1', deliver })
     expect(deliver).not.toHaveBeenCalled()
   })
+
+  it('flushes on active host-selection update without tab or catalog ref changes', () => {
+    const worktreeId = 'repo-1::/worktrees/shared'
+    const deliver = vi.fn()
+    const worktree = makeWorktree(worktreeId)
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: { 'repo-1': [worktree] },
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: null,
+      tabsByWorktree: { [worktreeId]: [makeTab('remote-tab-1', worktreeId)] },
+      getKnownWorktreeById: (id) => (id === worktreeId ? worktree : undefined)
+    })
+
+    queueHookCommandsForFirstWorktreeTab({
+      worktreeId,
+      executionHostId: 'runtime:env1',
+      deliver
+    })
+    expect(deliver).not.toHaveBeenCalled()
+
+    // Route-only state change: tabsByWorktree and worktreesByRepo keep the same references.
+    useAppStore.setState({
+      activeWorktreeId: worktreeId,
+      activeWorkspaceExecutionHostId: 'runtime:env1'
+    })
+    expect(deliver).toHaveBeenCalledTimes(1)
+    expect(deliver).toHaveBeenCalledWith(expect.anything(), 'remote-tab-1')
+  })
+
+  it('flushes on repos-only route update without tab or worktree catalog ref changes', () => {
+    const worktreeId = 'repo-1::/worktrees/shared'
+    const deliver = vi.fn()
+    const worktree = makeWorktree(worktreeId)
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: { 'repo-1': [worktree] },
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: null,
+      tabsByWorktree: { [worktreeId]: [makeTab('remote-tab-2', worktreeId)] },
+      getKnownWorktreeById: (id) => (id === worktreeId ? worktree : undefined)
+    })
+
+    queueHookCommandsForFirstWorktreeTab({
+      worktreeId,
+      executionHostId: 'runtime:env1',
+      deliver
+    })
+    expect(deliver).not.toHaveBeenCalled()
+
+    useAppStore.setState({
+      repos: [
+        {
+          id: 'repo-1',
+          path: '/repos/repo-1',
+          displayName: 'repo-1',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: 'runtime:env1'
+        }
+      ]
+    })
+    expect(deliver).toHaveBeenCalledTimes(1)
+    expect(deliver).toHaveBeenCalledWith(expect.anything(), 'remote-tab-2')
+  })
+
+  it('flushes when only the restored session owner, a folder route input, changes', () => {
+    const worktreeId = 'repo-1::/worktrees/shared'
+    const deliver = vi.fn()
+    const worktree = makeWorktree(worktreeId)
+    const routeSpy = vi.spyOn(route, 'resolveWorktreeOperationRouteResult').mockReturnValue({
+      kind: 'resolved',
+      route: { executionHostId: 'local', runtimeEnvironmentId: null }
+    })
+    useAppStore.setState({
+      tabsByWorktree: { [worktreeId]: [makeTab('remote-tab-3', worktreeId)] },
+      getKnownWorktreeById: (id) => (id === worktreeId ? worktree : undefined)
+    })
+
+    queueHookCommandsForFirstWorktreeTab({ worktreeId, executionHostId: 'runtime:env1', deliver })
+    expect(deliver).not.toHaveBeenCalled()
+
+    routeSpy.mockReturnValue({
+      kind: 'resolved',
+      route: { executionHostId: 'runtime:env1', runtimeEnvironmentId: 'env1' }
+    })
+    useAppStore.setState({ restoredRuntimeHostIdByWorkspaceSessionKey: { other: 'runtime:env1' } })
+    expect(deliver).toHaveBeenCalledTimes(1)
+    expect(deliver).toHaveBeenCalledWith(expect.anything(), 'remote-tab-3')
+  })
 })

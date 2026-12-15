@@ -32,14 +32,61 @@ export function mergeBotEffectiveSkillRepoIds(
   }
   const seen = new Set<string>(base)
   const out: string[] = []
-  for (const member of project.members ?? []) {
-    if (!member.repoId || seen.has(member.repoId)) {
-      continue
+  const addRepoId = (repoId: string | null | undefined): void => {
+    if (!repoId || seen.has(repoId)) {
+      return
     }
-    seen.add(member.repoId)
-    out.push(member.repoId)
+    seen.add(repoId)
+    out.push(repoId)
+  }
+  for (const member of project.members ?? []) {
+    addRepoId(member.repoId)
+  }
+  for (const repoId of project.sourceRepoIds ?? []) {
+    addRepoId(repoId)
+  }
+  for (const setup of store.getProjectHostSetups()) {
+    if (setup.projectId === project.id) {
+      addRepoId(setup.repoId)
+    }
   }
   return [...out, ...base]
+}
+
+/** Returns the set of skill names explicitly disabled by the bot's bound Project config. */
+export function getBotProjectDisabledSkills(
+  bot: Pick<Bot, 'projectId'>,
+  store: BotProjectRuntimeEnvStore | undefined
+): ReadonlySet<string> {
+  if (!bot.projectId || !store?.getProjects) {
+    return new Set()
+  }
+  const project = store.getProjects().find((entry) => entry.id === bot.projectId)
+  const disabled = project?.config?.disabledSkills
+  if (!disabled) {
+    return new Set()
+  }
+  return new Set(
+    Object.entries(disabled)
+      .filter(([, isDisabled]) => isDisabled === true)
+      .map(([name]) => name)
+  )
+}
+
+/** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
+export async function resolveBotSessionEnv(
+  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
+  store: BotProjectRuntimeEnvStore | undefined
+): Promise<Record<string, string>> {
+  if (!bot?.projectId) {
+    return {}
+  }
+  const resolved = await resolveBotProjectRuntimeEnv({
+    bot,
+    store,
+    isOwnerTurn: false
+  })
+  return resolved.env
 }
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */

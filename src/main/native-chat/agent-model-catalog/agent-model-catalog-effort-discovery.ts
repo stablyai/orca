@@ -1,9 +1,36 @@
-import {
-  agentModelEffortProbeDue,
-  recordAgentModelCatalogPartialAttempt
-} from './agent-model-catalog-entry-lifetime'
+import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { demandAgentModelEfforts, type InFlightListing } from './agent-model-catalog-lister'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+
+function recordAgentModelCatalogPartialAttempt(
+  attempts: Map<string, { agent: string; at: number }>,
+  key: string,
+  agent: string,
+  now: number,
+  cap: number
+): void {
+  attempts.set(key, { agent, at: now })
+  while (attempts.size > cap) {
+    const oldest = attempts.keys().next().value
+    if (oldest !== undefined) {
+      attempts.delete(oldest)
+    }
+  }
+}
+
+function agentModelEffortProbeDue(
+  entry: AgentModelCatalogEntry | undefined,
+  attempts: Map<string, { agent: string; at: number }>,
+  model: string | undefined
+): boolean {
+  if (!model || !entry || !usesModelSpecificAcpEfforts(entry.agent)) {
+    return false
+  }
+  return (
+    entry.models.some((row) => row.id === model && row.effortsKnown === false) &&
+    !attempts.has(JSON.stringify([entry.fingerprint, model]))
+  )
+}
 
 /** Target demand shares the catalog's flights and bounded partial-attempt lifetime. */
 export function createAgentModelEffortDiscovery(input: {
