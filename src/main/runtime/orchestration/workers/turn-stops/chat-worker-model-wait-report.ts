@@ -1,3 +1,4 @@
+import type { AgentChildWorkRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
@@ -6,11 +7,22 @@ import {
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
+// A long-running command can itself hang. Keep the two-hour follow-up separate.
+const BACKGROUND_COMMAND_GRACE_MS = 60 * 60_000
+
+type CommandEvidence = Pick<
+  AgentChildWorkRecord,
+  'kind' | 'membership' | 'state' | 'residency' | 'parentChildWorkId' | 'firstObservedAt'
+>
+
 export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
+  readChildWork?: (sessionId: string) => readonly CommandEvidence[]
   isWaitingForQuestion?: (dispatchId: string) => boolean
 }
 
 export type ChatWorkerModelWaitReportState = {
+  turnItemId?: string
+  turnStartedAt?: number
   clearStalls: Set<() => void>
   stopSuppressed: boolean
   end: () => void
@@ -25,7 +37,6 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
 
 export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
-  turnItemId?: string
   activityAt: number
   lastRetry?: string
   earlyWaitingReported: boolean
@@ -74,6 +85,26 @@ export function reportChatWorkerModelWait(
     const owners = db ? chatWorkerDispatches(sessionId, db) : []
     if (!db || owners.length === 0) {
       state.end()
+      return false
+    }
+    const startedAt = state.turnStartedAt
+    if (
+      notice.kind === 'waiting' &&
+      (notice.waitedMs ?? 0) < BACKGROUND_COMMAND_GRACE_MS &&
+      state.turnItemId !== undefined &&
+      startedAt !== undefined &&
+      deps
+        .readChildWork?.(sessionId)
+        .some(
+          (child) =>
+            child.kind === 'command' &&
+            child.membership === 'live' &&
+            child.state === 'working' &&
+            child.residency === 'background' &&
+            child.parentChildWorkId === undefined &&
+            child.firstObservedAt >= startedAt
+        )
+    ) {
       return false
     }
     const paused =
