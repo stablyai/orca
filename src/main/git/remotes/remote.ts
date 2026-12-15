@@ -143,7 +143,7 @@ async function runGitFetch(
   { prune }: { prune: boolean }
 ): Promise<void> {
   const fetchArgs = prune ? ['fetch', '--prune'] : ['fetch']
-  invalidateGitUpstreamStatusReads()
+  invalidateGitUpstreamStatusReads(worktreePath, options, pushTarget)
   try {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
@@ -167,7 +167,7 @@ async function runGitFetch(
     await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
-    invalidateGitUpstreamStatusReads()
+    invalidateGitUpstreamStatusReads(worktreePath, options, pushTarget)
     // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
     // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
@@ -188,8 +188,8 @@ async function gitPullWithArgs(
     throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
   }
   try {
-    const runGit: GitCommandRunner = (args) =>
-      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    const execOptions = gitOptionsForWorktree(worktreePath, options)
+    const runGit: GitCommandRunner = (args) => gitExecFileAsync(args, execOptions)
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
@@ -223,8 +223,8 @@ async function gitPullWithArgs(
         }
         const ref = trackingRef()
         if (ref && !(await matchesCheckedTips(runGit, ref, initial))) {
-          const incoming = await runGit(['rev-list', '--max-count=1', `HEAD..${ref}`])
-          if (incoming.stdout.trim()) {
+          const counts = await getGitUpstreamStatusForUpstreamName(runGit, ref)
+          if (counts.ahead && counts.behind) {
             collision = (await probe(ref)).hasPatchIdCollision
           }
         }
@@ -236,10 +236,7 @@ async function gitPullWithArgs(
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
     const ref = pullTarget ? ['--end-of-options', pullTarget.remoteName, pullTarget.branchName] : []
     const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
-      const { stderr } = await gitExecFileAsync(
-        ['pull', ...args, ...ref],
-        gitOptionsForWorktree(worktreePath, options)
-      )
+      const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
       return stderr
     })
     // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
@@ -310,12 +307,13 @@ export async function gitFetch(
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
   try {
+    const startedAt = Date.now()
     await withRepoRefMaintenancePaused(
       'git-fetch',
       () => runGitFetch(worktreePath, pushTarget, lifetime.options, { prune: true }),
       lifetime.waitForWriters
     )
-    recordSyncFetch(worktreePath, pushTarget, options)
+    recordSyncFetch(worktreePath, pushTarget, options, startedAt)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
   }

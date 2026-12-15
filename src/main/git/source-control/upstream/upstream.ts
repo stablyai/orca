@@ -1,3 +1,6 @@
+import { join } from 'node:path'
+import { findEnclosingGitDir } from '../resolve-git-dir'
+import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { GitCommandRunner } from '../../../../shared/git/remotes/git-effective-upstream'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
@@ -18,7 +21,7 @@ import {
 } from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
 
-type SyncFetch = { at: number; checked?: GitUpstreamStatus }
+type SyncFetch = { startedAt: number; at: number; checked?: GitUpstreamStatus }
 const syncFetches = new BoundedMap<string, SyncFetch>({ maxEntries: 64 })
 
 function syncKey(
@@ -32,9 +35,10 @@ function syncKey(
 export function recordSyncFetch(
   path: string,
   target: GitPushTarget | undefined,
-  options: UpstreamGitExecOptions
+  options: UpstreamGitExecOptions,
+  startedAt: number
 ): void {
-  syncFetches.set(syncKey(path, target, options), { at: Date.now() })
+  syncFetches.set(syncKey(path, target, options), { startedAt, at: Date.now() })
 }
 
 export async function takeSyncFetch(
@@ -49,6 +53,19 @@ export async function takeSyncFetch(
   if (!fetch || Date.now() - fetch.at > 30_000) {
     return undefined
   }
+  // A checkout or remote change can redirect implicit fetch before Pull takes its lock.
+  const dirs = await findEnclosingGitDir(path, options)
+  if (!dirs) {
+    return undefined
+  }
+  const stamp = await readHostFilesStamp([
+    join(dirs.gitDir, 'HEAD'),
+    join(dirs.commonDir, 'config'),
+    join(dirs.gitDir, 'config.worktree')
+  ])
+  if (!stamp || !canProveUnchangedByStamp({ ...stamp, capturedAtMs: fetch.startedAt })) {
+    return undefined
+  }
   if (target) {
     // A narrow or negative refspec can leave an existing target stale after fetch --prune.
     const config = await runGit(['config', '--get-all', `remote.${target.remoteName}.fetch`]).catch(
@@ -61,8 +78,16 @@ export async function takeSyncFetch(
   return fetch
 }
 
-export function invalidateGitUpstreamStatusReads(): void {
-  syncFetches.clear()
+export function invalidateGitUpstreamStatusReads(
+  worktreePath?: string,
+  options: UpstreamGitExecOptions = {},
+  target?: GitPushTarget
+): void {
+  if (worktreePath) {
+    syncFetches.delete(syncKey(worktreePath, target, options))
+  } else {
+    syncFetches.clear()
+  }
   invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
 }
