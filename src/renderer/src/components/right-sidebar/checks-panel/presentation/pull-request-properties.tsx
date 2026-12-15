@@ -256,8 +256,6 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
   return (
     <div className="@container flex flex-col gap-px px-2 py-1.5">
       {model.activeConflictReview && <ConflictPropertyRow model={model} />}
-      {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
-      <ReviewersPropertyRow {...p} />
       {head && (
         <div className="flex min-h-[34px] items-center gap-2.5 px-2 py-1 text-[12px]">
           <span className={ICON_SLOT}>
@@ -285,6 +283,8 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           )}
         </div>
       )}
+      {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
+      <ReviewersPropertyRow {...p} />
     </div>
   )
 }
