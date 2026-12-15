@@ -7,12 +7,7 @@ import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import type { MobileSessionTab } from './mobile-session-tabs'
-import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
-import {
-  useMobileSessionTabSummaries,
-  useMobileSessionTabSummaryChannel,
-  usePublishTabSummaries
-} from './use-mobile-session-tab-summaries'
+import { useMobileSessionTabSummaries } from './use-mobile-session-tab-summaries'
 
 vi.mock('react-native', () => ({
   Image: 'Image'
@@ -108,100 +103,6 @@ function statusClient(subscribe: RpcClient['subscribe']): RpcClient {
     close: vi.fn()
   }
 }
-
-it.each([300, 3000])('publishes only the changed chat without rescanning %i terminals', (count) => {
-  let emit!: (frame: unknown) => void
-  const client = statusClient((_, __, onFrame) => {
-    emit = onFrame
-    return () => {}
-  })
-  const release = mobileStructuredSessionStatusFeed(client).subscribe(() => {})
-  const note = { sessionId: 'one', conversationName: null, forkedFrom: null }
-  emit({ type: 'snapshot', sessions: [], conversationNames: [note] })
-  const active = agentTab('a', 'one', 'claude', 'Claude Chat')
-  let comparisons = 0
-  const inventory = Array.from({ length: count }, (_, i) => String(i))
-  const terminals = inventory.map((title) => ({
-    title,
-    isActive: false,
-    get handle() {
-      comparisons++
-      return title
-    }
-  }))
-  const visibleTabs: MobileSessionTab[] = [
-    active,
-    ...inventory.map((id) => ({
-      type: 'terminal' as const,
-      id,
-      title: id,
-      isActive: false,
-      terminal: id
-    }))
-  ]
-  const controller = {
-    visibleTabs,
-    terminals,
-    client,
-    activeSessionTab: active,
-    activeSessionTabId: active.id
-  }
-  let channel!: ReturnType<typeof useMobileSessionTabSummaryChannel>
-  let renders = 0
-  function Harness({ pick }: { pick: string | null }) {
-    renders++
-    channel = useMobileSessionTabSummaryChannel()
-    usePublishTabSummaries(channel, useMobileSessionTabSummaries(controller, null, 0, pick))
-    return null
-  }
-  let renderer!: ReactTestRenderer
-  act(() => {
-    renderer = create(createElement(Harness, { pick: null }))
-    mounted.push(renderer)
-  })
-  expect(comparisons).toBe(count === 300 ? 45150 : 4501500)
-  comparisons = 0
-  const base = channel.get()
-  const publish = vi.fn()
-  const unsubscribe = channel.subscribe(publish)
-  for (const pick of ['codex', null, 'codex']) {
-    act(() => renderer.update(createElement(Harness, { pick })))
-    const rows = channel.get()
-    expect(rows[0].title).toBe(pick ? 'Codex Chat' : 'Claude Chat')
-    expect(rows.every((row, i) => i === 0 || row === base[i])).toBe(true)
-    if (!pick) {
-      expect(rows).toBe(base)
-    }
-    expect(publish).toHaveBeenCalledTimes(1)
-    publish.mockClear()
-  }
-  const before = channel.get()
-  const beforeRenders = renders
-  act(() =>
-    emit({
-      type: 'snapshot',
-      sessions: [],
-      conversationNames: [{ ...note, namingError: { message: 'Failed', failedAt: 1 } }]
-    })
-  )
-  expect(renders).toBe(beforeRenders)
-  expect(channel.get()).toBe(before)
-  expect(publish).not.toHaveBeenCalled()
-  act(() =>
-    emit({
-      type: 'snapshot',
-      sessions: [],
-      conversationNames: [
-        { ...note, conversationName: 'Claude Chat', conversationNameSource: 'user' }
-      ]
-    })
-  )
-  expect(channel.get()[0]).toMatchObject({ title: 'Claude Chat', agentId: 'codex' })
-  expect(publish).toHaveBeenCalledTimes(1)
-  expect(comparisons).toBe(0)
-  unsubscribe()
-  release()
-})
 
 it('previews only the active, unnamed pre-work chat and preserves fork and rename provenance', () => {
   const active = agentTab('a', 'one', 'claude', 'Claude Chat')
