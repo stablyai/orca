@@ -734,7 +734,17 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
         pid: identity.pid
       })
       await unknown()
+      const denied = vi
+        .spyOn(inspection, 'inspectProcessSignal')
+        .mockReturnValue('permission_denied')
+      expect(await readTerminalDaemonLiveness()).toMatchObject({
+        verdict: 'exited',
+        pid: identity.pid
+      })
+      await unknown()
       await writeFile(pidPath, original)
+      expect(await readTerminalDaemonLiveness()).toMatchObject({ verdict: 'unverifiable' })
+      denied.mockRestore()
     }
     expect(spawner.getHandle()).toBe(handle)
     await kill()

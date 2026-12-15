@@ -210,7 +210,9 @@ export async function observeDaemonProvider(
       }
       if (status !== 'missing') {
         // A reused Linux PID can inform diagnostics, never inventory or retirement.
-        return status === 'occupied' && process.platform === 'linux' && record?.linuxStartTicks
+        return (status === 'occupied' || status === 'permission_denied') &&
+          process.platform === 'linux' &&
+          record?.linuxStartTicks
           ? { kind: 'uncertainty', occupied: { record, isCurrent: current } }
           : unknown
       }
