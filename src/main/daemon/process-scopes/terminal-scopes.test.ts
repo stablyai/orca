@@ -262,8 +262,8 @@ describe.skipIf(process.platform !== 'linux')('replacement daemon after a crashe
         readScopeUnit: async () => hostScope
       })
 
-      await ctrl.onControllerChange({ hostPid: 4242, commitOwner: true })
-
+      // True tells the backend to launch a fresh host instead of using the stopped one.
+      expect(await ctrl.onControllerChange({ hostPid: 4242, commitOwner: true })).toBe(true)
       expect(sliceCalls).toEqual([null])
       expect(readFileSync(callsFile, 'utf8').trim().split('\n')).toEqual([
         deadScope,

@@ -23,6 +23,14 @@ export function getLastRustPtyHostLaunchStatus(): RustPtyHostLaunchStatus | null
   return lastLaunchStatus
 }
 
+export function describeBunStandaloneLaunchFailure(candidates: string[]): string {
+  const status = lastLaunchStatus
+  const detail = status
+    ? `reason=${status.reason}${status.detail ? `, detail=${status.detail}` : ''}`
+    : 'reason=unknown'
+  return `orca-terminal-host binary is missing or failed to start under standalone Bun (${detail}; candidates=[${candidates.slice(0, 6).join(', ')}])`
+}
+
 export function setRustPtyHostLaunchObserver(
   observer: ((status: RustPtyHostLaunchStatus) => void) | null
 ): void {

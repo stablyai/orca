@@ -38,7 +38,7 @@ export type DetachedRustPtyHostOptions = {
     hostPid: number | null
     commitOwner?: boolean
     cleanRelease?: boolean
-  }) => unknown
+  }) => Promise<boolean | void> | void
   commitHostOwnership?: () => Promise<void>
   isOwnedByAnotherDaemon?: () => Promise<boolean>
   awaitStoppingHostExit?: () => Promise<void>

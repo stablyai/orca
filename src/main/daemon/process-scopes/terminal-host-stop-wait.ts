@@ -24,24 +24,28 @@ async function readScopeState(unit: string): Promise<ScopeState | null> {
   return state === 'deactivating' || /^Job=\S/m.test(result.stdout) ? 'stopping' : 'running'
 }
 
-async function waitForScopeGone(unit: string, timeoutMs: number): Promise<void> {
+/** True only once systemd reports the unit gone. */
+async function waitForScopeGone(unit: string, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const state = await readScopeState(unit)
-    if (state === 'gone' || state === null) {
-      return
+    if (state !== 'running' && state !== 'stopping') {
+      return state === 'gone'
     }
     await new Promise((r) => setTimeout(r, 100))
   }
+  return false
 }
 
-/** Waits out a stop queued for the host scope; true when the host was being stopped. */
+/** Waits out a stop queued for the host scope; true when the host was being stopped and has exited. */
 export async function waitOutHostScopeStop(hostScope: string): Promise<boolean> {
   if ((await readScopeState(hostScope)) !== 'stopping') {
     return false
   }
   // TimeoutStopSec=5s on the terminal slice, then again on the host scope.
-  await waitForScopeGone(hostScope, 12_000)
+  if (!(await waitForScopeGone(hostScope, 12_000))) {
+    throw new Error(`${hostScope} did not finish stopping`)
+  }
   return true
 }
 

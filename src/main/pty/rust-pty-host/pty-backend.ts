@@ -16,7 +16,7 @@ import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty
 import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
 import {
   classifyRustPtyHostLaunchError,
-  getLastRustPtyHostLaunchStatus,
+  describeBunStandaloneLaunchFailure,
   isRustPtyHostStartupTimeoutError,
   recordRustPtyHostLaunchStatus,
   resetRustPtyHostLaunchStatus
@@ -131,12 +131,12 @@ export async function getSharedRustPtyHostClient(options?: {
     let timeoutDetail: RustNativeDaemonLaunchDetail | undefined
     let spawnErrorDetail: RustNativeDaemonLaunchDetail | undefined
     for (const binaryPath of candidates) {
-      if (epoch !== shutdownEpoch) {
-        return noClient()
-      }
       let client: RustPtyHostClient | null = null
       try {
         await detachedHostOptions.awaitStoppingHostExit?.()
+        if (epoch !== shutdownEpoch) {
+          return noClient()
+        }
         client = await connectCandidateRustPtyHost({
           binaryPath,
           detachedRuntimeDir,
@@ -158,13 +158,19 @@ export async function getSharedRustPtyHostClient(options?: {
           }
           continue
         }
-        await notifyHostControllerChange(client.isDetachedHost ? client.hostPid : null, {
-          commitOwner: client.isDetachedHost
-        })
-        if (client.isClosed || epoch !== shutdownEpoch) {
+        const hostStopped = await notifyHostControllerChange(
+          client.isDetachedHost ? client.hostPid : null,
+          { commitOwner: client.isDetachedHost }
+        )
+        if (hostStopped === true || client.isClosed || epoch !== shutdownEpoch) {
           await closeUnusedClient(client)
           await notifyHostControllerChange(null)
-          return noClient()
+          if (hostStopped !== true || epoch !== shutdownEpoch) {
+            return noClient()
+          }
+          // The dead owner's death-watch stopped that host; launch a fresh one. Our owner record makes this run once.
+          candidates.push(binaryPath)
+          continue
         }
         failedBinaryUntil = 0
         sharedClient = client
@@ -304,12 +310,7 @@ export async function spawnUnifiedPty(
     return rustHost.spawnPty(file, args, options)
   }
   if (isBunStandaloneRuntime()) {
-    const status = getLastRustPtyHostLaunchStatus()
-    const detail = status
-      ? `reason=${status.reason}${status.detail ? `, detail=${status.detail}` : ''}`
-      : 'reason=unknown'
-    const candidates = rustPtyHostCandidates().slice(0, 6).join(', ')
-    const message = `orca-terminal-host binary is missing or failed to start under standalone Bun (${detail}; candidates=[${candidates}])`
+    const message = describeBunStandaloneLaunchFailure(rustPtyHostCandidates())
     console.error(`[pty-backend] ${message}`)
     throw new Error(message)
   }

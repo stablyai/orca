@@ -210,7 +210,7 @@ export function createTerminalHostScopeController(deps: {
     hostPid: number | null
     commitOwner?: boolean
     cleanRelease?: boolean
-  }): Promise<void> => {
+  }): Promise<boolean> => {
     if (hostPid !== null) {
       lastHostPid = hostPid
       const unit = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)
@@ -243,12 +243,12 @@ export function createTerminalHostScopeController(deps: {
         ) {
           lastHost = null
           await deps.setSliceHost(null)
-          return
+          return true
         }
       }
       lastHost = nextScope ? { pid: hostPid, scope: nextScope } : null
       await deps.setSliceHost(nextScope)
-      return
+      return false
     }
     lastHostPid = null
     await deps.setSliceHost(null)
@@ -261,16 +261,22 @@ export function createTerminalHostScopeController(deps: {
         await unlinkTerminalHostOwnerIfOwned(deps.ownerFilePath, ownerKey)
       }
     }
+    return false
   }
 
   return {
+    /** Resolves true when the dead owner's death-watch stopped the new host, so a fresh one must launch. */
     onControllerChange: (change: {
       hostPid: number | null
       commitOwner?: boolean
       cleanRelease?: boolean
-    }) => {
-      chain = chain.catch(() => {}).then(() => applyControllerChange(change))
-      return chain
+    }): Promise<boolean> => {
+      const applied = chain.catch(() => {}).then(() => applyControllerChange(change))
+      chain = applied.then(
+        () => {},
+        () => {}
+      )
+      return applied
     },
     commitHostOwnership: () => {
       chain = chain
