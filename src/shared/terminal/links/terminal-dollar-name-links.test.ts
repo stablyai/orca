@@ -10,6 +10,7 @@ describe('terminal paths with a $ in a name', () => {
     ['(build/Outer$Inner.class)', 'build/Outer$Inner.class', null, null],
     ['at (build/Outer$Inner.class)method', 'build/Outer$Inner.class', null, null],
     ['open foo$bar/baz.ts:12', 'foo$bar/baz.ts', 12, null],
+    ['open 𐐀$foo/a.ts:3', '𐐀$foo/a.ts', 3, null],
     ['($routes/$id/post.ts:3)', '$routes/$id/post.ts', 3, null],
     ['error in @scope/pkg/$id.tsx:12', '@scope/pkg/$id.tsx', 12, null],
     ['见src/$id.tsx文件', 'src/$id.tsx', null, null],

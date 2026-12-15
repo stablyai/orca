@@ -20,8 +20,13 @@ function readDollarNameStart(lineText: string, matchStart: number): number {
     return matchStart
   }
   let start = matchStart
-  while (start > 0 && FIRST_NAME_CHAR.test(lineText[start - 1])) {
-    start -= 1
+  while (start > 0) {
+    // Step over a whole surrogate pair, so a letter outside the BMP (`𐐀`) is read as one character.
+    const step = start > 1 && /[\uDC00-\uDFFF]/.test(lineText[start - 1]) ? 2 : 1
+    if (!FIRST_NAME_CHAR.test(lineText.slice(start - step, start))) {
+      break
+    }
+    start -= step
   }
   // After a separator the name belongs to a longer path or URL that was already read.
   return /[\\/]/.test(lineText[start - 1] ?? '') ? matchStart : start
