@@ -38,6 +38,8 @@ export type LocalSkillRemovalInput = {
   allowedProviderRoots: readonly string[]
   /** Removes only a skill whose receipt names this package, checked under the lock. */
   expectedReceiptPackageId?: string
+  /** Removes only a skill whose receipt records this installer (`installedBy`), checked under the lock. */
+  expectedReceiptInstalledBy?: string
   conflictResolution?: 'replace-and-discard-local' | 'cancel'
   filesystem?: SkillInstallFilesystem
 }
@@ -106,8 +108,10 @@ export async function removeLocalSharedSkill(
       return conflictResult(input, null, 'unowned')
     }
     if (
-      input.expectedReceiptPackageId !== undefined &&
-      receipt.packageId !== input.expectedReceiptPackageId
+      (input.expectedReceiptPackageId !== undefined &&
+        receipt.packageId !== input.expectedReceiptPackageId) ||
+      (input.expectedReceiptInstalledBy !== undefined &&
+        receipt.installedBy !== input.expectedReceiptInstalledBy)
     ) {
       return conflictResult(input, receipt, 'unowned')
     }

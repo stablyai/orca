@@ -171,6 +171,35 @@ describe('placePluginSkills', () => {
     expect(installed.status).toBe('conflict')
   })
 
+  it('never replaces or removes a skill installed with a plugin-like package id', async () => {
+    const packageId = pluginSkillPackageId('local.acme')
+    const created = await createSkillPackageArchive({
+      sourceDirectory: join(plugin, 'skills', 'review'),
+      archivePath: join(dir, 'review.tar.gz'),
+      packageId,
+      versionId: 'user'
+    })
+    const installed = await installSharedSkill({
+      operationId: 'install',
+      archivePath: created.archivePath,
+      scope: 'global',
+      homeDirectory: context.homeDirectory,
+      orcaStateDirectory: context.orcaStateDirectory,
+      detectedProviders: [],
+      destinationIdentity: 'global:test',
+      hostIdentity: 'test',
+      expectedPackageId: packageId
+    })
+    expect(installed.status).toBe('installed')
+    const result = await placePluginSkills(await planned(), context)
+    expect(result.placed).toEqual(['handoff'])
+    expect(result.conflicts).toEqual([
+      { pluginKey: 'local.acme', name: 'review', reason: 'another source installed it' }
+    ])
+    expect((await placePluginSkills([], context)).removed).toEqual(['handoff'])
+    expect(await readdir(join(context.homeDirectory, '.agents', 'skills'))).toEqual(['review'])
+  })
+
   it('never replaces or removes a same-named skill Orca did not place', async () => {
     const mine = join(context.homeDirectory, '.agents', 'skills', 'review')
     await mkdir(mine, { recursive: true })
