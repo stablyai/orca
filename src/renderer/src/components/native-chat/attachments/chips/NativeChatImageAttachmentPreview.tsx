@@ -13,7 +13,7 @@ import {
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
+import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   retryNativeChatStagedUpload,
   uploadProgressPercent,
@@ -190,11 +190,13 @@ function NativeChatImageThumbnail({
   const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
+  const stagedInScope = useIsNativeChatStagedFileInScope(notesScopeKey, attachment.path)
+  const isPairedClientStagedImage = Boolean(hostEnvironmentId && notesScopeKey && stagedInScope)
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
     hostEnvironmentId &&
     isAgentSessionAttachmentStorePath(attachment.path) &&
-    !isNativeChatStagedUploadPath(attachment.path)
+    !(notesScopeKey && stagedInScope)
       ? hostEnvironmentId
       : undefined
   const expectedEnvironmentPairingRevision = useAppStore((state) => {
@@ -329,8 +331,9 @@ function NativeChatImageThumbnail({
           ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
         }}
         opener={thumbnailRef}
-        // Notes go into this chat's message box as a marked copy and text; elsewhere it only views.
-        annotatable={Boolean(onRemove && notesScopeKey)}
+        // Notes go into this chat's message box as a marked copy and text; paired staged images stay view-only.
+        annotatable={Boolean(onRemove && notesScopeKey) && !isPairedClientStagedImage}
+        annotateHidden={isPairedClientStagedImage}
         // Numbering goes on after the notes already in the message, as it does for a sent message.
         offset={
           isOpen && notesScopeKey

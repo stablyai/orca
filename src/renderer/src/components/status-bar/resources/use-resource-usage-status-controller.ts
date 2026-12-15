@@ -15,28 +15,21 @@ import {
 import { useResourceSessionInventory } from './inventory/use-resource-session-inventory'
 import { useResourceUsageActions } from './session-actions/use-resource-usage-actions'
 import { useResourceUsageDerivedModel } from './use-resource-usage-derived-model'
-import { useRuntimeHostResources } from '../host-connections/use-runtime-host-resources'
-import {
-  collectRuntimeResourceEnvironmentIds,
-  getRuntimeHostResourceNotices,
-  toRuntimeHostResourceSamples
-} from '../host-connections/runtime-host-resources'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import { useResourceShownMachine } from './use-resource-shown-machine'
 
 import { useResourceViewVisible } from './use-resource-view-visible'
 import { useResourcePtyActions } from './pty/use-resource-pty-actions'
 import { createPtyTabBindingSelector, withPtyTabBindings } from './pty/resource-pty-tab-bindings'
 import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
-import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 let lastSelectedResourceTab: 'resources' | 'ptys' | 'cleanup' = 'resources'
 
-const POLL_MS = 2_000
+const NO_SESSIONS: readonly PtyListedSession[] = []
 
 export function useResourceUsageStatusController() {
-  const t = useTranslate()
   const snapshot = useAppStore((s) => s.memorySnapshot)
   const memorySnapshotError = useAppStore((s) => s.memorySnapshotError)
   const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
@@ -61,10 +54,14 @@ export function useResourceUsageStatusController() {
   const windowVisible = useResourceViewVisible()
   const tabActive = windowVisible && open
   const resourceViewActive = tabActive && selectedTab === 'resources'
-  const ptyViewActive = tabActive && selectedTab === 'ptys'
-  const cleanupViewActive = tabActive && selectedTab === 'cleanup'
+  const shown = useResourceShownMachine(tabActive, resourceViewActive)
+  const { serverEnvironmentId } = shown
+  const ptyViewActive = tabActive && selectedTab === 'ptys' && !serverEnvironmentId
+  const cleanupViewActive = tabActive && selectedTab === 'cleanup' && !serverEnvironmentId
   const viewActive = resourceViewActive || ptyViewActive
-  const fetchSnapshot = useResourceMemorySnapshot(resourceViewActive)
+  const localResourcesActive = resourceViewActive && !serverEnvironmentId
+  const bindingsActive = resourceViewActive || ptyViewActive || cleanupViewActive
+  const fetchSnapshot = useResourceMemorySnapshot(localResourcesActive)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)
   const [sortOption, setSortOption] = useState<SortOption>('memory')
@@ -80,7 +77,7 @@ export function useResourceUsageStatusController() {
     clearSessionsError,
     removeSession,
     removeSessions
-  } = useResourceSessionInventory(workspaceSessionReady, resourceViewActive || cleanupViewActive)
+  } = useResourceSessionInventory(workspaceSessionReady, localResourcesActive || cleanupViewActive)
   const sessions = sessionInventory.sessions
   const [killConfirm, setKillConfirm] = useState<UnifiedSessionRow | null>(null)
   const [killing, setKilling] = useState(false)
@@ -113,46 +110,28 @@ export function useResourceUsageStatusController() {
     () => [...gitWorktrees, ...folders.map(folderWorkspaceToWorktree)],
     [gitWorktrees, folders]
   )
-  const tabsByWorktree = useAppStore((s) => openSlices.getResourceUsageTabsByWorktree(s, tabActive))
+  const tabsByWorktree = useAppStore((s) =>
+    openSlices.getResourceUsageTabsByWorktree(s, bindingsActive)
+  )
   const [selectPtyTabBindings] = useState(createPtyTabBindingSelector)
   const ptyTabsByWorktree = useAppStore((s) =>
     selectPtyTabBindings(openSlices.getResourceUsageTabsByWorktree(s, ptyViewActive))
   )
   const browserTabsByWorktree = useAppStore((s) =>
-    openSlices.getResourceUsageBrowserTabsByWorktree(s, viewActive)
+    openSlices.getResourceUsageBrowserTabsByWorktree(s, localResourcesActive || ptyViewActive)
   )
   // Why: full binding maps stay behind open sentinels so unchanged counts don't rerender the closed segment.
-  const ptyIdsByTabId = useAppStore((s) => openSlices.getResourceUsagePtyIdsByTabId(s, tabActive))
+  const ptyIdsByTabId = useAppStore((s) =>
+    openSlices.getResourceUsagePtyIdsByTabId(s, bindingsActive)
+  )
   const terminalLayoutsByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageTerminalLayoutsByTabId(s, tabActive)
+    openSlices.getResourceUsageTerminalLayoutsByTabId(s, bindingsActive)
   )
   // Why: sessions awaiting SSH reattach are live on the remote host with no other binding.
   const deferredSshSessionIdsByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, tabActive)
+    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, bindingsActive)
   )
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeEnvironmentIds = useMemo(
-    () =>
-      collectRuntimeResourceEnvironmentIds([
-        ...repos.map(getRepoExecutionHostId),
-        ...allWorktrees.map((worktree) => worktree.hostId)
-      ]),
-    [repos, allWorktrees]
-  )
-  const runtimeHostResults = useRuntimeHostResources(
-    resourceViewActive,
-    runtimeEnvironmentIds,
-    POLL_MS
-  )
-  const { runtimeHostResources, runtimeHostNotices } = useMemo(() => {
-    const hostLabel = (environmentId: string): string =>
-      runtimeEnvironments.find((environment) => environment.id === environmentId)?.name ||
-      environmentId
-    return {
-      runtimeHostResources: toRuntimeHostResourceSamples(runtimeHostResults, hostLabel),
-      runtimeHostNotices: getRuntimeHostResourceNotices(runtimeHostResults, hostLabel, t)
-    }
-  }, [runtimeHostResults, runtimeEnvironments, t])
+  const shownSnapshot = serverEnvironmentId ? shown.serverSnapshot : snapshot
   // Why: ptyIdsByTabId tracks mounted/live panes only; Resource Manager reads restored wake hints only for classification.
   const resourceSessionBindings = useMemo<ResourceSessionBindingInputs>(
     () => ({
@@ -233,9 +212,9 @@ export function useResourceUsageStatusController() {
   const derived = useResourceUsageDerivedModel({
     open: resourceViewActive,
     orphansActive: tabActive,
-    resourceSnapshot: snapshot,
-    runtimeHostResources,
-    sessions,
+    resourceSnapshot: shownSnapshot,
+    serverHostId: shown.serverHostId,
+    sessions: serverEnvironmentId ? NO_SESSIONS : sessions,
     resourceSessionBindings,
     repos,
     allWorktrees,
@@ -289,7 +268,12 @@ export function useResourceUsageStatusController() {
     repos,
     projectGroups,
     allWorktrees,
+    ...shown,
     refreshResources: () => {
+      if (serverEnvironmentId) {
+        shown.refreshServer()
+        return
+      }
       void fetchSnapshot()
       void refreshSessions()
     },
@@ -306,10 +290,8 @@ export function useResourceUsageStatusController() {
     killing,
     setPopoverBodyNode,
     daemonActions,
-    resourceSnapshot: snapshot,
-    memoryUnavailable: snapshot === null && memorySnapshotError !== null,
-    runtimeHostResources,
-    runtimeHostNotices,
+    resourceSnapshot: shownSnapshot,
+    memoryUnavailable: !serverEnvironmentId && snapshot === null && memorySnapshotError !== null,
     spaceScanReady,
     recordFeatureInteraction,
     ...derived,

@@ -108,11 +108,17 @@ function readWordGluedDriveRange(
 
 // Why: git diff headers prefix repo-root paths (`a/`, mnemonic `i/`, `1/`); like VS Code, offer them without.
 const GIT_DIFF_PATH_PREFIX_PATTERN = /^[abciow12]\//
+// Why: git's rename/copy headers (`-M`/`-C`) name repo-root paths with no a/ or b/ prefix.
+const GIT_RENAME_COPY_HEADER_PATTERN = /^(?:rename|copy) (?:from|to) /
 
 function readGitDiffUnprefixedRange(
   lineText: string,
   range: DetectedTerminalFileLinkRange
 ): DetectedTerminalFileLinkRange | null {
+  const renameOrCopy = GIT_RENAME_COPY_HEADER_PATTERN.exec(lineText)
+  if (renameOrCopy) {
+    return range.startIndex === renameOrCopy[0].length ? range : null
+  }
   const header = /^[-+]{3} /.test(lineText)
     ? range.startIndex === 4
     : lineText.startsWith('diff --git ')

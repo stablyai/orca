@@ -98,7 +98,8 @@ export function selectUsageMachineLabel(
   return override || configured || host || translateLocalExecutionHostLabel('Local')
 }
 
-export function useUsageMachine(): UsageMachineView {
+/** `withLabels` false skips the label selectors, for an always-mounted caller that needs only ids. */
+export function useUsageMachine(withLabels = true): UsageMachineView {
   const pickedHostId = useAppStore((s) => {
     const saved = s.usageMachine
     if (!saved || saved === LOCAL_EXECUTION_HOST_ID) {
@@ -123,20 +124,34 @@ export function useUsageMachine(): UsageMachineView {
   const hasOtherMachines = useAppStore((s) => s.runtimeEnvironments.length > 0)
   const needsHostname = useAppStore(
     (s) =>
+      withLabels &&
       (hasOtherMachines || pickedHostId !== null) &&
       !s.settings?.machineName?.trim() &&
       !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
   const localHostname = useLocalHostname(needsHostname)
   const followLabel = useAppStore((s) =>
-    followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
+    withLabels && followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
   )
   const shownLabel = useAppStore((s) =>
-    shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
+    withLabels && shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
   )
   return useMemo(
     () => ({ pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines }),
     [pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines]
+  )
+}
+
+export function useLocalMachineLabel(enabled: boolean): string {
+  const needsHostname = useAppStore(
+    (s) =>
+      enabled &&
+      !s.settings?.machineName?.trim() &&
+      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
+  const localHostname = useLocalHostname(needsHostname)
+  return useAppStore((s) =>
+    enabled ? selectUsageMachineLabel(s, LOCAL_EXECUTION_HOST_ID, localHostname) : ''
   )
 }
 

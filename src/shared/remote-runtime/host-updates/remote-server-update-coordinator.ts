@@ -91,7 +91,9 @@ export async function inspectRemoteServerUpdate(
     runtimeId: status.runtimeId,
     liveTabCount: status.liveTabCount,
     liveLeafCount: status.liveLeafCount,
-    support
+    support,
+    isLinuxOrcad:
+      status.hostPlatform === 'linux' && support?.installMode === 'unsupported-headless-serve'
   }
 
   if (!supportsRemoteUpdate || !support?.automatic) {

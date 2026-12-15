@@ -248,6 +248,13 @@ describe('a window call to a relayed WSL host its machine lists idle', () => {
     expect(wakes).not.toHaveBeenCalled()
   })
 
+  it('sends no call first for a person’s status read of a host not listed idle', async () => {
+    await list(false)
+    state.sent.length = 0
+    expect((await call('status.get', { wake: true })).ok).toBe(true)
+    expect(state.sent.map(({ method }) => method)).toEqual(['status.get'])
+  })
+
   it('never starts a distro that is itself stopped on a Connect', async () => {
     state.distroStopped = true
     const answer = await connectRelayedWslHost('/tmp', target)

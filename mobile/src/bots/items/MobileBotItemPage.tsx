@@ -5,6 +5,7 @@
 import { useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
@@ -71,6 +72,7 @@ export function MobileBotItemPage({
   client,
   hostKey,
   hostId,
+  executionHost,
   bot,
   uid,
   reads,
@@ -90,6 +92,7 @@ export function MobileBotItemPage({
   hostKey: string
   /** That host's id, which the bot folder's file and skill reads go through. */
   hostId: string
+  executionHost?: ExecutionHostId
   bot: Pick<
     PhoneBot,
     'id' | 'name' | 'folderWorkspaceId' | 'agent' | 'avatar' | 'avatarColor' | 'avatarOutfit'
@@ -207,6 +210,15 @@ export function MobileBotItemPage({
   const chatTitle = botItemChatName(item, t)
   const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
   const closed = item.status === 'done' || item.status === 'canceled'
+  const attachTo = stagesImages
+    ? botItemAttachmentTarget(item.uid)
+    : takesImages && !item.chat.gone
+      ? item.chat.id
+      : null
+  const waitingQuestion =
+    waitingLine && !replying && !askOpen
+      ? { ...waitingLine, asker: item.owner.name ?? bot.name }
+      : null
   return links.around(
     // Paths in the item's text open as the item's file links do, as chat's do in chat.
     <MobileNativeChatOpenFileContext value={onOpenFile}>
@@ -306,7 +318,7 @@ export function MobileBotItemPage({
                 />
               </ListGroup>
               {item.doneMeans ? (
-                <View style={styles.doneMeans}>
+                <View style={[styles.note, styles.doneMeans]}>
                   <Text style={styles.doneMeansLabel}>
                     {t('bots.items.field.doneMeans', 'Done means')}
                   </Text>
@@ -350,29 +362,23 @@ export function MobileBotItemPage({
             {/* Kept mounted under the card, so its draft and photos stay put. */}
             <View style={askShown ? styles.hidden : undefined}>
               <MobileBotItemCommentBox
-                client={client}
-                item={item}
+                {...{
+                  client,
+                  item,
+                  hostName,
+                  replyMark,
+                  attachTo,
+                  hostKey,
+                  hostId,
+                  executionHost,
+                  bot,
+                  showToast
+                }}
                 online={online && !view.failed}
-                hostName={hostName}
                 // While the card holds the answer, the box is a plain comment: one place to type the answer.
-                question={
-                  waitingLine && !replying && !askOpen
-                    ? { ...waitingLine, asker: item.owner.name ?? bot.name }
-                    : null
-                }
-                replyMark={replyMark}
-                attachTo={
-                  stagesImages
-                    ? botItemAttachmentTarget(item.uid)
-                    : takesImages && !item.chat.gone
-                      ? item.chat.id
-                      : null
-                }
-                hostId={hostId}
-                bot={bot}
+                question={waitingQuestion}
                 fieldRef={commentField}
                 onSend={fromBox}
-                showToast={showToast}
               />
             </View>
             {stepRow}
@@ -407,13 +413,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   noteBody: { color: colors.textPrimary },
   value: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: 180 },
   valueText: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1 },
-  doneMeans: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    gap: 2
-  },
+  doneMeans: { gap: 2 },
   doneMeansLabel: { ...type.footnote, color: colors.textMuted },
   doneMeansText: { ...type.body, color: colors.textPrimary }
 }))

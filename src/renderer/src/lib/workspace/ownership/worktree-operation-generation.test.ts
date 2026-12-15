@@ -41,6 +41,10 @@ it('stays strict for a caller that names no runtime', () => {
   const fence = guard()
   connectionMovesTo('runtime-1')
   expect(() => fence.assertCurrent()).toThrow('moved')
+  // Nor does naming none match a connection that records none.
+  const unrecorded = guard()
+  advanceRuntimeEnvironmentConnectionGeneration(ENV)
+  expect(() => unrecorded.assertCurrent()).toThrow('moved')
 })
 
 it('ends the operation when the connection moved to another runtime, or none', () => {

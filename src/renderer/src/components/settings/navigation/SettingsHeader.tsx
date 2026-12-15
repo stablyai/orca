@@ -43,9 +43,12 @@ export function SettingsHeader({
   return (
     <header
       className={cn(
-        '@container/header flex h-12 shrink-0 items-center gap-2 border-b px-4 text-[13px] transition-colors',
+        // A border and padding round differently at fractional zoom.
+        '@container/header relative flex h-12 shrink-0 items-center gap-2 border-b border-transparent px-4 text-[13px] transition-colors',
+        // Start the divider layer at 40px so it lands on a device pixel at 125%, 150% and 175% scale.
+        'after:pointer-events-none after:absolute after:inset-x-0 after:top-10 after:h-2 after:border-b after:border-border after:transition-opacity after:will-change-[opacity]',
         navigationToggle && 'px-3',
-        scrolled ? 'border-border' : 'border-transparent'
+        !scrolled && 'after:opacity-0'
       )}
     >
       {navigationToggle}
