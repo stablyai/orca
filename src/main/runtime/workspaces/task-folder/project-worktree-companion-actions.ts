@@ -199,6 +199,11 @@ export async function pushCompanionMember(args: {
   }
 }
 
+// As in Git, a final newline ends the last line; it must not render as one more empty row.
+function withoutFinalNewline(text: string): string {
+  return text.endsWith('\n') ? text.slice(0, -1) : text
+}
+
 export async function getCompanionFileDiff(args: {
   store: CompanionMetaStore
   worktreeId: string
@@ -238,7 +243,7 @@ export async function getCompanionFileDiff(args: {
       return { diff: '' }
     }
     const suffix = truncated ? '\n... (file preview truncated)' : ''
-    const lines = text.split('\n').map((line) => `+${line}`)
+    const lines = (text ? withoutFinalNewline(text).split('\n') : []).map((line) => `+${line}`)
     return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
   }
 
@@ -255,7 +260,7 @@ export async function getCompanionFileDiff(args: {
         : unstagedDiff
   const trimmed =
     diff.length > MAX_DIFF_PREVIEW_BYTES
-      ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
+      ? `${withoutFinalNewline(sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES))}\n... (diff truncated)`
       : diff
   return { diff: trimmed }
 }
