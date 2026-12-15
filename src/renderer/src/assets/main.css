@@ -2735,6 +2735,16 @@ html.native-shell .app-layout {
   -webkit-app-region: drag;
 }
 
+/* Leave a draggable band below the Windows resize border without shrinking tab targets. */
+.windows-workspace-tab-strip {
+  --window-drag-inset: calc(2 * var(--tab-strip-inset));
+  height: calc(var(--app-header-height) + var(--window-drag-inset));
+}
+
+.windows-workspace-tab-strip > [data-terminal-focus-release-surface='true'] {
+  padding-top: var(--window-drag-inset);
+}
+
 /* Tiling window managers own window movement, so hide the extra strip drag handle. */
 .app-layout[data-linux-tiling-window-mode] .workspace-tab-drag-handle {
   display: none;

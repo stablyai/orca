@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '../../../store/index'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
@@ -18,6 +19,13 @@ import { holdTabStripPointerGestureUntilRelease } from '../../tab-bar/strip/tab-
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
+
+export function tabGroupStripHeightClass(isTopEdge: boolean, isShellTopStrip: boolean): string {
+  if (isShellTopStrip && isLocalWindowsDesktopClient()) {
+    return 'windows-workspace-tab-strip'
+  }
+  return isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'
+}
 
 type TabGroupHeaderStripProps = {
   groupId: string
@@ -93,7 +101,7 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+      className={`flex shrink-0 items-stretch border-b border-sidebar-border ${tabGroupStripHeightClass(isTopEdge, isShellTopStrip)}`}
       data-tab-group-strip-id={groupId}
       data-shell-top-strip={isShellTopStrip ? '' : undefined}
       data-worktree-id={worktreeId}
