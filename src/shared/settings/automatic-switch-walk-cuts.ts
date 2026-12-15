@@ -22,18 +22,19 @@ export function parseHandledSwitchWalkEntry(entry: string): ParsedHandledSwitchW
       if (!keys.every((k) => k === 'out' || k === 'stop')) {
         continue
       }
-      const raw = parsed as { out?: unknown; stop?: unknown }
+      const rawOut: unknown = Reflect.get(parsed, 'out')
+      const rawStop: unknown = Reflect.get(parsed, 'stop')
       if (
-        !Array.isArray(raw.out) ||
-        !raw.out.every((id): id is string => typeof id === 'string') ||
-        (raw.stop !== undefined && typeof raw.stop !== 'boolean')
+        !Array.isArray(rawOut) ||
+        !rawOut.every((id): id is string => typeof id === 'string') ||
+        (rawStop !== undefined && typeof rawStop !== 'boolean')
       ) {
         continue
       }
       return {
         cutId: entry.slice(0, index),
-        out: [...new Set(raw.out)],
-        stop: raw.stop === true
+        out: [...new Set(rawOut)],
+        stop: rawStop === true
       }
     } catch {
       continue

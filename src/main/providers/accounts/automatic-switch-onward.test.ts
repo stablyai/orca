@@ -506,7 +506,7 @@ describe('automatic-switch-onward invariants', () => {
 
     // prepareAgyOnwardCut never writes signedOutAt or signed-out label for prediction-denied or quota.
     const runPromptFreeUsageOp = vi.fn()
-    const reasons: unknown[] = []
+    const reasons: Parameters<typeof prepareAgyOnwardCut>[3] = []
     const prepared = await prepareAgyOnwardCut(
       {
         trigger: {
@@ -533,7 +533,7 @@ describe('automatic-switch-onward invariants', () => {
         flushState: async () => {}
       },
       () => {},
-      reasons as never
+      reasons
     )
     expect(prepared.skip).toBe(false)
     expect(runPromptFreeUsageOp).not.toHaveBeenCalled()
