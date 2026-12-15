@@ -121,8 +121,8 @@ it('shares a single project read across Windows workspaces while gating each run
   queryClient = new QueryClient()
   const agents = new Map<string, string[] | undefined>()
   function Probe({ id }: { id: string }) {
-    const path = 'C:/' + id
-    const worktreeId = id + '::' + path
+    const path = `C:/${id}`
+    const worktreeId = `${id}::${path}`
     const result = useMobileNewTabChatAvailability({
       client: rpc,
       connected: true,
