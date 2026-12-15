@@ -1,10 +1,10 @@
+import { appStoreActions } from '@/store/actions'
 import { pendingSendsAsMessages } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import {
   deriveNativeChatStreamingText,
   nativeChatStreamingMessage
 } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-streaming'
 import { useEffect, useMemo } from 'react'
-import { useAppStore } from '@/store'
 import type { NativeChatLaunchPrompt } from '../../../drafts/native-chat-launch-prompt'
 import type { useNativeChatRetainedSession } from '../read/use-native-chat-retained-session'
 import { launchPromptAsMessage, shouldPruneLaunchPrompt } from './native-chat-pending'
@@ -20,7 +20,7 @@ export function useNativeChatDeliveryProjection(
   commandMarkers: NativeChatCommandMarker[],
   terminalTabId: string
 ) {
-  const clearNativeChatLaunchPrompt = useAppStore((s) => s.clearNativeChatLaunchPrompt)
+  const clearNativeChatLaunchPrompt = appStoreActions.clearNativeChatLaunchPrompt
   useEffect(() => {
     if (!paneLaunchPrompt || !shouldPruneLaunchPrompt(paneLaunchPrompt, session.messages)) {
       return

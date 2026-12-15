@@ -3,7 +3,8 @@ import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useBotLinkHostAnswers } from './use-bot-link-host-answers'
+import { getUiIntlLocale } from '../i18n/ui-intl-locale'
+import { BOT_LINK_HOST_WAIT_MS, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 import type { BotSessionLinkTarget } from './bot-link-target'
 import {
   abortWhenNotPending,
@@ -18,29 +19,39 @@ import {
   botLinkAmbiguousLine,
   botLinkMissingLine,
   botLinkOfflineLine,
-  botLinkOpenFailureLine,
-  botLinkUnreachableLine,
-  botLinkUpdateNeededLine
+  botLinkOpenFailureLine
 } from './bot-link-copy'
+import {
+  botLinkComputerName,
+  botLinkDisplayName,
+  botLinkUnreachableNoticeLine,
+  botLinkUpdateNoticeTitle,
+  botLinkUpdateHostId,
+  botLinkUpdatePress
+} from './bot-link-notice'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
-import { structuredAgentSessionPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { resolveBotLink } from '../../../src/shared/bots/bot-link-resolution'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
 export function BotSessionLinkResolver({
   link,
   target,
+  gate,
   onDone,
   onFallBack
 }: {
   /** The pending entry this resolver serves; its work stops once that entry is no longer pending. */
   link: PendingBotLink
   target: BotSessionLinkTarget
+  gate: BotLinkHostAnswers
   onDone: () => void
   /** A thread link (no session) that several or no computers answer goes on as the plain bot link. */
   onFallBack: () => void
 }) {
-  const { hosts, answers, computers, clientFor, failed } = useBotLinkHostAnswers()
+  const { hosts, answers, computers, clientFor, failed } = gate
   const openSession = useOpenMobileSession()
   const router = useRouter()
   const t = useMobileTranslation()
@@ -49,15 +60,32 @@ export function BotSessionLinkResolver({
   const done = useEffectEvent(onDone)
   const fallBack = useEffectEvent(onFallBack)
   const open = useEffectEvent(openSession)
-  const nameOf = useEffectEvent(
-    (computer: BotLinkComputerAnswer) =>
-      computer.serverLabel ??
-      hosts.find((host) => host.id === computer.pairedHostId)?.name ??
-      t('bots.link.computer', 'your computer')
+  const pairedNameOf = useEffectEvent((pairedHostId: string) =>
+    botLinkDisplayName(hosts.find((host) => host.id === pairedHostId)?.name)
+  )
+  const nameOf = useEffectEvent((computer: BotLinkComputerAnswer) =>
+    botLinkComputerName(computer, hosts.find((host) => host.id === computer.pairedHostId)?.name)
   )
   const unavailable = useEffectEvent((message: string) => {
     Alert.alert(t('bots.link.openFailed', 'Couldn’t open this link'), message)
   })
+  const updateNeeded = useEffectEvent(
+    (names: readonly (string | undefined)[], pairedHostId?: string) => {
+      Alert.alert(
+        botLinkUpdateNoticeTitle(t, names, getUiIntlLocale()),
+        t('bots.link.needsNewerOrca', 'Opening this link needs a newer version.'),
+        pairedHostId
+          ? [
+              { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+              {
+                text: t('host.updateNotice.update', 'Update'),
+                onPress: botLinkUpdatePress(pairedHostId, (href) => router.push(href))
+              }
+            ]
+          : undefined
+      )
+    }
+  )
   useEffect(() => {
     if (answers === null) {
       return
@@ -74,7 +102,7 @@ export function BotSessionLinkResolver({
           return
         }
         if (failed) {
-          unavailable(botLinkOpenFailureLine(t, t('bots.link.computer', 'your computer')))
+          unavailable(botLinkOpenFailureLine(t, undefined))
           return
         }
         if (hosts.length === 0) {
@@ -103,6 +131,20 @@ export function BotSessionLinkResolver({
         const asked = [...computers.values()].filter(
           (computer) => !target.hostKey || computer.key === target.hostKey
         )
+        if (target.hostKey) {
+          // The shared wait ended before the pick, so a picked computer mid-reconnect gets its own.
+          await Promise.all(
+            asked
+              .map((computer) => readClients(computer.pairedHostId))
+              .filter((client): client is RpcClient => client !== null)
+              .map((client) =>
+                waitForRpcClientReconnected(client, BOT_LINK_HOST_WAIT_MS, attempt.signal)
+              )
+          )
+          if (!live || attempt.signal.aborted) {
+            return
+          }
+        }
         const found = await locateBotSessionLink(target, asked, readClients, attempt.signal)
         if (!live || attempt.signal.aborted) {
           return
@@ -129,7 +171,7 @@ export function BotSessionLinkResolver({
             )
             return
           }
-          await readWhileBotLinkConnected(
+          const opened = await readWhileBotLinkConnected(
             home.client,
             (signal) =>
               ensureBotHomeChat(home.client, home.bot.id, {
@@ -150,17 +192,17 @@ export function BotSessionLinkResolver({
               hostId: home.computer.pairedHostId,
               executionHost: home.computer.executionHost,
               worktreeId: botHomeWorktreeId(home.bot),
-              name: home.bot.name
+              name: home.bot.name,
+              ...(opened.sessionId ? { paneKey: chatPaneKey(opened.sessionId) } : {})
             })
           }
         } else if (found.kind === 'update-needed') {
-          unavailable(
-            botLinkUpdateNeededLine(t, [
-              found.servingHost
-                ? (hosts.find((host) => host.id === found.home.computer.pairedHostId)?.name ??
-                  t('bots.link.computer', 'your computer'))
-                : nameOf(found.home.computer)
-            ])
+          const { computer } = found.home
+          const servingHost = found.servingHost === true
+          // The serving computer, or the bot's own: only the paired computer itself offers Update.
+          updateNeeded(
+            [servingHost ? pairedNameOf(computer.pairedHostId) : nameOf(computer)],
+            botLinkUpdateHostId(computer, servingHost)
           )
         } else if (found.kind === 'failed') {
           unavailable(botLinkOpenFailureLine(t, nameOf(found.home.computer)))
@@ -183,7 +225,7 @@ export function BotSessionLinkResolver({
               hostId: computer.pairedHostId,
               executionHost: computer.executionHost,
               worktreeId: opened.target.worktreeId,
-              paneKey: structuredAgentSessionPaneKey(opened.tab.id, sessionId),
+              paneKey: chatPaneKey(sessionId),
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
           } else {
@@ -214,27 +256,34 @@ export function BotSessionLinkResolver({
             }))
           )
           if (unresolved.kind === 'pick') {
+            const names = unresolved.matches.flatMap(({ hostId }) => {
+              const computer = computers.get(hostId)
+              return (computer && nameOf(computer)) ?? []
+            })
             unavailable(
               botLinkAmbiguousLine(
                 t,
-                unresolved.matches.flatMap(({ hostId }) => {
-                  const computer = computers.get(hostId)
-                  return computer ? [nameOf(computer)] : []
-                })
+                names.length === unresolved.matches.length ? names : [],
+                getUiIntlLocale()
               )
             )
           } else if (unresolved.kind === 'update-needed' || unresolved.kind === 'unreachable') {
-            const named = unresolved.hostIds
-              .map((id) => computers.get(id))
-              .filter((computer) => computer !== undefined)
-            const only = named.length === 1 ? named[0] : undefined
-            unavailable(
-              unresolved.kind === 'update-needed'
-                ? botLinkUpdateNeededLine(t, named.map(nameOf))
-                : only && readClients(only.pairedHostId)?.getState() !== 'connected'
-                  ? botLinkOfflineLine(t, nameOf(only))
-                  : botLinkUnreachableLine(t, named.map(nameOf))
-            )
+            // Every matching host counts toward the notice, named or not.
+            const names = unresolved.hostIds.map((id) => {
+              const computer = computers.get(id)
+              return computer && nameOf(computer)
+            })
+            const only =
+              unresolved.hostIds.length === 1 ? computers.get(unresolved.hostIds[0]) : undefined
+            if (unresolved.kind === 'update-needed') {
+              updateNeeded(names, only && botLinkUpdateHostId(only, false))
+            } else {
+              unavailable(
+                only && readClients(only.pairedHostId)?.getState() !== 'connected'
+                  ? botLinkOfflineLine(t, names[0])
+                  : botLinkUnreachableNoticeLine(t, names, getUiIntlLocale())
+              )
+            }
           } else {
             const known =
               unresolved.kind === 'open' ? computers.get(unresolved.match.hostId) : undefined
@@ -243,7 +292,7 @@ export function BotSessionLinkResolver({
         }
       } catch {
         if (live && !attempt.signal.aborted) {
-          const name = openingOn ? nameOf(openingOn) : t('bots.link.computer', 'your computer')
+          const name = openingOn && nameOf(openingOn)
           unavailable(
             openingOn && readClients(openingOn.pairedHostId)?.getState() !== 'connected'
               ? botLinkOfflineLine(t, name)

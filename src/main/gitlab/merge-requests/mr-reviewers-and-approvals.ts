@@ -6,6 +6,7 @@ import { mapGitLabUser, type GitLabRawUser } from '../projects/gitlab-assignable
 import { encodedProject } from '../projects/project-path-encoding'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -16,15 +17,14 @@ export async function fetchMRReviewers(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabAssignableUser[]> {
-  const { stdout } = await glabExecFileAsync(
-    [
-      'api',
-      ...glabHostnameArgs(projectRef, connectionId),
-      `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/reviewers`
-    ],
-    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  // Paginate all reviewer pages so full-replacement reviewer updates never truncate MRs with >20 reviewers.
+  const data = await fetchAllGitLabPages<{ user?: GitLabRawUser | null }>(
+    repoPath,
+    projectRef,
+    `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/reviewers`,
+    connectionId,
+    localGitOptions
   )
-  const data = JSON.parse(stdout) as { user?: GitLabRawUser | null }[]
   return data
     .map((entry) => mapGitLabUser(entry.user))
     .filter((u): u is GitLabAssignableUser => !!u)

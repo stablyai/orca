@@ -12,6 +12,10 @@ import {
 import { writableWebSessionTabsRecord } from './state-equality-core'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/web-session-browser-placement'
+import {
+  forgetBrowserAgentPage,
+  mirrorBrowserAgentPageActive
+} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 
 type BrowserRecordContext = ReturnType<typeof applyTerminalRecordUpdates>
 
@@ -66,6 +70,8 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
           continue
         }
         revokeBrowserPageLoadingOwner(page)
+        mirrorBrowserAgentPageActive(page.id, false, worktreeId)
+        forgetBrowserAgentPage(page.id)
         nextBrowserAudiblePageIds = withAudioFlag(
           state,
           batchContext,
@@ -108,12 +114,16 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
     certificateFailure,
     audible,
     audioMuted,
+    agentDriving,
     remotePageId,
     browserProfileId,
     placement,
     initializationPresentation
   } of mirroredBrowserTabs) {
     if (previousPage) {
+      if (previousPage.id !== page.id) {
+        forgetBrowserAgentPage(previousPage.id)
+      }
       if (preservesLoading) {
         preserveBrowserPageLoadingOwner(previousPage, page)
       } else {
@@ -145,9 +155,16 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
           ? writableWebSessionTabsRecord(state, 'remoteBrowserPageHandlesByPageId', batchContext)
           : nextRemoteBrowserPageHandlesByPageId
       annotateBrowserPageHandles(nextRemoteBrowserPageHandlesByPageId, [page.id])
+      // Re-placed on the server, it is no longer this desktop's to keep hosting.
+      const placedHere =
+        currentHandle?.placedHere === true &&
+        placement?.kind !== 'server' &&
+        currentHandle.environmentId === environmentId &&
+        currentHandle.remotePageId === remotePageId
       nextRemoteBrowserPageHandlesByPageId[page.id] = {
         environmentId,
         remotePageId,
+        ...(placedHere ? { placedHere: true as const } : {}),
         ...(initializationPresentation ? { initializationPresentation } : {}),
         ...(browserProfileId ? { browserProfileId } : {}),
         ...(placement ? { placement } : {})
@@ -189,6 +206,8 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
         page.workspaceId,
         audioMuted
       )
+      // Agents drive it on its host, whose row is the only source of the tab's agent mark.
+      mirrorBrowserAgentPageActive(page.id, agentDriving, worktreeId)
     }
   }
 

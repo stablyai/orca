@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
 import {
   MAX_FAILURE_FIELD_LENGTH,
@@ -213,8 +214,8 @@ export class AgentSessionRecoveryCapsule {
         filed.set(sessionId, {
           ...record,
           marker: entry.marker,
-          reason: record.reason.slice(0, MAX_FAILURE_FIELD_LENGTH),
-          latestPrompt: record.latestPrompt.slice(0, MAX_FAILURE_FIELD_LENGTH)
+          reason: sliceAtCodeUnitLimit(record.reason, MAX_FAILURE_FIELD_LENGTH),
+          latestPrompt: sliceAtCodeUnitLimit(record.latestPrompt, MAX_FAILURE_FIELD_LENGTH)
         })
         // Newer teardown witnesses supersede action-failure verdicts.
         return entry.replacement ? [{ state: 'pending' as const, marker: entry.replacement }] : []

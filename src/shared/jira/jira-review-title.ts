@@ -43,7 +43,10 @@ export function prefixJiraReviewTitle(
   if (!key || !JIRA_ISSUE_KEY_PATTERN.test(key)) {
     return title
   }
-  const prefix = new RegExp(`^\\[?${escapeRegex(key)}\\]?(?=$|[\\s:-])(?:[\\s:-]+)?`, 'i')
+  const prefix = new RegExp(
+    `^\\[?${escapeRegex(key)}\\]?(?=$|[\\s:\\uff1a-])(?:[\\s:\\uff1a-]+)?`,
+    'i'
+  )
   let subject = title.trim()
   // Generated text can repeat or decorate the key; retain one exact canonical prefix.
   while (prefix.test(subject)) {

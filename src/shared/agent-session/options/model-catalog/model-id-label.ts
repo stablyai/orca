@@ -1,5 +1,11 @@
+import { parseDshModelTuple } from './dsh-model-id'
+
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
+  const dshModel = parseDshModelTuple(id)?.[1]
+  if (dshModel) {
+    return labelFromModelId(dshModel)
+  }
   return (
     id
       // Ids spell a dotted version with dashes after the name (claude-opus-5-5, grok-4-1-fast);
@@ -16,6 +22,9 @@ export function labelFromModelId(id: string): string {
       .map((part) => {
         if (/^gpt$/i.test(part)) {
           return 'GPT'
+        }
+        if (/^deepseek$/i.test(part)) {
+          return 'DeepSeek'
         }
         return part.length <= 3 && /^\d/.test(part)
           ? part.toUpperCase()

@@ -4,13 +4,14 @@ import {
 } from '../../../shared/source-control/ai/generation/generation-argument'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
 import {
   compactRecipeOptions,
   KIMI_VALUE_OPTIONS
 } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
-const object = z.record(z.string(), z.unknown())
+const object = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 
 export async function prepareKimiTextTaskPolicy(
   plan: CommitMessagePlan<GenerationArgument>,
@@ -50,7 +51,9 @@ export async function prepareKimiTextTaskPolicy(
     if (!frontmatter) {
       throw new Error('Invalid text task agent file')
     }
-    const profile = object.parse(parseYaml(frontmatter[1]))
+    const profile = object.parse(
+      parseYaml(frontmatter[1], { maxAliasCount: 50, logLevel: 'error' })
+    )
     if (profile.name == null || (typeof profile.name === 'string' && !profile.name.trim())) {
       profile.name = (file.value.split(/[\\/]/).pop() ?? '').replace(/\.[^.]*$/, '')
     }

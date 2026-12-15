@@ -1,4 +1,7 @@
-import type { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type {
+  structuredAgentSessionSendBody,
+  StructuredAgentSessionTargetSelection
+} from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 // Keep unanswered sends in memory only for the sender and mounted views.
 
@@ -11,9 +14,17 @@ export type StructuredAgentSessionPendingSend = {
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
+  optionsAgent?: string
+  targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
   /** Only sending is live work; settled content stays until the host records it or the chat closes. */
   phase: 'sending' | 'recorded' | 'unconfirmed'
+  /** Set when `phase === 'recorded'`: whether the host held it as a queued card or dispatched it directly. */
+  recordedDisposition?: 'queued' | 'dispatched'
+  /** Waiting on this send's staged attachment uploads before dispatching. */
+  uploadState?: 'uploading' | 'failed'
+  /** Why an upload failed, when more specific than the generic failure notice. */
+  uploadFailureReason?: 'stalled'
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */
   recordedCursor?: AgentJournalCursor
   /** Captured placement only, never evidence that the host received this input. */
@@ -26,6 +37,10 @@ export type StructuredAgentSessionPendingSend = {
   sentWhileStopping?: true
   /** Each image's SSH connection, in body order, so a returned image still opens remotely. */
   imageConnectionIds?: readonly (string | null)[]
+  /** Read when the message comes back to the chat's composer: the reply custody its send took the
+   *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
+   *  the chat's reply since; otherwise the words keep their quote. */
+  replyCustody?: () => number | null
 }
 
 type SessionSends = {
@@ -98,7 +113,9 @@ export function structuredAgentSessionSendsWatched(sessionId: string): boolean {
 export function structuredAgentSessionSendOut(sessionId: string): boolean {
   return (
     structuredAgentSessionSendsHeld(sessionId) ||
-    getStructuredAgentSessionPendingSends(sessionId).some((entry) => entry.phase === 'sending')
+    getStructuredAgentSessionPendingSends(sessionId).some(
+      (entry) => entry.phase === 'sending' && entry.uploadState === undefined
+    )
   )
 }
 
@@ -150,6 +167,21 @@ export function clearStructuredAgentSessionPendingSends(sessionId: string): void
     if (state.listeners.size === 0 && state.holds === 0) {
       sessions.delete(sessionId)
     }
+  }
+}
+
+/** A closed chat's recorded echoes: the host has them, and no view is left to draw them. Live and unconfirmed sends stay. */
+export function releaseRecordedStructuredAgentSessionSends(sessionId: string): void {
+  const state = sessions.get(sessionId)
+  if (!state?.entries.some((entry) => entry.phase === 'recorded')) {
+    return
+  }
+  const entries = state.entries.filter((entry) => entry.phase !== 'recorded')
+  publishStructuredAgentSessionSends(sessionId, {
+    entries: entries.length === 0 ? EMPTY_STRUCTURED_AGENT_SESSION_SENDS : entries
+  })
+  if (entries.length === 0 && state.listeners.size === 0 && state.holds === 0) {
+    sessions.delete(sessionId)
   }
 }
 

@@ -1,50 +1,56 @@
-import { BrowserWindow, ipcMain } from 'electron'
-import { getTrustedUIRendererWebContents, isTrustedUIRenderer } from '../ui'
-import {
-  createOrFocusWorkspaceSpaceWindow,
-  getWorkspaceSpaceWindow,
-  isWorkspaceSpaceWindowRenderer
-} from '../../window/workspace-space-window'
+import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { isFullTrustUIRenderer } from '../ui'
+import { createOrFocusWorkspaceSpaceWindow } from '../../window/workspace-space-window'
+import { appWindowOfKind, mainWindow, senderIs } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isWorkspaceSpaceChange } from '../../../shared/workspace-disk-space/workspace-space-change'
+import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 
-export function registerWorkspaceSpaceWindowHandlers(store: Store): void {
+export function registerWorkspaceSpaceWindowHandlers(
+  store: Store,
+  keybindings?: KeybindingService,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const nativeSettings = createStoreNativeSettingsProjection(store)
-  for (const channel of [
-    'workspaceSpace:openWindow',
-    'workspaceSpace:publishWindowState',
-    'workspaceSpace:requestWindowState',
-    'workspaceSpace:revealWorktree',
-    'workspaceSpace:requestWorktreeRefresh',
-    'workspaceSpace:requestIssueRefresh',
-    'workspaceSpace:publishWindowAnalysis'
-  ]) {
-    ipcMain.removeHandler(channel)
+  if (ipc === ipcMain) {
+    for (const channel of [
+      'workspaceSpace:openWindow',
+      'workspaceSpace:publishWindowState',
+      'workspaceSpace:requestWindowState',
+      'workspaceSpace:revealWorktree',
+      'workspaceSpace:requestWorktreeRefresh',
+      'workspaceSpace:requestIssueRefresh',
+      'workspaceSpace:publishWindowAnalysis'
+    ]) {
+      ipcMain.removeHandler(channel)
+    }
   }
 
-  ipcMain.handle('workspaceSpace:openWindow', (event): void => {
-    if (isTrustedUIRenderer(event.sender)) {
-      createOrFocusWorkspaceSpaceWindow(nativeSettings)
+  ipc.handle('workspaceSpace:openWindow', (event): void => {
+    if (isFullTrustUIRenderer(event.sender)) {
+      createOrFocusWorkspaceSpaceWindow(nativeSettings, () => keybindings?.getOverrides())
     }
   })
-  ipcMain.handle('workspaceSpace:publishWindowState', (event, state: unknown): void => {
-    if (isTrustedUIRenderer(event.sender)) {
-      getWorkspaceSpaceWindow()?.webContents.send('workspaceSpace:windowState', state)
+  ipc.handle('workspaceSpace:publishWindowState', (event, state: unknown): void => {
+    if (isFullTrustUIRenderer(event.sender)) {
+      appWindowOfKind('space')?.webContents.send('workspaceSpace:windowState', state)
     }
   })
-  ipcMain.handle('workspaceSpace:requestWindowState', (event): void => {
-    if (isWorkspaceSpaceWindowRenderer(event.sender)) {
-      getTrustedUIRendererWebContents()?.send('workspaceSpace:windowStateRequested')
+  ipc.handle('workspaceSpace:requestWindowState', (event): void => {
+    if (senderIs(event.sender, 'space')) {
+      sendToMainWindow('workspaceSpace:windowStateRequested')
     }
   })
-  ipcMain.handle(
+  ipc.handle(
     'workspaceSpace:revealWorktree',
     (event, worktreeId: unknown, hostId: unknown, change: unknown): void => {
-      if (!isWorkspaceSpaceWindowRenderer(event.sender) || typeof worktreeId !== 'string') {
+      if (!senderIs(event.sender, 'space') || typeof worktreeId !== 'string') {
         return
       }
       if (hostId !== undefined && typeof hostId !== 'string') {
@@ -57,29 +63,31 @@ export function registerWorkspaceSpaceWindowHandlers(store: Store): void {
       if (hostId !== undefined && executionHostId === null) {
         return
       }
-      const main = getTrustedUIRendererWebContents()
+      const main = mainWindow()
       if (!main) {
         return
       }
       if (!isBackgroundLaunch()) {
-        const window = BrowserWindow.fromWebContents(main)
-        if (window) {
-          safelyRevealWindow(window)
-        }
+        safelyRevealWindow(main)
       }
-      main.send('workspaceSpace:revealWorktree', worktreeId, executionHostId ?? undefined, change)
+      main.webContents.send(
+        'workspaceSpace:revealWorktree',
+        worktreeId,
+        executionHostId ?? undefined,
+        change
+      )
     }
   )
-  ipcMain.handle('workspaceSpace:requestWorktreeRefresh', (event): void => {
-    if (isWorkspaceSpaceWindowRenderer(event.sender)) {
-      getTrustedUIRendererWebContents()?.send('workspaceSpace:worktreeRefreshRequested')
+  ipc.handle('workspaceSpace:requestWorktreeRefresh', (event): void => {
+    if (senderIs(event.sender, 'space')) {
+      sendToMainWindow('workspaceSpace:worktreeRefreshRequested')
     }
   })
   // Why: the main window owns issueCache and publishes it to the Space window; Space asks rather than writing its own copy.
-  ipcMain.handle(
+  ipc.handle(
     'workspaceSpace:requestIssueRefresh',
     (event, worktreeId: unknown, hostId: unknown): void => {
-      if (!isWorkspaceSpaceWindowRenderer(event.sender) || typeof worktreeId !== 'string') {
+      if (!senderIs(event.sender, 'space') || typeof worktreeId !== 'string') {
         return
       }
       if (hostId !== undefined && typeof hostId !== 'string') {
@@ -89,16 +97,16 @@ export function registerWorkspaceSpaceWindowHandlers(store: Store): void {
       if (hostId !== undefined && executionHostId === null) {
         return
       }
-      getTrustedUIRendererWebContents()?.send(
+      sendToMainWindow(
         'workspaceSpace:issueRefreshRequested',
         worktreeId,
         executionHostId ?? undefined
       )
     }
   )
-  ipcMain.handle('workspaceSpace:publishWindowAnalysis', (event, analysis: unknown): void => {
-    if (isWorkspaceSpaceWindowRenderer(event.sender) && analysis && typeof analysis === 'object') {
-      getTrustedUIRendererWebContents()?.send('workspaceSpace:windowAnalysis', analysis)
+  ipc.handle('workspaceSpace:publishWindowAnalysis', (event, analysis: unknown): void => {
+    if (senderIs(event.sender, 'space') && analysis && typeof analysis === 'object') {
+      sendToMainWindow('workspaceSpace:windowAnalysis', analysis)
     }
   })
 }

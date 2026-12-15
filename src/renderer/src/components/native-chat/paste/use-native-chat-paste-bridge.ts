@@ -14,6 +14,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-paste'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import { pasteNativeChatPlainTextOnMacChord } from './native-chat-plain-text-paste-chord'
 
 type NativeChatPasteBridgeRefs = {
   rootRef: RefObject<HTMLDivElement | null>
@@ -26,7 +27,7 @@ function canPasteIntoAnswerInput(input: HTMLInputElement | HTMLTextAreaElement):
   return input.isConnected && !input.disabled && !input.closest('[hidden], [inert]')
 }
 
-/** Text-only on purpose: an answer input takes no image attachments. */
+/** Text only: the menu paste of a focused answer goes native instead, so its files attach there. */
 function pasteClipboardTextInto(
   input: HTMLInputElement | HTMLTextAreaElement,
   stillTarget: () => boolean
@@ -152,7 +153,12 @@ export function useNativeChatPasteBridge({
         return
       }
       const activeElement = document.activeElement
-      if (!(activeElement instanceof Element) || !root.contains(activeElement)) {
+      // Leave focused frames (e.g. `::orca-visual`) unclaimed so native paste reaches their inputs.
+      if (
+        !(activeElement instanceof Element) ||
+        !root.contains(activeElement) ||
+        activeElement instanceof HTMLIFrameElement
+      ) {
         return
       }
       const field = findNativeChatPasteField(activeElement, root)
@@ -165,10 +171,16 @@ export function useNativeChatPasteBridge({
         return
       }
       const answerInput = questionAnswerInputRef?.current
-      // A focused answer owns paste even while a queued-message editor is open.
+      // A focused answer owns paste even while a queued-message editor is open; native, so it takes files.
       if (answerInput && activeElement === answerInput) {
         event.preventDefault()
-        pasteClipboardTextInto(answerInput, () => questionAnswerInputRef?.current === answerInput)
+        if (isWebClientLocation()) {
+          pasteClipboardTextInto(answerInput, () => questionAnswerInputRef?.current === answerInput)
+        } else {
+          window.api.ui.performNativePaste({
+            mode: event.detail === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
+          })
+        }
         return
       }
       if (
@@ -182,13 +194,21 @@ export function useNativeChatPasteBridge({
       onPasteRequest(event)
     }
 
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isEditableTarget(event.target)) {
+        pasteNativeChatPlainTextOnMacChord(event)
+      }
+    }
+
     window.addEventListener('paste', onOwnedPaste, true)
     root.addEventListener('paste', onPaste, { capture: true })
+    root.addEventListener('keydown', onKeyDown)
     root.addEventListener(NATIVE_CHAT_PASTE_REQUEST_EVENT, onPasteRequest)
     window.addEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
     return () => {
       window.removeEventListener('paste', onOwnedPaste, true)
       root.removeEventListener('paste', onPaste, { capture: true })
+      root.removeEventListener('keydown', onKeyDown)
       root.removeEventListener(NATIVE_CHAT_PASTE_REQUEST_EVENT, onPasteRequest)
       window.removeEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
     }

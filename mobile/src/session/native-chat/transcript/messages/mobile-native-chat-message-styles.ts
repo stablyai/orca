@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export const TEXT_SIZE = 17
@@ -9,15 +9,57 @@ export const CHAT_PROSE_SCALE = 1.25
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 12
+export const MONO_SIZE = 13
 
-export const styles = themedStyleSheet(() => ({
+function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
+  return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
+}
+/** A status row's words: updates, mail, tools, thinking and the working line. */
+export const chatRowType = scaledRole(type.chatRow)
+/** Times and captions beside those words. */
+export const chatMetaType = scaledRole(type.chatMeta)
+/** Larger text drops previews, which would cut to stubs. */
+export const PREVIEW_MAX_SCALE = 1.5
+
+/** A turn line (status, tool run, thinking, live line): 32 pt tall. */
+export const TURN_LINE_HEIGHT = spacing.xxl
+/** A turn line's 44 pt target that still lays out at 32: 6 pt of padding pulled back by the margin. */
+export const turnLineHit = {
+  minHeight: TURN_LINE_HEIGHT + spacing.xsm * 2,
+  marginVertical: -spacing.xsm,
+  paddingVertical: spacing.xsm
+} as const
+/** The same for a bare 20 pt line, which still lays out at 20. */
+export const noticeLineHit = {
+  minHeight: 44,
+  justifyContent: 'center',
+  paddingVertical: spacing.md,
+  marginVertical: -spacing.md
+} as const
+/** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
+export const HALF_RULE_GAP = spacing.lgx / 2
+/** Every glyph line's glyph fills this slot on the prose edge, so glyphs and prose share one rail... */
+export const TRANSCRIPT_GLYPH_SLOT = spacing.lg
+/** ...and its words start this far past the edge, so every line shares one text column. */
+export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + spacing.sm
+/** Every disclosure chevron on a transcript line, after its words. */
+export const TRANSCRIPT_CHEVRON_SIZE = 14
+
+/** Scales a transcript glyph with text zoom without crossing the glyph column. */
+export function scaledTranscriptGlyphSize(fontScale: number, size = 16): number {
+  return Math.min(TRANSCRIPT_GLYPH_SLOT, Math.round(size * fontScale))
+}
+
+export const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
+  // 24 pt above your message with the row before it, and room below it before the agent's turn.
   rowUser: {
-    alignItems: 'flex-end'
+    alignItems: 'flex-end',
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg
   },
   content: {
     maxWidth: '100%',
@@ -37,22 +79,27 @@ export const styles = themedStyleSheet(() => ({
   },
   reasoning: {
     opacity: 0.7,
-    // Starts under the headline, past the 15 pt brain and its gap.
-    paddingLeft: 15 + spacing.sm
+    // Starts under the headline, on the glyph lines' text column.
+    paddingLeft: TRANSCRIPT_TEXT_INDENT
   },
+  // Exactly 32 pt: inside a tool run it sits flush against other lines, so a padded target would
+  // take their taps.
   reasoningToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    // With the toggle's 6 pt hitSlop above and below, a 44 pt touch target.
-    minHeight: 32
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
+    minHeight: TURN_LINE_HEIGHT
+  },
+  glyphSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   reasoningPressed: {
-    opacity: 0.6
+    opacity: feedback.pressedOpacity
   },
   reasoningHeadline: {
-    color: colors.textMuted,
-    fontSize: typography.bodySize,
+    color: colors.textSecondary,
     flexShrink: 1
   },
   reasoningCaretOpen: {
@@ -76,12 +123,18 @@ export const styles = themedStyleSheet(() => ({
     alignItems: 'center',
     gap: 6
   },
-  // Copy and rewind sit together after the time; each 24 pt box centres a 14 pt glyph, so pulling 5 pt back on
-  // both ends keeps the time-to-glyph gap at the meta gap and ends a user row's icons on the bubble's edge.
+  // Read by screen readers, takes no room on screen: 1 pt, since a zero-size element may be skipped.
+  screenReaderOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden'
+  },
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: -5
+    gap: spacing.lg,
+    marginTop: spacing.sm
   },
   unsentNotice: {
     maxWidth: '88%',

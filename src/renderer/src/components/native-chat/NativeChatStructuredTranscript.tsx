@@ -1,16 +1,10 @@
-import { NativeChatWorkerTimeline } from './tools/tasks/dock/NativeChatWorkerResultTimeline'
 import {
-  NativeChatPartyWorkerApprovalStack,
+  NativeChatWorkerApprovalTimeline,
   nativeChatWorkerApprovalParty
 } from './worker-approvals/NativeChatWorkerApprovals'
-import { NativeChatSessionChildren } from './NativeChatSessionChildren'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
-import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
-import type { ComponentProps, ReactNode, Ref } from 'react'
-import { NativeChatAntigravityAuthProvider } from './antigravity-auth/native-chat-antigravity-auth'
-import { NativeChatSlackMirrorContext } from './slack-mirror/native-chat-slack-mirror'
-import { NativeChatCrewContext } from '../orchestration-crew/use-native-chat-crew'
-import { NativeChatChildNavigationContext } from './native-chat-child-navigation'
+import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-stop-context'
+import type { ComponentProps, Ref } from 'react'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
 import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowActionsProvider'
 import {
@@ -23,8 +17,8 @@ import type { NativeChatMessageListHandle } from './messages/actions/use-native-
 
 export function NativeChatStructuredTranscript({
   pane,
-  directory,
   controller,
+  chat,
   continuation,
   setup,
   forks,
@@ -46,30 +40,21 @@ export function NativeChatStructuredTranscript({
   | 'turnActivity'
   | 'timedRows'
 > & {
-  pane: ComponentProps<typeof NativeChatUsageLimitActionsProvider>['pane']
-  directory: ComponentProps<typeof NativeChatUsageLimitActionsProvider>['directory']
+  pane: Omit<NativeChatStructuredViewProps, 'mode'>
   controller: ReturnType<typeof useStructuredAgentSession>
+  chat: ComponentProps<typeof NativeChatRowActionsProvider>['chat']
   continuation: ReturnType<typeof useNativeChatInterruptedContinuation>['view']
   forks: ComponentProps<typeof NativeChatRowActionsProvider>['forks']
   setup: NativeChatHostSetup
   messageListRef: Ref<NativeChatMessageListHandle>
 }): React.JSX.Element {
   return (
-    <NativeChatRowActionsProvider pane={pane} chat={controller} forks={forks}>
-      <NativeChatUsageLimitActionsProvider
-        recovery={controller}
-        pane={pane}
-        directory={directory}
-        messages={controller.messages}
-        view={continuation}
-      >
+    <NativeChatRowActionsProvider pane={pane} chat={chat} forks={forks}>
+      <NativeChatOrcaStopContext.Provider value={continuation}>
         <NativeChatHostSetupContext.Provider value={setup}>
-          <NativeChatWorkerTimeline
-            approvalParty={nativeChatWorkerApprovalParty(pane)}
-            workerDock={controller.backgroundTasks.workerDock}
+          <NativeChatWorkerApprovalTimeline
+            party={nativeChatWorkerApprovalParty(pane)}
             target={pane.target}
-            sessionId={pane.sessionId}
-            isVisible={props.isVisible}
           >
             {(timedRows) => (
               <NativeChatSubagentTranscripts
@@ -91,70 +76,9 @@ export function NativeChatStructuredTranscript({
                 turnActivity={controller.turnActivity}
               />
             )}
-          </NativeChatWorkerTimeline>
+          </NativeChatWorkerApprovalTimeline>
         </NativeChatHostSetupContext.Provider>
-      </NativeChatUsageLimitActionsProvider>
+      </NativeChatOrcaStopContext.Provider>
     </NativeChatRowActionsProvider>
-  )
-}
-
-/** The transcript area, with this chat's retained children above the conversation. */
-export function NativeChatStructuredTranscriptFrame({
-  pane,
-  isVisible,
-  children
-}: {
-  pane: Omit<NativeChatStructuredViewProps, 'mode'>
-  isVisible: boolean
-  children: ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <NativeChatSessionChildren {...pane} isVisible={isVisible} />
-      {children}
-    </div>
-  )
-}
-
-export function NativeChatStructuredWorkerApprovals({
-  pane,
-  isVisible
-}: {
-  pane: Pick<NativeChatStructuredViewProps, 'target' | 'sessionId'>
-  isVisible: boolean
-}): React.JSX.Element {
-  return (
-    <NativeChatPartyWorkerApprovalStack
-      party={nativeChatWorkerApprovalParty(pane)}
-      target={pane.target}
-      isVisible={isVisible}
-    />
-  )
-}
-
-/** What every part of a chat pane reads: its Antigravity sign-in, Slack mirror, crew and child navigation. */
-export function NativeChatStructuredContexts({
-  antigravityAuth,
-  slackMirror,
-  crew,
-  childNavigation,
-  children
-}: {
-  antigravityAuth: ComponentProps<typeof NativeChatAntigravityAuthProvider>['target']
-  slackMirror: ComponentProps<typeof NativeChatSlackMirrorContext.Provider>['value']
-  crew: ComponentProps<typeof NativeChatCrewContext.Provider>['value']
-  childNavigation: ComponentProps<typeof NativeChatChildNavigationContext.Provider>['value']
-  children: ReactNode
-}): React.JSX.Element {
-  return (
-    <NativeChatAntigravityAuthProvider target={antigravityAuth}>
-      <NativeChatSlackMirrorContext.Provider value={slackMirror}>
-        <NativeChatCrewContext.Provider value={crew}>
-          <NativeChatChildNavigationContext.Provider value={childNavigation}>
-            {children}
-          </NativeChatChildNavigationContext.Provider>
-        </NativeChatCrewContext.Provider>
-      </NativeChatSlackMirrorContext.Provider>
-    </NativeChatAntigravityAuthProvider>
   )
 }

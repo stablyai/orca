@@ -15,6 +15,7 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { linearAddIssueComment } from '@/runtime/linear/runtime-linear-issue-client'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,11 +38,12 @@ export function LinearIssueCommentFooter({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const submitInFlightRef = useRef(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useRef(true)
 
@@ -61,7 +63,7 @@ export function LinearIssueCommentFooter({
 
   const handleSubmit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
+    if (submitInFlightRef.current || bodyState.status === 'empty') {
       return
     }
     if (bodyState.status === 'too-large-leading-whitespace') {
@@ -73,6 +75,7 @@ export function LinearIssueCommentFooter({
       )
       return
     }
+    submitInFlightRef.current = true
     setSubmitting(true)
     try {
       const result = await linearAddIssueComment(
@@ -86,7 +89,7 @@ export function LinearIssueCommentFooter({
         return
       }
       if (typed.ok) {
-        setBody('')
+        setBody((current) => (current === body ? '' : current))
         useAppStore.getState().recordFeatureInteraction('linear-tasks')
         onCommentAdded({
           id: typed.id ?? createBrowserUuid(),
@@ -108,6 +111,7 @@ export function LinearIssueCommentFooter({
         )
       }
     } finally {
+      submitInFlightRef.current = false
       if (mountedRef.current) {
         setSubmitting(false)
       }

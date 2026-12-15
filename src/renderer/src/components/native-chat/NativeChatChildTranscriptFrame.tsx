@@ -132,6 +132,7 @@ export function NativeChatChildTranscriptFrame({
               <NativeChatMessageList
                 ref={messageListRef}
                 session={session}
+                usageLimitInTranscript
                 subagentRoster={roster}
                 journalItems={journal?.items}
                 journalSubmissions={journal?.submissions}

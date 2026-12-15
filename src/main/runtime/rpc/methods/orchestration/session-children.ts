@@ -9,6 +9,7 @@ import { conversationRecordReader } from '../../../orchestration/addressing/sess
 export const ORCHESTRATION_SESSION_CHILDREN_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.sessionChildren',
+    share: 'not-shared',
     access: { kind: 'reads', targets: { sessionId: 'session' }, collection: true },
     permission: 'workspace',
     params: SessionChildrenParams,

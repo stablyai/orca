@@ -3,6 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -27,7 +28,7 @@ import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
-import { isAiVaultDatabaseAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 
@@ -92,18 +93,25 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
+      let command: string
       try {
         const preparedSession = await prepareAiVaultSessionForResume(session)
-        await window.api.ui.writeClipboardText(buildResumeCommand(preparedSession, worktreeId))
-        toast.success(
-          translate(
-            'auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied',
-            'Resume command copied'
-          )
-        )
+        command = buildResumeCommand(preparedSession, worktreeId)
       } catch (error) {
         notifyAiVaultSessionPreparationFailure(error, session.agent)
+        return
       }
+      await copyClipboardText({
+        text: command,
+        successMessage: translate(
+          'auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied',
+          'Resume command copied'
+        ),
+        failureMessage: translate(
+          'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+          'Failed to copy command.'
+        )
+      })
     },
     [buildResumeCommand]
   )
@@ -248,7 +256,7 @@ export function useAiVaultSessionLaunchActions({
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
       const attempt = {}
       continuationAttempt.current = attempt
-      if (!isAiVaultDatabaseAgent(session.agent)) {
+      if (!isAiVaultDatabaseSession(session)) {
         setContinuation({ request: prepareAiVaultSessionContinuation(target) })
         return
       }
