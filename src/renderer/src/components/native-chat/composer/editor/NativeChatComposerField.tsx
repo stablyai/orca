@@ -1,7 +1,7 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
@@ -23,8 +23,7 @@ import {
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
-import { NativeChatFocusedSurfaceRootContext } from '../../native-chat-focused-surface-root'
-import { usePetPerchComposerRect } from '../../../pet/use-pet-perch-composer-rect'
+import { usePetPerchComposerColumn } from '../../../pet/use-pet-perch-composer-column'
 
 function noop(): void {}
 
@@ -225,8 +224,7 @@ export function NativeChatComposerField({
   const card = useRef<HTMLDivElement>(null)
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
-  const focusedSurfaceRoot = useContext(NativeChatFocusedSurfaceRootContext)
-  usePetPerchComposerRect(card, docked ? focusedSurfaceRoot : null, draftScopeKey)
+  const column = usePetPerchComposerColumn(docked, draftScopeKey)
 
   return (
     <div
@@ -235,6 +233,7 @@ export function NativeChatComposerField({
     >
       <div className={docked ? 'native-chat-composer-gutter pt-2 pb-4' : undefined}>
         <div
+          ref={column}
           className={cn('relative w-full', docked && 'mx-auto max-w-(--chat-content-max-width)')}
         >
           <NativeChatComposerMenus

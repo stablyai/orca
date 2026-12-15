@@ -3,6 +3,7 @@ import {
   PET_PERCH_PAUSE_MS,
   PET_PERCH_WALK_SPEED_PX_PER_S,
   advancePetPerchWalk,
+  composerStackPerchEdge,
   petPerchPosition,
   petPerchWalkAnimation,
   shouldPetPerchWalk,
@@ -21,6 +22,33 @@ describe('petPerchPosition', () => {
 
   it('pins a pet wider than the composer to its left edge and below the viewport top', () => {
     expect(petPerchPosition({ left: 10, top: 30, width: 50 }, 80, 1)).toEqual({ x: 10, y: 0 })
+  })
+})
+
+describe('composerStackPerchEdge', () => {
+  const column = { left: 40, top: 600, width: 500, height: 120 }
+
+  it('stands on the composer column when no tray rows show', () => {
+    expect(composerStackPerchEdge(column, null)).toEqual({ left: 40, top: 600, width: 500 })
+    expect(composerStackPerchEdge(column, { left: 40, top: 600, width: 500, height: 0 })).toEqual({
+      left: 40,
+      top: 600,
+      width: 500
+    })
+  })
+
+  it('stands on the tray rows above the composer when they show', () => {
+    expect(composerStackPerchEdge(column, { left: 40, top: 480, width: 500, height: 120 })).toEqual(
+      {
+        left: 40,
+        top: 480,
+        width: 500
+      }
+    )
+  })
+
+  it('has no edge while the composer is not laid out', () => {
+    expect(composerStackPerchEdge({ left: 0, top: 0, width: 0, height: 0 }, null)).toBeNull()
   })
 })
 

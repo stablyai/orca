@@ -15,6 +15,25 @@ export const PET_PERCH_INITIAL_WALK: PetPerchWalk = {
   pauseLeftMs: PET_PERCH_PAUSE_MS
 }
 
+type ViewportRect = { left: number; top: number; width: number; height: number }
+
+/** The edge on top of the composer's whole stack: the tray rows above it when any show, else the composer column
+ *  (its notices, joined card and box); null when the composer is not laid out. */
+export function composerStackPerchEdge(
+  composerColumn: ViewportRect,
+  trayColumn: ViewportRect | null
+): PetPerchRect | null {
+  if (composerColumn.width <= 0 || composerColumn.height <= 0) {
+    return null
+  }
+  const trayShown = trayColumn !== null && trayColumn.height > 0
+  return {
+    left: composerColumn.left,
+    top: trayShown ? Math.min(trayColumn.top, composerColumn.top) : composerColumn.top,
+    width: composerColumn.width
+  }
+}
+
 /** Horizontal room the pet can walk: the edge minus its own width, never negative. */
 export function petPerchTrackWidth(rect: PetPerchRect, size: number): number {
   return Math.max(0, rect.width - size)
