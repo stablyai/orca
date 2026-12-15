@@ -166,9 +166,10 @@ function consumeAntigravityRecordLine(accumulator: SessionAccumulator, line: str
   }
 
   if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content) {
-    const cleaned = antigravityRunawayEcho(content)
-      ? BOT_QUIET_MARKER
-      : unwrapAntigravityTaskNoticeEcho(content)
+    const cleaned =
+      typeof record.content === 'string' && antigravityRunawayEcho(record.content)
+        ? BOT_QUIET_MARKER
+        : unwrapAntigravityTaskNoticeEcho(content)
     const text = cleaned === undefined ? content : cleaned
     if (text) {
       accumulator.messageCount++
