@@ -164,7 +164,8 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'ouro',
       label: translate('auto.lib.agent.catalog.ouro_label', 'Ouro'),
-      cmd: 'ouro',
+      // Why: seeds the full-command override, so it must be the launch command, not `ouro`.
+      cmd: 'ouro chat',
       homepageUrl: 'https://ouroboros.bot'
     }
   ]
