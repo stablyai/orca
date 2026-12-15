@@ -9,7 +9,7 @@ const fileScope = z.object({
 })
 
 type ScopeClient = MobileFileTabDocRpcSender &
-  Partial<Pick<RpcClient, 'getGeneration' | 'getLastConnectedAt'>>
+  Partial<Pick<RpcClient, 'getGeneration' | 'getLastConnectedAt' | 'getState'>>
 
 // Retain only the last workspace per client, including a pending lookup shared by concurrent tabs.
 const scopes = new WeakMap<
@@ -31,6 +31,11 @@ async function readScope(client: ScopeClient, worktreeId: string) {
 }
 
 function currentScope(client: ScopeClient, worktreeId: string) {
+  // The last connection timestamp stays unchanged while reads queue for a new socket.
+  if (client.getState && client.getState() !== 'connected') {
+    scopes.delete(client)
+    return readScope(client, worktreeId)
+  }
   const generation = client.getGeneration?.()
   const connectedAt = client.getLastConnectedAt?.()
   const cached = scopes.get(client)
