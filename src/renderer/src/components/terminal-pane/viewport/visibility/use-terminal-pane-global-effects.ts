@@ -194,9 +194,9 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     if (warmedWhileHiddenRef.current) {
-      // Warm-up ended without a reveal; release the context like any hidden worktree.
+      // Speculative prewarm ended without a reveal; dispose directly so it never shrinks or evicts the active workspace's warm tabs.
       warmedWhileHiddenRef.current = false
-      manager.suspendRendering()
+      manager.suspendRendering({ mode: 'full', retain: false })
       renderingSuspendedByVisibilityRef.current = true
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false

@@ -307,7 +307,11 @@ export class PaneManager {
   suspendRendering(options?: Parameters<typeof suspendPaneManagerRendering>[3]): boolean {
     this.renderingSuspended = true
     const live = () => (this.destroyed ? [] : this.panes.values())
-    return suspendPaneManagerRendering(this, live, this.options.retainHiddenWebgl, options)
+    const resolvedOptions =
+      typeof options === 'string'
+        ? { mode: options, preferredPaneId: this.activePaneId }
+        : { ...options, preferredPaneId: options?.preferredPaneId ?? this.activePaneId }
+    return suspendPaneManagerRendering(this, live, this.options.retainHiddenWebgl, resolvedOptions)
   }
 
   resumeRendering(mode: 'full' | 'light' = 'full'): void {

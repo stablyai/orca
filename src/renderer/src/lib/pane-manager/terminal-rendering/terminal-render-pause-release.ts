@@ -178,6 +178,37 @@ export function paintReplacementCanvasNow(terminal: unknown): boolean {
   }
 }
 
+/** Presents a restored hidden canvas synchronously when idle, or hands full-viewport repaint to xterm's DEC-2026 handler so restore never paints an erased mid-frame buffer before frame close or watchdog expiry. */
+export function presentRestoredReleasedCanvas(terminal: unknown): boolean {
+  const service = getRenderService(terminal)
+  const rows = (terminal as TerminalWithRenderService | null)?.rows
+  if (!service || typeof rows !== 'number' || rows < 1) {
+    return false
+  }
+  // Clear stale unpainted marks so follow-up reveal presents do not bypass DEC-2026 while xterm holds the frame.
+  forgetUnpaintedCanvas(terminal)
+  if (service._isPaused === true) {
+    releaseRenderPause(service)
+  }
+  const syncHeld = isSynchronizedOutputHeld(terminal)
+  const debouncer = !syncHeld ? service._renderDebouncer : undefined
+  const queued = debouncer && { start: debouncer._rowStart, end: debouncer._rowEnd }
+  if (debouncer) {
+    debouncer._rowStart = undefined
+    debouncer._rowEnd = undefined
+  }
+  try {
+    service.refreshRows(0, rows - 1, true)
+    return true
+  } catch {
+    if (debouncer && queued) {
+      debouncer._rowStart = queued.start
+      debouncer._rowEnd = queued.end
+    }
+    return false
+  }
+}
+
 /** A new or resized WebGL canvas holds no frame to keep, so DEC 2026 must not leave it blank until the frame closes. A paused one paints on its reveal present instead. */
 export function presentEmptiedCanvas(terminal: unknown): boolean {
   const service = getRenderService(terminal)

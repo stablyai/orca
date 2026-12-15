@@ -1,3 +1,5 @@
+export { decodeXtermUtf8Bytes } from './terminal-webgl-sync-utf8-decoder'
+
 // Matches xterm Params.maxLength: parameters beyond the 32nd are discarded.
 export const XTERM_MAX_PARAMS = 32
 // Matches xterm InputHandler.parse decode block size for async-pause tail offsets.
@@ -10,6 +12,10 @@ export const PARSE_CSI_ENTRY = 2
 export const PARSE_PRIV_CSI_PARAM = 3
 export const ASCII_QUESTION = 63
 const UNICODE_BOM = 0xfeff
+// Bound synchronous fallback scans under retention pressure so pathological CSI backlogs never block a frame.
+export const DEFAULT_SYNC_SCAN_STEP_BUDGET = 4_096
+export const ENQUEUE_SYNC_SCAN_STEP_BUDGET = 2_048
+export const MAX_SYNC_FALLBACK_UTF8_BYTES = 65_536
 
 export type SyncScanState = {
   parseState: number
@@ -18,6 +24,34 @@ export type SyncScanState = {
   inSubparam: boolean
   rejectDigits: boolean
   saw2026: boolean
+}
+
+export type SyncScanBudget = {
+  remainingSteps: number
+}
+
+export type SyncScanResult = 'open' | 'none' | 'budget-exceeded'
+
+export function createSyncScanState(): SyncScanState {
+  return {
+    parseState: PARSE_GROUND,
+    curParam: 0,
+    paramCount: 1,
+    inSubparam: false,
+    rejectDigits: false,
+    saw2026: false
+  }
+}
+
+export function cloneSyncScanState(state: SyncScanState): SyncScanState {
+  return {
+    parseState: state.parseState,
+    curParam: state.curParam,
+    paramCount: state.paramCount,
+    inSubparam: state.inSubparam,
+    rejectDigits: state.rejectDigits,
+    saw2026: state.saw2026
+  }
 }
 
 function isVt500InlineIgnore(code: number): boolean {
@@ -89,9 +123,9 @@ function stepCode(code: number, state: SyncScanState): boolean {
   return false
 }
 
-function skipTrailingIgnoreAndBom(chunk: string, from: number): number {
+function skipTrailingIgnoreAndBom(chunk: string, from: number, minIndex = 0): number {
   let idx = from
-  while (idx >= 0) {
+  while (idx >= minIndex) {
     const code = chunk.charCodeAt(idx)
     if (code === UNICODE_BOM || isVt500InlineIgnore(code)) {
       idx -= 1
@@ -102,59 +136,152 @@ function skipTrailingIgnoreAndBom(chunk: string, from: number): number {
   return idx
 }
 
-/** Strictly O(N) scan for any DEC-2026 open (?...2026...h) across arbitrary string writes. */
-export function stringContainsSyncOpen(chunk: string, state: SyncScanState): boolean {
-  const len = chunk.length
-  if (len === 0) {
-    return false
+function updateGroundTailState(
+  chunk: string,
+  minIndex: number,
+  endIndex: number,
+  state: SyncScanState
+): void {
+  const tail = skipTrailingIgnoreAndBom(chunk, endIndex, minIndex)
+  if (tail < minIndex) {
+    return
   }
-  // Fast path: a GROUND-state chunk without '?' cannot open DEC-2026; check only for a trailing ESC / ESC[ / C1 CSI.
-  if (state.parseState === PARSE_GROUND && !chunk.includes('?')) {
-    const tail = skipTrailingIgnoreAndBom(chunk, len - 1)
-    if (tail >= 0) {
-      const code = chunk.charCodeAt(tail)
-      if (code === 0x1b) {
-        state.parseState = PARSE_ESC
-      } else if (code === 0x9b) {
-        state.parseState = PARSE_CSI_ENTRY
-      } else if (code === 0x5b) {
-        const beforeBracket = skipTrailingIgnoreAndBom(chunk, tail - 1)
-        if (beforeBracket >= 0 && chunk.charCodeAt(beforeBracket) === 0x1b) {
-          state.parseState = PARSE_CSI_ENTRY
-        }
-      }
+  const code = chunk.charCodeAt(tail)
+  if (code === 0x1b) {
+    state.parseState = PARSE_ESC
+  } else if (code === 0x9b) {
+    state.parseState = PARSE_CSI_ENTRY
+  } else if (code === 0x5b) {
+    const beforeBracket = skipTrailingIgnoreAndBom(chunk, tail - 1, minIndex)
+    if (beforeBracket >= minIndex && chunk.charCodeAt(beforeBracket) === 0x1b) {
+      state.parseState = PARSE_CSI_ENTRY
     }
-    return false
   }
+}
 
-  let nextEsc = chunk.indexOf('\x1b')
-  let nextCsi = chunk.indexOf('\x9b')
-  let i = 0
-  while (i < len) {
-    if (state.parseState === PARSE_GROUND) {
-      if (nextEsc !== -1 && nextEsc < i) {
-        nextEsc = chunk.indexOf('\x1b', i)
-      }
-      if (nextCsi !== -1 && nextCsi < i) {
-        nextCsi = chunk.indexOf('\x9b', i)
-      }
-      let jumpTo = len
-      if (nextEsc !== -1 && nextEsc < jumpTo) {
-        jumpTo = nextEsc
-      }
-      if (nextCsi !== -1 && nextCsi < jumpTo) {
-        jumpTo = nextCsi
-      }
-      if (jumpTo > i) {
-        i = jumpTo
-        continue
-      }
-    }
-    if (stepCode(chunk.charCodeAt(i++), state)) {
-      return true
-    }
+function isQuestionPrecededByCsiEntry(
+  chunk: string,
+  questionIdx: number,
+  minIndex: number
+): boolean {
+  const prev = skipTrailingIgnoreAndBom(chunk, questionIdx - 1, minIndex)
+  if (prev < minIndex) {
+    return false
+  }
+  const prevCode = chunk.charCodeAt(prev)
+  if (prevCode === 0x9b) {
+    return true
+  }
+  if (prevCode === 0x5b) {
+    const beforeBracket = skipTrailingIgnoreAndBom(chunk, prev - 1, minIndex)
+    return beforeBracket >= minIndex && chunk.charCodeAt(beforeBracket) === 0x1b
   }
   return false
+}
+
+function consumeStep(budget: SyncScanBudget | undefined): boolean {
+  if (!budget) {
+    return true
+  }
+  if (budget.remainingSteps <= 0) {
+    return false
+  }
+  budget.remainingSteps -= 1
+  return true
+}
+
+/**
+ * Anchored O(N) scan for any DEC-2026 open (?...2026...h), skipping non-private escapes via indexOf('?').
+ * When `budget` is provided, stops and returns 'budget-exceeded' once its step cap is reached.
+ */
+export function scanStringForSyncOpen(
+  chunk: string,
+  state: SyncScanState,
+  budget?: SyncScanBudget,
+  startOffset = 0
+): SyncScanResult {
+  const len = chunk.length
+  if (startOffset >= len) {
+    return 'none'
+  }
+  // Fast path: a GROUND-state slice without '?' cannot open DEC-2026; check only for a trailing ESC / ESC[ / C1 CSI.
+  if (state.parseState === PARSE_GROUND && !chunk.includes('?', startOffset)) {
+    if (!consumeStep(budget)) {
+      return 'budget-exceeded'
+    }
+    updateGroundTailState(chunk, startOffset, len - 1, state)
+    return 'none'
+  }
+
+  let i = startOffset
+  while (i < len) {
+    if (state.parseState === PARSE_GROUND) {
+      const q = chunk.indexOf('?', i)
+      if (q === -1) {
+        updateGroundTailState(chunk, i, len - 1, state)
+        return 'none'
+      }
+      if (!consumeStep(budget)) {
+        return 'budget-exceeded'
+      }
+      if (!isQuestionPrecededByCsiEntry(chunk, q, i)) {
+        i = q + 1
+        continue
+      }
+      enterPrivateCsi(state)
+      i = q + 1
+      continue
+    }
+    if (!consumeStep(budget)) {
+      return 'budget-exceeded'
+    }
+    if (stepCode(chunk.charCodeAt(i++), state)) {
+      return 'open'
+    }
+  }
+  return 'none'
+}
+
+/** Advance only until a non-GROUND parser state returns to GROUND (or opens DEC-2026), returning the next unread index. */
+export function advanceUntilGroundState(
+  chunk: string,
+  state: SyncScanState,
+  budget?: SyncScanBudget
+): { result: SyncScanResult; nextIndex: number } {
+  const len = chunk.length
+  let i = 0
+  while (i < len && state.parseState !== PARSE_GROUND) {
+    if (!consumeStep(budget)) {
+      return { result: 'budget-exceeded', nextIndex: i }
+    }
+    if (stepCode(chunk.charCodeAt(i++), state)) {
+      return { result: 'open', nextIndex: i }
+    }
+  }
+  return { result: 'none', nextIndex: i }
+}
+
+/** Strictly O(N) scan for any DEC-2026 open (?...2026...h) across arbitrary string writes. */
+export function stringContainsSyncOpen(chunk: string, state: SyncScanState): boolean {
+  return scanStringForSyncOpen(chunk, state) === 'open'
+}
+
+export function scanCodepointsForSyncOpen(
+  buffer: Uint32Array,
+  start: number,
+  end: number,
+  state: SyncScanState,
+  budget?: SyncScanBudget
+): SyncScanResult {
+  for (let i = start; i < end; i++) {
+    if (!consumeStep(budget)) {
+      return 'budget-exceeded'
+    }
+    if (stepCode(buffer[i], state)) {
+      return 'open'
+    }
+  }
+  return 'none'
 }
 
 export function codepointsContainSyncOpen(
@@ -163,71 +290,5 @@ export function codepointsContainSyncOpen(
   end: number,
   state: SyncScanState
 ): boolean {
-  for (let i = start; i < end; i++) {
-    if (stepCode(buffer[i], state)) {
-      return true
-    }
-  }
-  return false
-}
-
-/** Matches xterm's Utf8ToUtf32 decoder: carries incomplete multi-byte tails in `interim` and discards invalid/overlong/surrogate bytes. */
-export function decodeXtermUtf8Bytes(bytes: Uint8Array, interim: number[]): string {
-  const out: string[] = []
-  let idx = 0
-  const len = bytes.length
-  const expectedLen = (lead: number): number =>
-    (lead & 0xe0) === 0xc0 ? 2 : (lead & 0xf0) === 0xe0 ? 3 : (lead & 0xf8) === 0xf0 ? 4 : 0
-  const emitSeq = (seq: number[]): void => {
-    const minCp = seq.length === 2 ? 0x80 : seq.length === 3 ? 0x800 : 0x10000
-    let cp = seq[0] & (seq.length === 2 ? 0x1f : seq.length === 3 ? 0x0f : 0x07)
-    for (let k = 1; k < seq.length; k++) {
-      cp = (cp << 6) | (seq[k] & 0x3f)
-    }
-    if (cp >= minCp && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff) && cp !== UNICODE_BOM) {
-      out.push(String.fromCodePoint(cp))
-    }
-  }
-  const finishSeq = (seq: number[], needed: number): boolean => {
-    while (seq.length < needed && idx < len) {
-      if ((bytes[idx] & 0xc0) !== 0x80) {
-        return false
-      }
-      seq.push(bytes[idx++])
-    }
-    return true
-  }
-
-  if (interim.length > 0) {
-    const needed = expectedLen(interim[0])
-    if (needed === 0 || !finishSeq(interim, needed)) {
-      interim.length = 0
-    } else if (interim.length === needed) {
-      emitSeq(interim)
-      interim.length = 0
-    } else {
-      return ''
-    }
-  }
-  while (idx < len) {
-    const b = bytes[idx++]
-    if (b < 0x80) {
-      out.push(String.fromCharCode(b))
-      continue
-    }
-    const needed = expectedLen(b)
-    if (needed === 0) {
-      continue
-    }
-    const seq = [b]
-    if (!finishSeq(seq, needed)) {
-      continue
-    }
-    if (seq.length < needed) {
-      interim.push(...seq)
-      break
-    }
-    emitSeq(seq)
-  }
-  return out.join('')
+  return scanCodepointsForSyncOpen(buffer, start, end, state) === 'open'
 }

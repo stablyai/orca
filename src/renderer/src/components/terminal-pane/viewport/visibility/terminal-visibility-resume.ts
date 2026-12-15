@@ -134,14 +134,19 @@ export function hideTerminalVisibility({
     captureViewportPositions(false)
   }
   if (!isWorktreeActive && (wasVisible || surfaceBecameHidden)) {
+    // Never-shown tabs mounting in an inactive worktree dispose without shrinking the active workspace's warm-tab budget.
+    if (!surfaceBecameHidden && !hasCompletedVisibleResume) {
+      manager.suspendRendering({ mode: 'full', retain: false })
+      return { hiddenReason: 'surface', renderingSuspended: true }
+    }
     // xterm.write() keeps updating the hidden buffer; suspension only changes renderer lifetime.
     // Already-hidden tabs keep their existing LRU position on worktree leave instead of jumping ahead of the tab just left.
     manager.suspendRendering({ mode: 'full', preserveOrderIfRetained: !wasVisible })
     return { hiddenReason: 'surface', renderingSuspended: true }
   }
   if (!hasCompletedVisibleResume && wasVisible && wasWorktreeActive && isWorktreeActive) {
-    // Initially hidden tabs must still suspend WebGL or exhaust Chromium’s limited context budget.
-    manager.suspendRendering()
+    // Initially hidden tabs must still suspend WebGL without shrinking the active workspace's warm-tab budget.
+    manager.suspendRendering({ mode: 'full', retain: false })
     return { hiddenReason: 'tab', renderingSuspended: true }
   }
   if (wasVisible && isWorktreeActive) {

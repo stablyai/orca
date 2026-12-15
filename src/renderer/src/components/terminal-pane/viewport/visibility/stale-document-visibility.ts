@@ -2,38 +2,87 @@
 
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
-type StaleVisibilityRecoveryListener = () => void
+export type StaleVisibilityRecoveryReason = 'user-input' | 'native-window-wake'
+export type StaleVisibilityRecoveryEvent = {
+  stale: boolean
+  reason: StaleVisibilityRecoveryReason | 'native-window-hidden'
+}
+type StaleVisibilityRecoveryListener = (event?: StaleVisibilityRecoveryEvent) => void
 
 const recoveryListeners = new Set<StaleVisibilityRecoveryListener>()
 let visibilityProvenStale = false
 let globalListenersInstalled = false
+let idleVisibilityCleanup: (() => void) | null = null
 
 export function isDocumentVisibilityProvenStale(): boolean {
   return visibilityProvenStale
 }
 
-function onUserInteractionWithDocument(): void {
-  if (visibilityProvenStale || document.visibilityState !== 'hidden') {
-    return
-  }
-  visibilityProvenStale = true
-  recordTerminalFreezeBreadcrumb('stale-visibility-latch', {
-    recoveryListenerCount: recoveryListeners.size
-  })
-  console.warn(
-    '[terminal] user input arrived while document.visibilityState is hidden — treating occlusion state as stale and re-syncing terminal delivery',
-    { recoveryListenerCount: recoveryListeners.size }
-  )
+function notifyRecoveryListeners(event: StaleVisibilityRecoveryEvent): void {
   for (const listener of recoveryListeners) {
     try {
-      listener()
+      listener(event)
     } catch {
       // Why: one pane's recovery failure must not starve the other panes'.
     }
   }
 }
 
+function clearIdleVisibilityCleanup(): void {
+  idleVisibilityCleanup?.()
+  idleVisibilityCleanup = null
+}
+
+/** Shares native wake or input proof that Chromium's hidden state is stale, notifying PTY delivery, snapshot restore, and wake recovery subscribers. */
+export function markDocumentVisibilityProvenStale(
+  reason: StaleVisibilityRecoveryReason = 'native-window-wake'
+): boolean {
+  if (
+    visibilityProvenStale ||
+    typeof document === 'undefined' ||
+    document.visibilityState !== 'hidden'
+  ) {
+    return false
+  }
+  visibilityProvenStale = true
+  if (!globalListenersInstalled && typeof document.addEventListener === 'function') {
+    clearIdleVisibilityCleanup()
+    document.addEventListener('visibilitychange', onDocumentVisibilityChange, { once: true })
+    idleVisibilityCleanup = () => {
+      document.removeEventListener('visibilitychange', onDocumentVisibilityChange)
+    }
+  }
+  recordTerminalFreezeBreadcrumb('stale-visibility-latch', {
+    reason,
+    recoveryListenerCount: recoveryListeners.size
+  })
+  if (reason === 'user-input') {
+    console.warn(
+      '[terminal] user input arrived while document.visibilityState is hidden — treating occlusion state as stale and re-syncing terminal delivery',
+      { recoveryListenerCount: recoveryListeners.size }
+    )
+  }
+  notifyRecoveryListeners({ stale: true, reason })
+  return true
+}
+
+/** Clears stale-visibility override when main reports an authoritative native hide/minimize so hidden PTY gating resumes immediately. */
+export function clearDocumentVisibilityProvenStale(): boolean {
+  if (!visibilityProvenStale) {
+    return false
+  }
+  visibilityProvenStale = false
+  clearIdleVisibilityCleanup()
+  notifyRecoveryListeners({ stale: false, reason: 'native-window-hidden' })
+  return true
+}
+
+function onUserInteractionWithDocument(): void {
+  markDocumentVisibilityProvenStale('user-input')
+}
+
 function onDocumentVisibilityChange(): void {
+  clearIdleVisibilityCleanup()
   recordTerminalFreezeBreadcrumb('visibilitychange', {
     state: document.visibilityState,
     clearedStaleOverride: visibilityProvenStale
@@ -51,6 +100,7 @@ function installGlobalListeners(): void {
   ) {
     return
   }
+  clearIdleVisibilityCleanup()
   globalListenersInstalled = true
   // Capture input before app stopPropagation can hide the visibility evidence.
   document.addEventListener('keydown', onUserInteractionWithDocument, {
@@ -71,6 +121,7 @@ function removeGlobalListeners(): void {
   }
   globalListenersInstalled = false
   visibilityProvenStale = false
+  clearIdleVisibilityCleanup()
   document.removeEventListener('keydown', onUserInteractionWithDocument, { capture: true })
   document.removeEventListener('pointerdown', onUserInteractionWithDocument, { capture: true })
   window.removeEventListener('focus', onUserInteractionWithDocument)

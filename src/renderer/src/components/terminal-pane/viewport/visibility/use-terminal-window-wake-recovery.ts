@@ -7,6 +7,11 @@ import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-r
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
 import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
+import {
+  isDocumentVisibilityProvenStale,
+  markDocumentVisibilityProvenStale,
+  registerStaleDocumentVisibilityRecovery
+} from './stale-document-visibility'
 
 type UseTerminalWindowWakeRecoveryArgs = {
   isVisible: boolean
@@ -40,6 +45,7 @@ export function useTerminalWindowWakeRecovery({
     if (!isVisible) {
       return
     }
+    let effectDisposed = false
     let pendingWake: { frameId: number; reportCancelled: () => void } | null = null
     let dprRecoveryFrameId: number | null = null
     let dprRecoveryFramesRemaining = 0
@@ -148,11 +154,44 @@ export function useTerminalWindowWakeRecovery({
     }
     // Why: Linux has no window-occlusion tracking, so visibilitychange never
     // fires around system suspend; the main process broadcasts OS resume.
+    // On macOS, Chromium can also remain stale 'hidden' after wake on an unfocused display; verify native shown state and share stale-visibility recovery.
     const onSystemResumed = (): void => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         recoverVisibleWake(true, 'system-resumed')
+        return
       }
+      const isWindowShown = window.api?.ui?.isWindowShown
+      if (typeof isWindowShown !== 'function') {
+        if (isDocumentVisibilityProvenStale()) {
+          recoverVisibleWake(true, 'system-resumed')
+        }
+        return
+      }
+      void isWindowShown()
+        .then((shown) => {
+          if (effectDisposed || !shown || !isVisibleRef.current) {
+            return
+          }
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            if (!markDocumentVisibilityProvenStale('native-window-wake')) {
+              recoverVisibleWake(true, 'system-resumed')
+            }
+            return
+          }
+          recoverVisibleWake(true, 'system-resumed')
+        })
+        .catch(() => {})
     }
+    const unregisterStaleVisibilityRecovery = registerStaleDocumentVisibilityRecovery((event) => {
+      if (effectDisposed || !isVisibleRef.current || !isDocumentVisibilityProvenStale()) {
+        return
+      }
+      if (event?.reason === 'native-window-wake') {
+        recoverVisibleWake(true, 'system-resumed')
+      } else {
+        recoverVisibleWake(false, 'visibilitychange')
+      }
+    })
     const repairVisiblePanesForDpr = (devicePixelRatio: number): boolean => {
       const manager = managerRef.current
       if (!manager || !isVisibleRef.current) {
@@ -221,6 +260,7 @@ export function useTerminalWindowWakeRecovery({
         ? window.api.ui.onSystemResumed(onSystemResumed)
         : null
     return () => {
+      effectDisposed = true
       cancelScheduledWakeRecovery()
       cancelScheduledDprRecovery()
       window.removeEventListener('focus', onFocus)
@@ -229,6 +269,7 @@ export function useTerminalWindowWakeRecovery({
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', onVisibilityChange)
       }
+      unregisterStaleVisibilityRecovery()
       unsubscribeSystemResumed?.()
     }
   }, [isVisible, isVisibleRef, managerRef, panePtyBindingsRef])

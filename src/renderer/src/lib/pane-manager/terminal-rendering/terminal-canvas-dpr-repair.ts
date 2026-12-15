@@ -1,9 +1,8 @@
 import type { ManagedPane } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import {
-  forceFullViewportPresent,
-  paintReplacementCanvasNow,
-  presentEmptiedCanvas
+  presentEmptiedCanvas,
+  presentRestoredReleasedCanvas
 } from './terminal-render-pause-release'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
@@ -129,10 +128,9 @@ export function restoreReleasedPaneWebglCanvas(
         renderer._gl?.viewport?.(0, 0, width, height)
       }
     }
-    // Unlike an ordinary reveal, the released canvas holds no last coherent frame to keep, so a
-    // TUI mid DEC 2026 frame gets this one non-atomic paint instead of up to 1s of blank canvas,
-    // and an already-unpaused renderer paints synchronously instead of waiting for the next RAF.
-    if (!forceFullViewportPresent(pane.terminal) && !paintReplacementCanvasNow(pane.terminal)) {
+    // Hold repaint when a new DEC-2026 frame began after collapse so restore never paints an erased
+    // mid-frame buffer; xterm's sync-output handler presents once the frame closes or its watchdog expires.
+    if (!presentRestoredReleasedCanvas(pane.terminal)) {
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }
   } catch {

@@ -77,7 +77,12 @@ export function markPaneComplexScriptOutput(
 export type SuspendRenderingOptions =
   | 'full'
   | 'tab'
-  | { mode?: 'full' | 'tab'; preserveOrderIfRetained?: boolean }
+  | {
+      mode?: 'full' | 'tab'
+      preserveOrderIfRetained?: boolean
+      retain?: boolean
+      preferredPaneId?: number | null
+    }
 
 export function suspendPaneManagerRendering(
   owner: HiddenWebglRetentionOwner,
@@ -88,15 +93,19 @@ export function suspendPaneManagerRendering(
   const mode = typeof options === 'string' ? options : (options?.mode ?? 'full')
   const preserveOrderIfRetained =
     typeof options === 'object' ? options.preserveOrderIfRetained : undefined
+  const retainOption = typeof options === 'object' ? options.retain : undefined
+  const preferredPaneId = typeof options === 'object' ? options.preferredPaneId : undefined
   // Floating panel disables surface-minimize retention to rebuild atlases on reopen, but keeps fast tab switching while open.
-  const allowRetention = mode === 'tab' || retainHiddenWebglOnSurfaceHide !== false
+  // Expired speculative prewarm and never-shown tabs pass retain=false so they dispose without shrinking active workspace retention.
+  const allowRetention =
+    retainOption !== false && (mode === 'tab' || retainHiddenWebglOnSurfaceHide !== false)
   if (!allowRetention) {
-    // Drop any tab-switch retention entry so minimized owners cannot linger in the LRU.
+    // Drop any prior retention entry for this owner without evicting or re-capping siblings.
     releaseHiddenWebglRetention(owner)
   }
   return suspendPaneRendering(
     livePanes(),
-    allowRetention ? { owner, livePanes, preserveOrderIfRetained } : undefined,
+    allowRetention ? { owner, livePanes, preserveOrderIfRetained, preferredPaneId } : undefined,
     mode
   )
 }
@@ -119,6 +128,7 @@ export function suspendPaneRendering(
     owner: HiddenWebglRetentionOwner
     livePanes: () => Iterable<ManagedPaneInternal>
     preserveOrderIfRetained?: boolean
+    preferredPaneId?: number | null
   },
   mode: 'full' | 'tab' = 'full'
 ): boolean {
@@ -147,63 +157,28 @@ export function suspendPaneRendering(
   if (mode === 'tab' && !hasWebgl) {
     return false
   }
-  // Retain recent hidden WebGL for immediate switch-back; evicted/over-cap owners dispose.
+  // Retain recent hidden WebGL for immediate switch-back; oversized split layouts keep panes up to cap and dispose only overflow.
   const isSync = createSyncFramePredicate()
   const detachDomRenderer = mode === 'full'
-  const retentionOptions = {
-    maxContexts: maxRetainedHiddenWebglContexts(mode),
-    preserveOrderIfRetained: retention?.preserveOrderIfRetained,
-    detachDomOnEvict: detachDomRenderer,
-    isSync
-  }
   if (
     retention &&
-    tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes, retentionOptions)
+    tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes, {
+      maxContexts: maxRetainedHiddenWebglContexts(mode),
+      preserveOrderIfRetained: retention.preserveOrderIfRetained,
+      detachDomOnEvict: detachDomRenderer,
+      preferredPaneId: retention.preferredPaneId,
+      isSync
+    })
   ) {
     return false
   }
-  // For oversized/rejected owners, dispose ordinary panes (and only excess sync panes above cap) so synchronized frames retain within budget.
   // Existing DOM siblings are skipped in tab mode above, so every pane disposed below either had WebGL (whose disposal spawns a fallback DOM renderer) or is a full hide; detach DOM in all cases.
-  const disposeRejectedPane = (pane: ManagedPaneInternal): void => {
-    pane.ligaturesAddon?.clearCache?.()
-    disposeWebgl(pane, { detachDomRenderer: true })
-  }
-  if (retention && suspended.some((pane) => isSync(pane))) {
-    let remainingWebgl = 0
-    for (const pane of suspended) {
-      if (isSync(pane)) {
-        if (pane.webglAddon) {
-          remainingWebgl += 1
-        }
-        continue
-      }
-      if (mode === 'tab' && !pane.webglAddon) {
-        continue
-      }
-      disposeRejectedPane(pane)
-    }
-    const { maxContexts } = retentionOptions
-    if (remainingWebgl > maxContexts) {
-      let excess = remainingWebgl - maxContexts
-      for (const pane of suspended) {
-        if (excess <= 0) {
-          break
-        }
-        if (pane.webglAddon) {
-          disposeRejectedPane(pane)
-          excess -= 1
-        }
-      }
-    }
-    if (tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes, retentionOptions)) {
-      return false
-    }
-  }
   for (const pane of suspended) {
     if (mode === 'tab' && !pane.webglAddon) {
       continue
     }
-    disposeRejectedPane(pane)
+    pane.ligaturesAddon?.clearCache?.()
+    disposeWebgl(pane, { detachDomRenderer: true })
   }
   return true
 }

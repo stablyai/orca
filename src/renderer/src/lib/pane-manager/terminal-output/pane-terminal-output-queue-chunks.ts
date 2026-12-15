@@ -1,12 +1,47 @@
 import { flattenRetainedSlice } from '@/lib/terminal/output/flatten-retained-slice'
 import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import {
+  ENQUEUE_SYNC_SCAN_STEP_BUDGET,
+  createSyncScanState,
+  scanStringForSyncOpen
+} from '../terminal-rendering/terminal-webgl-sync-escape-scanner'
 import type {
+  QueueChunkSyncStatus,
   QueueEntry,
   QueuedWrite,
   TerminalOutputBeforeWrite,
   TerminalOutputParsedCallback
 } from './pane-terminal-output-queue-registry'
 import { recordTerminalOutputQueueDebugPressure } from './pane-terminal-output-scheduler-debug'
+
+function adjustQueuedSyncCounts(
+  entry: QueueEntry,
+  status: QueueChunkSyncStatus | undefined,
+  delta: 1 | -1
+): void {
+  if (status === 'open') {
+    entry.queuedSyncOpenChunks = Math.max(0, (entry.queuedSyncOpenChunks ?? 0) + delta)
+  } else if (status === 'uncertain') {
+    entry.queuedSyncUncertainChunks = Math.max(0, (entry.queuedSyncUncertainChunks ?? 0) + delta)
+  }
+}
+
+function classifyChunkSyncOpen(entry: QueueEntry, data: string): QueueChunkSyncStatus {
+  const state = (entry.syncTailState ??= createSyncScanState())
+  const scan = scanStringForSyncOpen(data, state, {
+    remainingSteps: ENQUEUE_SYNC_SCAN_STEP_BUDGET
+  })
+  if (scan === 'open') {
+    // Early return stops before chunk end; reset tail conservatively and let drained parser state govern subsequent boundaries.
+    entry.syncTailState = createSyncScanState()
+    return 'open'
+  }
+  if (scan === 'budget-exceeded') {
+    entry.syncTailState = createSyncScanState()
+    return 'uncertain'
+  }
+  return 'none'
+}
 
 type ForegroundRefreshSyncResolver = () => boolean
 const ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY = (): boolean => true
@@ -71,10 +106,12 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
       dataLength += chunk.data.length
       remaining -= chunk.data.length
       entry.queuedChars -= chunk.data.length
+      adjustQueuedSyncCounts(entry, chunk.syncOpen, -1)
       // Clear drained slots before the 64-chunk compaction can release them.
       entry.chunks[entry.chunkIndex] = {
         data: '',
         retainedChars: 0,
+        syncOpen: 'none',
         foreground: chunk.foreground,
         forceForegroundRefresh: false,
         followupForegroundRefresh: false,
@@ -106,10 +143,21 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
     const residual = chunk.data.slice(splitAt)
     // Geometric flattening bounds retained parents while keeping total copy work linear.
     const flatten = residual.length * 2 <= chunk.retainedChars
+    const residualData = flatten ? flattenRetainedSlice(residual) : residual
+    let residualSyncOpen = chunk.syncOpen
+    if (chunk.syncOpen === 'open' || chunk.syncOpen === 'uncertain') {
+      adjustQueuedSyncCounts(entry, chunk.syncOpen, -1)
+      const rescan = scanStringForSyncOpen(residualData, createSyncScanState(), {
+        remainingSteps: ENQUEUE_SYNC_SCAN_STEP_BUDGET
+      })
+      residualSyncOpen = rescan === 'budget-exceeded' ? 'uncertain' : rescan
+      adjustQueuedSyncCounts(entry, residualSyncOpen, 1)
+    }
     entry.chunks[entry.chunkIndex] = {
       ...chunk,
-      data: flatten ? flattenRetainedSlice(residual) : residual,
-      retainedChars: flatten ? residual.length : chunk.retainedChars
+      data: residualData,
+      retainedChars: flatten ? residual.length : chunk.retainedChars,
+      syncOpen: residualSyncOpen
     }
     entry.queuedChars -= prefix.length
     remaining = 0
@@ -163,6 +211,9 @@ export function compactConsumedChunks(entry: QueueEntry): void {
   if (entry.chunkIndex === entry.chunks.length) {
     entry.chunks.length = 0
     entry.chunkIndex = 0
+    entry.queuedSyncOpenChunks = 0
+    entry.queuedSyncUncertainChunks = 0
+    entry.syncTailState = createSyncScanState()
     return
   }
   if (entry.chunkIndex >= 64) {
@@ -187,9 +238,12 @@ export function enqueueChunk(
 ): void {
   // Own queued data so producer slices cannot pin larger PTY or restore buffers.
   const owned = flattenRetainedSlice(data)
+  const syncOpen = classifyChunkSyncOpen(entry, owned)
+  adjustQueuedSyncCounts(entry, syncOpen, 1)
   entry.chunks.push({
     data: owned,
     retainedChars: owned.length,
+    syncOpen,
     foreground: options?.foreground === true,
     forceForegroundRefresh: options?.forceForegroundRefresh === true,
     followupForegroundRefresh: options?.followupForegroundRefresh === true,

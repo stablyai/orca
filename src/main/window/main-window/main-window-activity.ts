@@ -19,14 +19,32 @@ export type ActivityWindow = {
   webContents: { isDestroyed: () => boolean; send: (channel: string, value: boolean) => void }
 }
 
+// Windows can report isVisible() === true before a background-launched window is ever shown.
+const windowEverShown = new WeakMap<ActivityWindow, boolean>()
+
+function hasWindowBeenShown(window: ActivityWindow): boolean {
+  return windowEverShown.get(window) !== false
+}
+
 /** Focused, shown and not minimized: the window the user is looking at and working in. */
 function isWindowActive(window: ActivityWindow): boolean {
-  return !window.isDestroyed() && window.isFocused() && window.isVisible() && !window.isMinimized()
+  return (
+    !window.isDestroyed() &&
+    hasWindowBeenShown(window) &&
+    window.isFocused() &&
+    window.isVisible() &&
+    !window.isMinimized()
+  )
 }
 
 /** Shown and not minimized (includes unfocused visible windows on secondary displays). */
 function isWindowShown(window: ActivityWindow): boolean {
-  return !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+  return (
+    !window.isDestroyed() &&
+    hasWindowBeenShown(window) &&
+    window.isVisible() &&
+    !window.isMinimized()
+  )
 }
 
 function resolveSenderWindow(
@@ -80,6 +98,7 @@ export function attachWindowActivityRelay(window: ActivityWindow): void {
     return
   }
   liveActivityWindows.add(window)
+  windowEverShown.set(window, false)
   ensureWindowActivityIpcHandlers(window)
   let lastActive: boolean | null = null
   let lastShown: boolean | null = null
@@ -98,6 +117,10 @@ export function attachWindowActivityRelay(window: ActivityWindow): void {
       window.webContents.send(SHOWN_CHANGED_CHANNEL, shown)
     }
   }
+  const markShownAndRelay = (): void => {
+    windowEverShown.set(window, true)
+    relay()
+  }
   const onClosed = (): void => {
     liveActivityWindows.delete(window)
     if (fallbackActivityWindow === window) {
@@ -105,12 +128,12 @@ export function attachWindowActivityRelay(window: ActivityWindow): void {
     }
     maybeRemoveIpcHandlers()
   }
-  window.on('focus', relay)
+  window.on('focus', markShownAndRelay)
   window.on('blur', relay)
   window.on('minimize', relay)
-  window.on('restore', relay)
+  window.on('restore', markShownAndRelay)
   window.on('hide', relay)
-  window.on('show', relay)
+  window.on('show', markShownAndRelay)
   if (typeof window.once === 'function') {
     window.once('closed', onClosed)
   } else {

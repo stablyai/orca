@@ -164,6 +164,9 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
       entry.chunks.length = 0
       entry.chunkIndex = 0
       entry.queuedChars = 0
+      entry.queuedSyncOpenChunks = 0
+      entry.queuedSyncUncertainChunks = 0
+      entry.syncTailState = undefined
       clearForegroundRelease(entry)
       recordTerminalOutputQueueDebugPressure()
       return null
@@ -176,6 +179,9 @@ export function writeQueuedChunk(entry: QueueEntry): 'foreground' | 'background'
     entry.chunks.length = 0
     entry.chunkIndex = 0
     entry.queuedChars = 0
+    entry.queuedSyncOpenChunks = 0
+    entry.queuedSyncUncertainChunks = 0
+    entry.syncTailState = undefined
     clearForegroundRelease(entry)
     recordTerminalOutputQueueDebugPressure()
     return null

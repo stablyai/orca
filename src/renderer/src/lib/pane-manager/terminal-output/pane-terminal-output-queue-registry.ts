@@ -1,3 +1,4 @@
+import type { SyncScanState } from '../terminal-rendering/terminal-webgl-sync-escape-scanner'
 import {
   discardForegroundRenderSettle,
   type ForegroundTerminalOutputTarget
@@ -43,10 +44,14 @@ export type WriteTerminalOutputOptions = {
   holdForeground?: boolean
 }
 
+export type QueueChunkSyncStatus = 'open' | 'none' | 'uncertain'
+
 type QueueChunk = {
   data: string
   // Tracks the backing data still reachable through this queue slot.
   retainedChars: number
+  // Incremental DEC-2026 open status computed on enqueue so retention eviction stays O(1).
+  syncOpen?: QueueChunkSyncStatus
   foreground: boolean
   forceForegroundRefresh: boolean
   followupForegroundRefresh: boolean
@@ -74,6 +79,9 @@ export type QueueEntry = {
   chunks: QueueChunk[]
   chunkIndex: number
   queuedChars: number
+  queuedSyncOpenChunks?: number
+  queuedSyncUncertainChunks?: number
+  syncTailState?: SyncScanState
   onBacklogReplaced?: TerminalBacklogReplaced
   backgroundBacklogDropped: boolean
   highPriority: boolean

@@ -27,6 +27,9 @@ export function discardDetachedQueueEntry(entry: QueueEntry): void {
   entry.chunks.length = 0
   entry.chunkIndex = 0
   entry.queuedChars = 0
+  entry.queuedSyncOpenChunks = 0
+  entry.queuedSyncUncertainChunks = 0
+  entry.syncTailState = undefined
   entry.highPriority = false
   clearForegroundRelease(entry)
 }
@@ -66,6 +69,7 @@ export function replaceBacklogWithWarning(
     {
       data: warning,
       retainedChars: warning.length,
+      syncOpen: 'none',
       foreground: false,
       forceForegroundRefresh: false,
       followupForegroundRefresh: false,
@@ -76,6 +80,9 @@ export function replaceBacklogWithWarning(
   ]
   entry.chunkIndex = 0
   entry.queuedChars = warning.length
+  entry.queuedSyncOpenChunks = 0
+  entry.queuedSyncUncertainChunks = 0
+  entry.syncTailState = undefined
   entry.backgroundBacklogDropped = true
   entry.highPriority = true
   entry.foregroundHold = false
