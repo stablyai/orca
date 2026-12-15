@@ -186,7 +186,6 @@ function chainPosixSteps(
     ? anchorScript.slice(0, anchorScript.length - anchorBody.length).trimEnd()
     : '#!/usr/bin/env bash'
   const blocks = shebang ? [shebang] : []
-  const runnerShell = parseSetupScriptShebang(shebang)?.interpreter ?? 'bash'
   if (anchorScript) {
     // Bash rejects an empty ( ), so a comment-only script needs the no-op.
     blocks.push(['(', '  :', anchorBody, ')'].join('\n'))
@@ -194,7 +193,8 @@ function chainPosixSteps(
   for (const step of companionSteps) {
     const checkoutPath = shellSingleQuote(toShellPath(step.checkoutPath))
     // Inside the subshell the script's own shebang is only a comment, so its options need a set.
-    const options = optionsTheRunnerTakes(parseSetupScriptShebang(step.script), runnerShell)
+    // buildPosixRunnerScript runs the whole chain under bash, whatever the anchor's shebang says.
+    const options = optionsTheRunnerTakes(parseSetupScriptShebang(step.script), 'bash')
     blocks.push(
       [
         `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,

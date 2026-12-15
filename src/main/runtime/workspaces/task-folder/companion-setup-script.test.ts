@@ -224,6 +224,15 @@ describe('companion-setup-script', () => {
       expect(chained).not.toContain('set -euo ksharrays')
     })
 
+    // The posix runner always runs the chain under bash, so a zsh anchor does not make zsh options safe.
+    it.each([
+      ['#!/bin/bash -o pipefail\nexit 0', '\n  set -o pipefail\n', true],
+      ['#!/bin/zsh -o ksharrays\nexit 0', '\n  set -o ksharrays\n', false]
+    ])('filters a companion %j by bash under a zsh anchor', (script, line, kept) => {
+      const chained = chain('#!/bin/zsh -e\nexit 0', script, 'posix')
+      expect(chained?.includes(line)).toBe(kept)
+    })
+
     it.each([
       ['#!/bin/bash\nexit 0', 'npm install', 'posix'],
       ['npm install', '#!/bin/bash\nexit 0', 'posix'],
