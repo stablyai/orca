@@ -26,4 +26,8 @@ describe('mapIssueWorkItem', () => {
     )
     expect(mapIssueWorkItem(issue, { owner: 'o', repo: 'r' }).apiHost).toBe(undefined)
   })
+
+  it("reads gh's uppercase CLOSED as a closed issue", () => {
+    expect(mapIssueWorkItem({ ...issue, state: 'CLOSED' }).state).toBe('closed')
+  })
 })
