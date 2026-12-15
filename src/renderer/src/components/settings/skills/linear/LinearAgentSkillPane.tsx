@@ -11,7 +11,7 @@ import {
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
@@ -49,9 +49,9 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const settings = useAppStore((state) => state.settings)
-  const linearStatusChecked = useAppStore((state) => state.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((state) => state.linearStatusContextKey)
+  const settings = useAppStoreKey('settings')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const linearConnected = useLinearProviderConnected()
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)

@@ -7,8 +7,9 @@ const navTipListeners = new Set<() => void>()
 let navTipDismissed = false
 let navTipStorageFailed = false
 
+// font-sans: preflight sets <kbd> to monospace. The stronger bottom edge gives the cap its depth.
 const TIP_CAP =
-  'inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-[4.5px] border border-current/20 bg-current/15 px-1 text-2xs font-medium leading-none'
+  'inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-background/15 border-b-background/30 bg-background/10 px-1 font-sans text-2xs font-medium leading-none'
 
 function readNavTipDismissed(): boolean {
   if (navTipStorageFailed && navTipDismissed) {
@@ -67,28 +68,29 @@ export function BotItemQuickReplyNavTip({
     <div
       role="status"
       data-quick-reply-nav-tip=""
-      className="relative mt-2.5 inline-flex w-fit max-w-full items-center gap-3 rounded-[10px] border border-primary/15 bg-primary py-1.5 pl-2.5 pr-2 text-primary-foreground shadow-[0_10px_24px_-6px_rgb(0_0_0/0.26),0_2px_6px_-1px_rgb(0_0_0/0.12)]"
+      className="relative mt-2.5 inline-flex w-fit max-w-full items-center gap-3 rounded-lg border border-background/10 bg-foreground py-1.5 pl-2 pr-1.5 text-background shadow-floating"
     >
+      {/* Over the 1–n key column: block padding 8 + row padding 8 + half an 18px cap − half the caret. */}
       <span
         aria-hidden
-        className="absolute -top-[4.5px] left-5 size-[9px] rotate-45 rounded-tl-[1.5px] bg-primary"
+        className="absolute -top-[5.5px] left-5 size-2.5 rotate-45 rounded-tl-[2px] border-l border-t border-background/10 bg-foreground"
       />
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="inline-flex shrink-0 items-center gap-[3px]">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="inline-flex shrink-0 items-center gap-1">
           <kbd className={TIP_CAP}>{modKey}</kbd>
-          <span aria-hidden="true" className="text-[10px] opacity-75">
+          <span aria-hidden="true" className="text-2xs text-background/50">
             +
           </span>
           <kbd className={TIP_CAP}>↑</kbd>
           <kbd className={TIP_CAP}>↓</kbd>
         </span>
-        <span className="whitespace-nowrap text-xs font-medium tracking-[-0.005em]">
+        <span className="whitespace-nowrap text-xs font-medium">
           {t('bots.items.ask.navigateTip', 'Navigate')}
         </span>
       </span>
       <button
         type="button"
-        className="shrink-0 whitespace-nowrap rounded-md border border-current/20 bg-current/15 px-2.5 py-[3px] text-2xs font-semibold leading-4 outline-none transition-colors hover:bg-current/25 focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-6 shrink-0 whitespace-nowrap rounded-md bg-background px-2.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-background/90 focus-visible:ring-2 focus-visible:ring-background/50"
         onClick={(event) => {
           event.currentTarget.closest<HTMLElement>('[data-bot-item-pane]')?.focus({
             preventScroll: true
