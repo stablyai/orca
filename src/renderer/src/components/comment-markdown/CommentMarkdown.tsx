@@ -18,6 +18,7 @@ import {
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
+import { remarkPlainParagraph } from './remark-plain-paragraph'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
 import remend from 'remend'
 import { cn } from '@/lib/class-names'
@@ -215,7 +216,7 @@ const CommentMarkdown = React.memo(
           : rehypePlugins,
       [extension, trackCodeFences]
     )
-    const activeRemarkPlugins = React.useMemo(() => {
+    const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
@@ -229,9 +230,17 @@ const CommentMarkdown = React.memo(
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
-      return githubRepo || linkQualifiedGitHubReferences
-        ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
-        : withExtension
+      const withReferences =
+        githubRepo || linkQualifiedGitHubReferences
+          ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+          : withExtension
+      if (extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers) {
+        return withReferences
+      }
+      return [
+        ...withReferences,
+        [remarkPlainParagraph, { markers: extension?.extraFlowSyntaxMarkers }]
+      ]
     }, [
       extension,
       fileLinkExists,
