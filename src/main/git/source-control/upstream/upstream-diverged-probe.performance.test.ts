@@ -100,20 +100,29 @@ describe('diverged upstream probe memo', () => {
     expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
   })
 
-  it('refreshes a stale explicit target excluded by the fetch refspec', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    git(work, ['push', '-q', 'origin', 'main'])
-    git(work, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
-    git(work, ['update-ref', 'refs/remotes/origin/feature', 'main'])
-    git(work, ['reset', '--hard', 'main'])
-    await commitFile('feature.txt', 'fea ture')
-    const target = { remoteName: 'origin', branchName: 'feature' }
-    settle()
-    await gitFetch(work, target)
-    await getUpstreamStatus(work, target)
-    await expect(gitPull(work, target, {}, true)).rejects.toThrow()
-    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
-  })
+  it.each(['explicit', 'legacy'])(
+    'refreshes a stale %s target excluded by the fetch refspec',
+    async (kind) => {
+      git(work, ['config', 'pull.rebase', 'true'])
+      git(work, ['push', '-q', 'origin', 'main'])
+      git(work, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
+      git(work, ['update-ref', 'refs/remotes/origin/feature', 'main'])
+      git(work, ['reset', '--hard', 'main'])
+      await commitFile('feature.txt', 'fea ture')
+      git(work, ['branch', '--set-upstream-to=origin/main', 'feature'])
+      const target =
+        kind === 'explicit' ? { remoteName: 'origin', branchName: 'feature' } : undefined
+      const spawned = recordGit()
+      settle()
+      await gitFetch(work, target)
+      await getUpstreamStatus(work, target)
+      await expect(gitPull(work, target, {}, true)).rejects.toThrow()
+      expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
+      expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(
+        git(work, ['rev-parse', 'origin/feature'])
+      )
+    }
+  )
 
   it('does not reuse a fetch from another branch after checkout', async () => {
     git(work, ['config', 'pull.rebase', 'true'])

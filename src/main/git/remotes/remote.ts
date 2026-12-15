@@ -4,17 +4,10 @@ import {
   pullArgsSpecifyReconciliation,
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
-import type { GitUpstreamStatus, GitPullResult } from '../../../shared/git/status/git-status-types'
+import type { GitPullResult } from '../../../shared/git/status/git-status-types'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { createGitConfigSnapshotRunner } from '../../../shared/git/commands/git-config-snapshot-runner'
-import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
-import {
-  getPublishTargetStatus,
-  getPublishTargetRemoteRef
-} from '../../../shared/git/remotes/git-publish-target-status'
 import {
   type GitCommandRunner,
-  getGitUpstreamStatusForUpstreamName,
   resolveEffectiveGitUpstream
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
@@ -44,9 +37,9 @@ import {
 import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
 import {
   invalidateGitUpstreamStatusReads,
-  probePullDivergence,
+  getUpstreamStatus,
   recordSyncFetch,
-  takeSyncFetch
+  canReuseSyncComparison
 } from '../source-control/upstream/upstream'
 import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
@@ -123,19 +116,6 @@ async function isPullRebaseConfigured(runGit: GitCommandRunner): Promise<boolean
   }
 }
 
-async function matchesCheckedTips(
-  runGit: GitCommandRunner,
-  ref: string | undefined,
-  checked?: Pick<GitUpstreamStatus, 'headOid' | 'upstreamOid'>
-): Promise<boolean> {
-  if (!ref || !checked?.headOid || !checked.upstreamOid) {
-    return false
-  }
-  const tips = await runGit(['rev-parse', 'HEAD^{commit}', `${ref}^{commit}`]).catch(() => null)
-  const [head, tip] = tips?.stdout.trim().split(/\s+/) ?? []
-  return head === checked.headOid && tip === checked.upstreamOid
-}
-
 async function runGitFetch(
   worktreePath: string,
   pushTarget: GitPushTarget | undefined,
@@ -143,7 +123,7 @@ async function runGitFetch(
   { prune }: { prune: boolean }
 ): Promise<void> {
   const fetchArgs = prune ? ['fetch', '--prune'] : ['fetch']
-  invalidateGitUpstreamStatusReads(worktreePath, options, pushTarget)
+  invalidateGitUpstreamStatusReads()
   try {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
@@ -167,7 +147,7 @@ async function runGitFetch(
     await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
-    invalidateGitUpstreamStatusReads(worktreePath, options, pushTarget)
+    invalidateGitUpstreamStatusReads()
     // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
     // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
@@ -194,42 +174,37 @@ async function gitPullWithArgs(
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
-    const fetched = afterFetch
-      ? await takeSyncFetch(worktreePath, target, options, runGit)
-      : undefined
     let effectivePullArgs = pullArgs
-    const trackingRef = () => (target ? getPublishTargetRemoteRef(target) : upstream?.upstreamName)
     if (
       !pullArgsSpecifyReconciliation(pullArgs) &&
-      !(await matchesCheckedTips(runGit, trackingRef(), fetched?.checked)) &&
-      (await isPullRebaseConfigured(runGit))
+      (await isPullRebaseConfigured(runGit)) &&
+      !(
+        afterFetch &&
+        !target &&
+        pullArgs.length === 0 &&
+        (await canReuseSyncComparison(worktreePath, options, runGit, upstream))
+      )
     ) {
-      const probe = (name: string) => probePullDivergence(worktreePath, name, options)
-      const initial = target
-        ? await getPublishTargetStatus(runGit, target, probe)
-        : upstream
-          ? await getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, probe)
-          : undefined
-      let collision = initial?.hasPatchIdCollision
-      const currentBranch = !initial && !fetched ? await getGitCurrentBranchName(runGit) : null
-      const missingTarget = target && !initial?.hasUpstream
-      const missingUpstream =
-        currentBranch &&
-        (await hasConfiguredBranchPushTarget(createGitConfigSnapshotRunner(runGit), currentBranch))
-      if (!collision && (missingTarget || missingUpstream || (!fetched && initial?.ahead))) {
-        await runGitFetch(worktreePath, target, options, { prune: false })
-        if (!target) {
+      const exact = { ...options, divergedProbeMode: 'exact' as const }
+      nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+      let status = await getUpstreamStatus(worktreePath, target, exact)
+      if (
+        !status.hasPatchIdCollision &&
+        (status.ahead > 0 || (!status.hasUpstream && (target || status.hasConfiguredPushTarget)))
+      ) {
+        // A legacy branch can track origin/main while Pull follows origin/<branch>, outside the fetch refspec.
+        const fetchTarget =
+          target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : undefined)
+        await runGitFetch(worktreePath, fetchTarget, options, { prune: false })
+        status = await getUpstreamStatus(worktreePath, fetchTarget, exact)
+        if (status.ahead && status.behind && !status.hasPatchIdCollision && !status.headOid) {
+          throw new Error('Could not compare local and upstream commits safely. Retry Pull.')
+        }
+        if (!fetchTarget) {
           upstream = await resolveEffectiveGitUpstream(runGit)
         }
-        const ref = trackingRef()
-        if (ref && !(await matchesCheckedTips(runGit, ref, initial))) {
-          const counts = await getGitUpstreamStatusForUpstreamName(runGit, ref)
-          if (counts.ahead && counts.behind) {
-            collision = (await probe(ref)).hasPatchIdCollision
-          }
-        }
       }
-      if (collision) {
+      if (status.hasPatchIdCollision) {
         effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
       }
     }
@@ -313,7 +288,9 @@ export async function gitFetch(
       () => runGitFetch(worktreePath, pushTarget, lifetime.options, { prune: true }),
       lifetime.waitForWriters
     )
-    recordSyncFetch(worktreePath, pushTarget, options, startedAt)
+    if (!pushTarget) {
+      recordSyncFetch(worktreePath, options, startedAt)
+    }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
   }
