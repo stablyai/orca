@@ -8,30 +8,38 @@ export type ParsedHandledSwitchWalk = {
 }
 
 export function parseHandledSwitchWalkEntry(entry: string): ParsedHandledSwitchWalk | null {
-  const index = entry.lastIndexOf(HANDLED_SWITCH_WALK_MARKER)
-  if (index <= 0) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(entry.slice(index + ':walk:'.length))
-    if (
-      typeof parsed !== 'object' ||
-      parsed === null ||
-      Array.isArray(parsed) ||
-      !Array.isArray((parsed as { out?: unknown }).out) ||
-      !(parsed as { out: unknown[] }).out.every((id): id is string => typeof id === 'string')
-    ) {
-      return null
+  for (
+    let index = entry.lastIndexOf(HANDLED_SWITCH_WALK_MARKER);
+    index > 0;
+    index = entry.lastIndexOf(HANDLED_SWITCH_WALK_MARKER, index - 1)
+  ) {
+    try {
+      const parsed: unknown = JSON.parse(entry.slice(index + ':walk:'.length))
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        continue
+      }
+      const keys = Object.keys(parsed)
+      if (!keys.every((k) => k === 'out' || k === 'stop')) {
+        continue
+      }
+      const raw = parsed as { out?: unknown; stop?: unknown }
+      if (
+        !Array.isArray(raw.out) ||
+        !raw.out.every((id): id is string => typeof id === 'string') ||
+        (raw.stop !== undefined && typeof raw.stop !== 'boolean')
+      ) {
+        continue
+      }
+      return {
+        cutId: entry.slice(0, index),
+        out: [...new Set(raw.out)],
+        stop: raw.stop === true
+      }
+    } catch {
+      continue
     }
-    const raw = parsed as { out: string[]; stop?: unknown }
-    return {
-      cutId: entry.slice(0, index),
-      out: [...new Set(raw.out)],
-      stop: raw.stop === true
-    }
-  } catch {
-    return null
   }
+  return null
 }
 
 export function formatHandledSwitchWalkEntry(
@@ -135,13 +143,16 @@ export function mergeAutomaticAccountSwitchHandledCuts(
         continue
       }
     }
-    const outIndex = id.lastIndexOf(':out:')
-    if (outIndex > 0) {
-      const root = id.slice(0, outIndex)
-      if (walkRoots.has(root)) {
-        replaceWalkRoot(root, [id.slice(outIndex + ':out:'.length)], false)
-        continue
+    let matchedOutRoot: string | undefined
+    for (const root of walkRoots) {
+      if (id.startsWith(`${root}:out:`)) {
+        matchedOutRoot = root
+        break
       }
+    }
+    if (matchedOutRoot !== undefined) {
+      replaceWalkRoot(matchedOutRoot, [id.slice(matchedOutRoot.length + ':out:'.length)], false)
+      continue
     }
     if (walkRoots.has(id)) {
       replaceWalkRoot(id, [], false)

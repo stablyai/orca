@@ -5,7 +5,6 @@ import type {
 import {
   automaticAccountSwitchAfter,
   mergeAutomaticAccountSwitchHandledCuts,
-  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
   type AutomaticAccountSwitchProvider,
@@ -93,13 +92,20 @@ export function restoreAutomaticSwitchStatePatch(
     AutomaticAccountSwitchSettings,
     'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   >,
-  recorded: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
+  recorded: Pick<
+    AutomaticAccountSwitchSettings,
+    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  >,
   provider: AutomaticAccountSwitchProvider
 ): Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 > | null {
-  if (latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider]) {
+  if (
+    latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
+    latest.automaticAccountSwitchHandledCuts?.[provider] !==
+      recorded.automaticAccountSwitchHandledCuts?.[provider]
+  ) {
     return null
   }
   return {
@@ -280,16 +286,14 @@ export function stopOnwardSwitchCuts<T>(
   hop: number | undefined,
   saveState: (
     patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-  ) => void
+  ) => void,
+  stopEntryOf?: (cut: T) => string
 ) {
   saveState(
     recordHandledSwitchCuts(
       settings,
       provider,
-      cuts.map((c) => {
-        const id = cutIdOf(c)
-        return parseHandledSwitchWalkEntry(id) ? id : `${id}:stop`
-      })
+      cuts.map((c) => (stopEntryOf ? stopEntryOf(c) : `${cutIdOf(c)}:stop`))
     )
   )
   return {

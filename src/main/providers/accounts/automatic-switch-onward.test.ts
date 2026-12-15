@@ -3,11 +3,14 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import {
   formatHandledSwitchWalkEntry,
+  mergeAutomaticAccountSwitchHandledCuts,
   nextAutomaticAccountSwitchState,
+  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { restoreAutomaticSwitchStatePatch } from './automatic-switch-reason'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { ANTIGRAVITY_AUTH_ACCOUNT_IDS } from '../../antigravity/agy-usage-limit-accounts'
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
@@ -546,5 +549,63 @@ describe('automatic-switch-onward invariants', () => {
     expect(afterStop.stopped).toBe(true)
     expect(afterStop.visited.has('acct-65')).toBe(true)
     expect(settings.automaticAccountSwitchHandledCuts?.antigravity).toHaveLength(1)
+
+    // Delimiter-safe round-trip even when account IDs contain `:walk:{` or `:out:`.
+    const tricky = formatHandledSwitchWalkEntry(cutId, ['acct:walk:{1}', 'acct:out:2'], true)
+    expect(parseHandledSwitchWalkEntry(tricky)).toEqual({
+      cutId,
+      out: ['acct:walk:{1}', 'acct:out:2'],
+      stop: true
+    })
+    const mergedOut = mergeAutomaticAccountSwitchHandledCuts(
+      new Set([formatHandledSwitchWalkEntry(cutId, ['acct-1'])]),
+      [`${cutId}:out:acct:out:2`]
+    )
+    expect(mergedOut).toHaveLength(1)
+    expect(parseHandledSwitchWalkEntry(mergedOut[0])).toEqual({
+      cutId,
+      out: ['acct-1', 'acct:out:2'],
+      stop: false
+    })
+
+    // Null selection stays blocked for non-auth causes; rollback aborts if handledCuts changed concurrently.
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        null,
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'prediction-denied'
+      )
+    ).toBe(true)
+    const beforeState: AutomaticAccountSwitchSettings = {
+      accountCooldowns: { antigravity: {} },
+      automaticAccountSwitchHandledCuts: { antigravity: ['root-a'] }
+    }
+    const recordedState = nextAutomaticAccountSwitchState(
+      beforeState,
+      'antigravity',
+      undefined,
+      0,
+      [formatHandledSwitchWalkEntry('root-b', ['acct-1'])],
+      NOW
+    )
+    const concurrentlyUpdated: AutomaticAccountSwitchSettings = {
+      ...recordedState,
+      automaticAccountSwitchHandledCuts: {
+        antigravity: [formatHandledSwitchWalkEntry('root-b', ['acct-1', 'acct-2'], true)]
+      }
+    }
+    expect(
+      restoreAutomaticSwitchStatePatch(
+        concurrentlyUpdated,
+        beforeState,
+        recordedState,
+        'antigravity'
+      )
+    ).toBeNull()
   })
 })

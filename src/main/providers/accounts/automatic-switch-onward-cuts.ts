@@ -129,7 +129,7 @@ export function filterManagedSwitchCuts(
           isOnwardSwitchCutEligible(handled, cutIdOf(c), id, accountCount)
       : cutResetAt(c.cut, now) > now &&
           (c.launchedAccountId === undefined || c.launchedAccountId === id) &&
-          !handled.has(cutIdOf(c))
+          !readHandledSwitchRoot(handled, cutIdOf(c)).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }
@@ -236,11 +236,12 @@ export async function prepareAgyOnwardCut(
       deps.settings(),
       'antigravity',
       [trigger],
-      () => formatHandledSwitchWalkEntry(cutId, [source], true),
+      () => cutId,
       reason,
       label,
       hop,
-      deps.saveState
+      deps.saveState,
+      () => formatHandledSwitchWalkEntry(cutId, [source], true)
     )
     reasons.push(...stopResult.reasons.map((entry) => ({ ...entry, onwardCause: cause })))
     onSettingsUpdated()

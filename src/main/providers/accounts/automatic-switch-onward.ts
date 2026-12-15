@@ -140,7 +140,7 @@ export function isSignedOutContinueBlockedOnHost(
     return true
   }
   if (cause !== 'signed-out') {
-    return failedAccountId === undefined || selectedId === failedAccountId
+    return !selectedId || failedAccountId === undefined || selectedId === failedAccountId
   }
   if (failedAccountId !== undefined) {
     return selectedId === failedAccountId && authAt <= signedOutAt
