@@ -131,8 +131,8 @@ async function matchesCheckedTips(
   if (!ref || !checked?.headOid || !checked.upstreamOid) {
     return false
   }
-  const { stdout } = await runGit(['rev-parse', 'HEAD^{commit}', `${ref}^{commit}`])
-  const [head, tip] = stdout.trim().split(/\s+/)
+  const tips = await runGit(['rev-parse', 'HEAD^{commit}', `${ref}^{commit}`]).catch(() => null)
+  const [head, tip] = tips?.stdout.trim().split(/\s+/) ?? []
   return head === checked.headOid && tip === checked.upstreamOid
 }
 

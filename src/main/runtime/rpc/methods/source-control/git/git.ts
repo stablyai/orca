@@ -172,11 +172,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitTargetedRemote,
     handler: async (params, { runtime }) =>
-      params.afterFetch
-        ? runtime.pullRuntimeGit(params.worktree, params.pushTarget, params.afterFetch)
-        : params.pushTarget === undefined
-          ? runtime.pullRuntimeGit(params.worktree)
-          : runtime.pullRuntimeGit(params.worktree, params.pushTarget)
+      runtime.pullRuntimeGit(params.worktree, params.pushTarget, params.afterFetch)
   }),
   defineMethod({
     name: 'git.fastForward',
