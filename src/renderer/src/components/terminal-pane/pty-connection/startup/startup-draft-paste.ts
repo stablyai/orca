@@ -153,7 +153,9 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
       worktreeId: session.deps.worktreeId,
       tabId: session.deps.tabId,
       agent,
-      submitted: false
+      submitted: false,
+      // The draft was never sent, so its notice offers Copy, even from another worktree.
+      droppedText: session.startupDraftPrompt ?? undefined
     }).onTimeout()
   }
   const onStartupDraftDeadline = (): void => {
